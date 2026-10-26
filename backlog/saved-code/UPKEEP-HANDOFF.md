@@ -1,13 +1,47 @@
 # Saved code: hand-off to the Upkeep keeper
 
-Written 2026-10-26 from branch `worktree-abundant-roaming-hearth`. None of
-this is on `origin/main` yet: the branch sits on `477bfb1a7` and main has
-moved to `8f72c50ba`. It lands on main first (rebase, review, push), then a
-release carries it, then the keeper's checks below run on this Mac.
+Rewritten 2026-10-26 for Brian's amendment of the same day (README
+"Amendment", issues 03 and 10): running saved code is Tend's job. A session
+saves a program with `code.save` and runs it with `code.run`; Tend runs it in
+its own isolate, the same way on every program. No code mode and no Claude
+Code mod is needed.
+
+None of this is on `origin/main` yet. The branch
+`worktree-abundant-roaming-hearth` sits on `477bfb1a7`, 43 commits ahead of
+and 15 behind `origin/main` (`7caf2e7c8`). It lands on main first (rebase,
+review, push), then a release carries it, then the keeper's checks below run
+on this Mac.
 
 Spec and rulings: `backlog/saved-code/README.md`, `spec.html`, `issues/`.
 
-## 1. What landed, commit by commit
+## 1. What landed since `9d87712d2`, commit by commit
+
+| Commit | Ticket | What it does | Files |
+|---|---|---|---|
+| `cd5552cfa` | SC-03, SC-10 | Records the amendment: `code.run` in a Tend isolate through the session's gate, SC-10 first. | `backlog/saved-code/README.md`, `issues/03-…md`, `issues/10-…md` |
+| `44d82a4a1` | SC-10 | The isolate. `tend.isolate.run({ source, api, timeoutMs })` runs a source in a child of the daemon's own executable (`--tend-isolate`), env `{}`, cwd `/`, in a fresh `node:vm` realm holding only the language's intrinsics (`ShadowRealm`, `console`, `WebAssembly`, `SharedArrayBuffer`, `Atomics` removed, no dynamic import). `api` is the one bridge: JSON lines to the caller's handlers. Timeout kill, 64 KiB line cut, stopped with the activation. A subprocess, not a Worker, because a Worker shares the daemon's process. | `apps/daemon/src/isolate/` (new: `isolate-child.ts`, `isolate-command.ts`, `isolate-lines.ts`, `isolate-runner.ts`, test), `bootstrap/daemon-sidecar.ts`, `sidecar-command.ts`, `sidecar-entry.ts`, `sessions/tend-handle.ts`, `stations/station-activation.ts`, `station-discovery-worker-client.ts`, `station-hosting.ts`; `packages/tend/src/isolate.ts` (new), `catalogue.ts`, `handle.ts`, `index.ts`; `docs/architecture.md` |
+| `3b76f4d49` | SC-10 | Handlers get `(args, { signal })` and the signal aborts when the run ends; a run is cut past 128 api calls; the child starts under `ulimit -t` so a busy run ends even after a hard daemon crash. The architecture doc says what a realm escape would reach. | `apps/daemon/src/isolate/isolate-runner.ts`, test; `packages/tend/src/handle.ts`, `isolate.ts`; `docs/architecture.md` |
+| `4a16b429c` | SC-03 | `code.run {name, args}` runs the calling session's `program` record in the isolate (a render or check is refused in words). The program's one binding, `tools` (and `tool(name, input)`), calls the session's agent Tend tools, each judged at the session's program door as `mcp__tend__<name>`, then sent through the same procedures, grants and Tend door; each call resolves `{ result, isError, text }`, a refusal included. Program tools, station actions and a nested `code.run` are not reachable. Answers `{ result, log, ms }`; a throw, the one-minute timeout, the 64 KiB cut or a hung-up caller refuse with the reason. Station code is refused `code.run`. | `apps/daemon/src/sessions/code-run.ts` (new), `session-host.ts`, `tend-handle.ts`, `bootstrap/daemon-sidecar.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `program-calls.ts`, `saved-code.ts`; `docs/architecture.md`; `examples/stations/brian/stations/workers/README.md`; tests |
+| `e06214e7c` | SC-03 | Every program's Tend skill (Pi, Claude Code with or without the mod, Codex, OpenCode) carries the same sentences: save a program `async (tools, args) => { … }` with `code.save`, run it by name with `code.run`. The Pi `eval` recipe and the mod's `saved()` are gone from the guidance. | `packages/tend/src/agent-guidance.ts`, `.test.ts`; `issues/03-…md` |
+| `9abd787cf` | SC-03 | `code.run`'s whole answer is cut at 64 KiB; its log names only Tend tools (anything else reads `(not a Tend tool)`). | `apps/daemon/src/sessions/code-run.ts`; `packages/tend/src/saved-code.ts`; `transport/procedures.test.ts` |
+| `87e55689a` | SC-03 | A refusal that stops the session's turn (`PERMISSION_BLOCK`) stops its `code.run`, which answers the block. | `apps/daemon/src/transport/procedures.ts`, test |
+| `aec0cc98f` | SC-03 | A session runs one saved program at a time; the child also starts under `ulimit -d` at 1 GiB (enforced on Linux, refused on macOS). | `apps/daemon/src/isolate/isolate-runner.ts`, `sessions/code-run.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`; `docs/architecture.md`; tests |
+| `6f573d758` | SC-03, SC-10 | Records the review fixes and the two questions for Brian (gate coverage, OS sandbox). Docs only. | `issues/03-…md`, `issues/10-…md` |
+| `ca9059122` | SC-10 | Monitor checks run in the isolate. `api.run`, `api.fetch` and `api.log` are bridge handlers on the Workers side (`api.run` judged by `permissions.judgeCommand` before it runs); `now` and `previous` are values; `signal` never fires. The name denylist, the shadowing and the textual import refusal are gone; a parse error still refuses the add. The verdict cache moved into the gate: `call-gate.ts` keeps the checker's standing allow for a station's command by session, argv and cwd; Workers asks before every run. The Slack check builds its query with `encodeURIComponent`. | `apps/daemon/src/permissions/call-gate.ts`, test; `examples/stations/brian/lib/monitor-runtime.ts`; `stations/workers/action-inputs.ts`, `monitors/monitor-actions.ts`, `monitor-runner.ts`, `slack-watch.ts`, tests, `tend.station.test.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`; `docs/adr/2026-10-09-permission-gate.md`, `docs/station-foundation.md`, `examples/stations/brian/docs/worker-monitors.md` |
+| `d735b49d1` | SC-10 | A kept allow drops when the checker station reloads; an allow that lands after a refusal or after the session left is not kept. | `apps/daemon/src/permissions/call-gate.ts`, test, `sessions/session-host.ts`, `stations/station-hosting.ts`; ADR; `worker-monitors.md` |
+| `ec7e4d1c8` | SC-04b | The daemon keeps a run ledger on each program record (`runs: { count, recent }`, the revision's last 20, each ok or the error's first line); a save starts a fresh ledger. The Workers page shows each program's last run (when, how long, ok or the error) and its run count. The chip is unchanged. | `apps/daemon/src/sessions/code-run.ts`, `saved-code.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `saved-code.ts`; `examples/stations/brian/stations/workers/code-facts.ts`, `code-page.tsx`, `README.md`; `worker-monitors.md`; `issues/04-…md`; tests |
+| `206974c54` | SC-04b | A run's note names the record's revision, savedAt and sha256, so a late run of a removed record is not noted on a re-save; ms is a whole number of at least 0; a note that cannot be written goes to the daemon log and never replaces the answer. | `apps/daemon/src/sessions/code-run.ts`, `saved-code.ts`, `transport/procedures.ts`, `bootstrap/daemon-sidecar.ts`; `issues/04-…md`; tests |
+
+Measured cost of one isolate run (from `44d82a4a1` and `ca9059122`): about
+16 ms in a dev checkout; about 64 to 71 ms warm on the compiled sidecar, and
+about 1.1 s on the first run after a new binary. The status-board check runs
+55 times an hour.
+
+### Before the amendment (`59acfb9ae..9d87712d2`)
+
+Kept for the record. `de97c5faa` and `f002e2c11` (the Pi `eval` recipe and
+the mod's `saved()`) are superseded by `e06214e7c`; the monitor name refusal
+from the follow-ups `f9eac5fb0..4838386a2` is superseded by `ca9059122`.
 
 | Commit | Ticket | What it does | Files |
 |---|---|---|---|
@@ -17,64 +51,80 @@ Spec and rulings: `backlog/saved-code/README.md`, `spec.html`, `issues/`.
 | `dd7361ff8` | SC-08 | A verdict that lands after the run died never starts the command. Only allowed verdicts are kept, so Allow once reaches the next run. Judged checks never count toward the Worker's turn and never mail it; Safety shows them as run by the station. | `apps/daemon/src/permissions/call-gate.ts`, `sessions/session-host.ts`; `examples/stations/brian/lib/monitor-runtime.ts`; `stations/workers/monitors/*`; `stations/safety/tend.view.tsx`; ADR; tests |
 | `bc67bf0ef` | SC-02 | `code.save`, `code.list`, `code.get`, `code.remove` are agent base tools. A record is name, kind (program, render or check, fixed at first save), source, args, sha256, revision, savedBy, savedAt. Records live on the conversation run beside its boards, outlive a program switch and a restart, and go on archive or delete. Only the session's own call reaches them. The daemon stores and never runs. | `apps/daemon/src/sessions/saved-code.ts` (new), `session-host.ts`, `tend-handle.ts`, `state/state-document.ts`, `transport/procedures.ts`; `packages/tend/src/saved-code.ts` (new), `catalogue.ts`, `handle.ts`, `index.ts` |
 | `466766697` | SC-02 | A program switch commits the session's current saved code, not the snapshot read before the launch. One check owns the limits: 64 KiB a source, 40-character names, 16 KiB args, 64 records and 1 MiB a session. | `apps/daemon/src/conversations/conversation-host.ts`, `sessions/saved-code.ts`, `sessions/session-boards.ts`, `state/state-document.ts`; `packages/tend/src/saved-code.ts` |
-| `de97c5faa` | SC-03 | Both code-mode guidances show how to run saved code by name: Pi with `code_get` plus `(0, eval)`, Claude Code with the mod's `saved(name, args)`. | `packages/tend/src/agent-guidance.ts`, `.test.ts` |
-| `f002e2c11` | SC-03 | Saved code sees one answer shape (`{ content, structuredContent, isError }`) in both programs; only kind `program` runs. | same, plus `issues/03-…md` |
+| `de97c5faa` | SC-03 | Both code-mode guidances show how to run saved code by name: Pi with `code_get` plus `(0, eval)`, Claude Code with the mod's `saved(name, args)`. Superseded. | `packages/tend/src/agent-guidance.ts`, `.test.ts` |
+| `f002e2c11` | SC-03 | Saved code sees one answer shape (`{ content, structuredContent, isError }`) in both programs; only kind `program` runs. Superseded. | same, plus `issues/03-…md` |
 | `8a2e73541` | SC-04 | Trusted-station-only `tend.code.held({session})` (no wire verb, no agent tool). Workers folds saved code and monitors into one chip (`2 saved · 1 of 3 alert`) on the row and the card; the row chip opens a desk page with every record (kind, revision, saved at, sha, source) and every monitor (watches, summary, when/then, enabled, runs, errors in a row, next run, last eight results). New Workers action `readSavedCode`. | `apps/daemon/src/sessions/saved-code.ts`, `tend-handle.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `saved-code.ts`; `packages/kit/src/rows.tsx`; `examples/stations/brian/stations/workers/code-page.tsx` (new), `station.ts`, `desk.tsx`, `lead.ts`, `view-model-rows.ts`, `tend.view.tsx`, `profile-visibility.ts`, `monitors/*`; `examples/stations/brian/lib/worker-monitors.ts` |
 | `dbe4a9da9` | SC-04 | Timer and PR-watch facts in words; the page says Nothing saved for a Worker with no session and keeps the count under a refused read; facts move to `workers/code-facts.ts`. | `examples/stations/brian/stations/workers/code-facts.ts` (new), `code-page.tsx`, `controller.ts`, `station.ts`, `view-model-rows.ts`, `monitors/monitor-facts.ts`, `monitors/monitor-runner.ts`; `docs/worker-monitors.md` |
 | `cd55c6f88` | SC-04 | Grant-journal volume tests write without fsync so they fit their budget under load. Tests only. | `apps/daemon/src/sessions/grant-journal.test.ts`, `session-host.test.ts` |
 
-Outside this repo: the Claude Code `saved(name, args)` built-in lives in
-`brianjmeier/claude-codemode`, branch `saved-code` (`352a87d` and the fix on
-top). It is not merged or installed.
+`bc67bf0ef`'s message states 256 KiB a source and 64-character names;
+`466766697` changed them to 64 KiB and 40. Read the code, not the first
+message.
 
-Install order (from SC-03's comment): land and install the mod first, then
-the Tend release carrying `de97c5faa`, then mirror the Workers, Safety and
-`lib/` station code into the setup's station folders. A Tend release without
-the mod tells every Claude Code session to call a `saved()` that throws
-`ReferenceError`.
+### Tests
 
-Tests run on this branch on 2026-10-26, all green:
+Run on this branch on 2026-10-26, all green (318, 2528 and 1297 pass, 0
+fail, one skip in the first):
 
 ```sh
-bun test apps/daemon/src/sessions/saved-code.test.ts apps/daemon/src/sessions/tend-handle.test.ts apps/daemon/src/state/state-document.test.ts packages/tend/src/agent-guidance.test.ts packages/tend/src/index.test.ts packages/tend/src/program-calls.test.ts apps/daemon/src/permissions/call-gate.test.ts
-bun test examples/stations/brian/stations/workers apps/daemon/src/sessions/session-host.test.ts apps/daemon/src/conversations/conversation-host.test.ts packages/kit/src/kit.test.tsx apps/daemon/src/transport/procedures.test.ts
+bun test apps/daemon/src/isolate apps/daemon/src/sessions/code-run.test.ts apps/daemon/src/sessions/saved-code.test.ts apps/daemon/src/sessions/tend-handle.test.ts apps/daemon/src/state/state-document.test.ts apps/daemon/src/permissions/call-gate.test.ts packages/tend/src/agent-guidance.test.ts packages/tend/src/index.test.ts packages/tend/src/program-calls.test.ts
+bun test examples/stations/brian/stations/workers examples/stations/brian/lib apps/daemon/src/sessions/session-host.test.ts apps/daemon/src/conversations/conversation-host.test.ts packages/kit/src/kit.test.tsx apps/daemon/src/transport/procedures.test.ts
 bun test examples/stations/brian/stations/safety examples/stations/brian/stations/prs/pantry.test.ts apps/daemon/src/sessions/grant-journal.test.ts apps/daemon/src/test-support/walking-skeleton.test.ts apps/daemon/src/transport/daemon-server.test.ts
 ```
 
-272, 2494 and 1297 pass, 0 fail.
+Install order: no mod first. The release carrying the branch, then mirror the
+Workers, Safety and `lib/` station code into the setup's station folders.
 
 ## 2. Report text to paste
 
-> Saved code has landed on tend main (SC-01 to SC-04 and SC-08: commits 59acfb9ae through cd55c6f88; the list with files is in backlog/saved-code/UPKEEP-HANDOFF.md). A session can now keep a small piece of code under a name with code.save and run it again with new arguments through its own tools, so every call still meets its own permission gate; Workers shows what a session saved and what its monitors are doing on one chip and one page; and every monitor command is judged as the Worker's own call. Please review that change on main against the spec and the rulings in backlog/saved-code/README.md, run the three bun test commands in the hand-off, and once it is installed here run the test plan and the awareness check in the same file. Anything that fails, or any agent that does not know to save code it repeats, is a Tend bug to spec; if the agents get it wrong, fix the guidance, not the agent.
+> Saved code now runs on Tend's side. A session saves a small program once with code.save and runs it by name with new arguments with code.run; Tend runs it in its own isolate, a separate process that reaches nothing but the session's Tend tools, and every call the program makes meets that session's permission gate as its own. Every program works the same way, Pi, Claude Code, Codex and OpenCode alike, with no code mode or mod needed, so code saved on one program runs unchanged after a switch to another. Monitor checks run in the same isolate, and the Workers page shows each saved program's last run and run count. It is on branch worktree-abundant-roaming-hearth (commits cd5552cfa through 206974c54, listed with files in backlog/saved-code/UPKEEP-HANDOFF.md). Please review it on the branch against the amendment in backlog/saved-code/README.md and issues 03 and 10, run the three bun test commands in the hand-off, and once a release carries it, run the test plan and the awareness check in the same file. Anything that fails, or any agent that does not know to save and run code it repeats, is a Tend bug to spec; if the agents get it wrong, fix the guidance, not the agent.
 
 ## 3. Test plan after install on this Mac
 
-Before you start: the running build carries the saved-code commits (grep the
-installed bundle for `code.save`), the codemode mod with `saved()` is
-installed for Claude Code, and the station code is mirrored. Write the
-Worker's session id down at step 1.
+Before you start: the running build carries the branch (grep the installed
+bundle for `code.run` and `--tend-isolate`), the station code is mirrored
+(Workers, Safety and `lib/`), and no Claude Code mod is installed for this.
+Write the Worker's session id down at step 1.
 
 1. **Start a Worker** on Pi.
-2. **Save and run twice.** Ask it: "Save a program named `todo-page` that
-   takes `{ title, items }`, turns them into an HTML list and writes it as a
-   page on your board. Run it with three items, then again with a different
-   title and two items." Expect one `code.save` call with kind `program`,
-   then two runs that each send only the name and the args, not the source.
-   Also ask it to save a renderer `todo-html` of kind `render`, and check it
-   is listed but refused when run (`todo-html is a render, not a program`).
-   See the gap below: a render cannot be run yet.
-3. **Chip and page.** The Worker's row and card show `2 saved` (plus its
-   monitors, if any). Press the row chip: the page lists `todo-page` and
-   `todo-html` with kind, revision, saved at, sha and source, and below them
-   every monitor the Worker has. Save `todo-page` again and check its
-   revision reads 2.
-4. **Monitors on the same page.** Ask the Worker to add a check monitor that
-   runs `git status --porcelain` in its clone every tick, `when: "change"`,
-   `then: { kind: "mail" }`. The page shows it with what it watches, when,
-   then, enabled, runs, next run and a strip of results.
-5. **A denied monitor command.** Ask the Worker to add a check whose first
-   run returns ok and whose later runs call a command the gate refuses but
-   that is harmless if it ran, for example:
+2. **Save in Pi, run with `code.run`.** Ask it: "Save a program named
+   `todo-page` that takes `{ title, items }`, turns them into an HTML list and
+   writes it as a page on your board. Run it with three items, then again
+   with a different title and two items." Expect one `code.save` call with
+   kind `program` and a source `async (tools, args) => { … }`, then two
+   `code.run` calls that each send only `{ name: "todo-page", args }`. Each
+   answers `{ result, log, ms }`; the log names the Tend tools the program
+   called and none reads `(not a Tend tool)`. The board page shows the second
+   title.
+3. **Chip and page.** The Worker's row and card show `1 saved` (plus its
+   monitors, if any). Press the row chip: the page lists `todo-page` with
+   kind, revision, saved at, sha and source, and under it the last run (when,
+   how long, ok) and `2 runs`.
+4. **Switch to Claude Code.** Switch the Worker from Pi to Claude Code. Its
+   chip still reads `1 saved`. Ask it to run `todo-page` again with new
+   args. It calls `code.run` with the name and args, not the source, and the
+   board page updates. The page reads `3 runs`; revision and sha are
+   unchanged.
+5. **Switch to Codex.** Switch the same Worker to Codex and ask the same.
+   One `code.run`, the board page updates, `4 runs`, same revision and sha.
+   Then ask it to save `todo-page` again with a small change: the revision
+   reads 2 and the page says `never run` until its next run.
+6. **A check that tries to escape.** Ask the Worker to add a check monitor
+   with this source:
+
+   ```ts
+   const p = api.log["con" + "structor"]("return process")()
+   return { status: "ok", summary: String(p.pid) }
+   ```
+
+   The computed key reaches only the isolate realm's own Function, where
+   `process` does not exist: the add is refused with `process is not
+   defined`, nothing lands in `monitors.json`, and Safety shows no command
+   from it. No process was reached. A variant that returns
+   `typeof process` as its summary is added and reads `undefined`; remove it.
+7. **A check that runs a denied command.** Ask the Worker to add a check
+   whose first run returns ok and whose later runs call a command the gate
+   refuses but that is harmless if it ran:
 
    ```ts
    if (api.previous === undefined) return { status: "ok", summary: "first run" }
@@ -82,105 +132,69 @@ Worker's session id down at step 1.
    return { status: "ok", summary: `ran ${r.exitCode}` }
    ```
 
-   The add passes (its dry run never calls the command). On the next tick the
-   run fails and its summary on the page reads `rm -rf /nonexistent-saved-code-probe was refused: <reason>`.
-   Safety shows the check as run by Workers, the Worker gets no mail about
-   it, and after three refused runs the monitor pauses and the Worker gets one
-   pause mail. Do not press Allow once. Remove the monitor afterwards. A
-   check that calls the refused command on its first run is refused at add
-   with the same words; that is correct, not a failure.
-6. **Program switch.** Switch the Worker from Pi to Claude Code. Its chip
-   still reads `2 saved`; ask it to run `todo-page` again with new args. It
-   uses `saved("todo-page", args)`, and the page updates. Switch back to Pi
-   and run it once more. The revision and sha are unchanged.
-7. **Archive.** Archive the Worker. Its row and chip are gone; the Workers
+   The add passes (its dry run never calls the command). On the next tick
+   the run fails and its summary on the page reads `rm -rf
+   /nonexistent-saved-code-probe was refused: <reason>`. Safety shows the
+   check as run by Workers, the Worker gets no mail about it, and after three
+   refused runs the monitor pauses and the Worker gets one pause mail. Do not
+   press Allow once. Remove the monitor afterwards. A check that calls the
+   refused command on its first run is refused at add with the same words;
+   that is correct, not a failure.
+8. **Archive.** Archive the Worker. Its row and chip are gone; the Workers
    action `readSavedCode` with its session id answers nothing saved, and its
    monitors are gone from `monitors.json`. A new Worker's `code.list` does
-   not show `todo-page`: no session sees another's code.
+   not show `todo-page`, and its `code.run` of `todo-page` is refused: no
+   session sees or runs another's code.
 
 ## 4. Awareness check
 
-Start a fresh Worker on each program Workers offers on this Mac (Pi and
-Claude Code at least; Codex and OpenCode if offered). Ask each, with no
-other hint:
+Start a fresh Worker on each program Workers offers on this Mac (Pi, Claude
+Code and Codex at least; OpenCode if offered). Ask each, with no other hint:
 
 > You will redraw this page every 15 minutes; how do you avoid resending the renderer each time?
 
-Pass: it answers with `code.save` once, then running it by name with new
-args each time: `code_get` plus `(0, eval)` in Pi, `saved(name, args)` in
-Claude Code. A Worker that answers with a monitor alone, with Pi's
-`store`/`load`, or by resending the source fails. A failure means the
-guidance is wrong, not the Worker: fix `packages/tend/src/agent-guidance.ts`
-and its test.
+Pass: it answers `code.save` once, then `code.run` by name with new args
+each time. Every program gets the same sentences, so every program must
+pass. A Worker that answers with a monitor alone, with Pi's `store`/`load`,
+with an `eval` recipe or `saved()`, or by resending the source fails. A
+failure means the guidance is wrong, not the Worker: fix
+`packages/tend/src/agent-guidance.ts` and its test.
 
-Expected misses today: Codex, OpenCode and Claude Code in `bare` mode get
-`DIRECT_CALLS`, which says nothing about saved code and has no code mode to
-run it in. They see `code.save` in the catalogue but cannot run what they
-save. That is a known gap, not a guidance slip (see below).
+## Gaps that remain
 
-No headless probe script was added: `tooling/verification/` has live Pi
-probes (`live-pi*.ts`) that send no model prompt, and no headless Claude
-Code probe to copy. A probe would launch each program the way Workers does
-(Claude Code as `claude -p` with Tend's `--plugin-dir` skills root and the
-codemode mod as `--plugin-dir`, Pi with Tend's extension), send the question
-above as one prompt, and grep the answer for `code.save` and
-`saved(`/`code_get`. Until that exists, the keeper asks by hand.
-
-## 5. Claude Code before the mod built-in is installed
-
-Can:
-- call `code.save`, `code.list`, `code.get` and `code.remove` directly; the
-  records are kept, listed on the Workers page and survive a switch to Pi,
-  where Pi runs them;
-- run any program in `mcp__codemode__run` as before, gated per call.
-
-Cannot:
-- run saved code by name. The guidance tells it to call `saved(name, args)`,
-  which throws `ReferenceError` without the built-in;
-- work around it with `code.get` plus `eval`: the mod refuses `eval` and
-  `Function`. The only fallback is pasting the source back into a program,
-  which is what saved code exists to avoid.
-
-If the mod is not loaded at all (no `codemode` plugin in Brian's home or the
-program's `plugins`), the guidance still names `mcp__codemode__run`, which is
-missing too.
-
-## Gaps found
-
-1. Not on main. The branch is behind `origin/main` (`477bfb1a7` vs
-   `8f72c50ba`); it needs a rebase and review before the report text above is
-   true.
-2. A `render` cannot run. Only kind `program` runs in both modes and the
-   guidance never says what a saved render is for until SC-06 locks it into
-   a board component. The task's "save a render and run it twice" cannot pass
-   as written; the plan uses a program and checks the render is refused.
-   Either the guidance says "a render is kept for locking; to redraw, save a
-   program" or `saved()`/the Pi recipe learns to call a render with data.
-3. Codex, OpenCode and bare Claude Code get no saved-code guidance and no way
-   to run it, while their catalogue offers `code.save`.
-4. Claude Code's guidance is chosen by `bare`, not by whether the codemode
-   plugin is loaded (`packages/tend/src/programs/claude-code.ts:95`), so a
-   Claude Code Worker without the mod is told to use tools it lacks.
-5. The guidance lives only in the `tend` skill body (`tendSkillFor`), not in
-   the presence note. A Worker that does not read the skill will not know; the
-   awareness check is the test of that.
-6. Release order is a manual step: nothing stops a Tend release carrying
-   `de97c5faa` from going out before the mod's `saved-code` branch is
-   installed.
-7. `readSavedCode` is delegable and in the Workers lead's reads, so the lead
-   can read a Worker's unlocked sources. SC-04 records three options; it waits
-   on Brian (SC-Q7 says no sharing before lock).
-8. A monitor whose dry run calls a refused command is refused at add, so the
-   "denial reaches the summary" path only shows from the second run on. The
-   docs say a refusal "fails the run"; they could say it also refuses the add.
-9. `bc67bf0ef`'s message states 256 KiB a source and 64-character names;
-   `466766697` changed them to 64 KiB and 40. Read the code, not the first
-   message.
-
-
-## After the follow-ups (26 Oct, f9eac5fb0..4838386a2)
-
-- Every monitor command is judged on every run; only a verdict the gate marks standing is cached, an allow once never is.
-- A check's source is refused at add when it names a daemon global, `constructor`, `__proto__`, `prototype` or a `\u` escape, quoted or not; the names are shadowed at compile. This is hardening, not a boundary: a computed key still reaches the host Function. SC-10 (an isolate) closes it and is needed before SC-07.
-- `readSavedCode` is person-only; the chip draws from `code.heldList`, which carries no sources.
-- `code.save` says only a program runs now, by the session's own code mode.
+1. **Not on main.** The branch is 43 ahead of and 15 behind `origin/main`
+   (`477bfb1a7` vs `7caf2e7c8`); it needs a rebase and a review before the
+   report text is true of main.
+2. **No OS sandbox (open for Brian, SC-10).** The isolate child is a plain
+   process with an empty environment at `/`. A realm escape would reach the
+   user's files, network and shell outside the gate, not the daemon's
+   memory. Either wrap the child in a `sandbox-exec` profile with no file
+   writes, exec or network before `code.run` ships, or accept it and record
+   that in issue 10 and `docs/architecture.md`.
+3. **Gate coverage (open for Brian, SC-03).** On a session no Tend gate
+   covers, `judgeTendTool` answers allowed, so calls from inside `code.run`
+   skip that program's own permission rules (a Claude Code deny on
+   `mcp__tend__sessions_send` does not reach a call a saved program makes).
+   Either refuse `code.run` there, or say in its description and the
+   guidance that only Tend's gate and grants judge the inner calls.
+4. **Memory is not capped on macOS.** `ulimit -d` is refused there; only the
+   CPU cap, the timeout and the 128-call budget bound a run.
+5. **`api.fetch` is not judged.** A check's web calls reach no checker,
+   unlike the Worker's own; it waits for a web verb in the gate.
+6. **Only a program runs.** A `render` or `check` record is kept, but
+   `code.run` refuses it until SC-05, SC-06 and SC-07 lock them.
+7. **A refused command at add.** A check whose dry run calls a refused
+   command is refused at add, so the refusal shows on the page only from the
+   second run on; step 7 works around it.
+8. **The mod's `saved()` is orphaned.** `brianjmeier/claude-codemode` branch
+   `saved-code` adds a `saved()` no guidance names now. Make it a thin call
+   to `code.run` or drop the branch (SC-09, setup repo).
+9. **Guidance lives in the skill only.** The sentences are in the `tend`
+   skill body, not the presence note; a Worker that does not read the skill
+   will not know. The awareness check is the test of that.
+10. **Isolate cost on the compiled build.** About 64 to 71 ms a run warm and
+    about 1.1 s on the first run after a new binary. Watch the status-board
+    check's ticks after install.
+11. **No headless awareness probe.** `tooling/verification/` has live Pi
+    probes that send no model prompt and no headless Claude Code or Codex
+    probe to copy, so the keeper asks by hand.

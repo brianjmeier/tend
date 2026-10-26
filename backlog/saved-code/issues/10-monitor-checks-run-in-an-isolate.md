@@ -1,5 +1,5 @@
 ID: SC-10
-Status: needs-triage
+Status: built, on branch
 Type: bug
 Created: 2026-10-26
 Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
