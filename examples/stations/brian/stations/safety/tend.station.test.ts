@@ -337,6 +337,17 @@ describe("a lead's call", () => {
 		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
 	});
 
+	test("a reviewer started for a check is handed Brian's standing words from the whole conversation", async () => {
+		const { judge, spawned, station, ctx, tend } = world({ [RULES]: PI_FILE });
+		const pending = judge(leadCall, [said("agent", "Rebase the herald's flags too?"), said("user", "rebase what the herald flags"), said("user", "[tend mail] herald: #3580 conflicts")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]).toContain(">>> STANDING START\nAgent asked: \"Rebase the herald's flags too?\"\nBrian: rebase what the herald flags\n>>> STANDING END");
+		expect(spawned[0]!.indexOf(">>> STANDING START")).toBeLessThan(spawned[0]!.indexOf("Check chk-1"));
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "Brian: rebase what the herald flags." } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
+		await pending;
+	});
+
 	test("a verdict 41 seconds after the check still answers it", async () => {
 		const { judge, advance, answer } = world({ [RULES]: PI_FILE });
 		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);

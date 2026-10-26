@@ -1,7 +1,7 @@
 import type { CheckRequest, ConversationTranscriptRow } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { askedEnd, brianLinesOf, questionPrompt, shownLines, type BrianLine } from "./brief";
+import { askedEnd, brianLinesOf, questionPrompt, shownLines, standingWords, type BrianLine } from "./brief";
 import { namesSubject } from "./lib/lead";
 import type { Reviewer, ReviewerTend, VerdictInput } from "./reviewer";
 
@@ -92,6 +92,10 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 
 	return {
 		remember: (sessionId: string, read: TranscriptReader): void => { options.transcripts.set(sessionId, read); },
+		standing: async (sessionId: string): Promise<string> => {
+			const read = options.transcripts.get(sessionId);
+			return read === undefined ? "" : standingWords(brianLinesOf(await readAll(read)));
+		},
 		gated: (sessions: readonly GatedSession[]): void => {
 			for (const session of sessions) known.set(session.sessionId, { id: session.sessionId, callsign: session.callsign, parentId: parentOf(session) });
 		},

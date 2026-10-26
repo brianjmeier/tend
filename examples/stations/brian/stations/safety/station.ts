@@ -114,6 +114,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const reviewer = createReviewer({
 		stationId: SAFETY_STATION,
 		preamble: () => reviewerPreamble(SAFETY_STATION, policy),
+		standing: (caller) => brianSaid.standing(caller),
 		clock: seams.clock,
 		newCheckId: seams.newId,
 		held: seams.held,

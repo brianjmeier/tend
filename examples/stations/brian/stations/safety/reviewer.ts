@@ -26,6 +26,7 @@ export type VerdictInput = { check: string; allow: boolean; reason: string };
 export type ReviewerOptions = {
 	stationId: string;
 	preamble: () => string;
+	standing: (caller: string) => Promise<string>;
 	clock: KitTimers;
 	newCheckId: () => string;
 	held: HeldChecks;
@@ -72,7 +73,25 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const quiet = new Map<string, { revision: number; at: number }>();
 	const replaced = new Map<string, string>();
 	const alarmed = new Set<string>();
+	const shown = new Map<string, string>();
 	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, report: options.report });
+
+	const standingOf = (caller: string): Promise<string | null> => options.standing(caller).catch((error: unknown) => {
+		options.report(`Brian's standing words for ${caller} could not be read: ${messageOf(error)}`);
+		return null;
+	});
+
+	const briefed = (preamble: boolean, standing: string | null, seen: string | undefined, words: string): string => {
+		const parts = preamble ? [options.preamble()] : [];
+		if (standing !== null && standing !== seen) parts.push(standing);
+		return [...parts, words].filter((part) => part !== "").join("\n\n");
+	};
+
+	const promptWith = async (sessions: ReviewerSessions, caller: string, id: string, preamble: boolean, words: string): Promise<void> => {
+		const standing = await standingOf(caller);
+		await sessions.prompt({ id, message: briefed(preamble, standing, preamble ? undefined : shown.get(id), words), delivery: "steer", recall: null });
+		if (standing !== null) shown.set(id, standing);
+	};
 
 	const heldFor = (caller: string | null): number => [...pending.values()].filter((check) => (check.caller ?? null) === caller).length;
 
@@ -98,6 +117,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const retire = async (sessions: ReviewerSessions, caller: string, id: string, why: string): Promise<void> => {
 		retired.add(id);
 		quiet.delete(id);
+		shown.delete(id);
 		const current = assigned.get(caller)?.id ?? id;
 		if (current === id) assigned.delete(caller);
 		for (const [checkId, check] of [...pending]) {
@@ -119,6 +139,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const deleteReporting = async (sessions: ReviewerSessions, id: string): Promise<boolean> => {
 		try {
 			await sessions.delete(id);
+			shown.delete(id);
 			return true;
 		} catch (error) {
 			options.report(`The Safety reviewer ${id} could not be deleted: ${messageOf(error)}`);
@@ -178,7 +199,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		const owed = owedBy(id);
 		options.report(`The Safety reviewer ${id} for ${caller} ended its turn without a verdict, so a fresh reviewer takes its ${String(owed.length)} check(s).`);
 		try {
-			const fresh = await start(tend.sessions, caller, `${options.preamble()}\n\n${owed.map(([, check]) => check.words).filter((words) => words !== "").join("\n\n")}`, owed.length, null);
+			const fresh = await start(tend.sessions, caller, owed.map(([, check]) => check.words).filter((words) => words !== "").join("\n\n"), owed.length, null);
 			replaced.set(fresh.id, id);
 			for (const [checkId, check] of owed) if (pending.get(checkId) === check) check.reviewer = fresh.id;
 		} catch (error) {
@@ -223,12 +244,12 @@ export const createReviewer = (options: ReviewerOptions) => {
 				await sessions.revive(standing.id, { then: "words" });
 			} catch (error) {
 				options.report(`The Safety reviewer ${standing.id} for ${caller} could not be revived, so a fresh one starts: ${messageOf(error)}`);
-				const fresh = await start(sessions, caller, `${options.preamble()}\n\n${message}`, 1, standing.id);
+				const fresh = await start(sessions, caller, message, 1, standing.id);
 				for (const check of pending.values()) if (check.reviewer === standing.id) check.reviewer = fresh.id;
 				return fresh.id;
 			}
 			revived.add(standing.id);
-			await sessions.prompt({ id: standing.id, message: standing.briefed ? message : `${options.preamble()}\n\n${message}`, delivery: "steer", recall: null });
+			await promptWith(sessions, caller, standing.id, !standing.briefed, message);
 			return standing.id;
 		})();
 		waking.set(caller, woken);
@@ -237,9 +258,12 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return woken;
 	};
 
-	const start = (sessions: ReviewerSessions, caller: string, prompt: string, reviews: number, retired: string | null): Promise<Assigned> => {
+	const start = (sessions: ReviewerSessions, caller: string, words: string, reviews: number, retired: string | null): Promise<Assigned> => {
 		const spawning = (async () => {
+			const standing = await standingOf(caller);
+			const prompt = briefed(true, standing, undefined, words);
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt } });
+			if (standing !== null) shown.set(id, standing);
 			const fresh = { id, reviews, briefed: true };
 			assigned.set(caller, fresh);
 			options.onFresh(caller);
@@ -259,10 +283,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 		if (standing !== null && (standing.reviews < options.maxReviews || isAnswering)) {
 			assigned.set(caller, { id: standing.id, reviews: standing.reviews + 1, briefed: true });
 			if (standing.resting) return wake(sessions, caller, standing, [words]);
-			await sessions.prompt({ id: standing.id, message: standing.briefed ? words : `${options.preamble()}\n\n${words}`, delivery: "steer", recall: null });
+			await promptWith(sessions, caller, standing.id, !standing.briefed, words);
 			return standing.id;
 		}
-		return (await start(sessions, caller, `${options.preamble()}\n\n${words}`, 1, standing?.id ?? null)).id;
+		return (await start(sessions, caller, words, 1, standing?.id ?? null)).id;
 	};
 
 	const ready = (caller: string): string => {
@@ -308,7 +332,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			await reconcile(tend, onBoard);
 			const missing = callers.filter((caller) => !starting.has(caller) && waitingToRestart(caller) === null && standingFor(caller, onBoard) === null);
 			const started = await Promise.allSettled(missing.map(async (caller) => {
-				const fresh = await start(sessions, caller, `${options.preamble()}\n\n${ready(caller)}`, 0, null);
+				const fresh = await start(sessions, caller, ready(caller), 0, null);
 				const probe = pending.get(readyIdOf(caller));
 				if (probe !== undefined) probe.reviewer = fresh.id;
 			}));

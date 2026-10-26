@@ -263,6 +263,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-109 — Stop is always there while a message is on its way, and Stop before any output pulls the message back into the composer](upkeep/issues/109-stop-pulls-an-unanswered-message-back.md) | bug | done |
 | [UPK-110 — The questions widget redraws after a board revision clash instead of dropping the draw](upkeep/issues/110-questions-widget-redraws-after-revision-clash.md) | bug | done |
 | [UPK-111 — Upkeep's pass, health run and actions stop when told, and no pass runs for 10 minutes](upkeep/issues/111-upkeep-stops-when-told.md) | bug | done |
+| [UPK-112 — A fresh Safety reviewer is handed Brian's standing words in the conversation it gates](upkeep/issues/112-safety-reviewer-keeps-brians-standing-words.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

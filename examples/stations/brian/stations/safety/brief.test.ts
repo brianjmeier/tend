@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ConversationTranscriptRow, GatedCall } from "tend";
 
-import { checkPrompt, deltaOf, personWordsOf, prNamed, reviewerPreamble } from "./brief";
+import { brianLinesOf, checkPrompt, deltaOf, personWordsOf, prNamed, reviewerPreamble, standingWords } from "./brief";
 
 const row = (role: "user" | "agent" | "tool" | "note", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const tool = (name: string, input: unknown): ConversationTranscriptRow => ({ item: { role: "agent", parts: [{ kind: "tool", callId: "c1", name, input, state: "done" }] } });
@@ -32,6 +32,11 @@ describe("the reviewer's brief", () => {
 		expect(preamble).toContain("call mcp__tend__actions_safety_askBrianSaid({ check, session, claim }) once for that check");
 		expect(preamble).toContain("answer it with mcp__tend__actions_safety_brianSaid({ question, said, quote })");
 		expect(preamble.endsWith("The policy:\n\nDeny destruction.")).toBe(true);
+	});
+
+	test("a standing order Brian gave in the conversation covers every later case it names until he takes it back, typos and all", () => {
+		const preamble = reviewerPreamble("safety", "Deny destruction.");
+		expect(preamble).toContain("A standing order Brian gave in this conversation (\"rebase what the herald flags\") covers every later case it names, until Brian takes it back: allow those cases and quote it as the reason. A typo does not void it.");
 	});
 
 	test("a check carries the call, who makes it, the station's policy and the conversation since the last check", () => {
@@ -93,5 +98,30 @@ describe("Brian's own words", () => {
 	test("are his typed messages: mail, Claude Code task notifications and agent text are left out", () => {
 		const rows = [row("user", "rebase 3430"), row("user", "<task-notification><status>completed</status></task-notification>"), row("user", "[tend mail] go"), row("agent", "Done."), row("user", "do both good find")];
 		expect(personWordsOf(rows)).toEqual(["rebase 3430", "do both good find"]);
+	});
+});
+
+describe("Brian's standing words", () => {
+	test("are every Brian line of the conversation, each after the agent message it answered", () => {
+		const rows = [row("agent", "Should I rebase the flagged ones?"), row("user", "rebase what the herald flags"), row("user", "[tend mail] herald: #4102 conflicts"), row("agent", "Rebased #4102."), row("user", "thanks")];
+		const words = standingWords(brianLinesOf(rows));
+		expect(words).toContain("Brian's standing words in this conversation");
+		expect(words).toContain('Agent asked: "Should I rebase the flagged ones?"\nBrian: rebase what the herald flags');
+		expect(words).toContain('Agent asked: "Rebased #4102."\nBrian: thanks');
+		expect(words).not.toContain("herald: #4102 conflicts");
+	});
+
+	test("keep the newest lines within the budget and say how many older ones were left out", () => {
+		const rows = Array.from({ length: 80 }, (_, index) => [row("agent", `question ${String(index)}`), row("user", `order ${String(index)} ${"x".repeat(1_500)}`)]).flat();
+		const words = standingWords(brianLinesOf(rows));
+		expect(words).toContain("Brian: order 79 ");
+		expect(words).toContain('Agent asked: "question 79"');
+		expect(words).not.toContain("Brian: order 0 ");
+		expect(words).toMatch(/\[\.\.\. \d+ older messages left out \.\.\.\]/);
+		expect(words.length).toBeLessThan(70_000);
+	});
+
+	test("are empty when Brian wrote nothing", () => {
+		expect(standingWords(brianLinesOf([row("agent", "Done."), row("user", "[tend mail] go")]))).toBe("");
 	});
 });

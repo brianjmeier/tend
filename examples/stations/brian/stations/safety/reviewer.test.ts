@@ -41,7 +41,7 @@ const reviewerOn = (id: string, caller: string | null, alive = true): Standing =
 type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
 const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
 
-const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error } = {}) => {
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string> } = {}) => {
 	const mailed: { id: string; to?: "user"; body: string }[] = [];
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
@@ -75,7 +75,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } } };
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
 	const review = (caller: string, subject?: string) => reviewer.review(tend, board, callOf(caller, subject), "delta", null);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
@@ -499,6 +499,79 @@ describe("a retired reviewer is deleted, never archived", () => {
 	});
 });
 
+describe("Brian's standing words", () => {
+	test("a fresh reviewer starts with them, and a check repeats them only when they changed", async () => {
+		const standing = new Map([[A, "STANDING one"]]);
+		const made = world({}, { maxReviews: 50, standing });
+		await made.reviewer.gated(made.tend, made.board, [A]);
+		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nSTANDING one\n\n");
+		made.answer("reviewer-1", "ready-" + A);
+		const first = made.review(A);
+		await settle();
+		expect(made.prompts.at(-1)!.message).toStartWith("Check chk-1");
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		standing.set(A, "STANDING two");
+		const second = made.review(A);
+		await settle();
+		expect(made.prompts.at(-1)!.message).toStartWith("STANDING two\n\nCheck chk-2");
+		made.answer("reviewer-1", "chk-2");
+		await second;
+	});
+
+	test("a revived reviewer is handed them only when they changed while it rested", async () => {
+		const standing = new Map([[A, "STANDING one"]]);
+		const made = world({}, { maxReviews: 50, standing });
+		const first = made.review(A);
+		await settle();
+		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nSTANDING one\n\nCheck chk-1");
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		const rest = () => { const session = made.board.find((candidate) => candidate.id === "reviewer-1")!; session.alive = false; session.conversation = { status: "exited", revision: 0, turnEnd: { kind: "ended" } }; };
+		rest();
+		const second = made.review(A);
+		await settle();
+		expect(made.revived).toEqual(["reviewer-1"]);
+		expect(made.prompts.at(-1)!.message).toStartWith("Check chk-2");
+		made.answer("reviewer-1", "chk-2");
+		await second;
+		rest();
+		standing.set(A, "STANDING two");
+		const third = made.review(A);
+		await settle();
+		expect(made.prompts.at(-1)!.message).toStartWith("STANDING two\n\nCheck chk-3");
+		made.answer("reviewer-1", "chk-3");
+		await third;
+	});
+
+	test("a fresh reviewer started when the old one cannot be revived is handed them", async () => {
+		const made = world({ revive: async () => { throw new Error("no recorded launch"); } }, { deadlineMs: 30 * 60_000, standing: new Map([[A, "STANDING one"]]) });
+		const first = made.review(A);
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		const session = made.board.find((candidate) => candidate.id === "reviewer-1")!;
+		session.alive = false;
+		session.conversation = { status: "failed", revision: 0 };
+		const next = made.review(A);
+		await settle();
+		expect(made.spawned[1]!.prompt).toStartWith("PREAMBLE\n\nSTANDING one\n\nCheck chk-2");
+		made.answer("reviewer-2", "chk-2");
+		await next;
+	});
+
+	test("a check still reaches the reviewer when they cannot be read", async () => {
+		const made = world({}, {});
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => { throw new Error("transcript gone"); }, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
+		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null);
+		await settle();
+		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nCheck chk-1");
+		expect(made.reports.join("\n")).toContain("transcript gone");
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, made.board);
+		await pending;
+	});
+});
+
 describe("a reviewer the daemon stopped is not a failure", () => {
 	const stopped = (made: ReturnType<typeof world>, id: string, conversation: Glance) => {
 		const session = made.board.find((candidate) => candidate.id === id)!;
@@ -590,6 +663,23 @@ describe("a reviewer whose turn ends without a verdict", () => {
 		await made.reconcile();
 		await settle();
 	};
+
+	test("its replacement is handed Brian's standing words before the checks it takes over", async () => {
+		const standing = new Map([[A, "STANDING: rebase what the herald flags"]]);
+		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50, standing });
+		const first = made.review(A, "a");
+		await settle();
+		made.answer("reviewer-1", "chk-1");
+		await first;
+		const held = made.review(A, "b");
+		await settle();
+		await quietFor(made, "reviewer-1");
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		expect(made.spawned[1]!.prompt).toStartWith("PREAMBLE\n\nSTANDING: rebase what the herald flags\n\nCheck chk-2");
+		expect(made.spawned[1]!.prompt).toContain("Check chk-2");
+		made.answer("reviewer-2", "chk-2");
+		await held;
+	});
 
 	test("(a) is deleted and replaced, and every check it held for that caller goes to the replacement", async () => {
 		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
