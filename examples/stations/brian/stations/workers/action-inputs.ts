@@ -168,6 +168,7 @@ export const listMonitorsInput = {
 	includeSource: { type: "boolean", optional: true },
 } as const;
 export const setMonitorInput = { monitorId: "string", enabled: "boolean" } as const;
+export const readSavedCodeInput = { sessionId: "string" } as const;
 export const monitorIdInput = { monitorId: "string" } as const;
 
 export const workerBoardsInput = {

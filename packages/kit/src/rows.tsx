@@ -198,12 +198,36 @@ export function Plate({
 
 /** A chip on a row: the text alone, or the text with the whole value it
  *  stands for as its tooltip — a branch chip is the branch's tail (WK-04)
- *  and its title the branch itself. */
-export type RowChip = string | { readonly text: string; readonly title?: string; readonly tone?: ChipTone }
+ *  and its title the branch itself. A chip with `onOpen` is a press that
+ *  opens what it names, apart from the row. */
+export type RowChip = string | { readonly text: string; readonly title?: string; readonly tone?: ChipTone; readonly onOpen?: () => void }
 
 const chipText = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.text)
 const chipTitle = (chip: RowChip): string => (typeof chip === "string" ? chip : chip.title ?? chip.text)
 const chipTone = (chip: RowChip): ChipTone => (typeof chip === "string" ? "neutral" : chip.tone ?? "neutral")
+const chipOpen = (chip: RowChip): (() => void) | undefined => (typeof chip === "string" ? undefined : chip.onOpen)
+
+function RowChipCell({ chip, className }: { readonly chip: RowChip; readonly className: string }) {
+  const body = (
+    <Chip tone={chipTone(chip)} className={className} title={chipTitle(chip)}>
+      {chipText(chip)}
+    </Chip>
+  )
+  const open = chipOpen(chip)
+  if (open === undefined) return body
+  return (
+    <button
+      type="button"
+      className={cx("flex min-w-0 cursor-pointer rounded-chip", FOCUS_RING)}
+      onClick={(event) => {
+        event.stopPropagation()
+        open()
+      }}
+    >
+      {body}
+    </button>
+  )
+}
 
 export type InsideRow = RowProps & { readonly id: string }
 
@@ -600,9 +624,7 @@ function RowAt({
               {chips.length > 0 ? (
                 <span className="flex min-w-0 max-w-[40%] shrink-0 gap-1">
                   {chips.map((chip, index) => (
-                    <Chip key={chipText(chip)} tone={chipTone(chip)} className={index === 0 && chips.length > 1 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} title={chipTitle(chip)}>
-                      {chipText(chip)}
-                    </Chip>
+                    <RowChipCell key={chipText(chip)} chip={chip} className={index === 0 && chips.length > 1 ? "max-w-[12ch] shrink-0" : "min-w-0 max-w-full"} />
                   ))}
                 </span>
               ) : null}

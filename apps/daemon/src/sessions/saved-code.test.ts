@@ -15,7 +15,7 @@ import {
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import { createSessionCode, type SessionCode } from "./saved-code"
+import { createSessionCode, heldCodeOf, type SessionCode } from "./saved-code"
 
 const directories: string[] = []
 let runtime: ReturnType<typeof createDaemonRuntime>
@@ -178,6 +178,28 @@ describe("saved code", () => {
       stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== "sess-a") })),
     }))
     await expect(code.list(a)).rejects.toThrow(/sess-a/)
+    await writer.close()
+  })
+
+  test("the station that holds a session reads its saved code, sources included, in name order; it keeps none", async () => {
+    const { code, writer } = await world()
+    await code.save({ name: "pr-card", kind: "render", source: render, args: { title: "string" } }, a)
+    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
+    expect(heldCodeOf(writer.current(), "workers", { session: "sess-a" })).toEqual({
+      code: [
+        { name: "gather", kind: "program", source: "return 1", sha256: sha("return 1"), revision: 1, savedBy: { session: "sess-a", callsign: "called-sess-a" }, savedAt: "2026-10-25T09:00:00.000Z" },
+        { name: "pr-card", kind: "render", source: render, args: { title: "string" }, sha256: sha(render), revision: 1, savedBy: { session: "sess-a", callsign: "called-sess-a" }, savedAt: "2026-10-25T09:00:00.000Z" },
+      ],
+    })
+    expect(heldCodeOf(writer.current(), "workers", { session: "sess-b" })).toEqual({ code: [] })
+    await writer.close()
+  })
+
+  test("a station reads no saved code of a session it does not hold", async () => {
+    const { code, writer } = await world()
+    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
+    expect(() => heldCodeOf(writer.current(), "prs", { session: "sess-a" })).toThrow(/does not hold "sess-a"/)
+    expect(() => heldCodeOf(writer.current(), "workers", { session: "sess-gone" })).toThrow(/does not hold "sess-gone"/)
     await writer.close()
   })
 })

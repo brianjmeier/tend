@@ -486,6 +486,23 @@ describe("rows and tabs", () => {
     expect(view.getByRole("button", { name: "More" })).not.toBeNull()
   })
 
+  test("a chip that opens something is a press of its own: it opens what it names, not the row", () => {
+    const opened: string[] = []
+    const view = render(
+      <Row
+        name="Fix the wheel focus ring"
+        state="working"
+        word="working"
+        age="2h"
+        chips={["tend", { text: "2 saved · 1 of 3 alert", title: "gather · program", tone: "amber", onOpen: () => opened.push("chip") }]}
+        onOpen={() => opened.push("row")}
+      />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "2 saved · 1 of 3 alert" }))
+    expect(opened).toEqual(["chip"])
+    expect(view.queryByRole("button", { name: "tend" })).toBeNull()
+  })
+
   test("a row is unselectable text with the name and the branch as tooltips, hands right-click to the view, and wears its selection", () => {
     const menus: Array<[number, number]> = []
     const view = render(

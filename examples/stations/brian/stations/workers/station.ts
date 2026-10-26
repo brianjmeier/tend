@@ -20,6 +20,7 @@ import {
 	prestartInput,
 	draftInput,
 	draftWordsInput,
+	readSavedCodeInput,
 	type DelegateInput,
 } from "./action-inputs";
 import { type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
@@ -49,8 +50,8 @@ import { recoverGitHubRequests } from "./lib/github-requests";
 import { createMonitorActions, type MonitorCaller } from "./monitors/monitor-actions";
 import { createSessionMonitors, wakeAtInput } from "./lib/session-monitors";
 import { slackWatchDescription, slackWatchOfLink, slackWatchSource } from "./monitors/slack-watch";
-import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
-import { createMonitorRunner } from "./monitors/monitor-runner";
+import { savedCodeFactsOf, type MonitorFacts, type SavedCodeFacts } from "./monitors/monitor-facts";
+import { createMonitorRunner, MONITOR_EVERY_MS } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard, type WorkerTend } from "./lib/worker-delegation";
@@ -93,7 +94,7 @@ import { namesSubject, wordsOf, type Subject } from "./lib/lead";
 import { ancestorsOf } from "./lib/worker-ancestry";
 import { isGoneState, switchOnOtherStations, switchProgramInput, type Reach } from "./lib/switch-program";
 import { workersScreen } from "./view-model";
-import { topRowsOf } from "./view-model-rows";
+import { codeChipOf, codeFactsOf, topRowsOf, type CodeFacts } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { PR_REF_KIND, ticketOfRefs, wornOnTicket, type ProjectIndex } from "./lib/projects";
@@ -138,6 +139,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	ask: "Ask a question",
 	answer: "Answer an ask",
 	readWorkerTranscript: "Read a Worker's conversation",
+	readSavedCode: "Read a Worker's saved code",
 	replyToWorker: "Reply to a Worker",
 	stationSource: "Copy a station's source",
 	replaceStation: "Stage a station change",
@@ -355,12 +357,13 @@ export const createWorkersStation = (
 		createId: profile.execution.newId,
 	});
 	let standingMonitors: MonitorFacts = {};
+	let standingSaved: SavedCodeFacts = {};
 	let standingHandoffs: Readonly<Record<string, string>> = {};
 	const wornChips = new Map<string, string>();
-	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts, waiting: ReadonlyMap<string, string>) => {
+	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, code: CodeFacts, waiting: ReadonlyMap<string, string>) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
 		const isOnBoard = (worker: WorkerSummary): worker is WorkerSummary & { sessionId: string } => worker.sessionId !== null && onBoard.has(worker.sessionId);
-		const chipsOf = (sessionId: string): string[] => [monitorsChip(monitors[sessionId] ?? [])?.text ?? "", waiting.get(sessionId) ?? ""].filter((chip) => chip !== "");
+		const chipsOf = (sessionId: string): string[] => [codeChipOf(sessionId, code)?.text ?? "", waiting.get(sessionId) ?? ""].filter((chip) => chip !== "");
 		const wearing = projection.workers.filter(isOnBoard).map((worker) => ({ worker, worn: chipsOf(worker.sessionId) }));
 		const hasChanged = ({ worker, worn }: (typeof wearing)[number]): boolean => wornChips.get(worker.sessionId) !== worn.join("\n");
 		for (const { worker, worn } of wearing.filter(hasChanged)) {
@@ -470,6 +473,7 @@ export const createWorkersStation = (
 			backlog: backlogId,
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
+			saved: standingSaved,
 			handoffs: standingHandoffs,
 			folders,
 			asks: open,
@@ -717,7 +721,7 @@ export const createWorkersStation = (
 		machine,
 		mail: { relations: (sender, recipient) => relationTagsOf(standing?.workers ?? [], sender, recipient) },
 		loop: {
-			every: "30s",
+			every: `${MONITOR_EVERY_MS / 1_000}s`,
 			run: async (tend, ctx) => {
 				await quietly(recoverGitHubRequests(tend.requests, prsId));
 				const handoffs = await babysitting.advance({
@@ -777,7 +781,8 @@ export const createWorkersStation = (
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await quietly(lead.passMonitors(tend, ctx.sessions));
-				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
+				standingSaved = await savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.held({ session }));
+				await wearChips(tend, ctx, projection, { monitors: standingMonitors, saved: standingSaved }, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));
 				await publishWith(tend, ctx, projection, index);
 				await lead.passWatches(tend, ctx.sessions);
 				await quietly(lead.passTalkBack(tend, ctx.sessions));
@@ -1050,6 +1055,13 @@ export const createWorkersStation = (
 					}, monitorCallerOf(ctx), ctx.signal);
 				},
 			},
+			readSavedCode: {
+				description: "Read what a Worker's session saved, sources included: {code: [{name, kind, source, args?, sha256, revision, savedBy, savedAt}]}.",
+				access: "user",
+				delegable: true,
+				input: readSavedCodeInput,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof readSavedCodeInput>) => tend.code.held({ session: input.sessionId }),
+			},
 			listMonitors: {
 				description: "Your monitors with their last run (status, summary, data, log) and whether one is paused. The user sees every Worker's, or one Worker's by workerId.",
 				access: "station",
@@ -1101,7 +1113,7 @@ export const createWorkersStation = (
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
 					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
-					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
+					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, codeFactsOf(region), now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId), (sessionId) => boardAsksOn(ctx.sessions, sessionId).filter((ask) => ask.answer === null).map((ask) => ({ id: ask.id, waits: ask.wait.waits, questions: ask.questions.map((question) => ({ question: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })) }))) };
 				},

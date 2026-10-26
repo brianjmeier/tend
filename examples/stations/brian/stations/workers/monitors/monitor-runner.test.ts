@@ -7,7 +7,7 @@ import { REQUEST_ID_PATTERN, type PermissionJudgeCommandInput, type PermissionJu
 import { testClock } from "tend/testing";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
-import { createMonitorStore, isCheckMonitor, MONITORS_FILE, type CheckMonitor } from "../lib/worker-monitors";
+import { createMonitorStore, isCheckMonitor, MONITORS_FILE, type CheckMonitor, type MonitorResult } from "../lib/worker-monitors";
 import type { RosterEntry } from "../lib/worker-roster";
 import { createSessionMonitors } from "../lib/session-monitors";
 import { createMonitorActions, type MonitorPolicyInput } from "./monitor-actions";
@@ -429,4 +429,60 @@ test("the Lead Worker holds its own monitors, apart from any Worker's, and a Wor
 	expect((await w.actions.list({}, lead)).monitors).toHaveLength(1);
 	await w.actions.remove({ monitorId }, lead);
 	expect((await w.actions.list({}, lead)).monitors).toEqual([]);
+});
+
+const STRIP: MonitorResult[] = [
+	{ at: "2026-10-09T12:00:00.000Z", status: "ok" },
+	{ at: "2026-10-09T12:00:30.000Z", status: "alert" },
+	{ at: "2026-10-09T12:01:00.000Z", status: "error" },
+	{ at: "2026-10-09T12:01:30.000Z", status: "ok" },
+];
+
+test("a check keeps its last results as a strip, when it last alerted, and its next run; its fact carries them with its when and then", async () => {
+	const w = world();
+	await w.add({ when: "turns-alert", once: false, then: { kind: "mail" } });
+	const runner = w.runner();
+	w.alert();
+	await w.clock.advance(30_000);
+	await runner.tick(w.tend, running);
+	w.fail(new Error("Source unavailable"));
+	await w.clock.advance(30_000);
+	await runner.tick(w.tend, running);
+	w.ok();
+	await w.clock.advance(30_000);
+	const facts = await runner.tick(w.tend, running);
+	expect(await w.only()).toMatchObject({ recent: STRIP, alertedAt: "2026-10-09T12:00:30.000Z" });
+	expect(facts[OWNER]).toEqual([{
+		id: "monitor-1",
+		name: "upstream-done",
+		enabled: true,
+		status: "ok",
+		summary: "upstream ok",
+		at: "2026-10-09T12:01:30.000Z",
+		runs: 4,
+		ran: null,
+		failures: 0,
+		alertedAt: "2026-10-09T12:00:30.000Z",
+		next: "2026-10-09T12:02:00.000Z",
+		when: "when it turns alert",
+		then: "mail",
+		recent: STRIP,
+	}]);
+});
+
+test("the strip keeps only the last eight results, and a paused check has no next run", async () => {
+	const w = world();
+	await w.add({ when: "every-alert", once: true, then: update });
+	const runner = w.runner();
+	for (let run = 0; run < 9; run += 1) {
+		await w.clock.advance(30_000);
+		await runner.tick(w.tend, running);
+	}
+	expect((await w.only()).recent?.map((result) => result.at)).toEqual(
+		[2, 3, 4, 5, 6, 7, 8, 9].map((step) => new Date(Date.parse("2026-10-09T12:00:00.000Z") + step * 30_000).toISOString()),
+	);
+	w.fail(new Error("Source unavailable"));
+	for (let run = 0; run < 3; run += 1) await runner.tick(w.tend, running);
+	const [fact] = (await runner.tick(w.tend, running))[OWNER] ?? [];
+	expect(fact).toMatchObject({ status: "paused", failures: 3, next: null, when: "on every alert, once", then: "run backlog.update" });
 });

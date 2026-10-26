@@ -1,5 +1,5 @@
 import type { Ask } from "./lib/asks";
-import type { MonitorFacts } from "./monitors/monitor-facts";
+import type { MonitorFacts, SavedCodeFacts } from "./monitors/monitor-facts";
 import type { WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./folders/worker-folders";
 import type { WorkersFiled } from "./worker-filing";
@@ -17,6 +17,7 @@ export type { WorkerRole } from "./lib/worker-roster";
 export type WorkersDraw = WorkersProjection & {
 	login?: string;
 	monitors?: MonitorFacts;
+	saved?: SavedCodeFacts;
 	handoffs?: Readonly<Record<string, string>>;
 };
 

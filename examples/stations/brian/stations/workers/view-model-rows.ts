@@ -1,5 +1,5 @@
 import type { WorkerState, WorkerSummary } from "./controller";
-import { monitorsChip, type MonitorFacts, type MonitorsChip } from "./monitors/monitor-facts";
+import { codeChip, type CodeChip, type MonitorFacts, type SavedCodeFacts } from "./monitors/monitor-facts";
 import {
 	folderSort,
 	slotsIn,
@@ -47,7 +47,7 @@ export type WorkerRow = {
 	ask: ConversationAsk | null;
 	chips: WorkspaceChip[];
 	branch: string | null;
-	monitors: MonitorsChip | null;
+	code: CodeChip | null;
 	at: string | null;
 	lastActiveAt: string | null;
 	promptedAt: string | null;
@@ -201,8 +201,18 @@ export const handoffChips = (handoffs: Readonly<Record<string, string>>, session
 	return word === undefined ? [] : [{ text: word, title: word }];
 };
 
-const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
-	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
+export type CodeFacts = { readonly monitors: MonitorFacts; readonly saved: SavedCodeFacts };
+
+export const NO_CODE: CodeFacts = { monitors: {}, saved: {} };
+
+export const codeFactsOf = (draw: { readonly monitors?: MonitorFacts; readonly saved?: SavedCodeFacts } | null | undefined): CodeFacts => ({
+	monitors: draw?.monitors ?? {},
+	saved: draw?.saved ?? {},
+});
+
+export const codeChipOf = (sessionId: string, { monitors, saved }: CodeFacts): CodeChip | null => codeChip(saved[sessionId] ?? [], monitors[sessionId] ?? []);
+
+const codeOf = (sessionId: string | null, code: CodeFacts): CodeChip | null => (sessionId === null ? null : codeChipOf(sessionId, code));
 
 const wordOf = (life: RowLife, worker: WorkerSummary | undefined, session: ScreenSession | undefined): string => {
 	if (isWaitingForMemory(session)) return WAITING_FOR_MEMORY;
@@ -216,7 +226,7 @@ const wordOf = (life: RowLife, worker: WorkerSummary | undefined, session: Scree
 type RowFacts = {
 	readonly bySlot: ReadonlyMap<string, WorkerSummary>;
 	readonly sessions: ReadonlyMap<string, ScreenSession>;
-	readonly monitors: MonitorFacts;
+	readonly code: CodeFacts;
 	readonly now: number;
 	readonly login: string | null;
 	readonly asks: readonly Ask[];
@@ -230,7 +240,7 @@ const filingOf = (slot: string, filed: Readonly<Record<string, WorkerFiling>>): 
 };
 
 const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
-	const { monitors, now, login, asks, handoffs } = facts;
+	const { code, now, login, asks, handoffs } = facts;
 	const worker = facts.bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : facts.sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
@@ -251,7 +261,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		ask: askOf(session),
 		chips: [...workspaceChips(worker?.workspace, login), ...handoffChips(handoffs, node.sessionId)],
 		branch: branchOf(worker?.workspace),
-		monitors: monitorsOf(node.sessionId, monitors),
+		code: codeOf(node.sessionId, code),
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
 		promptedAt: session?.lastPromptAt ?? worker?.createdAt ?? session?.createdAt ?? null,
@@ -282,7 +292,7 @@ const looseRowOf = (session: ScreenSession, { now, asks, filed, handoffs }: RowF
 		ask: askOf(session),
 		chips: handoffChips(handoffs, session.id),
 		branch: null,
-		monitors: null,
+		code: null,
 		at: session.createdAt ?? null,
 		lastActiveAt: session.lastActiveAt ?? null,
 		promptedAt: session.lastPromptAt ?? session.createdAt ?? null,
@@ -296,7 +306,7 @@ export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
-	monitors: MonitorFacts = {},
+	code: CodeFacts,
 	now: number,
 	login: string | null = null,
 	asks: readonly Ask[] = [],
@@ -306,7 +316,7 @@ export const topRowsOf = (
 	const facts: RowFacts = {
 		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
 		sessions: new Map(sessions.map((session) => [session.id, session])),
-		monitors,
+		code,
 		now,
 		login,
 		asks,

@@ -19,12 +19,16 @@ import {
 	lastOf,
 	MONITOR_PAUSE_AFTER,
 	previousOf,
+	withResult,
 	type CheckMonitor,
 	type MonitorAct,
 	type MonitorLast,
 	type MonitorRecord,
 	type MonitorStore,
 	type MonitorThen,
+	type PrMonitor,
+	type TimerMonitor,
+	type MonitorWhen,
 } from "../lib/worker-monitors";
 import { isRetired, type RosterEntry, type WorkerRoster } from "../lib/worker-roster";
 
@@ -89,19 +93,73 @@ const ranOf = (record: Pick<CheckMonitor, "then" | "act">): string | null =>
 const waitingSummaryOf = (record: Exclude<MonitorRecord, CheckMonitor>): string =>
 	record.kind === "timer" ? `next at ${record.timer.dueAt}` : `waits on ${record.pr.require.join(" and ")}`;
 
-export const factOf = (record: MonitorRecord): MonitorFact => isCheckMonitor(record)
-	? {
-		id: record.id,
-		name: record.name,
-		...opt("description", record.description),
-		enabled: record.enabled,
-		status: factStatusOf(record),
-		summary: record.last?.summary ?? null,
-		at: record.last?.at ?? null,
-		runs: record.runs,
-		ran: ranOf(record),
-	}
-	: { id: record.id, name: record.name, ...opt("description", record.description), enabled: true, status: "pending", summary: waitingSummaryOf(record), at: null, runs: 0, ran: null };
+export const MONITOR_EVERY_MS = 30_000;
+
+const WHEN_WORDS: Readonly<Record<MonitorWhen, string>> = {
+	change: "on a change",
+	"turns-alert": "when it turns alert",
+	"every-alert": "on every alert",
+	never: "never",
+};
+
+const thenWordsOf = (then: MonitorThen): string => (then.kind === "mail" ? "mail" : `run ${then.action.replace(/^actions\./, "")}`);
+
+const checkWhenOf = (record: CheckMonitor): string => (record.once ? `${WHEN_WORDS[record.when]}, once` : WHEN_WORDS[record.when]);
+
+const nextCheckOf = (record: CheckMonitor): string | null => {
+	if (!record.enabled || record.paused !== undefined || record.last === undefined) return null;
+	return new Date(Date.parse(record.last.at) + MONITOR_EVERY_MS).toISOString();
+};
+
+const timerWhenOf = (record: TimerMonitor): string => {
+	const every = record.timer.everyMinutes === undefined ? null : `every ${record.timer.everyMinutes} min`;
+	const at = record.timer.at === undefined ? null : `at ${record.timer.at}`;
+	return [at, every].filter((part) => part !== null).join(", ");
+};
+
+const prsWordOf = (prs: PrMonitor["pr"]["prs"]): string => (prs === "open" ? "open PRs" : prs.map((pr) => `#${pr}`).join(", "));
+
+const checkFactOf = (record: CheckMonitor): MonitorFact => ({
+	id: record.id,
+	name: record.name,
+	...opt("description", record.description),
+	enabled: record.enabled,
+	status: factStatusOf(record),
+	summary: record.last?.summary ?? null,
+	at: record.last?.at ?? null,
+	runs: record.runs,
+	ran: ranOf(record),
+	failures: record.consecutiveFailures,
+	alertedAt: record.alertedAt ?? null,
+	next: nextCheckOf(record),
+	when: checkWhenOf(record),
+	then: thenWordsOf(record.then),
+	recent: record.recent ?? [],
+});
+
+const waitingFactOf = (record: Exclude<MonitorRecord, CheckMonitor>, when: string, then: string, next: string | null): MonitorFact => ({
+	id: record.id,
+	name: record.name,
+	...opt("description", record.description),
+	enabled: true,
+	status: "pending",
+	summary: waitingSummaryOf(record),
+	at: null,
+	runs: 0,
+	ran: null,
+	failures: 0,
+	alertedAt: null,
+	next,
+	when,
+	then,
+	recent: [],
+});
+
+export const factOf = (record: MonitorRecord): MonitorFact => {
+	if (isCheckMonitor(record)) return checkFactOf(record);
+	if (record.kind === "timer") return waitingFactOf(record, timerWhenOf(record), "mail", record.timer.dueAt);
+	return waitingFactOf(record, `${prsWordOf(record.pr.prs)} reach ${record.pr.require.join(" and ")}`, thenWordsOf(record.then), null);
+};
 
 type Outcome = { last: MonitorLast; failures: number; paused: CheckMonitor["paused"]; isTriggered: boolean; mail: string | undefined };
 
@@ -227,14 +285,14 @@ export const createMonitorRunner = ({
 			(error: unknown) => failed(record, at, clock.now() - started, error),
 		);
 		if (stop.aborted) return;
-		const ran = (current: CheckMonitor): CheckMonitor => ({
+		const ran = (current: CheckMonitor): CheckMonitor => withResult({
 			...current,
 			runs: current.runs + 1,
 			consecutiveFailures: outcome.failures,
 			last: outcome.last,
 			...opt("paused", outcome.paused ?? current.paused),
 			enabled: current.enabled && !(outcome.isTriggered && record.once),
-		});
+		}, outcome.last);
 		const then = record.then;
 		if (!outcome.isTriggered || then.kind !== "act") {
 			await store.patchCheck(record.id, ran);

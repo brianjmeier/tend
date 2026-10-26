@@ -12,6 +12,8 @@ import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./station"
 import type { WorkerCard, WorkerSummary } from "./controller"
 import { forgetPendingDraft, NEW_WORKER_DESK } from "./new-worker"
+import { codePageKey } from "./code-page"
+import type { MonitorFact } from "./monitors/monitor-facts"
 
 afterEach(() => { cleanup(); window.localStorage.clear() })
 
@@ -80,6 +82,10 @@ function FakeConversation({ sessionId }: { readonly sessionId: string; readonly 
 function FakeBoards({ address }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string }) {
   return <div data-boards={JSON.stringify(address)} />
 }
+
+const monitorFact = (id: string, name: string, status: "ok" | "alert"): MonitorFact => ({
+  id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3, ran: null, failures: 0, alertedAt: null, next: null, when: "on a change", then: "mail", recent: [],
+})
 
 const daemon = () => {
   const calls: Array<{ action: string; input: Record<string, unknown> }> = []
@@ -477,8 +483,20 @@ describe("the Workers page", () => {
     expect(view.getByText("the-4932-review-bot").getAttribute("title")).toBe("feature/brian/the-4932-review-bot")
   })
 
+  test("a Worker's saved code and monitors are one chip; pressing it opens their page, not the Worker", () => {
+    const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
+    const saved = [{ name: "gather", kind: "program" as const, revision: 1, savedAt: fix.createdAt!, sha256: "a".repeat(64) }]
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ saved: { [fix.id]: saved }, monitors: { [fix.id]: [monitorFact("m-ci", "ci", "alert")] } })} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf(opened, [])} />
+      </TendViewProvider>,
+    )
+    fireEvent.click(view.getByRole("button", { name: "1 saved · 1 of 1 alert" }))
+    expect(opened).toEqual([{ key: codePageKey("s-fix"), how: undefined }])
+  })
+
   test("a Worker's monitors fold into one chip that names each in its title, worded only when one alerts", () => {
-    const monitor = (id: string, name: string, status: "ok" | "alert") => ({ id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3, ran: null })
+    const monitor = monitorFact
     const view = render(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={draw({ monitors: { [fix.id]: [monitor("m-ci", "ci", "ok"), monitor("m-lint", "lint", "alert"), monitor("m-deploy", "deploy", "ok")] } })} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />
@@ -712,6 +730,59 @@ const deskProps = (staged: string, d: ReturnType<typeof daemon>, opened: Array<{
 })
 
 
+
+describe("a Worker's saved code and monitors page", () => {
+  const record = { name: "gather", kind: "program", source: "const prs = await tools.prs()\nreturn prs.length", args: { repo: "string" }, sha256: "ab12cd34ef56".padEnd(64, "0"), revision: 3, savedBy: { session: fix.id, callsign: "fox" }, savedAt: new Date(AT - 2 * 3_600_000).toISOString() }
+  const flapping = {
+    ...monitorFact("m-ci", "ci-red", "alert"),
+    description: "CI on the open PR",
+    summary: "2 checks failing",
+    at: new Date(AT - 60_000).toISOString(),
+    runs: 14,
+    failures: 0,
+    alertedAt: new Date(AT - 60_000).toISOString(),
+    next: new Date(AT + 30_000).toISOString(),
+    when: "on a change",
+    then: "mail",
+    recent: [
+      { at: new Date(AT - 150_000).toISOString(), status: "ok" as const },
+      { at: new Date(AT - 120_000).toISOString(), status: "alert" as const },
+      { at: new Date(AT - 90_000).toISOString(), status: "ok" as const },
+      { at: new Date(AT - 60_000).toISOString(), status: "alert" as const },
+    ],
+  }
+  const page = (dispatch: (action: string, input: object) => Promise<object>, over: Partial<WorkerRegion> = {}) => (
+    <TendViewProvider runtime={runtime}>
+      <Desk {...deskProps(codePageKey("s-fix"), daemon())} draw={draw({ saved: { [fix.id]: [{ name: "gather", kind: "program", revision: 3, savedAt: record.savedAt, sha256: record.sha256 }] }, monitors: { [fix.id]: [flapping] }, ...over })} dispatch={dispatch} />
+    </TendViewProvider>
+  )
+
+  test("lists what the session saved with its source, and every monitor with its rule, its numbers and its last results", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const view = render(page(async (action, input) => { calls.push({ action, input }); return { code: [record] } }))
+    expect(calls).toEqual([{ action: "readSavedCode", input: { sessionId: fix.id } }])
+    const saved = view.getByRole("region", { name: "Saved code" })
+    const gather = await waitFor(() => within(saved).getByRole("article", { name: "gather" }))
+    expect(gather.querySelector("[data-code-preview]")?.textContent).toContain("return prs.length")
+    expect(within(gather).getByText("program")).toBeDefined()
+    expect(within(gather).getByText("revision 3")).toBeDefined()
+    expect(within(gather).getByText("saved 2h ago")).toBeDefined()
+    expect(within(gather).getByText("ab12cd34ef56").getAttribute("title")).toBe(record.sha256)
+    const monitors = view.getByRole("region", { name: "Monitors" })
+    const ci = within(monitors).getByRole("article", { name: "ci-red" })
+    for (const words of ["alert", "CI on the open PR", "2 checks failing", "on a change", "mail", "on", "1m ago", "14", "0", "in under a minute"]) {
+      expect(within(ci).getAllByText(words).length).toBeGreaterThan(0)
+    }
+    const strip = within(ci).getByRole("list", { name: "Last results" })
+    expect(within(strip).getAllByRole("listitem").map((item) => item.getAttribute("aria-label"))).toEqual(["ok, 3m ago", "alert, 2m ago", "ok, 2m ago", "alert, 1m ago"])
+  })
+
+  test("a session that saved nothing and watches nothing says so in each list", async () => {
+    const view = render(page(async () => ({ code: [] }), { saved: {}, monitors: {} }))
+    await waitFor(() => expect(within(view.getByRole("region", { name: "Saved code" })).getByText("Nothing saved")).toBeDefined())
+    expect(within(view.getByRole("region", { name: "Monitors" })).getByText("No monitors")).toBeDefined()
+  })
+})
 
 function HeadConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode; readonly attach?: () => string | null }) {
   return <div data-conversation={sessionId}>{head}</div>

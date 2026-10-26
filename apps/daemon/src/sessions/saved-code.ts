@@ -10,6 +10,8 @@ import {
   savedCodeBytes,
   type SavedCode,
   type SavedCodeEntry,
+  type SavedCodeHeld,
+  type SavedCodeHeldInput,
   type SavedCodeListing,
   type SavedCodeNameInput,
   type SavedCodeSaveInput,
@@ -63,6 +65,15 @@ export const withoutSavedCode = (session: SessionRecord): SessionRecord =>
   session.run?.kind === "conversation" && session.run.savedCode !== undefined
     ? withConversationRun(session, withShelf(session.run, {}))
     : session
+
+const byName = (left: SavedCode, right: SavedCode): number => left.name.localeCompare(right.name)
+
+export const heldCodeOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCodeHeld => {
+  const session = document.stations.find((station) => station.id === stationId)?.sessions.find((candidate) => candidate.id === input.session)
+  if (session === undefined) speakably(`"${stationId}" does not hold "${input.session}"; a station reads only the saved code of a session it holds.`)
+  const shelf = session.run?.kind === "conversation" ? (session.run.savedCode ?? {}) : {}
+  return { code: Object.values(shelf).sort(byName).map((record) => structuredClone(record)) }
+}
 
 const missing = (name: string): never => speakably(`Your session has no saved code "${name}". code.list names what it keeps.`)
 

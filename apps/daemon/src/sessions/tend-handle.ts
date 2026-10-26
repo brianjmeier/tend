@@ -7,6 +7,7 @@ import type { AgentOverride } from "../../../../packages/tend/src/index"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { heldCodeOf } from "./saved-code"
 import type {
   SessionReviveOptions,
   BoardPatchAnswer,
@@ -89,7 +90,7 @@ import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput,
 import { ASK_PERSON_ONLY, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 export { sameJsonPaint, toJsonPaint }
 
-const SAVED_CODE_STAYS_WITH_ITS_SESSION = "Saved code belongs to the session that saved it; station code neither keeps nor reads it."
+const SAVED_CODE_STAYS_WITH_ITS_SESSION = "Saved code belongs to the session that saved it; station code only reads, with code.held, the saved code of a session it holds."
 
 const paint = (value: unknown, what: string): unknown => {
   if (value === undefined) {
@@ -470,6 +471,10 @@ export const makeTendHandle = (options: {
       list: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
       get: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
       remove: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
+      held: async (input) => {
+        assertLive()
+        return heldCodeOf(writer.current(), options.stationId, input)
+      },
     },
     reports: {
       file: async (input) => {

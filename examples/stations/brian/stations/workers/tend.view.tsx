@@ -32,6 +32,7 @@ import { LEAD_REF } from "./lead-ref";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { beginNewWorker, NEW_WORKER_DESK, type DraftOpening } from "./new-worker";
+import { codePageKey } from "./code-page";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { ASKS_SHAPE } from "./lib/asks";
 import { messageOf } from "./lib/errors";
@@ -43,6 +44,7 @@ import { bannerOf } from "./refusals";
 import { workersScreen } from "./view-model";
 import {
 	ageOf,
+	codeFactsOf,
 	dotOf,
 	GROUP_LABEL,
 	isLooseSlot,
@@ -179,7 +181,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
 	const now = Math.floor(useNow() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.filed ?? {}, draw?.handoffs ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
+	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, codeFactsOf(draw), now, login, draw?.asks ?? [], draw?.filed ?? {}, draw?.handoffs ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders, draw?.projects ?? []), [rows, groupBy, draw?.folders, draw?.projects]);
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);
@@ -354,7 +356,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 			state: dotOf(row),
 			word: row.word,
 			age: ageOf(row.at, now),
-			chips: [...(project === null ? [] : [{ text: project.name }]), ...row.chips, ...(row.monitors === null ? [] : [row.monitors])],
+			chips: [...(project === null ? [] : [{ text: project.name }]), ...row.chips, ...(row.code === null ? [] : [{ ...row.code, onOpen: () => stage.open(codePageKey(row.slot)) }])],
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
 			...(row.hand === null ? {} : { hand: row.hand }),

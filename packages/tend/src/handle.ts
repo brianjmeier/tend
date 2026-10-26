@@ -4,7 +4,7 @@ import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
-import type { SavedCode, SavedCodeEntry, SavedCodeListing, SavedCodeNameInput, SavedCodeSaveInput } from "./saved-code"
+import type { SavedCode, SavedCodeEntry, SavedCodeHeld, SavedCodeHeldInput, SavedCodeListing, SavedCodeNameInput, SavedCodeSaveInput } from "./saved-code"
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "./permissions"
 import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
 import type {
@@ -1154,6 +1154,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     get(input: SavedCodeNameInput): Promise<SavedCode>
     /** Verb: forget one of the calling session's saved code. */
     remove(input: SavedCodeNameInput): Promise<void>
+    /** Trusted station code only — no wire verb, no agent tool. Read: the
+     *  saved code of a session this station holds, sources included, in
+     *  name order. The station shows it; it never keeps or runs it. */
+    held(input: SavedCodeHeldInput): Promise<SavedCodeHeld>
   }
 
   reports: {

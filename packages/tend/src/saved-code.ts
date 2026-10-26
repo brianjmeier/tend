@@ -38,6 +38,10 @@ export type SavedCode = SavedCodeEntry & {
 
 export type SavedCodeListing = { readonly code: readonly SavedCodeEntry[] }
 
+export type SavedCodeHeldInput = { readonly session: string }
+
+export type SavedCodeHeld = { readonly code: readonly SavedCode[] }
+
 export type SavedCodeShelf = Readonly<Record<string, SavedCode>>
 
 const encoder = new TextEncoder()

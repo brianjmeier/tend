@@ -128,14 +128,41 @@ describe("tend.permissions", () => {
 })
 
 describe("tend.code", () => {
-  test("station code neither keeps nor reads saved code", async () => {
+  test("station code neither keeps nor reads saved code through the session's own verbs", async () => {
     const writer = await openSeededWriter()
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
-    const refusal = "Saved code belongs to the session that saved it; station code neither keeps nor reads it."
+    const refusal = "Saved code belongs to the session that saved it; station code only reads, with code.held, the saved code of a session it holds."
     await expect(tend.code.save({ name: "gather", kind: "program", source: "return 1" })).rejects.toThrow(refusal)
     await expect(tend.code.list()).rejects.toThrow(refusal)
     await expect(tend.code.get({ name: "gather" })).rejects.toThrow(refusal)
     await expect(tend.code.remove({ name: "gather" })).rejects.toThrow(refusal)
+    await writer.close()
+  })
+
+  test("station code reads the saved code of a session it holds and is refused another station's", async () => {
+    const writer = await openSeededWriter()
+    const record = "(data) => data.title"
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: [{
+          id: "sess-a", callsign: "called-a", identityRevision: 0, displayName: "a", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          token: "tok-a", launch: { executable: "sh" }, card: { station: null, agent: null }, asks: [],
+          run: {
+            kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/state/a.jsonl",
+            summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
+            savedCode: { card: { name: "card", kind: "render", source: record, sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" } },
+          },
+        }],
+      })),
+    }))
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
+    const other = makeTendHandle({ running: STATION_CLOSURE, stationId: "elsewhere", writer })
+    expect(await tend.code.held({ session: "sess-a" })).toEqual({
+      code: [{ name: "card", kind: "render", source: record, sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" }],
+    })
+    await expect(other.code.held({ session: "sess-a" })).rejects.toThrow(/does not hold/)
     await writer.close()
   })
 })

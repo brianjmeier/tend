@@ -15,6 +15,7 @@ import {
 	askOf,
 	lineOf,
 	platesOf,
+	NO_CODE,
 	topRowsOf,
 	workOf,
 	type RowLife,
@@ -170,7 +171,7 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 		ask: null,
 		chips: [],
 		branch: null,
-		monitors: null,
+		code: null,
 		at: null,
 		machine: null,
 		ticket: null,
@@ -450,7 +451,7 @@ describe("topRowsOf", () => {
 	test("the lane's own clock decides idle, not the delegation's age; the branch chip is the tail less Brian's login, capped, and the row keeps the whole branch", () => {
 		const sessions = [session("spoke", { lastActiveAt: ago(2) }), session("quiet", { lastActiveAt: ago(24 * 6) })];
 		const workers = [worker("w-spoke", "spoke"), worker("w-quiet", "quiet")];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
 		expect(rows.map((each) => [each.slot, each.life, each.work])).toEqual([
 			["w-spoke", "settled", "done"],
 			["w-quiet", "settled", "idle"],
@@ -461,31 +462,43 @@ describe("topRowsOf", () => {
 	test("a sub-Worker on its parent's checkout carries the parent's branch, so By branch groups it with the parent", () => {
 		const sessions = [session("parent"), session("child")];
 		const workers = [worker("w-parent", "parent"), worker("w-child", "child", { workspace: { mode: "inherited", cwd: "/clones/x", repository: "tend", branch: "brian/the-4932-review-bot-v0-run-review-prompt", clone: { namespace: "isolated", slot: "w-parent" } } })];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
 		expect(rows.map((each) => [each.slot, each.branch])).toEqual([
 			["w-parent", "brian/the-4932-review-bot-v0-run-review-prompt"],
 			["w-child", "brian/the-4932-review-bot-v0-run-review-prompt"],
 		]);
 	});
+	test("a Worker's saved code and monitors fold into one chip on its row; a Worker with neither carries none", () => {
+		const sessions = [session("saver"), session("plain")];
+		const workers = [worker("w-saver", "saver"), worker("w-plain", "plain")];
+		const monitor = { id: "m1", name: "ci", enabled: true, status: "alert" as const, summary: "red", at: ago(1), runs: 3, ran: null, failures: 0, alertedAt: ago(1), next: null, when: "on a change", then: "mail", recent: [] };
+		const saved = [
+			{ name: "gather", kind: "program" as const, revision: 2, savedAt: ago(3), sha256: "a".repeat(64) },
+			{ name: "pr-card", kind: "render" as const, revision: 1, savedAt: ago(2), sha256: "b".repeat(64) },
+		];
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, { monitors: { saver: [monitor] }, saved: { saver: saved } }, NOW, "brian");
+		expect(rows.map((each) => each.code?.text ?? null)).toEqual(["2 saved · 1 of 1 alert", null]);
+		expect(rows[0]!.code?.tone).toBe("amber");
+	});
 	test("a Worker whose program waits for its machine's memory reads waiting for memory, queued", () => {
 		const sessions = [session("held", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 }, waitingForMemory: { since: ago(1) } } })];
 		const workers = [worker("w-held", "held")];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
 		expect(rows.map((each) => [each.life, each.word])).toEqual([["queued", "waiting for memory"]]);
 	});
 	test("a Worker whose handoff to Pull Requests is waiting carries the reason as its chip", () => {
 		const sessions = [session("handing")];
 		const workers = [worker("w-handing", "handing")];
 		const waiting = { "handing": "waiting for Pull Requests: its turn has not ended" };
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian", [], {}, waiting);
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian", [], {}, waiting);
 		expect(rows[0]!.chips.at(-1)).toEqual({ text: waiting.handing, title: waiting.handing });
-		const none = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		const none = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
 		expect(none[0]!.chips).toEqual(rows[0]!.chips.filter((chip) => chip.text !== waiting.handing));
 	});
 	test("a lane whose turn ended in an error is filed under Needs you, red, saying failed — never Done and settled", () => {
 		const sessions = [session("failed", { lastActiveAt: ago(1), conversation: { status: "failed", pendingRequests: 0, asks: { waiting: 0, open: 0 } } })];
 		const workers = [worker("w-failed", "failed")];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, "brian");
 		expect(rows.map((each) => [each.life, each.work, each.word, dotOf(each)])).toEqual([["broken", "needs", "failed", "broken"]]);
 	});
 	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {
@@ -509,7 +522,7 @@ describe("topRowsOf", () => {
 			ungrouped: [],
 			cleanupFailures: [],
 		};
-		const rows = topRowsOf(workersScreen(projection, [parent, asks, quiet]), [head, ...children], [parent, asks, quiet], {}, NOW);
+		const rows = topRowsOf(workersScreen(projection, [parent, asks, quiet]), [head, ...children], [parent, asks, quiet], NO_CODE, NOW);
 		expect(rows.map((each) => [each.slot, each.life, each.work, each.word])).toEqual([["w-parent", "settled", "needs", "needs you · 1 of 2"]]);
 		expect(rows[0]!.children.map((each) => [each.slot, each.work, each.word])).toEqual([
 			["w-asks", "needs", "needs you"],
@@ -534,7 +547,7 @@ describe("topRowsOf", () => {
 			ungrouped: [],
 			cleanupFailures: [],
 		};
-		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], {}, NOW);
+		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], NO_CODE, NOW);
 		expect(rows[0]!.work).toBe("needs");
 		expect(rows[0]!.ask).toBeNull();
 		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }], requestId: "r1" });
@@ -544,7 +557,7 @@ describe("topRowsOf", () => {
 		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
 		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42, inputRevision: null } });
 		const doneSession = session("done", { lastActiveAt: ago(1) });
-		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, NOW);
+		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], NO_CODE, NOW);
 		expect([doneRows[0]!.work, doneRows[0]!.ask]).toEqual(["needs", null]);
 	});
 	test("an ask on the record (lib/asks) to a ticket or a thread is the row's second line: a wait with the place in the word and a reply the row still takes; an ask to Brian left in the record is the board's, never the row's", () => {
@@ -557,7 +570,7 @@ describe("topRowsOf", () => {
 			{ id: "ask:2", from: { kind: "session" as const, id: "waiting" }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: ago(1), answer: null, movedTo: null },
 			{ id: "ask:0", from: { kind: "session" as const, id: "quiet" }, about: null, to: { kind: "you" as const }, question: "Already answered?", kind: "text" as const, options: [], askedAt: ago(2), answer: { by: { kind: "you" as const }, at: ago(1), value: "Yes", confirmed: null, deliveredAt: ago(1), deliveryError: null }, movedTo: null },
 		];
-		const rows = topRowsOf(screenOf(workers, [resting, waiting, quiet]), workers, [resting, waiting, quiet], {}, NOW, null, asks);
+		const rows = topRowsOf(screenOf(workers, [resting, waiting, quiet]), workers, [resting, waiting, quiet], NO_CODE, NOW, null, asks);
 		expect(rows.map((each) => [each.slot, each.life, each.work, each.word, each.hand])).toEqual([
 			["w-resting", "resting", "done", "resting", "waiting on Brian"],
 			["w-waiting", "settled", "done", "Asked on THE-2", "CSV or JSON?"],
@@ -573,7 +586,7 @@ describe("topRowsOf", () => {
 		const assumes = session("assumes", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
 		const answered = session("answered", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
 		const workers = [worker("w-waits", "waits"), worker("w-assumes", "assumes"), worker("w-answered", "answered")];
-		const rows = topRowsOf(screenOf(workers, [waits, assumes, answered]), workers, [waits, assumes, answered], {}, NOW);
+		const rows = topRowsOf(screenOf(workers, [waits, assumes, answered]), workers, [waits, assumes, answered], NO_CODE, NOW);
 		expect(rows.map((each) => [each.slot, each.life, each.work, each.word])).toEqual([
 			["w-waits", "needs", "needs", "needs you"],
 			["w-assumes", "settled", "done", "settled"],
@@ -587,7 +600,7 @@ describe("topRowsOf", () => {
 		const quiet = session("quiet", { lastActiveAt: ago(1) });
 		const reported = session("reported", { lastActiveAt: ago(1) });
 		const workers = [worker("w-quiet", "quiet", { state: "returned" }), worker("w-reported", "reported", { state: "returned", done: { at: ago(1), summary: "Pushed.", pr: 7, inputRevision: null } })];
-		const rows = topRowsOf(screenOf(workers, [quiet, reported]), workers, [quiet, reported], {}, NOW);
+		const rows = topRowsOf(screenOf(workers, [quiet, reported]), workers, [quiet, reported], NO_CODE, NOW);
 		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-reported"]], ["Idle", ["w-quiet"]]]);
 	});
 	test("a row wears the ticket and project the station filed under its slot, a loose session under its own", () => {
@@ -595,7 +608,7 @@ describe("topRowsOf", () => {
 		const sessions = [session("filed"), session("bare"), session("loose")];
 		const workers = [worker("w-filed", "filed"), worker("w-bare", "bare")];
 		const filed = { "w-filed": { ticket: "THE-1", project: inbox }, "session:loose": { ticket: "THE-9", project: null } };
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, null, [], filed);
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, NO_CODE, NOW, null, [], filed);
 		expect(rows.map((each) => [each.slot, each.ticket, each.project])).toEqual([
 			["w-filed", "THE-1", inbox],
 			["w-bare", null, null],
@@ -604,20 +617,20 @@ describe("topRowsOf", () => {
 	});
 	test("a loose session reads its own clock and its own words", () => {
 		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, asks: { waiting: 0, open: 0 }, question: "Merge it?" } });
-		const rows = topRowsOf(screenOf([], [loose]), [], [loose], {}, NOW);
+		const rows = topRowsOf(screenOf([], [loose]), [], [loose], NO_CODE, NOW);
 		expect(rows.map((each) => [each.slot, each.work, each.hand])).toEqual([["session:loose", "needs", "Merge it?"]]);
 	});
 	test("a row is prompted when the session last accepted a prompt, else when the Worker was created", () => {
 		const prompted = session("prompted", { lastPromptAt: ago(2) });
 		const bare = session("bare");
 		const workers = [worker("w-prompted", "prompted"), worker("w-bare", "bare")];
-		const rows = topRowsOf(screenOf(workers, [prompted, bare]), workers, [prompted, bare], {}, NOW);
+		const rows = topRowsOf(screenOf(workers, [prompted, bare]), workers, [prompted, bare], NO_CODE, NOW);
 		expect(rows.map((each) => [each.slot, each.promptedAt])).toEqual([
 			["w-prompted", ago(2)],
 			["w-bare", ago(24 * 9)],
 		]);
 		const loose = session("loose", { lastPromptAt: ago(3) });
-		const looseRows = topRowsOf(screenOf([], [loose]), [], [loose], {}, NOW);
+		const looseRows = topRowsOf(screenOf([], [loose]), [], [loose], NO_CODE, NOW);
 		expect(looseRows.map((each) => [each.slot, each.promptedAt])).toEqual([["session:loose", ago(3)]]);
 	});
 });

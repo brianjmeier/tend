@@ -13,6 +13,7 @@ import {
 	MONITOR_TIMEOUT_MAX_SECONDS,
 	refusalToAdd,
 	validMonitorName,
+	withResult,
 	type CheckMonitor,
 	type MonitorOwner,
 	type MonitorRecord,
@@ -170,7 +171,8 @@ export const createMonitorActions = ({
 			stop,
 		});
 		const at = now();
-		const record: CheckMonitor = {
+		const last = lastOf(at, first);
+		const record = withResult<CheckMonitor>({
 			id: createId(),
 			...opt("slot", owner.slot),
 			sessionId: owner.sessionId,
@@ -186,8 +188,8 @@ export const createMonitorActions = ({
 			updatedAt: at,
 			runs: 1,
 			consecutiveFailures: 0,
-			last: lastOf(at, first),
-		};
+			last,
+		}, last);
 		await store.add(record);
 		runner.keep(record, checker, allowed);
 		return {

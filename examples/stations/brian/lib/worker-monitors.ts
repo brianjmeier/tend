@@ -23,6 +23,8 @@ export type MonitorLast = {
 	log?: string[];
 };
 
+export type MonitorResult = { at: string; status: MonitorLast["status"] };
+
 type MonitorBase = {
 	id: string;
 	sessionId: string;
@@ -45,6 +47,8 @@ export type CheckMonitor = MonitorBase & {
 	consecutiveFailures: number;
 	paused?: { at: string; reason: string };
 	last?: MonitorLast;
+	recent?: MonitorResult[];
+	alertedAt?: string;
 	act?: MonitorAct;
 };
 
@@ -85,6 +89,7 @@ export const MONITORS_PER_OWNER = 5;
 export const MONITOR_NAME_MAX = 40;
 export const MONITOR_TIMEOUT_MAX_SECONDS = 60;
 export const MONITOR_PAUSE_AFTER = 3;
+export const MONITOR_RECENT_KEPT = 8;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 const STATE_ERROR = "The monitors are not private owned state.";
@@ -126,6 +131,12 @@ export const lastOf = (at: string, { report, log, durationMs }: MonitorRun): Mon
 	durationMs,
 	...opt("data", report.data),
 	...(log.length === 0 ? {} : { log }),
+});
+
+export const withResult = <Held extends Pick<CheckMonitor, "recent" | "alertedAt">>(record: Held, last: MonitorLast): Held => ({
+	...record,
+	recent: [...(record.recent ?? []), { at: last.at, status: last.status }].slice(-MONITOR_RECENT_KEPT),
+	...(last.status === "alert" ? { alertedAt: last.at } : {}),
 });
 
 export type MonitorThenInput = { kind: string; action?: string; input?: string };
@@ -181,6 +192,15 @@ const exactLast = (value: unknown): MonitorLast => {
 	if (record.data !== undefined) last.data = record.data;
 	if (record.log !== undefined) last.log = isStringArray(record.log) ? record.log : shape();
 	return last;
+};
+
+const exactRecent = (value: unknown): MonitorResult[] => {
+	if (!Array.isArray(value) || value.length > MONITOR_RECENT_KEPT) return shape();
+	return value.map((entry) => {
+		const result = exactly(entry, ["at", "status"]);
+		if (result.status !== "ok" && result.status !== "alert" && result.status !== "error") return shape();
+		return { at: stamp(result.at), status: result.status };
+	});
 };
 
 type MonitorPolicy = Pick<CheckMonitor, "when" | "once" | "then">;
@@ -291,7 +311,7 @@ const exactCheckMonitor = (value: unknown): CheckMonitor => {
 	const record = exactly(
 		value,
 		["id", "sessionId", "name", "source", "timeoutSeconds", ...POLICY_KEYS[kind], "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
-		["kind", "slot", "description", "paused", "last", "act"],
+		["kind", "slot", "description", "paused", "last", "recent", "alertedAt", "act"],
 	);
 	if (record.kind !== undefined && record.kind !== "check") return shape();
 	if (!validMonitorName(record.name)) return shape();
@@ -318,6 +338,8 @@ const exactCheckMonitor = (value: unknown): CheckMonitor => {
 		monitor.paused = { at: stamp(paused.at), reason: text(paused.reason) };
 	}
 	if (record.last !== undefined) monitor.last = exactLast(record.last);
+	if (record.recent !== undefined) monitor.recent = exactRecent(record.recent);
+	if (record.alertedAt !== undefined) monitor.alertedAt = stamp(record.alertedAt);
 	if (record.act !== undefined) monitor.act = exactAct(record.act);
 	return monitor;
 };

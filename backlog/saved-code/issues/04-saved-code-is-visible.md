@@ -19,3 +19,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: The tile Tendy shows when it offers to lock something, and the "watching" line on a sprout's card and Signals region on the desk.
 
 ## Comments
+
+- 2026-10-26 (SC-04 build): the station that holds a session reads its saved code through a trusted-station-only `tend.code.held({session})` (no wire verb, no agent tool); it keeps none and runs none, and another station is refused. SC-02's "station code neither keeps nor reads it" now reads "only reads, with code.held, the saved code of a session it holds". The page's sources come through the Workers action `readSavedCode` (the person, or a delegate such as the Workers lead). A check keeps its last eight results and when it last alerted; the next run of a check is its last run plus the 30 s loop. The source shows in the kit `CodePreview`, not the editable `FileEditor`.

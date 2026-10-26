@@ -4,7 +4,7 @@ import { clip, countWord } from "./lib/text";
 import { NEW_WORKER_DESK } from "./new-worker";
 import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
-import { ageOf, attentionOf, dotOf, topRowsOf, workInboxOf, type WorkerRow } from "./view-model-rows";
+import { ageOf, attentionOf, dotOf, NO_CODE, topRowsOf, workInboxOf, type WorkerRow } from "./view-model-rows";
 import { navigationOf, type Filed, type NavigationRow } from "./lib/inbox";
 import { projectDeskTarget, type Project } from "./lib/projects";
 import { isLeadSession } from "./lib/lead-slot";
@@ -35,7 +35,7 @@ export function presentProfileWorkers(
 ): ReturnType<StationPresenter> {
 	const { draw, now } = props;
 	const sessions = props.sessions.filter((session) => !isLeadSession(session, LEAD_REF));
-	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, now, draw?.login ?? null, [], draw?.filed ?? {});
+	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, NO_CODE, now, draw?.login ?? null, [], draw?.filed ?? {});
 	const rows = flatten(tops);
 	const seen = new Set<string>();
 	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {
