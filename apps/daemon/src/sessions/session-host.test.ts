@@ -23,7 +23,7 @@ let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp as createTemporaryDirectory, symlink } from "node:fs/promises"
+import { mkdir, mkdtemp as createTemporaryDirectory, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { readdirSync } from "node:fs"
 import { join } from "node:path"
@@ -143,6 +143,8 @@ const fakeTerminal = (id = "fake") => {
   }
 }
 
+const unsyncedWrite: typeof writeOwnerFile = (path, contents, mode) => writeFile(path, contents, { mode })
+
 const openWorld = async (
   options: {
     randomId?: () => string
@@ -164,7 +166,7 @@ const openWorld = async (
   }))
   const fake = fakeTerminal()
   const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json"), ...(options.grantWrite === undefined ? {} : { write: options.grantWrite(writer) }) }) : undefined
-  const grantJournal = options.grants ? await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
+  const grantJournal = options.grants ? await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json"), write: unsyncedWrite, observeRead: options.grantReadWork }) : undefined
   const { grants: _grants, grantReadWork: _grantReadWork, grantWrite: _grantWrite, launchPath, ...hostOptions } = options
   const host = sessionHost({
     writer,
@@ -1226,7 +1228,7 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   expect(work).toEqual({ visited: 1, cloned: 1 })
 
   const grantStoreAfterRestart = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
-  const grantJournalAfterRestart = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json"), observeRead })
+  const grantJournalAfterRestart = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json"), write: unsyncedWrite, observeRead })
   const restartedHost = sessionHost({ writer, grantStore: grantStoreAfterRestart, grantJournal: grantJournalAfterRestart })
   const restartedWorkers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: restartedHost.verbsFor("workers") })
   work.visited = 0

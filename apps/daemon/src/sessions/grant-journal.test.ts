@@ -19,6 +19,7 @@ const setup = async () => {
 }
 const callFiles = async (path: string) => (await readdir(`${path}.calls`)).sort().map((name) => join(`${path}.calls`, name))
 const hashOf = (input: unknown): string => createHash("sha256").update(canonicalJson(input)).digest("hex")
+const unsyncedWrite: typeof writeOwnerFile = (path, contents, mode) => writeFile(path, contents, { mode })
 const admission = (input: unknown = {}) => ({ grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input, at: "instant" })
 afterEach(async () => { await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true }))) })
 
@@ -147,13 +148,13 @@ test("refuses an input that is not JSON and says so, and keeps the unsafe-docume
 test("retains more than 2,000 calls and recovers an unfinished call beyond the old ceiling", async () => {
   const path = await setup()
   let next = 0
-  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++next}` })
+  const journal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++next}`, write: unsyncedWrite })
   for (let index = 0; index < 2_000; index++) {
     const call = await journal.admit(admission({ index }))
     await journal.finish(call.id, "succeeded", null)
   }
   await journal.admit(admission({ index: 2_000 }))
-  const restarted = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++next}` })
+  const restarted = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, path, id: () => `call-${++next}`, write: unsyncedWrite })
   const calls = await restarted.list()
   expect(calls).toHaveLength(2_001)
   expect(calls[0]).toMatchObject({ id: "call-1", outcome: "succeeded" })
