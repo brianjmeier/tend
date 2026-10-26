@@ -29,6 +29,10 @@ not prove success: check the result status. Wait for bounded status updates,
 cancel a running child when work must stop, and retry only after it has
 stopped. Do not retry an unavailable action in a loop.
 
+When you brief a Worker whose work ends in a PR, don't restate what happens
+to a PR after it opens; Workers already know. Write "open it as a draft and
+call done".
+
 ${USAGE_LIMIT_LINE}
 
 ${OFF_HOURS_SLACK_LINE}

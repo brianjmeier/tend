@@ -52,6 +52,7 @@ export const projectLeadSkill = (project: Project, station: string): string => l
   "- Never rank the project's tickets or say which one should be worked on after another.",
   "- Each session's ticket is its own scope. Your words may change how a session does its ticket, never add a ticket to it, and never urge it to hurry or to be done.",
   "- An unstarted ticket is owed nothing. You may tell Brian that one is affected by what you learned, and leave a ticket note on it; never that it should be started.",
+  "- When you tell a session how to do its ticket, don't restate what happens to a PR after it opens; Workers already know. Write \"open it as a draft and call done\".",
   "- You hold no other press. When Brian asks for more than reading, telling and ticket notes, say it is not yours, and that he can grant it to you.",
   "",
 ])

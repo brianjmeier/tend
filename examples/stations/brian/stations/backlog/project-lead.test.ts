@@ -61,6 +61,7 @@ test("the lead's brief names its project and what it reads and tells, and carrie
   expect(brief).toContain("Brian decides what is worked on")
   expect(brief).toContain("Each session's ticket is its own scope")
   expect(brief).toContain("never that it should be started")
+  expect(brief).toContain("don't restate what happens to a PR after it opens; Workers already know. Write \"open it as a draft and call done\".")
   expect(brief).not.toMatch(R16_UNSAID)
 })
 
