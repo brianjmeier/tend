@@ -16,8 +16,9 @@ import {
 import type { IsolateRunner } from "../isolate/isolate-runner"
 
 /** What a run reaches: the session's record, and its Tend tools through the
- *  door its own calls take. */
+ *  door its own calls take. A session runs one program at a time. */
 export type CodeRunDoor = {
+  readonly session: string
   readonly record: (name: string) => Promise<SavedCode>
   readonly call: (tool: TendToolName, input: unknown, signal: AbortSignal) => Promise<unknown>
 }
@@ -57,8 +58,9 @@ const answerOf = (name: string, answer: IsolateAnswer): unknown => {
 /** Runs a session's saved program in the isolate. Its one binding, `tools`,
  *  reaches the session's Tend tools through `door.call`; every answer and
  *  every refusal comes back as a `SavedCodeToolAnswer`, so the program goes on. */
-export const createCodeRun = (options: { readonly isolate: IsolateRunner; readonly clock: Clock }): CodeRun =>
-  async (input, door, signal) => {
+export const createCodeRun = (options: { readonly isolate: IsolateRunner; readonly clock: Clock }): CodeRun => {
+  const runningFor = new Set<string>()
+  const runOnce: CodeRun = async (input, door, signal) => {
     const args = input.args ?? {}
     if (utf8Bytes(JSON.stringify(args)) > SAVED_CODE_ARGS_MAX_BYTES) speakably(`A saved program's args are at most ${SAVED_CODE_ARGS_MAX_BYTES} bytes of JSON.`)
     const record = await door.record(input.name)
@@ -76,7 +78,7 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
       }
     }
     const startedAt = options.clock.now()
-    const running = options.isolate.start({
+    const isolated = options.isolate.start({
       source: sourceOf(record.source, args),
       timeoutMs: CODE_RUN_TIMEOUT_MS,
       api: {
@@ -88,10 +90,11 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
       },
     })
     let stopping: Promise<void> = Promise.resolve()
-    const stop = () => { stopping = running.stop() }
+    const stop = () => { stopping = isolated.stop() }
     signal?.addEventListener("abort", stop, { once: true })
+    if (signal?.aborted === true) stop()
     try {
-      const answer = await running.answer
+      const answer = await isolated.answer
       await stopping
       const answered = { result: answerOf(record.name, answer), log, ms: options.clock.now() - startedAt }
       if (utf8Bytes(JSON.stringify(answered)) > CODE_RUN_ANSWER_MAX_BYTES) speakably(`The saved program "${record.name}" answered more than ${CODE_RUN_ANSWER_MAX_BYTES / 1024} KiB with its log; return less.`)
@@ -100,3 +103,13 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
       signal?.removeEventListener("abort", stop)
     }
   }
+  return async (input, door, signal) => {
+    if (runningFor.has(door.session)) speakably("Your session is already running a saved program; run the next when it answers.")
+    runningFor.add(door.session)
+    try {
+      return await runOnce(input, door, signal)
+    } finally {
+      runningFor.delete(door.session)
+    }
+  }
+}

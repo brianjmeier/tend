@@ -2865,6 +2865,21 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     await runtime.dispose(); await world.writer.close()
   })
 
+  test("a session runs one saved program at a time: a second run while the first holds is refused in plain words", async () => {
+    const started = Promise.withResolvers<void>()
+    const world = await programWorld("pi", () => { started.resolve(); return { allow: true, reason: "Fine." } })
+    await world.save("wait", `async (tools) => { await tools.code_list({}); await new Promise(() => {}) }`)
+    await world.save("quick", `async () => "done"`)
+    const hangUp = new AbortController()
+    const first = world.procedures["code.run"]!({ name: "wait" }, { ...world.agent, signal: hangUp.signal })
+    await started.promise
+    await expect(world.run("quick")).rejects.toThrow("Your session is already running a saved program; run the next when it answers.")
+    hangUp.abort()
+    await expect(first).rejects.toThrow(/was stopped/)
+    expect((await world.run("quick") as { result: unknown }).result).toBe("done")
+    await runtime.dispose(); await world.writer.close()
+  })
+
   test("an archived session's run is refused", async () => {
     const world = await programWorld("pi")
     await world.save("gather", GATHER)

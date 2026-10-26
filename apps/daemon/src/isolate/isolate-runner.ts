@@ -56,8 +56,10 @@ const handlerOf = (api: IsolateApi, name: string): IsolateApi[string] | undefine
 
 export const cpuSecondsOf = (timeoutMs: number): number => Math.ceil(timeoutMs / 1_000) + 1
 
-const boundedByCpu = (command: readonly string[], timeoutMs: number): string[] =>
-  ["/bin/sh", "-c", 'ulimit -t "$1" && shift && exec "$@"', "isolate", String(cpuSecondsOf(timeoutMs)), ...command]
+export const ISOLATE_DATA_KIB = 1024 * 1024
+
+const bounded = (command: readonly string[], timeoutMs: number): string[] =>
+  ["/bin/sh", "-c", 'ulimit -d "$2" 2>/dev/null; ulimit -t "$1" && shift 2 && exec "$@"', "isolate", String(cpuSecondsOf(timeoutMs)), String(ISOLATE_DATA_KIB), ...command]
 
 type ChildMessage =
   | { readonly t: "call"; readonly id: number; readonly name: string; readonly args: unknown[] }
@@ -94,7 +96,8 @@ const readCapped = async (stream: ReadableStream<Uint8Array>, characters: number
 /** Runs a source string in a child of this executable with an empty
  *  environment at `/`, in a realm holding only the language's intrinsics;
  *  `api` is its one way out. The child's CPU time is capped by the kernel,
- *  so a busy run ends even when the daemon is gone. */
+ *  so a busy run ends even when the daemon is gone; where the kernel enforces
+ *  a data limit (Linux), so is its memory. */
 export const createIsolateRunner = (options: {
   readonly spawn: IsolateSpawn
   readonly command: readonly string[]
@@ -102,7 +105,7 @@ export const createIsolateRunner = (options: {
 }): IsolateRunner => ({
   start: (input) => {
     refuseInput(input)
-    const child = options.spawn(boundedByCpu(options.command, input.timeoutMs), { env: {}, cwd: "/" })
+    const child = options.spawn(bounded(options.command, input.timeoutMs), { env: {}, cwd: "/" })
     const decided = Promise.withResolvers<IsolateAnswer>()
     const ended = new AbortController()
     let settled = false

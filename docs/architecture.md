@@ -763,7 +763,9 @@ run is killed at its timeout, a line over 64 KiB is cut with a reason, a
 run that calls `api` more than 128 times is cut, and the run is managed
 work, so a retiring activation stops it. The child starts under `ulimit -t`
 at one second past its timeout, so a busy run whose daemon died hard is
-ended by the kernel. A subprocess, not a Bun `Worker`: a Worker shares the
+ended by the kernel, and under `ulimit -d` at 1 GiB, which Linux enforces
+and macOS refuses, so on a Mac nothing bounds a run's memory but its
+timeout. `code.run` holds one run per session at a time. A subprocess, not a Bun `Worker`: a Worker shares the
 daemon's process, so one escape from its realm would reach the daemon's
 memory, descriptors and environment. The realm is the only boundary:
 `node:vm` is not a security mechanism, and the probes in

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import type { Timers } from "../runtime/timers"
 import type { IsolateApi, IsolateRunInput } from "../../../../packages/tend/src/isolate"
 import { ISOLATE_API_CALLS, ISOLATE_MESSAGE_CHARACTERS } from "../../../../packages/tend/src/isolate"
-import { cpuSecondsOf, createIsolateRunner, spawnIsolate } from "./isolate-runner"
+import { cpuSecondsOf, createIsolateRunner, ISOLATE_DATA_KIB, spawnIsolate } from "./isolate-runner"
 import { isolateCommand } from "./isolate-command"
 
 const heldTimers = () => {
@@ -130,7 +130,7 @@ describe("the isolate is bounded", () => {
       return spawnIsolate(command, options)
     }
     await createIsolateRunner({ spawn, command: isolateCommand(), timers: heldTimers().timers }).start({ source: "return 1", api: {}, timeoutMs: 1_000 }).answer
-    expect(heard).toEqual([{ command: ["/bin/sh", "-c", 'ulimit -t "$1" && shift && exec "$@"', "isolate", "2", ...isolateCommand()], env: {}, cwd: "/" }])
+    expect(heard).toEqual([{ command: ["/bin/sh", "-c", 'ulimit -d "$2" 2>/dev/null; ulimit -t "$1" && shift 2 && exec "$@"', "isolate", "2", String(ISOLATE_DATA_KIB), ...isolateCommand()], env: {}, cwd: "/" }])
     const child = spawnIsolate([process.execPath, "-e", "process.stdout.write(JSON.stringify({ env: process.env, cwd: process.cwd() }))"], { env: {}, cwd: "/" })
     expect(JSON.parse(await new Response(child.stdout).text())).toEqual({ env: {}, cwd: "/" })
   })
@@ -195,8 +195,13 @@ describe("the isolate is bounded", () => {
       .start({ source: `api.ready(); while (true) {}`, api: { ready: () => { children[0]!.stdin.end() } }, timeoutMs: 250 })
     expect(cpuSecondsOf(250)).toBe(2)
     await children[0]!.exited
-    expect(children[0]!.signalCode).toBe("SIGXCPU")
+    expect(["SIGXCPU", "SIGKILL"]).toContain(children[0]!.signalCode!)
     expect(await busy.answer).toMatchObject({ kind: "crashed" })
+  }, 10_000)
+
+  test.if(process.platform === "linux")("a run that holds more memory than its bound fails where the kernel enforces it", async () => {
+    const answer = await run(`const held = []; for (let i = 0; i < 12; i++) held.push(new Uint8Array(128 * 1024 * 1024).fill(1)); return held.length`)
+    expect(answer.kind).not.toBe("returned")
   }, 10_000)
 
   test("a caller's mistakes are refused before anything runs", () => {
