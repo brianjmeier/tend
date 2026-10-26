@@ -170,7 +170,6 @@ export const verifyGrantedAnchor = async (granted: GrantedExternalRoot): Promise
   if (
     standing.isSymbolicLink() ||
     !standing.isDirectory() ||
-    String(standing.dev) !== granted.device ||
     String(standing.ino) !== granted.inode
   ) {
     speakably(`The transcript root "${granted.anchor}" was replaced.`)

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { realpathSync } from "node:fs"
 
@@ -180,6 +180,13 @@ describe("read-time verification refutes a replaced anchor and a symlink escape"
     mkdirSync(home, { recursive: true })
     const granted = { anchor: realpathSync(home), device: "0", inode: "0", intended: realpathSync(home) }
     await expect(verifyGrantedAnchor(granted)).rejects.toThrow(/was replaced/)
+  })
+
+  test("the same anchor after a reboot renumbered its volume still verifies", async () => {
+    const home = join(store(), "home")
+    mkdirSync(home, { recursive: true })
+    const granted = { anchor: realpathSync(home), device: "16777232", inode: String(statSync(home).ino), intended: realpathSync(home) }
+    await expect(verifyGrantedAnchor(granted)).resolves.toBeUndefined()
   })
 
   test("a regular file under the anchor is present; a missing one is absent", async () => {
