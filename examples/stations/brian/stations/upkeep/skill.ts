@@ -1,5 +1,6 @@
 export const STATION_SOURCE_TESTS: readonly string[] = [
   "tooling/station-vocabulary.test.ts",
+  "tooling/station-source-tests.test.ts",
   "tooling/check-station-rules.test.ts",
   "tooling/station-rules",
   "tooling/visual/src/harness-browser-safe.test.ts",

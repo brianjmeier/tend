@@ -16,6 +16,6 @@ Report R-138 (Upkeep keeper, report 55). Three installs failed on gates no build
 
 ## Comments
 
-- Tests (`brief.test.ts`): the skill's gates contain the command and name station-vocabulary, harness-browser-safe and optimistic-by-default, and every listed path exists (fails before the fix); every test under `tooling/` or `packages/` that imports from `examples/stations/` is covered by the list, so a new importer cannot slip past.
-- The command on main (cab5a74 + this change): 185 pass, 0 fail, 59s. With `export const context = 1` appended to `safety/brian-said.ts`: 184 pass, 1 fail ("every `context` left in current source is another sense, old data, or an alias"), exit 1.
+- Tests: `upkeep/brief.test.ts` asserts the skill's gates contain the command and name station-vocabulary, harness-browser-safe and optimistic-by-default (fails before the fix). `tooling/station-source-tests.test.ts` asserts every listed path exists and every test under `tooling/` or `packages/` that imports from `examples/stations/` is covered, so a new importer cannot slip past (it fails until it lists itself). The repo-path checks live in `tooling/`, not the station, because the synced copy in the live setup has no tend tree around it.
+- The command on main (cab5a74 + this change): 187 pass, 0 fail, 59s. With `export const context = 1` appended to `safety/brian-said.ts`: 184 pass, 1 fail ("every `context` left in current source is another sense, old data, or an alias"), exit 1.
 - Landed in the commit that adds this ticket.

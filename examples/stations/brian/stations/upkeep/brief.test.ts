@@ -1,6 +1,3 @@
-import { existsSync } from "node:fs"
-import { join, resolve } from "node:path"
-import { Glob } from "bun"
 import { expect, test } from "bun:test"
 import type { Report, ReportFiling } from "tend"
 
@@ -36,28 +33,10 @@ test("the uplifter skill names the sync and the install rule, and no hand mirror
   expect(upkeepSkill).not.toContain("mirror it into")
 })
 
-const REPO = resolve(import.meta.dir, "../../../../..")
-
 test("the uplifter skill's gates run the repo-wide tests that read station source, which a station-only change never touches", () => {
   expect(upkeepSkill).toContain(`\`env -u CLAUDECODE bun test ${STATION_SOURCE_TESTS.join(" ")}\``)
   for (const path of ["tooling/station-vocabulary.test.ts", "tooling/visual/src/harness-browser-safe.test.ts", "packages/kit/src/optimistic-by-default.test.ts"]) {
     expect(STATION_SOURCE_TESTS).toContain(path)
-  }
-  for (const path of STATION_SOURCE_TESTS) expect(existsSync(join(REPO, path))).toBe(true)
-})
-
-test("every test outside examples/ that imports station source is among the skill's station gates", async () => {
-  const importers: string[] = []
-  for (const root of ["tooling", "packages"]) {
-    for await (const path of new Glob("**/*.test.{ts,tsx}").scan({ cwd: join(REPO, root) })) {
-      if (path.includes("node_modules/")) continue
-      const text = await Bun.file(join(REPO, root, path)).text()
-      if (/from\s+["'][./]*examples\/stations\//.test(text)) importers.push(`${root}/${path}`)
-    }
-  }
-  expect(importers.length).toBeGreaterThan(0)
-  for (const path of importers) {
-    expect(STATION_SOURCE_TESTS.some((gate) => path === gate || path.startsWith(`${gate}/`))).toBe(true)
   }
 })
 
