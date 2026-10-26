@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { asksPath, asksRecord } from "./lib/asks-record"
 import { stateRoot } from "./lib/private-state"
 import { itemsPath, publishItems } from "./lib/published-items"
-import type { ActionProps, SessionAsk, SessionAskRequest, Tend } from "tend"
+import type { ActionProps, IsolateRunInput, SessionAsk, SessionAskRequest, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit, agentCaller } from "tend/testing"
 
 import { nodeStationId, UNDRAWN, workflowRecords } from "./workflows/workflow-record"
@@ -24,6 +24,8 @@ import { shippedZellijAuthoring } from "./lib/workflow-machine-authoring"
 import { workersSettingsOf } from "./settings"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
+import { createIsolateRunner, spawnIsolate } from "../../../../../apps/daemon/src/isolate/isolate-runner"
+import { isolateCommand } from "../../../../../apps/daemon/src/isolate/isolate-command"
 import { configureClone, databaseWritesOf } from "./lib/database-writes"
 import { monorepo } from "./lib/database-adapters/monorepo"
 import { leaseRequestId, PANTRY_RELEASE } from "./lib/pantry-protocol"
@@ -80,12 +82,14 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     await station.prompted!.run(tend, { session: { id: session.id, displayName: session.displayName, alive: session.alive }, words: input.message }, { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   }
   const managed = new Set<Promise<unknown>>()
+  const isolates = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: stationIo.clock })
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: (start: () => { result: Promise<unknown> }) => {
     const result = start().result
     managed.add(result)
     void result.finally(() => managed.delete(result)).catch(() => {})
     return result
   },
+    isolate: { run: (input: IsolateRunInput) => isolates.start(input).answer },
     actions: {
       invoke: async (call: { as: string; operation: string; input: Record<string, unknown> }) => { invoked.push(call); return {} },
       check: async (call: { operation: string }) => (call.operation.startsWith("actions.workers.") ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." }),

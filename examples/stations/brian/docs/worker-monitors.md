@@ -23,36 +23,34 @@ A monitor adds no reach the Worker lacked, only a clock. Every `api.run`
 command is judged by `tend.permissions.judgeCommand` as the Worker's own
 shell call, at its program's door, before it runs (SC-Q5, 25 Oct): a refused
 command never runs and fails the run with the refusal, and three such runs
-pause the monitor like any error. An allowed answer says whether it is
-`standing`: the checker's own verdict stands and is kept by exact argv and
-cwd from the add on, until the monitor is edited or re-enabled or the station
-reloads, so a checker rule change reaches it only then. A one-time pass (an
-Allow once in Safety, a late pass) or a program no checker gates is not kept,
-so the next run is judged again and an Allow once reaches exactly one call. A
-refused or unjudged command is asked again on the next run; the pause bounds
-those asks. A verdict that
-arrives after the run timed out or the station stopped never starts the
-command. The checks show in Safety as run by Workers; they never count
-toward the Worker's own turn and the Worker gets no mail about them.
+pause the monitor like any error. The station asks before every run and keeps
+no verdict. The gate keeps the checker's own allow (`standing`) by session,
+argv and cwd, and answers the same command again at once until that session's
+gate policy changes, a refusal is recorded for the session, or the session
+leaves. A one-time pass (an Allow once in Safety, a late pass) or a program no
+checker gates is never kept, so the next run is judged again and an Allow once
+reaches exactly one call. A refused or unjudged command is asked again on the
+next run; the pause bounds those asks. A verdict that arrives after the run
+timed out or the station stopped never starts the command. The checks show in
+Safety as run by Workers; they never count toward the Worker's own turn and
+the Worker gets no mail about them.
 
-A monitor reaches only `api`. The code runs through `new Function` in the
-Workers station process, in strict mode, with `Bun`, `process`,
-`globalThis`, `global`, `self`, `Function`, `eval`, `fetch`, `WebSocket`,
-`Worker` and `require` bound to `undefined`, so `this` and those names give
-it nothing. A source that names any of them outside a string or comment,
-names `constructor`, `__proto__` or `prototype` anywhere, strings included,
-or writes a `\u` escape outside a string, is refused at add time with the
-reason; a stored source that does fails its run the same way. These checks
-read the names a source spells, so they are a lint, not a boundary: a name
-built at run time, such as `api.log["con" + "structor"]`, still reaches the
-station's realm and through it `process`, `Bun.spawn` and the global
-`fetch`, none of them judged. A hostile source can do anything the Workers
-station can, so the station trusts its Workers to the same degree it trusts
-their shell. Running each check in an isolate that reaches only `api`
-(SC-10) closes that gap; until then the lint is all there is. `api.fetch` is the only web call a
-monitor makes, and it is not judged yet: no checker sees it, unlike the
-Worker's own web calls. The other boundaries are the timeout, the output
-bounds, and the managed command runner.
+A check reaches only its `api`. It runs in Tend's isolate
+(`tend.isolate.run`, SC-10): a child of the daemon's executable with an empty
+environment at `/`, in a realm that holds only the language's own
+intrinsics, so `process`, `Bun`, `require`, `fetch`, `console`, timers, `URL`
+and `URLSearchParams` do not exist there, and a constructor reached by any
+name, written out or built at run time, builds functions in that same empty
+realm. `api` is a bridge: `run`, `fetch` and `log` are calls back to the
+Workers station, which validates their arguments, judges `api.run` through
+the gate and only then runs it, and answers as JSON. `now` and `previous` are
+values given at the start of the run. There is no name list to get past: a
+source that names `process` fails its run with the realm's own
+`ReferenceError`. `api.fetch` is the only web call a check makes, and it is
+not judged yet: no checker sees it, unlike the Worker's own web calls. The
+other boundaries are the timeout, at most 128 api calls a run, the 64 KiB cut
+on what the check sends, the output bounds, and the managed command runner.
+No OS sandbox wraps the child yet (SC-10, open for Brian).
 
 ## The contract
 
@@ -64,15 +62,20 @@ returns `{ status: "ok" | "alert", summary: string, data?: unknown }`. `api`:
   `createManagedCommandRunner` (so `gh` takes the serialized GitHub boundary);
   the default cwd is the Worker's isolated clone or shared checkout, none for
   a foreign one; a command's timeout is capped to the monitor's.
-- `fetch` — the station's fetch bound to the monitor's signal; not judged.
+- `fetch(url, { method?, headers?, body? })` — the station's fetch, stopped
+  with the run; not judged. It answers `{ ok, status, statusText, url,
+  headers.get(name), text(), json() }`, the whole body read on the station's
+  side.
 - `previous` — `{ status, summary, data, at }` of the last run, for change
   detection.
-- `signal` — an AbortSignal that fires at the timeout.
+- `now()` — epoch milliseconds when the run began, from the station's clock.
 - `log(line)` — ≤ 20 lines of ≤ 200 characters, kept on the last run.
 
-No `import`, `require` or `import(` (refused textually at add time); a
-static `import` in a function body is a parse error anyway. No daemon global
-either (see above).
+A static `import` in a function body is a parse error, refused at add with
+the parser's words; a dynamic `import(` and `require` fail inside the isolate.
+A run that passes its timeout is stopped and its in-flight `api` calls are
+aborted. `api.signal` stays for checks written before the isolate and never
+fires: the run ends with the timeout instead.
 
 ## Limits
 
@@ -84,7 +87,7 @@ monitors per Worker (enabled or not); required `timeoutSeconds` 1–60;
 
 `addMonitor` (stations/workers/monitors/monitor-actions.ts): the caller must be an agent with a
 live roster entry; bounds are checked; the source is transpiled
-(`Bun.Transpiler`, loader ts) and built (lib/monitor-runtime.ts); then it is
+(`Bun.Transpiler`, loader ts, lib/monitor-runtime.ts); then it is
 dry-run once with the real api under the timeout. A parse error, a throw, a
 timeout or a malformed report refuses the add with the message and stores
 nothing. On success the record lands in `monitors.json` in the roster root
@@ -95,7 +98,7 @@ Each tick (stations/workers/monitors/monitor-runner.ts, called under `quietly` f
 reconcile): read the roster and the store; delete monitors whose slot is
 archived, departed or gone; refresh `sessionId` from the slot's entry; run
 every enabled, unpaused monitor concurrently (`Promise.allSettled`), each
-with its own timeout, checkers cached by `id:updatedAt`; record `last`,
+with its own timeout, transpiled sources cached by `id:updatedAt`; record `last`,
 `runs`, `consecutiveFailures`. An error records `last.status: "error"`; the
 third in a row sets `paused` and mails the owner once. `setMonitor
 { enabled: true }` clears `paused` and the failure count. `removeMonitor`

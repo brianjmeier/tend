@@ -63,7 +63,8 @@ let token;
 try { token = JSON.parse(login.stdout)[W.key]?.tokens?.access_token; } catch {}
 if (typeof token !== "string" || token === "") throw new Error("no Slack login in ~/" + W.file + "; sign in to Slack in Pi");
 const slack = async (method, params) => {
-  const res = await api.fetch("https://slack.com/api/" + method + "?" + new URLSearchParams(params), { headers: { Authorization: "Bearer " + token } });
+  const query = Object.entries(params).map(([key, value]) => encodeURIComponent(key) + "=" + encodeURIComponent(value)).join("&");
+  const res = await api.fetch("https://slack.com/api/" + method + "?" + query, { headers: { Authorization: "Bearer " + token } });
   const body = await res.json();
   if (!body.ok) throw new Error("Slack " + method + ": " + body.error);
   return body;

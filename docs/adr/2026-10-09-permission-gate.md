@@ -95,9 +95,16 @@ MCP, Tend actions — by rules he can tweak.
    or allow-once mail). A pass from Allow once or a late allow is kept apart
    from the agent's calls and covers only the station's next run of it.
    An allowed answer says whether it is `standing`: true only for the
-   checker's own verdict, so a station may keep that one and must ask again
-   after a pass or an ungated answer. Workers monitors use it for every
-   `api.run` and keep only standing allows.
+   checker's own verdict. The gate keeps a standing allow itself, by session,
+   call and cwd, and answers the same call again without the checker until
+   that session's gate policy (`agents.permissions`) changes, a refusal is
+   recorded for that session, or the session leaves; a pass or an ungated
+   answer is never kept. A station keeps no verdict: it asks before every
+   run, and only the gate can forget. Workers monitors ask for every
+   `api.run`. A monitor's check runs in Tend's isolate (`tend.isolate.run`),
+   which reaches only its `api`; `api.run` is a bridge call back to the
+   Workers station, which judges it here before running it, so a check
+   reaches no command the gate did not judge.
 
 ## Brian's checker
 

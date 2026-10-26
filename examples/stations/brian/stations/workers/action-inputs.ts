@@ -132,7 +132,7 @@ export const addMonitorInput = {
 		type: "string",
 		optional: true,
 		description:
-			'The TypeScript body of async function check(api); no imports. Return { status: "ok" | "alert", summary: string, data? }; summary is clipped to one line and 240 characters, data must serialize to at most 4 KiB. api.run(argv, { cwd?, timeoutMs? }) returns { exitCode, stdout, stderr } through the managed runner (default cwd is your workspace); api.fetch(input, init?) is bounded by the monitor timeout; api.previous is the last { status, summary, data?, at } or undefined; api.signal aborts at timeout; api.now() returns epoch milliseconds; api.log(line) stores the last 20 lines, clipped to 200 characters each. Source limit: 8 KiB.',
+			'The TypeScript body of async function check(api), run in an isolate that reaches only api and the language itself: no imports, no URL, URLSearchParams, setTimeout or console. Return { status: "ok" | "alert", summary: string, data? }; summary is clipped to one line and 240 characters, data must serialize to at most 4 KiB. api.run(argv, { cwd?, timeoutMs? }) returns { exitCode, stdout, stderr } through the managed runner (default cwd is your workspace), judged as your own shell call; api.fetch(url, { method?, headers?, body? }) returns { ok, status, statusText, url, headers.get(name), text(), json() }; api.previous is the last { status, summary, data?, at } or undefined; api.now() is epoch milliseconds when the run began; api.log(line) stores the last 20 lines, clipped to 200 characters each. A run is stopped at its timeout and makes at most 128 api calls. Source limit: 8 KiB.',
 	},
 	timeoutSeconds: { type: "number", optional: true, description: "Whole seconds allowed per run, from 1 to 60." },
 	when: {

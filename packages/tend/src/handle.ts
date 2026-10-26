@@ -1132,8 +1132,10 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  The agent hears that it may try again. Never an agent. */
     allowOnce(input: PermissionAllowOnceInput): Promise<PermissionCheck>
     /** Verb: judge a command run on behalf of one of this station's sessions
-     *  as that session's own shell call, at its program's door. Trusted
-     *  station code only; never an agent. */
+     *  as that session's own shell call, at its program's door. The gate
+     *  keeps the checker's own allow for that session, command and cwd until
+     *  the session's gate policy changes or a refusal is recorded for it, so
+     *  ask before every run. Trusted station code only; never an agent. */
     judgeCommand(input: PermissionJudgeCommandInput): Promise<PermissionJudgment>
   }
 

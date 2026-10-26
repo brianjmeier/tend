@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { REQUEST_ID_PATTERN, type PermissionJudgeCommandInput, type PermissionJudgment } from "tend";
+import { REQUEST_ID_PATTERN, type IsolateRunInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "tend";
+import { createIsolateRunner, spawnIsolate, type IsolateRun } from "../../../../../../apps/daemon/src/isolate/isolate-runner";
+import { isolateCommand } from "../../../../../../apps/daemon/src/isolate/isolate-command";
 import { testClock } from "tend/testing";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
@@ -14,7 +16,9 @@ import { createMonitorActions, type MonitorPolicyInput } from "./monitor-actions
 import { createMonitorRunner, type MonitorTend } from "./monitor-runner";
 
 const garbage: string[] = [];
-afterEach(() => {
+const isolated: IsolateRun[] = [];
+afterEach(async () => {
+	await Promise.all(isolated.splice(0).map((run) => run.stop()));
 	for (const path of garbage.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
@@ -44,13 +48,15 @@ const world = () => {
 	const clock = testClock({ startsAt: Date.parse("2026-10-09T12:00:00.000Z") });
 	let status: "ok" | "alert" | "hang" | Error = "ok";
 	const hanging = Promise.withResolvers<void>();
-	const fetcher = (async (_input: unknown, init: RequestInit) => {
+	const fetched: { url: string; method: string | undefined; headers: unknown }[] = [];
+	const fetcher = (async (input: unknown, init: RequestInit) => {
+		fetched.push({ url: String(input), method: init.method, headers: init.headers });
 		if (status instanceof Error) throw status;
 		if (status === "hang") {
 			hanging.resolve();
 			return new Promise<never>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
 		}
-		return new Response(JSON.stringify({ status, summary: `upstream ${status}` }));
+		return new Response(JSON.stringify({ status, summary: `upstream ${status}` }), { headers: { "content-type": "application/json" } });
 	}) as unknown as typeof fetch;
 	const calls: Call[] = [];
 	let answer = async (): Promise<unknown> => ({ updated: true });
@@ -60,7 +66,13 @@ const world = () => {
 	const verdicts = new Map<string, PermissionJudgment>();
 	let held: ReturnType<typeof Promise.withResolvers<PermissionJudgment>> | null = null;
 	const asked = Promise.withResolvers<void>();
+	const isolates = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: clock.timers });
 	const tend = {
+		isolate: { run: (input: IsolateRunInput) => {
+			const run = isolates.start(input);
+			isolated.push(run);
+			return run.answer;
+		} },
 		manage: () => Promise.reject(new Error("The monitor world runs no managed work.")),
 		sessions: { send: async (input: { id: string; body: string; requestId: string }) => {
 			if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.");
@@ -110,7 +122,7 @@ const world = () => {
 		return record;
 	};
 	return {
-		store, stateRoot, tend, calls, mail, runner, monitorRunner, add, only, actions, sessionMonitors, clock, judged, ran,
+		store, stateRoot, tend, calls, mail, runner, monitorRunner, add, only, actions, sessionMonitors, clock, judged, ran, fetched,
 		judge: (command: string, verdict: PermissionJudgment) => { verdicts.set(command, verdict); },
 		holdJudgments: () => {
 			held = Promise.withResolvers<PermissionJudgment>();
@@ -329,12 +341,12 @@ test("a command allowed once is judged again on its next call with the same argv
 	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "gh pr list was refused: Only once." } });
 });
 
-test("a command the checker allowed stands for the monitor: its later runs with the same argv and cwd run it without asking again", async () => {
+test("every run asks the gate before its command runs; a verdict that stands is the gate's to keep, not the station's", async () => {
 	const w = world();
 	await addCommand(w, "open-prs", COMMAND_SOURCE);
 	await w.monitorRunner.tick(w.tend, running);
 	await w.monitorRunner.tick(w.tend, running);
-	expect(w.judged).toHaveLength(1);
+	expect(w.judged).toHaveLength(3);
 	expect(w.ran).toHaveLength(3);
 	expect(await w.only()).toMatchObject({ runs: 3, last: { status: "ok", summary: "3 open" } });
 });
@@ -357,40 +369,44 @@ test("a refused or unjudged command is asked again on the next run, so an allow-
 	expect(await w.only()).toMatchObject({ paused: { reason: "git status could not be judged: The checker is down." } });
 });
 
-test("a check that names a daemon global is refused at add, naming it, and never runs", async () => {
+const PROBES: Readonly<Record<string, string>> = {
+	"a computed constructor key": 'api.log["con" + "structor"]("return typeof process + typeof Bun + typeof fetch")()',
+	"the constructor of a thrown error": '(() => { try { null.x } catch (error) { return error["constr" + "uctor"]["constr" + "uctor"]("return typeof process")() } })()',
+	"an async constructor": 'await (async () => {})["constr" + "uctor"]("return typeof process + typeof Bun")()',
+	"Function": 'Function("return typeof process + typeof Bun + typeof require")()',
+	"this and globalThis": '[typeof this, typeof globalThis.process, typeof globalThis.Bun, typeof globalThis.require].join(",")',
+	"the daemon's names": '[typeof process, typeof Bun, typeof fetch, typeof WebSocket, typeof Worker, typeof console, typeof ShadowRealm].join(",")',
+	"require": '(() => { try { return typeof require("node:fs").writeFileSync } catch { return "none" } })()',
+};
+
+for (const [name, probe] of Object.entries(PROBES)) {
+	test(`a check that reaches for the host through ${name} finds none`, async () => {
+		const w = world();
+		const { first } = await addCommand(w, "probe", `return { status: "ok", summary: String(${probe}) };`);
+		expect(first.summary).not.toMatch(/object|function/);
+		expect(w.judged).toEqual([]);
+	});
+}
+
+test("a check that tries to write a file on the host through any of those finds no way to", async () => {
 	const w = world();
-	await expect(addCommand(w, "spawns", 'Bun.spawn(["touch", "/tmp/x"]); return { status: "ok", summary: "spawned" };')).rejects.toThrow("A monitor cannot use Bun");
-	await expect(addCommand(w, "fetches", 'await fetch("https://status.test/"); return { status: "ok", summary: "read" };')).rejects.toThrow("A monitor cannot use fetch");
-	await expect(addCommand(w, "builds", 'const make = api.log.constructor; return make("return 1")();')).rejects.toThrow("A monitor cannot use constructor");
-	expect(await w.store.list()).toEqual([]);
-	expect(w.judged).toEqual([]);
+	const canary = join(tmpdir(), `tend-monitor-canary-${crypto.randomUUID()}`);
+	const tries = [
+		'Function("return process")().mainModule',
+		`api.log["con" + "structor"]("return Bun")().write(${JSON.stringify(canary)}, "x")`,
+		`api.log["con" + "structor"]("return require")()("node:fs").writeFileSync(${JSON.stringify(canary)}, "x")`,
+		'await Function("return import(\'node:fs\')")()',
+	];
+	await addCommand(w, "canary", `for (const attempt of [${tries.map((attempt) => `async () => { ${attempt} }`).join(", ")}]) { try { await attempt() } catch {} } return { status: "ok", summary: "tried" };`);
+	expect(existsSync(canary)).toBe(false);
 });
 
-test("a check that reaches the prototype chain by a quoted name, or spells a name with a \\u escape, is refused at add and never runs", async () => {
-	const w = world();
-	const reads = 'return { status: "ok", summary: String(make("return process")().env.HOME) };';
-	await expect(addCommand(w, "quoted", `const make = api.log["constructor"]; ${reads}`)).rejects.toThrow("A monitor cannot use constructor");
-	await expect(addCommand(w, "single", `const make = api.log['constructor']; ${reads}`)).rejects.toThrow("A monitor cannot use constructor");
-	await expect(addCommand(w, "proto", 'const make = api.log.__proto__; return { status: "ok", summary: String(make) };')).rejects.toThrow("A monitor cannot use __proto__");
-	await expect(addCommand(w, "prototype", 'const make = Object.getPrototypeOf(api.log).prototype; return { status: "ok", summary: String(make) };')).rejects.toThrow("A monitor cannot use prototype");
-	await expect(addCommand(w, "escaped", 'return { status: "ok", summary: String(pro\\u0063ess.env.HOME) };')).rejects.toThrow("A monitor cannot write a \\u escape outside a string");
-	await expect(addCommand(w, "escaped-key", `const make = api.log.\\u0063onstructor; ${reads}`)).rejects.toThrow("A monitor cannot write a \\u escape outside a string");
-	expect(await w.store.list()).toEqual([]);
-	expect(w.judged).toEqual([]);
-});
-
-test("a name built at run time still reaches the station's realm: the scope is closed to names a source spells, not an isolate", async () => {
-	const w = world();
-	const source = 'const make = api.log["con" + "structor"]; return { status: "ok", summary: typeof make("return process")() };';
-	expect(await addCommand(w, "computed", source)).toMatchObject({ first: { status: "ok", summary: "object" } });
-});
-
-test("a stored check that reads process.env fails without reading it", async () => {
+test("a check whose name reaches the daemon fails its run: a stored source that reads process.env errors without reading it", async () => {
 	const w = world();
 	await addCommand(w, "open-prs", COMMAND_SOURCE);
 	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'return { status: "ok", summary: String(process.env.HOME) };', updatedAt: "2026-10-09T13:00:00.000Z" }));
 	await w.monitorRunner.tick(w.tend, running);
-	expect((await w.only()).last).toMatchObject({ status: "error", summary: "A monitor cannot use process; it reaches only api (api.run, api.fetch, api.log)." });
+	expect((await w.only()).last).toMatchObject({ status: "error", summary: expect.stringContaining("process") });
 });
 
 test("a check sees no global through this, while a well-formed check still runs its judged command", async () => {
@@ -398,6 +414,28 @@ test("a check sees no global through this, while a well-formed check still runs 
 	expect(await addCommand(w, "scope", 'return { status: "ok", summary: typeof this };')).toMatchObject({ first: { status: "ok", summary: "undefined" } });
 	expect(await addCommand(w, "open-prs", COMMAND_SOURCE)).toMatchObject({ first: { status: "ok", summary: "3 open" } });
 	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
+});
+
+test("a check's api crosses into its isolate: fetch answers a response it reads, now and previous are values, log lines are kept, and signal has not fired", async () => {
+	const w = world();
+	const source = [
+		'const answer = await api.fetch("https://status.test/", { method: "GET", headers: { accept: "application/json" } });',
+		'api.log("read " + answer.status + " " + answer.headers.get("Content-Type"));',
+		'const body = await answer.json();',
+		'return { status: body.status, summary: [answer.ok, body.summary, api.now(), api.signal.aborted, api.previous?.summary ?? "first"].join(" ") };',
+	].join("\n");
+	const { first } = await addCommand(w, "bridge", source);
+	expect(first.summary).toBe(`true upstream ok ${w.clock.now()} false first`);
+	expect(w.fetched).toEqual([{ url: "https://status.test/", method: "GET", headers: { accept: "application/json" } }]);
+	expect((await w.only()).last).toMatchObject({ log: ["read 200 application/json"] });
+	await w.monitorRunner.tick(w.tend, running);
+	expect((await w.only()).last).toMatchObject({ summary: `true upstream ok ${w.clock.now()} false ${first.summary}` });
+});
+
+test("a check that does not parse is refused at add with the parser's words, and never runs", async () => {
+	const w = world();
+	await expect(addCommand(w, "broken", 'return { status: "ok", summary: ')).rejects.toThrow("The monitor does not parse:");
+	expect(await w.store.list()).toEqual([]);
 });
 
 const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));

@@ -1419,7 +1419,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "permissions.judgeCommand",
     kind: "verb",
     user: false,
-    description: "Judge a command a station runs on behalf of one of its own sessions as that session's own shell call, at its program's door, before running it: {verdict, reason}; an allowed answer also says whether it is `standing`: true for the checker's own verdict, which holds for the same command again, false for a one-time pass (an allow once or a late allow) or a program no checker gates, so the next run is judged again. Only `allowed` may run; a program no checker gates answers allowed. Trusted station code only; never available as an agent tool.",
+    description: "Judge a command a station runs on behalf of one of its own sessions as that session's own shell call, at its program's door, before running it: {verdict, reason}; an allowed answer also says whether it is `standing`: true for the checker's own verdict, which the gate keeps for the same session, command and cwd until that session's gate policy changes or a refusal is recorded for it, so asking again answers at once; false for a one-time pass (an allow once or a late allow) or a program no checker gates, so the next run is judged again. Ask before every run; never keep a verdict yourself. Only `allowed` may run; a program no checker gates answers allowed. Trusted station code only; never available as an agent tool.",
     input: {
       type: "object",
       additionalProperties: false,

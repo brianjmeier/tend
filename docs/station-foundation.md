@@ -249,6 +249,8 @@ installed app, no `~/.config/tend/`):
 ## Open question
 
 **Where monitor code comes from.** Workers' monitors run a body an agent wrote
-at runtime (`new Function`, daemon authority). Monitors declared in locked
-station source are trusted the way the controller is. Should agent-written
-monitors stay, and if so through which grant and sandbox?
+at runtime, in Tend's isolate (`tend.isolate.run`), reaching only its `api`
+and with every `api.run` judged as the Worker's own shell call. Monitors
+declared in locked station source are trusted the way the controller is.
+Should agent-written monitors stay, and should the isolate's child run under
+an OS sandbox?

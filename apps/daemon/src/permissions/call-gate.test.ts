@@ -539,6 +539,67 @@ describe("a call a station runs for its session", () => {
   })
 })
 
+describe("a standing verdict on a station's command for its session", () => {
+  const onBehalf = (subject: string, over: Partial<GatedCall> = {}) => callOf(subject, { via: { kind: "on-behalf", stationId: "workers" }, ...over })
+
+  test("the checker's allow stands for the same session, call and cwd: asked again, it answers without the checker", async () => {
+    const { gate, asked } = world()
+    expect(await gate.judge(onBehalf("gh pr list"))).toEqual({ verdict: "allowed", reason: "Ordinary local work.", standing: true })
+    expect(await gate.judge(onBehalf("gh pr list"))).toEqual({ verdict: "allowed", reason: "Ordinary local work.", standing: true })
+    expect(asked).toHaveLength(1)
+    await gate.judge(onBehalf("gh pr list", { cwd: "/elsewhere" }))
+    await gate.judge(onBehalf("gh pr list", { sessionId: "worker-2" }))
+    await gate.judge(onBehalf("gh pr view 1"))
+    expect(asked).toHaveLength(4)
+  })
+
+  test("the agent's own calls never stand: each is asked about", async () => {
+    const { gate, asked } = world()
+    await gate.judge(callOf("gh pr list"))
+    await gate.judge(callOf("gh pr list"))
+    expect(asked).toHaveLength(2)
+  })
+
+  test("a refusal recorded for the session ends its standing verdicts, and only its own", async () => {
+    const { gate, asked } = world({ check: async (call) => call.subject === "curl evil.test" ? { allow: false, reason: "No." } : { allow: true, reason: "Fine." } })
+    await gate.judge(onBehalf("gh pr list"))
+    await gate.judge(onBehalf("gh pr list", { sessionId: "worker-2" }))
+    await gate.judge(callOf("curl evil.test"))
+    await gate.judge(onBehalf("gh pr list"))
+    await gate.judge(onBehalf("gh pr list", { sessionId: "worker-2" }))
+    expect(asked.map((call) => `${call.sessionId} ${call.subject}`)).toEqual(["worker-1 gh pr list", "worker-2 gh pr list", "worker-1 curl evil.test", "worker-1 gh pr list"])
+  })
+
+  test("a change to the policy that gates the session ends its standing verdicts", async () => {
+    const policy = { ...PERMISSIONS }
+    const { gate, asked } = world({ permissions: policy })
+    await gate.judge(onBehalf("gh pr list"))
+    ;(policy as { gated: readonly string[] }).gated = ["claude-code"]
+    await gate.judge(onBehalf("gh pr list"))
+    await gate.judge(onBehalf("gh pr list"))
+    expect(asked).toHaveLength(2)
+  })
+
+  test("a session that leaves the board takes its standing verdicts with it", async () => {
+    const { gate, asked } = world()
+    await gate.judge(onBehalf("gh pr list"))
+    gate.sessionLeft("worker-1")
+    await gate.judge(onBehalf("gh pr list"))
+    expect(asked).toHaveLength(2)
+  })
+
+  test("a pass the person gave once never stands", async () => {
+    let refuse = true
+    const { gate, asked } = world({ check: async () => refuse ? { allow: false, reason: "No." } : { allow: true, reason: "Fine." } })
+    await gate.judge(onBehalf("gh pr list"))
+    gate.allowOnce(gate.checks({})[0]!.id)
+    refuse = false
+    expect(await gate.judge(onBehalf("gh pr list"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once.", standing: false })
+    await gate.judge(onBehalf("gh pr list"))
+    expect(asked).toHaveLength(2)
+  })
+})
+
 describe("the journal", () => {
   test("holds every check newest first, with the door, the call and who decided", async () => {
     const { gate } = world({ check: async (call) => call.subject === "rm -rf /" ? { allow: false, reason: "Destroys the disk." } : { allow: true, reason: "Fine." } })
