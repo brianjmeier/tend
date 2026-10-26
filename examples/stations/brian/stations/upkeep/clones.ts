@@ -24,12 +24,21 @@ type Board = readonly { id: string }[]
 
 const MEASURED_AT_ONCE = 8
 
-export const finishedBuilders = (state: State, board: Board, working: (session: string) => boolean): readonly string[] =>
-  state.cases.flatMap((held) => {
-    const builder = held.builder
-    if (!isClosed(held.phase) || builder === null || working(builder) || !board.some((session) => session.id === builder)) return []
-    return [builder]
+const BRIEFED_CASE = /^(R-\d+) — /
+
+const briefedCaseOf = (entry: RosterEntry): string | null => BRIEFED_CASE.exec(entry.goal)?.[1] ?? null
+
+export const finishedBuilders = (state: State, board: Board, working: (session: string) => boolean, entries: readonly RosterEntry[]): readonly string[] => {
+  const isIdle = (session: string): boolean => !working(session) && board.some((standing) => standing.id === session)
+  const named = state.cases.flatMap((held) => isClosed(held.phase) && held.builder !== null ? [held.builder] : [])
+  const building = new Set(state.cases.flatMap((held) => !isClosed(held.phase) && held.builder !== null ? [held.builder] : []))
+  const briefed = entries.flatMap((entry) => {
+    const id = briefedCaseOf(entry)
+    const held = id === null ? undefined : state.cases.find((candidate) => candidate.id === id)
+    return held !== undefined && isClosed(held.phase) && entry.archived !== true && entry.sessionId !== undefined ? [entry.sessionId] : []
   })
+  return [...new Set([...named, ...briefed])].filter((session) => isIdle(session) && !building.has(session) && session !== state.keeper)
+}
 
 const ownsClone = (entry: RosterEntry): boolean => entry.workspace?.mode === "isolated"
 
@@ -93,7 +102,7 @@ export const createCloneSweep = () => {
     const listed = await io.clones.list()
     const before = await io.entries()
     const freed = tally(listed, before)
-    const finishing = finishedBuilders(state, board, working)
+    const finishing = finishedBuilders(state, board, working, before)
     const finishingSlots = before.flatMap((entry) => entry.sessionId !== undefined && finishing.includes(entry.sessionId) && ownsClone(entry) ? [entry.slot] : [])
     const bare = (await bareOf(io, listed, before)).filter((slot) => !bareKept.has(slot))
     const leaving = before.flatMap((entry) => isLeaving(entry, board) && listed.includes(entry.slot) ? [entry.slot] : [])

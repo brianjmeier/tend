@@ -1173,3 +1173,16 @@ test("a finished case that comes back gets a new builder in a fresh clone", asyn
   expect(f.prepared.at(-1)).not.toBe(slot)
   expect(f.onDisk.has(f.prepared.at(-1)!)).toBe(true)
 })
+
+test("a builder its case no longer names is still archived once that case is closed, read from its brief", async () => {
+  const { f, keeper, builder, slot } = await building()
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "quiet-wren")]))
+  await f.loop()
+  expect(f.archived).toEqual([])
+  await f.invoke("notTend", { report: "R-1", reason: "The disk was full." }, f.as(keeper))
+  f.kit.settle(builder)
+  await sweep(f)
+  expect(f.archived).toEqual([builder])
+  expect(f.onDisk.has(slot)).toBe(false)
+})
