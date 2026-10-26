@@ -5,6 +5,7 @@ import type { Clock } from "../runtime/timers"
 
 export const CHECK_DEADLINE_MS = 45_000
 export const LATE_PASS_MS = 180_000
+export const STANDING_PER_SESSION = 256
 const JOURNAL_SIZE = 500
 const MAX_SUBJECT_LENGTH = 500
 const MAX_REASON_LENGTH = 2_000
@@ -142,6 +143,8 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     const held = standings.get(call.sessionId)
     const kept = held?.policy === grounds.policy && held.checker === grounds.checker ? held : { policy: grounds.policy, checker: grounds.checker, reasons: new Map<string, string>() }
     kept.reasons.set(keyOf(call), reason)
+    const [oldest] = kept.reasons.keys()
+    if (kept.reasons.size > STANDING_PER_SESSION && oldest !== undefined) kept.reasons.delete(oldest)
     standings.set(call.sessionId, kept)
   }
 

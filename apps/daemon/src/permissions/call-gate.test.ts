@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { AgentPermissions, GatedCall } from "../../../../packages/tend/src/permissions"
 import type { Clock } from "../runtime/timers"
 import { CHECK_PATIENCE_MS } from "../../../../packages/tend/src/permissions"
-import { CHECK_DEADLINE_MS, createCallGate, LATE_PASS_MS } from "./call-gate"
+import { CHECK_DEADLINE_MS, createCallGate, LATE_PASS_MS, STANDING_PER_SESSION } from "./call-gate"
 
 const PERMISSIONS: AgentPermissions = { checker: "safety", gated: ["tend", "claude-code"], warnAfter: 2, stopAfter: 3 }
 
@@ -631,6 +631,19 @@ describe("a standing verdict on a station's command for its session", () => {
     gate.sessionLeft("worker-1")
     await gate.judge(onBehalf("gh pr list"))
     expect(asked).toHaveLength(2)
+  })
+
+  test("a session keeps at most 256 standing verdicts: past that its oldest is dropped and asked about again", async () => {
+    const { gate, asked } = world()
+    for (let index = 0; index <= STANDING_PER_SESSION; index++) await gate.judge(onBehalf(`gh pr view ${index}`))
+    expect(STANDING_PER_SESSION).toBe(256)
+    expect(asked).toHaveLength(257)
+    await gate.judge(onBehalf(`gh pr view ${STANDING_PER_SESSION}`))
+    await gate.judge(onBehalf("gh pr view 1"))
+    expect(asked).toHaveLength(257)
+    await gate.judge(onBehalf("gh pr view 0"))
+    expect(asked.at(-1)?.subject).toBe("gh pr view 0")
+    expect(asked).toHaveLength(258)
   })
 
   test("a pass the person gave once never stands", async () => {
