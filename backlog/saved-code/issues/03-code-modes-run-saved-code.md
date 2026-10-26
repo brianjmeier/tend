@@ -19,3 +19,6 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: Sprouts reuse a scarf's locked programs the same way, whichever program they run on.
 
 ## Comments
+
+- 2026-10-26: Release order. The Claude Code guidance tells every session to call `saved(name, args)`, which only exists in the claude-codemode commits on branch `saved-code` (352a87d and the fix on top). Land and roll out that mod before any Tend release carrying de97c5faa, or Claude Code sessions following the guidance hit a ReferenceError.
+- 2026-10-26: One answer shape. Saved code sees Pi codemode's shape in both programs: the mod's `saved()` hands the source tools whose calls resolve `{ content, structuredContent, isError }` (a Tend answer's JSON in `structuredContent`, a refusal's words in `structuredContent.refused`). Code that calls only `mcp__tend__…` tools survives a switch; built-in tool names differ between programs, so code that calls them does not. Both suites run the same source (`board_read` revision) to pin it. Only records of kind `program` run, in both modes.

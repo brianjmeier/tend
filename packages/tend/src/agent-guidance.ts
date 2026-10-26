@@ -40,8 +40,11 @@ failure. Inspect current state before retrying. Read before changing shared
 state and preserve work you did not create. Report changes and uncertainties.`
 
 const SAVE_CODE = `To repeat a program, save it once with code.save: a name, kind
-"program", and a source \`async (tools, args) => { … }\`. It stays with this
-session, in whichever program it runs, until the session is archived.`
+"program", and a source \`async (tools, args) => { … }\`. Only kind "program"
+runs. In both Pi and Claude Code its calls to Tend resolve
+\`{ content, structuredContent, isError }\`, so code that calls only Tend's
+\`mcp__tend__…\` tools stays with this session, in whichever program it runs,
+until the session is archived.`
 
 const codeModeRule =(tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
 offered, make them in one \`${tool}\` program and return only what you need.
@@ -100,7 +103,9 @@ ${SAVE_CODE} Run it again by name with new arguments:
 \`\`\`js
 const saved = await tools.mcp__tend__code_get({ name: "count-todos" });
 if (saved.isError) return text(saved.structuredContent.refused);
-text(await (0, eval)("(" + saved.structuredContent.source + ")")(tools, { file: "a.md" }));
+const { kind, source } = saved.structuredContent;
+if (kind !== "program") return text(\`count-todos is a \${kind}, not a program\`);
+text(await (0, eval)("(" + source + ")")(tools, { file: "a.md" }));
 \`\`\`
 
 It runs inside codemode, so every call it makes meets the permission gate as
@@ -144,8 +149,8 @@ return results.map((result, i) => result.status === "fulfilled"
 
 ${SAVE_CODE} Run it again with
 \`await saved(name, args)\`: it reads the source through
-\`mcp__tend__code_get\` and calls it with this program's \`tools\`, so every
-call it makes meets the permission gate as your own.
+\`mcp__tend__code_get\` and calls it with tools that answer in that shape, so
+every call it makes meets the permission gate as your own.
 ${BOUNDED}
 ${NOT_A_TRANSACTION}`)
 
