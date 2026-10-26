@@ -507,6 +507,13 @@ test("board comments: a session is served list, reply and resolve with nothing i
   expect(() => decodeTendToolInput("board.comments.send", { board: "b" })).toThrow(/to/)
 })
 
+test("the code.save description says only a program runs now, and render and check records are kept for a later lock", () => {
+  const save = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "code.save")!.description
+  expect(save).toContain("Only a program runs now; render and check records are kept for a later lock")
+  expect(save).not.toContain("a monitor body")
+  expect(save).not.toContain("=> html")
+})
+
 test("the board.patch description names every board cap and the pattern that fits under them", () => {
   const patch = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "board.patch")!.description
   expect(patch).toContain(

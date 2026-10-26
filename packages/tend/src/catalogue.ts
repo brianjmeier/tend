@@ -1479,7 +1479,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "code.save",
     kind: "verb",
-    description: "Keep a piece of code in your session under a name, to run again with new arguments through your own tools. `kind` is program (the body of `async (tools, args)`), render (a pure `(data) => html` that calls no tools) or check (a monitor body); a name keeps the kind it was first saved with. `args` describes the arguments it takes. Saving a name again replaces its source and bumps its revision. Tend stores it and never runs it; it goes when your session is archived, and no other session reads it. Answers {name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}.",
+    description: "Keep a piece of code in your session under a name, to run again with new arguments through your own tools. `kind` is program (the body of `async (tools, args)`), render or check. Only a program runs now; render and check records are kept for a later lock. A name keeps the kind it was first saved with. `args` describes the arguments it takes. Saving a name again replaces its source and bumps its revision. Tend stores it and never runs it; it goes when your session is archived, and no other session reads it. Answers {name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}.",
     input: {
       type: "object",
       additionalProperties: false,
