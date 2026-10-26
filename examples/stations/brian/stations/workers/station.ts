@@ -239,6 +239,7 @@ export const createWorkersStation = (
 		environment,
 		now,
 		machine,
+		idleClones: "reclaim",
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});

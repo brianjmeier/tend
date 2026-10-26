@@ -146,7 +146,7 @@ const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => n
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings, seams: BacklogSeams) => {
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
-  const { delegation, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, ...seams.workers })
+  const { delegation, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, idleClones: "reclaim", ...seams.workers })
   const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })

@@ -105,6 +105,8 @@ export type RosterEntry = {
 	/** When the session that asked was told the archive did not land. */
 	leavingFailureMailedAt?: string;
 	departed?: boolean;
+	/** When this Worker's session was first seen ended on the board, not archived. */
+	endedAt?: string;
 	archived?: boolean;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
 	serviceData?: string[];

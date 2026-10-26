@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 
-import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
+import { CLONE_RETENTION, couldNotVerify, ignoredLocalFile, type CloneRetention } from "./clone-retention";
 import { dropServiceData, stopServicesIn } from "./clone-services";
 import { runChecked, type ManagedCommandOptions, type ManagedCommandRunner, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories, ManagedRepository } from "./managed-repositories";
@@ -72,6 +72,8 @@ export const deterministicSlot = (seed: string): string => {
 	].join("-");
 };
 
+export const isStationSlot = (slot: string): boolean => UUID_SLOT.test(slot) && slot[14] === "8";
+
 const CONTROL = /[\u0000-\u0020\u007f]/;
 const ABANDONED_AFTER_MS = 60 * 60 * 1_000;
 const ROOT_ERROR = "The managed workspace root is not private owned state.";
@@ -94,10 +96,15 @@ const REBUILDABLE = new Set([
 	"node_modules", ".cache", "dist", "build", "out", "target", "coverage",
 	".turbo", ".next", ".nuxt", ".svelte-kit", ".vite", ".parcel-cache",
 	".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-	".direnv", ".gradle", ".tox",
+	".direnv", ".gradle", ".tox", "generated", "bin",
 ]);
-const isRebuildable = (path: string): boolean =>
-	path.split("/").some((segment) => REBUILDABLE.has(segment)) || path.endsWith(".DS_Store") || path.endsWith(".tsbuildinfo");
+const TOOL_STATE = [["supabase", ".temp"], ["supabase", ".branches"], [".pi", "npm"]] as const;
+const holdsToolState = (segments: readonly string[]): boolean =>
+	TOOL_STATE.some(([parent, child]) => segments.some((segment, at) => segment === parent && segments[at + 1] === child));
+const isRebuildable = (path: string, written: ReadonlySet<string>): boolean => {
+	const segments = path.split("/").filter((segment) => segment !== "");
+	return written.has(path) || segments.some((segment) => REBUILDABLE.has(segment)) || holdsToolState(segments) || path.endsWith(".DS_Store") || path.endsWith(".tsbuildinfo");
+};
 
 const validBranch = (branch: string): string => {
 	if (
@@ -230,7 +237,9 @@ export const createManagedWorkspaces = ({
 			const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching"], options);
 			const paths = status.split("\0").filter((line) => line.length > 0);
 			if (paths.some((line) => !line.startsWith("!! "))) return assessed("preserved", CLONE_RETENTION.dirty);
-			if (paths.some((line) => !isRebuildable(line.slice(3)))) return assessed("preserved", CLONE_RETENTION.ignoredLocalFiles);
+			const written = new Set(metadata.written ?? []);
+			const kept = paths.map((line) => line.slice(3)).find((path) => !isRebuildable(path, written));
+			if (kept !== undefined) return assessed("preserved", ignoredLocalFile(kept));
 			const local = await git(["rev-list", "--max-count=1", "--all", "HEAD", "--not", "--remotes=origin"], options);
 			if (local.trim() !== "") return assessed("preserved", CLONE_RETENTION.localCommits);
 			return assessed("clean", CLONE_RETENTION.clean);

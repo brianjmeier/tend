@@ -1,10 +1,12 @@
 import { createCloneDisposal } from "./clone-disposal";
+import { couldNotVerify, type CloneRetention } from "./clone-retention";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import type { ManagedCommandHost } from "./managed-command";
 import { answeredGone, type SessionAwait } from "./session-gone";
 import { renameSession, subtitled, type Renaming } from "./session-identity";
-import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
+import { isManagedRepository, isStationSlot, WorkspacePreservedError, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
+import { UUID_SLOT } from "./slot";
 import type { CleanupIntent, RosterEntry, WorkerLaunchRef } from "./roster-entry";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
@@ -56,9 +58,25 @@ export type CleanupFailure = { slot: string; message: string };
 
 const CLONE_KEPT = "Clone kept";
 
+export const ENDED_GRACE_MS = 24 * 60 * 60 * 1_000;
+
+export type IdleClones = "reclaim" | "leave";
+
 const ownsClone = (entry: RosterEntry): boolean => entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited";
 
 const hasUnretainedClone = (entry: RosterEntry): boolean => ownsClone(entry) && entry.cloneRetention === undefined;
+
+const slotsNamedBy = (entry: RosterEntry): string[] => {
+	const workspace = entry.workspace;
+	const inherited = workspace?.mode === "inherited" ? [workspace.clone.slot] : [];
+	const standing = workspace !== undefined && "cwd" in workspace ? workspace.cwd.split("/").filter((segment) => UUID_SLOT.test(segment)) : [];
+	return [entry.slot, ...inherited, ...standing];
+};
+
+const keptBy = (error: unknown): CloneRetention =>
+	error instanceof WorkspacePreservedError
+		? { fragment: error.assessment.fragment, sentence: error.assessment.reason }
+		: couldNotVerify(messageOf(error));
 
 const entryFor = (
 	entries: readonly RosterEntry[],
@@ -77,6 +95,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	workspacesAt,
 	catalog,
 	now,
+	peerEntries,
+	idleClones,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
@@ -84,6 +104,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	workspacesAt(tend: Handle, namespace: string): ManagedWorkspaces;
 	catalog: ManagedRepositories;
 	now: () => string;
+	peerEntries: () => Promise<readonly RosterEntry[]>;
+	idleClones: IdleClones;
 }) => {
 	const managedRepository = (value: string, slot: string): ManagedRepository => {
 		if (!isManagedRepository(value, catalog)) {
@@ -103,6 +125,10 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	const failures = new Map<string, CleanupFailure>();
 	let isDisposing = false;
 	let board: ReadonlySet<string> = new Set();
+	let ended: ReadonlySet<string> = new Set();
+	let orphansSeen: ReadonlySet<string> = new Set();
+	const orphansKept = new Map<string, CloneRetention>();
+	let isSweeping = false;
 	const held = new Set<string>();
 	let holds = 0;
 	let inHand: { slot: string; done: Promise<void> } | undefined;
@@ -165,7 +191,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const markRestored = async (slot: string, sessionId: string): Promise<void> => {
 		await roster.patch(slot, (candidate) => ({
-			...omit(candidate, "archived", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt"),
+			...omit(candidate, "archived", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt"),
 			sessionId,
 		}));
 		await forgetIntent(slot);
@@ -235,6 +261,10 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			return entry !== undefined && !isOnBoard(entry) && isDisposable(entry, intent.reason) ? [{ entry, how: howOf(intent) }] : [];
 		});
 		const queuedSlots = new Set(queued.map((intent) => intent.slot));
+		const isIdle = (entry: RosterEntry): boolean =>
+			entry.archived !== true && hasUnretainedClone(entry) && entry.endedAt !== undefined && entry.sessionId !== undefined &&
+			ended.has(entry.sessionId) && !queuedSlots.has(entry.slot) && Date.parse(now()) - Date.parse(entry.endedAt) >= ENDED_GRACE_MS;
+		const idle = idleClones === "reclaim" ? entries.filter(isIdle).map((entry): Disposal => ({ entry, how: "release" })) : [];
 		const stale: Disposal[] = [];
 		for (const entry of entries.filter((each) => each.archived === true && hasUnretainedClone(each) && !provenGone.has(each.slot) && !queuedSlots.has(each.slot))) {
 			for (const clone of ownedClonesOf(tend, entry)) {
@@ -242,7 +272,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 				else provenGone.add(entry.slot);
 			}
 		}
-		return [...asked, ...stale];
+		return [...asked, ...idle, ...stale];
 	};
 
 	const dispose = async (tend: Handle, { entry, how }: Disposal): Promise<void> => {
@@ -283,6 +313,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const startDisposing = async (tend: Handle, sessions: readonly LifecycleSession[]): Promise<void> => {
 		board = new Set(sessions.map((session) => session.id));
+		ended = new Set(sessions.filter((session) => session.conversation?.status === "exited").map((session) => session.id));
 		if (isDisposing) return;
 		const waiting = new Set((await pendingDisposals(tend)).map((disposal) => disposal.entry.slot));
 		for (const slot of failures.keys()) if (!waiting.has(slot)) failures.delete(slot);
@@ -305,20 +336,76 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 	};
 
+	const noteEnded = async (sessions: readonly LifecycleSession[], entries: readonly RosterEntry[]): Promise<void> => {
+		const exited = new Set(sessions.filter((session) => session.conversation?.status === "exited").map((session) => session.id));
+		const onBoard = new Set(sessions.map((session) => session.id));
+		for (const entry of entries) {
+			const id = entry.sessionId;
+			if (entry.archived === true || id === undefined || !hasUnretainedClone(entry) || !onBoard.has(id)) continue;
+			if (exited.has(id) && entry.endedAt === undefined) {
+				const at = now();
+				await roster.patch(entry.slot, (current) => (current.sessionId === id && current.endedAt === undefined ? { ...current, endedAt: at } : current));
+			}
+			if (!exited.has(id) && entry.endedAt !== undefined) {
+				await roster.patch(entry.slot, (current) => (current.sessionId === id ? omit(current, "endedAt") : current));
+			}
+		}
+	};
+
+	const unnamedSlots = async (workspaces: ManagedWorkspaces): Promise<string[]> => {
+		const named = new Set([...(await roster.entries()), ...(await peerEntries())].flatMap(slotsNamedBy));
+		return (await workspaces.list()).filter((slot) => !named.has(slot) && !isStationSlot(slot));
+	};
+
+	const orphansDue = async (workspaces: ManagedWorkspaces): Promise<string[]> => {
+		const unnamed = await unnamedSlots(workspaces);
+		for (const slot of orphansKept.keys()) if (!unnamed.includes(slot)) orphansKept.delete(slot);
+		const seenBefore = orphansSeen;
+		orphansSeen = new Set(unnamed);
+		return unnamed.filter((slot) => seenBefore.has(slot) && !orphansKept.has(slot));
+	};
+
+	const sweepOrphans = async (workspaces: ManagedWorkspaces, due: readonly string[], signal: AbortSignal): Promise<void> => {
+		for (const slot of due) {
+			if (signal.aborted || !(await unnamedSlots(workspaces)).includes(slot)) continue;
+			try { await workspaces.remove(slot); }
+			catch (error) { orphansKept.set(slot, keptBy(error)); }
+		}
+	};
+
+	const startSweeping = async (tend: Handle): Promise<void> => {
+		if (idleClones !== "reclaim" || isSweeping) return;
+		const workspaces = isolatedWorkspaces(tend);
+		const due = await orphansDue(workspaces).catch((): string[] => []);
+		if (due.length === 0 || isSweeping) return;
+		isSweeping = true;
+		const finished = () => { isSweeping = false; };
+		void Promise.resolve(tend.manage(() => {
+			const controller = new AbortController();
+			const run = sweepOrphans(workspaces, due, controller.signal).finally(finished);
+			return { result: run, teardown: () => { controller.abort(); return run.catch(() => undefined); } };
+		})).catch(finished);
+	};
+
 	const reconcileCleanup = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
 		entries: readonly RosterEntry[],
 	): Promise<void> => {
 		await archiveVanished(tend, entries);
+		if (idleClones === "reclaim") await noteEnded(sessions, entries);
 		await startDisposing(tend, sessions);
+		await startSweeping(tend);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
 			if (entry !== undefined) await renameSession(tend.sessions, session.id, subtitled(entry.goal));
 		}
 	};
 
-	const cleanupFailures = (): CleanupFailure[] => [...failures.values()];
+	const cleanupFailures = (): CleanupFailure[] => [
+		...failures.values(),
+		...[...orphansKept].map(([slot, kept]) => ({ slot, message: `${CLONE_KEPT} · ${kept.fragment}` })),
+	];
 
 	return { remove, restore, preparing, reconcileCleanup, cleanupFailures, discardPending };
 };

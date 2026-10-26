@@ -14,7 +14,7 @@ import { createSupervisorMail, supervisorsAway, type MailFailure, type WaitingMo
 import type { Caveman } from "./caveman";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
-import { createWorkerLifecycle, supervisedDescendants } from "./worker-lifecycle";
+import { createWorkerLifecycle, supervisedDescendants, type IdleClones } from "./worker-lifecycle";
 import { endLanded, isLanded, type Descendant, type DescendantEnd } from "./supervised-descendants";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
@@ -64,6 +64,8 @@ export const createWorkerDelegation = ({
 	warn,
 	workspacesAt,
 	settleHandovers,
+	idleClones,
+	peerEntries,
 	ownerStationId = "workers",
 	workersStationId = "workers",
 	actionStationIds,
@@ -75,6 +77,8 @@ export const createWorkerDelegation = ({
 	workspacesFor(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	workspacesAt(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 	settleHandovers(held: ReadonlySet<string>): Promise<void>;
+	idleClones: IdleClones;
+	peerEntries(): Promise<readonly RosterEntry[]>;
 	ownerStationId?: string;
 	workersStationId?: string;
 	actionStationIds?: WorkerActionStationIds;
@@ -97,6 +101,8 @@ export const createWorkerDelegation = ({
 		catalog: policy.catalog,
 		workspacesAt,
 		now,
+		peerEntries,
+		idleClones,
 	});
 	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
 	const talkBack = createTalkBack({ roster, noun: "Worker" });

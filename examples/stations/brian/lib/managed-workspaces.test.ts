@@ -4,6 +4,8 @@ import { chmod, mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createDatabaseWrites, configureClone } from "./database-writes";
+import { monorepo } from "./database-adapters/monorepo";
 import { createManagedWorkspaces, repositoryOfCheckout, WorkspacePreservedError, type ManagedWorkspaces } from "./managed-workspaces";
 import type { ManagedRepositories } from "./managed-repositories";
 import { createWorkspaceStorage } from "./workspace-storage";
@@ -29,7 +31,7 @@ describe("inspectCleanup", () => {
 		await mkdir(seed);
 		await shell(["git", "init", "-q", "-b", "main"], seed);
 		await writeFile(join(seed, "README.md"), "main\n");
-		await writeFile(join(seed, ".gitignore"), "node_modules/\ndist/\n.env.local\n");
+		await writeFile(join(seed, ".gitignore"), "node_modules/\ndist/\n.env.local\nsupabase/.temp/\nsupabase/.branches/\n.pi/npm/\ngenerated/\nbin/\n.env\nnotes.local\n");
 		await shell(["git", "add", "."], seed);
 		await shell(["git", "commit", "-q", "-m", "main"], seed, authored);
 		await shell(["git", "clone", "-q", "--bare", seed, origin], scratch);
@@ -81,7 +83,49 @@ describe("inspectCleanup", () => {
 	test("an ignored file that is not build output — a local .env — keeps the clone", async () => {
 		const { slot, checkout } = await fresh();
 		await writeFile(join(checkout, ".env.local"), "SECRET=1\n");
-		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: "ignored local files" });
+		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: ".env.local is not tool output" });
+	});
+
+	test("an ignored file that is not tool output keeps the clone, naming the path that kept it", async () => {
+		const { slot, checkout } = await fresh();
+		await mkdir(join(checkout, "node_modules"));
+		await writeFile(join(checkout, "node_modules", "x.js"), "x\n");
+		await writeFile(join(checkout, "notes.local"), "mine\n");
+		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: "notes.local is not tool output" });
+	});
+
+	for (const left of ["supabase/.temp/x", "supabase/.branches/x", ".pi/npm/x", "packages/a/generated/x", "infra/sdk/bin/x"]) {
+		test(`a clone whose only ignored path is ${left}, a tool's own rebuildable state, is clean and removed`, async () => {
+			const { slot, checkout } = await fresh();
+			await mkdir(join(checkout, left, ".."), { recursive: true });
+			await writeFile(join(checkout, left), "state\n");
+			expect(await verdict(slot)).toEqual({ status: "clean", fragment: "clean" });
+			await workspaces.remove(slot);
+			expect(await workspaces.list()).not.toContain(slot);
+		});
+	}
+
+	test("a .env Pantry wrote into the clone is removable; a .env placed by hand keeps the clone and names .env", async () => {
+		const writes = createDatabaseWrites({ root: await mkdtemp(join(scratch, "writes-")) });
+		const connect = { needs: "db", dbUrl: "postgres://u:p@127.0.0.1:5432/db" } as const;
+		const pantrys = await fresh();
+		await configureClone(writes, "worker", pantrys.checkout, monorepo, "main", connect, "isolated", () => 0, () => "token");
+		expect(await verdict(pantrys.slot)).toEqual({ status: "clean", fragment: "clean" });
+		await workspaces.remove(pantrys.slot);
+		expect(await workspaces.list()).not.toContain(pantrys.slot);
+
+		const handPlaced = await fresh();
+		await writeFile(join(handPlaced.checkout, ".env"), "SECRET=1\n");
+		expect(await verdict(handPlaced.slot)).toEqual({ status: "preserved", fragment: ".env is not tool output" });
+	});
+
+	test("a .env Pantry only added its lines to keeps the clone: the rest of the file is the owner's", async () => {
+		const writes = createDatabaseWrites({ root: await mkdtemp(join(scratch, "writes-")) });
+		const connect = { needs: "db", dbUrl: "postgres://u:p@127.0.0.1:5432/db" } as const;
+		const { slot, checkout } = await fresh();
+		await writeFile(join(checkout, ".env"), "SECRET=1\n");
+		await configureClone(writes, "worker", checkout, monorepo, "main", connect, "isolated", () => 0, () => "token");
+		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: ".env is not tool output" });
 	});
 
 	test("an edit or an untracked file keeps the clone", async () => {

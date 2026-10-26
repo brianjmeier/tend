@@ -41,7 +41,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 		namerFor: () => ({ name: async () => ({ title: "A literal name", settled: true, trouble: null }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -75,7 +75,7 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: (line) => { warnings.push(line) }, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 		namerFor: () => ({ name: async () => ({ title: "Never asked", settled: true, trouble: null }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -108,7 +108,7 @@ test("a reconcile, and a settle behind it, answer while a lane's naming is still
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 		namerFor: () => ({ name: ({ goal }) => { asked.push(goal); return new Promise((resolve) => { answer = resolve }) } }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -142,7 +142,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		createSlot: () => "slot-1",
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -157,7 +157,7 @@ test("a new shared checkout is refused before admission", async () => {
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
 	const tend = { sessions: {} } as unknown as WorkerTend
@@ -190,7 +190,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({
 			prepare: async ({ repository, branch }: { repository: string; branch: string }) => {
 				prepared++
 				return { checkout: "/clones/open", repository, branch, created: true }
@@ -209,7 +209,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const refusing = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => { throw new Error("policy refusal must precede a workspace") },
 		policy: { ...policy, resolveModel: (route) => route === "blocked/model" ? undefined : policy.resolveModel(route) },
 	})
 	await expect(refusing.delegate(tend, ctx, { ...input, model: "blocked/model" })).rejects.toThrow("The worker model is refused by policy")
@@ -225,7 +225,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const defaulting = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
 		createSlot: () => "slot-default",
 		policy: { ...policy, resolveModel: requested => requested ?? "litellm/pi-only" },
 	})
@@ -236,7 +236,7 @@ test("a selected OpenCode route cannot be refused by Pi's catalog; refusal and r
 	const aliases = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async () => undefined } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => { throw new Error("an attached workspace needs no provisioning") },
 		createSlot: () => "slot-claude",
 		policy,
 	})
@@ -264,7 +264,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -353,7 +353,7 @@ const standing = (entries: any[]) => {
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
-		settleHandovers: async () => {},
+		settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -423,7 +423,7 @@ test("archiveMany marks the whole requested tree leaving, including frontline su
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
-		settleHandovers: async () => {},
+		settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	});
@@ -472,7 +472,7 @@ test("a leaving mark a daemon left behind is drained on the next pass, deepest f
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
-		settleHandovers: async () => {},
+		settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	});
@@ -517,7 +517,7 @@ test("a leaving mark whose archive fails keeps its mark, records the failure, an
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
-		settleHandovers: async () => {},
+		settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	});
@@ -552,7 +552,7 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -600,7 +600,7 @@ test("a Worker's log keeps speech, notices, and failed tool markers in order —
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -629,7 +629,7 @@ test("a delegate request replayed after the process dropped between admission an
 	const activation = () => createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -658,7 +658,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [entry] } as never,
 		cleanup: {} as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
 		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
@@ -683,13 +683,13 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
 	const occupied = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
-		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
 	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
 	const backlog = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
-		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
 		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
@@ -715,7 +715,7 @@ test("a background child clones its supervisor's repository and branch where it 
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -797,7 +797,7 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => workspaces as never,
 		workspacesAt: () => workspaces as never,
-		settleHandovers: async () => {},
+		settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -942,7 +942,7 @@ test("a lead's remove hook answers before its landed descendants are archived; t
 			cleanup: cleanupOf() as never,
 			workspacesFor: () => clones.workspaces as never,
 			workspacesAt: () => clones.workspaces as never,
-			settleHandovers: async () => {},
+			settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 			now: () => new Date(fixture.clock.now()).toISOString(),
 			policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		});
@@ -987,7 +987,7 @@ const recoveryOf = (initial: any[]) => {
   const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
     roster: roster as never,
     cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
     now: () => new Date(fixture.clock.now()).toISOString(),
     policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
   })
@@ -1124,7 +1124,7 @@ test("a settle pass reads the roster store five times: once for the supervisors 
 		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
-		settleHandovers: async () => {},
+		settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [],
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	});
@@ -1180,7 +1180,7 @@ test("a Worker's conversation carries the worker caveman voice, and one delegate
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		createSlot: () => `slot-${++slots}`,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -1208,7 +1208,7 @@ test("a delegate naming a program whose account is spent says where it runs and 
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -1233,7 +1233,7 @@ test("a delegate that names no program asks nowhere where it lands, and answers 
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -1251,7 +1251,7 @@ test("on a daemon without sessions.landing a delegate naming a program is accept
 	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: () => "slot-1",
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -1267,7 +1267,7 @@ const recoveryWith = (initial: any[], peerRosters: () => Promise<{ stationId: st
   const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters, monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
     roster: roster as never,
     cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
     now: () => new Date(fixture.clock.now()).toISOString(),
     policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
   })
@@ -1349,7 +1349,7 @@ test("a background delegate from a session in another station records that sessi
   const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {},
     roster: roster as never,
     cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
-    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
     createSlot: () => "slot-1",
     now: () => new Date(fixture.clock.now()).toISOString(),
     policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
@@ -1391,7 +1391,7 @@ test("the loop archives an exited Worker whose PR merged, so its clone can be re
 		runnerFor: () => ({ run: async (argv) => ({ exitCode: 0, stdout: argv.join(" ") === "gh pr view 4058 --repo brianjmeier/tend --json state" ? JSON.stringify({ state: "MERGED" }) : "{}", stderr: "" }) }),
 		roster: roster as never,
 		cleanup: cleanupOf() as never,
-		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
 		namerFor: () => ({ name: async () => ({ title: "Fix the PR", settled: true, trouble: null }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),

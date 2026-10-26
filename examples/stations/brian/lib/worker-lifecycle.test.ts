@@ -11,7 +11,9 @@ import { WorkspacePreservedError, type ManagedWorkspaces } from "./managed-works
 import { repositoriesOf } from "./managed-repositories";
 import { admissionPolicyOf } from "./profile-workers";
 import { createWorkerDelegation, type WorkerTend } from "./worker-delegation";
-import { createWorkerLifecycle } from "./worker-lifecycle";
+import { HOUR } from "../../../../packages/protocol/src/test-clock";
+import { deterministicSlot } from "./managed-workspaces";
+import { createWorkerLifecycle, type LifecycleSession } from "./worker-lifecycle";
 import { createCleanupQueue, createWorkerRoster, type RosterEntry } from "./worker-roster";
 import { createWorkflowProfile } from "./workflow-profile";
 
@@ -28,13 +30,13 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false, elsewhere: readonly string[] = []) => {
+const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false, elsewhere: readonly string[] = [], beside: { orphans?: readonly string[]; peers?: readonly RosterEntry[] | Error; idleClones?: "reclaim" | "leave" } = {}) => {
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
 	const roster = createWorkerRoster({ root, catalog });
 	await roster.mutate(() => ({ entries, result: undefined }));
-	const onDisk = new Set(entries.map((each) => each.slot));
+	const onDisk = new Set([...entries.map((each) => each.slot), ...(beside.orphans ?? [])]);
 	const removed: string[] = [];
 	const discarded: string[] = [];
 	const renamed: Array<{ id: string; subtitle?: string | null }> = [];
@@ -85,7 +87,8 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 		list: async () => [...onDisk],
 	} as unknown as ManagedWorkspaces;
 	const asked: string[] = [];
-	const lifecycle = createWorkerLifecycle({ now: () => new Date(fixture.clock.now()).toISOString(), roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog });
+	const sessionsArchived: string[] = [];
+	const lifecycle = createWorkerLifecycle({ now: () => new Date(fixture.clock.now()).toISOString(), roster, cleanup: createCleanupQueue({ root }), isolatedWorkspaces: () => workspaces, workspacesAt: (_tend, namespace) => { asked.push(namespace); return workspaces; }, catalog, peerEntries: async () => { if (beside.peers instanceof Error) throw beside.peers; return beside.peers ?? []; }, idleClones: beside.idleClones ?? "reclaim" });
 	const managed = new Set<Promise<unknown>>();
 	const teardowns: Array<() => void | Promise<void>> = [];
 	const tend = {
@@ -97,7 +100,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 			return result;
 		},
 		sessions: {
-			archive: async () => {},
+			archive: async (id: string) => { sessionsArchived.push(id); },
 			delete: async () => {},
 			await: async ({ session }: { session: { id: string; until: "resting" | "gone" } }) => (elsewhere.includes(session.id) ? { kind: "timeout" as const } : { kind: "session" as const, state: "gone" as const }),
 			identity: async (id: string) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [] }),
@@ -106,18 +109,21 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	};
 	const settled = async () => { while (managed.size > 0) await Promise.allSettled([...managed]); };
 	const retire = () => Promise.all(teardowns.splice(0).map((teardown) => teardown()));
-	const cleanedUp = async (onBoard: ReturnType<typeof here>[] = []) => {
+	const cleanedUp = async (onBoard: LifecycleSession[] = []) => {
 		await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
 		await settled();
 		await lifecycle.reconcileCleanup(tend, onBoard, await roster.entries());
 		await settled();
 		return lifecycle.cleanupFailures();
 	};
-	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp, settled, retire, holdNextRemoval, holdNextPrepare, prepareFailures };
+	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp, settled, retire, holdNextRemoval, holdNextPrepare, prepareFailures, clock: fixture.clock, sessionsArchived, onDisk };
 };
 
 const gone = (id: string) => ({ id, displayName: id, alive: false });
 const here = (id: string, subtitle?: string) => ({ id, displayName: id, alive: false, ...(subtitle === undefined ? {} : { subtitle }) });
+const ended = (id: string): LifecycleSession => ({ id, displayName: id, alive: false, conversation: { program: "claude-code", status: "exited", revision: 1, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
+const working = (id: string): LifecycleSession => ({ id, displayName: id, alive: true, conversation: { program: "claude-code", status: "running", revision: 2, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 } } });
+const committedFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "Local commits or stashes are not covered by the recorded origin refs.", fragment: "local commits outside origin" });
 const dirtyFor = (slot: string) => new WorkspacePreservedError({ slot, checkout: `/clones/${slot}/checkout`, status: "preserved", reason: "The checkout contains changed or untracked files.", fragment: "changed or untracked files" });
 
 describe("what a Worker started in its clone", () => {
@@ -202,6 +208,78 @@ describe("a Worker whose session left the station without an archive", () => {
 		await cleanedUp();
 		expect(order).toEqual([]);
 		expect((await roster.entries())[0]!.archived).toBeUndefined();
+	});
+});
+
+describe("a Worker whose session ended on the board and was never archived", () => {
+	test("keeps its clone through the first day; after it, a clean clone goes and the session stays where it is", async () => {
+		const { removed, roster, clock, sessionsArchived, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(23 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual([]);
+		await clock.advance(2 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
+		expect(sessionsArchived).toEqual([]);
+		expect((await roster.entries())[0]!.cloneRetention).toBeUndefined();
+	});
+
+	test("a clone with local commits stays after the day, saying so", async () => {
+		const { removed, roster, clock, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })], (slot) => committedFor(slot));
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual([]);
+		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ fragment: "local commits outside origin" });
+	});
+
+	test("a session that comes back to work starts the day over", async () => {
+		const { removed, clock, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(20 * HOUR);
+		await cleanedUp([working("sess-idle")]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(5 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual([]);
+	});
+
+	test("a station that leaves idle clones to its own sweep keeps them", async () => {
+		const { removed, clock, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })], () => null, false, [], { idleClones: "leave" });
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual([]);
+	});
+});
+
+describe("a clone no record names", () => {
+	const orphan = "00000000-0000-4000-8000-000000000001";
+	const worked = "00000000-0000-4000-8000-000000000002";
+	const peers = "00000000-0000-4000-8000-000000000003";
+	const lead = deterministicSlot("workers:lead");
+
+	test("is removed when clean; one with work of its own stays and says why; a station's own clone and a peer's are never touched", async () => {
+		const { removed, order, lifecycle, cleanedUp } = await standing(
+			[entry("named", { sessionId: "sess-named" })],
+			(slot) => (slot === worked ? dirtyFor(slot) : null),
+			false,
+			[],
+			{ orphans: [orphan, worked, peers, lead], peers: [entry("peer", { sessionId: "sess-peer", workspace: { mode: "inherited", cwd: `/clones/${peers}/checkout`, repository: "tend", branch: "main", clone: { namespace: "workers-workers", slot: peers } } })] },
+		);
+		await cleanedUp([working("sess-named")]);
+		expect(removed).toEqual([orphan]);
+		expect(order).not.toContain(`remove ${peers}`);
+		expect(order).not.toContain(`remove ${lead}`);
+		expect(order).not.toContain("remove named");
+		expect(lifecycle.cleanupFailures()).toEqual([{ slot: worked, message: "Clone kept · changed or untracked files" }]);
+	});
+
+	test("is left alone while a peer's records cannot be read: one of them may stand in it", async () => {
+		const { order, cleanedUp } = await standing([], () => null, false, [], { orphans: [orphan], peers: new Error("roster unreadable") });
+		await cleanedUp();
+		expect(order).toEqual([]);
 	});
 });
 
@@ -487,7 +565,7 @@ describe("the naming controller", () => {
 			] }),
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 		const tend = { sessions, manage: (start: () => { result: Promise<unknown> }) => start().result } as unknown as WorkerTend
-		const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+		const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, idleClones: "leave", peerEntries: async () => [], createSlot: fixture.io.newId,
 			roster: roster as never,
 			cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 			workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,

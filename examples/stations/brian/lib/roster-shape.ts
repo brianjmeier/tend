@@ -297,6 +297,7 @@ const TEXT_FIELDS = [
 	"restNotifiedAt",
 	"completionMailedAt",
 	"restNotifiedMessage",
+	"endedAt",
 ] as const;
 const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",

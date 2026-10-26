@@ -114,9 +114,13 @@ kept clones.
 
 - **Archive** removes the clone unless it holds work nothing else does:
   changed or untracked files, commits or stashes origin lacks, or ignored files
-  that are not dependencies, caches or build output (a local `.env` counts;
-  `node_modules`, `dist`, `.cache`, `target` and the like do not — the list is
-  `REBUILDABLE` in `lib/managed-workspaces.ts`). A commit only the reflog
+  that are not dependencies, caches, build output or a tool's own state (a
+  hand-written `.env` counts; `node_modules`, `dist`, `generated`, `bin`,
+  `supabase/.temp`, `.pi/npm` and the like do not, nor does a `.env` Pantry
+  created and recorded in the slot's `metadata.json` — the lists are in
+  `lib/managed-workspaces.ts`). A kept clone names the path that kept it. A
+  session that ended on the board and stayed ended for a day loses its clone
+  the same way, and a clone no record names is removed when clean. A commit only the reflog
   reaches is one the checkout already let go of. It also keeps a clone whose
   origin changed, that has files outside the checkout, or that Git cannot
   prove clean. A kept clone stays with the archived record, and the roster

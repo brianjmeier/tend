@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
-import { lstat, open } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, open, rename } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 import { UNVERIFIED, type CloneRetention } from "./clone-retention";
 import { isRecord } from "./decode";
@@ -18,7 +18,14 @@ export type SlotIdentity = {
 	branch: string;
 };
 
-export type Metadata = SlotIdentity & { head: string };
+export type Metadata = SlotIdentity & { head: string; written?: readonly string[] };
+
+const IDENTITY_KEYS = "branch,head,origin,repository,slot,version";
+const WRITTEN_KEYS = "branch,head,origin,repository,slot,version,written";
+
+const isWrittenPath = (value: unknown): value is string =>
+	typeof value === "string" && value.length > 0 && value.length <= 256 && !value.startsWith("/") &&
+	value.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 
 export const inside = (root: string, candidate: string): string =>
 	insideRoot(root, candidate, SLOT_ERROR);
@@ -35,8 +42,8 @@ export const standingAt = async (path: string) => {
 const exactMetadata = (value: unknown, expected: SlotIdentity): Metadata => {
 	if (
 		!isRecord(value) ||
-		Object.keys(value).sort().join(",") !==
-			"branch,head,origin,repository,slot,version" ||
+		![IDENTITY_KEYS, WRITTEN_KEYS].includes(Object.keys(value).sort().join(",")) ||
+		(value.written !== undefined && (!Array.isArray(value.written) || !value.written.every(isWrittenPath))) ||
 		value.version !== 1 ||
 		value.slot !== expected.slot ||
 		value.repository !== expected.repository ||
@@ -96,6 +103,26 @@ export const writeMetadata = async (path: string, metadata: Metadata): Promise<v
 	} finally {
 		await handle.close();
 	}
+};
+
+export const recordWritten = async (checkout: string, file: string): Promise<void> => {
+	if (basename(checkout) !== "checkout" || !isWrittenPath(file)) return;
+	const path = join(dirname(checkout), "metadata.json");
+	if ((await standingAt(path)) === undefined) return;
+	const value = await readMetadataValue(path);
+	if (!isRecord(value) || typeof value.repository !== "string" || typeof value.origin !== "string" || typeof value.branch !== "string" || typeof value.slot !== "string") return;
+	const metadata = exactMetadata(value, { version: 1, slot: value.slot, repository: value.repository, origin: value.origin, branch: value.branch });
+	const written = [...new Set([...(metadata.written ?? []), file])];
+	if (written.length === metadata.written?.length) return;
+	const writing = `${path}.writing`;
+	const handle = await open(writing, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
+	try {
+		await handle.writeFile(`${JSON.stringify({ ...metadata, written })}\n`);
+		await handle.sync();
+	} finally {
+		await handle.close();
+	}
+	await rename(writing, path);
 };
 
 export const assertCheckout = async (root: string, checkout: string): Promise<void> => {

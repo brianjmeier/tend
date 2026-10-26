@@ -28,6 +28,8 @@ export const UNVERIFIED = {
 	gitNotDirectory: (path: string) => said(".git is not a directory", `The checkout's .git is not a real directory, such as a worktree file, so Tend cannot read its history. Restore ${path} or ${removeByHand.toLowerCase()}`),
 } as const;
 
+export const ignoredLocalFile = (path: string): CloneRetention => said(`${path} is not tool output`, `The checkout holds ${path}, an ignored file that is not dependencies, build output or a tool's own state.`);
+
 export const couldNotVerify = (detail: string): CloneRetention => said("could not verify", `Could not verify the checkout: ${detail}`);
 
 const BY_SENTENCE = new Map([

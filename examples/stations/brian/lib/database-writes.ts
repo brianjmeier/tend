@@ -8,6 +8,7 @@ import { isRecord } from "./decode";
 import { storedConnectOf, type Configured, type DatabaseConnect, type LeaseMode } from "./pantry-protocol";
 import { keepAll, shelveNothing, listShapeOf } from "./private-list";
 import { createPrivateList, defaultRosterRoot } from "./worker-roster";
+import { recordWritten } from "./workspace-metadata";
 import type { WorkflowProfile } from "./workflow-profile";
 
 export type CloneHolder = { sessionId: string; lease: string };
@@ -117,6 +118,7 @@ export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: 
 	const plan = await planDatabaseConfig(clone, adapter, lease, connect, await store.of(clone));
 	await store.put({ ...plan.baseline, holder, lease, holders: [{ sessionId: holder, lease }], mode, connect, isLeased: true, configuredAt: now(), configurationToken: newId(), failures: 0 });
 	await writeDatabaseConfig(plan);
+	if (!plan.baseline.hadFile) await recordWritten(clone, adapter.file).catch(() => undefined);
 	return plan.configured;
 });
 
