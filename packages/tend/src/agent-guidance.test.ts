@@ -162,6 +162,14 @@ describe("Tend agent guidance", () => {
     }
   })
 
+  it("tells a Pi session that store/load keeps code it can eval again, and that the code is lost on a program switch", () => {
+    const plain = TEND_SKILL.replace(/\s+/g, " ")
+    for (const phrase of ["store/load keeps scratch IDs, cursors and code", "store a function's source once and run it with eval on later calls", "only in this session's transcript", "a program switch or a new session"]) {
+      expect(plain).toContain(phrase)
+    }
+    expect(tendSkillFor(CLAUDE_CODE_MODE)).not.toMatch(/\beval\b|source once/)
+  })
+
   it("keeps pi's codemode specifics in pi's skill", () => {
     const plain = TEND_SKILL.replace(/\s+/g, " ")
     expect(plain).toContain("server name is not a callable tool")

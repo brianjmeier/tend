@@ -90,7 +90,10 @@ results.forEach((result, i) => text(result.status === "fulfilled"
 \`\`\`
 
 ${BOUNDED}
-In Pi, store/load keeps scratch IDs and cursors; re-read before acting.
+In Pi, store/load keeps scratch IDs, cursors and code; re-read before acting.
+To repeat a program, store a function's source once and run it with eval on
+later calls, passing new arguments. What you store lives only in this session's
+transcript: it is gone after a program switch or a new session.
 If a member is missing, discover again. "No tool calls" means no Tend change.
 ${NOT_A_TRANSACTION}`)
 
