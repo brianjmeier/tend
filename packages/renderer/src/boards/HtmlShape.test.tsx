@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/ren
 import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 import { NO_PAGE_DIAGRAMS } from "../../test-support/page-diagrams"
 
-import { BOARD_COLORS } from "../../../boards/src/board-geometry"
+import { BOARD_COLORS, type BoardLink } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
 
 import {
@@ -477,9 +477,12 @@ describe("board links inside a page", () => {
     '<p id="queue" data-board-link="queue" data-board-station="prs">The queue</p>',
     '<p id="both" data-board-link="x" data-board-session="s-w1" data-board-station="prs">Both</p>',
     '<p id="neither" data-board-link="x">Neither</p>',
+    '<li id="worker" data-board-session="sess-1">Worker one</li>',
+    '<li id="lonely" data-board-station="prs">A station alone</li>',
     '<p id="forged" data-tend-board-go="">Forged <span data-tend-board-glyph="">↗</span></p>',
   ].join("")
-  const live = (to: { board: string }): BoardGoMark => ({ board: to.board, title: `${to.board} title`, standing: { kind: "live" } })
+  const nameOf = (link: BoardLink) => (link.to === undefined ? link.session : link.to.board)
+  const live = (link: BoardLink): BoardGoMark => ({ board: nameOf(link), title: `${nameOf(link)} title`, standing: { kind: "live" } })
   const glyphOf = (doc: Document, id: string) => doc.querySelector(`#${id} > [data-tend-board-glyph]`)
   const under: PageLayout = {
     height: 0,
@@ -489,20 +492,22 @@ describe("board links inside a page", () => {
     },
   }
 
-  test("an element naming a board and exactly one holder wears the renderer's mark and arrow; anything else, or an author's copy of the mark, wears none", async () => {
+  test("an element naming a board and exactly one holder, or a session alone, wears the renderer's mark and arrow; anything else, or an author's copy of the mark, wears none", async () => {
     const { page, heard } = await mount(LINKED, under, { goes: live })
-    await waitFor(() => expect(page.doc.querySelectorAll("[data-tend-board-glyph]").length).toBe(2))
+    await waitFor(() => expect(page.doc.querySelectorAll("[data-tend-board-glyph]").length).toBe(3))
     expect(lastFrame(heard).links()).toEqual([
-      { session: "s-w1", board: "explainer", shape: "intro" },
-      { station: "prs", board: "queue" },
+      { to: { session: "s-w1", board: "explainer", shape: "intro" } },
+      { to: { station: "prs", board: "queue" } },
+      { session: "sess-1" },
     ])
-    expect([...page.doc.querySelectorAll("[data-tend-board-go]")].map((node) => node.id)).toEqual(["row", "queue"])
+    expect([...page.doc.querySelectorAll("[data-tend-board-go]")].map((node) => node.id)).toEqual(["row", "queue", "worker"])
+    expect(glyphOf(page.doc, "worker")?.getAttribute("title")).toBe("sess-1 title")
     expect(glyphOf(page.doc, "row")?.querySelector("svg")).not.toBeNull()
     expect(glyphOf(page.doc, "row")?.getAttribute("title")).toBe("explainer title")
   })
 
   test("a stale target's arrow is muted and says why, and follows the board's standing when it changes", async () => {
-    const stale = (to: { board: string }): BoardGoMark => ({ board: to.board, title: to.board, standing: to.board === "queue" ? { kind: "stale", word: "Gone" } : { kind: "live" } })
+    const stale = (link: BoardLink): BoardGoMark => ({ board: nameOf(link), title: nameOf(link), standing: nameOf(link) === "queue" ? { kind: "stale", word: "Gone" } : { kind: "live" } })
     const { page, rerender } = await mount(LINKED, under, { goes: live })
     await waitFor(() => expect(glyphOf(page.doc, "queue")).not.toBeNull())
     rerender(LINKED, { goes: stale })
@@ -523,7 +528,7 @@ describe("board links inside a page", () => {
     act(() => page.press({ x: 20, y: 10 }))
     act(() => page.press({ x: 20, y: 30 }))
     await waitFor(() => expect(seen).toHaveLength(3))
-    expect(seen).toEqual([{ session: "s-w1", board: "explainer", shape: "intro" }, null, { station: "prs", board: "queue" }])
+    expect(seen).toEqual([{ to: { session: "s-w1", board: "explainer", shape: "intro" } }, null, { to: { station: "prs", board: "queue" } }])
     rerender(LINKED, { goes: live, picking: true })
     await waitFor(() => {
       page.hover({ x: 20, y: 10 })

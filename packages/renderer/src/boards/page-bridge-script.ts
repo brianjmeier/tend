@@ -501,7 +501,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     reportBoxes();
   };
   var reportLinks = function () {
-    var found = all(doc, "[data-board-link]");
+    var found = all(doc, "[data-board-link],[data-board-session]");
     linked = found;
     var links = [];
     for (var i = 0; i < found.length; i += 1) {

@@ -59,6 +59,7 @@ describe("Tend agent guidance", () => {
       "one page per item and an index page",
       "never stacked one under another",
       "data-board-link",
+      '`data-board-session="<id>"` alone to open that session',
       "link {id, to}",
       "sessions.reveal",
       "At a cap, do what the refusal says",

@@ -878,6 +878,14 @@ const goMarkOf = (to: BoardTarget, standing: LinkStanding): BoardGoMark => {
   }
 }
 
+const sessionKey = (session: string): string => `session ${session}`
+
+const sessionGoMarkOf = (sessionId: string, session: TendBoardSession | undefined): BoardGoMark => {
+  if (session === undefined) return { board: sessionId, title: `${sessionId} · Gone`, standing: { kind: "stale", word: "Gone" } }
+  const name = session.displayName.length > 0 ? session.displayName : session.id
+  return { board: name, title: name, standing: { kind: "live" } }
+}
+
 const sameMark = (a: BoardGoMark, b: BoardGoMark): boolean =>
   a.board === b.board && a.title === b.title && a.standing.kind === b.standing.kind
 
@@ -2278,23 +2286,26 @@ export function BoardCanvas({
   hereNow.current = activeId === undefined ? null : { holder: here, board: activeId, page: null, view: camera }
   const attach = places?.attach
   useEffect(() => attach?.(() => hereNow.current), [attach])
-  const pageTargets = useMemo(() => [...htmlFrames.current.values()].flatMap((frame) => frame.links()), [htmlTick])
-  const linkTargets = useMemo(() => [...shapes.flatMap((shape) => linkedBoard(shape.link) ?? []), ...pageTargets], [shapes, pageTargets])
+  const pageLinks = useMemo(() => [...htmlFrames.current.values()].flatMap((frame) => frame.links()), [htmlTick])
+  const linkTargets = useMemo(() => [...shapes.flatMap((shape) => linkedBoard(shape.link) ?? []), ...pageLinks.flatMap((link) => linkedBoard(link) ?? [])], [shapes, pageLinks])
+  const pageSessions = useMemo(() => [...new Set(pageLinks.flatMap((link) => linkedSession(link) ?? []))], [pageLinks])
   const linkHistory = useLinkHistory(client, linkTargets, heldBy)
   const standingOf = (to: BoardTarget): LinkStanding => linkStandingOf(to, heldBy, linkHistory)
   const marksHeld = useRef<ReadonlyMap<string, BoardGoMark>>(new Map())
   const marks = useMemo(() => {
     const standing = marksHeld.current
-    const next = new Map(linkTargets.map((to) => {
-      const key = targetKey(to)
-      const mark = goMarkOf(to, linkStandingOf(to, heldBy, linkHistory))
+    const kept = (key: string, mark: BoardGoMark) => {
       const held = standing.get(key)
       return [key, held !== undefined && sameMark(held, mark) ? held : mark] as const
-    }))
+    }
+    const next = new Map([
+      ...linkTargets.map((to) => kept(targetKey(to), goMarkOf(to, linkStandingOf(to, heldBy, linkHistory)))),
+      ...pageSessions.map((sessionId) => kept(sessionKey(sessionId), sessionGoMarkOf(sessionId, resolveSession?.(sessionId)))),
+    ])
     if (next.size !== standing.size || [...next].some(([key, mark]) => standing.get(key) !== mark)) marksHeld.current = next
     return marksHeld.current
-  }, [linkTargets, heldBy, linkHistory])
-  const goes = useCallback((to: BoardTarget): BoardGoMark => marks.get(targetKey(to)) ?? PLAIN_GOES(to), [marks])
+  }, [linkTargets, pageSessions, heldBy, linkHistory, resolveSession])
+  const goes = useCallback((link: BoardLink): BoardGoMark => marks.get(link.to === undefined ? sessionKey(link.session) : targetKey(link.to)) ?? PLAIN_GOES(link), [marks])
   const localLandings = useRef(0)
   const follow = useRef<(to: BoardTarget, how: BoardGoHow) => void>(() => {})
   follow.current = (to, how) => {
@@ -3173,9 +3184,13 @@ export function BoardCanvas({
       }
     }
     if (pressed?.kind === "html" && held === "select") {
-      const to = htmlFrames.current.get(pressed.id)?.linkAt({ x: at.x - pressed.x, y: at.y - pressed.y })
-      if (to !== undefined) {
-        follow.current(to, event.metaKey || event.ctrlKey ? "window" : "here")
+      const link = htmlFrames.current.get(pressed.id)?.linkAt({ x: at.x - pressed.x, y: at.y - pressed.y })
+      if (link?.to !== undefined) {
+        follow.current(link.to, event.metaKey || event.ctrlKey ? "window" : "here")
+        return
+      }
+      if (link !== undefined) {
+        openSession.current?.(link.session, linkOpeningOf(event))
         return
       }
     }
@@ -3720,7 +3735,7 @@ export function BoardCanvas({
         erasing={erasing.has(shape.id)}
         {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
         {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})}
-        {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goes(shape.link.to), onGo: followLink })}
+        {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goes(shape.link), onGo: followLink })}
       />
       </g>
     )

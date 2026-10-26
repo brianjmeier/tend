@@ -548,6 +548,9 @@ test("the board.patch description says how a box goes to another board and that 
   expect(patch).toContain(
     'A page element goes to a board the same way when it carries data-board-link="<board>" and exactly one of data-board-session or data-board-station, optionally data-board-shape; Tend draws the arrow beside it, and the daemon does not check it.',
   )
+  expect(patch).toContain(
+    'A page element carrying data-board-session="<session>" alone opens that session, as a box\'s link {id, session} does.',
+  )
   expect(decodeTendToolInput("board.patch", { board: "index", ops: [{ op: "link", id: "a", to: { session: "s-1", board: "b-1" } }] })).toBeDefined()
 })
 

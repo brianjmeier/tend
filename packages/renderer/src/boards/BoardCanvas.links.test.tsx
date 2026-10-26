@@ -326,6 +326,52 @@ describe("a link inside a page", () => {
   })
 })
 
+describe("a page element that opens a session", () => {
+  const pageBoard: BoardRecord = {
+    name: "Pages",
+    revision: 1,
+    shapes: [
+      { id: "page", kind: "html", x: 0, y: 0, w: 600, h: 300, html: '<ul><li id="worker" data-board-session="s-w1">Worker one</li><li id="gone" data-board-session="s-gone">Gone worker</li></ul>' },
+      { id: "box", kind: "rect", x: 0, y: 400, w: 160, h: 60, text: "Worker one", link: { session: "s-w1" } },
+    ],
+  }
+  const layout: PageLayout = {
+    height: 0,
+    elementAt: (doc, at) => (at.y < 20 && at.x > 100 ? doc.querySelector("#worker [data-tend-board-glyph] svg") : doc.body),
+  }
+
+  test("wears the renderer's mark, opens the session through the same handler as a session-linked box, and reads stale when the session is gone", async () => {
+    const opened: string[] = []
+    const pages = bridgedPages(layout)
+    const client = createFakeTendClient({ status: "ready" } as never)
+    render(
+      <BoardCanvas
+        {...CANVAS_TEST_PROPS}
+        client={client}
+        session={sessionOf("s-lead", "Lead", { pages: pageBoard })}
+        stations={stations}
+        pageFrames={pages.frames}
+        resolveSession={(id) => (id === "s-w1" ? worker : undefined)}
+        onOpenSession={(id, how) => opened.push(`${id} ${how}`)}
+        initialCamera={{ x: 0, y: 0, scale: 1 }}
+      />,
+    )
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    const page = pages.latest()
+    await waitFor(() => expect(page.doc.querySelector("#worker [data-tend-board-glyph]")).not.toBeNull())
+    expect(page.doc.querySelector("#worker")!.hasAttribute("data-tend-board-go")).toBe(true)
+    expect(page.doc.querySelector("#worker [data-tend-board-glyph]")!.getAttribute("data-tend-board-glyph")).toBe("")
+    expect(page.doc.querySelector("#worker [data-tend-board-glyph]")!.getAttribute("title")).toBe("Worker one")
+    expect(page.doc.querySelector("#gone [data-tend-board-glyph]")!.getAttribute("data-tend-board-glyph")).toBe("stale")
+    act(() => page.press({ x: 120, y: 10 }))
+    await waitFor(() => expect(opened).toEqual(["s-w1 beside"]))
+    act(() => page.press({ x: 120, y: 10 }, { keys: { metaKey: true } }))
+    await waitFor(() => expect(opened).toEqual(["s-w1 beside", "s-w1 tab"]))
+    fireEvent.click(document.querySelector('[data-glance="box"]')!)
+    expect(opened.at(-1)).toBe("s-w1 beside")
+  })
+})
+
 describe("the person links a box to a board", () => {
   test("Link… offers the Boards, and choosing one writes link {id, to} through the same patch", async () => {
     const plain: BoardRecord = { ...index, shapes: [{ id: "free", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "free" }], selection: ["free"] }

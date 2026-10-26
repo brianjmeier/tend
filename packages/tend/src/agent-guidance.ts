@@ -252,7 +252,8 @@ beside it, left to right, never stacked one under another. The index lists
 every item with its one-line verdict and a link to its page. Link a page
 element to another board with \`data-board-link="<board>"\` plus
 \`data-board-session\` or \`data-board-station\` (and \`data-board-shape\` for one
-page on it), or link a box with board.patch \`link {id, to}\`. Never write where
+page on it), or \`data-board-session="<id>"\` alone to open that session, or
+link a box with board.patch \`link {id, to}\`. Never write where
 something is in words when a link can take the person there.
 
 To show the person something on a board, a whole doc or one part of it, call

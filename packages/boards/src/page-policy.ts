@@ -1,4 +1,4 @@
-import { BOARD_MAX_ID_CHARS, type BoardTarget } from "./board-geometry"
+import { BOARD_MAX_ID_CHARS, type BoardLink } from "./board-geometry"
 import { targetOn, type BoardHolder } from "./board-holder"
 
 export const PAGE_REMOVED_ELEMENTS = [
@@ -36,7 +36,7 @@ export const PAGE_LINK_ATTRIBUTES = {
   shape: "data-board-shape",
 } as const
 
-export const pageLinkTargetOf = (attribute: (name: string) => string | null): BoardTarget | undefined => {
+export const pageLinkTargetOf = (attribute: (name: string) => string | null): BoardLink | undefined => {
   const read = Object.fromEntries(
     Object.entries(PAGE_LINK_ATTRIBUTES).flatMap(([key, name]) => {
       const value = attribute(name)
@@ -45,14 +45,15 @@ export const pageLinkTargetOf = (attribute: (name: string) => string | null): Bo
   ) as Partial<Record<keyof typeof PAGE_LINK_ATTRIBUTES, string>>
   const { board, session, station, shape } = read
   if (Object.values(read).some((value) => value.length > BOARD_MAX_ID_CHARS)) return undefined
+  if (board === undefined) return session === undefined || station !== undefined || shape !== undefined ? undefined : { session }
   const holders: BoardHolder[] = [...(session === undefined ? [] : [{ session }]), ...(station === undefined ? [] : [{ station }])]
   const [holder, ...others] = holders
-  if (board === undefined || holder === undefined || others.length > 0) return undefined
+  if (holder === undefined || others.length > 0) return undefined
   const target = targetOn(holder, board)
-  return shape === undefined ? target : { ...target, shape }
+  return { to: shape === undefined ? target : { ...target, shape } }
 }
 
-export const PAGE_BRIDGE_SCRIPT_HASH = "sha256-ocyiVbjWH09otuGLogBcZEy78hekk6KOWp7K+oIQ2KY="
+export const PAGE_BRIDGE_SCRIPT_HASH = "sha256-ywqUmvxDt/qBARV7HU6lkDZtwIJgSOfpMUvrfm4NtYw="
 
 export const PAGE_BRIDGE_SCRIPT_SOURCE = `'${PAGE_BRIDGE_SCRIPT_HASH}'`
 

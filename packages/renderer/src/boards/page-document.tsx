@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react"
 
-import type { BoardTarget } from "../../../boards/src/board-geometry"
+import type { BoardLink } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
 import { pinchWheelDeltaY } from "./board-wheel"
 import { openPageBridge, PAGE_WATCH_MAX, type PageAnchorPick, type PageBox, type PageBridge, type PageDrawn, type PageEvent, type PageKeys, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
@@ -8,7 +8,7 @@ import type { HtmlElementTarget, HtmlFrame, HtmlShapeHooks } from "./HtmlShape"
 
 export const PAGE_READY_MS = 4000
 
-type HeldPress = { readonly at: PagePoint; readonly pick: HtmlElementTarget | null; readonly link: BoardTarget | null }
+type HeldPress = { readonly at: PagePoint; readonly pick: HtmlElementTarget | null; readonly link: BoardLink | null }
 
 const PRESS_POINTER_ID = 2_147_483_000
 const PRESS_SLOP_PX = 1
@@ -18,15 +18,15 @@ const near = (a: PagePoint, b: PagePoint): boolean => Math.abs(a.x - b.x) <= PRE
 type PageMirror = {
   readonly frame: HtmlFrame
   readonly boxes: (boxes: ReadonlyMap<string, PageBox | null>) => void
-  readonly links: (targets: readonly (BoardTarget | undefined)[]) => void
-  readonly targets: () => readonly (BoardTarget | undefined)[]
+  readonly links: (targets: readonly (BoardLink | undefined)[]) => void
+  readonly targets: () => readonly (BoardLink | undefined)[]
   readonly pressing: (press: HeldPress, run: () => void) => void
   readonly watched: () => readonly string[]
 }
 
 export const pageMirrorOf = (watch: (selectors: readonly string[]) => void, anchorAt: HtmlFrame["anchorAt"], scrollRegion: HtmlFrame["scrollRegion"], editAt: HtmlFrame["editAt"]): PageMirror => {
   let boxes: ReadonlyMap<string, PageBox | null> = new Map()
-  let targets: readonly (BoardTarget | undefined)[] = []
+  let targets: readonly (BoardLink | undefined)[] = []
   let held: HeldPress | null = null
   const wanted = new Set<string>()
   let flushing = false
@@ -109,7 +109,7 @@ export type PageDocumentProps = {
   readonly hooks: RefObject<HtmlShapeHooks>
   readonly pageOrder: (html: string, revision: number, picking: boolean, picked: string | null, passwords: boolean) => PageOrder
   readonly tokens: () => Readonly<Record<string, string>>
-  readonly targetOf: (attributes: PageLinkAttributes) => BoardTarget | undefined
+  readonly targetOf: (attributes: PageLinkAttributes) => BoardLink | undefined
   readonly drawnOf: (result: Awaited<ReturnType<HtmlShapeHooks["diagrams"]["draw"]>>) => PageDrawn
   readonly onNews: (nonce: string, news: PageDocumentNews) => void
 }

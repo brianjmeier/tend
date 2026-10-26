@@ -250,6 +250,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-96 — sync-setup runs the station tests through the install gate's shard runner, not plain `bun test`](upkeep/issues/96-sync-setup-runs-station-tests-through-the-shard-runner.md) | bug | done |
 | [UPK-97 — Questions for Brian always go on the board, carry enough to backtrack, and sit in one place he can answer them all](upkeep/issues/97-questions-go-on-the-board-and-carry-enough-to-backtrack.md) | bug | done |
 | [UPK-98 — Clones of finished, ended and unnamed workers are freed: tool output is not the owner's, and a kept clone names the path that kept it](upkeep/issues/98-idle-worker-clones-are-reclaimed.md) | bug | done |
+| [UPK-99 — Board pages can link an element to a session, as boxes can](upkeep/issues/99-board-pages-link-an-element-to-a-session.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

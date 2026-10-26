@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
-import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geometry"
+import { BOARD_COLORS, type BoardLink } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_LINK_ATTRIBUTES, PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
@@ -22,8 +22,8 @@ export type HtmlFrame = {
   readonly locate: (selector: string) => PageBox | undefined
   readonly measures: (selector: string) => boolean
   readonly pick: (at: HtmlPoint) => HtmlElementTarget | undefined
-  readonly linkAt: (at: HtmlPoint) => BoardTarget | undefined
-  readonly links: () => readonly BoardTarget[]
+  readonly linkAt: (at: HtmlPoint) => BoardLink | undefined
+  readonly links: () => readonly BoardLink[]
 }
 
 export const HTML_PAGE_MAX_PX = 20_000
@@ -68,7 +68,10 @@ const PAGE_SANITIZER = { elements: [...PAGE_REMOVED_ELEMENTS], attributes: [...P
 const pageOrderOf = (html: string, revision: number, picking: boolean, picked: string | null, passwords: boolean): PageOrder =>
   ({ kind: "page", revision, html, policy: PAGE_SANITIZER, tokens: readTokens(), picking, picked, passwords })
 
-export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, standing: { kind: "live" } })
+export const PLAIN_GOES = (link: BoardLink): BoardGoMark => {
+  const name = link.to === undefined ? link.session : link.to.board
+  return { board: name, title: name, standing: { kind: "live" } }
+}
 
 const PAGE_TOKENS = ["muted", "faint", "line", "line-strong", "card", "green", "amber", "red", "red-wash", "warning-text"] as const
 
@@ -98,7 +101,7 @@ const drawnOf = (result: DiagramResult): PageDrawn => {
   return { reason: "The diagram could not be drawn" }
 }
 
-const targetOfLink = (attributes: PageLinkAttributes): BoardTarget | undefined => {
+const targetOfLink = (attributes: PageLinkAttributes): BoardLink | undefined => {
   const byName: Readonly<Record<string, string | null>> = {
     [PAGE_LINK_ATTRIBUTES.board]: attributes.board,
     [PAGE_LINK_ATTRIBUTES.session]: attributes.session,
@@ -147,7 +150,7 @@ export type HtmlShapeHooks = {
   readonly regions: readonly PageRegion[]
   readonly regionView: PageRegionView
   readonly drawings: readonly PageHit[]
-  readonly goes: (to: BoardTarget) => BoardGoMark
+  readonly goes: (link: BoardLink) => BoardGoMark
   readonly picking: boolean
   readonly picked?: string
   readonly live: boolean
