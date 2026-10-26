@@ -256,6 +256,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-102 — Pantry's page shows only real database trouble, cleans failed databases, ends paused leases, and reads row by row](upkeep/issues/102-pantry-page-shows-real-trouble-and-cleans-up.md) | bug | done |
 | [UPK-103 — One holder per PR: the PR lease, with every write fed](upkeep/issues/103-one-holder-per-pr-the-pr-lease.md) | bug | done |
 | [UPK-104 — Sending while a file is still attaching sends at once and finishes attaching behind a loader](upkeep/issues/104-send-while-attaching.md) | bug | done |
+| [UPK-105 — Upkeep runs as many builders at once as its buildersAtOnce setting allows, six unless set](upkeep/issues/105-builders-at-once-is-a-setting.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

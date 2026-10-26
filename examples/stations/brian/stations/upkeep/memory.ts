@@ -77,7 +77,6 @@ const EMPTY_STATE: State = {
 }
 
 export const WATCH_EVERY_MS = 5 * 60 * 1000
-export const BUILDERS_AT_ONCE = 3
 export const HANDED_AT_ONCE = 8
 export const RETRY_START_MS = 30 * 60 * 1000
 export const BUILDER_IDLE_MS = 2 * 60 * 60 * 1000
@@ -276,8 +275,8 @@ export const specWritten = (state: State, id: string, title: string, spec: Spec,
   return { state: replaced(state, next), held: next }
 }
 
-export const toBuild = (state: State, at: number): readonly Case[] => {
-  const room = BUILDERS_AT_ONCE - state.cases.filter((held) => held.phase === "building").length
+export const toBuild = (state: State, at: number, buildersAtOnce: number): readonly Case[] => {
+  const room = buildersAtOnce - state.cases.filter((held) => held.phase === "building").length
   if (room <= 0) return []
   return state.cases
     .filter((held) => held.phase === "queued" && (held.startFailure === null || at - held.startFailure.at >= RETRY_START_MS))

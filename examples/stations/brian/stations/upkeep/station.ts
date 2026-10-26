@@ -28,7 +28,7 @@ import {
   uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports, youAnswered,
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
-import { setupStationsOf, type Settings } from "./settings"
+import { setupStationsOf, UPKEEP_SETTINGS, type Settings } from "./settings"
 import { carryingRelease, type ReleaseIo } from "./release"
 import { upkeepSkill } from "./skill"
 import { storedAt } from "./stored"
@@ -322,7 +322,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
 
   const oneStartAtATime = inSeries()
   const startBuilders = (tend: UpkeepTend, ctx: StationProps): Promise<void> => oneStartAtATime(async () => {
-    for (const queued of toBuild(await upkeepFile.read(), now())) {
+    for (const queued of toBuild(await upkeepFile.read(), now(), settings.buildersAtOnce)) {
       try { await startBuilder(tend, ctx, queued) }
       catch (error) {
         console.error(`[upkeep] ${queued.id}: no builder could start:`, error)
@@ -554,6 +554,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     title: "Upkeep",
     icon: "wrench",
     machine,
+    settings: UPKEEP_SETTINGS,
     offers: { stationFailure: "fix" },
     loop: { every: "60s", run: (tend, ctx) => pass(tend as UpkeepTend, ctx) },
     stationHealth: {
@@ -661,7 +662,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         },
       },
       writeSpec: {
-        description: "Write the settled spec of a report: the title, problem, cause, change, tests and size. Upkeep starts a builder on it at once, three at most at a time; no one presses Go ahead.",
+        description: "Write the settled spec of a report: the title, problem, cause, change, tests and size. Upkeep starts a builder on it at once, as many at a time as the setup's buildersAtOnce allows (six unless set); no one presses Go ahead.",
         input: specInput,
         run: async (tend, input: InferActionInput<typeof specInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper writes a spec.")

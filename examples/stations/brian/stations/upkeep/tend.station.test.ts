@@ -55,11 +55,11 @@ const OFFERED: Readonly<Record<string, readonly string[]>> = {
   pi: ["openai-codex/gpt-6.1-sol", "openai-codex/gpt-6-luna", "litellm/anthropic/us/claude-opus-5-5"],
 }
 
-const fixture = (seams: { asks: boolean } = { asks: true }) => {
+const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: true }) => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
   const settings: Settings = { statePath: join(state, "upkeep.json"), fixesPath: join(state, "fixes.json"), workspaceRepo: "tend",
-    setup: { repository: "ai-sharing", checkout: "/setup", root: "brian-setup/tend", stations: "contexts" }, tendCheckout: "/tend" }
+    setup: { repository: "ai-sharing", checkout: "/setup", root: "brian-setup/tend", stations: "contexts" }, tendCheckout: "/tend", buildersAtOnce: seams.buildersAtOnce ?? 6 }
   let now = NOW
   const profile = createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, machine: "local", namingModel: "", guidedModel: "", agentShell: "" }, stationIoFixture().io)
   const cloned: string[] = []
@@ -314,17 +314,28 @@ test("only the keeper works the backlog; a written spec starts a builder at once
   expect(f.lastDraw().needs).toBe(0)
 })
 
-test("three builders run at once; the fourth spec waits until one lands", async () => {
+test("six builders run at once by default; the seventh spec waits until one lands", async () => {
   const f = fixture()
-  f.file(...[1, 2, 3, 4].map((number) => reportOf(number, [agentFiling(`fixer-${number}`, "lucky-otter")])))
+  const ids = [1, 2, 3, 4, 5, 6, 7]
+  f.file(...ids.map((number) => reportOf(number, [agentFiling(`fixer-${number}`, "lucky-otter")])))
   await f.loop()
   const keeper = f.keeper().id
-  for (const id of ["R-1", "R-2", "R-3", "R-4"]) await f.invoke("writeSpec", { ...f.spec, report: id }, f.as(keeper))
-  expect(f.builders()).toHaveLength(3)
-  expect(f.tierOf("R-4")).toBe("Queued for a builder")
+  for (const number of ids) await f.invoke("writeSpec", { ...f.spec, report: `R-${number}` }, f.as(keeper))
+  expect(f.builders()).toHaveLength(6)
+  expect(f.tierOf("R-7")).toBe("Queued for a builder")
   await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(f.builders()[0]!.id))
-  expect(f.builders()).toHaveLength(4)
-  expect(f.tierOf("R-4")).toBe("Building")
+  expect(f.builders()).toHaveLength(7)
+  expect(f.tierOf("R-7")).toBe("Building")
+})
+
+test("the setup's buildersAtOnce caps how many builders run at once", async () => {
+  const f = fixture({ asks: true, buildersAtOnce: 2 })
+  f.file(...[1, 2, 3].map((number) => reportOf(number, [agentFiling(`fixer-${number}`, "lucky-otter")])))
+  await f.loop()
+  const keeper = f.keeper().id
+  for (const id of ["R-1", "R-2", "R-3"]) await f.invoke("writeSpec", { ...f.spec, report: id }, f.as(keeper))
+  expect(f.builders()).toHaveLength(2)
+  expect(f.tierOf("R-3")).toBe("Queued for a builder")
 })
 
 test("the ladder skips a model this Mac does not offer, and a builder that cannot start waits half an hour before it is tried again", async () => {
