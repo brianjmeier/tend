@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
-import type { SessionAsk } from "../../../protocol/src/session-ask"
+import { ASK_NO_PAGE, ASK_NO_TEXT, type SessionAsk } from "../../../protocol/src/session-ask"
+import { MACHINE_FILE_UNOPENABLE, openMachineFileLink } from "../platform/machine-file-links"
 import { messageOf } from "../../../protocol/src/errors"
 
 export type OpenAskRow = {
@@ -94,11 +95,21 @@ export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot 
   }
   const openPage = (row: OpenAskRow, open: (url: string) => void) => {
     refuse(row, null)
-    void client.sessions.askOpen(row.sessionId, row.ask.id).then(
-      ({ url }) => open(url),
+    void client.sessions.askOpen(row.sessionId, row.ask.id, null).then(
+      (opened) => ("url" in opened ? open(opened.url) : refuse(row, ASK_NO_PAGE)),
+      (error: unknown) => refuse(row, messageOf(error)),
+    )
+  }
+  const openText = (row: OpenAskRow, field: string) => {
+    refuse(row, null)
+    void client.sessions.askOpen(row.sessionId, row.ask.id, field).then(
+      (opened) => {
+        if (!("file" in opened)) refuse(row, ASK_NO_TEXT)
+        else if (!openMachineFileLink(opened.file, (words) => refuse(row, words))) refuse(row, MACHINE_FILE_UNOPENABLE)
+      },
       (error: unknown) => refuse(row, messageOf(error)),
     )
   }
   const shown: OpenAsksSurface = surface.phase === "ready" ? { ...surface, rows: surface.rows.filter((row) => !sent.has(row.key)) } : surface
-  return { surface: shown, refusals, read, answer, openPage, refuse }
+  return { surface: shown, refusals, read, answer, openPage, openText, refuse }
 }

@@ -630,8 +630,8 @@ export const buildProcedures = (options: {
     },
     "sessions.askOpen": async (input, execution) => {
       requireUser(execution)
-      const body = input as { id: string; ask: string }
-      return user.askOpen(body.id, body.ask)
+      const body = input as { id: string; ask: string; field?: string }
+      return user.askOpen(body.id, body.ask, body.field ?? null)
     },
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {

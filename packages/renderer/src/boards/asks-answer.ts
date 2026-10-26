@@ -1,4 +1,4 @@
-import { ASKS_WIDGET_SHAPE, askOpenElementOf } from "../../../protocol/src/session-ask"
+import { ASKS_WIDGET_SHAPE, askOpenElementOf, askTextElementOf } from "../../../protocol/src/session-ask"
 import type { PageSubmitField } from "./page-bridge"
 
 export const ANSWER_EVERY_QUESTION = "Answer every question."
@@ -20,9 +20,16 @@ export const askSubmissionOf = (page: { readonly id: string; readonly html: stri
   return { ask: form, values }
 }
 
-export const askOpeningOf = (page: { readonly id: string; readonly html: string }, element: string): string | null => {
+export type AskOpening = { readonly ask: string; readonly field: string | null }
+
+/** What an open control on the questions page opens: its question's
+ *  sign-in page, or the full text of the field it names. */
+export const askOpeningOf = (page: { readonly id: string; readonly html: string }, element: string): AskOpening | null => {
   if (page.id !== ASKS_WIDGET_SHAPE) return null
   const button = [...new window.DOMParser().parseFromString(page.html, "text/html").querySelectorAll("form button[type=button]")].find((candidate) => candidate.id === element)
   const form = button?.closest("form")
-  return form !== null && form !== undefined && element === askOpenElementOf(form.id) ? form.id : null
+  if (form === null || form === undefined) return null
+  if (element === askOpenElementOf(form.id)) return { ask: form.id, field: null }
+  const field = element.slice(askTextElementOf(form.id, "").length)
+  return field !== "" && element === askTextElementOf(form.id, field) ? { ask: form.id, field } : null
 }

@@ -10,6 +10,7 @@ import { createFakeTendClient, type TendBoardSession } from "../../../protocol/s
 import { BoardCanvas } from "./BoardCanvas"
 import { bridgedPages } from "../../test-support/page-frames"
 import { installExternalLinkPort } from "../platform/external-links"
+import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
 
 afterEach(() => {
   cleanup()
@@ -113,5 +114,54 @@ describe("the sign-in question on the questions page", () => {
     ;(page.doc.querySelector("input[type=password]") as HTMLInputElement).value = "SECRET-CODE-123"
     act(() => { page.click("button[type=submit]") })
     await waitFor(() => expect(answers.map((answer) => answer.input.values)).toEqual([["SECRET-CODE-123"]]))
+  })
+})
+
+describe("a long field on the questions page", () => {
+  const LONG = '<form id="ask:1"><div class="tend-meta">Keeps the lease… <button type="button" id="open-ask:1~q1.o1.consequence" class="tend-chip">Open the full text</button></div><p><textarea name="q0-own"></textarea></p><button type="submit">Answer</button></form>'
+  const FILE = { machine: "local", path: "/state/files/f1.txt" }
+
+  const openLong = () => {
+    const opens: { id: string; ask: string; field: string | null }[] = []
+    const answers: SessionAnswerAskInput[] = []
+    const files: MachineFileLinkTarget[] = []
+    installMachineFileLinkPort({ open: async (target) => { files.push(target) } })
+    const base = createFakeTendClient({ status: "ready" } as never)
+    const client = createFakeTendClient({ status: "ready" } as never, {
+      sessions: {
+        ...base.sessions,
+        answerAsk: (_id, input) => {
+          answers.push(input)
+          return Promise.resolve()
+        },
+        askOpen: (id, ask, field) => {
+          opens.push({ id, ask, field })
+          return Promise.resolve({ file: FILE })
+        },
+      },
+    })
+    const pages = bridgedPages({ elementAt: () => null, height: 0 })
+    const session = planner(boardOf({ html: LONG, drawnBy: "tend" }))
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={pages.frames} />)
+    return { view, pages, opens, answers, files }
+  }
+
+  test("pressing Open the full text opens the field's file on the session's machine", async () => {
+    const { view, pages, opens, files } = openLong()
+    const page = await pageOf(view, pages, "tend-asks")
+    act(() => { page.click('[id="open-ask:1~q1.o1.consequence"]') })
+    await waitFor(() => expect(files).toEqual([FILE]))
+    expect(opens).toEqual([{ id: "sess-plan", ask: "ask:1", field: "q1.o1.consequence" }])
+    installMachineFileLinkPort(undefined)
+  })
+
+  test("a 10,000-character answer in the person's own words goes to the daemon whole", async () => {
+    const { view, pages, answers } = openLong()
+    const page = await pageOf(view, pages, "tend-asks")
+    const words = "w".repeat(10_000)
+    ;(page.doc.querySelector("textarea") as HTMLTextAreaElement).value = words
+    act(() => { page.click("button[type=submit]") })
+    await waitFor(() => expect(answers.map((answer) => answer.values)).toEqual([[words]]))
+    installMachineFileLinkPort(undefined)
   })
 })

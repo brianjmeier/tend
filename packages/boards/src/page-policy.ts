@@ -53,7 +53,7 @@ export const pageLinkTargetOf = (attribute: (name: string) => string | null): Bo
   return { to: shape === undefined ? target : { ...target, shape } }
 }
 
-export const PAGE_BRIDGE_SCRIPT_HASH = "sha256-ywqUmvxDt/qBARV7HU6lkDZtwIJgSOfpMUvrfm4NtYw="
+export const PAGE_BRIDGE_SCRIPT_HASH = "sha256-Eje2G40UnupHpOAS9zQkQ5tzkI7XJg85RnAuOibVNsw="
 
 export const PAGE_BRIDGE_SCRIPT_SOURCE = `'${PAGE_BRIDGE_SCRIPT_HASH}'`
 

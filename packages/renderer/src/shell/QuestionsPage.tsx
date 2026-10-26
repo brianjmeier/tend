@@ -1,11 +1,20 @@
 import { useState, type FormEvent } from "react"
 
 import { ageOf, Banner, Chip, cx, EmptyState, PageHeader, Press, useTimers, type PaneNav } from "../../../kit/src/index"
-import type { AskQuestion } from "../../../protocol/src/session-ask"
+import { ASK_OPEN_TEXT_WORDS, type AskQuestion, type SessionAsk } from "../../../protocol/src/session-ask"
 import { ANSWER_EVERY_QUESTION } from "../boards/asks-answer"
 import type { OpenAskRow, OpenAsksSurface } from "./use-open-asks"
 
 const OWN_WORDS = "Or answer in your own words"
+
+function FullText({ ask, field, onOpenText }: { readonly ask: SessionAsk; readonly field: string; readonly onOpenText: (field: string) => void }) {
+  if (ask.files?.[field] === undefined) return null
+  return (
+    <Press kind="quiet" size="sm" icon="external" onClick={() => onOpenText(field)}>
+      {ASK_OPEN_TEXT_WORDS}
+    </Press>
+  )
+}
 
 const INPUT = "h-7 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 text-ui text-ink outline-none placeholder:text-faint focus-visible:border-accent"
 
@@ -18,6 +27,7 @@ function QuestionFields({
   onChoose,
   onOwn,
   onOpenPage,
+  onOpenText,
 }: {
   readonly row: OpenAskRow
   readonly question: AskQuestion
@@ -27,6 +37,7 @@ function QuestionFields({
   readonly onChoose: (label: string) => void
   readonly onOwn: (words: string) => void
   readonly onOpenPage: () => void
+  readonly onOpenText: (field: string) => void
 }) {
   const name = `${row.key}-q${index}`
   if (question.answer.kind === "secret") {
@@ -49,20 +60,20 @@ function QuestionFields({
   }
   return (
     <div className="flex flex-col gap-1" role="radiogroup" aria-label={question.question}>
-      {question.options.map((option) => (
+      {question.options.map((option, at) => (
         <label key={option.label} className="flex cursor-pointer items-baseline gap-2 text-ui text-ink">
           <input type="radio" name={name} value={option.label} checked={chosen === option.label} onChange={() => onChoose(option.label)} />
           <span>
             <span className="font-medium">{option.label}</span>
-            {option.consequence.length > 0 ? <span className="text-muted">{` — ${option.consequence}`}</span> : null}
+            {option.consequence.length > 0 ? <span className="whitespace-pre-wrap text-muted">{` — ${option.consequence}`}</span> : null}
           </span>
+          <FullText ask={row.ask} field={`q${index + 1}.o${at + 1}.consequence`} onOpenText={onOpenText} />
         </label>
       ))}
       <input
         type="text"
         aria-label={`${question.question} — ${OWN_WORDS}`}
         placeholder={OWN_WORDS}
-        maxLength={4000}
         className={INPUT}
         value={own}
         onInput={(event) => onOwn((event.target as HTMLInputElement).value)}
@@ -78,6 +89,7 @@ function AskCard({
   onAnswer,
   onRefuse,
   onOpenPage,
+  onOpenText,
 }: {
   readonly row: OpenAskRow
   readonly now: number
@@ -85,6 +97,7 @@ function AskCard({
   readonly onAnswer: (values: readonly string[]) => void
   readonly onRefuse: (words: string) => void
   readonly onOpenPage: () => void
+  readonly onOpenText: (field: string) => void
 }) {
   const { ask } = row
   const [chosen, setChosen] = useState<readonly string[]>(ask.questions.map(() => ""))
@@ -113,13 +126,16 @@ function AskCard({
         <span className="text-row-title font-medium text-ink">{row.sessionName}</span>
         <span>{row.stationTitle}</span>
         <span title={ask.askedAt}>{`asked ${ageOf(ask.askedAt, now)} ago`}</span>
-        {ask.wait.waits ? <Chip tone="amber">waiting</Chip> : <span className="text-ink">{`going on assuming: ${ask.wait.assumption}`}</span>}
+        {ask.wait.waits ? <Chip tone="amber">waiting</Chip> : <span className="whitespace-pre-wrap text-ink">{`going on assuming: ${ask.wait.assumption}`}</span>}
+        <FullText ask={ask} field="assumption" onOpenText={onOpenText} />
       </div>
-      {ask.context.length > 0 ? <p className="m-0 text-ui text-muted">{ask.context}</p> : null}
+      {ask.context.length > 0 ? <p className="m-0 whitespace-pre-wrap text-ui text-muted">{ask.context}</p> : null}
+      <FullText ask={ask} field="context" onOpenText={onOpenText} />
       {reliesOn.length > 0 ? <p className="m-0 text-meta text-muted">{`Relies on: ${reliesOn.join(" · ")}`}</p> : null}
       {ask.questions.map((question, index) => (
         <div key={index} className="flex flex-col gap-2">
-          <p className="m-0 text-ui font-medium text-ink">{`${index + 1}. ${question.question}`}</p>
+          <p className="m-0 whitespace-pre-wrap text-ui font-medium text-ink">{`${index + 1}. ${question.question}`}</p>
+          <FullText ask={ask} field={`q${index + 1}.question`} onOpenText={onOpenText} />
           <QuestionFields
             row={row}
             question={question}
@@ -129,6 +145,7 @@ function AskCard({
             onChoose={(label) => setChosen((held) => at(held, index, label))}
             onOwn={(words) => setOwn((held) => at(held, index, words))}
             onOpenPage={onOpenPage}
+            onOpenText={onOpenText}
           />
         </div>
       ))}
@@ -152,6 +169,7 @@ export function QuestionsPage({
   onAnswer,
   onRefuse,
   onOpenPage,
+  onOpenText,
   onRetry,
   nav,
   phone,
@@ -162,6 +180,7 @@ export function QuestionsPage({
   readonly onAnswer: (row: OpenAskRow, values: readonly string[]) => void
   readonly onRefuse: (row: OpenAskRow, words: string) => void
   readonly onOpenPage: (row: OpenAskRow) => void
+  readonly onOpenText: (row: OpenAskRow, field: string) => void
   readonly onRetry: () => void
   readonly nav?: PaneNav
   readonly phone?: boolean
@@ -196,6 +215,7 @@ export function QuestionsPage({
             onAnswer={(values) => onAnswer(row, values)}
             onRefuse={(words) => onRefuse(row, words)}
             onOpenPage={() => onOpenPage(row)}
+            onOpenText={(field) => onOpenText(row, field)}
           />
         ))}
       </div>

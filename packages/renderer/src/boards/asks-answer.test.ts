@@ -11,10 +11,18 @@ test("a secret question's code is its one value", () => {
 })
 
 test("only a button of type button inside an ask's form, named for that ask, on the questions page opens a sign-in page", () => {
-  expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:1")).toBe("ask:1")
+  expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:1")).toEqual({ ask: "ask:1", field: null })
   expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:2")).toBeNull()
   expect(askOpeningOf({ id: "tend-asks", html: secretHtml }, "open-ask:9")).toBeNull()
   expect(askOpeningOf({ id: "notes", html: secretHtml }, "open-ask:1")).toBeNull()
+})
+
+test("a button inside an ask's form named for one of its fields opens that field's full text", () => {
+  const long = '<form id="ask:1"><button type="button" id="open-ask:1~q1.o1.consequence">Open the full text</button><button type="button" id="open-ask:2~context">Stray</button><button type="button" id="open-ask:1~">Empty</button></form>'
+  expect(askOpeningOf({ id: "tend-asks", html: long }, "open-ask:1~q1.o1.consequence")).toEqual({ ask: "ask:1", field: "q1.o1.consequence" })
+  expect(askOpeningOf({ id: "tend-asks", html: long }, "open-ask:2~context")).toBeNull()
+  expect(askOpeningOf({ id: "tend-asks", html: long }, "open-ask:1~")).toBeNull()
+  expect(askOpeningOf({ id: "notes", html: long }, "open-ask:1~q1.o1.consequence")).toBeNull()
 })
 
 const html = '<form id="ask:1"><input type="radio" name="q0" value="Postgres"><input type="text" name="q0-own"><input type="radio" name="q1" value="Yes"><input type="text" name="q1-own"></form>'

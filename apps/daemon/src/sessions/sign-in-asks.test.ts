@@ -180,29 +180,29 @@ test("a sign-in the account cannot start still raises the question, with the ref
   expect(ask.context).toBe(`${SIGNED_OUT_WORDS} Claude Code is not installed on this machine.`)
   await expect(host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again. Claude Code is not installed on this machine.")
   accounts.refuse(undefined)
-  await expect(host.userVerbs().askOpen("s1", ask.id)).resolves.toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  await expect(host.userVerbs().askOpen("s1", ask.id, null)).resolves.toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
 })
 
 test("askOpen gives the pending run's address, and a fresh one once that run ended", async () => {
   const { host, stored, accounts } = await world()
   await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
   const ask = stored("s1").asks[0]!
-  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
-  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
   accounts.end("run-1")
-  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
+  expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
   expect(accounts.begun).toHaveLength(2)
 })
 
 test("askOpen refuses a question that is not a sign-in, one that is answered, and one that is not there", async () => {
   const { host, stored } = await world()
   const agent = await host.agentVerbs("s1", tokenOf("s1")).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
-  await expect(host.userVerbs().askOpen("s1", agent.ask)).rejects.toThrow("That question has no page to open.")
-  await expect(host.userVerbs().askOpen("s1", "ask:none")).rejects.toThrow("That question has no page to open.")
+  await expect(host.userVerbs().askOpen("s1", agent.ask, null)).rejects.toThrow("That question has no page to open.")
+  await expect(host.userVerbs().askOpen("s1", "ask:none", null)).rejects.toThrow("That question has no page to open.")
   await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
   const signIn = stored("s1").asks.find((ask) => ask.raisedBy.kind === "tend")!
   await host.userVerbs().answerAsk("s1", { ask: signIn.id, values: [GOOD_CODE], source: { kind: "verb" } })
-  await expect(host.userVerbs().askOpen("s1", signIn.id)).rejects.toThrow("That question has no page to open.")
+  await expect(host.userVerbs().askOpen("s1", signIn.id, null)).rejects.toThrow("That question has no page to open.")
 })
 
 test("a good code signs in: the question settles as Signed in, the stored answer is not the code, the sign-in completes, and the agent hears nothing", async () => {
@@ -231,7 +231,7 @@ test("a bad code is refused in words, the question stays open, and a new sign-in
   )
   expect(stored("s1").asks[0]!.answer).toBeNull()
   expect(accounts.begun).toHaveLength(2)
-  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
+  expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
   expect(accounts.begun).toHaveLength(2)
   await host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
   expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
@@ -324,11 +324,11 @@ test("a sign-in that replaced the one the question showed refuses a code typed a
   const { host, stored, accounts } = await world()
   await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
   const ask = stored("s1").asks[0]!
-  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
+  expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-1" })
   await accounts.accounts.beginSignIn("claude-code", "own")
   await expect(host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again.")
   expect(stored("s1").asks[0]!.answer).toBeNull()
-  expect(await host.userVerbs().askOpen("s1", ask.id)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
+  expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
   await host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
   expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
 })

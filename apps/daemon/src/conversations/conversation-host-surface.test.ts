@@ -329,6 +329,24 @@ describe("the conversation host", () => {
     expect(said(host, id)).not.toContain(third)
   })
 
+  test("mail of 20 KiB reaches an idle agent as its opening and the whole body attached, nothing cut", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Long mail", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the first turn")
+    const body = `[tend answer] ask:1\n${"m".repeat(20 * 1024)}`
+    await host.deliverMail(id, body, "queue", "now")
+    const turns = await until(() => {
+      const texts = userTexts(host, id)
+      return texts.length === 2 ? texts : undefined
+    }, "the mail turn")
+    expect(turns[1]).toStartWith(`My message is attached as message-`)
+    expect(turns[1]).toContain(`It begins:\n\n[tend answer] ask:1\nmmm`)
+    const path = /is saved at: (\S+)\]/.exec(turns[1]!)?.[1]
+    expect(readFileSync(path!, "utf8")).toBe(body)
+  })
+
   test("queued messages carrying more files than one prompt takes go in as few turns as fit, in order, none dropped", async () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Split", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })

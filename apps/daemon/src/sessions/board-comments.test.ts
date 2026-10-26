@@ -393,12 +393,18 @@ describe("sending a batch", () => {
       expect(await refusal(world.comments.send(input, person))).toContain(message)
       expect(standing()).toEqual(held)
     }
+    await world.writer.close()
+  })
+
+  test("a batch longer than 16 KiB is sent as one message, nothing cut", async () => {
+    const world = await openWorld()
     for (let index = 0; index < 4; index += 1) {
       await world.comments.draft({ ...review, target: onNote, body: "x".repeat(BOARD_COMMENT_MAX_CHARS) }, person)
     }
-    expect(await refusal(world.comments.send({ ...review, to: "sess-plan" }, person))).toMatch(/one message is at most 16384 bytes\. Send fewer at once — your drafts are kept\./)
-    expect(world.board().comments?.every((comment) => comment.state === "draft")).toBe(true)
-    expect(world.mail("sess-plan")).toHaveLength(0)
+    await world.comments.send({ ...review, to: "sess-plan" }, person)
+    expect(world.board().comments?.every((comment) => comment.state === "sent")).toBe(true)
+    expect(world.mail("sess-plan")).toHaveLength(1)
+    expect(new TextEncoder().encode(world.mail("sess-plan")[0]!.body).byteLength).toBeGreaterThan(16 * 1024)
     await world.writer.close()
   })
 

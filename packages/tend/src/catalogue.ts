@@ -1,7 +1,7 @@
 
 import type { ConversationRead } from "../../protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
-import { ASK_ASSUMPTION_MAX, ASK_CONSEQUENCE_MAX, ASK_CONTEXT_MAX, ASK_LABEL_MAX, ASK_OPTIONS_MAX, ASK_QUESTION_MAX, ASK_QUESTIONS_MAX, ASK_RELIES_ON_ENTRY_MAX, ASK_RELIES_ON_MAX } from "../../protocol/src/session-ask"
+import { ASK_OPTIONS_MAX, ASK_QUESTIONS_MAX, ASK_RELIES_ON_MAX } from "../../protocol/src/session-ask"
 import {
   BOARD_COMMENT_MAX_CHARS,
   BOARD_COMMENT_MAX_ID_CHARS,
@@ -479,7 +479,7 @@ export const TEND_TOOL_DEFINITIONS = [
       required: ["id", "context", "questions", "waits"],
       properties: {
         id: nonEmptyStringToolSchema,
-        context: { type: "string", maxLength: ASK_CONTEXT_MAX, description: "What you were doing, what you have already done, and why you ask: enough to resume from the ask alone." },
+        context: { type: "string", description: "What you were doing, what you have already done, and why you ask: enough to resume from the ask alone. Long text is kept whole and attached." },
         questions: {
           type: "array",
           minItems: 1,
@@ -490,7 +490,7 @@ export const TEND_TOOL_DEFINITIONS = [
             additionalProperties: false,
             required: ["question", "options"],
             properties: {
-              question: { type: "string", maxLength: ASK_QUESTION_MAX },
+              question: { type: "string" },
               options: {
                 type: "array",
                 maxItems: ASK_OPTIONS_MAX,
@@ -500,8 +500,8 @@ export const TEND_TOOL_DEFINITIONS = [
                   additionalProperties: false,
                   required: ["label", "consequence"],
                   properties: {
-                    label: { type: "string", maxLength: ASK_LABEL_MAX },
-                    consequence: { type: "string", maxLength: ASK_CONSEQUENCE_MAX, description: "What choosing it would change and why, in full; line breaks are fine." },
+                    label: { type: "string" },
+                    consequence: { type: "string", description: "What choosing it would change and why, in full; line breaks are fine. Long text is kept whole and attached." },
                   },
                 },
               },
@@ -509,12 +509,12 @@ export const TEND_TOOL_DEFINITIONS = [
           },
         },
         waits: { type: "boolean", description: "True only when you cannot go on without the answer." },
-        assumption: { type: "string", maxLength: ASK_ASSUMPTION_MAX, description: "What you go ahead with; required when waits is false, refused when it is true." },
+        assumption: { type: "string", description: "What you go ahead with; required when waits is false, refused when it is true." },
         reliesOn: {
           type: "array",
           maxItems: ASK_RELIES_ON_MAX,
           description: "The work that relies on the assumption, one short entry each: files, PRs, slices, spec ids. The answer lists them to recheck.",
-          items: { type: "string", maxLength: ASK_RELIES_ON_ENTRY_MAX },
+          items: { type: "string" },
         },
       },
     },
@@ -549,7 +549,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.askOpen",
     kind: "verb",
-    description: "Give the person the page that answers an open sign-in question of a session: the address of the sign-in Tend started. Any other question has no page to open.",
+    description: "Give the person what an open control on a session's question opens: with no field, the address of the sign-in Tend started for a sign-in question; with a field, the file on the session's machine holding that field's full text.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -557,6 +557,7 @@ export const TEND_TOOL_DEFINITIONS = [
       properties: {
         id: nonEmptyStringToolSchema,
         ask: nonEmptyStringToolSchema,
+        field: { type: "string", minLength: 1, description: "The long field to open, as the question's files name it: context, assumption, q1.question, q1.o2.consequence, answer.1." },
       },
     },
   },

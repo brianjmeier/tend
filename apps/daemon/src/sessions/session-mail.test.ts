@@ -29,7 +29,6 @@ import {
   MAIL_CANCELLED_MESSAGE,
   MAIL_MAX_TIMEOUT_MS,
   MAIL_DEFAULT_TIMEOUT_MS,
-  MAIL_MAX_BODY_BYTES,
   MAIL_MAX_MESSAGES,
   STATION_CLOSURE,
   type StationMailRun,
@@ -1486,15 +1485,14 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(starts.wakeTimers()).toEqual([])
   })
 
-  test("a body over 16 KiB is refused, in bytes", async () => {
+  test("a 20 KiB body is taken, not refused, and the receiver reads it whole", async () => {
     const world = await openWorld()
     const id = await spawn(world)
-    const body = "é".repeat(MAIL_MAX_BODY_BYTES / 2 + 1)
+    const body = "é".repeat(10 * 1024)
 
-    await expect(
-      world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body }, asUser),
-    ).rejects.toThrow(/A message body is at most 16 KiB; this one is \d+ bytes\./)
-    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body }, asUser)
+    expect(sessionRecord(world, id)!.mail!.messages.map((message) => message.body)).toEqual([body])
+    expect((await world.host.mail.messages({ id }, { kind: "user" })).messages.map((message) => message.body)).toEqual([body])
   })
 
   test("a full mailbox refuses further speech rather than dropping it", async () => {

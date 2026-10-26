@@ -54,7 +54,7 @@ test("line breaks in what the agent wrote and in the answers stay, escaped, each
   expect(html).toContain("Which\nlease?")
   expect(html).toContain("line one\nline two")
   expect(html).toMatch(/Per worker <span class="tend-chip">recommended<\/span><\/label><div[^>]*>Keeps it/)
-  expect(html).toContain('<textarea name="q0-own" rows="3" maxlength="4000"')
+  expect(html).toContain('<textarea name="q0-own" rows="3" placeholder=')
   expect(html).not.toContain('type="text"')
 })
 
@@ -166,4 +166,15 @@ test("an answered sign-in question reads Signed in", () => {
   const html = asksWidgetHtmlOf([signIn("ask:s1", { answer: { at: "2026-10-21T14:05:00.000Z", by: { kind: "person" }, values: ["Signed in"], delivery: { kind: "delivered", at: "2026-10-21T14:05:00.000Z" } } })])
   expect(textOf(html)).toContain("→ Signed in")
   expect(html).not.toContain('type="password"')
+})
+
+test("a long field shows its preview over several lines and a control that opens its full text; a short one shows none", () => {
+  const preview = `Keeps the lease per worker.\n${"r".repeat(570)}…`
+  const html = asksWidgetHtmlOf([ask("ask:1", {
+    questions: [{ question: "Which lease?", options: [{ label: "Per worker", consequence: preview }, { label: "Shared", consequence: "One lease" }], answer: { kind: "words" } }],
+    files: { "q1.o1.consequence": { type: "file", machine: "local", id: "f1.txt", name: "ask-q1.o1.consequence-1.txt", mimeType: "text/plain", sizeBytes: 5000 } },
+  })])
+  expect(html).toContain(`<div class="tend-meta" style="white-space:pre-wrap">${preview} <button type="button" id="open-ask:1~q1.o1.consequence" class="tend-chip">Open the full text</button></div>`)
+  expect(html.match(/Open the full text/g)).toHaveLength(1)
+  expect(html).not.toContain("maxlength=\"4000\"")
 })

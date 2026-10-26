@@ -714,7 +714,8 @@ final orphan reconciliation attempt.
 
 `apps/daemon/src/sessions/session-mail.ts` owns the mailbox: the `send` verb and the two reads.
 `send` commits through the same one writer as every other write, with the
-bounds (16 KiB per body, 1,000 messages and 1 MiB per mailbox) applied in
+bounds (1,000 messages and 1 MiB per mailbox; a body has no cap of its own)
+applied in
 the pure update function so serialization is what makes per-mailbox
 revisions monotonic; a full mailbox refuses rather than dropping speech, and
 reading never frees space. `await` is a waiter registry rather than a poll:
@@ -1619,8 +1620,9 @@ The recurring laws, and where tests cross each interface:
   follows each adapter's creation contract and, once a session is accepted,
   requires absence proof. Tmux preserves state when failed creation may still
   have left a live session (`tend/terminals.test.ts`).
-- **Mail is bounded speech with one lifecycle effect.** Bodies cap at 16 KiB
-  and a mailbox at 1,000 messages / 1 MiB, refusing rather than dropping;
+- **Mail is bounded speech with one lifecycle effect.** A mailbox caps at
+  1,000 messages / 1 MiB, refusing rather than dropping; a body past the long
+  message bound is spoken as its opening with the whole body attached;
   a message commits before anything is delivered, and delivery is the
   daemon's own errand (`mail-delivery.ts`) rather than the sender's — a
   running conversation is handed the words at the end of its turn, a settled

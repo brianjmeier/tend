@@ -6,6 +6,7 @@ import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElemen
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames, type PageHit, type PageRegion, type PageLabelEdit, type PageSubmitField } from "./page-bridge"
 import { askOpeningOf, askSubmissionOf } from "./asks-answer"
+import { MACHINE_FILE_UNOPENABLE, openMachineFileLink } from "../platform/machine-file-links"
 import { openExternalHref } from "../platform/external-links"
 import { ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE } from "../../../protocol/src/session-ask"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
@@ -3632,16 +3633,17 @@ export function BoardCanvas({
     const current = editWorld.current
     const page = current.board?.shapes.find(shape => shape.id === shapeId)
     if (page?.kind !== "html" || !("session" in current.selector)) return
-    const ask = askOpeningOf(page, element)
-    if (ask === null) return
+    const opening = askOpeningOf(page, element)
+    if (opening === null) return
     if (page.html !== painted) {
       setRefusal(ASKS_WIDGET_CHANGED)
       return
     }
-    void client.sessions.askOpen(current.selector.session, ask).then(
-      ({ url }) => {
+    void client.sessions.askOpen(current.selector.session, opening.ask, opening.field).then(
+      (opened) => {
         setRefusal(undefined)
-        openExternalHref(url)
+        if ("url" in opened) openExternalHref(opened.url)
+        else if (!openMachineFileLink(opened.file, setRefusal)) setRefusal(MACHINE_FILE_UNOPENABLE)
       },
       error => setRefusal(error instanceof Error ? error.message : String(error)),
     )

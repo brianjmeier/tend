@@ -3,13 +3,18 @@ import {
   ASK_SIGNED_IN_WORDS,
   askAnswerValuesOf,
   askHoldsSecret,
+  askFolded,
   askInputOf,
+  askUnfolded,
   keptAsks,
+  longAskTexts,
   type AskAnswerer,
   type AskRaiser,
+  type AskText,
   type SessionAsk,
   type SessionAskInput,
 } from "../../../../packages/protocol/src/session-ask"
+import type { TendUploadedFile } from "../../../../packages/protocol/src/client"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionRecord } from "../state/state-document"
 import type { SessionAskAnswer } from "../../../../packages/tend/src/index"
@@ -57,12 +62,29 @@ export type SessionAsks = {
   close(sessionId: string, askId: string, values: readonly string[]): Promise<void>
 }
 
+/** Where the full text of a long ask field is kept: a text file on the
+ *  session's machine, or nowhere (null), when the field stays whole. */
+export type AskTexts = {
+  keep(sessionId: string, text: AskText): Promise<TendUploadedFile | null>
+  read(file: TendUploadedFile): Promise<string>
+  pathOf(file: TendUploadedFile): Promise<string>
+}
+
+const ASK_TEXTS_NOT_KEPT = "This daemon keeps no ask texts in files."
+
+export const ASK_TEXTS_INLINE: AskTexts = {
+  keep: async () => null,
+  read: async () => speakably(ASK_TEXTS_NOT_KEPT),
+  pathOf: async () => speakably(ASK_TEXTS_NOT_KEPT),
+}
+
 export type SessionAsksOptions = {
   read(sessionId: string): SessionRecord
   patch(sessionId: string, change: (session: SessionRecord) => SessionRecord): Promise<void>
   now(): string
   mintId(): string
   redraw(sessionId: string, reveal: boolean): Promise<void>
+  texts(): AskTexts
   handlers: AskAnswerHandlers
 }
 
@@ -82,14 +104,29 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     asks: session.asks.map((candidate) => (candidate.id === next.id ? next : candidate)),
   })
 
+  const fold = async (sessionId: string, ask: SessionAsk): Promise<SessionAsk> => {
+    const texts = options.texts()
+    const kept = await Promise.all(longAskTexts(ask).map(async (text) => [text.field, await texts.keep(sessionId, text)] as const))
+    return askFolded(ask, Object.fromEntries(kept.flatMap(([field, file]) => (file === null ? [] : [[field, file] as const]))))
+  }
+
+  const unfold = async (ask: SessionAsk): Promise<SessionAsk> => {
+    const texts = options.texts()
+    const read = await Promise.all(Object.entries(ask.files ?? {}).map(async ([field, file]) => [field, await texts.read(file)] as const))
+    return askUnfolded(ask, new Map(read))
+  }
+
   const settle = async (sessionId: string, askId: string, values: readonly string[], by: AskAnswerer): Promise<void> => {
+    const current = findAsk(options.read(sessionId), askId)
+    const answered = current.answer !== null
+      ? current
+      : await fold(sessionId, { ...current, answer: { at: options.now(), by, values, delivery: { kind: "pending" } } })
     await options.patch(sessionId, (session) => {
       const ask = findAsk(session, askId)
       if (ask.answer !== null) {
-        if (!sameValues(ask.answer.values, values)) refuse("That question was already answered with other words.")
+        if (current.answer === null && !(sameValues(ask.answer.values, values) && sameValues(answered.answer!.values, values))) refuse("That question was already answered with other words.")
         return session
       }
-      const answered: SessionAsk = { ...ask, answer: { at: options.now(), by, values, delivery: { kind: "pending" } } }
       return { ...session, asks: keptAsks(session.asks.map((candidate) => (candidate.id === askId ? answered : candidate))) }
     })
     await options.redraw(sessionId, false)
@@ -107,7 +144,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
 
   const raise = async (sessionId: string, raisedBy: AskRaiser, input: SessionAskInput): Promise<SessionAsk> => {
     options.read(sessionId)
-    const ask: SessionAsk = {
+    const ask = await fold(sessionId, {
       id: `ask:${options.mintId()}`,
       askedAt: options.now(),
       raisedBy,
@@ -116,17 +153,18 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       wait: input.wait,
       ...(input.reliesOn.length === 0 ? {} : { reliesOn: input.reliesOn }),
       answer: null,
-    }
+    })
     await options.patch(sessionId, (session) => ({ ...session, asks: keptAsks([...session.asks, ask]) }))
     await options.redraw(sessionId, true)
     return ask
   }
 
   const askAsAgent = async (sessionId: string, input: Record<string, unknown>): Promise<SessionAskAnswer> => {
-    const ask = await raise(sessionId, { kind: "agent" }, askInputOf(input, refuse))
-    const message = ask.wait.waits
+    const asked = askInputOf(input, refuse)
+    const ask = await raise(sessionId, { kind: "agent" }, asked)
+    const message = asked.wait.waits
       ? `Asked (${ask.id}). Finish what does not depend on the answer, then end your turn. The answer arrives as a message.`
-      : `Asked (${ask.id}). Go on assuming: ${ask.wait.assumption}. When the answer arrives, check the work that relied on it.`
+      : `Asked (${ask.id}). Go on assuming: ${asked.wait.assumption}. When the answer arrives, check the work that relied on it.`
     return { ask: ask.id, message }
   }
 
@@ -144,9 +182,10 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
   }
 
   const answer = async (sessionId: string, askId: string, input: unknown, by: AskAnswerer): Promise<void> => {
-    const ask = findAsk(options.read(sessionId), askId)
-    if (by.kind === "session" && ask.raisedBy.kind !== "agent") refuse(ASK_PERSON_ONLY)
-    const values = askAnswerValuesOf(ask, input, refuse)
+    const stored = findAsk(options.read(sessionId), askId)
+    if (by.kind === "session" && stored.raisedBy.kind !== "agent") refuse(ASK_PERSON_ONLY)
+    const values = askAnswerValuesOf(stored, input, refuse)
+    const ask = await unfold(stored)
     if (askHoldsSecret(ask)) return answerSecret(sessionId, ask, values)
     const handler = options.handlers[ask.raisedBy.kind]
     if (ask.answer !== null && !sameValues(ask.answer.values, values)) refuse("That question was already answered with other words.")

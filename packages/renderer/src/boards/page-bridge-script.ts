@@ -870,7 +870,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   listen(w, "keyup", forwardKey("keyup"), true);
 
   var SUBMIT_FIELDS_MAX = 12;
-  var SUBMIT_TEXT_MAX = 4000;
+  var SUBMIT_TEXT_MAX = 64000;
   var SUBMIT_FORM_MAX = 80;
   var buttonTypeOf = getter(w.HTMLButtonElement.prototype, "type");
   var composingOf = getter(w.KeyboardEvent.prototype, "isComposing");

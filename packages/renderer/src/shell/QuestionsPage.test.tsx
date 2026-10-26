@@ -10,6 +10,7 @@ import type { SessionAsk } from "../../../protocol/src/session-ask"
 import type { SessionAnswerAskInput } from "../../../tend/src/index"
 import { QuestionsPage } from "./QuestionsPage"
 import { useOpenAsks } from "./use-open-asks"
+import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
 
 afterEach(cleanup)
 
@@ -83,6 +84,7 @@ function Harness({ port, opened }: { readonly port: TendSessionVerbsPort; readon
       onAnswer={questions.answer}
       onRefuse={questions.refuse}
       onOpenPage={(row) => questions.openPage(row, (url) => opened.push(url))}
+      onOpenText={questions.openText}
       onRetry={() => void questions.read()}
     />
   )
@@ -164,4 +166,30 @@ test("a sign-in question takes its code in a masked field and opens its sign-in 
   fireEvent.click(within(signIn).getByRole("button", { name: "Answer" }))
   expect(answered).toEqual([{ id: "sess-reviewer", input: { ask: "ask:signin", values: ["code-123"], source: { kind: "verb" } } }])
   await waitFor(() => expect(view.getAllByRole("form")).toHaveLength(3))
+})
+
+test("a long field shows its preview and opens its full text on the session's machine", async () => {
+  const files: MachineFileLinkTarget[] = []
+  const asked: Array<{ ask: string; field: string | null }> = []
+  installMachineFileLinkPort({ open: async (target) => { files.push(target) } })
+  const file = { type: "file" as const, machine: "local", id: "f1.txt", name: "ask-context-1.txt", mimeType: "text/plain", sizeBytes: 3000 }
+  const long = ask("ask:long", { context: "Fixing the build…", files: { context: file } })
+  const view = render(
+    <Harness
+      port={sessionsWith({
+        openAsks: async () => ({ hosts: [{ machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: [long] }] }], unreachable: [] }),
+        askOpen: async (_id, ask, field) => {
+          asked.push({ ask, field })
+          return { file: { machine: "local", path: "/state/files/f1.txt" } }
+        },
+      })}
+      opened={[]}
+    />,
+  )
+  const card = await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  expect(within(card).getAllByRole("button", { name: "Open the full text" })).toHaveLength(1)
+  fireEvent.click(within(card).getByRole("button", { name: "Open the full text" }))
+  await waitFor(() => expect(files).toEqual([{ machine: "local", path: "/state/files/f1.txt" }]))
+  expect(asked).toEqual([{ ask: "ask:long", field: "context" }])
+  installMachineFileLinkPort(undefined)
 })

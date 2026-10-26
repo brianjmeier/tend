@@ -3297,18 +3297,19 @@ export const createConversationHost = (options: {
 
   const heldTextOf = (prompts: readonly HeldPrompt[]): string => heldBatchText(prompts.map(prompt => heldMessageOf(prompt.from, prompt.message)))
 
-  const joinedOf = async (id: string, prompts: readonly HeldPrompt[]): Promise<{ readonly words: HandoffPrompt; readonly file: UploadedFile | undefined }> => {
-    const attachments = prompts.flatMap(prompt => prompt.attachments ?? [])
-    const message = heldTextOf(prompts)
+  const foldedOf = async (id: string, message: string, attachments: readonly UploadedFile[]): Promise<{ readonly words: HandoffPrompt; readonly file: UploadedFile | undefined }> => {
     const inline = { words: { message, ...(attachments.length === 0 ? {} : { attachments }) }, file: undefined }
     if (!isLongMessage(message)) return inline
     const folded = longMessageFile(message, randomId())
     const file = await uploadMachineFile(machineFiles, machineFiles.machineId, folded.upload).catch((error: unknown) => {
-      diagnose(`[tend] the queued messages for "${id}" go inline; their attachment could not be made:`, error)
+      diagnose(`[tend] the long words for "${id}" go inline; their attachment could not be made:`, error)
       return undefined
     })
     return file === undefined ? inline : { words: { message: folded.message, attachments: [...attachments, file] }, file }
   }
+
+  const joinedOf = (id: string, prompts: readonly HeldPrompt[]): Promise<{ readonly words: HandoffPrompt; readonly file: UploadedFile | undefined }> =>
+    foldedOf(id, heldTextOf(prompts), prompts.flatMap(prompt => prompt.attachments ?? []))
 
   const withdraw = async (id: string, message: string | null): Promise<ConversationWithdrawAnswer> => {
     const entry = requireRunning(id)
@@ -3619,9 +3620,10 @@ export const createConversationHost = (options: {
       const entry = admitted()
       if (governing.has(id)) return held(entry)
       const plan = planOf(entry, delivery)
-      if (plan.kind === "hold") return held(entry)
-      const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true, voice)
-      if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
+      if (plan.kind === "hold" || (plan.delivery === "steer" && isLongMessage(message))) return held(entry)
+      const { words } = await foldedOf(id, message, [])
+      const outcome = await promptLive(entry, { ...words, delivery: plan.delivery, recall: null }, true, voice)
+      if (hasStartedTurn(outcome)) entry.lastPrompt = words
       if (plan.delivery === "steer" && outcome.kind === "accepted") return awaitConsumption(entry, { from: voice, message, recall: null, doesCarry: true })
       return { spoken: Promise.resolve() }
     }

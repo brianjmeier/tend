@@ -1213,11 +1213,11 @@ describe("a usage limit", () => {
       const started = await accounts.beginSignIn("claude-code", "own")
       await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
       const ask = asksOf(id)[0]!
-      expect(await sessions.userVerbs().askOpen(id, ask.id)).toEqual({ url: started.url })
+      expect(await sessions.userVerbs().askOpen(id, ask.id, null)).toEqual({ url: started.url })
       expect(runs()).toBe(1)
       const pressed = await accounts.beginSignIn("claude-code", "own")
       await expect(sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again.")
-      expect(await sessions.userVerbs().askOpen(id, ask.id)).toEqual({ url: pressed.url })
+      expect(await sessions.userVerbs().askOpen(id, ask.id, null)).toEqual({ url: pressed.url })
       expect(runs()).toBe(2)
       expect(await accounts.completeSignIn(pressed.key, "good-code")).toEqual({ state: "signed-in" })
       await until(() => asksOf(id)[0]!.answer ?? undefined, "the question closing")

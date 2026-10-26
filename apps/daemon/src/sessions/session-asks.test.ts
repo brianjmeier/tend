@@ -9,8 +9,12 @@ import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
 import { createSessionHost } from "./session-host"
 import { openSessionGrantStore } from "./grant-store"
-import { askAnswerBody, askUnhandled, createSessionAsks } from "./session-asks"
+import { readFile } from "node:fs/promises"
+import { ASK_TEXTS_INLINE, askAnswerBody, askUnhandled, createSessionAsks } from "./session-asks"
 import { asksWidgetHtmlOf } from "./asks-widget"
+import { createMachineFileStore } from "../machines/machine-files"
+import { PLENTY_OF_FREE_STORAGE } from "../conversations/test-support/conversation-host-world"
+import { longPreviewOf } from "../../../../packages/protocol/src/long-message"
 import type { SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
@@ -64,10 +68,16 @@ const world = async () => {
   const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(root, "grants.json") })
   await grantStore.mint({ issuer: "workers", sessionId: "lead", for: "user", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "lead-1" })
   const host = createSessionHost({ grantStore, launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock, scope: runtime.scope("services"), writer, socketPath: "/tmp/x.sock" })
+  const files = createMachineFileStore({ timers: clock.timers, now: clock.now, randomId: testIds(100), availableBytes: PLENTY_OF_FREE_STORAGE,
+    scope: runtime.scope("services"), machineId: "local", directory: join(root, "files") })
+  await files.start()
+  host.wireMachineFiles(files)
+  const fileText = async (file: { readonly type: "file"; readonly machine: string; readonly id: string; readonly name: string; readonly mimeType: string; readonly sizeBytes: number }) =>
+    readFile(await files.resolve(file), "utf8")
   const stored = () => writer.current().stations[0]!.sessions[0]!
   const wired = (): TendBoardSession => projectStation(writer.current().stations[0]!).sessions[0] as unknown as TendBoardSession
   const mailed = () => (stored().mail?.messages ?? []).map((message) => message.body)
-  return { writer, host, grantStore, stored, wired, mailed, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
+  return { writer, host, grantStore, stored, wired, mailed, fileText, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
 }
 
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
@@ -133,10 +143,51 @@ test("an option's reasoning of 346 characters over several lines is asked whole,
   expect(mailed()[0]).toContain("1. Which lease? → line one\nline two")
 })
 
-test("an ask without reliesOn stores none", async () => {
+test("an ask without reliesOn stores none, and a short ask keeps no files", async () => {
   const { host, stored } = await world()
   await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: [] })
   expect("reliesOn" in stored().asks[0]!).toBe(false)
+  expect("files" in stored().asks[0]!).toBe(false)
+})
+
+test("an ask with a 5,000-character consequence and 3,000 characters of what the agent was doing is asked, kept as previews with the full text in files", async () => {
+  const { host, stored, fileText } = await world()
+  const consequence = `Keeps the lease per worker.\n${"r".repeat(4972)}`
+  const context = "c".repeat(3000)
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context, questions: [{ question: "Which lease?", options: [{ label: "Per worker", consequence }, { label: "Shared", consequence: "One lease" }] }], waits: true })
+  const ask = stored().asks[0]!
+  expect(ask.id).toBe(asked.ask)
+  expect(ask.context).toBe(longPreviewOf(context))
+  expect(ask.questions[0]!.options.map((option) => option.consequence)).toEqual([longPreviewOf(consequence), "One lease"])
+  expect(Object.keys(ask.files!).sort()).toEqual(["context", "q1.o1.consequence"])
+  expect(await fileText(ask.files!.context!)).toBe(context)
+  expect(await fileText(ask.files!["q1.o1.consequence"]!)).toBe(consequence)
+})
+
+test("a 10,000-character answer in the person's own words reaches the asking agent whole with what it was doing echoed, and is kept as a preview and a file", async () => {
+  const { host, stored, mailed, fileText } = await world()
+  const context = "c".repeat(3000)
+  const words = `First, ${"w".repeat(9993)}`
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context, questions: [{ question: "How should the lease work?", options: [] }], waits: false, assumption: "a".repeat(2500) })
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: [words], source: { kind: "verb" } })
+  expect(mailed()).toEqual([
+    `[tend answer] ${asked.ask} — asked 14:02 UTC, while: ${context}\n1. How should the lease work? → ${words}\nYou went on assuming: ${"a".repeat(2500)}.\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
+  ])
+  const answer = stored().asks[0]!.answer!
+  expect(answer.values).toEqual([longPreviewOf(words)])
+  expect(await fileText(stored().asks[0]!.files!["answer.1"]!)).toBe(words)
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: [words], source: { kind: "verb" } })
+  expect(mailed()).toHaveLength(1)
+  await expect(host.userVerbs().answerAsk("s1", { ask: asked.ask, values: [`${words}!`], source: { kind: "verb" } })).rejects.toThrow("was already answered with other words.")
+})
+
+test("the open control of a long field gives the file on the session's machine; a short field has none", async () => {
+  const { host, stored, fileText } = await world()
+  const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c".repeat(3000), questions: [question], waits: true })
+  const opened = await host.userVerbs().askOpen("s1", asked.ask, "context")
+  expect(opened).toEqual({ file: { machine: "local", path: expect.any(String) } })
+  expect("file" in opened && await readFile(opened.file.path, "utf8")).toBe(await fileText(stored().asks[0]!.files!.context!))
+  await expect(host.userVerbs().askOpen("s1", asked.ask, "q1.question")).rejects.toThrow("That question keeps no longer text there.")
 })
 
 test("asks that break the limits refuse in words and store nothing", async () => {
@@ -146,13 +197,8 @@ test("asks that break the limits refuse in words and store nothing", async () =>
   await expect(agent.ask({ context: "c", questions: [question], waits: true, assumption: "x" })).rejects.toThrow("An ask that waits names no assumption")
   await expect(agent.ask({ context: "c", questions: [], waits: true })).rejects.toThrow("An ask holds 1 to 5 questions.")
   await expect(agent.ask({ context: "c", questions: Array.from({ length: 6 }, () => question), waits: true })).rejects.toThrow("An ask holds 1 to 5 questions.")
-  await expect(agent.ask({ context: "c".repeat(2001), questions: [question], waits: true })).rejects.toThrow("context is 2001 characters; it keeps at most 2000. Nothing was asked; shorten this field.")
-  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l", consequence: "c".repeat(801) }] }], waits: true })).rejects.toThrow("Question 1 option 1 consequence is 801 characters; it keeps at most 800. Nothing was asked; shorten this field.")
-  await expect(agent.ask({ context: "c", questions: [{ ...question, options: [{ label: "l".repeat(121), consequence: "c" }] }], waits: true })).rejects.toThrow("Question 1 option 1 label is 121 characters; it keeps at most 120.")
-  await expect(agent.ask({ context: "c", questions: [{ ...question, question: "q".repeat(1501) }], waits: true })).rejects.toThrow("Question 1 is 1501 characters; it keeps at most 1500.")
-  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a".repeat(801) })).rejects.toThrow("assumption is 801 characters; it keeps at most 800.")
+  await expect(agent.ask({ context: "c", questions: [{ ...question, options: Array.from({ length: 7 }, () => question.options[0]!) }], waits: true })).rejects.toThrow("at most 6.")
   await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: Array.from({ length: 11 }, () => "slice") })).rejects.toThrow("reliesOn names at most 10 pieces of work.")
-  await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: ["s".repeat(201)] })).rejects.toThrow("reliesOn 1 is 201 characters; it keeps at most 200.")
   await expect(agent.ask({ context: "c", questions: [question], waits: false, assumption: "a", reliesOn: "slice 2" })).rejects.toThrow("reliesOn lists the work that relies on the assumption")
   expect(stored().asks).toEqual([])
 })
@@ -193,6 +239,7 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     now: () => "2026-10-21T14:02:00.000Z",
     mintId: () => "1",
     redraw: async () => undefined,
+    texts: () => ASK_TEXTS_INLINE,
     handlers: {
       agent: {
         accepts: () => undefined,
@@ -215,12 +262,14 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
   expect(session.asks[0]!.answer!.delivery.kind).toBe("delivered")
 })
 
-test("an answer too long for mail is refused up front and the ask stays open", async () => {
-  const { host, stored } = await world()
+test("an answer longer than 16 KiB is delivered whole, not refused", async () => {
+  const { host, stored, mailed } = await world()
   const long = "x".repeat(4000)
   const many = await host.agentVerbs("s1", TOKEN).ask({ context: "c".repeat(600), questions: Array.from({ length: 5 }, () => ({ question: "q".repeat(600), options: [] })), waits: true })
-  await expect(host.userVerbs().answerAsk("s1", { ask: many.ask, values: Array.from({ length: 5 }, () => long), source: { kind: "verb" } })).rejects.toThrow("too long to send")
-  expect(stored().asks.find((ask) => ask.id === many.ask)!.answer).toBeNull()
+  await host.userVerbs().answerAsk("s1", { ask: many.ask, values: Array.from({ length: 5 }, () => long), source: { kind: "verb" } })
+  expect(stored().asks.find((ask) => ask.id === many.ask)!.answer!.delivery.kind).toBe("delivered")
+  expect(new TextEncoder().encode(mailed()[0]!).byteLength).toBeGreaterThan(16 * 1024)
+  expect(mailed()[0]!.split(long)).toHaveLength(6)
 })
 
 test("answering an old open ask after twenty newer answers keeps it and delivers", async () => {
@@ -304,4 +353,39 @@ test("the answerer must hold the grant the action gate admits it by: a session w
   await grantStore.mint({ issuer: "elsewhere", sessionId: "away", for: "user", resources: ["@action"], operations: ["actions.workers.answer"], epoch: "e4" })
   await answer(away)
   expect(stored().asks[0]!.answer!.by).toEqual({ ...away, name: "Away" })
+})
+
+test("a long answer racing another long answer with the same opening is refused, not taken as the same words", async () => {
+  const sent: string[] = []
+  let session = { id: "s1", asks: [] as SessionAsk[] } as unknown as SessionRecord
+  let rival: SessionAsk["answer"] = null
+  const kept = new Map<string, string>()
+  const asks = createSessionAsks({
+    read: () => session,
+    patch: async (_id, change) => {
+      if (rival !== null) session = { ...session, asks: session.asks.map((ask) => ({ ...ask, answer: rival })) } as unknown as SessionRecord
+      session = change(session)
+    },
+    now: () => "2026-10-21T14:02:00.000Z",
+    mintId: () => String(kept.size + 1),
+    redraw: async () => undefined,
+    texts: () => ({
+      keep: async (_sessionId, { field, text }) => {
+        kept.set(field, text)
+        return { type: "file", machine: "local", id: `${field}.txt`, name: `${field}.txt`, mimeType: "text/plain", sizeBytes: text.length }
+      },
+      read: async (file) => kept.get(file.id.replace(/\.txt$/, "")) ?? "",
+      pathOf: async (file) => `/files/${file.id}`,
+    }),
+    handlers: {
+      agent: { accepts: () => undefined, deliver: async ({ values }) => { sent.push(values[0]!) } },
+      station: askUnhandled("station"),
+      tend: askUnhandled("tend"),
+    },
+  })
+  const asked = await asks.askAsAgent("s1", { context: "c", questions: [{ question: "How?", options: [] }], waits: true })
+  const opening = "o".repeat(2500)
+  rival = { at: "2026-10-21T14:03:00.000Z", by: { kind: "person" }, values: [`${opening.slice(0, 599)}…`], delivery: { kind: "pending" } }
+  await expect(asks.answer("s1", asked.ask, [`${opening} mine`], { kind: "person" })).rejects.toThrow("was already answered with other words.")
+  expect(sent).toEqual([])
 })

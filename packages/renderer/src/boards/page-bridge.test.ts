@@ -6,7 +6,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 
 import { PAGE_BRIDGE_SCRIPT_HASH, PAGE_POLICY } from "../../../boards/src/page-policy"
-import { decodePageEvent, openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_MESSAGES_PER_SECOND, PAGE_WATCH_MAX, type PageEvent } from "./page-bridge"
+import { decodePageEvent, openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_MESSAGES_PER_SECOND, PAGE_SUBMIT_VALUE_MAX_CHARS, PAGE_WATCH_MAX, type PageEvent } from "./page-bridge"
 
 const KEYS = { meta: false, ctrl: false, shift: false, alt: false }
 
@@ -59,7 +59,7 @@ test("a form submission is one form id and at most twelve bounded name-value fie
   expect(decodePageEvent({ kind: "submit", form: "f".repeat(81), fields: [field] })).toBeNull()
   expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: Array.from({ length: 12 }, (_, index) => ({ name: `q${index}`, value: "x" })) })).not.toBeNull()
   expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: Array.from({ length: 13 }, (_, index) => ({ name: `q${index}`, value: "x" })) })).toBeNull()
-  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ name: "q0", value: "x".repeat(4001) }] })).toBeNull()
+  expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ name: "q0", value: "x".repeat(PAGE_SUBMIT_VALUE_MAX_CHARS + 1) }] })).toBeNull()
   expect(decodePageEvent({ kind: "submit", form: "ask:1", fields: [{ name: "q0", value: 7 }] })).toBeNull()
 })
 

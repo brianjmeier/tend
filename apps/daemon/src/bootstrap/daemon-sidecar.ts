@@ -450,6 +450,7 @@ const boot = bootDaemonWithRollback({
       },
     })
     await machineFiles.start()
+    sessions.wireMachineFiles(machineFiles)
     stamp("machine files started")
     const machineMemory = createMachineMemory({
       machine: machineId,

@@ -36,7 +36,7 @@ import {
   type HeldBoards,
   type ResolvedHolder,
 } from "./session-boards"
-import { MAIL_MAX_BODY_BYTES, messageBodyBytes, withMailTo } from "./session-mail"
+import { withMailTo } from "./session-mail"
 
 type CallOptions = { assertLive?: () => void }
 
@@ -284,12 +284,6 @@ export const createBoardComments = (options: {
         )
       }
       const message = commentBatchMessage({ owner: held.owner, boardId, board, comments: batch })
-      const bytes = messageBodyBytes(message)
-      if (bytes > MAIL_MAX_BODY_BYTES) {
-        speakably(
-          `These ${batch.length} comments make a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes. Send fewer at once — your drafts are kept.`,
-        )
-      }
       const at = instant()
       const flipped = standing.map((comment): BoardComment =>
         chosen.has(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment,
@@ -330,10 +324,6 @@ export const createBoardComments = (options: {
       const to = comment.to
       if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn
       const message = commentReplyMessage({ owner: held.owner, boardId, board, comment, body })
-      const bytes = messageBodyBytes(message)
-      if (bytes > MAIL_MAX_BODY_BYTES) {
-        speakably(`This reply makes a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes.`)
-      }
       return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at, when: "now", meta: { delivery: "steer" } })
     })
   }

@@ -352,6 +352,7 @@ function QuestionsTab({
       onAnswer={questions.answer}
       onRefuse={questions.refuse}
       onOpenPage={(row) => questions.openPage(row, openOutside)}
+      onOpenText={questions.openText}
       onRetry={() => void questions.read()}
       {...bar}
     />

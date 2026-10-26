@@ -5,7 +5,7 @@ import type { TendBoardCapturesPort } from "./page-capture-wire"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
-import type { AskCounts } from "./session-ask"
+import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
 import type {
   AgentAccountListing,
@@ -481,7 +481,8 @@ export interface TendSessionVerbsPort {
   readonly answerAsk: (id: string, input: SessionAnswerAskInput) => Promise<void>
   /** Put a board shape of the session in front of the person: the session's Desk shows it. */
   readonly reveal: (id: string, what: { readonly board: string; readonly shape: string }) => Promise<void>
-  readonly askOpen: (id: string, ask: string) => Promise<{ readonly url: string }>
+  /** What an open control on a question opens: the sign-in page (no field), or the file holding a long field's full text. */
+  readonly askOpen: (id: string, ask: string, field: string | null) => Promise<AskOpened>
   /** Every question still open on every session of every machine Tend reaches. */
   readonly openAsks: () => Promise<OpenAsksListing>
   /** The session's working folder on its machine, read for the person. */

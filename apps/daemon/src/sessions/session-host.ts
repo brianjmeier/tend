@@ -14,10 +14,12 @@ import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelG
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
-import { ASKS_WIDGET_SHAPE, ASK_PERSON_ONLY, askInputOf, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
-import { askAnswerBody, askAnswerRequestId, createSessionAsks, type AskAnswerHandler } from "./session-asks"
+import { ASKS_WIDGET_SHAPE, ASK_NO_TEXT, ASK_PERSON_ONLY, askInputOf, type AskOpened, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASK_TEXTS_INLINE, askAnswerBody, askAnswerRequestId, createSessionAsks, type AskAnswerHandler, type AskTexts } from "./session-asks"
+import { machineAskTexts } from "./ask-texts"
+import type { MachineFileStore } from "../machines/machine-files"
 import { createSignInAsks, type SignInAccounts } from "./sign-in-asks"
-import { MAIL_MAX_BODY_BYTES, messageBodyBytes, createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
+import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
@@ -372,7 +374,7 @@ export type UserSessionVerbs = {
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>
   answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
-  askOpen(id: string, ask: string): Promise<{ readonly url: string }>
+  askOpen(id: string, ask: string, field: string | null): Promise<AskOpened>
   archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
@@ -578,6 +580,8 @@ export type SessionHost = {
   reconcileSignIns(): Promise<void>
   /** The working folders a reveal names a file in. */
   wireFiles(files: Pick<SessionFiles, "kindOf">): void
+  /** The machine's file store, where long ask texts are kept. */
+  wireMachineFiles(files: MachineFileStore): void
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
   verbsFor(stationId: string, lease?: MutationLease): SessionVerbs
   userVerbs(): UserSessionVerbs
@@ -716,12 +720,9 @@ export const createSessionHost = (options: {
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
     heard: (id, through) => mailDelivery.heard(id, through),
   })
+  let askTexts: AskTexts = ASK_TEXTS_INLINE
   const agentAnswers: AskAnswerHandler = {
-    accepts: (ask, values, answeredBy) => {
-      if (messageBodyBytes(askAnswerBody(ask, values, answeredBy)) > MAIL_MAX_BODY_BYTES) {
-        speakably(`That answer is too long to send; mail holds at most ${MAIL_MAX_BODY_BYTES / 1024} KiB. Shorten it.`)
-      }
-    },
+    accepts: () => undefined,
     deliver: async ({ sessionId, ask, values, answeredBy }) => {
       await mail.send({ id: sessionId, body: askAnswerBody(ask, values, answeredBy), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
     },
@@ -734,6 +735,7 @@ export const createSessionHost = (options: {
     }, change),
     now: stamp,
     mintId: randomId,
+    texts: () => askTexts,
     redraw: async (sessionId, reveal) => {
       try {
         const board = await asksWidget.keep(sessionId, reveal ? "anywhere" : "where-it-stands")
@@ -4007,7 +4009,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         if (input.source.kind === "widget") await asksWidget.assertTends(id, input.source.board, input.source.revision)
         await asks.answer(id, input.ask, input.values, { kind: "person" })
       },
-      askOpen: (id, ask) => signIns.open(id, ask),
+      askOpen: async (id, ask, field) => {
+        if (field === null) return signIns.open(id, ask)
+        const file = requireSession(id).session.asks.find((candidate) => candidate.id === ask)?.files?.[field] ?? speakably(ASK_NO_TEXT)
+        return { file: { machine: file.machine, path: await askTexts.pathOf(file) } }
+      },
       prompt: (input) => conversationPrompt(input, "words", PERSON),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
@@ -4110,6 +4116,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     wireFiles: (files) => {
       sessionFiles = files
+    },
+    wireMachineFiles: (files) => {
+      askTexts = machineAskTexts(files, randomId)
     },
     wireHosting: (port) => {
       hostingPort = port

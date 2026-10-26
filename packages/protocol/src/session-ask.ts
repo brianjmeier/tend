@@ -1,4 +1,6 @@
+import type { TendUploadedFile } from "./client"
 import { decoderWith, type Refuse } from "./decode"
+import { isLongField, longPreviewOf } from "./long-message"
 
 export type AskOption = { readonly label: string; readonly consequence: string }
 export type AskQuestionAnswer = { readonly kind: "words" } | { readonly kind: "secret" }
@@ -38,7 +40,12 @@ export type SessionAsk = {
   readonly wait: AskWait
   readonly reliesOn?: readonly string[]
   readonly answer: AskAnswer | null
+  readonly files?: AskFiles
 }
+
+/** The full text of a field kept as a preview, by the field it fills:
+ *  `context`, `assumption`, `q1.question`, `q1.o2.consequence`, `answer.1`. */
+export type AskFiles = { readonly [field: string]: TendUploadedFile }
 
 export const askAnswererOf = (input: unknown, refuse: Refuse): AskAnswerer => decodeAnswerer(input, "by", refuse)
 
@@ -53,6 +60,9 @@ export const ASK_NOTHING_SIGNED_OUT_WORDS = "Closed: nothing was signed out any 
 export const ASK_PERSON_ONLY = "Only the person answers this question."
 export const ASK_NO_PAGE = "That question has no page to open."
 export const askOpenElementOf = (askId: string): string => `open-${askId}`
+export const askTextElementOf = (askId: string, field: string): string => `${askOpenElementOf(askId)}~${field}`
+export const ASK_NO_TEXT = "That question keeps no longer text there."
+export const ASK_OPEN_TEXT_WORDS = "Open the full text"
 export const ASKS_WIDGET_CHANGED = "These questions changed; Tend drew them again. Answer there."
 export const ASKS_WIDGET_WIDTH = 480
 export const ASKS_WIDGET_ANSWERED_SHOWN = 5
@@ -60,16 +70,51 @@ export const ASKS_WIDGET_ANSWERED_SHOWN = 5
 export type AskCounts = { readonly waiting: number; readonly open: number }
 
 export const ASK_QUESTIONS_MAX = 5
-export const ASK_QUESTION_MAX = 1500
 export const ASK_OPTIONS_MAX = 6
-export const ASK_LABEL_MAX = 120
-export const ASK_CONSEQUENCE_MAX = 800
-export const ASK_CONTEXT_MAX = 2000
-export const ASK_ASSUMPTION_MAX = 800
 export const ASK_RELIES_ON_MAX = 10
-export const ASK_RELIES_ON_ENTRY_MAX = 200
-export const ASK_VALUE_MAX = 4000
 export const ASKS_ANSWERED_KEPT = 20
+
+export type AskText = { readonly field: string; readonly text: string }
+
+const answeredTexts = (ask: SessionAsk, change: (field: string, text: string) => string): AskAnswer | null =>
+  ask.answer === null ? null : { ...ask.answer, values: ask.answer.values.map((value, index) => change(`answer.${index + 1}`, value)) }
+
+/** The ask with each field that can grow long passed through `change`, by
+ *  the field's name in `files`. Labels and reliesOn entries stay as written. */
+export const askWithTexts = (ask: SessionAsk, change: (field: string, text: string) => string): SessionAsk => ({
+  ...ask,
+  context: change("context", ask.context),
+  wait: ask.wait.waits ? ask.wait : { waits: false, assumption: change("assumption", ask.wait.assumption) },
+  questions: ask.questions.map((question, index) => ({
+    ...question,
+    question: change(`q${index + 1}.question`, question.question),
+    options: question.options.map((option, at) => ({ ...option, consequence: change(`q${index + 1}.o${at + 1}.consequence`, option.consequence) })),
+  })),
+  answer: answeredTexts(ask, change),
+})
+
+/** The fields of an ask too long to show whole. */
+export const longAskTexts = (ask: SessionAsk): readonly AskText[] => {
+  const long: AskText[] = []
+  askWithTexts(ask, (field, text) => {
+    if (isLongField(text) && ask.files?.[field] === undefined) long.push({ field, text })
+    return text
+  })
+  return long
+}
+
+/** The ask with each field `files` now holds shown by its preview. */
+export const askFolded = (ask: SessionAsk, files: AskFiles): SessionAsk => {
+  const kept = askWithTexts(ask, (field, text) => (files[field] === undefined ? text : longPreviewOf(text)))
+  const all = { ...ask.files, ...files }
+  return Object.keys(all).length === 0 ? kept : { ...kept, files: all }
+}
+
+/** The ask with each previewed field given back its full text. */
+export const askUnfolded = (ask: SessionAsk, whole: ReadonlyMap<string, string>): SessionAsk => {
+  const { files: _files, ...plain } = askWithTexts(ask, (field, text) => whole.get(field) ?? text)
+  return plain
+}
 
 export const askHoldsSecret = (ask: SessionAsk): boolean => ask.questions.some((question) => question.answer.kind === "secret")
 
@@ -206,6 +251,25 @@ const decodeQuestion = (value: unknown, where: string, refuse: Refuse): AskQuest
   }
 }
 
+const decodeAskFile = (value: unknown, where: string, refuse: Refuse): TendUploadedFile => {
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["type", "machine", "id", "name", "mimeType", "sizeBytes"], where)
+  return {
+    type: d.expectOneOf(record.type, ["file"] as const, `${where}.type`),
+    machine: d.expectNonEmptyString(record.machine, `${where}.machine`),
+    id: d.expectNonEmptyString(record.id, `${where}.id`),
+    name: d.expectString(record.name, `${where}.name`),
+    mimeType: d.expectString(record.mimeType, `${where}.mimeType`),
+    sizeBytes: d.expectNonNegativeInteger(record.sizeBytes, `${where}.sizeBytes`),
+  }
+}
+
+const decodeAskFiles = (value: unknown, where: string, refuse: Refuse): AskFiles => {
+  const d = decoderWith(refuse)
+  const record = d.expectRecord(value, where)
+  return Object.fromEntries(Object.entries(record).map(([field, file]) => [field, decodeAskFile(file, `${where}.${field}`, refuse)]))
+}
+
 const decodeReliesOn = (value: unknown, where: string, refuse: Refuse): readonly string[] => {
   const d = decoderWith(refuse)
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
@@ -219,10 +283,11 @@ export const decodeSessionAsks = (value: unknown, where: string, refuse: Refuse)
     const at = `${where}[${index}]`
     const record = d.expectRecord(entry, at)
     const keys = ["id", "askedAt", "raisedBy", "context", "questions", "wait", "answer"]
-    d.expectExactKeys(record, "reliesOn" in record ? [...keys, "reliesOn"] : keys, at)
+    d.expectExactKeys(record, [...keys, ...("reliesOn" in record ? ["reliesOn"] : []), ...("files" in record ? ["files"] : [])], at)
     if (!Array.isArray(record.questions)) refuse(`${at}.questions must be an array`)
     return {
       ...("reliesOn" in record ? { reliesOn: decodeReliesOn(record.reliesOn, `${at}.reliesOn`, refuse) } : {}),
+      ...("files" in record ? { files: decodeAskFiles(record.files, `${at}.files`, refuse) } : {}),
       id: d.expectNonEmptyString(record.id, `${at}.id`),
       askedAt: d.expectNonEmptyString(record.askedAt, `${at}.askedAt`),
       raisedBy: decodeRaiser(record.raisedBy, `${at}.raisedBy`, refuse),
@@ -241,16 +306,13 @@ export type SessionAskInput = {
   readonly reliesOn: readonly string[]
 }
 
-const ASKED_TOO_LONG = " Nothing was asked; shorten this field."
-
-const boundedText = (value: unknown, name: string, max: number, refuse: Refuse, tooLong: string): string => {
+const wordsOf = (value: unknown, name: string, refuse: Refuse): string => {
   if (typeof value !== "string" || value.trim() === "") refuse(`${name} must be words.`)
-  if (value.length > max) refuse(`${name} is ${value.length} characters; it keeps at most ${max}.${tooLong}`)
   return value
 }
 
 export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): SessionAskInput => {
-  const context = boundedText(input.context, "context", ASK_CONTEXT_MAX, refuse, ASKED_TOO_LONG)
+  const context = wordsOf(input.context, "context", refuse)
   if (!Array.isArray(input.questions) || input.questions.length < 1 || input.questions.length > ASK_QUESTIONS_MAX) {
     refuse(`An ask holds 1 to ${ASK_QUESTIONS_MAX} questions.`)
   }
@@ -263,14 +325,14 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
     if (!Array.isArray(options) || options.length > ASK_OPTIONS_MAX) refuse(`${name} lists its options (none is []), at most ${ASK_OPTIONS_MAX}.`)
     return {
       answer: { kind: "words" },
-      question: boundedText(record.question, `${name}`, ASK_QUESTION_MAX, refuse, ASKED_TOO_LONG),
+      question: wordsOf(record.question, `${name}`, refuse),
       options: options.map((option: unknown, number: number): AskOption => {
         const at = `${name} option ${number + 1}`
         if (typeof option !== "object" || option === null) refuse(`${at} must be an object with a label and a consequence.`)
         const fields = option as Record<string, unknown>
         return {
-          label: boundedText(fields.label, `${at} label`, ASK_LABEL_MAX, refuse, ASKED_TOO_LONG),
-          consequence: boundedText(fields.consequence, `${at} consequence`, ASK_CONSEQUENCE_MAX, refuse, ASKED_TOO_LONG),
+          label: wordsOf(fields.label, `${at} label`, refuse),
+          consequence: wordsOf(fields.consequence, `${at} consequence`, refuse),
         }
       }),
     }
@@ -281,21 +343,21 @@ export const askInputOf = (input: Record<string, unknown>, refuse: Refuse): Sess
     if (input.assumption !== undefined) refuse("An ask that waits names no assumption; give one only when waits is false.")
     return { context, questions, wait: { waits: true }, reliesOn }
   }
-  return { context, questions, wait: { waits: false, assumption: boundedText(input.assumption, "assumption", ASK_ASSUMPTION_MAX, refuse, ASKED_TOO_LONG) }, reliesOn }
+  return { context, questions, wait: { waits: false, assumption: wordsOf(input.assumption, "assumption", refuse) }, reliesOn }
 }
 
 const reliesOnOf = (input: unknown, refuse: Refuse): readonly string[] => {
   if (input === undefined) return []
   if (!Array.isArray(input)) refuse("reliesOn lists the work that relies on the assumption, one short entry each.")
   if (input.length > ASK_RELIES_ON_MAX) refuse(`reliesOn names at most ${ASK_RELIES_ON_MAX} pieces of work.`)
-  return input.map((entry: unknown, index: number) => boundedText(entry, `reliesOn ${index + 1}`, ASK_RELIES_ON_ENTRY_MAX, refuse, ASKED_TOO_LONG))
+  return input.map((entry: unknown, index: number) => wordsOf(entry, `reliesOn ${index + 1}`, refuse))
 }
 
 export const askAnswerValuesOf = (ask: SessionAsk, input: unknown, refuse: Refuse): readonly string[] => {
   if (!Array.isArray(input) || input.length !== ask.questions.length) {
     refuse(`That ask has ${ask.questions.length} ${ask.questions.length === 1 ? "question" : "questions"}; answer each with one value.`)
   }
-  return input.map((value: unknown, index: number) => boundedText(value, `Answer ${index + 1}`, ASK_VALUE_MAX, refuse, ""))
+  return input.map((value: unknown, index: number) => wordsOf(value, `Answer ${index + 1}`, refuse))
 }
 
 export const askAnswerSourceOf = (input: unknown, refuse: Refuse): AskAnswerSource => {
@@ -314,11 +376,19 @@ export const askAnswerSourceOf = (input: unknown, refuse: Refuse): AskAnswerSour
   }
 }
 
-export const decodeAskOpened = (value: unknown): { readonly url: string } => {
+export type AskOpened = { readonly url: string } | { readonly file: { readonly machine: string; readonly path: string } }
+
+export const decodeAskOpened = (value: unknown): AskOpened => {
   const refuse: Refuse = (detail) => {
-    throw new Error(`The daemon answered a malformed sign-in page: ${detail}`)
+    throw new Error(`The daemon answered a malformed page to open: ${detail}`)
   }
   const d = decoderWith(refuse)
-  const record = d.expectExactRecord(value, ["url"], "page")
-  return { url: d.expectNonEmptyString(record.url, "page.url") }
+  const record = d.expectRecord(value, "page")
+  if ("url" in record) {
+    d.expectExactKeys(record, ["url"], "page")
+    return { url: d.expectNonEmptyString(record.url, "page.url") }
+  }
+  d.expectExactKeys(record, ["file"], "page")
+  const file = d.expectExactRecord(record.file, ["machine", "path"], "page.file")
+  return { file: { machine: d.expectNonEmptyString(file.machine, "page.file.machine"), path: d.expectNonEmptyString(file.path, "page.file.path") } }
 }

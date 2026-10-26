@@ -570,7 +570,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       reveal: async (id, what) => {
         await call("sessions.reveal", { id, ...what })
       },
-      askOpen: async (id, ask) => decodeAskOpened(await call("sessions.askOpen", { id, ask })),
+      askOpen: async (id, ask, field) => decodeAskOpened(await call("sessions.askOpen", { id, ask, ...(field === null ? {} : { field }) })),
       openAsks: async () => decodeOpenAsksListing(await call(OPEN_ASKS_PROCEDURE, {})),
       files: {
         list: async (id, path) =>

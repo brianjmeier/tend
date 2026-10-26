@@ -20,6 +20,8 @@ export const installMachineFileLinkPort = (
 
 export const canOpenMachineFileLinks = (): boolean => installed !== undefined
 
+export const MACHINE_FILE_UNOPENABLE = "This device opens no files; open the full text on the machine that holds it."
+
 export type MachineFileLinkNotice = (words: string) => void
 
 const refusalWords = (failure: unknown, path: string): string => {

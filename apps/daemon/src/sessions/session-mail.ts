@@ -33,7 +33,6 @@ import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, RunningNeedsSteer,
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
-export const MAIL_MAX_BODY_BYTES = 16 * 1024
 export const MAIL_MAX_MESSAGES = 1_000
 export const MAIL_MAX_BYTES = 1024 * 1024
 export const MAIL_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
@@ -373,12 +372,6 @@ export const createSessionMail = (options: {
     const requestId = decoded.requestId as string
     const id = decoded.id as string
     const body = decoded.body as string
-    const bytes = messageBodyBytes(body)
-    if (bytes > MAIL_MAX_BODY_BYTES) {
-      speakably(
-        `A message body is at most 16 KiB; this one is ${bytes} bytes.`,
-      )
-    }
     const delivery = decoded.delivery as SessionSendInput["delivery"]
     const when = decoded.when as SessionSendInput["when"]
     if (when === "running" && delivery === "queue") throw new RunningNeedsSteer(id, "queued")
