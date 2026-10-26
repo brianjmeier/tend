@@ -61,6 +61,7 @@ export type SavedCodeRunAnswer = {
 }
 
 export const CODE_RUN_TIMEOUT_MS = 60_000
+export const CODE_RUN_ANSWER_MAX_BYTES = 64 * 1024
 
 export type SavedCodeHeldInput = { readonly session: string }
 

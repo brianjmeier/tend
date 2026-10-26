@@ -35,6 +35,7 @@ import type { MachineFileUploadEnd, MachineFileUploadPiece, MachineFileUploadSta
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { createIsolateRunner, spawnIsolate } from "../isolate/isolate-runner"
 import { isolateCommand } from "../isolate/isolate-command"
+import { CODE_RUN_ANSWER_MAX_BYTES } from "../../../../packages/tend/src/saved-code"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -2793,6 +2794,31 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     expect(answer.result.slice(0, 3)).toEqual([true, true, true])
     expect(answer.result[3]).toContain("Read")
     expect(world.checked).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a program calling many long names still gets an answer bounded like a tool result", async () => {
+    const world = await programWorld("pi")
+    await world.save("flood", `async () => {
+      const long = "x".repeat(60000)
+      await Promise.all(Array.from({ length: 127 }, (_, i) => tool(long + i, {})))
+      return 1
+    }`)
+    const answer = await world.run("flood") as { result: unknown; log: Array<{ tool: string; isError: boolean }> }
+    expect(answer.result).toBe(1)
+    expect(answer.log).toHaveLength(127)
+    expect(new Set(answer.log.map((call) => call.tool))).toEqual(new Set(["(not a Tend tool)"]))
+    expect(new TextEncoder().encode(JSON.stringify(answer)).byteLength).toBeLessThanOrEqual(CODE_RUN_ANSWER_MAX_BYTES)
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a run whose answer would pass a tool result's bound is refused", async () => {
+    const world = await programWorld("pi")
+    await world.save("big", `async (tools) => {
+      await Promise.all(Array.from({ length: 120 }, () => tools.code_list({})))
+      return "y".repeat(${CODE_RUN_ANSWER_MAX_BYTES - 2_000})
+    }`)
+    await expect(world.run("big")).rejects.toThrow(`The saved program "big" answered more than ${CODE_RUN_ANSWER_MAX_BYTES / 1024} KiB`)
     await runtime.dispose(); await world.writer.close()
   })
 

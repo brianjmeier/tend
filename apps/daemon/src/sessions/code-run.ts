@@ -3,6 +3,7 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import { TEND_TOOL_DEFINITIONS, type TendToolName } from "../../../../packages/tend/src/catalogue"
 import type { IsolateAnswer } from "../../../../packages/tend/src/isolate"
 import {
+  CODE_RUN_ANSWER_MAX_BYTES,
   CODE_RUN_TIMEOUT_MS,
   SAVED_CODE_ARGS_MAX_BYTES,
   utf8Bytes,
@@ -34,6 +35,8 @@ const toolNameOf = (name: unknown): TendToolName | undefined => {
 
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+const NOT_A_TEND_TOOL = "(not a Tend tool)"
+
 const refusal = (text: string): SavedCodeToolAnswer => ({ result: null, isError: true, text })
 
 const sourceOf = (program: string, args: SavedCodeArgs): string => `const call = api.tool;
@@ -63,7 +66,7 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
     const log: SavedCodeRunCall[] = []
     const answerCall = async (name: unknown, toolInput: unknown, callSignal: AbortSignal): Promise<SavedCodeToolAnswer> => {
       const tool = toolNameOf(name)
-      if (tool === undefined) return refusal(`"${String(name)}" is not a Tend tool a saved program can call; it reaches Tend's tools only.`)
+      if (tool === undefined) return refusal(`"${String(name).slice(0, 80)}" is not a Tend tool a saved program can call; it reaches Tend's tools only.`)
       try {
         const answered = await door.call(tool, toolInput, callSignal)
         const result = answered === undefined ? {} : answered
@@ -79,7 +82,7 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
       api: {
         tool: async ([name, toolInput], call) => {
           const answer = await answerCall(name, toolInput, call.signal)
-          log.push({ tool: toolNameOf(name) ?? String(name), isError: answer.isError })
+          log.push({ tool: toolNameOf(name) ?? NOT_A_TEND_TOOL, isError: answer.isError })
           return answer
         },
       },
@@ -90,7 +93,9 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
     try {
       const answer = await running.answer
       await stopping
-      return { result: answerOf(record.name, answer), log, ms: options.clock.now() - startedAt }
+      const answered = { result: answerOf(record.name, answer), log, ms: options.clock.now() - startedAt }
+      if (utf8Bytes(JSON.stringify(answered)) > CODE_RUN_ANSWER_MAX_BYTES) speakably(`The saved program "${record.name}" answered more than ${CODE_RUN_ANSWER_MAX_BYTES / 1024} KiB with its log; return less.`)
+      return answered
     } finally {
       signal?.removeEventListener("abort", stop)
     }
