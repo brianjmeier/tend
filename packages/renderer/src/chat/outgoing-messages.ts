@@ -295,6 +295,13 @@ export class OutgoingMessages {
     }
   }
 
+  recalled(messages: readonly string[]): void {
+    for (const text of messages) {
+      const message = [...this.pending.values()].find(candidate => this.carries(candidate, text))
+      if (message !== undefined) this.pending.delete(message.key)
+    }
+  }
+
   steered(text: string): void {
     const message = [...this.pending.values()].find(candidate => candidate.isQueued && this.matches(candidate, text))
     if (message !== undefined) message.asked = "steer"

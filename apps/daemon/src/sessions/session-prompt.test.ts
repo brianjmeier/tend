@@ -48,7 +48,7 @@ const seed = (writer: StateWriter, directory: string, resting: Resting = "awake"
     }],
   }))
 
-const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: Revived[] = [], steps: string[] = []) => {
+const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: Revived[] = [], steps: string[] = [], held: { revive?: Promise<void> } = {}) => {
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
@@ -64,6 +64,7 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
     revive: async (id: string, options: { then: ReviveThen }) => {
       revived.push({ id, then: options.then })
       steps.push(`revive then ${options.then}`)
+      await held.revive
       await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, alive: true } : session)) })) }))
     },
     configure: async (_id: string, change: { setting: string }) => {
@@ -86,9 +87,10 @@ const world = async (resting: Resting = "awake") => {
   const revived: Revived[] = []
   const refuse: { next?: string } = {}
   const steps: string[] = []
-  const daemon = await daemonOver(directory, delivered, refuse, revived, steps)
+  const held: { revive?: Promise<void> } = {}
+  const daemon = await daemonOver(directory, delivered, refuse, revived, steps, held)
   await seed(daemon.writer, directory, resting)
-  return { ...daemon, directory, delivered, revived, refuse, steps }
+  return { ...daemon, directory, delivered, revived, refuse, steps, held }
 }
 
 const prompt = (host: Awaited<ReturnType<typeof world>>["host"], input: Omit<ConversationPromptInput, "id" | "recall" | "delivery"> & { delivery?: ConversationPromptInput["delivery"] }) =>
@@ -174,6 +176,19 @@ test("the person's prompt to a conversation he rested wakes it for his words and
   await prompt(host, { message: "Anyone there?" })
   expect(revived).toEqual([{ id: ID, then: "words" }])
   expect(delivered).toEqual([{ id: ID, message: "Anyone there?" }])
+})
+
+test("Stop while the person's words wait on the revive they asked for takes them back, files and all, and they are never delivered", async () => {
+  const { host, delivered, revived, held } = await world("rested")
+  const reviving = Promise.withResolvers<void>()
+  held.revive = reviving.promise
+  const picture = { type: "file" as const, machine: "local", id: "early", name: "early.png", mimeType: "image/png", sizeBytes: 4 }
+  const sent = host.userVerbs().prompt({ id: ID, message: "Too early.", recall: "Too early.", delivery: "queue", attachments: [picture] })
+  while (revived.length === 0) await new Promise<void>(resolve => { setImmediate(resolve) })
+  expect(await host.userVerbs().recall({ id: ID })).toEqual({ withdrawn: [{ message: "Too early.", recall: "Too early.", attachments: [picture] }] })
+  reviving.resolve()
+  expect(await sent).toEqual({ turn: "recalled" })
+  expect(delivered).toEqual([])
 })
 
 test("a station's prompt to a conversation the person rested does not wake it: his rest stands against a station", async () => {

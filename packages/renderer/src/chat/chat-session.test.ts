@@ -125,6 +125,10 @@ const world = (options?: {
       calls.push(`withdraw:${message ?? "all"}`)
       return options?.withdraw === undefined ? { withdrawn: [] } : options.withdraw(_id, message)
     },
+    recall: async () => {
+      calls.push("recall")
+      return { withdrawn: [] }
+    },
     respond: async (_id, requestId, answer) => {
       calls.push(`respond:${requestId}`)
       await options?.respond?.(_id, requestId, answer)

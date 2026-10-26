@@ -256,7 +256,12 @@ const playTurn = (message: string): void => {
     })
   }
 
-  if (cue.includes("sleep")) return
+  if (cue.includes("mumble")) {
+    emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: blocks.length, delta: "Starting" } })
+    return
+  }
+
+  if (cue.includes("sleep") || cue.includes("ponder")) return
 
   if (cue.includes("die")) {
     process.stderr.write("fake-pi: dying on request\n")

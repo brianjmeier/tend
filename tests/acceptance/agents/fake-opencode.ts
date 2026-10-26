@@ -146,6 +146,16 @@ const playTurn = (session: Session, id: unknown, text: string): void => {
     turn.sleeping = true
     return
   }
+  if (cue.includes("ponder")) {
+    turn.sleeping = true
+    update(session.sessionId, { sessionUpdate: "agent_thought_chunk", messageId: mint("msg"), content: { type: "text", text: "Considering." } })
+    return
+  }
+  if (cue.includes("mumble")) {
+    turn.sleeping = true
+    chunk(session, "agent", mint("msg"), "Starting")
+    return
+  }
   if (cue.includes("ask me")) {
     say(session, ["Running ", "it now."])
     const toolCallId = mint("call")

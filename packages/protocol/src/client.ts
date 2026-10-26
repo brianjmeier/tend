@@ -560,6 +560,7 @@ export interface TendChatPort {
   ) => Promise<ConversationForkAnswer>
   readonly abort: (sessionId: string) => Promise<void>
   readonly withdraw: (sessionId: string, message: string | null) => Promise<ConversationWithdrawAnswer>
+  readonly recall: (sessionId: string) => Promise<ConversationWithdrawAnswer>
   readonly steer: (sessionId: string, message: string) => Promise<void>
   readonly respond: (
     sessionId: string,
@@ -814,6 +815,7 @@ const chatUnavailable: TendChatPort = {
   fork: chatUnavailableRefusal,
   abort: chatUnavailableRefusal,
   withdraw: chatUnavailableRefusal,
+  recall: chatUnavailableRefusal,
   steer: chatUnavailableRefusal,
   respond: chatUnavailableRefusal,
   configure: chatUnavailableRefusal,

@@ -36,6 +36,7 @@ import {
   type ConversationSettingChange,
   type ConversationTransport,
   type ConversationWithdrawAnswer,
+  type ConversationWithdrawn,
   type PreparedAttachment,
   type ProgramDescription,
   type ProgramEffort,
@@ -1011,6 +1012,7 @@ export type RelaunchOptions = {
   reason?: string
   fallbackFrom?: ConversationFallbackFrom
   rewind?: string
+  keepsDraft?: true
   restart?: true
 }
 
@@ -1054,6 +1056,11 @@ export type ConversationHost = {
    *  carries the turn the daemon cut short; otherwise does nothing. */
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
+  /** Stops the person's latest turn. When the program has given no text and
+   *  no tool call since his message, the message leaves the conversation
+   *  and comes back with his queued ones; otherwise it is an ordinary stop
+   *  that gives back only what was still queued. */
+  recall(id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationWithdrawAnswer>
   steer(id: string, message: string): Promise<void>
   respond(id: string, requestId: string, answer: ConversationAnswer): Promise<void>
   configure(
@@ -1126,7 +1133,18 @@ type Running = {
   heldForAgent?: HeldForAgent
   movedNote?: { readonly at: number; readonly row: ConversationRow }
   lastPrompt?: HandoffPrompt
+  recallable?: Recallable
   diagnosticReportedAt?: number
+}
+
+/** The person's words that started the running turn, where the history
+ *  stood when they went, and whether the program has answered them yet. */
+type Recallable = { readonly words: ConversationWithdrawn; readonly rowsBefore: number; hasOutput: boolean }
+
+const isOutput = (event: ConversationEvent): boolean => {
+  if (event.kind === "item") return isReplyOrAction(event.item)
+  if (event.kind === "request") return true
+  return event.kind === "delta" && event.delta.op === "open" && (event.delta.body.kind === "text" || event.delta.body.kind === "tool")
 }
 
 const EMPTY_TURN_NUDGE = "Your last turn ended with reasoning only: no reply and no action. Continue where you left off."
@@ -2025,6 +2043,7 @@ export const createConversationHost = (options: {
       if (unwrapped.kind === "request" && unwrapped.gated !== undefined && options.gated(programOf(entry))) { gateAsk(entry, unwrapped.ask, unwrapped.gated); continue }
       const event: ConversationEvent = unwrapped.kind === "request" ? { kind: "request", ask: unwrapped.ask } : unwrapped
       hearContinuation(entry, event)
+      if (entry.recallable !== undefined && isOutput(event)) entry.recallable.hasOutput = true
       if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") options.turnBegan(entry.sessionId)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status") passTurnEdge(entry, event.status)
@@ -3145,8 +3164,13 @@ export const createConversationHost = (options: {
         hold(live, { from: voice, message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true, told: UNTOLD })
         return { turn: "held" }
       }
+      const rowsBefore = live.state.items.length
+      const recallable: Recallable = { words: { message: input.message, recall: input.recall, attachments: [...(input.attachments ?? [])] }, rowsBefore, hasOutput: false }
+      const previous = live.recallable
+      if (voice.kind === "person") live.recallable = recallable
       const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true, voice)
       if (hasStartedTurn(outcome)) live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
+      if (!hasStartedTurn(outcome) && live.recallable === recallable) live.recallable = previous
       if (plan.delivery === "steer" && outcome.kind === "accepted") awaitConsumption(live, { from: voice, message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
       return promptAnswerOf(outcome)
     })
@@ -3282,6 +3306,7 @@ export const createConversationHost = (options: {
             })
           if (outcome !== undefined && hasStartedTurn(outcome)) {
             entry.lastPrompt = words
+            entry.recallable = undefined
             for (const prompt of taken) prompt.told.spoken()
           } else {
             entry.isTurnOver = true
@@ -3378,6 +3403,52 @@ export const createConversationHost = (options: {
     const outcome = await entry.client.send({ kind: "withdraw" })
     if (outcome.kind === "refused") diagnose(`[tend] the program of "${entry.sessionId}" kept its own queued messages: ${outcome.message}`)
     return outcome.kind === "withdrawn" ? outcome.messages : []
+  }
+
+  const recall = async (id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationWithdrawAnswer> => {
+    const entry = running.get(id)
+    if (entry === undefined) return { withdrawn: [] }
+    const queued = (await withdraw(id, null)).withdrawn
+    if (!isTurnActive(entry.state)) return { withdrawn: queued }
+    const said = entry.recallable
+    const usersSince = said === undefined ? 0 : entry.state.items.slice(said.rowsBefore).filter(row => row.item.role === "user").length
+    const isUnanswered = said !== undefined && !said.hasOutput && usersSince <= 1 && program !== undefined
+    entry.recallable = undefined
+    await abort(id, by)
+    if (!isUnanswered) return { withdrawn: queued }
+    const settled = await untilTurnOver(entry)
+    if (!settled) return { withdrawn: queued }
+    const read = await readHistory(entry)
+    const rows = canonicalRows(entry.prefix, read.kind === "complete" ? read.rows : [], envelopeOf(entry))
+    const row = [...rows].reverse().find(each => each.item.role === "user")
+    if (row?.cursor === undefined || !textOfItem(row.item).includes(said.words.message)) return { withdrawn: queued }
+    const rewound = await relaunch(id, program, { source: program, rewind: row.cursor, keepsDraft: true }).then(() => true, (error: unknown) => {
+      diagnose(`[tend] the stopped message stays in "${id}"; it could not be taken out:`, messageOf(error))
+      return false
+    })
+    return { withdrawn: rewound ? [said.words, ...queued] : queued }
+  }
+
+  const untilTurnOver = async (entry: Running): Promise<boolean> => {
+    const over = Promise.withResolvers<boolean>()
+    const check = () => {
+      if (running.get(entry.sessionId) !== entry) over.resolve(false)
+      else if (!isTurnActive(entry.state) && entry.state.busy === null) over.resolve(true)
+    }
+    const unsubscribe = subscribe(entry.sessionId, (line) => {
+      if (line.type === "end") over.resolve(false)
+      check()
+    })
+    const waiting = scope.child(() => { over.resolve(false) })
+    const timer = timers.setTimeout(() => { over.resolve(false) }, DEFAULT_REQUEST_TIMEOUT_MS)
+    try {
+      check()
+      return await over.promise
+    } finally {
+      timers.clearTimeout(timer)
+      unsubscribe()
+      void waiting.close().catch(reportClose(`a recall waiting on the conversation "${entry.sessionId}"`))
+    }
   }
 
   const untilNotBusy = async (id: string): Promise<Running> => {
@@ -3994,7 +4065,7 @@ export const createConversationHost = (options: {
       if (options?.rewind !== undefined) {
         const point = (history ?? []).findIndex(row => row.cursor === options.rewind && row.item.role === "user")
         if (point === -1) speakably(`The cursor "${options.rewind}" is not a message of this conversation to edit.`)
-        restoredDraft = textOfItem(history![point]!.item)
+        if (options.keepsDraft !== true) restoredDraft = textOfItem(history![point]!.item)
         history = history!.slice(0, point)
       }
       const judged = requireConversation(id)
@@ -5345,6 +5416,7 @@ export const createConversationHost = (options: {
     abort: admitted(abort),
     continueInterruptedTurn: admittedStart(continueInterruptedTurn),
     withdraw: admitted(withdraw),
+    recall: admitted(recall),
     steer: admitted(steerHeld),
     respond: admitted(respond),
     configure: admittedStart(configure),

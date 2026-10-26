@@ -27,7 +27,7 @@ const portWithSubscriptions = (overrides: Partial<TendChatPort> = {}) => {
     prompt: async () => ({ turn: "started" }),
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {},
-    withdraw: async () => ({ withdrawn: [] }), steer: async () => {},
+    withdraw: async () => ({ withdrawn: [] }), recall: async () => ({ withdrawn: [] }), steer: async () => {},
     respond: async () => {},
     configure: async () => {},
     programs: async () => ({ currentProgram: "", programs: [] }),

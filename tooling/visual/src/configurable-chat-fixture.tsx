@@ -130,7 +130,7 @@ export function ConfigurableChatFixture() {
       draft: async (_id, value) => { draft = value; publish() },
       prompt: async (_id, input) => { items.push({ item: { role: "user", parts: [{ kind: "text", text: input.message }] }, cursor: `entry-${items.length}` }); publish(); return { turn: "started" } },
       transcript: async () => ({ ...state(), held: true }),
-      configure: async () => {}, abort: async () => { status = "idle"; publish() }, withdraw: async () => ({ withdrawn: [] }), steer: async () => {},
+      configure: async () => {}, abort: async () => { status = "idle"; publish() }, withdraw: async () => ({ withdrawn: [] }), recall: async () => { status = "idle"; publish(); return { withdrawn: [] } }, steer: async () => {},
       respond: async (_id, requestId, answer) => { responses.push({ requestId, answer }); pendingRequests = pendingRequests.filter(request => request.requestId !== requestId); publish() }, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
       programs: async () => ({ currentProgram: FACES[faceRef.current]!.program, programs: [
         { id: "pi", label: "Pi", state: "ready", available: true },

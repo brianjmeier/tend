@@ -405,6 +405,8 @@ export type ChatController = {
   followUp: (message: string, recall: string | null) => Promise<void>
   abort: () => Promise<void>
   withdraw: (message: string | null) => Promise<readonly ConversationWithdrawn[]>
+  /** Stops the turn; what the program had not answered comes back. */
+  recall: () => Promise<readonly ConversationWithdrawn[]>
   steerQueued: (message: string) => Promise<void>
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
   configure: (change: TendChatConfigure) => Promise<boolean>
@@ -1031,7 +1033,7 @@ export const createChatController = (
     if (isSettled(message)) return
     const epoch = outgoing.attempt(message)
     const answer = await port.prompt(sessionId, { ...message.prepared })
-    if (answer.turn === "handled") outgoing.handled(message)
+    if (answer.turn === "handled" || answer.turn === "recalled") outgoing.handled(message)
     else outgoing.accept(message, epoch)
   }
 
@@ -1122,6 +1124,18 @@ export const createChatController = (
       return withdrawn
     } catch (error) {
       noticeFailure(error, "the queued messages could not be taken back")
+      throw error
+    }
+  }
+
+  const recall = async (): Promise<readonly ConversationWithdrawn[]> => {
+    try {
+      const { withdrawn } = await port.recall(sessionId)
+      outgoing.recalled(withdrawn.map(taken => taken.message))
+      publishNow()
+      return withdrawn
+    } catch (error) {
+      noticeFailure(error, "the turn could not be stopped")
       throw error
     }
   }
@@ -1655,6 +1669,7 @@ export const createChatController = (
       }
     },
     withdraw,
+    recall,
     steerQueued: async (message) => {
       try {
         await port.steer(sessionId, message)

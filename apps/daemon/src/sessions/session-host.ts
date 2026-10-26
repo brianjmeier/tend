@@ -84,6 +84,7 @@ import type {
   ConversationSteerInput,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
+  ConversationRecallInput,
   ConversationProgramsAnswer,
   ConversationPromptInput,
   ConversationPromptAnswer,
@@ -179,6 +180,9 @@ const reviewRefusal = (operation: string, review: Exclude<GrantCallReview, { ver
     : `CALL_REVIEW_UNAVAILABLE\nOperation: ${operation}\nDiagnostics: ${review.reason}\n\nThis is not a decision about the call: its review could not answer, so the call was refused. Say so instead of retrying variants of this call.`
 
 type PromptAdmission = { request?: PromptRequestRecord; expectedInputRevision?: number }
+
+/** A person's send waiting on the revive it asked for. */
+type Waking = { readonly input: ConversationPromptInput; isRecalled: boolean }
 
 const sha256Of = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex")
@@ -382,6 +386,7 @@ export type UserSessionVerbs = {
   restart(id: string): Promise<void>
   abort(id: string): Promise<void>
   withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
+  recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
   steer(input: ConversationSteerInput): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
@@ -516,6 +521,7 @@ export type ConversationCustody = {
   abort(id: string, by: TurnStopper): Promise<void>
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
+  recall(id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationWithdrawAnswer>
   steer(id: string, message: string): Promise<void>
   respond(
     id: string,
@@ -1830,6 +1836,10 @@ export const createSessionHost = (options: {
   const wakesFor = (session: SessionRecord, wakesWith: ReviveThen): boolean =>
     wakesWith === "words" ? !session.alive : isReleased(session)
 
+  /** The person's sends that wait for their conversation to stand again,
+   *  by session; a recall takes them back before they are delivered. */
+  const waking = new Map<string, readonly Waking[]>()
+
   const conversationPrompt = async (
     input: ConversationPromptInput,
     wakesWith: ReviveThen,
@@ -1846,7 +1856,21 @@ export const createSessionHost = (options: {
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
     if (!admitted) return { turn: "repeated" }
     try {
-      if (wakesFor(requireSession(input.id).session, wakesWith)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith }, startedBy(withinStationId))
+      if (wakesFor(requireSession(input.id).session, wakesWith)) {
+        const wake: Waking = { input, isRecalled: false }
+        waking.set(input.id, [...(waking.get(input.id) ?? []), wake])
+        try {
+          await reviveSession(input.id, withinStationId, undefined, { then: wakesWith }, startedBy(withinStationId))
+        } finally {
+          const rest = (waking.get(input.id) ?? []).filter(each => each !== wake)
+          if (rest.length === 0) waking.delete(input.id)
+          else waking.set(input.id, rest)
+        }
+        if (wake.isRecalled) {
+          if (admission.request !== undefined) await forgetPromptRequest(input.id, admission.request.key)
+          return { turn: "recalled" }
+        }
+      }
       return await conversationsOr().prompt(input.id, {
         message: input.message,
         ...(input.attachments === undefined
@@ -1928,6 +1952,19 @@ export const createSessionHost = (options: {
       "a station takes back only its own sessions' queued messages",
     )
     return conversationsOr().withdraw(input.id, input.message)
+  }
+
+  const conversationRecall = async (
+    input: ConversationRecallInput,
+    withinStationId?: string,
+  ): Promise<ConversationWithdrawAnswer> => {
+    const found = requireOwnedConversation(input.id, withinStationId, "a station stops only its own sessions")
+    const waits = (waking.get(input.id) ?? []).filter(wake => !wake.isRecalled)
+    if (waits.length > 0) {
+      for (const wake of waits) wake.isRecalled = true
+      return { withdrawn: waits.map(({ input: sent }) => ({ message: sent.message, recall: sent.recall, attachments: [...(sent.attachments ?? [])] })) }
+    }
+    return conversationsOr().recall(input.id, stopperOf(withinStationId), programAtHand(found.stationId, found.run.program).program)
   }
 
   const conversationSteer = async (input: ConversationSteerInput, withinStationId?: string): Promise<void> => {
@@ -3977,6 +4014,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       restart: (id) => conversationRestart(id, stationId, lease),
       abort: (id) => conversationAbort(id, stationId),
       withdraw: (input) => conversationWithdraw(input, stationId),
+      recall: (input) => conversationRecall(input, stationId),
       steer: (input) => conversationSteer(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
@@ -4020,6 +4058,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       restart: (id) => conversationRestart(id),
       abort: (id) => conversationAbort(id),
       withdraw: (input) => conversationWithdraw(input),
+      recall: (input) => conversationRecall(input),
       steer: (input) => conversationSteer(input),
       respond: (input) => conversationRespond(input),
       configure: (input) => conversationConfigure(input),

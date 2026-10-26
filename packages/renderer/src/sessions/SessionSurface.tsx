@@ -114,9 +114,11 @@ type MessageEdit = {
   readonly queued: EditSend[]
 }
 type EditRow = { readonly id: string; readonly model: ChatModel }
+type Recalled = { readonly words: string; readonly files: readonly TendUploadedFile[] }
 type EditOwner = {
   current: MessageEdit | null
   recoveredFiles: readonly TendUploadedFile[]
+  restorable: Recalled | null
   releaseRecovery: (() => void) | undefined
   version: number
   readonly subscribe: (listener: () => void) => () => void
@@ -129,7 +131,7 @@ const editOwnerFor = (controller: ChatController): EditOwner => {
   if (known !== undefined) return known
   const listeners = new Set<() => void>()
   const owner: EditOwner = {
-    current: null, recoveredFiles: [], releaseRecovery: undefined, version: 0,
+    current: null, recoveredFiles: [], restorable: null, releaseRecovery: undefined, version: 0,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
     publish: () => { owner.version += 1; for (const listener of listeners) listener() },
   }
@@ -348,13 +350,16 @@ function Connected({
     keyOf: row => row.id,
     dispatch: async (action, input) => {
       if (action === "stop") {
-        const taken = controller.getModel().queued.length === 0 ? [] : await controller.withdraw(null).catch(() => [])
-        await controller.abort()
+        const taken = await controller.recall()
         if (taken.length === 0) return {}
-        const words = taken.map(each => each.recall ?? each.message)
-        controller.draft([controller.getModel().draft, ...words].filter(part => part.trim() !== "").join("\n\n"))
-        editing.recoveredFiles = taken.flatMap(each => each.attachments)
-        if (editing.recoveredFiles.length > 0) editing.releaseRecovery = controller.retainWork()
+        const recalled = { words: taken.map(each => each.recall ?? each.message).filter(part => part.trim() !== "").join("\n\n"), files: taken.flatMap(each => each.attachments) }
+        if (recalled.files.length > 0) editing.releaseRecovery = controller.retainWork()
+        if (controller.getModel().draft.trim() === "") {
+          controller.draft(recalled.words)
+          editing.recoveredFiles = recalled.files
+        } else {
+          editing.restorable = recalled
+        }
         editing.publish()
         return {}
       }
@@ -426,6 +431,7 @@ function Connected({
   const busy = (model.status === "running" || model.busy !== null) && alive
   const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" &&
     (entry.delivery === "sending" || (entry.delivery === "accepted" && !alive))), [model.entries, alive])
+  const stoppable = running || hasWordsOnTheWay || model.queued.some(row => row.said === undefined)
   const { toasts, toast } = useToasts(model.notices)
   const toastFailure = useCallback((error: unknown, fallback: string) => {
     if (!isTransientFailure(error)) toast(reasonOf(error, fallback))
@@ -433,6 +439,14 @@ function Connected({
   const abortRun = () => {
     if (stopState.busy) return
     editIntents.controls.run("stop", "stop", {})
+  }
+  const restoreRecalled = () => {
+    const recalled = editing.restorable
+    if (recalled === null) return
+    editing.restorable = null
+    controller.draft([recalled.words, controller.getModel().draft].filter(part => part.trim() !== "").join("\n\n"))
+    editing.recoveredFiles = recalled.files
+    editing.publish()
   }
 
   const lastFacts = useRef<readonly string[]>([])
@@ -1446,7 +1460,7 @@ function Connected({
       data-running={running ? "" : undefined}
       {...dropHandlers}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && running && !event.defaultPrevented) {
+        if (event.key === "Escape" && stoppable && !event.defaultPrevented) {
           event.preventDefault()
           abortRun()
         }
@@ -1641,9 +1655,10 @@ function Connected({
           {leaf === null ? null : strip(leaf)}
           {answeringStatus}
           {keptDraftStatus}
+          {editing.restorable === null ? null : <div className="flex items-center gap-2 px-3 text-meta text-muted" role="status"><span className="min-w-0 truncate">Taken back: “{editing.restorable.words}”</span><LinkButton onClick={restoreRecalled}>Restore</LinkButton></div>}
           {isLongMessage(draft.trim()) ? <p className="px-3 text-meta text-muted" role="status">This will be sent as an attachment.</p> : null}
           {providerLine}
-          {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
+          {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{stoppable ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}
             padding="pb-[6px] pt-2"
             phone={phone}
@@ -1662,7 +1677,7 @@ function Connected({
             {...(provider === undefined ? {} : { provider })}
             {...(modelLabel === undefined ? {} : { modelLabel })}
             {...(levelLabel === undefined ? {} : { levelLabel })}
-            running={running}
+            running={stoppable}
             facts={facts}
             above={drawer === undefined ? selectionChip : null}
             chips={

@@ -760,6 +760,13 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "sessions.recall",
+    kind: "verb",
+    description:
+      "Stop a conversation's turn and take back the person's words the program has not answered: his queued messages, and the message that started the turn while no text or tool call has followed it, which then leaves the conversation. Once an answer has begun it is a plain stop. ANSWERS {withdrawn: [{message, recall, attachments}]}.",
+    input: sessionIdInputSchema,
+  },
+  {
     name: "sessions.steer",
     kind: "verb",
     description:

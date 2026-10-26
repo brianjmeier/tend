@@ -237,7 +237,13 @@ const playTurn = (message: string): void => {
     process.stderr.write("fake claude quit\n")
     process.exit(3)
   }
-  if (cue.includes("sleep")) {
+  if (cue.includes("ponder")) {
+    stream({ type: "message_start", message: { model, id: messageId(), type: "message", role: "assistant", content: [], stop_reason: null, usage: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 1 } } })
+    stream({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } })
+    stream({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "Considering." } })
+    return
+  }
+  if (cue.includes("sleep") || cue.includes("mumble")) {
     const id = messageId()
     stream({ type: "message_start", message: { model, id, type: "message", role: "assistant", content: [], stop_reason: null, usage: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 1 } } })
     stream({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })

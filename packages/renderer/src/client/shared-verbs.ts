@@ -404,7 +404,8 @@ const decodeConversationPromptAnswer = (value: unknown): ConversationPromptAnswe
       value.turn !== "queued" &&
       value.turn !== "held" &&
       value.turn !== "handled" &&
-      value.turn !== "repeated")
+      value.turn !== "repeated" &&
+      value.turn !== "recalled")
   ) {
     throw new Error("The daemon answered sessions.prompt with an unknown shape.")
   }
@@ -629,6 +630,10 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       withdraw: async (sessionId, message) =>
         decodeConversationWithdrawAnswer(await call("sessions.withdraw", { id: sessionId, message }), "sessions.withdraw", (detail) => {
           throw new Error(`The daemon answered sessions.withdraw with a malformed list: ${detail}.`)
+        }),
+      recall: async (sessionId) =>
+        decodeConversationWithdrawAnswer(await call("sessions.recall", { id: sessionId }), "sessions.recall", (detail) => {
+          throw new Error(`The daemon answered sessions.recall with a malformed list: ${detail}.`)
         }),
       steer: async (sessionId, message) => {
         await call("sessions.steer", { id: sessionId, message })

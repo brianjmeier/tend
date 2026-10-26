@@ -161,6 +161,10 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
       spoken.aborts += 1
     },
     withdraw: async () => ({ withdrawn: [] }),
+    recall: async () => {
+      spoken.aborts += 1
+      return { withdrawn: [] }
+    },
     steer: async () => {},
     respond: async (_id, requestId, answer) => {
       if (answer.kind === "choice" && answer.value === "refuse me") throw new Error("the daemon said no")
@@ -982,50 +986,92 @@ describe("the composer", () => {
     expect(view.queryByRole("button", { name: "Steer with this message" })).toBeNull()
   })
 
-  test("stopping with queued messages takes them all back into the composer after its draft, files and all, then stops", async () => {
+  test("stopping with queued messages and an empty draft takes them all back into the composer, files and all, in one recall", async () => {
     const picture = { type: "file" as const, machine: "local", id: "queued-picture", name: "shot.png", mimeType: "image/png", sizeBytes: 4 }
     const order: string[] = []
-    const { view } = mount({ status: "running", items: [user("go")], draft: "half typed", queue: [
+    const { view } = mount({ status: "running", items: [user("go")], queue: [
       { delivery: "steer", message: "look here" }, { delivery: "queue", message: "first spoken" }, { delivery: "queue", message: "second" },
     ] }, { chat: {
-      withdraw: async (_id, message) => {
-        order.push(`withdraw:${message ?? "all"}`)
+      recall: async () => {
+        order.push("recall")
         return { withdrawn: [
           { message: "look here", recall: null, attachments: [] },
           { message: "first spoken", recall: "first typed", attachments: [] },
           { message: "second", recall: null, attachments: [picture] },
         ] }
       },
+      withdraw: async () => { order.push("withdraw"); return { withdrawn: [] } },
       abort: async () => { order.push("abort") },
     } })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
-    await waitFor(() => expect(field(view).value).toBe("half typed\n\nlook here\n\nfirst typed\n\nsecond"))
-    expect(order).toEqual(["withdraw:all", "abort"])
+    await waitFor(() => expect(field(view).value).toBe("look here\n\nfirst typed\n\nsecond"))
+    expect(order).toEqual(["recall"])
     await view.findByText(/shot\.png/)
     expect(view.queryByText(/run next/)).toBeNull()
   })
 
   test("stopping returns the person's own queued words while an agent's queued mail stays in the queue", async () => {
-    const { view, spoken } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "mine" }, { delivery: "queue", message: "from an agent" }] }, {
-      chat: { withdraw: async () => ({ withdrawn: [{ message: "mine", recall: "mine", attachments: [] }] }) },
+    let recalls = 0
+    const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "mine" }, { delivery: "queue", message: "from an agent" }] }, {
+      chat: { recall: async () => { recalls += 1; return { withdrawn: [{ message: "mine", recall: "mine", attachments: [] }] } } },
     })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
-    await waitFor(() => expect(spoken.aborts).toBe(1))
+    await waitFor(() => expect(recalls).toBe(1))
     await waitFor(() => expect(field(view).value).toBe("mine"))
     act(() => pushSnapshot("s1", { revision: 9, status: "idle", items: [user("go")], queue: [{ delivery: "queue", message: "from an agent" }] }))
     await waitFor(() => expect(view.getByText("from an agent")).toBeDefined())
     expect(field(view).value).toBe("mine")
   })
 
-  test("stopping with nothing queued only stops", async () => {
-    const asked: (string | null)[] = []
-    const { view, spoken } = mount({ status: "running", items: [user("go")] }, { chat: { withdraw: async (_id, message) => { asked.push(message); return { withdrawn: [] } } } })
+  test("stopping after the answer began only stops, and the conversation keeps the message", async () => {
+    const { view, spoken } = mount({ status: "running", items: [user("go"), say("Working on it")], draft: "" })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
     await waitFor(() => expect(spoken.aborts).toBe(1))
-    expect(asked).toEqual([])
+    expect(field(view).value).toBe("")
+    expect(view.getByText("go")).toBeDefined()
+    expect(view.queryByRole("button", { name: "Restore" })).toBeNull()
+  })
+
+  test("a resting session with words on their way shows Stop, not Send", async () => {
+    const { view } = mount({ status: "idle", items: [] }, { alive: false, chat: { prompt: () => new Promise(() => {}) } })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "sent too early" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    expect(view.queryByRole("button", { name: "Send" })).toBeNull()
+  })
+
+  test("Stop on a message not yet delivered takes its entry out of the conversation and fills the empty draft with its words and files", async () => {
+    const picture = { type: "file" as const, machine: "local", id: "early-picture", name: "early.png", mimeType: "image/png", sizeBytes: 4 }
+    const { view } = mount({ status: "idle", items: [] }, { alive: false, chat: {
+      prompt: () => new Promise(() => {}),
+      recall: async () => ({ withdrawn: [{ message: "sent too early", recall: "sent too early", attachments: [picture] }] }),
+    } })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "sent too early" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(view.getByText("sent too early")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(field(view).value).toBe("sent too early"))
+    expect(view.queryAllByText("sent too early").filter(shown => shown.tagName !== "TEXTAREA")).toEqual([])
+    await view.findByText(/early\.png/)
+    await waitFor(() => expect(view.getByRole("button", { name: "Send" })).toBeDefined())
+  })
+
+  test("Stop with words already in the draft keeps the draft and offers the taken-back message as one-press Restore", async () => {
+    const { view } = mount({ status: "running", items: [user("the early one")], draft: "a newer thought" }, { chat: {
+      recall: async () => ({ withdrawn: [{ message: "the early one", recall: "the early one", attachments: [] }] }),
+    } })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    const restore = await view.findByRole("button", { name: "Restore" })
+    expect(field(view).value).toBe("a newer thought")
+    fireEvent.click(restore)
+    await waitFor(() => expect(field(view).value).toBe("the early one\n\na newer thought"))
+    expect(view.queryByRole("button", { name: "Restore" })).toBeNull()
   })
 
   test("Esc aborts a live run from the composer; the stop mark stands in for send", async () => {
@@ -1554,7 +1600,7 @@ describe("a questions ask answers each question separately", () => {
 test("Stop shows its intent immediately while the provider acknowledgement is held", async () => {
   const acknowledgement = Promise.withResolvers<void>()
   let aborts = 0
-  const { view } = mount({ status: "running", items: [] }, { chat: { abort: async () => { aborts += 1; await acknowledgement.promise } } })
+  const { view } = mount({ status: "running", items: [] }, { chat: { recall: async () => { aborts += 1; await acknowledgement.promise; return { withdrawn: [] } } } })
   await ready(view)
   const stop = view.getByRole("button", { name: "Stop" })
   fireEvent.click(stop)
@@ -1884,7 +1930,7 @@ describe("the transcript", () => {
     fireEvent.click(view.getByRole("button", { name: "Edit message" }))
     for (const words of ["first held message", "second held message"]) {
       fireEvent.input(field(view), { target: { value: words } })
-      fireEvent.click(view.getByRole("button", { name: "Send" }))
+      fireEvent.keyDown(field(view), { key: "Enter" })
     }
     view.unmount()
     act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))

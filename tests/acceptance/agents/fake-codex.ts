@@ -301,7 +301,14 @@ const playTurn = (text: string | undefined, facts: Json, acknowledge?: (turn: Tu
     process.stderr.write("fake codex quit\n")
     process.exit(3)
   }
-  if (cue.includes("sleep")) {
+  if (cue.includes("ponder")) {
+    const item: Item = { type: "reasoning", id: next("item"), summary: [], content: [] }
+    notify("item/started", { item, threadId: thread!.id, turnId: running!.turn.id, startedAtMs: Date.now() })
+    notify("item/reasoning/summaryPartAdded", { threadId: thread!.id, turnId: running!.turn.id, itemId: item.id, summaryIndex: 0 })
+    notify("item/reasoning/summaryTextDelta", { threadId: thread!.id, turnId: running!.turn.id, itemId: item.id, delta: "Considering.", summaryIndex: 0 })
+    return
+  }
+  if (cue.includes("sleep") || cue.includes("mumble")) {
     const item: Item = { type: "agentMessage", id: next("item"), text: "" }
     running!.streaming = item.id as string
     notify("item/started", { item, threadId: thread!.id, turnId: running!.turn.id, startedAtMs: Date.now() })

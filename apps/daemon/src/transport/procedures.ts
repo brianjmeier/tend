@@ -49,6 +49,7 @@ import {
   type ConversationForkInput,
   type ConversationSteerInput,
   type ConversationWithdrawInput,
+  type ConversationRecallInput,
   type ConversationPromptInput,
   type ConversationRespondInput,
   type ConversationTranscriptInput,
@@ -706,6 +707,10 @@ export const buildProcedures = (options: {
     "sessions.withdraw": async (input, execution) => {
       requireUser(execution)
       return user.withdraw(input as ConversationWithdrawInput)
+    },
+    "sessions.recall": async (input, execution) => {
+      requireUser(execution)
+      return user.recall(input as ConversationRecallInput)
     },
     "sessions.steer": async (input, execution) => {
       requireUser(execution)

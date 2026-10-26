@@ -478,7 +478,7 @@ export type ConversationPromptInput = {
  *  end; `handled` was taken by the program without starting a turn, so nothing
  *  runs from those words; `repeated` is a retry under a requestId whose words
  *  already went once. */
-export type ConversationPromptTurn = "started" | "queued" | "held" | "handled" | "repeated"
+export type ConversationPromptTurn = "started" | "queued" | "held" | "handled" | "repeated" | "recalled"
 export type ConversationPromptAnswer = { readonly turn: ConversationPromptTurn }
 
 /** The unsent words in one conversation's composer. Kept deliberately
@@ -519,6 +519,12 @@ export type ConversationWithdrawn = {
 
 export type ConversationWithdrawAnswer = {
   readonly withdrawn: readonly ConversationWithdrawn[]
+}
+
+/** Stop the person's latest turn and take back what he said that the
+ *  program has not answered yet. */
+export type ConversationRecallInput = {
+  id: string
 }
 
 /** Which waiting message to speak into the running turn now: the one whose
@@ -1418,6 +1424,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: take queued messages back before they are delivered — one,
      *  by its words, or all of them in the order they would have gone. */
     withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
+    /** Verb: stop the turn and take back the person's words the program
+     *  has not answered: his queued messages, and the message that started
+     *  the turn while no text or tool call has followed it, which leaves
+     *  the conversation. After an answer has begun it is a plain stop. */
+    recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
     /** Verb: speak a message that waits for the turn to end into the
      *  running turn now, by its words. It keeps its author. Refused when no
      *  turn runs, the program cannot take a message mid-turn, or the message

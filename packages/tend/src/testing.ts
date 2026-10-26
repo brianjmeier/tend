@@ -11,6 +11,7 @@ import type {
   ConversationSteerInput,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
+  ConversationRecallInput,
   AgentProgram,
   ChildTransport,
   ProgramEffort,
@@ -181,6 +182,9 @@ export type ConversationTestKit = {
     /** The daemon's withdraw: the fake lane delivers every prompt at once,
      *  so nothing is ever queued to take back. */
     withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
+    /** The daemon's recall: the fake lane answers every prompt at once, so
+     *  it is a plain stop that takes nothing back. */
+    recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
     /** The daemon's steer: the fake lane delivers every prompt at once, so
      *  no message waits to be steered. */
     steer(input: ConversationSteerInput): Promise<void>
@@ -411,6 +415,12 @@ export const conversationTestKit = (): ConversationTestKit => {
       },
       withdraw: async ({ id }) => {
         get(id)
+        return { withdrawn: [] }
+      },
+      recall: async ({ id }) => {
+        const lane = get(id)
+        lane.aborts += 1
+        lane.glance.status = "idle"
         return { withdrawn: [] }
       },
       steer: async ({ id }) => {
@@ -672,7 +682,7 @@ const turn = (text) => {
   emit({ hand: "thinking" })
   record("user", [{ kind: "text", text }])
   if (cue.includes("quit")) { process.stderr.write("fake agent quit\\n"); process.exit(3) }
-  if (cue.includes("sleep")) return
+  if (cue.includes("sleep") || cue.includes("ponder")) return
   const ask = (shape) => {
     pending = "q" + String(counter)
     emit({ ask: { id: pending, message: text, detail: { text }, ...shape } })
@@ -686,6 +696,7 @@ const turn = (text) => {
   if (cue.includes("choose")) return ask({ kind: "select", title: "Which?", options: [{ value: "a", label: "Apples" }, { value: "b", label: "Bananas" }], allowFreeform: true })
   if (cue.includes("write")) return ask({ kind: "text", title: "Say it", placeholder: "Your words" })
   if (cue.includes("whisper")) return ask({ kind: "secret", title: "The code", open: "https://example.test/sign-in" })
+  if (cue.includes("mumble")) return emit({ paint: { part: 0, open: { kind: "text", text: "Starting" } } })
   emit({ paint: { part: 0, open: { kind: "thinking", text: "" } } })
   emit({ paint: { part: 0, add: "hm" } })
   emit({ paint: { part: 0, close: true } })

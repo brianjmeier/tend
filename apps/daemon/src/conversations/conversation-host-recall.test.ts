@@ -1,0 +1,104 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test"
+import { join } from "node:path"
+import { claudeCode, codex, opencode } from "../../../../packages/tend/src/agents"
+import type { AgentProgram } from "../../../../packages/tend/src/index"
+import { fakeAgent } from "../../../../packages/tend/src/testing"
+import { PERSON, type ConversationHost } from "./conversation-host"
+import { until } from "./test-support/waits"
+import {
+  TEST_ENVIRONMENT,
+  cleanUpConversationWorlds,
+  fakeProgram,
+  fixtureDirectory,
+  said,
+  settledTurn,
+  spawnSettled,
+  world,
+} from "./test-support/conversation-host-world"
+
+afterEach(cleanUpConversationWorlds)
+
+const agent = (name: string): string => new URL(`../../../../tests/acceptance/agents/${name}`, import.meta.url).pathname
+
+const priorEnvironment = { CLAUDE_CONFIG_DIR: TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR, CODEX_HOME: TEST_ENVIRONMENT.CODEX_HOME }
+beforeAll(() => {
+  TEST_ENVIRONMENT.CLAUDE_CONFIG_DIR = fixtureDirectory("tend-recall-claude-")
+  TEST_ENVIRONMENT.CODEX_HOME = fixtureDirectory("tend-recall-codex-")
+})
+afterAll(() => {
+  for (const [key, value] of Object.entries(priorEnvironment)) {
+    if (value === undefined) delete TEST_ENVIRONMENT[key]
+    else TEST_ENVIRONMENT[key] = value
+  }
+})
+
+const programs: Readonly<Record<string, (directory: string) => AgentProgram>> = {
+  "Pi": () => fakeProgram,
+  "Claude Code": () => claudeCode({ executable: agent("fake-claude") }),
+  "Codex": () => codex({ executable: agent("fake-codex") }),
+  "OpenCode": directory => opencode({ executable: agent("fake-opencode"), args: ["--home", join(directory, "fake-opencode")] }),
+  "a fake agent": () => ({ ...fakeAgent({ executable: process.execPath }), id: "fake-agent-recall" }),
+}
+
+const running = (host: ConversationHost, id: string) =>
+  until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn to run")
+
+const idle = (host: ConversationHost, id: string) =>
+  until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the turn to end")
+
+const firstToken = (host: ConversationHost, id: string): Promise<void> => new Promise(resolve => {
+  const stop = host.subscribe(id, line => {
+    if (line.type !== "progress" || line.event.kind !== "delta" || line.event.delta.op !== "open" || line.event.delta.body.kind !== "text") return
+    stop()
+    resolve()
+  })
+})
+
+const opened = async (name: string) => {
+  const { host, writer, directory } = await world()
+  const program = programs[name]!(directory)
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Recall", program }, "first")
+  return { host, writer, program, id }
+}
+
+describe.each(Object.keys(programs))("recalling on %s", name => {
+  test("a delivered message the model only thought about comes back, leaves the history, and the next send starts clean", async () => {
+    const { host, writer, program, id } = await opened(name)
+    await host.prompt(id, { delivery: "queue", message: "too early ponder", recall: "too early ponder" }, PERSON)
+    await running(host, id)
+    const answer = await host.recall(id, "person", program)
+    expect(answer.withdrawn).toEqual([{ message: "too early ponder", recall: "too early ponder", attachments: [] }])
+    await idle(host, id)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "the right words", recall: null }, PERSON), "the right words")
+    expect(said(host, id)).not.toContain("too early")
+  })
+
+  test("after the first text token, recall is a normal stop and the message stays", async () => {
+    const { host, program, id } = await opened(name)
+    const token = firstToken(host, id)
+    await host.prompt(id, { delivery: "queue", message: "answer mumble", recall: "answer mumble" }, PERSON)
+    await token
+    const answer = await host.recall(id, "person", program)
+    expect(answer.withdrawn).toEqual([])
+    await idle(host, id)
+    await until(() => said(host, id).includes("answer mumble") ? true : undefined, "the stopped message to stay")
+  })
+
+  test("a message held behind a thinking turn comes back with it, and neither is delivered", async () => {
+    const { host, program, id } = await opened(name)
+    await host.prompt(id, { delivery: "queue", message: "think ponder", recall: "think ponder" }, PERSON)
+    await running(host, id)
+    await host.prompt(id, { delivery: "queue", message: "and then this", recall: "and then this" }, PERSON)
+    const answer = await host.recall(id, "person", program)
+    expect(answer.withdrawn.map(each => each.recall)).toEqual(["think ponder", "and then this"])
+    await idle(host, id)
+    expect(said(host, id)).not.toContain("and then this")
+    expect(said(host, id)).not.toContain("think ponder")
+  })
+})
+
+test("recall on an idle conversation takes nothing back", async () => {
+  const { host, program, id } = await opened("Pi")
+  expect(await host.recall(id, "person", program)).toEqual({ withdrawn: [] })
+  expect(said(host, id)).toContain("first")
+})
