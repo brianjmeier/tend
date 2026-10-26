@@ -141,6 +141,17 @@ describe("Brian's word given in another session", () => {
 		expect(await asked).toMatchObject({ said: false });
 	});
 
+	test("a fragment comes back with the words around it, so a negation beside it is read too", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, [said("user", "do not enable auto merge on them yet")]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim: BRIAN });
+		await made.settle();
+		await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: true, quote: BRIAN });
+		expect(await asked).toMatchObject({ said: true, quote: "do not enable auto merge on them yet" });
+	});
+
 	test("only a reviewer asks, only about its own check, once, and only about a session the check names", async () => {
 		const made = world();
 		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD), gatedAs({ sessionId: "sess-other", callsign: "odd-fox", station: "workers" })]);
