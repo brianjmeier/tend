@@ -398,7 +398,7 @@ export type ChatController = {
     message: string,
     recall: string | null,
     attachments?: TendUploadedFile[],
-    options?: { readonly wakes?: boolean },
+    options?: { readonly wakes?: boolean; readonly delivery?: MessageDelivery },
   ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<ConversationForkAnswer>
@@ -1602,7 +1602,7 @@ export const createChatController = (
       if (!stopped && outgoing.deleteFailed(key)) publishNow()
     },
     prompt: async (message, recall, attachments, options) => {
-      await sendPrompt(message, recall, attachments ?? [], "steer", options?.wakes === true)
+      await sendPrompt(message, recall, attachments ?? [], options?.delivery ?? "steer", options?.wakes === true)
     },
     reload: async () => {
       const declared = model.program.commands.find(command => command.id === RELOAD_COMMAND)

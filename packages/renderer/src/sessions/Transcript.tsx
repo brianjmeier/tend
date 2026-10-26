@@ -9,12 +9,14 @@ import type { CommentBoard, LetterComment } from "../../../protocol/src/board-co
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { SessionChip, useChatSessionRefs } from "../chat/chat-session-refs"
-import { Chip, cx, FOCUS_RING, Icon, LinkButton, FoldedHeading, FoldedTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, Loader, FoldedHeading, FoldedTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
 import { useDeskAim } from "../../../kit/src/desk"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
 import { AimedMailContext } from "./mail-aim"
+import { attachmentLabel } from "./attachments"
+import { failedSlots, failureWords, type AttachingSend } from "./attaching-send"
 
 const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 
@@ -539,6 +541,31 @@ export function QueuedRow({ queued, onRetry, onDelete, onSteer }: { readonly que
   )
 }
 
+export function AttachingRow({ send, onRetry, onSendWithout, onDelete }: {
+  readonly send: AttachingSend
+  readonly onRetry: (key: string) => void
+  readonly onSendWithout: (key: string) => void
+  readonly onDelete: (key: string) => void
+}) {
+  const failed = failedSlots(send).length > 0
+  return (
+    <div data-attaching-send="">
+      <UserTurn
+        delivery={failed ? "failed" : "sending"}
+        {...(failed ? { deliveryError: failureWords(send), onRetry: () => onRetry(send.key), onSendWithout: () => onSendWithout(send.key), onDelete: () => onDelete(send.key) } : {})}
+      >
+        {send.words === "" ? null : <span className="whitespace-pre-wrap"><ProseLinks text={send.words} /></span>}
+        <span className="mt-1 flex flex-wrap justify-end gap-1">
+          {send.slots.map(slot => {
+            if (slot.kind === "attached") return <Chip key={slot.file.id}>{attachmentLabel(slot.file)}</Chip>
+            if (slot.kind === "failed") return <Chip key={slot.key} tone="red" className="gap-1"><Icon name="x" size={10} />{slot.file.name}</Chip>
+            return <Chip key={slot.key} className="gap-1"><Loader size="xs" label={`Attaching ${slot.file.name}`} />{slot.file.name}</Chip>
+          })}
+        </span>
+      </UserTurn>
+    </div>
+  )
+}
 
 function AskWords({ title, message }: { readonly title: string | null; readonly message: string | null }) {
   const showsTitle = title !== null && (message === null || !message.startsWith(title))

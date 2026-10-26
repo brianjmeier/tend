@@ -3600,3 +3600,148 @@ describe("the phone's sheets (UX-20)", () => {
     expect(sheet()).toBeNull()
   })
 })
+
+describe("sending while files are still attaching", () => {
+  type Uploaded = import("../../../protocol/src/client").TendUploadedFile
+  const fileRef = (name: string): Uploaded => ({ type: "file", machine: "dev-brian", id: `id-${name}`, name, mimeType: "text/plain", sizeBytes: 3 })
+  const uploadsByName = () => {
+    const calls: string[] = []
+    const waiting = new Map<string, ReturnType<typeof Promise.withResolvers<Uploaded>>>()
+    const machineFiles: TendMachineFilesPort = {
+      upload: (_machine, upload) => {
+        calls.push(upload.name)
+        const held = Promise.withResolvers<Uploaded>()
+        waiting.set(upload.name, held)
+        return held.promise
+      },
+      discard: async () => {},
+    }
+    const settle = async (name: string, how: "resolve" | "reject") => {
+      await act(async () => {
+        const held = waiting.get(name)!
+        if (how === "resolve") held.resolve(fileRef(name))
+        else held.reject(new Error("The machine refused the file."))
+        await Promise.resolve()
+      })
+    }
+    return { calls, machineFiles, settle }
+  }
+  const attachFile = (view: ReturnType<typeof render>, ...names: string[]) =>
+    fireEvent.change(view.container.querySelector('input[type="file"]')!, { target: { files: names.map(name => new File(["abc"], name, { type: "text/plain" })) } })
+
+  test("Send with an upload in flight clears the draft at once, shows the message as sending, and delivers it with the file once attached", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: uploads.machineFiles })
+    await ready(view)
+    attachFile(view, "notes.txt")
+    fireEvent.input(field(view), { target: { value: "read this" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    expect(field(view).value).toBe("")
+    expect(view.getByText("read this")).toBeDefined()
+    expect(view.getByRole("status", { name: "Attaching notes.txt" })).toBeDefined()
+    expect(view.queryByText("A file is still attaching — one moment.")).toBeNull()
+    expect(spoken.prompts).toHaveLength(0)
+    await uploads.settle("notes.txt", "resolve")
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [fileRef("notes.txt")], delivery: "steer", recall: "read this" }]))
+    expect(view.queryByRole("status", { name: "Attaching notes.txt" })).toBeNull()
+    expect(view.getAllByText("read this")).toHaveLength(1)
+  })
+
+  test("the send waits for every upload in flight and carries the files already attached", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: uploads.machineFiles })
+    await ready(view)
+    attachFile(view, "done.txt")
+    await uploads.settle("done.txt", "resolve")
+    await view.findByText("done.txt · 1kb")
+    attachFile(view, "a.txt")
+    attachFile(view, "b.txt")
+    fireEvent.input(field(view), { target: { value: "three files" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await uploads.settle("b.txt", "resolve")
+    expect(spoken.prompts).toHaveLength(0)
+    expect(view.getByRole("status", { name: "Attaching a.txt" })).toBeDefined()
+    await uploads.settle("a.txt", "resolve")
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "three files", attachments: [fileRef("done.txt"), fileRef("a.txt"), fileRef("b.txt")], delivery: "steer", recall: "three files" }]))
+  })
+
+  test("a failed upload marks its file; Send without it sends the words and the other files", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: uploads.machineFiles })
+    await ready(view)
+    attachFile(view, "good.txt", "bad.txt")
+    fireEvent.input(field(view), { target: { value: "both please" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await uploads.settle("good.txt", "resolve")
+    await uploads.settle("bad.txt", "reject")
+    await view.findByText(/“bad\.txt” did not attach/)
+    expect(spoken.prompts).toHaveLength(0)
+    fireEvent.click(view.getByRole("button", { name: "Send without it" }))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "both please", attachments: [fileRef("good.txt")], delivery: "steer", recall: "both please" }]))
+    expect(view.queryByText(/did not attach/)).toBeNull()
+  })
+
+  test("Retry uploads the failed file again, then sends with every file", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: uploads.machineFiles })
+    await ready(view)
+    attachFile(view, "bad.txt")
+    fireEvent.input(field(view), { target: { value: "try again" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await uploads.settle("bad.txt", "reject")
+    fireEvent.click(await view.findByRole("button", { name: "Retry" }))
+    expect(uploads.calls).toEqual(["bad.txt", "bad.txt"])
+    expect(view.getByRole("status", { name: "Attaching bad.txt" })).toBeDefined()
+    expect(spoken.prompts).toHaveLength(0)
+    await uploads.settle("bad.txt", "resolve")
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "try again", attachments: [fileRef("bad.txt")], delivery: "steer", recall: "try again" }]))
+  })
+
+  test("deleting a failed message puts its words back into an empty draft, and never over a newer one", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: uploads.machineFiles })
+    await ready(view)
+    attachFile(view, "bad.txt")
+    fireEvent.input(field(view), { target: { value: "keep these words" } })
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    await uploads.settle("bad.txt", "reject")
+    fireEvent.click(await view.findByRole("button", { name: "Delete" }))
+    expect(view.queryByText(/did not attach/)).toBeNull()
+    expect(field(view).value).toBe("keep these words")
+    expect(spoken.prompts).toHaveLength(0)
+
+    attachFile(view, "worse.txt")
+    fireEvent.click(view.getByRole("button", { name: "Send" }))
+    fireEvent.input(field(view), { target: { value: "a newer thought" } })
+    await uploads.settle("worse.txt", "reject")
+    fireEvent.click(await view.findByRole("button", { name: "Delete" }))
+    expect(field(view).value).toBe("a newer thought")
+  })
+
+  test("a follow-up with an upload in flight is queued once the file is attached", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "running", items: [user("go")] }, { machineFiles: uploads.machineFiles })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    attachFile(view, "later.txt")
+    fireEvent.input(field(view), { target: { value: "after this" } })
+    fireEvent.keyDown(field(view), { key: "Tab" })
+    expect(field(view).value).toBe("")
+    expect(view.getByRole("status", { name: "Attaching later.txt" })).toBeDefined()
+    expect(spoken.prompts).toHaveLength(0)
+    await uploads.settle("later.txt", "resolve")
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "after this", attachments: [fileRef("later.txt")], delivery: "queue", recall: "after this" }]))
+  })
+
+  test("answering an input keeps the text-only rule, even while a file is attaching", async () => {
+    const uploads = uploadsByName()
+    const { view, spoken } = mount({ status: "running", items: [user("go")], pendingRequests: [{ requestId: "q1", kind: "text", title: "Which branch?" }] }, { machineFiles: uploads.machineFiles })
+    await waitFor(() => expect(view.getByText(/Answering: Which branch/)).toBeDefined())
+    attachFile(view, "notes.txt")
+    fireEvent.input(field(view), { target: { value: "main" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await view.findByText("This answer accepts text only. Remove the attachments before answering.")
+    expect(field(view).value).toBe("main")
+    expect(spoken.responses).toEqual([])
+    expect(spoken.prompts).toEqual([])
+  })
+})

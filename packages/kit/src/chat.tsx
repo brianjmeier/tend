@@ -195,6 +195,7 @@ export function UserTurn({
   deliveryError,
   onRetry,
   onDelete,
+  onSendWithout,
   onFork,
   onSteer,
 }: {
@@ -205,6 +206,7 @@ export function UserTurn({
   readonly deliveryError?: string
   readonly onRetry?: () => void
   readonly onDelete?: () => void
+  readonly onSendWithout?: () => void
   readonly onFork?: () => void
   readonly onSteer?: () => void
 }) {
@@ -233,6 +235,7 @@ export function UserTurn({
           reason={deliveryError}
           onRetry={onRetry}
           onDelete={onDelete}
+          onSendWithout={onSendWithout}
           onSteer={onSteer}
         />
       </div>
@@ -246,6 +249,7 @@ function TurnCaption({
   reason,
   onRetry,
   onDelete,
+  onSendWithout,
   onSteer,
 }: {
   readonly queued?: "steer" | "queue"
@@ -253,9 +257,10 @@ function TurnCaption({
   readonly reason?: string
   readonly onRetry?: () => void
   readonly onDelete?: () => void
+  readonly onSendWithout?: () => void
   readonly onSteer?: () => void
 }) {
-  const detail = reason === undefined ? null : <p className="text-right">{reason}</p>
+  const detail = reason === undefined ? null : <p className="whitespace-pre-line text-right">{reason}</p>
   switch (delivery) {
     case "failed":
       return (
@@ -264,6 +269,7 @@ function TurnCaption({
           {detail}
           <div className="flex items-center gap-1">
             {onRetry === undefined ? null : <Press kind="ghost" size="sm" icon="refresh" onClick={onRetry}>Retry</Press>}
+            {onSendWithout === undefined ? null : <Press kind="ghost" size="sm" icon="send" onClick={onSendWithout}>Send without it</Press>}
             {onDelete === undefined ? null : <Press kind="ghost" size="sm" icon="trash" onClick={onDelete}>Delete</Press>}
           </div>
         </div>

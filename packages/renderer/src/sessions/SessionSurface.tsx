@@ -68,6 +68,7 @@ import { MachineAwayBanner } from "../shell/machine-recovery"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
+import { attachingSendOf, failedSlots, readyFiles, slotAttached, slotFailed, slotRetried, withoutFailed, type AttachingSend, type InFlightUpload } from "./attaching-send"
 import { isLongMessage, longMessageFile } from "../../../protocol/src/long-message"
 import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
@@ -81,7 +82,7 @@ import { CombinedModelPicker } from "./combined-model-picker"
 import { loadStash, saveStash, stashRestore, stashToggle } from "./stash"
 import { historyStep, type HistoryBrowse } from "./composer-history"
 import { childrenOf, glanceOf, type SubagentFacts } from "./subagents"
-import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, type ContentPort } from "./Transcript"
+import { Ask, ContentContext, ToolPresentationContext, DividerRow, Entry, InlineRemainder, LiveTailRows, QueuedRow, AttachingRow, type ContentPort } from "./Transcript"
 import { catalogAgeFromInfo, modelsFromInfo, splitModelValue, useAgentPalette, useChatController, useChatModel, type ModelCatalogAge, type ModelChoice, type PaletteCommand } from "./use-chat"
 
 const PAGE = 200
@@ -197,6 +198,7 @@ function useStash(sessionId: string): {
 function useAttachments(
   client: TendClientPort,
   machine: string,
+  mintId: () => string,
   toast: (text: string) => void,
 ): {
   readonly attachments: readonly TendUploadedFile[]
@@ -204,51 +206,64 @@ function useAttachments(
   readonly uploading: number
   readonly attachFiles: (files: Iterable<File>) => void
   readonly discard: (file: TendUploadedFile) => void
+  readonly take: () => { readonly attachments: readonly TendUploadedFile[]; readonly inFlight: readonly InFlightUpload[] }
+  readonly reupload: (file: File) => InFlightUpload
 } {
   const [attachments, setAttachments] = useState<readonly TendUploadedFile[]>([])
-  const [uploading, setUploading] = useState(0)
-  const pending = useRef({ files: 0, images: 0 })
+  const [inFlight, setInFlight] = useState<readonly InFlightUpload[]>([])
+  const held = useRef<readonly InFlightUpload[]>([])
+  const hold = (next: readonly InFlightUpload[]) => {
+    held.current = next
+    setInFlight(next)
+  }
+  const reupload = useCallback((file: File): InFlightUpload => {
+    const read = uploadFromFile(file, null)
+    const upload = "refusal" in read ? Promise.reject(new Error(read.refusal)) : client.machineFiles.upload(machine, read.upload)
+    return { key: mintId(), file, upload }
+  }, [client, machine, mintId])
   const attachFiles = useCallback(
     (files: Iterable<File>) => {
       const { chosen, refusedImages, refusedFiles } = admit(files, {
-        files: attachments.length + pending.current.files,
-        images: attachments.filter(isImage).length + pending.current.images,
+        files: attachments.length + held.current.length,
+        images: attachments.filter(isImage).length + held.current.filter(each => isImage(each.file)).length,
       })
       if (refusedImages > 0) toast("A prompt can carry at most four images.")
       if (refusedFiles > 0) toast("A prompt can carry at most eight files.")
-      if (chosen.length === 0) return
-      const images = chosen.filter(isImage).length
-      pending.current = { files: pending.current.files + chosen.length, images: pending.current.images + images }
-      setUploading((count) => count + 1)
-      void Promise.all(
-        chosen.map(async (file) => {
-          const read = uploadFromFile(file, null)
-          if ("refusal" in read) {
-            toast(read.refusal)
-            return null
-          }
-          return client.machineFiles.upload(machine, read.upload).catch((error: unknown) => {
-            toast(reasonOf(error, `Tend could not attach “${file.name}”.`))
-            return null
-          })
-        }),
-      )
-        .then((loaded) => {
-          const accepted = loaded.filter((file): file is TendUploadedFile => file !== null)
-          if (accepted.length > 0) setAttachments((held) => [...held, ...accepted])
-        })
-        .finally(() => {
-          pending.current = { files: pending.current.files - chosen.length, images: pending.current.images - images }
-          setUploading((count) => count - 1)
-        })
+      const started = chosen.flatMap((file) => {
+        const read = uploadFromFile(file, null)
+        if ("refusal" in read) {
+          toast(read.refusal)
+          return []
+        }
+        return [reupload(file)]
+      })
+      if (started.length === 0) return
+      hold([...held.current, ...started])
+      for (const each of started) {
+        const settle = () => {
+          const owned = held.current.some(entry => entry.key === each.key)
+          if (owned) hold(held.current.filter(entry => entry.key !== each.key))
+          return owned
+        }
+        each.upload.then(
+          (file) => { if (settle()) setAttachments((current) => [...current, file]) },
+          (error: unknown) => { if (settle()) toast(reasonOf(error, `Tend could not attach “${each.file.name}”.`)) },
+        )
+      }
     },
-    [attachments, client, machine, toast],
+    [attachments, reupload, toast],
   )
   const discard = (file: TendUploadedFile) => {
-    setAttachments((held) => held.filter((entry) => entry.id !== file.id))
+    setAttachments((current) => current.filter((entry) => entry.id !== file.id))
     void client.machineFiles.discard(file).catch((error: unknown) => toast(reasonOf(error, `Tend could not discard “${file.name}”.`)))
   }
-  return { attachments, setAttachments, uploading, attachFiles, discard }
+  const take = () => {
+    const taken = { attachments, inFlight: held.current }
+    hold([])
+    setAttachments([])
+    return taken
+  }
+  return { attachments, setAttachments, uploading: inFlight.length, attachFiles, discard, take, reupload }
 }
 
 export type SessionSurfaceProps = {
@@ -438,7 +453,7 @@ function Connected({
     }
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
-  const { attachments, setAttachments, uploading, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  const { attachments, setAttachments, uploading, attachFiles, discard, take, reupload } = useAttachments(client, session.machine, mintId, toast)
   useEffect(() => {
     if (editing.recoveredFiles.length === 0) return
     const restored = editing.recoveredFiles
@@ -669,20 +684,70 @@ function Connected({
   const keptDraftStatus = ask !== undefined || awaitingFreeform === null ? null : <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div>
   const sendsWhileAsked = pendingAsks.length > 0 && draft.trim() !== ""
 
+  const aliveNow = useRef(alive)
+  aliveNow.current = alive
+  const [attachingSends, setAttachingSends] = useState<readonly AttachingSend[]>([])
+  const attaching = useRef<{ sends: readonly AttachingSend[]; readonly deliver: Map<string, (files: readonly TendUploadedFile[]) => void> }>({ sends: [], deliver: new Map() })
+  const reviseAttaching = (key: string, revise: (send: AttachingSend) => AttachingSend | null) => {
+    const held = attaching.current
+    const before = held.sends.find(send => send.key === key)
+    if (before === undefined) return
+    const next = revise(before)
+    const files = next === null ? null : readyFiles(next)
+    const deliver = held.deliver.get(key)
+    if (next === null || files !== null) {
+      held.sends = held.sends.filter(send => send.key !== key)
+      held.deliver.delete(key)
+    } else held.sends = held.sends.map(send => send.key === key ? next : send)
+    setAttachingSends(held.sends)
+    if (files !== null) deliver?.(files)
+  }
+  const watchUpload = (key: string, upload: InFlightUpload) => {
+    upload.upload.then(
+      file => reviseAttaching(key, send => slotAttached(send, upload.key, file)),
+      (error: unknown) => reviseAttaching(key, send => slotFailed(send, upload.key, reasonOf(error, "The upload failed."))),
+    )
+  }
+  const startAttaching = (words: string, taken: ReturnType<typeof take>, deliver: (files: readonly TendUploadedFile[]) => void) => {
+    const send = attachingSendOf(mintId(), words, taken.attachments, taken.inFlight)
+    attaching.current.sends = [...attaching.current.sends, send]
+    attaching.current.deliver.set(send.key, deliver)
+    setAttachingSends(attaching.current.sends)
+    for (const upload of taken.inFlight) watchUpload(send.key, upload)
+  }
+  const retryAttaching = (key: string) => {
+    const send = attaching.current.sends.find(each => each.key === key)
+    if (send === undefined) return
+    for (const slot of failedSlots(send)) {
+      const again = reupload(slot.file)
+      reviseAttaching(key, held => slotRetried(held, slot.key, again.key))
+      watchUpload(key, again)
+    }
+  }
+  const restoreWords = (words: string, files: readonly TendUploadedFile[] = []) => {
+    const empty = controller.getModel().draft === "" && (editing.current === null || editing.current.text === "")
+    if (empty && words !== "") setDraft(words)
+    if (empty) setAttachments(held => [...files, ...held])
+    else for (const file of files) void client.machineFiles.discard(file).catch(() => {})
+  }
+  const dismissAttaching = (key: string) => {
+    const send = attaching.current.sends.find(each => each.key === key)
+    if (send === undefined) return
+    reviseAttaching(key, () => null)
+    restoreWords(send.words, send.slots.flatMap(slot => slot.kind === "attached" ? [slot.file] : []))
+    textarea.current?.focus()
+  }
+
   const send = (mode: "send" | "follow-up") => {
     if (sendingBoardFile.current) return
     const words = draft.trim()
-    if (words === "" && attachments.length === 0) return
+    if (words === "" && attachments.length === 0 && uploading === 0) return
     historyBrowse.current = null
     if (runLocalCommand(words)) {
       setDraft("")
       return
     }
-    if (uploading > 0) {
-      toast("A file is still attaching — one moment.")
-      return
-    }
-    if ((ask !== undefined || freeformAsk !== undefined) && attachments.length > 0) {
+    if ((ask !== undefined || freeformAsk !== undefined) && (attachments.length > 0 || uploading > 0)) {
       toast("This answer accepts text only. Remove the attachments before answering.")
       return
     }
@@ -763,41 +828,69 @@ function Connected({
       void sending.then(prepared.remember, () => {})
       return true
     }
-    if (delivery.kind === "file" || delivery.kind === "upload") {
-      const attaching = delivery
-      const what = attaching.kind === "file" ? "the Board file" : "this message"
-      if (attachments.length >= MAX_ATTACHED_FILES) {
-        toast(`${attaching.kind === "file" ? "The Board changes need" : "This message needs"} a file, but this prompt already has eight attachments. Remove one and try again.`)
+    const submitLater = (spoken: string, recall: string, files: readonly TendUploadedFile[]) => {
+      const edit = editing.current
+      if (edit !== null && !edit.accepted) {
+        edit.queued.push({ message: spoken, recall, files })
+        prepared.remember()
+        editing.publish()
+        return true
+      }
+      const delivers = mode === "send" ? "steer" : "queue"
+      void controller.prompt(spoken, recall, files.length === 0 ? undefined : [...files], { wakes: !aliveNow.current, delivery: delivers }).then(prepared.remember, () => {})
+      return true
+    }
+    const filed = delivery.kind === "file" || delivery.kind === "upload" ? delivery : null
+    if (filed !== null && attachments.length + uploading >= MAX_ATTACHED_FILES) {
+      toast(`${filed.kind === "file" ? "The Board changes need" : "This message needs"} a file, but this prompt already has eight attachments. Remove one and try again.`)
+      return
+    }
+    const sendWith = (files: readonly TendUploadedFile[], later: boolean) => {
+      if (filed === null) {
+        if (later) submitLater(delivery.spoken, words, files)
+        else submit(delivery.spoken, words, files)
         return
       }
+      const what = filed.kind === "file" ? "the Board file" : "this message"
       sendingBoardFile.current = true
       void (async () => {
         let uploaded: TendUploadedFile | undefined
         try {
-          const read = attaching.kind === "file" ? uploadFromFile(attaching.file, attaching.note) : { upload: attaching.upload }
+          const read = filed.kind === "file" ? uploadFromFile(filed.file, filed.note) : { upload: filed.upload }
           if ("refusal" in read) throw new Error(read.refusal)
           uploaded = await client.machineFiles.upload(session.machine, read.upload)
-          if (currentAttachments.current.length !== attachments.length ||
-            currentAttachments.current.some((file, index) => file.id !== attachments[index]?.id || file.machine !== attachments[index]?.machine)) {
+          if (!later && (currentAttachments.current.length !== files.length ||
+            currentAttachments.current.some((file, index) => file.id !== files[index]?.id || file.machine !== files[index]?.machine))) {
             void client.machineFiles.discard(uploaded).catch(() => {})
             toast(`Attachments changed while ${what} was uploading. Send again with the current files.`)
             return
           }
-          if (!submit(attaching.spoken, attaching.kind === "file" ? words : attaching.spoken, [...attachments, uploaded])) {
+          const recall = filed.kind === "file" ? words : filed.spoken
+          if (later) submitLater(filed.spoken, recall, [...files, uploaded])
+          else if (!submit(filed.spoken, recall, [...files, uploaded])) {
             void client.machineFiles.discard(uploaded).catch(() => {})
             toast(`Your draft changed while ${what} was attaching. Send again to include the current draft.`)
           }
         } catch (error) {
           if (uploaded !== undefined) void client.machineFiles.discard(uploaded).catch(() => {})
-          toastFailure(error, `Tend could not attach ${attaching.kind === "file" ? "the Board changes" : "this message"}.`)
+          if (later) restoreWords(words)
+          toastFailure(error, `Tend could not attach ${filed.kind === "file" ? "the Board changes" : "this message"}.`)
         } finally {
           sendingBoardFile.current = false
         }
       })()
+    }
+    if (uploading > 0) {
+      const taken = take()
+      setDraft("")
+      if (mode === "send") for (const request of pendingAsks) void answer(request, { kind: "cancelled" }, null).catch(() => {})
+      setSlashIndex(0)
+      textarea.current?.focus()
+      startAttaching(words, taken, files => { if (words !== "" || files.length > 0) sendWith(files, true) })
       return
     }
     try {
-      submit(delivery.spoken, words, attachments)
+      sendWith(attachments, false)
     } catch (error) {
       toastFailure(error, "The message could not be submitted.")
     }
@@ -1493,6 +1586,9 @@ function Connected({
           { }
           {model.queued.map((queued) => (
             <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(model.steers ? { onSteer: steerQueued } : {})} />
+          ))}
+          {attachingSends.map((send) => (
+            <AttachingRow key={send.key} send={send} onRetry={retryAttaching} onSendWithout={key => reviseAttaching(key, withoutFailed)} onDelete={dismissAttaching} />
           ))}
         </div>
         </AimedMailContext.Provider>
