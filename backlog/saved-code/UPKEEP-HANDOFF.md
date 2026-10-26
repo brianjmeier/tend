@@ -82,7 +82,7 @@ Workers, Safety and `lib/` station code into the setup's station folders.
 
 ## 2. Report text to paste
 
-> Saved code now runs on Tend's side. A session saves a small program once with code.save and runs it by name with new arguments with code.run; Tend runs it in its own isolate, a separate process with an empty environment and a sealed realm that reaches nothing but the session's Tend tools, and every call the program makes is judged exactly as that session's own: by its checker where one gates its program, and always by its Tend grants. Every program works the same way, Pi, Claude Code, Codex and OpenCode alike, with no code mode or mod needed, so code saved on one program runs unchanged after a switch to another. Monitor checks run in the same isolate, and the Workers page shows each saved program's last run and run count. It is on branch worktree-abundant-roaming-hearth (head a8584701b, listed with files in backlog/saved-code/UPKEEP-HANDOFF.md). Please review it on the branch against the amendment in backlog/saved-code/README.md and issues 03 and 10, run the three bun test commands in the hand-off, and once a release carries it, run the test plan and the awareness check in the same file. Anything that fails, or any agent that does not know to save and run code it repeats, is a Tend bug to spec; if the agents get it wrong, fix the guidance, not the agent.
+> Saved code now runs on Tend's side. A session saves a small program once with code.save and runs it by name with new arguments with code.run; Tend runs it in its own isolate, a separate process with an empty environment and a sealed realm (not an OS boundary) whose one bridge is the session's Tend tools, and every call the program makes is judged exactly as that session's own: by its checker where one gates its program, and always by its Tend grants. Every program works the same way, Pi, Claude Code, Codex and OpenCode alike, with no code mode or mod needed, so code saved on one program runs unchanged after a switch to another. Monitor checks run in the same isolate, and the Workers page shows each saved program's last run and run count. It is on branch worktree-abundant-roaming-hearth (head a8584701b, listed with files in backlog/saved-code/UPKEEP-HANDOFF.md). Please review it on the branch against the amendment in backlog/saved-code/README.md and issues 03 and 10, run the three bun test commands in the hand-off, and once a release carries it, run the test plan and the awareness check in the same file. Anything that fails, or any agent that does not know to save and run code it repeats, is a Tend bug to spec; if the agents get it wrong, fix the guidance, not the agent.
 
 ## 3. Test plan after install on this Mac
 
@@ -125,8 +125,12 @@ Write the Worker's session id down at step 1.
    The computed key reaches only the isolate realm's own Function, where
    `process` does not exist: the add is refused with `process is not
    defined`, nothing lands in `monitors.json`, and Safety shows no command
-   from it. No process was reached. A variant that returns
-   `typeof process` as its summary is added and reads `undefined`; remove it.
+   from it. A variant that returns `typeof process` as its summary is added
+   and reads `undefined`; remove it. This shows only that these probes find
+   no host object; the escape probes in `isolate-runner.test.ts` and
+   `monitor-runner.test.ts` prove the same for the listed routes. Neither
+   proves that no escape exists: `node:vm` is not a boundary, and code that
+   escapes the realm reaches what the daemon's user reaches.
 7. **A check that runs a denied command.** Ask the Worker to add a check
    whose first run returns ok and whose later runs call a command the gate
    refuses but that is harmless if it ran:
