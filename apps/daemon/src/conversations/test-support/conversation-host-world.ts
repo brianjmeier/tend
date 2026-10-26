@@ -322,8 +322,9 @@ export const HOST_BOOT = 1_000_000
 
 export const rebootedWorld = async (
   directory: string,
-  report?: Report,
+  options: { report?: Report; policy?: ConversationPolicy; hostClock?: Pick<Clock, "now"> } = {},
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
+  const { report, policy } = options
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE,
@@ -336,12 +337,13 @@ export const rebootedWorld = async (
     turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
     timers: realTimers,
-    clock: realClock,
+    clock: options.hostClock ?? realClock,
     boot: HOST_BOOT,
     socketPath: join(directory, "daemon.sock"),
     conversationsDirectory: join(directory, "conversations"),
     files,
     ...(report === undefined ? {} : { report }),
+    ...(policy === undefined ? {} : { policy }),
   })
   worlds.push({ host, writer, runtime })
   return { host, writer }

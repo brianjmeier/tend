@@ -46,6 +46,9 @@ import {
   userTexts,
   spawnCapturing,
   cleanUpConversationWorlds,
+  disposeWithClock,
+  rebootedWorld,
+  worlds,
 } from "./test-support/conversation-host-world"
 
 afterEach(cleanUpConversationWorlds)
@@ -610,7 +613,7 @@ describe("a usage limit", () => {
       const { policy, marks } = policyOf(programs)
       const childExits: Promise<number>[] = []
       const reports: [string, unknown][] = []
-      const { host, writer, runtime } = await world({ policy, ...turnedBy(clock, RESET_AT - lead),
+      const { host, writer, runtime, directory } = await world({ policy, ...turnedBy(clock, RESET_AT - lead),
         report: (message, detail) => { reports.push([message, detail]) },
         spawnProcess: input => {
           const child = Bun.spawn([input.executable, ...input.args], {
@@ -630,7 +633,7 @@ describe("a usage limit", () => {
         await Promise.all(childExits.slice(0, -1))
         await clock.advance(lead + 1_000)
       }
-      return { host, writer, runtime, id, target, marks, passReset, clock, reports, childExits, programs }
+      return { host, writer, runtime, directory, id, target, marks, passReset, clock, reports, childExits, programs }
     }
 
     const notesSaying = (host: ConversationHost, id: string, words: string) =>
@@ -841,6 +844,41 @@ describe("a usage limit", () => {
       const lines = await sessionLinesOf(writer, id, "fake-a", 2)
       expect(lines.filter(line => line.who === "user" && line.text.endsWith(returnWordsOf("fake-a")))).toHaveLength(1)
       await host.rest(id, "person")
+    }, 20_000)
+
+    test("a conversation released on the fallback whose reset passed while the daemon was down goes home once the stations are hosted, and the boot logs nothing", async () => {
+      const { host, directory, id, programs } = await releasedOnFallback(HOUR)
+      await host.stop()
+      for (const entry of worlds.splice(0)) {
+        await disposeWithClock(entry.runtime, entry.cleanupClock!)
+        await entry.writer.close()
+      }
+      let isHosted = false
+      const { policy } = policyOf(programs)
+      const hostedPolicy: ConversationPolicy = {
+        ...policy,
+        programOf: (stationId, programId) => {
+          if (!isHosted) throw new ReferenceError("Cannot access 'hosting' before initialization.")
+          return policy.programOf(stationId, programId)
+        },
+      }
+      const reports: [string, unknown][] = []
+      const rebooted = await rebootedWorld(directory, {
+        policy: hostedPolicy,
+        hostClock: { now: () => RESET_AT + 1_000 },
+        report: (message, detail) => { reports.push([message, detail]) },
+      })
+      await rebooted.host.bootReconcile()
+      await new Promise(resolve => setTimeout(resolve, 50))
+      expect(reports).toEqual([])
+      expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
+      expect(runOf(rebooted.writer, id).program).toBe("fake-b")
+      isHosted = true
+      rebooted.host.armReleasedReturns()
+      await until(() => recordOf(rebooted.writer, id)?.alive === true && runOf(rebooted.writer, id).program === "fake-a" ? true : undefined, "the revival at home after the boot")
+      expect(runOf(rebooted.writer, id).fallbackFrom).toBeUndefined()
+      expect(reports).toEqual([])
+      await rebooted.host.rest(id, "person")
     }, 20_000)
 
     test("a conversation last at work more than an hour before the reset left nothing pending: it stays released until its next revive", async () => {

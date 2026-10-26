@@ -947,6 +947,7 @@ const boot = bootDaemonWithRollback({
 
     const bootRevive = (async () => {
       if (await stationsLive !== "live") return
+      conversations.armReleasedReturns()
       await startBootRevive(runtime, {
         clock: { now: realClock.now, ...realTimers },
         document: writer.current(),

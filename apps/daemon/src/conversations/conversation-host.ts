@@ -1079,6 +1079,7 @@ export type ConversationHost = {
     listener: (line: ConversationStreamLine) => void,
   ): () => void
   bootReconcile(): Promise<void>
+  armReleasedReturns(): void
   accountSignedIn(program: string, account: string): void
   stop(): Promise<void>
 }
@@ -5244,10 +5245,6 @@ export const createConversationHost = (options: {
       return changed ? next : undefined
     })
     const document = writer.current()
-    document.stations
-      .flatMap(station => station.sessions)
-      .filter(session => session.machine === machineId && !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "released" && session.run.fallbackFrom !== undefined)
-      .forEach(session => { armReleasedReturn(session.id) })
     await reconcileLaunchFiles(conversationsDirectory, new Set([
       ...gates.keys(),
       ...document.stations.flatMap(station => station.sessions.map(session => session.id)),
@@ -5269,6 +5266,13 @@ export const createConversationHost = (options: {
         diagnose("[tend] process group reaping failed; the notes are retained for retry:", error)
       })))).addObserver(() => resolve())
     })
+  }
+
+  const armReleasedReturns = (): void => {
+    writer.current().stations
+      .flatMap(station => station.sessions)
+      .filter(session => session.machine === machineId && !session.alive && session.run?.kind === "conversation" && session.run.rest.kind === "released" && session.run.fallbackFrom !== undefined)
+      .forEach(session => { armReleasedReturn(session.id) })
   }
 
   scope.own(async () => {
@@ -5346,6 +5350,7 @@ export const createConversationHost = (options: {
     transcript,
     subscribe,
     bootReconcile: admitted(bootReconcile),
+    armReleasedReturns,
     accountSignedIn,
     stop,
   }
