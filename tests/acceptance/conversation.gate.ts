@@ -592,7 +592,7 @@ describe("the conversation verbs on the wire", () => {
       const world = await openWorld()
       await installBareStation(world, "glances", `
 loop: {
-  every: "30s",
+  every: "1s",
   async run(tend, ctx) {
     /* The stall probe's whole diet: the glance, straight off the props. */
     await tend.draw({ glances: ctx.sessions.map((session) => ({

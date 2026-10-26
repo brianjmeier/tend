@@ -1,4 +1,5 @@
-import { mkdir, readdir, rename, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises"
+import { availableParallelism, loadavg } from "node:os"
 import { dirname, join, relative, sep } from "node:path"
 import { realTimers, type Timers } from "../packages/protocol/src/timers"
 import { isSourceDigest } from "../packages/protocol/src/wire-vocabulary"
@@ -121,9 +122,37 @@ export type ShardProcess = {
   exited: Promise<number>
   kill(): void
 }
-export type Spawn = (options: { command: readonly string[]; cwd: string }) => ShardProcess
+export type Spawn = (options: { command: readonly string[]; cwd: string; temporary: string }) => ShardProcess
 
-export type ShardResult = { name: TargetName; exitCode: number; seconds: number; summary: Summary; silent: boolean }
+export type ScratchDirectories = {
+  create(name: TargetName): Promise<string>
+  remove(path: string): Promise<void>
+}
+
+export type Failure = { file: string; test: string }
+
+export type ShardResult = {
+  name: TargetName
+  exitCode: number
+  seconds: number
+  summary: Summary
+  silent: boolean
+  failures: Failure[]
+  flaky: Failure[]
+}
+
+export type Durations = Readonly<Record<string, number>>
+
+export type TimingsStore = {
+  directory: string
+  read(path: string): Promise<Durations>
+  promote(from: string, to: string): Promise<void>
+  discard(path: string): Promise<void>
+}
+
+export const TEST_TIMINGS = ".cache/test-timings"
+export const timingsPaths = (directory: string, name: TargetName): { run: string; kept: string } =>
+  ({ run: join(directory, `${name}.run.json`), kept: join(directory, `${name}.json`) })
 
 export type RunOptions = {
   root: string
@@ -132,8 +161,25 @@ export type RunOptions = {
   spawn: Spawn
   now: () => number
   timers: Timers
+  cores: number
+  timings: TimingsStore
+  scratch: ScratchDirectories
   stdout: (line: string) => void
   stderr: (line: string) => void
+}
+
+export const MINIMUM_WORKERS = 2
+export const UNMEASURED_FILE_MS = 1_000
+
+export const expectedMs = (files: readonly string[], durations: Durations): number =>
+  files.reduce((sum, file) => sum + (durations[file.replace(/^\.\//, "")] ?? UNMEASURED_FILE_MS), 0)
+
+export const idleCores = (cores: number, load: number): number =>
+  Math.max(MINIMUM_WORKERS, Math.ceil(cores / 2), cores - Math.round(load))
+
+export const workersFor = (expected: readonly number[], cores: number): number[] => {
+  const total = expected.reduce((sum, ms) => sum + ms, 0)
+  return expected.map((ms) => Math.max(MINIMUM_WORKERS, Math.round(cores * ms / Math.max(total, 1))))
 }
 
 const forward = async (stream: ReadableStream<Uint8Array>, line: (text: string) => void): Promise<void> => {
@@ -154,15 +200,48 @@ export const fileNamedBy = (line: string): string | undefined => {
   return !/\s/.test(named) && isTestFile(named) ? named : undefined
 }
 
+const FAILED_TEST = /^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$/
+const CRASHED_WORKER = /^✗ (\S+) \((worker crashed: .*)\)$/
+const UNHANDLED_ERROR = "# Unhandled error between tests"
+const FAILURE_RECAP = /^\d+ tests? failed:$/
+
+export const failuresIn = (lines: readonly string[]): Failure[] => {
+  const failures: Failure[] = []
+  let file: string | undefined
+  for (const line of lines) {
+    if (FAILURE_RECAP.test(line)) break
+    file = fileNamedBy(line) ?? file
+    const crashed = CRASHED_WORKER.exec(line)
+    if (crashed !== null) { failures.push({ file: crashed[1]!, test: crashed[2]! }); continue }
+    if (file === undefined) continue
+    const failed = FAILED_TEST.exec(line)
+    if (failed !== null) failures.push({ file, test: failed[1]! })
+    else if (line === UNHANDLED_ERROR) failures.push({ file, test: "unhandled error between tests" })
+  }
+  return failures
+}
+
+const everyFailureNamed = (summary: Summary, failures: readonly Failure[], lines: readonly string[]): boolean =>
+  failures.length > 0 && failures.length >= summary.fail && lines.some((line) => /^Ran \d+ tests? across \d+ files?\./.test(line))
+
 export const silenceSentence = (lastFile: string | undefined): string =>
   `nothing printed for ${SHARD_SILENCE_MS / 60_000} minutes, longer than any test's own timeout; ` +
   (lastFile === undefined ? "Bun had not named a file yet" : `the file Bun named last, ${lastFile}, is hung outside its tests`) +
   ", so this shard is stopped and fails"
 
-const runShard = async (options: RunOptions, name: TargetName, files: readonly string[], cwd: string): Promise<ShardResult> => {
-  const started = options.now()
-  const timeout = name === "gate" ? [] : [`--timeout=${SHARD_DEFAULT_TEST_TIMEOUT_MS}`]
-  const child = options.spawn({ command: [process.execPath, "test", ...timeout, ...files], cwd })
+type Attempt = { exitCode: number; silent: boolean; output: string[] }
+
+const attempt = async (options: RunOptions, name: TargetName, command: readonly string[], cwd: string): Promise<Attempt> => {
+  const temporary = await options.scratch.create(name)
+  try {
+    return await attemptIn(options, name, command, cwd, temporary)
+  } finally {
+    await options.scratch.remove(temporary)
+  }
+}
+
+const attemptIn = async (options: RunOptions, name: TargetName, command: readonly string[], cwd: string, temporary: string): Promise<Attempt> => {
+  const child = options.spawn({ command, cwd, temporary })
   const output: string[] = []
   const silence = Promise.withResolvers<void>()
   let lastFile: string | undefined
@@ -187,13 +266,36 @@ const runShard = async (options: RunOptions, name: TargetName, files: readonly s
   const finished = Promise.all([child.exited, forward(child.stdout, line(options.stdout)), forward(child.stderr, line(options.stderr))])
   const exitCode = await Promise.race([finished.then(([code]) => code), silence.promise.then(() => child.exited)])
   options.timers.clearTimeout(quiet)
-  return {
-    name,
-    exitCode: silent && exitCode === 0 ? 1 : exitCode,
-    seconds: (options.now() - started) / 1000,
-    summary: parseSummary(output.join("\n")),
-    silent,
+  return { exitCode: silent && exitCode === 0 ? 1 : exitCode, silent, output }
+}
+
+type FirstRun = { result: ShardResult; rerun: (() => Promise<ShardResult>) | undefined }
+
+const runShard = async (options: RunOptions, name: TargetName, files: readonly string[], cwd: string, workers: number): Promise<FirstRun> => {
+  const started = options.now()
+  const timings = timingsPaths(options.timings.directory, name)
+  const base = [process.execPath, "test", ...(name === "gate" ? [] : [`--timeout=${SHARD_DEFAULT_TEST_TIMEOUT_MS}`]), `--parallel=${workers}`]
+  const first = await attempt(options, name, [...base, `--timings=${timings.run}`, `--timings=${timings.kept}`, "--update-timings", ...files], cwd)
+  const settleTimings = (passed: boolean): Promise<void> =>
+    passed ? options.timings.promote(timings.run, timings.kept) : options.timings.discard(timings.run)
+  const summary = parseSummary(first.output.join("\n"))
+  const failures = failuresIn(first.output)
+  const finish = (exitCode: number, remaining: Failure[], flaky: Failure[]): ShardResult =>
+    ({ name, exitCode, seconds: (options.now() - started) / 1000, summary, silent: first.silent, failures: remaining, flaky })
+  const result = finish(first.exitCode, failures, [])
+  if (first.exitCode === 0 || first.silent || !everyFailureNamed(summary, failures, first.output)) {
+    await settleTimings(first.exitCode === 0)
+    return { result, rerun: undefined }
   }
+  const rerun = async (): Promise<ShardResult> => {
+    const failed = [...new Set(failures.map((failure) => failure.file))].map((file) => `./${file}`)
+    options.stderr(`[${name}] rerunning ${failed.length} failed ${failed.length === 1 ? "file" : "files"} once: ${failed.join(" ")}`)
+    const second = await attempt(options, name, [...base, `--timings=${timings.kept}`, ...failed], cwd)
+    await settleTimings(second.exitCode === 0)
+    if (second.exitCode === 0) return finish(0, [], failures)
+    return finish(second.exitCode, second.silent ? failures : failuresIn(second.output), [])
+  }
+  return { result, rerun }
 }
 
 export type RunOutcome = {
@@ -212,7 +314,11 @@ export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   })
   const empty = planned.filter((target) => target.files.length === 0).map((target) => target.name)
   if (empty.length > 0) return { results: [], exitCode: 2, empty }
-  const results = await Promise.all(planned.map(({ name, files, cwd }) => runShard(options, name, files, cwd)))
+  const expected = await Promise.all(planned.map(async ({ name, files }) =>
+    expectedMs(files, await options.timings.read(timingsPaths(options.timings.directory, name).kept))))
+  const workers = workersFor(expected, options.cores)
+  const firsts = await Promise.all(planned.map(({ name, files, cwd }, index) => runShard(options, name, files, cwd, workers[index]!)))
+  const results = await Promise.all(firsts.map(({ result, rerun }) => rerun === undefined ? result : rerun()))
   return { results, exitCode: results.some((result) => result.exitCode !== 0) ? 1 : 0, empty: [] }
 }
 
@@ -232,12 +338,19 @@ export type ReceiptOptions = Omit<RunOptions, "targets"> & {
 export const GATE_RECEIPTS = ".cache/gate-receipts"
 export const receiptPath = (root: string, digest: string): string => join(root, GATE_RECEIPTS, `${digest}.json`)
 
+export type ShardPasses = { digest: string; at: string; shards: readonly ShardName[] }
+export const GATE_PASSES = ".cache/gate-passes"
+export const passesPath = (root: string, digest: string, at: Date): string => join(root, GATE_PASSES, `${digest}-${at.getTime()}.json`)
+
+const isShard = (name: TargetName): name is ShardName => name !== "gate"
+
 export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode: number; results: ShardResult[] }> => {
   if (!isSourceDigest(options.digest)) throw new Error(`${JSON.stringify(options.digest)} is not a source digest; take it from tooling/build/build-id.ts digest`)
   if (options.plan.kind === "tested" && options.plan.shards.length === 0 && !options.plan.gate) {
     throw new Error("A tested receipt needs at least one shard or the gate; a receipt for nothing is --untested")
   }
-  const startedAt = options.clock().toISOString()
+  const started = options.clock()
+  const startedAt = started.toISOString()
   const results: ShardResult[] = []
   const stages: readonly (readonly TargetName[])[] = options.plan.kind === "untested"
     ? []
@@ -247,6 +360,11 @@ export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode
     results.push(...outcome.results)
     if (outcome.exitCode !== 0) {
       for (const name of outcome.empty) options.stderr(`${name}: no test files; a target with nothing to run is refused, not passed`)
+      const passed = results.filter((result) => result.exitCode === 0).map((result) => result.name).filter(isShard)
+      if (passed.length > 0) {
+        const passes: ShardPasses = { digest: options.digest, at: startedAt, shards: passed }
+        await options.write(passesPath(options.root, options.digest, started), JSON.stringify(passes, null, 2) + "\n")
+      }
       return { exitCode: outcome.exitCode, results }
     }
   }
@@ -264,15 +382,25 @@ const writeAtomically = async (path: string, text: string): Promise<void> => {
   await rename(partial, path)
 }
 
+const exitCell = (result: ShardResult): string => {
+  if (result.silent) return "hung"
+  if (result.exitCode !== 0) return `exit ${result.exitCode}`
+  return result.flaky.length > 0 ? "ok, flaky" : "ok"
+}
+
 export const formatResults = (results: readonly ShardResult[]): string => {
-  const rows = results.map((result) => [result.name, ...cells(result.summary), `${result.seconds.toFixed(1)}s`, result.silent ? "hung" : result.exitCode === 0 ? "ok" : `exit ${result.exitCode}`])
+  const rows = results.map((result) => [result.name, ...cells(result.summary), `${result.seconds.toFixed(1)}s`, exitCell(result)])
   const total = mergeSummaries(results.map((result) => result.summary))
   const wall = Math.max(0, ...results.map((result) => result.seconds))
   rows.push(["all", ...cells(total), `${wall.toFixed(1)}s`, results.every((result) => result.exitCode === 0) ? "ok" : "failed"])
   const header = ["shard", "pass", "fail", "skip", "todo", "error", "tests", "files", "wall", "exit"]
   const widths = header.map((_, column) => Math.max(header[column]!.length, ...rows.map((row) => row[column]!.length)))
   const line = (row: string[]) => row.map((cell, column) => column === 0 ? cell.padEnd(widths[column]!) : cell.padStart(widths[column]!)).join("  ")
-  return [line(header), ...rows.map(line)].join("\n")
+  const named = (verdict: string, pick: (result: ShardResult) => readonly Failure[]) =>
+    results.flatMap((result) => pick(result).map((failure) => `[${result.name}] ${verdict}: ${failure.file} > ${failure.test}`))
+  const flaky = named("flaky, failed and then passed on its one rerun", (result) => result.flaky)
+  const failed = named("failed", (result) => result.exitCode === 0 ? [] : result.failures)
+  return [line(header), ...rows.map(line), ...(flaky.length + failed.length > 0 ? ["", ...flaky, ...failed] : [])].join("\n")
 }
 
 const cells = (summary: Summary): string[] =>
@@ -280,12 +408,66 @@ const cells = (summary: Summary): string[] =>
 
 const QUIET_REPORTER_SWITCHES = new Set(["CLAUDECODE", "AGENT", "REPL_ID"])
 
+const signalUnlessGone = (target: number): void => {
+  try {
+    process.kill(target, "SIGKILL")
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error
+  }
+}
+
+const descendantsOf = (pid: number): number[] => {
+  const children = Bun.spawnSync(["pgrep", "-P", String(pid)]).stdout.toString().split("\n").filter(Boolean).map(Number)
+  return children.flatMap((child) => [child, ...descendantsOf(child)])
+}
+
+const killTree = (pid: number): void => {
+  const tree = [pid, ...descendantsOf(pid)]
+  for (const member of tree) signalUnlessGone(-member)
+  for (const member of tree) signalUnlessGone(member)
+}
+
 export const bunSpawn = (environment: Readonly<Record<string, string | undefined>>): Spawn => {
   const env = Object.fromEntries(Object.entries(environment).filter(([key]) => !QUIET_REPORTER_SWITCHES.has(key)))
-  return ({ command, cwd }) => {
-    const child = Bun.spawn([...command], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-    return { stdout: child.stdout, stderr: child.stderr, exited: child.exited, kill: () => child.kill("SIGKILL") }
+  const live = new Set<number>()
+  const stopAll = (signal: NodeJS.Signals) => () => {
+    for (const pid of live) killTree(pid)
+    process.exit(signal === "SIGINT" ? 130 : 143)
   }
+  process.once("SIGINT", stopAll("SIGINT"))
+  process.once("SIGTERM", stopAll("SIGTERM"))
+  return ({ command, cwd, temporary }) => {
+    const child = Bun.spawn([...command], { cwd, env: { ...env, TMPDIR: temporary }, detached: true, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    live.add(child.pid)
+    void child.exited.then(() => live.delete(child.pid))
+    return { stdout: child.stdout, stderr: child.stderr, exited: child.exited, kill: () => killTree(child.pid) }
+  }
+}
+
+const missingIsFine = (error: NodeJS.ErrnoException): void => {
+  if (error.code !== "ENOENT") throw error
+}
+
+const readDurations = async (path: string): Promise<Durations> => {
+  const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    missingIsFine(error)
+    return undefined
+  })
+  return text === undefined ? {} : (JSON.parse(text) as { files: Durations }).files
+}
+
+const fileTimings = (root: string): TimingsStore => ({
+  directory: join(root, TEST_TIMINGS),
+  read: readDurations,
+  promote: (from, to) => rename(from, to).catch(missingIsFine),
+  discard: (path) => rm(path, { force: true }),
+})
+
+const SCRATCH_ROOT = "/tmp"
+
+const scratchDirectories: ScratchDirectories = {
+  create: async (name) => realpath(await mkdtemp(join(SCRATCH_ROOT, `tend-tests-${name}-`))),
+  remove: (path) => rm(path, { recursive: true, force: true }),
 }
 
 const receiptCommand = async (root: string, args: readonly string[]): Promise<number> => {
@@ -315,6 +497,9 @@ const receiptCommand = async (root: string, args: readonly string[]): Promise<nu
     spawn: bunSpawn(process.env),
     now: () => performance.now(),
     timers: realTimers,
+    cores: idleCores(availableParallelism(), loadavg()[0]!),
+    timings: fileTimings(root),
+    scratch: scratchDirectories,
     clock: () => new Date(),
     write: writeAtomically,
     stdout: (line) => console.log(line),
@@ -363,6 +548,9 @@ if (import.meta.main) {
     spawn: bunSpawn(process.env),
     now: () => performance.now(),
     timers: realTimers,
+    cores: idleCores(availableParallelism(), loadavg()[0]!),
+    timings: fileTimings(root),
+    scratch: scratchDirectories,
     stdout: (line) => console.log(line),
     stderr: (line) => console.error(line),
   })

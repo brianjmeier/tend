@@ -2040,9 +2040,11 @@ change to the seal is a change to both `seal.ts` and `seal.rs` with
 Settings.
 
 When editing, run the gates from the README: `bun run test` (the five
-shards — core, stations, machines, ui, examples — each a `bun test` of its
-own, spawned in parallel by `tooling/test-shards.ts`, which refuses when a
-test file belongs to no shard and is not in the gate), `bun run check-types`,
+shards — core, stations, machines, ui, examples — each a `bun test
+--parallel` of its own with a fresh `TMPDIR`, spawned side by side by
+`tooling/test-shards.ts`, which reruns a shard's failed files once (a pass
+there is reported flaky) and refuses when a test file belongs to no shard
+and is not in the gate), `bun run check-types`,
 `bun run check-deps`, and `cargo test` from `native/tend-shell/`; judge by
 zero failures, never totals. Plain `bun test` from the root still runs
 every shard's files in one process; only the gate's `*.gate.ts` files are

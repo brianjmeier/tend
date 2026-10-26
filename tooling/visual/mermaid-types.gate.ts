@@ -439,7 +439,7 @@ describe("what Mermaid registered", () => {
 describe("every type in the table", () => {
   for (const row of rows) {
     if (row.board === "refused") {
-      test(`${row.id} (${row.keyword}) is refused in Brian's words, and no ZenUML package is asked for`, async () => {
+      test.concurrent(`${row.id} (${row.keyword}) is refused in Brian's words, and no ZenUML package is asked for`, async () => {
         const it = await open(`fixture=${row.fixture}`)
         expect(await settled(it.page)).toBe("broken")
         const face = await faceOf(it.page)
@@ -453,7 +453,7 @@ describe("every type in the table", () => {
       continue
     }
     for (const appearance of ["light", "dark"] as const) {
-      test(`${row.id} (${row.keyword}) draws in ${appearance} with no error, fitted inside its box`, async () => {
+      test.concurrent(`${row.id} (${row.keyword}) draws in ${appearance} with no error, fitted inside its box`, async () => {
         const it = await open(`fixture=${row.fixture}&appearance=${appearance}`)
         const state = await settled(it.page)
         if (state !== "drawn") {
@@ -549,7 +549,7 @@ describe("a hostile source", () => {
   ]
   for (const appearance of ["light", "dark"] as const) {
     for (const { name, source, attempts, settles } of hostile) {
-      test(`${name}: ${settles} in ${appearance} with nothing that runs, fetches or restyles, and the secured keys as Tend set them`, async () => {
+      test.concurrent(`${name}: ${settles} in ${appearance} with nothing that runs, fetches or restyles, and the secured keys as Tend set them`, async () => {
         const benign = await open(`fixture=01-flowchart-v2.mmd&appearance=${appearance}`)
         expect(await settled(benign.page)).toBe("drawn")
         const expected = await securedConfigOf(benign.page)

@@ -221,6 +221,8 @@ test("native fixture state wait reports an early daemon probe failure", async ()
 })
 
 
+const CLEANUP_OUTLASTING_DAEMON_SHUTDOWN_MS = 8_000
+
 test("native cancellation joins owned cleanup before the enclosing daemon shuts down", async () => {
   const { runNativeStage } = await import("./native-ui/paired-fixture")
   const root = await mkdtemp("/private/tmp/tend-native-cancel-"); directories.push(root)
@@ -229,7 +231,7 @@ test("native cancellation joins owned cleanup before the enclosing daemon shuts 
 import { writeFileSync } from "node:fs"
 const state = { parent: process.pid, cleanup: null as number | null }
 process.once("SIGTERM", async () => {
-  const child = Bun.spawn([process.execPath, "-e", "await Bun.sleep(130000)"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" })
+  const child = Bun.spawn([process.execPath, "-e", "await Bun.sleep(${CLEANUP_OUTLASTING_DAEMON_SHUTDOWN_MS})"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" })
   state.cleanup = child.pid
   writeFileSync(${JSON.stringify(statePath)}, JSON.stringify(state))
   await child.exited
@@ -275,4 +277,4 @@ setInterval(() => {}, 1000)
     const error = await outcome
     if (error?.report.evidenceDirectory) directories.push(error.report.evidenceDirectory)
   }
-}, 200_000)
+}, 60_000)

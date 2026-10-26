@@ -7,7 +7,7 @@ import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
 import { cargoProfileDirectory, reportedBuildDigest, type Command, type Environment } from "../build/build-id"
 import { cutoverFloorRefusalAt } from "./cutover-floor"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
-import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
+import { GATE_PASSES, GATE_RECEIPTS, receiptPath, SHARD_TARGETS, shardsTouchedBy, type Receipt, type ShardName, type ShardPasses } from "../test-shards"
 import { compareToChannel, LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_ORIGIN, LOCAL_UPDATES_PORT, MANIFEST_NAME, type Manifest, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
 
 export type LocalChannelHost = Readonly<{
@@ -126,16 +126,44 @@ const commitHeadHeldAt = async (host: LocalChannelHost, at: string): Promise<str
   return entries.find(entry => Number(entry[2]) < cutoff)?.[1]
 }
 
-const changedShards = async (host: LocalChannelHost): Promise<readonly TargetName[]> => {
-  const receipt = await lastBaseline(host)
-  if (receipt === undefined) return SHARD_TARGETS
-  const commit = await commitHeadHeldAt(host, receipt.at)
-  if (commit === undefined) return SHARD_TARGETS
+const shardsChangedSince = async (host: LocalChannelHost, at: string): Promise<readonly ShardName[] | undefined> => {
+  const commit = await commitHeadHeldAt(host, at)
+  if (commit === undefined) return undefined
   const changed = [
     ...lines(await host.capture(["git", "diff", "--name-only", "--no-renames", commit], host.environment)),
     ...lines(await host.capture(["git", "ls-files", "--others", "--exclude-standard"], host.environment)),
   ]
   return shardsTouchedBy(changed)
+}
+
+const passesSince = async (host: LocalChannelHost, after: string | undefined): Promise<ShardPasses[]> => {
+  const directory = join(host.root, GATE_PASSES)
+  const passes = await Promise.all((await host.list(directory))
+    .filter(name => name.endsWith(".json"))
+    .map(name => readJson<ShardPasses>(host, join(directory, name))))
+  return passes.filter((record): record is ShardPasses => record !== undefined && (after === undefined || record.at > after))
+}
+
+const reusablePasses = async (host: LocalChannelHost, after: string | undefined): Promise<ReadonlySet<ShardName>> => {
+  const reusable = new Set<ShardName>()
+  for (const record of await passesSince(host, after)) {
+    const touched = await shardsChangedSince(host, record.at)
+    if (touched === undefined) continue
+    for (const shard of record.shards) if (!touched.includes(shard)) reusable.add(shard)
+  }
+  return reusable
+}
+
+const changedShards = async (host: LocalChannelHost): Promise<readonly ShardName[]> => {
+  const receipt = await lastBaseline(host)
+  const selected = (receipt === undefined ? undefined : await shardsChangedSince(host, receipt.at)) ?? SHARD_TARGETS
+  const reusable = await reusablePasses(host, receipt?.at)
+  const reused = selected.filter(shard => reusable.has(shard))
+  if (reused.length > 0) {
+    const [subject, owner] = reused.length === 1 ? ["it", "its"] : ["they", "their"]
+    host.log(`Reusing ${reused.join(", ")}: ${subject} passed in a failed run since the last receipt, and no commit since then touches ${owner} roots`)
+  }
+  return selected.filter(shard => !reusable.has(shard))
 }
 
 export const receiptArguments = async (host: LocalChannelHost, mode: TestMode): Promise<readonly string[]> => {

@@ -137,6 +137,17 @@ In the background, with every line in that log:
    hides nothing from the next run.
    `--full` runs all five shards and the gate; `--untested` runs nothing and
    writes a receipt marked `untested: true`.
+   Each shard runs its files in `bun test --parallel` workers, sized so the
+   shards running together use about the Mac's cores, slowest files first by
+   `.cache/test-timings/<shard>.json` (refreshed by every passing run), each
+   with a fresh `TMPDIR` under `/tmp` that is removed when it ends, and a
+   hung shard is stopped with all its workers. Once every shard's first run
+   has ended, a shard's failed files run once more on their own: a pass
+   there lets the shard pass, and the summary names each such test as
+   flaky; a second failure fails the run. A failed run writes no receipt but records the
+   shards that passed in `.cache/gate-passes/`, and the next run (after a
+   `git pull` if `main` fell behind) skips those shards when no commit since
+   touches their roots.
 4. `build-id.ts build --bundles app` with the `dev` channel and
    `createUpdaterArtifacts`, signed with the signing key found in the terminal step.
 5. Only if the receipt is for the digest the build carries and the tarball

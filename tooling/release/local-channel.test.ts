@@ -34,6 +34,7 @@ type Script = {
   built: string
   reflog: readonly string[]
   changed: readonly string[]
+  changedLater: readonly string[]
   untracked: readonly string[]
   signedBy: "committed key" | "another key"
   poked: number | undefined
@@ -54,7 +55,7 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
   const main = join(base, "main")
   const script: Script = {
     bun: BUN, bunVersion: "1.4.2", digest: "0123456789ab", built: "0123456789ab",
-    reflog: ["d00d00 HEAD@{1791547200}", "c0ffee HEAD@{1791450000}"], changed: [], untracked: [], signedBy: "committed key", poked: 202,
+    reflog: ["d00d00 HEAD@{1791547200}", "c0ffee HEAD@{1791450000}"], changed: [], changedLater: [], untracked: [], signedBy: "committed key", poked: 202,
     fromMain: false, branch: "main", status: "", behind: 0, subject: "fix(sessions): something", pushed: "accepted", ...overrides,
   }
   const committed = signer()
@@ -103,6 +104,7 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (line.endsWith("tooling/build/build-id.ts digest")) return `${script.digest}\n`
       if (line === "git reflog show --date=unix --format=%H %gd HEAD") return script.reflog.map(entry => `${entry}\n`).join("")
       if (line === "git diff --name-only --no-renames c0ffee") return script.changed.map(path => `${path}\n`).join("")
+      if (line === "git diff --name-only --no-renames d00d00") return script.changedLater.map(path => `${path}\n`).join("")
       if (line === "git ls-files --others --exclude-standard") return script.untracked.map(path => `${path}\n`).join("")
       throw new Error(`unexpected capture ${line}`)
     },
@@ -151,8 +153,12 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       untested: (at: string) => writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards: [], gate: false, untested: true, at })),
     }
   }
+  const passes = async (at: string, shards: readonly string[]) => {
+    await mkdir(join(root, ".cache/gate-passes"), { recursive: true })
+    await writeFile(join(root, ".cache/gate-passes", `ffffffffffff-${Date.parse(at)}.json`), JSON.stringify({ digest: "ffffffffffff", at, shards }))
+  }
   const receiptCommand = () => runs.find(command => command[2] === "tooling/test-shards.ts")?.slice(3)
-  return { host, root, main, base, updates, runs, pokes, captures, environments, detached, lines, manifest, receipt, receiptCommand, committed }
+  return { host, root, main, base, updates, runs, pokes, captures, environments, detached, lines, manifest, receipt, passes, receiptCommand, committed }
 }
 
 test("a tested build publishes its signed tarball and a manifest whose notes carry the full build id", async () => {
@@ -282,6 +288,29 @@ test("by default the shards whose roots changed since the last tested receipt ru
 
   const full = await fixture()
   await (await full.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
+  await releaseLocal(full.host, "full")
+  expect(full.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "core", "stations", "machines", "ui", "examples", "gate"])
+})
+
+test("a retry skips the shards that passed in a failed run when no commit since then touches their roots", async () => {
+  const world = await fixture({
+    changed: ["packages/kit/src/primitives.tsx", "apps/daemon/src/state/state-document.ts", "examples/stations/brian/prs/station.ts"],
+    changedLater: ["examples/stations/brian/prs/station.ts"],
+  })
+  await (await world.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
+  await world.passes("2026-10-09T12:30:00.000Z", ["ui", "examples"])
+  await releaseLocal(world.host, "changed")
+  expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "core", "examples", "gate"])
+  expect(world.lines).toContain("Reusing ui: it passed in a failed run since the last receipt, and no commit since then touches its roots")
+
+  const stale = await fixture({ changedLater: ["packages/kit/src/primitives.tsx"] })
+  await (await stale.receipt("aaaaaaaaaaaa")).tested("2026-10-09T13:00:00.000Z")
+  await stale.passes("2026-10-08T09:30:00.000Z", ["ui"])
+  await releaseLocal(stale.host, "changed")
+  expect(stale.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "ui", "gate"])
+
+  const full = await fixture({ changed: ["packages/kit/src/primitives.tsx"] })
+  await full.passes("2026-10-09T12:30:00.000Z", ["ui"])
   await releaseLocal(full.host, "full")
   expect(full.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "core", "stations", "machines", "ui", "examples", "gate"])
 })
