@@ -60,8 +60,8 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 
 	const namedIn = async (caller: string, words: string, about: string): Promise<boolean> => {
 		const own = options.transcripts.get(caller);
-		const context = [words, ...(own === undefined ? [] : (await own({})).items.map(rowText))];
-		return context.some((text) => namesSubject(text, namesOf(about)));
+		const texts = [words, ...(own === undefined ? [] : (await own({})).items.map(rowText))];
+		return texts.some((text) => namesSubject(text, namesOf(about)));
 	};
 
 	const readAll = async (read: TranscriptReader): Promise<ConversationTranscriptRow[]> => {
