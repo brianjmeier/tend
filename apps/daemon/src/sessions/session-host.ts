@@ -1422,7 +1422,9 @@ export const createSessionHost = (options: {
     requireOwnership(sessionId, found.stationId, stationId, "a station judges only its own sessions' commands")
     const door = found.session.run?.kind === "conversation" ? found.session.run.program : null
     if (door === null || !gate.covers(door)) return { verdict: "allowed", reason: "No checker gates this session's program.", standing: false }
-    const call = programCommandOf(door, decoded.argv as string[])
+    const reading = programCommandOf(door, decoded.argv as string[])
+    if (reading.kind === "unread") return { verdict: "refused", reason: reading.reason }
+    const call = reading.call
     const answer = await gateMappedCall(sessionId, door, call, { command: call.subject }, decoded.cwd as string | null, { kind: "on-behalf", stationId })
     return answer.verdict === "allowed" ? { verdict: "allowed", reason: answer.reason, standing: answer.standing } : { verdict: answer.verdict, reason: answer.reason }
   }

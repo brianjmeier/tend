@@ -77,11 +77,17 @@ const BARE_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/
 
 const shellWordOf = (word: string): string => BARE_WORD.test(word) ? word : `'${word.replaceAll("'", `'"'"'`)}'`
 
+/** A command run on a session's behalf, read as its program's own shell call, or why it cannot be. */
+export type CommandReading =
+  | { readonly kind: "read"; readonly call: ProgramCall }
+  | { readonly kind: "unread"; readonly reason: string }
+
 /** What the gate judges for a command run on a session's behalf: its program's own shell call. */
-export const programCommandOf = (door: string, argv: readonly string[]): ProgramCall => {
-  const tool = SHELL_TOOLS[door]
-  if (tool === undefined) throw new Error(`Tend cannot read the calls of "${door}".`)
-  return programCallOf(door, tool, { command: argv.map(shellWordOf).join(" ") })
+export const programCommandOf = (door: string, argv: readonly string[]): CommandReading => {
+  const tool = Object.hasOwn(SHELL_TOOLS, door) ? SHELL_TOOLS[door] : undefined
+  return tool === undefined
+    ? { kind: "unread", reason: `Tend cannot read the shell calls of "${door}", so it cannot judge a command run for it.` }
+    : { kind: "read", call: programCallOf(door, tool, { command: argv.map(shellWordOf).join(" ") }) }
 }
 
 /** A program's own approval ask the gate can answer: the calls it would

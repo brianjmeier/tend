@@ -48,11 +48,14 @@ describe("a Pi tool call, as the gate reads it", () => {
 
 test("a door Tend has no reading for refuses", () => {
   expect(() => programCallOf("cursor", "Run", {})).toThrow('Tend cannot read the calls of "cursor".')
-  expect(() => programCommandOf("cursor", ["ls"])).toThrow('Tend cannot read the calls of "cursor".')
+})
+
+test("a command for a door with no shell reading answers why it cannot be judged, without throwing", () => {
+  expect(programCommandOf("codex", ["ls"])).toEqual({ kind: "unread", reason: 'Tend cannot read the shell calls of "codex", so it cannot judge a command run for it.' })
 })
 
 test("a command run for a session is that program's own shell call, its words quoted only where a shell needs them", () => {
-  expect(programCommandOf("pi", ["gh", "pr", "list", "--search", "is:open author:@me"])).toEqual({ kind: "shell", tool: "bash", subject: "gh pr list --search 'is:open author:@me'" })
-  expect(programCommandOf("claude-code", ["sh", "-c", "timeout 25 gh pr list"])).toEqual({ kind: "shell", tool: "Bash", subject: "sh -c 'timeout 25 gh pr list'" })
-  expect(programCommandOf("pi", ["echo", "it's", ""])).toMatchObject({ subject: `echo 'it'"'"'s' ''` })
+  expect(programCommandOf("pi", ["gh", "pr", "list", "--search", "is:open author:@me"])).toEqual({ kind: "read", call: { kind: "shell", tool: "bash", subject: "gh pr list --search 'is:open author:@me'" } })
+  expect(programCommandOf("claude-code", ["sh", "-c", "timeout 25 gh pr list"])).toEqual({ kind: "read", call: { kind: "shell", tool: "Bash", subject: "sh -c 'timeout 25 gh pr list'" } })
+  expect(programCommandOf("pi", ["echo", "it's", ""])).toMatchObject({ call: { subject: `echo 'it'"'"'s' ''` } })
 })

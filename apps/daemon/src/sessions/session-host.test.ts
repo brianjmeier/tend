@@ -1451,6 +1451,17 @@ describe("the call gate on Tend calls", () => {
     expect(heard).toHaveLength(1)
   })
 
+  test("a command for a gated session whose program has no shell reading is refused with the reason, and the checker never hears it", async () => {
+    const heard: GatedCall[] = []
+    const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: true, reason: "Fine." } }, { ...PERMISSIONS, gated: ["tend", "codex"] })
+    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id
+      ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "codex", sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session
+      : session) })) }))
+    expect(await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: null }))
+      .toEqual({ verdict: "refused", reason: 'Tend cannot read the shell calls of "codex", so it cannot judge a command run for it.' })
+    expect(heard).toEqual([])
+  })
+
   test("a command a station judges for its session is judged where it runs, journalled with the station's hand, never stops the session's turn, and its allow-once mails the session nothing", async () => {
     const heard: GatedCall[] = []
     const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Workers ask PRs for GitHub reads." } }, { ...PERMISSIONS, gated: ["tend", "pi"] })
