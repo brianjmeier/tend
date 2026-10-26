@@ -30,7 +30,10 @@ SC-Q1 core · SC-Q2 archive only · SC-Q3 chip and page, monitors on the same pa
 | SC-06 | [A locked render is a board component filled from station state, with no model per refresh](issues/06-locked-render-is-a-board-component.md) | SC-05, TP-07, TP-11 |
 | SC-07 | [A locked check is a monitor the scarf gives each of its sprouts](issues/07-locked-check-is-a-scarf-monitor.md) | SC-05, TP-06, SC-08 |
 | SC-08 | [A monitor's commands meet the same permission gate as its Worker's own](issues/08-monitor-commands-meet-the-gate.md) | — (SC-Q5 ruled: yes) |
+| SC-10 | [A monitor's check runs in an isolate that reaches only api](issues/10-monitor-checks-run-in-an-isolate.md) | SC-08; before SC-07 |
 | SC-09 | [tool_code's saved snippets are not a second mechanism for the same job](issues/09-one-saved-code-mechanism.md) | SC-03 (setup repo) |
+
+Built 26 Oct on the branch: SC-01 (superseded by SC-03), SC-02, SC-03, SC-04, SC-08, with the follow-ups f9eac5fb0..4838386a2. Hand-off: `UPKEEP-HANDOFF.md`.
 
 Build order: SC-01 today; SC-02, SC-03 and SC-04 together; SC-08 whenever
 Brian rules on SC-Q5; SC-05 after TP-03; SC-06 and SC-07 last.

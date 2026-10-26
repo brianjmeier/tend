@@ -176,3 +176,11 @@ missing too.
 9. `bc67bf0ef`'s message states 256 KiB a source and 64-character names;
    `466766697` changed them to 64 KiB and 40. Read the code, not the first
    message.
+
+
+## After the follow-ups (26 Oct, f9eac5fb0..4838386a2)
+
+- Every monitor command is judged on every run; only a verdict the gate marks standing is cached, an allow once never is.
+- A check's source is refused at add when it names a daemon global, `constructor`, `__proto__`, `prototype` or a `\u` escape, quoted or not; the names are shadowed at compile. This is hardening, not a boundary: a computed key still reaches the host Function. SC-10 (an isolate) closes it and is needed before SC-07.
+- `readSavedCode` is person-only; the chip draws from `code.heldList`, which carries no sources.
+- `code.save` says only a program runs now, by the session's own code mode.

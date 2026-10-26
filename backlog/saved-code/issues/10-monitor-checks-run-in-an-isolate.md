@@ -1,0 +1,21 @@
+ID: SC-10
+Status: needs-triage
+Type: bug
+Created: 2026-10-26
+Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUCfBLxcUE1)
+
+# A monitor's check runs in an isolate that reaches only api
+
+**Why**: SC-08 judges every `api.run` as the Worker's own call, but the check's source is still built with `new Function` in the station process. The name refusal and shadowing added on 26 Oct (f9eac5fb0, 4838386a2) catch the names written out and quoted, and reviewers showed what they cannot catch: a property name built at run time, `api.log["con"+"structor"]("return process")()`, returns the host Function and through it `process`, `Bun.spawn` and global `fetch`, skipping the judge. Three automated security reviews said the same: a denylist is hardening, not a boundary. `docs/worker-monitors.md` says so in plain words today.
+
+**What**: A check runs where the daemon's globals do not exist: a `bun` subprocess with a stripped environment, or a Worker, that sees only a serialized `api` (run, fetch, log, previous, now, signal) over message passing; the judge stays on the station side. The same source, the same timings, the same 4 KiB data cap; a probe with a computed `constructor` key fails without reaching a process. `api.fetch` is judged on the same side as `api.run` once the gate has a web verb.
+
+**How**: Reuse what Tend already has for running station code apart from the daemon (the station activation and the managed command runner) rather than a new VM; keep `compileMonitor`'s add-time refusals as the fast, friendly layer. The runner's `attempt` and `keep` keep their shape; only where the check executes changes. Measure the per-tick cost before and after on the status-board check (55 runs an hour).
+
+**Ref**: `examples/stations/brian/lib/monitor-runtime.ts`, `examples/stations/brian/stations/workers/monitors/monitor-runner.ts`, `examples/stations/brian/docs/worker-monitors.md`, `docs/adr/2026-10-09-permission-gate.md` section 7; reviewer probes in the 26 Oct follow-up workflow journal
+
+**Now**: Needed before any monitor source is locked into a scarf (SC-07).
+
+**Toward Tendy**: A scarf monitor that every sprout runs must be a boundary, or a lock press hands a scarf the daemon's reach.
+
+## Comments
