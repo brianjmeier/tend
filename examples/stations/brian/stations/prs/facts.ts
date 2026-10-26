@@ -78,6 +78,7 @@ const REVIEW_BOT_FAILED = [
 ] as const
 const REVIEW_BOT_RATE_LIMITED = [/review rate limited/i, /rate limit/i] as const
 const REVIEW_BOT_RESOLVE = /@coderabbit(?:ai)?\s+resolve\b/i
+const REVIEW_BOT_MENTION = /@coderabbit(?:ai)?\b/i
 export const REVIEW_BOT_CHECK = "CodeRabbit"
 export const replyOf = (body: string): ReviewBotReply => {
   if (REVIEW_BOT_RATE_LIMITED.some((phrase) => phrase.test(body))) return "rateLimited"
@@ -244,11 +245,15 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
   const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`) && !isResolveAsk(comment.body)
   const myLastNudge = node.comments.nodes.filter(isMyNudge).at(-1)
-  const botRepliesAtHead = node.comments.nodes.filter((comment) => comment.author.login === reviewBotLoginOf(who.reviewBot) && Date.parse(comment.createdAt) > committedAt)
-  const botLastComment = botRepliesAtHead.at(-1)
+  const botCommentsAtHead = node.comments.nodes.filter((comment) => comment.author.login === reviewBotLoginOf(who.reviewBot) && Date.parse(comment.createdAt) > committedAt)
+  const botLastComment = botCommentsAtHead.at(-1)
   const isAnsweredAtHead = (nudge: Comment) => botLastComment !== undefined && Date.parse(botLastComment.createdAt) > Date.parse(nudge.createdAt)
-  const isAnswerFailed = (nudge: Comment) => isAnsweredAtHead(nudge) && botLastComment !== undefined && replyOf(botLastComment.body) !== "answered"
-  const lastFailure = botRepliesAtHead.filter((comment) => replyOf(comment.body) === "failed").at(-1)
+  const firstReplyTo = (ask: Comment) => botCommentsAtHead.find((comment) => Date.parse(comment.createdAt) > Date.parse(ask.createdAt))
+  const isMyAsk = (comment: Comment) => comment.author.login === who.me && !isResolveAsk(comment.body) && (isMyNudge(comment) || REVIEW_BOT_MENTION.test(comment.body))
+  const answers = [...new Map(node.comments.nodes.filter(isMyAsk).flatMap((ask) => firstReplyTo(ask) ?? []).map((reply) => [reply.id, reply])).values()]
+  const isAnswerFailed = (nudge: Comment) => replyOf(firstReplyTo(nudge)?.body ?? "") !== "answered"
+  const failedAnswers = answers.filter((answer) => replyOf(answer.body) === "failed")
+  const lastFailure = failedAnswers.at(-1)
   const rollup = commit?.statusCheckRollup?.state
   const opinions = latestOpinionsOf(node.reviewHistory.nodes)
   const changeRequests = opinions.filter((review) => review.state === "CHANGES_REQUESTED")
@@ -313,9 +318,9 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     reviewBotVerdictAtHead: botLatest !== undefined && isAtHead(botLatest) ? botLatest.state : null,
     hasNudgedThisHead: myLastNudge !== undefined && (Date.parse(myLastNudge.createdAt) > committedAt || isAnsweredAtHead(myLastNudge)) && !isAnswerFailed(myLastNudge),
     reviewBotNudge: {
-      failures: botRepliesAtHead.filter((comment) => replyOf(comment.body) === "failed").length,
+      failures: failedAnswers.length,
       sinceLastFailureMs: lastFailure === undefined ? null : who.now - Date.parse(lastFailure.createdAt),
-      isRateLimited: botRepliesAtHead.some((comment) => replyOf(comment.body) === "rateLimited"),
+      isRateLimited: answers.some((answer) => replyOf(answer.body) === "rateLimited"),
       isResolved: node.comments.nodes.some((comment) => comment.author.login === who.me && Date.parse(comment.createdAt) > committedAt && isResolveAsk(comment.body)),
     },
     isReviewBotRunning: isReviewBotRunningOf(commit?.statusCheckRollup ?? null),

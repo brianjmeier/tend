@@ -335,7 +335,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     not pending · not nudged at this head → one comment asking it to review
     (or rereview). CodeRabbit does not run otherwise, so a nudge then is
     wasted; its own check failed or missing does not block the nudge.
-    CodeRabbit's replies at this head are read: "couldn't produce a complete
+    CodeRabbit's direct reply to each ask at this head (its first comment
+    after the ask) is read; nothing else it says is: "couldn't produce a complete
     response" / "Please try again" is a failure and does not count as asked,
     so it is nudged again 15 minutes after the failure, at most 3 times in
     all. After the third failure, or on any "Review rate limited" reply, it

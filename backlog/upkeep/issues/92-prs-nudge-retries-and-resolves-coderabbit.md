@@ -29,3 +29,4 @@ Brian's rules:
 ## Comments
 
 - Fixed in the commit that adds this ticket (`fix(prs): retry failed CodeRabbit nudges, resolve on rate limit, nudge only when it can run`).
+- Follow-up from the commit security review: only CodeRabbit's first comment after each of Brian's asks at this head is classified. Before, any CodeRabbit comment at the head that said "rate limit" (a review of rate-limiting code, say) would have posted the resolve, which approves the PR. Test: unasked or later CodeRabbit words about a rate limit resolve nothing.

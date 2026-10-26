@@ -3049,6 +3049,18 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		expect(commented(tend)).toEqual([]);
 	});
 
+	test("only CodeRabbit's direct answer to an ask is read: its later words about a rate limit resolve nothing", async () => {
+		const now = Date.parse(NOW);
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ reviewBot: "reviewedOlderHead", comments: [
+			botSays("unasked", now - 20 * MINUTE, "This change adds a rate limit to the login endpoint. Please try again with a smaller window."),
+			nudgeAt("nudge-1", now - 10 * MINUTE), botSays("answer", now - 9 * MINUTE, `@${ME} Sure, I'll review the changes.`),
+			botSays("later", now - 5 * MINUTE, "Review rate limited."),
+		] })] });
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend)).toEqual([]);
+	});
+
 	test.each<[string, Partial<WorldPull>]>([
 		["the other checks are still running", { ci: "running" }],
 		["another check failed", { ci: "failing", failingChecks: ["unit"] }],
