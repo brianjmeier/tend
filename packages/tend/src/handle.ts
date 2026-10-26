@@ -994,8 +994,9 @@ export interface Tend<Region = unknown, Card = unknown> {
   isolate: {
     /** Run a source string in a Tend-owned isolate: a child process with an
      *  empty environment whose realm holds only the language's intrinsics.
-     *  The code reaches out only through `api`, the handlers given here; the
-     *  run is bounded by its timeout and stops when the activation retires.
+     *  The code reaches out only through `api`, the handlers given here,
+     *  whose `signal` aborts when the run ends; the run is bounded by its
+     *  timeout and its api calls, and stops when the activation retires.
      *  Trusted station code only; never an agent tool. */
     run(input: IsolateRunInput): Promise<IsolateAnswer>
   }

@@ -189,7 +189,7 @@ describe("tend.isolate", () => {
     const writer = await openSeededWriter()
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, managedWork: managedScope(), isolate })
     const logged: unknown[] = []
-    expect(await tend.isolate.run({ source: `api.log("checked"); return { open: await api.count() }`, api: { log: (line) => { logged.push(line) }, count: () => 3 }, timeoutMs: 5_000 }))
+    expect(await tend.isolate.run({ source: `api.log("checked"); return { open: await api.count() }`, api: { log: ([line]) => { logged.push(line) }, count: () => 3 }, timeoutMs: 5_000 }))
       .toEqual({ kind: "returned", value: { open: 3 } })
     expect(logged).toEqual(["checked"])
     await writer.close()

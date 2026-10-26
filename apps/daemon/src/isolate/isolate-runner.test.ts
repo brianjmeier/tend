@@ -5,8 +5,8 @@ import { tmpdir } from "node:os"
 
 import type { Timers } from "../runtime/timers"
 import type { IsolateApi, IsolateRunInput } from "../../../../packages/tend/src/isolate"
-import { ISOLATE_MESSAGE_CHARACTERS } from "../../../../packages/tend/src/isolate"
-import { createIsolateRunner, spawnIsolate } from "./isolate-runner"
+import { ISOLATE_API_CALLS, ISOLATE_MESSAGE_CHARACTERS } from "../../../../packages/tend/src/isolate"
+import { cpuSecondsOf, createIsolateRunner, spawnIsolate } from "./isolate-runner"
 import { isolateCommand } from "./isolate-command"
 
 const heldTimers = () => {
@@ -29,9 +29,9 @@ describe("the isolate runs a source string apart from the daemon", () => {
     const answer = await run(
       `const first = await api.add(2, 3); api.log("first " + first); const echoed = await api.echo({ nested: [1, "two"] }); return { first, echoed, now: await api.now() }`,
       {
-        add: (a, b) => (a as number) + (b as number),
-        log: (line) => { heard.push(line) },
-        echo: async (value) => value,
+        add: ([a, b]) => (a as number) + (b as number),
+        log: ([line]) => { heard.push(line) },
+        echo: async ([value]) => value,
         now: () => 1_700_000_000_000,
       },
     )
@@ -130,7 +130,7 @@ describe("the isolate is bounded", () => {
       return spawnIsolate(command, options)
     }
     await createIsolateRunner({ spawn, command: isolateCommand(), timers: heldTimers().timers }).start({ source: "return 1", api: {}, timeoutMs: 1_000 }).answer
-    expect(heard).toEqual([{ command: isolateCommand(), env: {}, cwd: "/" }])
+    expect(heard).toEqual([{ command: ["/bin/sh", "-c", 'ulimit -t "$1" && shift && exec "$@"', "isolate", "2", ...isolateCommand()], env: {}, cwd: "/" }])
     const child = spawnIsolate([process.execPath, "-e", "process.stdout.write(JSON.stringify({ env: process.env, cwd: process.cwd() }))"], { env: {}, cwd: "/" })
     expect(JSON.parse(await new Response(child.stdout).text())).toEqual({ env: {}, cwd: "/" })
   })
@@ -141,6 +141,63 @@ describe("the isolate is bounded", () => {
     const babbling = createIsolateRunner({ spawn: spawnIsolate, command: [process.execPath, "-e", "console.log('hello'); setInterval(() => {}, 1000)"], timers: heldTimers().timers })
     expect(await babbling.start({ source: "return 1", api: {}, timeoutMs: 1_000 }).answer).toEqual({ kind: "crashed", reason: "The run sent a message Tend cannot read." })
   })
+
+  test("a run that calls api past its budget is cut, awaited or not", async () => {
+    let answered = 0
+    const api = { log: () => { answered += 1 } }
+    const cut = { kind: "cut", reason: `The run made more than ${ISOLATE_API_CALLS} api calls and was cut.` } as const
+    expect(await run(`for (;;) await api.log()`, api)).toEqual(cut)
+    expect(answered).toBe(ISOLATE_API_CALLS)
+    expect(await run(`for (;;) api.log()`, api)).toEqual(cut)
+  })
+
+  test("a handler still working when its run ends sees the abort, whether the run timed out, was stopped, or answered without waiting", async () => {
+    const pendingUntilAbort = () => {
+      const started = Promise.withResolvers<void>()
+      const heard = Promise.withResolvers<string>()
+      const wait = (_args: readonly unknown[], { signal }: { signal: AbortSignal }) => {
+        started.resolve()
+        return new Promise((resolve) => signal.addEventListener("abort", () => {
+          heard.resolve(String((signal.reason as Error).message))
+          resolve(null)
+        }))
+      }
+      return { started: started.promise, heard: heard.promise, wait }
+    }
+
+    const held = heldTimers()
+    const timing = pendingUntilAbort()
+    const timed = runnerWith(held.timers).start({ source: `await api.wait()`, api: { wait: timing.wait }, timeoutMs: 250 })
+    await timing.started
+    held.fire()
+    expect(await timed.answer).toMatchObject({ kind: "timed-out" })
+    expect(await timing.heard).toBe("The run passed its 250 ms and was stopped.")
+
+    const stopping = pendingUntilAbort()
+    const stopped = runnerWith(heldTimers().timers).start({ source: `await api.wait()`, api: { wait: stopping.wait }, timeoutMs: 5_000 })
+    await stopping.started
+    await stopped.stop()
+    expect(await stopping.heard).toBe("The run was stopped before it answered.")
+
+    const leaving = pendingUntilAbort()
+    expect(await run(`api.wait(); return 1`, { wait: leaving.wait })).toEqual({ kind: "returned", value: 1 })
+    expect(await leaving.heard).toBe("The run answered.")
+  })
+
+  test("a busy child ends on its own once its CPU time is spent, though the daemon that started it is gone", async () => {
+    const children: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const orphaning: typeof spawnIsolate = (command, options) => {
+      const child = Bun.spawn([...command], { env: { ...options.env }, cwd: options.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+      children.push(child)
+      return { stdin: child.stdin, stdout: child.stdout, stderr: child.stderr, exited: child.exited, kill: () => {} }
+    }
+    const busy = createIsolateRunner({ spawn: orphaning, command: isolateCommand(), timers: heldTimers().timers })
+      .start({ source: `api.ready(); while (true) {}`, api: { ready: () => { children[0]!.stdin.end() } }, timeoutMs: 250 })
+    expect(cpuSecondsOf(250)).toBe(2)
+    await children[0]!.exited
+    expect(children[0]!.signalCode).toBe("SIGXCPU")
+    expect(await busy.answer).toMatchObject({ kind: "crashed" })
+  }, 10_000)
 
   test("a caller's mistakes are refused before anything runs", () => {
     const runner = runnerWith(heldTimers().timers)

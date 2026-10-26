@@ -750,16 +750,25 @@ own intrinsics, with `ShadowRealm` (which hands back a realm with `Bun` and
 removed and no dynamic-import callback. The one way out is `api`: each call
 crosses stdin and stdout as a JSON line to the handler the station handed
 in, and the answer comes back the same way, so no object of the child's
-outer realm, let alone the daemon's, ever reaches the code. The run is
-killed at its timeout, a line over 64 KiB is cut with a reason, and the run
-is managed work, so a retiring activation stops it. A subprocess, not a Bun
-`Worker`: a Worker shares the daemon's process, so one escape from its
-realm would reach the daemon's memory, descriptors and environment, while
-an escape from the child's realm reaches a process with no environment
-and nothing of the daemon's. The probes in `isolate-runner.test.ts` (a
-computed `constructor` key, `Function`, `process`, `Bun`, `fetch`,
-`require`, `import`, a shadow realm, a file write) are the boundary's
-test surface.
+outer realm, let alone the daemon's, ever reaches the code. Each handler is
+called with the call's arguments and a `signal` that aborts when the run
+ends, however it ends, so work a handler started stops with the run. The
+run is killed at its timeout, a line over 64 KiB is cut with a reason, a
+run that calls `api` more than 128 times is cut, and the run is managed
+work, so a retiring activation stops it. The child starts under `ulimit -t`
+at one second past its timeout, so a busy run whose daemon died hard is
+ended by the kernel. A subprocess, not a Bun `Worker`: a Worker shares the
+daemon's process, so one escape from its realm would reach the daemon's
+memory, descriptors and environment. The realm is the only boundary:
+`node:vm` is not a security mechanism, and the probes in
+`isolate-runner.test.ts` (a computed `constructor` key, `Function`,
+`process`, `Bun`, `fetch`, `require`, `import`, a shadow realm, a file
+write) are its test surface, not a proof. Code that escapes the realm runs
+as the user, with the user's files and network, the daemon's state and
+credentials on disk among them, and a shell, outside the permission gate;
+it does not reach the daemon's memory or environment. No OS sandbox wraps
+the child yet; that is accepted until `code.run` (SC-03) runs agent code in
+it.
 
 `apps/daemon/src/conversations/conversation-host.ts` owns conversation
 custody over the program's `ChildTransport`: it spawns the child from

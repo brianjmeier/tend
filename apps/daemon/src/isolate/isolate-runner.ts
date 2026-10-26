@@ -1,6 +1,7 @@
 import type { Timers } from "../runtime/timers"
 import { IsolateLineTooLong, linesOf } from "./isolate-lines"
 import {
+  ISOLATE_API_CALLS,
   ISOLATE_API_NAME,
   ISOLATE_API_NAMES,
   ISOLATE_MESSAGE_CHARACTERS,
@@ -50,8 +51,13 @@ const refuseInput = (input: IsolateRunInput): void => {
 
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
-const handlerOf = (api: IsolateApi, name: unknown): IsolateApi[string] | undefined =>
-  typeof name === "string" && Object.hasOwn(api, name) ? api[name] : undefined
+const handlerOf = (api: IsolateApi, name: string): IsolateApi[string] | undefined =>
+  Object.hasOwn(api, name) ? api[name] : undefined
+
+export const cpuSecondsOf = (timeoutMs: number): number => Math.ceil(timeoutMs / 1_000) + 1
+
+const boundedByCpu = (command: readonly string[], timeoutMs: number): string[] =>
+  ["/bin/sh", "-c", 'ulimit -t "$1" && shift && exec "$@"', "isolate", String(cpuSecondsOf(timeoutMs)), ...command]
 
 type ChildMessage =
   | { readonly t: "call"; readonly id: number; readonly name: string; readonly args: unknown[] }
@@ -87,7 +93,8 @@ const readCapped = async (stream: ReadableStream<Uint8Array>, characters: number
 
 /** Runs a source string in a child of this executable with an empty
  *  environment at `/`, in a realm holding only the language's intrinsics;
- *  `api` is its one way out. */
+ *  `api` is its one way out. The child's CPU time is capped by the kernel,
+ *  so a busy run ends even when the daemon is gone. */
 export const createIsolateRunner = (options: {
   readonly spawn: IsolateSpawn
   readonly command: readonly string[]
@@ -95,14 +102,16 @@ export const createIsolateRunner = (options: {
 }): IsolateRunner => ({
   start: (input) => {
     refuseInput(input)
-    const child = options.spawn(options.command, { env: {}, cwd: "/" })
+    const child = options.spawn(boundedByCpu(options.command, input.timeoutMs), { env: {}, cwd: "/" })
     const decided = Promise.withResolvers<IsolateAnswer>()
+    const ended = new AbortController()
     let settled = false
     const finish = (answer: IsolateAnswer): void => {
       if (settled) return
       settled = true
       options.timers.clearTimeout(timer)
       child.kill("SIGKILL")
+      ended.abort(new Error(answer.kind === "returned" || answer.kind === "threw" ? "The run answered." : answer.reason))
       decided.resolve(answer)
     }
     const timer = options.timers.setTimeout(
@@ -123,7 +132,7 @@ export const createIsolateRunner = (options: {
       try {
         const handler = handlerOf(input.api, name)
         if (handler === undefined) throw new Error(`api.${name} is not a call this run holds.`)
-        const value = await handler(...args)
+        const value = await handler(args, { signal: ended.signal })
         reply = JSON.stringify({ id, ok: true, value: value === undefined ? null : value })
       } catch (error) {
         reply = JSON.stringify({ id, ok: false, message: messageOf(error) })
@@ -133,6 +142,7 @@ export const createIsolateRunner = (options: {
     const heard = (line: string): void => {
       const message = decodeMessage(line)
       if (message === undefined) finish({ kind: "crashed", reason: "The run sent a message Tend cannot read." })
+      else if (message.t === "call" && calls.length >= ISOLATE_API_CALLS) finish({ kind: "cut", reason: `The run made more than ${ISOLATE_API_CALLS} api calls and was cut.` })
       else if (message.t === "call") calls.push(Promise.race([answerCall(message.id, message.name, message.args), decided.promise.then(() => undefined)]))
       else if (message.ok) finish({ kind: "returned", value: message.value })
       else finish({ kind: "threw", message: message.message })
