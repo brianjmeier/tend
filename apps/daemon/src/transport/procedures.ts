@@ -548,6 +548,7 @@ export const buildProcedures = (options: {
   const verbs = {
     "grants.mint": async () => speakably("Session grants are minted only by trusted station code."),
     "grants.revoke": async () => speakably("Session grants are revoked only by trusted station code."),
+    "permissions.judgeCommand": async () => speakably("A session's command is judged for it only by trusted station code."),
     "stations.load": async (input, execution) => {
       requireUser(execution)
       if (!options.loadStation) throw new Error("Station loading is unavailable on this daemon.")

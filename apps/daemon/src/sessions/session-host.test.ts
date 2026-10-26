@@ -1431,6 +1431,24 @@ describe("the call gate on Tend calls", () => {
     expect(dropped).toMatchObject({ verdict: "unavailable", reason: "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions.", stopsTurn: false })
   })
 
+  test("a station judges a command for its own session as that session's own shell call at its program's door; another station may not, and an ungated program runs it", async () => {
+    const heard: GatedCall[] = []
+    const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Workers ask PRs for GitHub reads." } }, { ...PERMISSIONS, gated: ["tend", "pi"] })
+    const asProgram = (program: string) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id
+      ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session
+      : session) })) }))
+    await asProgram("pi")
+    const command = { sessionId: lead.id, argv: ["gh", "pr", "list", "--search", "is:open"], cwd: null }
+    expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "refused", reason: "Workers ask PRs for GitHub reads." })
+    expect(heard).toEqual([expect.objectContaining({ sessionId: lead.id, door: "pi", kind: "shell", tool: "bash", subject: "gh pr list --search is:open", cwd: "/work/tend" })])
+    expect(host.gate.checks({ sessionId: lead.id })).toMatchObject([{ verdict: "refused", tool: "bash", subject: "gh pr list --search is:open" }])
+    await writer.write((document) => ({ ...document, stations: [...document.stations, { id: "backlog", title: "Backlog", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }] }))
+    await expect(host.verbsFor("backlog").judgeCommand!(command)).rejects.toThrow("a station judges only its own sessions' commands")
+    await asProgram("claude-code")
+    expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "allowed", reason: "No checker gates this session's program." })
+    expect(heard).toHaveLength(1)
+  })
+
   test("a station reads only the checks of its own sessions, and only the checker station may allow one once", async () => {
     const { host, writer, use } = await gatedWorld(async () => ({ allow: false, reason: "Not asked." }))
     await host.admitGrantedCall(use, async () => {}).catch(() => undefined)

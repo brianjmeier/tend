@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { programCallOf } from "./program-calls"
+import { programCallOf, programCommandOf } from "./program-calls"
 
 describe("a Claude Code tool call, as the gate reads it", () => {
   const of = (tool: string, input: unknown) => programCallOf("claude-code", tool, input)
@@ -48,4 +48,11 @@ describe("a Pi tool call, as the gate reads it", () => {
 
 test("a door Tend has no reading for refuses", () => {
   expect(() => programCallOf("cursor", "Run", {})).toThrow('Tend cannot read the calls of "cursor".')
+  expect(() => programCommandOf("cursor", ["ls"])).toThrow('Tend cannot read the calls of "cursor".')
+})
+
+test("a command run for a session is that program's own shell call, its words quoted only where a shell needs them", () => {
+  expect(programCommandOf("pi", ["gh", "pr", "list", "--search", "is:open author:@me"])).toEqual({ kind: "shell", tool: "bash", subject: "gh pr list --search 'is:open author:@me'" })
+  expect(programCommandOf("claude-code", ["sh", "-c", "timeout 25 gh pr list"])).toEqual({ kind: "shell", tool: "Bash", subject: "sh -c 'timeout 25 gh pr list'" })
+  expect(programCommandOf("pi", ["echo", "it's", ""])).toMatchObject({ subject: `echo 'it'"'"'s' ''` })
 })

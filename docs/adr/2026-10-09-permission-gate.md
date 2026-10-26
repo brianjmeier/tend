@@ -83,6 +83,13 @@ MCP, Tend actions — by rules he can tweak.
    loop — and `permissions.checks` returns a station only its own sessions'
    checks unless it is the checker.
 
+7. **Commands run for a session**: `permissions.judgeCommand` lets station
+   code judge an argv it runs on behalf of one of its own sessions as that
+   session's own shell call at its program's door (`bash` for Pi, `Bash` for
+   Claude Code), before running it. A program the gate does not cover answers
+   allowed, as the session's own call would run. A refusal counts toward the
+   session's turn like its own. Workers monitors use it for every `api.run`.
+
 ## Brian's checker
 
 The Safety station (`examples/stations/brian/stations/safety`) reads Pi's

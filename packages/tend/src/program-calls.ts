@@ -64,6 +64,19 @@ export const programCallOf = (door: string, tool: string, input: unknown): Progr
   return reader(tool, input)
 }
 
+const SHELL_TOOLS: Readonly<Record<string, string>> = { "claude-code": "Bash", pi: "bash" }
+
+const BARE_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/
+
+const shellWordOf = (word: string): string => BARE_WORD.test(word) ? word : `'${word.replaceAll("'", `'"'"'`)}'`
+
+/** What the gate judges for a command run on a session's behalf: its program's own shell call. */
+export const programCommandOf = (door: string, argv: readonly string[]): ProgramCall => {
+  const tool = SHELL_TOOLS[door]
+  if (tool === undefined) throw new Error(`Tend cannot read the calls of "${door}".`)
+  return programCallOf(door, tool, { command: argv.map(shellWordOf).join(" ") })
+}
+
 /** A program's own approval ask the gate can answer: the calls it would
  *  allow, and the option values that allow or refuse them. */
 export type GatedAsk = { readonly calls: readonly ProgramCall[]; readonly allow: string; readonly refuse: string }

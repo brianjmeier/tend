@@ -1,5 +1,5 @@
 
-import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
+import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "../../../../packages/tend/src/permissions"
 import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-paint"
 import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
 import type { AgentOverride } from "../../../../packages/tend/src/index"
@@ -149,6 +149,7 @@ export type SessionVerbs = {
   grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
   permissionChecks?(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
   allowOnce?(input: PermissionAllowOnceInput): Promise<PermissionCheck>
+  judgeCommand?(input: PermissionJudgeCommandInput): Promise<PermissionJudgment>
   prompt(input: ConversationPromptInput, running: StationMailRun): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -527,6 +528,11 @@ export const makeTendHandle = (options: {
         if (options.actor?.kind !== "user") throw new Error("Only the person allows a refused call once.")
         if (sessionVerbs.allowOnce === undefined) throw new Error("The permission gate is unavailable on this daemon.")
         return sessionVerbs.allowOnce(input)
+      },
+      judgeCommand: async (input) => {
+        assertLive()
+        if (sessionVerbs.judgeCommand === undefined) throw new Error("The permission gate is unavailable on this daemon.")
+        return sessionVerbs.judgeCommand(input)
       },
     },
     board: {

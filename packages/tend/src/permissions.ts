@@ -87,6 +87,8 @@ export type PermissionCheck = {
 export type PermissionChecksInput = { sessionId?: string; limit?: number }
 export type PermissionChecksAnswer = { checks: PermissionCheck[] }
 export type PermissionAllowOnceInput = { checkId: string }
+export type PermissionJudgeCommandInput = { sessionId: string; argv: string[]; cwd: string | null }
+export type PermissionJudgment = { verdict: PermissionVerdict | "pending"; reason: string }
 
 /** What the gate answered for an admitted Tend action: its reason. */
 export type CheckedCall = { readonly reason: string }

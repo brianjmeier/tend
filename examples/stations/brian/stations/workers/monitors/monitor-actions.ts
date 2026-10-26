@@ -161,6 +161,8 @@ export const createMonitorActions = ({
 		}
 		const checker = compileMonitor(input.source);
 		const first = await runner.attempt(tend, checker, {
+			owner: owner.sessionId,
+			verdicts: new Map(),
 			timeoutMs: timeoutSeconds * 1_000,
 			previous: undefined,
 			cwd: workspaceCwdOf(entry),

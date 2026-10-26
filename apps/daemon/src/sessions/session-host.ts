@@ -41,7 +41,7 @@ import type { StateWriter } from "../state/state-writer"
 import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate } from "../permissions/call-gate"
 import type { ProgramJudgment } from "../permissions/gated-asks"
-import { programCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
+import { programCallOf, programCommandOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
 const NO_LONGER_GATED = "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions."
 
@@ -51,7 +51,7 @@ import { pageIds } from "../../../../packages/boards/src/board-anchors"
 import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
-import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
+import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type CallVia, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
@@ -1391,6 +1391,18 @@ export const createSessionHost = (options: {
   const stationAllowOnce = async (stationId: string, input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
     if (!isChecker(stationId)) speakably("Only the checker station allows a refused call once, for the person.")
     return allowOnce(input)
+  }
+
+  const stationJudgeCommand = async (stationId: string, input: PermissionJudgeCommandInput): Promise<PermissionJudgment> => {
+    const decoded = decodeTendToolInput("permissions.judgeCommand", input)
+    const sessionId = decoded.sessionId as string
+    const found = requireSession(sessionId)
+    requireOwnership(sessionId, found.stationId, stationId, "a station judges only its own sessions' commands")
+    const door = found.session.run?.kind === "conversation" ? found.session.run.program : null
+    if (door === null || !gate.covers(door)) return { verdict: "allowed", reason: "No checker gates this session's program." }
+    const call = programCommandOf(door, decoded.argv as string[])
+    const answer = await judgeMappedCall(sessionId, door, call, { command: call.subject }, decoded.cwd as string | null)
+    return { verdict: answer.verdict, reason: answer.reason }
   }
 
   const admitGrantedCall = async <T>(
@@ -3898,6 +3910,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       grantCalls: (input) => readGrantCalls(stationId, input, lease),
       permissionChecks: (input) => stationPermissionChecks(stationId, input),
       allowOnce: (input) => stationAllowOnce(stationId, input),
+      judgeCommand: (input) => stationJudgeCommand(stationId, input),
       spawn: (input) => spawnInto(stationId, input, spokenByStation(stationId), lease),
       revive: (id, options) => reviveSession(id, stationId, lease, options, "automatic"),
       move: (id, targetStationId) =>

@@ -1,3 +1,4 @@
+import type { PermissionJudgment, Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 import { opt } from "../lib/decode";
 import { messageOf, quietly } from "../lib/errors";
@@ -30,6 +31,24 @@ import { isRetired, type RosterEntry, type WorkerRoster } from "../lib/worker-ro
 
 export type MonitorTend = ManagedCommandHost & {
 	sessions: { send(input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }): Promise<unknown> };
+	permissions: Pick<Tend["permissions"], "judgeCommand">;
+};
+
+export type MonitorVerdicts = Map<string, PermissionJudgment>;
+
+const UNRUN: Readonly<Record<Exclude<PermissionJudgment["verdict"], "allowed">, string>> = {
+	refused: "was refused",
+	pending: "waits on the checker",
+	unavailable: "could not be judged",
+};
+
+const isSettled = (judgment: PermissionJudgment): boolean => judgment.verdict === "allowed" || judgment.verdict === "refused";
+
+const admitCommand = async (tend: MonitorTend, owner: string, verdicts: MonitorVerdicts, argv: readonly string[], cwd: string | undefined): Promise<void> => {
+	const key = JSON.stringify([owner, argv, cwd ?? null]);
+	const judgment = verdicts.get(key) ?? await tend.permissions.judgeCommand({ sessionId: owner, argv: [...argv], cwd: cwd ?? null });
+	if (isSettled(judgment)) verdicts.set(key, judgment);
+	if (judgment.verdict !== "allowed") throw new Error(`${argv.join(" ")} ${UNRUN[judgment.verdict]}: ${judgment.reason}`);
 };
 
 export type MonitorInvoke = (owner: string, operation: string, input: Record<string, unknown>) => Promise<unknown>;
@@ -124,6 +143,8 @@ const failed = (record: CheckMonitor, at: string, durationMs: number, error: unk
 export const isLive = (entry: RosterEntry): boolean => !isRetired(entry);
 
 export type MonitorAttempt = {
+	owner: string;
+	verdicts: MonitorVerdicts;
 	timeoutMs: number;
 	previous: MonitorPrevious | undefined;
 	cwd: string | undefined;
@@ -152,26 +173,30 @@ export const createMonitorRunner = ({
 }): MonitorRunner => {
 	const acting = new Set<string>();
 	const stampNow = (): string => new Date(clock.now()).toISOString();
-	const compiled = new Map<string, { updatedAt: string; checker: MonitorChecker }>();
-	const checkerFor = (record: CheckMonitor): MonitorChecker => {
-		const held = compiled.get(record.id);
-		if (held !== undefined && held.updatedAt === record.updatedAt) return held.checker;
-		const checker = compileMonitor(record.source);
-		compiled.set(record.id, { updatedAt: record.updatedAt, checker });
-		return checker;
+	type Held = { updatedAt: string; checker: MonitorChecker; verdicts: MonitorVerdicts };
+	const compiled = new Map<string, Held>();
+	const heldFor = (record: CheckMonitor): Held => {
+		const standing = compiled.get(record.id);
+		if (standing !== undefined && standing.updatedAt === record.updatedAt) return standing;
+		const held = { updatedAt: record.updatedAt, checker: compileMonitor(record.source), verdicts: new Map() };
+		compiled.set(record.id, held);
+		return held;
 	};
 
-	const attempt: MonitorRunner["attempt"] = (tend, checker, { timeoutMs, previous, cwd, stop }) => {
+	const attempt: MonitorRunner["attempt"] = (tend, checker, { owner, verdicts, timeoutMs, previous, cwd, stop }) => {
 		const runner = runnerFor(tend);
 		return runMonitorOnce(
 			checker,
 			{
-				run: (argv, options = {}) =>
-					runner.run(argv, {
-						...opt("cwd", options.cwd ?? cwd),
+				run: async (argv, options = {}) => {
+					const at = options.cwd ?? cwd;
+					await admitCommand(tend, owner, verdicts, argv, at);
+					return runner.run(argv, {
+						...opt("cwd", at),
 						...opt("timeoutMs", options.timeoutMs),
 						source: "monitor",
-					}),
+					});
+				},
 				previous,
 				clock,
 				fetch: fetcher,
@@ -184,13 +209,17 @@ export const createMonitorRunner = ({
 	const runOne = async (tend: MonitorTend, record: CheckMonitor, entry: RosterEntry | undefined, stop: AbortSignal): Promise<void> => {
 		const started = clock.now();
 		const at = new Date(started).toISOString();
-		const run = async (): Promise<MonitorRun> =>
-			attempt(tend, checkerFor(record), {
+		const run = async (): Promise<MonitorRun> => {
+			const held = heldFor(record);
+			return attempt(tend, held.checker, {
+				owner: record.sessionId,
+				verdicts: held.verdicts,
 				timeoutMs: record.timeoutSeconds * 1_000,
 				previous: previousOf(record),
 				cwd: workspaceCwdOf(entry),
 				stop,
 			});
+		};
 		const outcome = await run().then(
 			(finished) => reported(record, at, finished),
 			(error: unknown) => failed(record, at, clock.now() - started, error),

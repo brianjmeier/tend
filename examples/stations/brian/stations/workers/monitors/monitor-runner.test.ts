@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { REQUEST_ID_PATTERN } from "tend";
+import { REQUEST_ID_PATTERN, type PermissionJudgeCommandInput, type PermissionJudgment } from "tend";
 import { testClock } from "tend/testing";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
@@ -55,18 +55,28 @@ const world = () => {
 	const calls: Call[] = [];
 	let answer = async (): Promise<unknown> => ({ updated: true });
 	const mail: string[] = [];
+	const judged: PermissionJudgeCommandInput[] = [];
+	const ran: { argv: readonly string[]; cwd: string | undefined }[] = [];
+	const verdicts = new Map<string, PermissionJudgment>();
 	const tend = {
 		manage: () => Promise.reject(new Error("The monitor world runs no managed work.")),
 		sessions: { send: async (input: { id: string; body: string; requestId: string }) => {
 			if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.");
 			mail.push(`${input.id}: ${input.body}`);
 		} },
+		permissions: { judgeCommand: async (input: PermissionJudgeCommandInput): Promise<PermissionJudgment> => {
+			judged.push(input);
+			return verdicts.get(input.argv.join(" ")) ?? { verdict: "allowed", reason: "Matched gh pr *." };
+		} },
 	} as unknown as MonitorTend;
-	const noCommands: ManagedCommandRunner = { run: () => Promise.reject(new Error("The monitor world runs no commands.")) } as unknown as ManagedCommandRunner;
+	const commands: ManagedCommandRunner = { run: async (argv, options) => {
+		ran.push({ argv, cwd: options?.cwd });
+		return { exitCode: 0, stdout: "3 open", stderr: "" };
+	} };
 	const runner = () => createMonitorRunner({
 		store,
 		roster,
-		runnerFor: () => noCommands,
+		runnerFor: () => commands,
 		invokerFor: () => (owner, operation, input) => {
 			calls.push({ owner, operation, input });
 			return answer();
@@ -93,7 +103,8 @@ const world = () => {
 		return record;
 	};
 	return {
-		store, stateRoot, tend, calls, mail, runner, add, only, actions, sessionMonitors, clock,
+		store, stateRoot, tend, calls, mail, runner, add, only, actions, sessionMonitors, clock, judged, ran,
+		judge: (command: string, verdict: PermissionJudgment) => { verdicts.set(command, verdict); },
 		alert: () => { status = "alert"; },
 		hang: () => { status = "hang"; return hanging.promise; },
 		fail: (error: Error) => { status = error; },
@@ -277,6 +288,40 @@ test("three consecutive failures pause a monitor and mail its owner; it runs aga
 	const record = await w.only();
 	expect(record).toMatchObject({ runs: 5, consecutiveFailures: 0, last: { status: "ok" } });
 	expect(record.paused).toBeUndefined();
+});
+
+const COMMAND_SOURCE = 'const answer = await api.run(["gh", "pr", "list"]); return { status: "ok", summary: answer.stdout };';
+const addCommand = (w: ReturnType<typeof world>, name: string, source: string) =>
+	w.actions.add(w.tend, { name, source, timeoutSeconds: 5, when: "change", once: false, then: { kind: "mail" } }, { kind: "agent", sessionId: OWNER }, running);
+
+test("a monitor's command runs only once the gate allows it as its owner's own call; a refused one never runs and errors with the refusal", async () => {
+	const w = world();
+	expect(await addCommand(w, "open-prs", COMMAND_SOURCE)).toMatchObject({ first: { status: "ok", summary: "3 open" } });
+	expect(w.judged).toEqual([{ sessionId: OWNER, argv: ["gh", "pr", "list"], cwd: null }]);
+	expect(w.ran).toHaveLength(1);
+	w.judge("gh pr list", { verdict: "refused", reason: "Workers can ask PRs only for GitHub reads." });
+	await w.runner().tick(w.tend, running);
+	expect(await w.only()).toMatchObject({ consecutiveFailures: 1, last: { status: "error", summary: "gh pr list was refused: Workers can ask PRs only for GitHub reads." } });
+	expect(w.ran).toHaveLength(1);
+	await expect(addCommand(w, "again", COMMAND_SOURCE)).rejects.toThrow("gh pr list was refused: Workers can ask PRs only for GitHub reads.");
+});
+
+test("the same command in the same place is judged once for the monitor's life; another place, or a verdict the checker has not given yet, is asked again", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", 'await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"], { cwd: "/work/other" }); return { status: "ok", summary: "read" };');
+	expect(w.judged.map((input) => input.cwd)).toEqual([null, "/work/other"]);
+	const runner = w.runner();
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
+	expect(w.judged).toHaveLength(4);
+	expect(w.ran).toHaveLength(9);
+	w.judge("git fetch", { verdict: "pending", reason: "The checker has not answered yet." });
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["git", "fetch"]); return { status: "ok", summary: "fetched" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
+	expect(w.judged.slice(4).map((input) => input.argv.join(" "))).toEqual(["git fetch", "git fetch"]);
+	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "git fetch waits on the checker: The checker has not answered yet." } });
+	expect(w.ran).toHaveLength(9);
 });
 
 test("a station stop aborts a running check's fetch and leaves the monitor as it stood", async () => {

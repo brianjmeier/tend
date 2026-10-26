@@ -4,7 +4,7 @@ import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
-import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput } from "./permissions"
+import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "./permissions"
 import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
 import type {
   BoardComment,
@@ -1120,6 +1120,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: let one refused call run once more, exactly as it was made.
      *  The agent hears that it may try again. Never an agent. */
     allowOnce(input: PermissionAllowOnceInput): Promise<PermissionCheck>
+    /** Verb: judge a command run on behalf of one of this station's sessions
+     *  as that session's own shell call, at its program's door. Trusted
+     *  station code only; never an agent. */
+    judgeCommand(input: PermissionJudgeCommandInput): Promise<PermissionJudgment>
   }
 
   updates: {

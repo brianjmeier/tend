@@ -1402,6 +1402,22 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "permissions.judgeCommand",
+    kind: "verb",
+    user: false,
+    description: "Judge a command a station runs on behalf of one of its own sessions as that session's own shell call, at its program's door, before running it: {verdict, reason}. Only `allowed` may run; a program no checker gates answers allowed. Trusted station code only; never available as an agent tool.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["sessionId", "argv", "cwd"],
+      properties: {
+        sessionId: nonEmptyStringToolSchema,
+        argv: { type: "array", minItems: 1, items: { type: "string" } },
+        cwd: { type: ["string", "null"], minLength: 1 },
+      },
+    },
+  },
+  {
     name: "updates.status",
     kind: "read",
     description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}. A ready build installs with updates.install (`tend update install`); one that waits switches now with updates.switch (`tend update switch`). Only the daemon on the computer that runs the Tend app knows it; a remote machine's daemon refuses.",

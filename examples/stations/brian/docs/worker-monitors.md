@@ -19,18 +19,24 @@ never the station. So the loop is the executor, the store is the source of
 truth, and the compile cache is a per-activation convenience that a reload
 simply rebuilds.
 
-The code runs with the daemon's authority, as the Worker's own shell already
-does (Pi runs whatever the Worker types): a monitor adds no reach the Worker
-lacked, only a clock. It runs through `new Function` on transpiled source on
-purpose; the boundaries are the timeout, the output bounds, and the managed
-command runner.
+A monitor adds no reach the Worker lacked, only a clock. Every `api.run`
+command is judged by `tend.permissions.judgeCommand` as the Worker's own
+shell call, at its program's door, before it runs (SC-Q5, 25 Oct): a refused
+command never runs and fails the run with the refusal, and three such runs
+pause the monitor like any error. An allowed or refused verdict is kept by
+exact argv and cwd until the monitor is edited or the station reloads; a
+verdict the checker has not given yet is asked again on the next run. The
+code runs through `new Function` on transpiled source on purpose; the other
+boundaries are the timeout, the output bounds, and the managed command
+runner.
 
 ## The contract
 
 The `source` is the body of `async function check(api)`, in TypeScript. It
 returns `{ status: "ok" | "alert", summary: string, data?: unknown }`. `api`:
 
-- `run(argv, { cwd?, timeoutMs? })` → `{ exitCode, stdout, stderr }` through
+- `run(argv, { cwd?, timeoutMs? })` → `{ exitCode, stdout, stderr }`, judged
+  as the Worker's own call first, then run through
   `createManagedCommandRunner` (so `gh` takes the serialized GitHub boundary);
   the default cwd is the Worker's isolated clone or shared checkout, none for
   a foreign one; a command's timeout is capped to the monitor's.
