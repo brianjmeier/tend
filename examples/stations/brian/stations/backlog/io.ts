@@ -44,6 +44,8 @@ export const openAsksOf = (record: AsksRecord): Ask[] => {
   try { return record.openAsks() } catch { return [] }
 }
 
+const isMoved = (conversation: object | undefined): boolean => conversation !== undefined && "movedFor" in conversation && conversation.movedFor !== undefined
+
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending"
 const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed"
 
@@ -79,7 +81,7 @@ export const backlogIo = (world: IoWorld): Io => {
     const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
     const waitingForMemory = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForMemory !== undefined).map((session) => session.id))
     const waitingForAgent = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForAgent !== undefined).map((session) => session.id))
-    const limited = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForAgent !== undefined || session.conversation?.movedFor !== undefined).map((session) => session.id))
+    const limited = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForAgent !== undefined || isMoved(session.conversation)).map((session) => session.id))
     const turnEnds = new Map(ctx.sessions.flatMap((session) => (session.conversation?.turnEnd === undefined ? [] : [[session.id, session.conversation.turnEnd] as const])))
     const withTurnEnd = <T extends { id: string }>(session: T) => {
       const turnEnd = turnEnds.get(session.id)

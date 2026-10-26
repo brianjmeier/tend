@@ -37,4 +37,5 @@ Causes, found in the code:
   - `lib/lanes/memory.test.ts`: a failure stored without `limitsKnown` decodes as `false`.
 - A choice the spec left open: the station never recorded which past strikes came from limits. So "all usage-limit failures" is read as "worker give-ups from before this build whose turns ended with nothing changed". A genuine nothing-changed give-up from before gets one more round.
 - Gates, after rebasing on `origin/main`: `check-types`, `check-deps`, `stations/backlog` (525 pass), `lib/lanes` (171 pass), `stations/prs` (1963 pass at `--timeout 30000`) and the repo-wide station-source tests (187 pass). At the default 5s timeout and load average ~24, some git-heavy PRs cases time out. Clean `main` fails the same cases at that load.
-- Landed in the commit that adds this ticket. Size: reload.
+- The installed daemon's types have no `movedFor` yet, so `io.ts` checks for it before reading it. A daemon that doesn't report moves marks a worker limited only while a limit holds it.
+- Landed in the commit that adds this ticket, plus the follow-up that feature-detects `movedFor`. Size: reload.

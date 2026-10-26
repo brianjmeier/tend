@@ -84,7 +84,7 @@ test("a spec worker waiting on its sub-Worker stands as running and held by it; 
   expect(await rosterOf([worker({}), { ...child, state: "archived" }])).toMatchObject([{ id: "sess-spec", running: false, heldBy: null }])
 })
 
-test("a spec worker a usage limit holds or moved off its program reads limited, and held for an agent it stands as waiting", async () => {
+test("a spec worker a usage limit holds or moved off its program reads limited, and held for an agent it stands as waiting; a daemon that names no move reads only the hold", async () => {
   expect((await rosterOf([worker({})]))[0]).not.toHaveProperty("limited")
   expect((await rosterOf([worker({})], { movedFor: { from: "claude-code", until: "2026-10-07T15:00:00Z" } }))[0]).toMatchObject({ limited: true })
   expect((await rosterOf([worker({})], { waitingForAgent: { until: null } }))[0]).toMatchObject({ limited: true, waitingForAgent: true })
