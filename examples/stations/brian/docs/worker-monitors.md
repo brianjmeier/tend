@@ -53,11 +53,8 @@ follow-up is to judge it on the station's side like `api.run`, once the gate
 has a web verb (SC-10's `What`; gap 5 in
 `backlog/saved-code/UPKEEP-HANDOFF.md`). The other boundaries are the
 timeout, at most 128 api calls a run, the 64 KiB cut on what the check sends,
-the output bounds, the managed command runner, and the OS boundary around the
-child (`sandbox-exec` on macOS, `bwrap` or `unshare` on Linux; see
-`docs/architecture.md`). On a machine with none, checks still run and each
-check's monitor on the saved-code page carries an Isolation fact saying so
-and why.
+the output bounds and the managed command runner. The child has no OS
+boundary; `docs/architecture.md` says what a realm escape reaches.
 
 ## The contract
 

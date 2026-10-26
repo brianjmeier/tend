@@ -34,14 +34,12 @@ Spec and rulings: `backlog/saved-code/README.md`, `spec.html`, `issues/`.
 | `b33e6a89b` | SC-03, SC-10 | This hand-off rewritten for the amendment. Docs only. | `backlog/saved-code/UPKEEP-HANDOFF.md` |
 | `37b48834b` | SC-10 | The gate keeps at most 256 standing verdicts a session and drops the oldest past that. | `apps/daemon/src/permissions/call-gate.ts`, test |
 | `a00fd4142` | SC-03 | A program reaches a Tend tool by its `mcp__tend__` name as well as its plain name. | `apps/daemon/src/sessions/code-run.ts`, test |
-| `61fa32e9a` | SC-10 | The isolate's child starts inside an OS boundary the composition root picks per platform and the daemon logs at start: `sandbox-exec` with a deny-default profile on macOS (reads only its executable, bundle, system libraries and the names above them; no writes, network or exec), `bwrap` or else `unshare --user --net` on Linux, else none, where `code.run` refuses and each check's monitor shows an Isolation fact. Stations read it as `tend.isolate.boundary`. Probes on this Mac pin no read of `~/.ssh` or a state directory, no write, no socket, no spawn. | `apps/daemon/src/isolate/isolate-boundary.ts` (new), test (new), `isolate-command.ts`, `isolate-runner.ts`, test, `bootstrap/daemon-sidecar.ts`, `sessions/code-run.ts`, `tend-handle.ts`, `test-support/isolate-boundary.ts` (new); `packages/tend/src/isolate.ts`, `handle.ts`; `examples/stations/brian/stations/workers/code-page.tsx`, `monitors/monitor-facts.ts`, `monitor-runner.ts`; `docs/architecture.md`; `issues/10-…md`; tests |
+| `61fa32e9a`, reverted | SC-10 | An OS boundary around the isolate's child was built and reverted the same day on Brian's word: sandboxing is a concern of its own, outside this feature. The isolate stays a child process with an empty environment, a sealed realm, a judged bridge, a timeout and caps. | `apps/daemon/src/isolate/` |
 | `9d6127940` | SC-03 | Brian's ruling: a program's calls are judged exactly as the session's own, by the checker where one gates the program and always by Tend's grants. Each call on an ungated session is journalled (`by: "ungated"`) so Safety's list shows it; the `code.run` description and the guidance say who judges. | `apps/daemon/src/permissions/call-gate.ts`, `sessions/session-host.ts`; `packages/tend/src/permissions.ts`, `catalogue.ts`, `agent-guidance.ts`; `docs/architecture.md`; `issues/03-…md`; tests |
 
-Measured cost of one isolate run on this Mac, inside `sandbox-exec` (from
-`61fa32e9a`; median of 20 warm runs): 24 ms in a dev checkout (21 ms
-without the sandbox); 64 to 66 ms warm on a compiled sidecar (62 ms
-without), and about 1 s on the first run after a new binary (0.86 s
-without). The status-board check runs 55 times an hour.
+Measured cost of one isolate run on this Mac (median of 20 warm runs): 21 ms
+in a dev checkout; 62 ms warm on a compiled sidecar, and about 0.9 s on the
+first run after a new binary. The status-board check runs 55 times an hour.
 
 ### Before the amendment (`8f0ad52de..ca9f08ce5`)
 
@@ -90,8 +88,7 @@ Workers, Safety and `lib/` station code into the setup's station folders.
 
 Before you start: the running build carries the branch (grep the installed
 bundle for `code.run` and `--tend-isolate`), the station code is mirrored
-(Workers, Safety and `lib/`), no Claude Code mod is installed for this, and
-the daemon log's start lines read `The isolate runs inside sandbox-exec.`
+(Workers, Safety and `lib/`), and no Claude Code mod is installed for this.
 Write the Worker's session id down at step 1.
 
 1. **Start a Worker** on Pi.
@@ -173,15 +170,7 @@ failure means the guidance is wrong, not the Worker: fix
 1. **Not on main.** The branch is rebased on `origin/main` (`3c84d7b60`)
    but not reviewed or pushed; the report text is true of main only once it
    lands.
-2. **The OS boundary is weaker on Linux, and untried there (SC-10).** On
-   macOS `sandbox-exec` stops reads outside the executable and bundle,
-   writes, network and exec, and the probes pin it. On Linux `bwrap` takes
-   the network away and hides home and the state directory, but the child
-   can still read the rest of the system and start a process; `unshare`
-   takes only the network away; a machine with neither refuses `code.run`.
-   The Linux adapters are tested by their command lines only: run a
-   `code.run` and a monitor check on a devbox and read the daemon log's
-   start line before calling it done there.
+2. **No OS boundary around the isolate (SC-10).** The child has no OS boundary: it is a separate process with an empty environment, a sealed realm, a judged bridge, a timeout and output caps. Code that escapes the realm reaches what the daemon's user reaches. An OS boundary around agent code is a concern of its own, outside this feature (Brian, 26 Oct).
 3. **Program permission rules do not reach inner calls (SC-03, ruled).** A
    program's calls are judged by the checker where one gates the session's
    program and always by Tend's grants; a Claude Code rule written for
