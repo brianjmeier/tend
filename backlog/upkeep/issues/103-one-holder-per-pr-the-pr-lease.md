@@ -66,4 +66,5 @@ Report R-159 (report 89), slice 1 of 4. Workers and the PR station trampled each
     - Brian's press runs and tells the holder ("because Brian pressed it");
     - another session's press is asked of the holder.
   - Safety treats a GitHub MCP tool that writes a branch (`push_files`, `create_or_update_file`, `delete_file`, `create_branch`, `update_ref`, `merge_pull_request`, `update_pull_request_branch`) as a push it cannot read.
+- Follow-up commit `fix(prs): a press's actor is scoped to its own call chain`. The actor used to sit in a map keyed by PR, so a lane writing the same PR during Brian's press could borrow his authority. It now lives in an `AsyncLocalStorage` that `LeaseIo` injects (`actingAs`/`actor`, in `lease-io.ts`), so only the writes the press makes carry it.
 - No daemon or protocol change: reload.

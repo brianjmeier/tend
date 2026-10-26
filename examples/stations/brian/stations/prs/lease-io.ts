@@ -1,7 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { decodeLeaseBook, decodePushLog, leaseBookText, type FeedEntry, type LeaseBook, type SessionHolder } from "./lib/pr-leases";
+import { decodeLeaseBook, decodePushLog, leaseBookText, type Actor, type FeedEntry, type LeaseBook, type SessionHolder } from "./lib/pr-leases";
 import { feedPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
@@ -44,6 +45,7 @@ export const leaseIoOf = (seams: {
 	const path = leaseBookPath(seams.environment);
 	let tail: Promise<unknown> = Promise.resolve();
 	const book = async (): Promise<LeaseBook> => decodeLeaseBook(await seams.files.read(path));
+	const acting = new AsyncLocalStorage<Actor>();
 	return {
 		station: seams.station,
 		book,
@@ -64,5 +66,7 @@ export const leaseIoOf = (seams: {
 		sessions: async () => leaseSessionsOf(seams.files, await seams.workers(), seams.own()),
 		pushes: async () => decodePushLog(await seams.files.read(pushLogPath(seams.environment))),
 		tell: ({ to, body, requestId }) => seams.send(to, body, requestId),
+		actingAs: (actor, run) => acting.run(actor, run),
+		actor: () => acting.getStore() ?? null,
 	};
 };

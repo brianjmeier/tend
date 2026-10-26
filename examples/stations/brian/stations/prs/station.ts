@@ -303,7 +303,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		});
 	const actorOf = (caller: ActionProps["caller"], hand: Hand): Actor => (hand.kind === "agent" && caller.kind === "agent" ? { kind: "session", id: caller.sessionId } : { kind: "brian" });
 	const leased = <I extends { pr: number },>(act: (standing: Store, input: I, hand: Hand) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) =>
-		handed<I>(asCalled, (standing, pressed, hand) => standing.leases.acting(actorOf(ctx.caller, hand), pressed.pr, () => act(standing, pressed, hand)))(tend, input, ctx);
+		handed<I>(asCalled, (standing, pressed, hand) => standing.leases.acting(actorOf(ctx.caller, hand), () => act(standing, pressed, hand)))(tend, input, ctx);
 	const briefs = async (sessionId: string): Promise<boolean> => {
 		const standing = await standingOf();
 		return standing.kind === "readable" && standing.store.subjectOfSession(sessionId) !== null;

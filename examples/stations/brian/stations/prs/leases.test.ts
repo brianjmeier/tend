@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { memoryLeases } from "./testing/leases";
 import { REBASED_HEAD, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type World, type WorldPull } from "./testing/world";
 
@@ -103,6 +104,21 @@ describe("a write someone asks Pull Requests for", () => {
 		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 4058 }]);
 		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ by: "brian", what: "rebase" })]);
 		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("because Brian pressed it") })]);
+	});
+
+	test("a press's actor reaches only the writes it makes, not work running beside it", async () => {
+		const leases = memoryLeases();
+		let release = () => {};
+		const held = new Promise<void>((resolve) => { release = resolve; });
+		const seen: unknown[] = [];
+		const pressed = leases.actingAs({ kind: "brian" }, async () => {
+			await held;
+			seen.push(leases.actor());
+		});
+		seen.push(leases.actor());
+		release();
+		await pressed;
+		expect(seen).toEqual([null, { kind: "brian" }]);
 	});
 
 	test("another session's press is asked of the holder, not written", async () => {

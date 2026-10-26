@@ -13,6 +13,8 @@ export type LeaseIo = {
 	sessions: () => Promise<LeaseSessions>;
 	pushes: () => Promise<PushRecord[]>;
 	tell: (told: Told) => Promise<void>;
+	actingAs: <T>(actor: Actor, run: () => Promise<T>) => Promise<T>;
+	actor: () => Actor | null;
 };
 
 export class LeaseHeld extends Error {
@@ -44,14 +46,13 @@ const askWords = (pr: number, verb: LeaseVerb) =>
 type Moved = { kind: string };
 const STATION: Actor = { kind: "station" };
 
-export const leaseGuarded = (io: Io): { io: Io; acting: <T>(actor: Actor, pr: number, run: () => Promise<T>) => Promise<T> } => {
+export const leaseGuarded = (io: Io): Io => {
 	const { leases } = io;
 	const station: Holder = { kind: "station", id: leases.station };
-	const permits = new Map<number, Actor>();
 	const byOf = (actor: Actor) => (actor.kind === "station" ? leases.station : actor.kind === "brian" ? "brian" : actor.id);
 	const admitted = async (pr: number, verb: LeaseVerb) => {
 		const at = iso(io.now());
-		const actor = permits.get(pr) ?? STATION;
+		const actor = leases.actor() ?? STATION;
 		const decision = await leases.mutate((book) => {
 			const decided = writeOf(book, pr, verb, leases.station, actor);
 			return { book: decided.kind === "take" ? withHolder(book, pr, station, at) : book, result: { decided, lease: leaseOf(book, pr) } };
@@ -83,12 +84,7 @@ export const leaseGuarded = (io: Io): { io: Io; acting: <T>(actor: Actor, pr: nu
 		if (tell !== null) await leases.tell({ to: tell.holder.id, requestId: `lease-wrote-${pr}-${what}-${at}`, body: `Pull Requests ${DID[verb](pr)} at ${clockOf(at)}, ${BECAUSE[tell.because]}.` });
 	};
 	const { setDraft } = io.github;
-	const acting = async <T,>(actor: Actor, pr: number, run: () => Promise<T>): Promise<T> => {
-		permits.set(pr, actor);
-		try { return await run(); }
-		finally { permits.delete(pr); }
-	};
-	const guarded: Io = {
+	return {
 		...io,
 		github: {
 			...io.github,
@@ -98,7 +94,6 @@ export const leaseGuarded = (io: Io): { io: Io; acting: <T>(actor: Actor, pr: nu
 		},
 		git: { ...io.git, squash: (pr, target) => movingHead(pr, "squash", () => io.git.squash(pr, target)) },
 	};
-	return { io: guarded, acting };
 };
 
 export type LeasedPr = LeasePr & { handedTo: string | null };
