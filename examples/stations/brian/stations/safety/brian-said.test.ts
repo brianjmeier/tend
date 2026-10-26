@@ -170,6 +170,37 @@ describe("Brian's word given in another session", () => {
 		await expect(made.asAgent(LEAD.sessionId, "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: true, quote: BRIAN })).rejects.toThrow("Only the Safety reviewer of");
 	});
 
+	test("the session is found from the label Safety prints, its id or its callsign, and the question reaches its reviewer", async () => {
+		for (const session of ["sandy-bear (sess-d6f9f3d6-248a)", "sandy-bear", "sess-d6f9f3d6-248a", "sandy-bear's conversation"]) {
+			const made = world();
+			await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+			await organizerSpoke(made, [said("user", BRIAN)]);
+			await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+			const asked = made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session, claim: BRIAN });
+			await made.settle();
+			await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), said: true, quote: BRIAN });
+			expect(await asked).toMatchObject({ said: true, quote: BRIAN, session: "sandy-bear (sess-d6f9f3d6-248a)" });
+		}
+	});
+
+	test("a station named instead of a session is refused with the forms to name it by", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);
+		await organizerSpoke(made, [said("user", BRIAN)]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		await expect(made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "prs", claim: BRIAN }))
+			.rejects.toThrow("prs is not another session Safety judges. Name the session by its id or callsign, e.g. sess-d6f9f3d6-248a or sandy-bear.");
+	});
+
+	test("a text naming two sessions is refused as ambiguous rather than guessed", async () => {
+		const made = world();
+		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD), gatedAs({ sessionId: "sess-other", callsign: "odd-fox", station: "workers" })]);
+		await organizerSpoke(made, [said("user", BRIAN)]);
+		await made.judge(pressOf(LEAD.sessionId), [said("user", MAIL)]);
+		await expect(made.asAgent(made.reviewerOf(LEAD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear or odd-fox (sess-other)", claim: BRIAN }))
+			.rejects.toThrow("names more than one session");
+	});
+
 	test("an organizer's reviewer that does not answer in time leaves the press refused with the ask-Brian wording", async () => {
 		const made = world();
 		await made.gated([gatedAs(ORGANIZER), gatedAs(LEAD)]);

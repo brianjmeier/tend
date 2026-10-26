@@ -51,13 +51,18 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 		const callsign = known.get(id)?.callsign ?? null;
 		return callsign === null ? id : `${callsign} (${id})`;
 	};
-	const resolve = (named: string): string | null => {
-		const wanted = named.trim().toLowerCase();
-		const found = [...known.values()].find((session) => session.id.toLowerCase() === wanted || session.callsign?.toLowerCase() === wanted);
-		if (found !== undefined) return found.id;
-		return [...options.transcripts.keys()].find((id) => id.toLowerCase() === wanted) ?? null;
-	};
 	const namesOf = (id: string): string[] => [id, ...(known.get(id)?.callsign ? [known.get(id)!.callsign!] : [])];
+	const resolve = (named: string): string[] => {
+		const words = new Set(named.toLowerCase().split(/[^\w-]+/));
+		const ids = new Set([...known.keys(), ...options.transcripts.keys()]);
+		return [...ids].filter((id) => namesOf(id).some((name) => words.has(name.toLowerCase())));
+	};
+	const howToName = async (caller: string, words: string): Promise<string> => {
+		const others = [...known.keys()].filter((id) => id !== caller);
+		const named = (await Promise.all(others.map(async (id) => (await namedIn(caller, words, id).catch(() => false)) ? [id] : []))).flat();
+		const examples = named.map((id) => namesOf(id).join(" or ")).join("; ");
+		return examples === "" ? "Name the session by its id or callsign." : `Name the session by its id or callsign, e.g. ${examples}.`;
+	};
 
 	const namedIn = async (caller: string, words: string, about: string): Promise<boolean> => {
 		const own = options.transcripts.get(caller);
@@ -99,8 +104,10 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			const caller = waiting.caller;
 			if (caller === null) throw new Error(`Check ${input.check} has no session to ask about.`);
 			if (asked.has(input.check)) throw new Error(`One question per check: ${input.check} has asked already.`);
-			const about = resolve(input.session);
-			if (about === null || about === caller) throw new Error(`${input.session} is not another session Safety judges.`);
+			const named = resolve(input.session).filter((id) => id !== caller);
+			if (named.length > 1) throw new Error(`${input.session} names more than one session: ${named.map(labelOf).join(", ")}. ${await howToName(caller, waiting.words)}`);
+			const about = named[0];
+			if (about === undefined) throw new Error(`${input.session} is not another session Safety judges. ${await howToName(caller, waiting.words)}`);
 			asked.add(input.check);
 			const isNamed = known.get(caller)?.parentId === about || await namedIn(caller, waiting.words, about).catch(() => false);
 			if (!isNamed) {

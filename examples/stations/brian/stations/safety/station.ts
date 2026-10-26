@@ -63,7 +63,7 @@ const verdictInput = {
 } as const;
 const askInput = {
 	check: { type: "string", description: "The check that rests on Brian's word elsewhere." },
-	session: { type: "string", description: "The session where Brian spoke: its id or callsign, as the check names it, or the session that delegated this one." },
+	session: { type: "string", description: "The session where Brian spoke, by its id or callsign as the check names it, or the session that delegated this one: e.g. sess-d6f9f3d6-248a, sandy-bear or sandy-bear (sess-d6f9f3d6-248a)." },
 	claim: { type: "string", description: "What Brian is said to have decided there, in a sentence." },
 } as const;
 const answerInput = {
