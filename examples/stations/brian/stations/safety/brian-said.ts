@@ -22,16 +22,16 @@ export type BrianSaidOptions = { stationId: string; clock: KitTimers; newId: () 
 
 const ASK_BRIAN = "Ask Brian in this session.";
 const MIN_QUOTE_WORDS = 2;
-const QUOTE_CONTEXT_CHARS = 200;
+const QUOTE_MARGIN_CHARS = 200;
 
 const normalized = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
 const wordCount = (text: string): number => normalized(text).split(" ").filter((word) => word !== "").length;
-const inContext = (message: string, quote: string): string | null => {
+const aroundQuote = (message: string, quote: string): string | null => {
 	const whole = message.replace(/\s+/g, " ").trim();
 	const at = whole.toLowerCase().indexOf(normalized(quote));
 	if (normalized(quote) === "" || at < 0 || (whole.length !== normalized(quote).length && wordCount(quote) < MIN_QUOTE_WORDS)) return null;
-	const start = Math.max(0, at - QUOTE_CONTEXT_CHARS);
-	const end = Math.min(whole.length, at + normalized(quote).length + QUOTE_CONTEXT_CHARS);
+	const start = Math.max(0, at - QUOTE_MARGIN_CHARS);
+	const end = Math.min(whole.length, at + normalized(quote).length + QUOTE_MARGIN_CHARS);
 	return `${start > 0 ? "…" : ""}${whole.slice(start, end)}${end < whole.length ? "…" : ""}`;
 };
 const parentOf = (session: GatedSession): string | null => {
@@ -120,7 +120,7 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			const answer = await answered;
 			if (answer === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} did not answer in time.`));
 			const quote = (answer.quote ?? "").trim();
-			const found = words.map((word) => inContext(word, quote)).find((context) => context !== null) ?? null;
+			const found = words.map((word) => aroundQuote(word, quote)).find((excerpt) => excerpt !== null) ?? null;
 			if (!answer.said) return settle(input.check, refused(about, `Asked the Safety reviewer of ${labelOf(about)}: Brian did not say so there.`));
 			if (found === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} quoted words that are not Brian's own there.`));
 			const session = labelOf(about);
