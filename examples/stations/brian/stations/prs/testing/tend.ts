@@ -61,7 +61,7 @@ type RollupCheck = NonNullable<PullNode["commits"]["nodes"][number]["commit"]["s
 const rollupOf = (pull: WorldPull): PullNode["commits"]["nodes"][number]["commit"]["statusCheckRollup"] => {
   const ci = pull.ci ?? "green"
   if (ci === "unknown" && pull.reviewBotCheck === undefined) return null
-  const run = (name: string, status: string, conclusion: string | null): RollupCheck => ({ __typename: "CheckRun", name, status, conclusion })
+  const run = (name: string, status: string, conclusion: string | null): RollupCheck => ({ __typename: "CheckRun", name, status, conclusion, startedAt: null })
   const checks: RollupCheck[] = {
     green: [run("build", "COMPLETED", "SUCCESS"), run("test", "COMPLETED", "SUCCESS")],
     failing: [run("build", "COMPLETED", "SUCCESS"), ...(pull.failingChecks ?? ["test"]).map((name) => run(name, "COMPLETED", "FAILURE"))],

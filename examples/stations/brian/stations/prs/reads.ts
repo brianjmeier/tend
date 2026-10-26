@@ -1,4 +1,4 @@
-import { checkStateOf, worstByName, type CheckState } from "./lib/github";
+import { checkStateOf, latestByName, type CheckRead, type CheckState } from "./lib/github";
 import { isRecord } from "./lib/decode";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { count, field, githubCalls, graphqlArgv, list, NOT_FOUND, Refused, text, type Repository } from "./github-calls";
@@ -75,7 +75,7 @@ export const pagedText = (body: string, page: number | undefined, limit = PAGE_B
 };
 
 const CHECK_NODE = `__typename
-	... on CheckRun { databaseId name status conclusion detailsUrl }
+	... on CheckRun { databaseId name status conclusion startedAt detailsUrl }
 	... on StatusContext { context state targetUrl }`;
 
 const ROW = `fragment Row on PullRequest {
@@ -87,11 +87,11 @@ const ROW = `fragment Row on PullRequest {
 
 const SEVERITY: Readonly<Record<CheckState, number>> = { failing: 0, pending: 1, passing: 2, skipped: 3 };
 
-const ciOf = (states: readonly { name: string; state: CheckState }[]): Ci => {
-	const worst = [...worstByName(states).values()];
-	if (worst.length === 0) return "none";
-	if (worst.includes("failing")) return "failing";
-	return worst.includes("pending") ? "pending" : "passing";
+const ciOf = (checks: readonly CheckRead[]): Ci => {
+	const latest = latestByName(checks).map((check) => check.state);
+	if (latest.length === 0) return "none";
+	if (latest.includes("failing")) return "failing";
+	return latest.includes("pending") ? "pending" : "passing";
 };
 
 const headCommitOf = (pr: unknown): unknown => list(field(pr, "commits", "nodes")).map((node) => field(node, "commit")).find((commit) => text(field(commit, "oid")) === text(field(pr, "headRefOid")));
@@ -285,7 +285,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 			const check = checkOf(node, commit);
 			return check === null ? [] : [check];
 		});
-		return { summary: ciOf(rows), rows: sortedBy(rows, (row) => SEVERITY[row.state]) };
+		return { summary: ciOf(knownStates(list(field(checkNodesOf(pr), "nodes")))), rows: sortedBy(rows, (row) => SEVERITY[row.state]) };
 	};
 
 	const findByCommit = async (repo: Repository, commit: string, state: FindState, limit: number) => {

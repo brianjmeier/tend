@@ -151,3 +151,14 @@ test("CI is done and green apart from the review bot's own check, which only say
 	expect(factsAt({ ci: "running" })).toMatchObject({ isCiDoneAndGreen: false, isReviewBotRunning: false });
 	expect(factsAt({ ci: "failing" })).toMatchObject({ isCiDoneAndGreen: false });
 });
+
+test("a check cancelled in favour of a later run that passed leaves CI green, whatever GitHub's own rollup says", () => {
+	const now = Date.parse("2026-10-26T21:00:00Z");
+	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now, reviewHours: IN_HOURS };
+	const pr = { number: 4112, author: "colleague" };
+	const node = nodeOf(pr, { prs: [pr] }, now, now - 60 * 60_000);
+	const gate = (conclusion: string, startedAt: string) => ({ __typename: "CheckRun" as const, name: "ADR Approval Gate", status: "COMPLETED", conclusion, startedAt });
+	const factsWith = (nodes: ReturnType<typeof gate>[]) => factsOf({ ...node, commits: { nodes: node.commits.nodes.map(({ commit }) => ({ commit: { ...commit, statusCheckRollup: { state: "FAILURE" as const, checks: { pageInfo: { hasNextPage: false }, nodes } } } })) } }, who);
+	expect(factsWith([gate("CANCELLED", "2026-10-26T20:16:59Z"), gate("SUCCESS", "2026-10-26T20:17:12Z")])).toMatchObject({ isCiFailing: false, isCiGreen: true, isCiDoneAndGreen: true });
+	expect(factsWith([gate("SUCCESS", "2026-10-26T20:16:59Z"), gate("CANCELLED", "2026-10-26T20:17:12Z")])).toMatchObject({ isCiFailing: true, isCiGreen: false, isCiDoneAndGreen: false });
+});

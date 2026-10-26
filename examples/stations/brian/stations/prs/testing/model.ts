@@ -148,7 +148,7 @@ const nodeOf = (side: Side): PullNode => ({
   reviewRequestEvents: { pageInfo: { hasPreviousPage: false }, nodes: [] },
   labels: { pageInfo: { hasNextPage: false }, nodes: side.isAdr ? [{ name: "adr" }] : [] },
   reviewRequests: { pageInfo: { hasNextPage: false }, nodes: side.requested.map((login) => ({ requestedReviewer: { login } })) },
-  commits: { nodes: [{ commit: { committedDate: iso(COMMITTED_AT), statusCheckRollup: { state: side.rollup, checks: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: "test", status: side.rollup === "PENDING" ? "IN_PROGRESS" : "COMPLETED", conclusion: side.rollup === "PENDING" ? null : side.rollup }] } }, author: { user: { login: side.author } } } }] },
+  commits: { nodes: [{ commit: { committedDate: iso(COMMITTED_AT), statusCheckRollup: { state: side.rollup, checks: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: "test", status: side.rollup === "PENDING" ? "IN_PROGRESS" : "COMPLETED", conclusion: side.rollup === "PENDING" ? null : side.rollup, startedAt: null }] } }, author: { user: { login: side.author } } } }] },
   myReviews: { nodes: side.myReviewAt === null ? [] : [{ commit: { oid: side.myReviewAt }, submittedAt: iso(MY_REVIEWED_AT) }] },
   myVerdicts: { nodes: side.myVerdict === null || side.myReviewAt === null ? [] : [{ commit: { oid: side.myReviewAt }, state: side.myVerdict }] },
   botReviews: { nodes: [] },
