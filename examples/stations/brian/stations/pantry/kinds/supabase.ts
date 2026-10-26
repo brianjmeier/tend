@@ -36,6 +36,7 @@ const PORT_LINE = /^(\s*[a-z_]*port\s*=\s*)(\d+)(.*)$/;
 const PROJECT_LINE = /^\s*project_id\s*=/;
 
 export const portBase = (block: number): number => 55_000 + 100 * block;
+export const databasePortOf = (block: number): number => portBase(block) + 22;
 
 export const rewriteConfig = (text: string, project: string, block: number): string =>
 	text.split("\n").map((line) => {
@@ -259,12 +260,15 @@ export const migrationProblemOf = (files: readonly string[]): string | null => {
 export const preflightOf = async (source: string): Promise<string | null> =>
 	migrationProblemOf(await whenMissing(readdir(join(source, "migrations")), []));
 
-const DATABASE_ERROR = /\b(PANIC|FATAL|ERROR):/;
+const SERVER_TROUBLE: readonly RegExp[] = [/\bPANIC:/, /\bFATAL:/, /\bERROR:/];
+const CLIENT_LINE = /\s[^\s@[\]]+@[^\s@[\]]+\s+[A-Z]+:/;
 const SOURCE_FAILURE = /SQLSTATE|Applying migration|Seeding data/;
 const DATABASE_SAID_MAX = 600;
 
+const isDatabaseTrouble = (line: string): boolean => !CLIENT_LINE.test(line) && SERVER_TROUBLE.some((pattern) => pattern.test(line));
+
 const databaseErrorOf = (logs: string): string =>
-	clip(linesOf(logs).filter((line) => DATABASE_ERROR.test(line)).slice(-3).join("\n"), DATABASE_SAID_MAX);
+	clip(linesOf(logs).filter(isDatabaseTrouble).slice(-3).join("\n"), DATABASE_SAID_MAX);
 
 export class ToldFailure extends Error {
 	constructor(readonly trouble: Trouble, what: string) {

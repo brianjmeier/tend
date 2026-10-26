@@ -26,7 +26,7 @@ import {
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { countWord, listOf } from "./lib/text";
-import { blockOfPort, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
+import { blockOfPort, databasePortOf, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
@@ -56,6 +56,7 @@ export type Instance = {
 	createdAt: string;
 	idleSince?: string;
 	stoppedAt?: string;
+	failedAt?: string;
 };
 
 export type Lease = {
@@ -68,6 +69,7 @@ export type Lease = {
 	grantedAt: string;
 	renewedAt: string;
 	pausedAt: string | null;
+	kept: boolean;
 	request?: string;
 	configured?: Configured | null;
 };
@@ -85,6 +87,8 @@ export type PoolSettings = {
 	dataTtlMs: number;
 	leaseTtlMs: number;
 	goldenTtlMs: number;
+	failedTtlMs: number;
+	pausedTtlMs: number;
 	diskFloorBytes: number;
 	diskWaitMs: number;
 };
@@ -94,6 +98,8 @@ export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 	dataTtlMs: 24 * 60 * 60_000,
 	leaseTtlMs: 30 * 60_000,
 	goldenTtlMs: 24 * 60 * 60_000,
+	failedTtlMs: 30 * 60_000,
+	pausedTtlMs: 24 * 60 * 60_000,
 	diskFloorBytes: 15e9,
 	diskWaitMs: 10 * 60_000,
 };
@@ -234,7 +240,7 @@ export const createPantry = (deps: PoolDeps) => {
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
 				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
 			} catch (error) {
-				change = (held) => ({ ...held, state: "failed", error: messageOf(error) });
+				change = (held) => ({ ...held, state: "failed", error: messageOf(error), failedAt: iso(now()) });
 				text = (whose) => `${sentence(whose)} failed to start: ${messageOf(error)}`;
 			}
 			await settledInto((state) => {
@@ -411,7 +417,7 @@ export const createPantry = (deps: PoolDeps) => {
 			await deps.prepare(ask.source, workdir, projectOf(id), block);
 			await deps.driver.cloneVolume({ project: goldenProjectOf(golden.key), image: golden.image }, projectOf(id));
 		} catch (error) {
-			return { kind: "unprepared", state: withInstance(recorded, id, (held) => ({ ...held, state: "failed", error: messageOf(error) })), error };
+			return { kind: "unprepared", state: withInstance(recorded, id, (held) => ({ ...held, state: "failed", error: messageOf(error), failedAt: iso(now()) })), error };
 		}
 		const instance: Instance = { ...preparing, state: "starting" };
 		return { kind: "placed", state: noted(withInstance(recorded, id, () => instance), `Starting ${ask.mode === "shared" ? "a shared" : "an isolated"} database for ${ask.holder.name}.`), instance };
@@ -424,7 +430,7 @@ export const createPantry = (deps: PoolDeps) => {
 		};
 		const held = state.leases.find((lease) => isHeldBy(lease, ask.holder, ask.slot, ask.mode) && lease.needs === ask.needs && isOnThisSchema(lease));
 		if (held === undefined || ask.fresh) return { state, lease: null };
-		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()), pausedAt: null };
+		const lease: Lease = { ...held, request: requestId, configured: undefined, renewedAt: iso(now()), pausedAt: null, kept: false };
 		return { state: withLease(state, held.id, () => lease), lease };
 	};
 
@@ -587,7 +593,7 @@ export const createPantry = (deps: PoolDeps) => {
 			return place.state;
 		}
 		const at = iso(now());
-		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, slot: ask.slot, holder: ask.holder, grantedAt: at, renewedAt: at, pausedAt: null, request: request.id };
+		const lease: Lease = { id: `l-${deps.newId()}`, instance: place.instance.id, mode: ask.mode, needs: ask.needs, slot: ask.slot, holder: ask.holder, grantedAt: at, renewedAt: at, pausedAt: null, kept: false, request: request.id };
 		return progress(pass, { ...place.state, leases: [...place.state.leases, lease] }, lease, request);
 	};
 
@@ -628,10 +634,12 @@ export const createPantry = (deps: PoolDeps) => {
 	const serveRenew = async (pass: RequestPass, state: PoolState, request: StationRequest): Promise<PoolState> => {
 		let holders: ReadonlySet<string>;
 		let paused: ReadonlySet<string>;
+		let names: Readonly<Record<string, string>> | null;
 		try {
 			const ask = renewAskOf(request.input);
 			holders = new Set(ask.holders);
 			paused = new Set(ask.paused);
+			names = ask.names;
 		} catch (error) {
 			await refuse(pass, request, messageOf(error));
 			return state;
@@ -642,9 +650,15 @@ export const createPantry = (deps: PoolDeps) => {
 		const isUnknown = (lease: Lease): boolean => !isNamed(lease) && lease.request === undefined && Date.parse(lease.grantedAt) < askedAt;
 		const renewed = state.leases.filter(isNamed).map((lease) => lease.id);
 		await settleOnce(pass.tend.requests, request.id, { result: { renewed } });
+		const named = (lease: Lease): Lease => {
+			if (names === null) return lease;
+			const { sessionId } = lease.holder;
+			const name = names[sessionId] ?? (lease.holder.name === sessionId ? `gone · ${sessionId}` : lease.holder.name);
+			return { ...lease, holder: { ...lease.holder, name } };
+		};
 		const kept = (lease: Lease): Lease => {
-			if (holders.has(lease.holder.sessionId)) return { ...lease, renewedAt: at, pausedAt: null };
-			if (paused.has(lease.holder.sessionId)) return { ...lease, renewedAt: at, pausedAt: lease.pausedAt ?? at };
+			if (holders.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: null, kept: false });
+			if (paused.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: lease.pausedAt ?? at });
 			return lease;
 		};
 		return released({ ...state, leases: state.leases.map(kept) }, state.leases.filter(isUnknown).map((lease) => lease.id), "Workers no longer names its holder");
@@ -679,6 +693,40 @@ export const createPantry = (deps: PoolDeps) => {
 		return released(state, stale, "nobody renewed it");
 	};
 
+	const pausedEnded = async (state: PoolState): Promise<PoolState> => {
+		const cutoff = now() - deps.settings.pausedTtlMs;
+		const going = state.leases.filter((lease) => lease.pausedAt !== null && !lease.kept && lease.request === undefined && Date.parse(lease.pausedAt) < cutoff);
+		if (going.length === 0) return state;
+		const leases = state.leases.filter((lease) => !going.includes(lease));
+		const emptied = state.instances.filter((instance) => going.some((lease) => lease.instance === instance.id) && !leases.some((lease) => lease.instance === instance.id) && !jobs.has(instance.id));
+		let current = withRemovalRecorded({ ...state, leases }, new Set(emptied.map((instance) => instance.id)), new Set());
+		await deps.store.write(current);
+		for (const instance of emptied) {
+			try {
+				await destroy(instance.id);
+				current = { ...current, instances: current.instances.filter((held) => held.id !== instance.id) };
+			} catch (error) {
+				current = putAwayFailed(current, instance, error);
+			}
+		}
+		const whose = listOf(going.map((lease) => lease.holder.name));
+		const told = going.length === 1
+			? `Released the database ${whose} held, and dropped it with its data: its holder was paused for over a day.`
+			: `Released the databases ${whose} held, and dropped them with their data: their holders were paused for over a day.`;
+		return noted(current, told);
+	};
+
+	const failedAtOf = (instance: Instance): string => instance.failedAt ?? instance.createdAt;
+
+	const failedRemoved = async (state: PoolState, instance: Instance): Promise<PoolState> => {
+		await deps.driver.takeDown(projectOf(instance.id));
+		await deps.removeWorkdir(instance.workdir);
+		const firstLine = instance.error?.split("\n")[0];
+		const why = firstLine === undefined ? "" : `: ${firstLine}`;
+		const after = { ...state, instances: state.instances.filter((held) => held.id !== instance.id) };
+		return noted(after, `Removed the failed database on :${databasePortOf(instance.block)} (failed at ${failedAtOf(instance).slice(11, 16)}${why})`);
+	};
+
 	const putAwayFailed = (state: PoolState, instance: Instance, error: unknown): PoolState => {
 		const message = messageOf(error);
 		if (instance.error === message) return state;
@@ -696,7 +744,8 @@ export const createPantry = (deps: PoolDeps) => {
 		const at = now();
 		const isIdle = (instance: Instance): boolean => leasesOn(state, instance.id).length === 0 && !jobs.has(instance.id);
 		const isDisposable = (instance: Instance): boolean =>
-			instance.state === "removing" || instance.state === "preparing" || instance.mode === "isolated" || instance.state === "failed" || (instance.state === "stopped" && at - Date.parse(instance.stoppedAt ?? iso(at)) > deps.settings.dataTtlMs);
+			instance.state === "removing" || instance.state === "preparing" || (instance.mode === "isolated" && instance.state !== "failed") || (instance.state === "stopped" && at - Date.parse(instance.stoppedAt ?? iso(at)) > deps.settings.dataTtlMs);
+		const isFailedLongEnough = (instance: Instance): boolean => instance.state === "failed" && at - Date.parse(failedAtOf(instance)) > deps.settings.failedTtlMs;
 		const going = new Set(state.instances.filter(isIdle).filter(isDisposable).map((instance) => instance.id));
 		const isNamed = (golden: Golden): boolean => state.instances.some((instance) => instance.golden === golden.key && !going.has(instance.id));
 		const isGoldenDisposable = (golden: Golden): boolean =>
@@ -710,6 +759,8 @@ export const createPantry = (deps: PoolDeps) => {
 				if (going.has(instance.id)) {
 					await destroy(instance.id);
 					current = noted({ ...current, instances: current.instances.filter((held) => held.id !== instance.id) }, `Removed ${described(current, instance)} and its data.`);
+				} else if (isFailedLongEnough(instance)) {
+					current = await failedRemoved(current, instance);
 				} else if (instance.state === "ready" && at - Date.parse(instance.idleSince ?? iso(at)) > deps.settings.idleGraceMs) {
 					await deps.driver.stop(instance.workdir, projectOf(instance.id), { keepData: true });
 					current = noted(withInstance(current, instance.id, (held) => ({ ...held, state: "stopped", stoppedAt: iso(at), error: undefined })), `Stopped ${described(current, instance)} after it sat idle; its data stays a day.`);
@@ -811,12 +862,12 @@ export const createPantry = (deps: PoolDeps) => {
 			id: instance.id, mode: instance.mode, needs: instance.needs, state: instance.state, block: instance.block, dirty: instance.dirty,
 			digest: instance.digest.slice(0, 12),
 			bytes: volumes.get(volumeOf(projectOf(instance.id))) ?? 0,
-			...(instance.connect === undefined ? {} : { url: apiOf(instance.connect) ?? instance.connect.dbUrl }),
+			...(instance.connect === undefined ? {} : { address: new URL(instance.connect.dbUrl).host }),
 			...(instance.idleSince === undefined ? {} : { idleSince: instance.idleSince }),
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
-			...(instance.error === undefined ? {} : { error: instance.error }),
+			...(instance.state !== "failed" || instance.error === undefined ? {} : { error: instance.error }),
 			...(waitingForMemory.has(memoryKeyOf(instance.id)) ? { waitingForMemory: true as const } : {}),
-			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined, paused: lease.pausedAt !== null })),
+			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined, paused: lease.pausedAt !== null, kept: lease.kept })),
 		})),
 		queue: pending
 			.filter((request) => request.kind === PANTRY_LEASE && !state.leases.some((lease) => lease.request === request.id))
@@ -888,6 +939,7 @@ export const createPantry = (deps: PoolDeps) => {
 		for (const request of ofKind(pending, PANTRY_RELEASE)) state = await serveRelease(requestPass, state, request, pending);
 		for (const request of ofKind(pending, PANTRY_RENEW)) state = await serveRenew(requestPass, state, request);
 		state = expired(state);
+		state = await pausedEnded(state);
 		const answered = new Set((await requestPass.tend.requests.list()).requests.filter((request) => request.outcome.state !== "pending").map((request) => request.id));
 		for (const request of ofKind(pending, PANTRY_LEASE).filter((candidate) => leaseAdmissionOf(answered.has(candidate.id)).kind === "open")) {
 			const before = state;
@@ -952,6 +1004,14 @@ export const createPantry = (deps: PoolDeps) => {
 			if (!state.leases.some((held) => held.id === lease)) throw new Error(`No lease ${lease} stands.`);
 			await deps.store.write(released(state, [lease], "you released it"));
 			return { released: [lease] };
+		}),
+		keep: (lease: string): Promise<{ kept: string[] }> => exclusive(async () => {
+			const state = await deps.store.read();
+			const held = state.leases.find((candidate) => candidate.id === lease);
+			if (held === undefined) throw new Error(`No lease ${lease} stands.`);
+			if (held.pausedAt === null) throw new Error(`${held.holder.name} is working; only a paused holder's database is kept.`);
+			await deps.store.write(noted(withLease(state, lease, (kept) => ({ ...kept, kept: true })), `Keeping the database ${held.holder.name} holds, data and all, until its holder works again.`));
+			return { kept: [lease] };
 		}),
 		stopStray: async (project: string): Promise<{ stopped: number }> => {
 			const state = await deps.store.read();

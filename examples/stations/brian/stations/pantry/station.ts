@@ -11,7 +11,7 @@ import { createPoolStore } from "./store";
 import type { PantryDraw } from "./view";
 
 const projectInput = { project: { type: "string", description: "The Supabase project id of a stack Pantry did not start." } } as const;
-const leaseInput = { lease: { type: "string", description: "The lease to let go now." } } as const;
+const leaseInput = { lease: { type: "string", description: "The lease." } } as const;
 const explainInput = {
 	request: { type: "string", description: "The lease request to explain." },
 } as const;
@@ -71,6 +71,12 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 				input: projectInput,
 				access: "user",
 				run: (tend, input: InferActionInput<typeof projectInput>) => pantryOf(tend).stopStray(input.project),
+			},
+			keepLease: {
+				description: "Keep a paused holder's database, data and all, past the day Pantry otherwise gives it; it is kept until its holder works again.",
+				input: leaseInput,
+				access: "user",
+				run: (tend, input: InferActionInput<typeof leaseInput>) => pantryOf(tend).keep(input.lease),
 			},
 			releaseLease: {
 				description: "Let a database lease go now; its Worker's next call to `database` asks again.",

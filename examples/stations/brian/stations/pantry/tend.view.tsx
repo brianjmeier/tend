@@ -16,6 +16,12 @@ const releasing = (input: object): Projection<LeaseRow> => ({
 	isSettled: (row) => row === undefined,
 });
 
+const keeping = (input: object): Projection<LeaseRow> => ({
+	subject: (input as { lease: string }).lease,
+	project: (row) => ({ ...row, kept: true }),
+	isSettled: (row) => row === undefined || row.kept,
+});
+
 const stopping = (input: object): Projection<StrayRow> => ({
 	subject: (input as { project: string }).project,
 	project: (row) => ({ ...row, isStopping: true }),
@@ -29,6 +35,7 @@ const SCHEMA_WORD: Record<DrawnSchema["state"], string> = { building: "preparing
 
 const leaseWord = (lease: LeaseRow, instance: DrawnInstance): string => {
 	if (lease.isReleasing) return "releasing";
+	if (lease.paused && lease.kept) return "paused · kept";
 	if (lease.paused) return "paused";
 	if (instance.waitingForMemory === true) return "waiting for memory";
 	if (instance.state === "starting") return "starting";
@@ -36,7 +43,7 @@ const leaseWord = (lease: LeaseRow, instance: DrawnInstance): string => {
 	return lease.configured ? instance.mode : "configuring";
 };
 
-const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
+const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_auto] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
 
 function Line({ dot, main, age, action }: { dot: DotState | null; main: ReactNode; age: string; action?: ReactNode }) {
 	return (
@@ -44,17 +51,17 @@ function Line({ dot, main, age, action }: { dot: DotState | null; main: ReactNod
 			<span className="flex justify-center">{dot === null ? null : <StateDot state={dot} />}</span>
 			<span className="flex min-w-0 items-center gap-2 text-note">{main}</span>
 			<span className="text-right text-meta text-faint tabular-nums">{age}</span>
-			<span className="flex justify-end">{action}</span>
+			<span className="flex justify-end gap-1">{action}</span>
 		</div>
 	);
 }
 
 function Quiet({ children }: { children: ReactNode }) {
-	return <span className="text-muted truncate">{children}</span>;
+	return <span className="text-muted shrink-0 whitespace-nowrap">{children}</span>;
 }
 
-function Url({ href }: { href: string | undefined }) {
-	return href === undefined ? null : <span className="font-mono text-meta text-faint truncate">{href.replace(/^https?:\/\//, "")}</span>;
+function Address({ address }: { address: string | undefined }) {
+	return address === undefined ? null : <span className="font-mono text-meta text-faint shrink-0 whitespace-nowrap">{address}</span>;
 }
 
 export default function PantryView({ draw, dispatch, stage }: RegionProps<PantryDraw>) {
@@ -64,10 +71,10 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 	const [latelyOpen, setLatelyOpen] = useState(true);
 	const leaseRows = useMemo(() => drawn.instances.flatMap((instance) => instance.leases.map((lease) => ({ ...lease, isReleasing: false }))), [drawn.instances]);
 	const strayRows = useMemo(() => drawn.strays.map((stray) => ({ ...stray, isStopping: false })), [drawn.strays]);
-	const leases = useIntents({ identity: "pantry:leases", rows: leaseRows, keyOf: (row) => row.id, dispatch, projectionOf: (_action, input) => releasing(input) });
+	const leases = useIntents({ identity: "pantry:leases", rows: leaseRows, keyOf: (row) => row.id, dispatch, projectionOf: (action, input) => (action === "keepLease" ? keeping(input) : releasing(input)) });
 	const strays = useIntents({ identity: "pantry:strays", rows: strayRows, keyOf: (row) => row.project, dispatch, projectionOf: (_action, input) => stopping(input) });
 	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
-	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
+	const failure = [...leaseRows.flatMap((row) => [leases.controls.state(controlKey("releaseLease", row.id)).failure, leases.controls.state(controlKey("keepLease", row.id)).failure]), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
 	const { figures, schemas, instances, queue, events, strayError, diskError } = drawn;
 	const inUse = instances.filter((instance) => instance.leases.length > 0 || (instance.state !== "ready" && instance.state !== "stopped"));
 	const kept = instances.filter((instance) => !inUse.includes(instance));
@@ -76,19 +83,19 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 
 	const holder = (lease: DrawnLease) => (
 		<Tip text={`${lease.station} · ${lease.holder}`}>
-			<button type="button" className="min-w-0 truncate cursor-pointer border-0 bg-transparent p-0 text-note text-ink hover:underline" onClick={() => stage.openSession?.(lease.holder, "tab")}>
+			<button type="button" className="min-w-0 flex-1 truncate text-left cursor-pointer border-0 bg-transparent p-0 text-note text-ink hover:underline" onClick={() => stage.openSession?.(lease.holder, "tab")}>
 				{lease.name}
 			</button>
 		</Tip>
 	);
 
 	const inUseRows = (instance: DrawnInstance) => {
-		const failed = instance.error === undefined ? null : (
+		const failed = instance.state !== "failed" || instance.error === undefined ? null : (
 			<Line key={`${instance.id}-error`} dot={null} age="" main={<span className="text-red truncate">{instance.error}</span>} />
 		);
 		if (instance.leases.length === 0) {
 			return [
-				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><Quiet>{instance.waitingForMemory === true ? "Waiting for memory" : UNHELD[instance.state]} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet></>} />,
+				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><span className="min-w-0 flex-1 truncate text-muted">{instance.waitingForMemory === true ? "Waiting for memory" : UNHELD[instance.state]} {instance.id}</span><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Address address={instance.address} /></>} />,
 				failed,
 			];
 		}
@@ -96,17 +103,25 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 			...instance.leases.map((drawnLease) => {
 				const lease = leaseOf(drawnLease.id) ?? { ...drawnLease, isReleasing: false };
 				const key = controlKey("releaseLease", lease.id);
+				const keepKey = controlKey("keepLease", lease.id);
 				const word = leaseWord(lease, instance);
 				return (
 					<Line
 						key={lease.id}
 						dot={lease.isReleasing ? "stopping" : instance.waitingForMemory === true ? "queued" : DOT[instance.state]}
 						age={ageOf(lease.since, now)}
-						main={<>{holder(lease)}<Quiet>{word}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Url href={instance.url} /></>}
+						main={<>{holder(lease)}<Quiet>{word}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Address address={instance.address} /></>}
 						action={
-							<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
-								Release
-							</Press>
+							<>
+								{lease.paused && !lease.kept && !lease.isReleasing ? (
+									<Press kind="quiet" size="sm" icon="archive" busy={leases.controls.state(keepKey).busy === true} onClick={() => leases.controls.run(keepKey, "keepLease", { lease: lease.id })}>
+										Keep
+									</Press>
+								) : null}
+								<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
+									Release
+								</Press>
+							</>
 						}
 					/>
 				);
@@ -136,7 +151,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 				<div>
 					<Plate label="Waiting for a database" count={queue.length} />
 					{queue.map((waiting) => (
-						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{WAITING_WORDS[waiting.waitingFor]}</Quiet><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
+						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="min-w-0 flex-1 truncate">{waiting.name}</span></Tip><Quiet>{WAITING_WORDS[waiting.waitingFor]}</Quiet><Quiet>{waiting.mode}</Quiet><Quiet>{waiting.needs}</Quiet></>} />
 					))}
 				</div>
 			)}
@@ -149,7 +164,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 								<Line
 									dot={DOT[instance.state]}
 									age={ageOf(instance.stoppedAt ?? instance.idleSince, now)}
-									main={<><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Url href={instance.url} /></>}
+									main={<><span className="min-w-0 flex-1 truncate text-muted">{instance.mode}</span><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Address address={instance.address} /></>}
 								/>
 							</div>
 						</Tip>

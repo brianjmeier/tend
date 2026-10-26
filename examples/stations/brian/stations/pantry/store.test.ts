@@ -20,7 +20,7 @@ const STATE: PoolState = {
 		{ key: "f".repeat(64), digest: "e".repeat(64), cli: "2.105.0", workdir: "/pantry/golden/ffffffffffff", createdAt: "2026-10-01T09:30:00.000Z", lastUsedAt: "2026-10-01T10:00:00.000Z", state: "failed", trouble: "source", error: "ERROR: column \"x\" does not exist" },
 	],
 	instances: [{ id: "a1", digest: "d".repeat(64), golden: "k".repeat(64), mode: "shared", needs: "auth", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { needs: "auth", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
-	leases: [{ id: "l-1", instance: "a1", mode: "shared", needs: "auth", slot: "main", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
+	leases: [{ id: "l-1", instance: "a1", mode: "shared", needs: "auth", slot: "main", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, kept: false, configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
 	events: [{ at: "2026-10-01T10:00:00.000Z", text: "a1 is up." }],
 };
 

@@ -37,7 +37,7 @@ type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
-type BoardSession = { id: string; alive: boolean; conversation?: { status: string } };
+type BoardSession = { id: string; alive: boolean; displayName?: string; callsign?: string; conversation?: { status: string } };
 type Mail = { send(input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }): Promise<unknown> };
 
 export const databaseInput = {
@@ -394,7 +394,9 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const renewAskOf = async (sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[] }> => {
+	const nameOf = (session: BoardSession): string | undefined => session.displayName?.trim() || session.callsign?.trim() || undefined;
+
+	const renewAskOf = async (sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[]; names: Record<string, string> }> => {
 		const standing = await deps.liveHolders();
 		const board = new Map(sessions.map((session) => [session.id, session]));
 		for (const holder of [...exitedSince.keys()].filter((held) => !standing.includes(held))) exitedSince.delete(holder);
@@ -407,7 +409,12 @@ export const createDatabases = (deps: {
 			const since = exitedSince.get(holder);
 			return since !== undefined && now() - since >= PAUSE_GRACE_MS;
 		};
-		return { holders: standing.filter((holder) => !isPaused(holder)), paused: standing.filter(isPaused) };
+		const names = Object.fromEntries(standing.flatMap((holder) => {
+			const session = board.get(holder);
+			const name = session === undefined ? undefined : nameOf(session);
+			return name === undefined ? [] : [[holder, name]];
+		}));
+		return { holders: standing.filter((holder) => !isPaused(holder)), paused: standing.filter(isPaused), names };
 	};
 
 	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[]; sessions: readonly BoardSession[] }): Promise<void> => {

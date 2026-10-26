@@ -302,6 +302,27 @@ describe("the driver", () => {
 		expect(calls).toContain("docker logs --follow --tail 400 supabase_db_pantry-1");
 	});
 
+	test("a start whose database logs hold only clients' query errors tells the CLI's own words, not the clients'", async () => {
+		const dbLogs = [
+			"2026-10-26 15:20:00.000 UTC [1] LOG:  starting PostgreSQL 17.6",
+			'2026-10-26 15:20:03.000 UTC [88] postgres@postgres ERROR:  relation "x" does not exist at character 15',
+			'2026-10-26 15:20:04.000 UTC [89] postgres@postgres FATAL:  terminating connection due to administrator command',
+			"2026-10-26 15:20:05.000 UTC [90] authenticator@postgres ERROR:  cannot use subquery in check constraint",
+		].join("\n");
+		const { driver } = fake({ ...QUIET, status: [1], startFailure: ["Using workdir /pantry/1", "failed to start docker container: address already in use", RERUN].join("\n"), dbLogs });
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => "", (error: Error) => error.message);
+		expect(failure).not.toContain("The database said");
+		expect(failure).not.toContain("relation");
+		expect(failure).toContain("failed to start docker container: address already in use");
+	});
+
+	test("a server's own ERROR, with no client before it, is still the database's trouble", async () => {
+		const dbLogs = "2026-10-26 15:20:01.000 UTC [12] ERROR:  could not extend file \"base/5/1259\": No space left on device";
+		const { driver } = fake({ ...QUIET, status: [1], startFailure: "supabase_db_pantry-1 container is not running: exited", dbLogs });
+		const failure = await driver.bringUp("/pantry/1", "pantry-1", { needs: "full" }).then(() => "", (error: Error) => error.message);
+		expect(failure).toStartWith("The database said: 2026-10-26 15:20:01.000 UTC [12] ERROR:  could not extend file");
+	});
+
 	test("a database whose logs end just after the CLI gives up is still heard, and the log follower is stopped once it is", async () => {
 		const FATAL = "2026-10-16 01:50:01.000 UTC [1] FATAL:  could not map anonymous shared memory: Cannot allocate memory";
 		let endLogs = (): void => {};

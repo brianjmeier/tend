@@ -22,7 +22,7 @@ export type DrawnSchema = {
 	waitingForMemory?: true;
 };
 
-export type DrawnLease = { id: string; holder: string; name: string; station: string; since: string; configured: boolean; paused: boolean };
+export type DrawnLease = { id: string; holder: string; name: string; station: string; since: string; configured: boolean; paused: boolean; kept: boolean };
 
 export type DrawnInstance = {
 	id: string;
@@ -33,7 +33,7 @@ export type DrawnInstance = {
 	dirty: boolean;
 	digest: string;
 	bytes: number;
-	url?: string;
+	address?: string;
 	idleSince?: string;
 	stoppedAt?: string;
 	error?: string;

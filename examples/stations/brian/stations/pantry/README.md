@@ -45,7 +45,11 @@ answers the lease with the connect info.
   Pantry's trouble, not your source's: …" (ask again, report it if it
   repeats). A failed start leads with the database container's own error,
   followed through `docker logs` while the CLI starts it, before the CLI
-  removes the container.
+  removes the container — but only the server's own trouble: PANIC and
+  FATAL lines, and ERROR lines the server logged itself (startup, recovery,
+  out of space). A line carrying a client's `user@db` is that client's query
+  error, never Pantry's; with none of the server's own, the CLI's words are
+  the failure. A row shows its error only while its database is `failed`.
 - **One checkout, many Workers** — a checkout's `.env` serves every Worker
   standing in it: a second `shared` ask lands on that one database with its own
   lease, and the file goes back only when the last of them has gone. A Worker
@@ -97,15 +101,26 @@ answers the lease with the connect info.
   volumes and network taken down by its project's label after the CLI's
   `stop --no-backup`. A lease nobody renews for 30 minutes goes (Workers renews
   its standing holders every 10).
+- **Failed databases** — a database that failed and that no lease names is
+  taken down 30 minutes after it failed: its containers, volume and network by
+  its project's label, then its workdir; its port block is free again, and one
+  event names its port, when it failed and the first line of why. One a lease
+  still names waits for that lease to be released or asked again.
 - **Holders that exited** — Workers' renew names its holders in two lists:
   `holders` (working) and `paused` (exited past Workers' 30-minute grace). A
   database whose holders are all paused is stopped with its data kept; a shared
   one keeps running while any holder works. A paused holder that is named
   working again, or asks for its database again, has it started before the
-  answer. A lease whose holder the renew names in neither list (Workers no
+  answer. A lease whose holders have all been paused for more than a day is
+  released and its database dropped with its data, in one event; the page's
+  Keep press on a paused row stops that clock until its holder works again.
+  The renew also carries `names`, each holder Workers can see by its session's
+  name, and the page shows that name; a holder known only by its raw id reads
+  "gone · <id>". A lease whose holder the renew names in neither list (Workers no
   longer stands it) is released at once, unless it was granted after the
   renew was asked. The page shows each holder as working or paused and each
-  database's disk.
+  database's disk and address (`host:port`, never the URL); a long holder name
+  is cut short, never the status, size or address beside it.
   A removal is saved as `removing` before its folder is deleted, so a pass
   interrupted midway is finished by the next one. A database is saved as
   `preparing` before its folder is copied, so no folder exists without a

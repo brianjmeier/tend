@@ -110,7 +110,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		while (jobs.length > 0) await jobs.shift();
 	};
 	const tend = { requests: kit.handle("workers"), sessions: { send }, manage } as unknown as WorkerTend;
-	let board: { id: string; alive: boolean; conversation?: { status: string } }[] = [];
+	let board: { id: string; alive: boolean; displayName?: string; conversation?: { status: string } }[] = [];
 	const tick = () => databases.tick(tend, { ...kit.props("workers"), sessions: board });
 	const onBoard = (sessions: typeof board) => { board = sessions; };
 	const leased = async (lease = "l-1") => {
@@ -654,7 +654,7 @@ describe("giving databases back", () => {
 		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
 		await s.tick();
 		await s.tick();
-		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [] }]);
+		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [], names: {} }]);
 		const [renew] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: renew!.id, result: { renewed: [] } });
 		await s.later(10 * 60_000);
@@ -670,20 +670,20 @@ describe("a holder that exited", () => {
 
 	test("a Worker exited past the grace is named paused on the next renew, and named live the moment it comes back", async () => {
 		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
-		s.onBoard([{ id: "worker-a", alive: true, conversation: { status: "exited" } }]);
+		s.onBoard([{ id: "worker-a", alive: true, displayName: "THE-6327 fix", conversation: { status: "exited" } }]);
 		await s.tick();
 		await s.later(29 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [] });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], names: { "worker-a": "THE-6327 fix" } });
 		await s.later(60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"] });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], names: { "worker-a": "THE-6327 fix" } });
 		const asked = renews(s).length;
 		await s.tick();
 		expect(renews(s)).toHaveLength(asked);
-		s.onBoard([{ id: "worker-a", alive: true, conversation: { status: "running" } }]);
+		s.onBoard([{ id: "worker-a", alive: true, displayName: "THE-6327 fix", conversation: { status: "running" } }]);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [] });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], names: { "worker-a": "THE-6327 fix" } });
 	});
 
 	test("a dead terminal counts as exited, and a Worker idle at its prompt does not", async () => {
@@ -692,7 +692,7 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(30 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"] });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"], names: {} });
 	});
 });
 

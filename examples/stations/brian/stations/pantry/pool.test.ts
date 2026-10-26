@@ -187,7 +187,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	};
 	const release = (holder: string) => workers.open({ id: `release-${holder}-${at}`, to: "pantry", kind: "release", input: { holder } });
 	let renews = 0;
-	const renew = (holders: string[], paused: string[] = []) => workers.open({ id: `renew-${++renews}`, to: "pantry", kind: "renew", input: { holders, paused } });
+	const renew = (holders: string[], paused: string[] = [], names?: Record<string, string>) => workers.open({ id: `renew-${++renews}`, to: "pantry", kind: "renew", input: { holders, paused, ...(names === undefined ? {} : { names }) } });
 	const reload = () => {
 		const fresh = createPantry({ ...deps, newId: () => String(++minted) });
 		return { pass: async () => { const draw = await fresh.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }); await fresh.settled(); return draw; } };
@@ -682,7 +682,7 @@ describe("moving the old pool over", () => {
 		});
 		const running = ["r1", "r2", "r3"].map((id, index) => old(id, "isolated", "ready", 12 + index));
 		const stopped = Array.from({ length: 9 }, (_, index) => old(`s${index}`, "shared", "stopped", 2 + index));
-		const failed = Array.from({ length: 6 }, (_, index) => old(`f${index}`, index % 2 === 0 ? "isolated" : "shared", "failed", 20 + index));
+		const failed = Array.from({ length: 6 }, (_, index) => ({ ...old(`f${index}`, index % 2 === 0 ? "isolated" : "shared", "failed", 20 + index), createdAt: "2026-10-01T09:00:00.000Z" }));
 		const leases = running.map((instance, index) => ({ id: `l-${instance.id}`, instance: instance.id, mode: "isolated", slot: "main", holder: { station: "workers", sessionId: `held-${index}`, name: `Worker ${index}` }, grantedAt: "2026-10-16T09:00:00.000Z", renewedAt: "2026-10-01T09:59:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }));
 		w.seed(poolStateOf({ instances: [...failed, ...stopped, ...running], leases, events: [] }));
 		w.leaveFolders([...stopped, ...running].map((instance) => instance.id), Date.parse("2026-10-15T18:00:00.000Z"));
@@ -690,7 +690,8 @@ describe("moving the old pool over", () => {
 		expect(w.state().instances.map((instance) => [instance.id, instance.state, instance.needs])).toEqual(running.map((instance) => [instance.id, "ready", "full"]));
 		expect(w.state().leases.map((lease) => [lease.id, lease.needs])).toEqual(leases.map((lease) => [lease.id, "full"]));
 		expect(w.state().goldens).toEqual([]);
-		expect(w.calls.filter((call) => call.startsWith("stop ")).sort()).toEqual([...stopped, ...failed].map((instance) => `stop /pantry/${instance.id} --no-backup`).sort());
+		expect(w.calls.filter((call) => call.startsWith("stop ")).sort()).toEqual(stopped.map((instance) => `stop /pantry/${instance.id} --no-backup`).sort());
+		expect(w.calls.filter((call) => call.startsWith("take down ")).sort()).toEqual(failed.map((instance) => `take down pantry-${instance.id}`).sort());
 		expect(w.calls.filter((call) => call.startsWith("up "))).toEqual(running.map((instance) => `up pantry-${instance.id}`));
 		const again = await w.reload().pass();
 		expect(again.instances.map((instance) => instance.id)).toEqual(running.map((instance) => instance.id));
@@ -702,7 +703,7 @@ describe("moving the old pool over", () => {
 			...EMPTY_POOL,
 			since: "2026-10-01T09:00:00.000Z",
 			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
-			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null }],
+			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null, kept: false }],
 		});
 		w.schemas("schema-1");
 		await w.reload().pass();
@@ -816,7 +817,7 @@ describe("putting away what nobody holds", () => {
 		expect(draw.events.map((event) => event.text).filter((text) => text.startsWith("Removed"))).toEqual(["Removed the isolated database on :55121 and its data."]);
 	});
 
-	test("a removal that keeps failing is told once and drawn on its database, then goes when it can", async () => {
+	test("a removal that keeps failing is told once, never drawn as the row's error while it is not failed, then goes when it can", async () => {
 		const w = world();
 		await w.ask("a", "schema-1", "isolated");
 		await w.granted("a", "isolated");
@@ -826,7 +827,8 @@ describe("putting away what nobody holds", () => {
 		await w.pass();
 		const draw = await w.pass();
 		expect(draw.events.map((event) => event.text).filter((text) => text.startsWith("Could not"))).toEqual(["Could not put away the isolated database on :55121: supabase stop exited with status 1. Cannot connect to the Docker daemon."]);
-		expect(draw.instances).toMatchObject([{ id: "1", state: "removing", error: "supabase stop exited with status 1. Cannot connect to the Docker daemon." }]);
+		expect(draw.instances).toMatchObject([{ id: "1", state: "removing" }]);
+		expect(draw.instances[0]!.error).toBeUndefined();
 		w.failStop(null);
 		await w.pass();
 		expect(w.state().instances).toEqual([]);
@@ -862,7 +864,10 @@ describe("putting away what nobody holds", () => {
 		await w.pass();
 		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: expect.stringContaining("ENOSPC: no space left on device, copyfile") });
 		expect(w.outcomeOf("a")).toMatchObject({ refusal: expect.stringContaining("This is Pantry's trouble") });
-		expect(w.calls.slice(-2)).toEqual(["stop /pantry/1 --no-backup", "rm /pantry/1"]);
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "failed" }]);
+		w.later(31 * MINUTE);
+		await w.pass();
+		expect(w.calls.slice(-2)).toEqual(["take down pantry-1", "rm /pantry/1"]);
 		expect(w.state().instances).toEqual([]);
 	});
 
@@ -1006,7 +1011,7 @@ describe("putting away what nobody holds", () => {
 });
 
 describe("holders that exited", () => {
-	test("an exited Worker's isolated database is stopped with its data kept, and starts again when the Worker comes back", async () => {
+	test("an exited Worker's isolated database is stopped with its data kept, kept past a day when Keep is pressed, and starts again when the Worker comes back", async () => {
 		const w = world();
 		w.schemas("schema-1");
 		await w.ask("a", "schema-1", "isolated");
@@ -1018,6 +1023,7 @@ describe("holders that exited", () => {
 		expect(w.state().leases).toMatchObject([{ holder: { sessionId: "a" } }]);
 		expect(w.volumes.has("supabase_db_pantry-1")).toBe(true);
 		expect(paused.instances[0]!.leases).toMatchObject([{ name: "a name", paused: true }]);
+		await w.pantry.keep(w.state().leases[0]!.id);
 		w.later(2 * 24 * 60 * MINUTE);
 		await w.renew([], ["a"]);
 		await w.pass();
@@ -1214,5 +1220,155 @@ describe("a database waits for its machine's memory", () => {
 		await pantry.release("sess-a");
 		await pantry.pass();
 		expect(pantry.memoryLine).toEqual([]);
+	});
+});
+
+const HOUR = 60 * MINUTE;
+
+describe("a failed database", () => {
+	const failedStart = async (w: ReturnType<typeof world>) => {
+		w.schemas("schema-1");
+		w.fail("supabase start exited with status 1.\nfailed to bind host port");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "failed" }]);
+		expect(w.state().leases).toEqual([]);
+	};
+
+	test("one nobody holds stays for 30 minutes after it failed, then its containers, volume and workdir go, its block is freed, and one event says so", async () => {
+		const w = world();
+		await failedStart(w);
+		w.fail(null);
+		w.later(29 * MINUTE);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "failed" }]);
+		expect(w.calls.filter((call) => call.startsWith("take down") || call.startsWith("rm "))).toEqual([]);
+		w.later(2 * MINUTE);
+		const draw = await w.pass();
+		expect(w.state().instances).toEqual([]);
+		expect(w.calls.slice(-2)).toEqual(["take down pantry-1", "rm /pantry/1"]);
+		expect(draw.events.filter((event) => event.text.startsWith("Removed")).map((event) => event.text)).toEqual(["Removed the failed database on :55022 (failed at 10:00: supabase start exited with status 1.)"]);
+		await w.ask("b", "schema-1", "isolated");
+		await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("prepare")).at(-1)).toEndWith(" block 0");
+	});
+
+	test("one a live lease still names waits for that lease", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.renew([], ["a"]);
+		await w.pass();
+		w.fail("supabase start exited with status 1.");
+		await w.renew(["a"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "failed" }]);
+		w.later(31 * MINUTE);
+		await w.renew(["a"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "failed" }]);
+		expect(w.calls.filter((call) => call.startsWith("take down"))).toEqual([]);
+	});
+
+	test("its row shows its error; a ready or paused one's row never does, and a stop that succeeds clears it", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		w.failStop("supabase stop exited with status 1.");
+		await w.renew([], ["a"]);
+		const ready = await w.pass();
+		expect(w.state().instances).toMatchObject([{ state: "ready", error: "supabase stop exited with status 1." }]);
+		expect(ready.instances[0]!.error).toBeUndefined();
+		w.failStop(null);
+		await w.renew([], ["a"]);
+		const paused = await w.pass();
+		expect(w.state().instances[0]!.error).toBeUndefined();
+		expect(paused.instances[0]!.error).toBeUndefined();
+		const failing = world();
+		failing.schemas("schema-1");
+		failing.fail("supabase start exited with status 1.");
+		await failing.ask("a", "schema-1", "isolated");
+		await failing.granted("a", "isolated");
+		expect((await failing.pass()).instances).toMatchObject([{ state: "failed", error: "supabase start exited with status 1." }]);
+	});
+});
+
+describe("a paused lease", () => {
+	const pausedLease = async (w: ReturnType<typeof world>) => {
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		await w.renew([], ["a"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ state: "stopped" }]);
+		return w.state().leases[0]!.id;
+	};
+	const pausedFor = async (w: ReturnType<typeof world>, hours: number) => {
+		w.later(hours * HOUR);
+		await w.renew([], ["a"]);
+		return w.pass();
+	};
+
+	test("one paused 23 hours stays; at 25 hours it is released and its database dropped with its data, in one event", async () => {
+		const w = world();
+		await pausedLease(w);
+		await pausedFor(w, 23);
+		expect(w.state().leases).toHaveLength(1);
+		expect(w.state().instances).toMatchObject([{ state: "stopped" }]);
+		const draw = await pausedFor(w, 2);
+		expect(w.state().leases).toEqual([]);
+		expect(w.state().instances).toEqual([]);
+		expect(w.volumes.has("supabase_db_pantry-1")).toBe(false);
+		expect(w.calls.slice(-2)).toEqual(["stop /pantry/1 --no-backup", "rm /pantry/1"]);
+		const told = draw.events.map((event) => event.text).filter((text) => !text.startsWith("Removed the schema"));
+		expect(told[0]).toBe("Released the database a name held, and dropped it with its data: its holder was paused for over a day.");
+		expect(told.filter((text) => text.startsWith("Removed"))).toEqual([]);
+	});
+
+	test("Keep stops the clock: it stays at 48 hours, and Keep clears once its holder works again", async () => {
+		const w = world();
+		const lease = await pausedLease(w);
+		await w.pantry.keep(lease);
+		expect((await w.pass()).instances[0]!.leases).toMatchObject([{ paused: true, kept: true }]);
+		await pausedFor(w, 48);
+		expect(w.state().leases).toMatchObject([{ id: lease, kept: true }]);
+		expect(w.state().instances).toMatchObject([{ state: "stopped" }]);
+		await w.renew(["a"]);
+		await w.pass();
+		expect(w.state().leases).toMatchObject([{ id: lease, kept: false, pausedAt: null }]);
+		await w.renew([], ["a"]);
+		await w.pass();
+		await pausedFor(w, 25);
+		expect(w.state().leases).toEqual([]);
+	});
+});
+
+describe("a row", () => {
+	test("names its database by host:port alone, never the URL with its password", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.granted("a", "isolated");
+		await w.ask("b", "schema-1", "isolated", "full");
+		await w.granted("b", "isolated");
+		const draw = await w.pass();
+		expect(draw.instances.map((instance) => instance.address)).toEqual(["127.0.0.1:55122", "127.0.0.1:55322"]);
+		expect(JSON.stringify(draw)).not.toContain("postgres:postgres@");
+	});
+
+	test("names its holder by the session's name Workers reads, a holder with only its raw id as gone, and keeps a name Workers cannot read", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1");
+		await w.ask("sess-096ba7d7-f2c0", "schema-1");
+		await w.granted("a");
+		w.seed({ ...w.state(), leases: w.state().leases.map((lease) => (lease.holder.sessionId === "a" ? lease : { ...lease, holder: { ...lease.holder, name: lease.holder.sessionId } })) });
+		await w.renew(["a", "sess-096ba7d7-f2c0"], [], { a: "THE-6327 review" });
+		const draw = await w.pass();
+		expect(draw.instances[0]!.leases.map((lease) => lease.name)).toEqual(["THE-6327 review", "gone · sess-096ba7d7-f2c0"]);
+		await w.renew(["a", "sess-096ba7d7-f2c0"]);
+		expect((await w.pass()).instances[0]!.leases.map((lease) => lease.name)).toEqual(["THE-6327 review", "gone · sess-096ba7d7-f2c0"]);
 	});
 });
