@@ -1016,22 +1016,6 @@ test.each([
 })
 
 describe("the walking skeleton", () => {
-  test("one station file on disk renders on the board, loop running", async () => {
-    const { stationsRoot, writer, host } = await openWorld()
-    await writeStationDirectory(
-      stationsRoot,
-      "babysitters",
-      stationSource("pr-babysitters", "PR Babysitters", "v1"),
-    )
-    await host.tick()
-    const [station] = stationsOf(writer)
-    expect(station.id).toBe("pr-babysitters")
-    expect(station.title).toBe("PR Babysitters")
-    await eventually(() => {
-      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
-    })
-  })
-
   test("an unchanged reconcile publishes no revision", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(
@@ -1271,6 +1255,7 @@ describe("the walking skeleton", () => {
       stationSource("pr-babysitters", "PR Babysitters", "v1"),
     )
     await host.tick()
+    expect(stationsOf(writer)[0]).toMatchObject({ id: "pr-babysitters", title: "PR Babysitters" })
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
     })
@@ -1395,6 +1380,9 @@ describe("the walking skeleton", () => {
         .reload("workers", "not-the-active-fingerprint")
         .catch((error) => error.message),
     ).toBe('The station "workers" has no update ready to reload.')
+    expect(await host.reload("workers").catch((error) => error.message)).toBe(
+      'The station "workers" has no update ready to reload.',
+    )
   })
 
   test("a reload asking for the wrong fingerprint names the version that is ready", async () => {
@@ -2599,20 +2587,6 @@ describe("the walking skeleton", () => {
     await clock.whenPending(pending => pending.includes(0))
   })
 
-  test("reload refuses with the approved sentence when no version is pending", async () => {
-    const { stationsRoot, host } = await openWorld()
-    await writeStationDirectory(
-      stationsRoot,
-      "workers",
-      stationSource("workers", "Workers", "v1"),
-    )
-    await host.tick()
-
-    expect(await host.reload("workers").catch((error) => error.message)).toBe(
-      'The station "workers" has no update ready to reload.',
-    )
-  })
-
   test("a station declaring an agent records it on the board with its face, and a start through its action binds the conversation it spawns to the picked program from the machine's catalog (AG-03)", async () => {
     const { stationsRoot, writer, host, sessions } = await openWorld()
     const prepared = Symbol.for("ag03-prepared")
@@ -2784,6 +2758,9 @@ describe("the walking skeleton", () => {
       stationSource("pr-babysitters", "PR Babysitters", "v1"),
     )
     await host.tick()
+    await eventually(() => {
+      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
+    })
     await writeFile(
       join(directory, "tend.station.ts"),
       `throw new Error("busted edit")\nexport default {}`,
@@ -2791,6 +2768,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     const [station] = stationsOf(writer)
     expect(station.title).toBe("PR Babysitters")
+    expect(station.draw).toEqual({ mark: "v1" })
     expect(station.conditions).toEqual([
       expect.objectContaining({ kind: "reload-failing" }),
     ])
@@ -2930,6 +2908,7 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     const activeView = stationsOf(writer)[0].view!
+    const firstWhole = await wholeOf(directory)
     expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
 
     await writeFile(
@@ -2939,6 +2918,8 @@ describe("the walking skeleton", () => {
     await host.tick()
     const ready = stationsOf(writer)[0]
     expect(ready.view).toEqual(activeView)
+    expect(host.views.get("workers", firstWhole)).toContain("view one")
+    expect(host.views.get("workers", await wholeOf(directory))).toContain("view two")
     expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
 
     await host.reload("workers")
@@ -3013,27 +2994,6 @@ describe("the walking skeleton", () => {
     expect(stationsOf(writer)[0].title).toBe("Four")
   })
 
-  test("a view reload keeps its prior immutable href and serves the newest", async () => {
-    const { stationsRoot, writer, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "workers",
-      stationSource("workers", "Workers", "v1"),
-    )
-    const fingerprints: string[] = []
-    for (let version = 0; version < 2; version += 1) {
-      await writeFile(
-        join(directory, "tend.view.tsx"),
-        `export default function View() { return <p>view ${version}</p> }`,
-      )
-      await host.tick()
-      fingerprints.push(await wholeOf(directory))
-    }
-
-    expect(host.views.get("workers", fingerprints[0]!)).toContain("view 0")
-    expect(host.views.get("workers", fingerprints[1]!)).toContain("view 1")
-  })
-
   test("a non-ENOENT view stat failure keeps the last view and narrates reload-failing", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(
@@ -3059,27 +3019,6 @@ describe("the walking skeleton", () => {
     ])
   })
 
-  test("a directory that has never built shows as a directory-titled region", async () => {
-    const { stationsRoot, writer, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "fresh-typo",
-      `import { nope } from "tend"\nexport default nope`,
-    )
-    await host.tick()
-    const [station] = stationsOf(writer)
-    expect(station.id).toBe("dir:fresh-typo")
-    expect(station.title).toBe("fresh-typo")
-    expect(station.conditions[0].kind).toBe("reload-failing")
-
-    await writeFile(
-      join(directory, "tend.station.ts"),
-      stationSource("real-now", "Real Now", "v1"),
-    )
-    await host.tick()
-    expect(stationsOf(writer).map((entry) => entry.id)).toEqual(["real-now"])
-  })
-
   test("sessions an older build left under a gravestone come home when the directory first evaluates", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(
@@ -3088,7 +3027,11 @@ describe("the walking skeleton", () => {
       `import { nope } from "tend"\nexport default nope`,
     )
     await host.tick()
-    expect(stationsOf(writer)[0].id).toBe("dir:fresh-typo")
+    expect(stationsOf(writer)[0]).toMatchObject({
+      id: "dir:fresh-typo",
+      title: "fresh-typo",
+      conditions: [expect.objectContaining({ kind: "reload-failing" })],
+    })
 
     await writer.write((document) => ({
       ...document,
@@ -3131,7 +3074,7 @@ describe("the walking skeleton", () => {
       'The station "shared" has duplicate declarations.',
     )
     await Bun.sleep(50)
-    expect(station.draw).toBeNull()
+    expect(stationsOf(writer)[0].draw).toBeNull()
   })
 
   test("a running station outlives a late duplicate, frozen at its version", async () => {
@@ -5668,8 +5611,8 @@ export default defineStation({
     expect(await grantJournal!.list()).toHaveLength(2)
   })
 
-  test("a station lists every running station's agent-callable actions, and an agent's call to a confirmed one needs its confirmation", async () => {
-    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
+  test("a station lists every running station's agent-callable actions", async () => {
+    const { stationsRoot, host } = await openWorld()
     const source = (id: string, actions: string) => `
       import { defineStation, local, type Terminal } from "tend"
       const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -5688,13 +5631,6 @@ export default defineStation({
       { station: "prs", stationTitle: "PRS", action: "close", operation: "actions.prs.close", description: "Close a pull request.", access: "user", delegable: true, confirm: "confirmed", runsOn: "here" },
       { station: "prs", stationTitle: "PRS", action: "fix", operation: "actions.prs.fix", title: "Fix", description: "Fix a pull request.", access: "all", delegable: false, runsOn: "here" },
     ])
-    const assistant = await sessions.userVerbs().spawnInto("day", { displayName: "Assistant", launch: { executable: "sh" } })
-    const token = writer.current().stations.find((station) => station.id === "day")!.sessions.find((session) => session.id === assistant.id)!.token
-    await sessions.verbsFor("day").mintGrant!({ sessionId: assistant.id, for: "user", resources: ["@action"], operations: ["actions.prs.close"], epoch: "picked" })
-    await expect(host.invokeAction("prs", "close", { pr: 7 }, token)).rejects.toThrow("asks for confirmation: a call sets confirmed: true")
-    expect(await host.invokeAction("prs", "close", { pr: 7, confirmed: true }, token)).toEqual({ closed: 7 })
-    await expect(host.invokeAction("prs", "close", { pr: 8 })).rejects.toThrow("asks for confirmation: a call sets confirmed: true")
-    expect(await host.invokeAction("prs", "close", { pr: 8, confirmed: true })).toEqual({ closed: 8 })
   })
 
   test("DAY-07: a station's listing adds what the machines this daemon reaches host, each naming its host; one this daemon hosts too stays its own; a daemon's own answer is only its own", async () => {
@@ -6615,25 +6551,6 @@ export default defineStation({
       "alpha-station",
       "zulu-station",
     ])
-  })
-
-  test("draws persist across a reload — the region is not blanked", async () => {
-    const { stationsRoot, writer, host } = await openWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "babysitters",
-      stationSource("pr-babysitters", "PR Babysitters", "v1"),
-    )
-    await host.tick()
-    await eventually(() => {
-      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
-    })
-    await writeFile(
-      join(directory, "tend.station.ts"),
-      `throw new Error("busted")\nexport default {}`,
-    )
-    await host.tick()
-    expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
   })
 
   test("a station's board survives reconciliation unchanged, as a session's does", async () => {
@@ -8827,25 +8744,6 @@ export default defineStation({
 })
 `
 
-  test("a failure the restarted code leaks while its restart is still finishing stops the station", async () => {
-    const seam: { leakOnStart: boolean; contain: (reason: unknown) => boolean } = { leakOnStart: false, contain: () => false }
-    const slots = globalThis as unknown as Record<symbol, unknown>
-    slots[Symbol.for(SEAM)] = seam
-    restores.push(() => { delete slots[Symbol.for(SEAM)] })
-    const { stationsRoot, writer, host } = await openWorld()
-    seam.contain = (reason) => host.containFailure(reason)
-    await writeStationDirectory(stationsRoot, "leaky", leakingStation)
-    await host.tick()
-    await eventually(() => { expect(stationsOf(writer).find((station) => station.id === "leaky")?.conditions).toEqual([]) })
-    seam.leakOnStart = true
-    await host.invokeAction("leaky", "leak", {})
-    await eventually(() => {
-      expect(stationsOf(writer).find((station) => station.id === "leaky")?.conditions).toEqual([
-        { kind: "stopped-after-failure", detail: expect.stringContaining("The restarted code failed as it started.") },
-      ])
-    })
-  })
-
   const stoppedLeaky = async () => {
     const seam: { leakOnStart: boolean; contain: (reason: unknown) => boolean } = { leakOnStart: false, contain: () => false }
     const slots = globalThis as unknown as Record<symbol, unknown>
@@ -8858,7 +8756,7 @@ export default defineStation({
     await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "leaky")?.conditions).toEqual([]) })
     seam.leakOnStart = true
     await world.host.invokeAction("leaky", "leak", {})
-    await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "leaky")?.conditions.map((condition) => condition.kind)).toEqual(["stopped-after-failure"]) })
+    await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "leaky")?.conditions).toEqual([{ kind: "stopped-after-failure", detail: expect.stringContaining("The restarted code failed as it started.") }]) })
     return { ...world, directory, seam }
   }
 

@@ -52,7 +52,32 @@ The wall times are not comparable. Other Upkeep workers were running their own s
 
 Running total after slice 1: −14 tests, −527 lines, 0 files.
 
+
+### Slice 2 — `apps/daemon/src/stations/station-hosting.test.ts`
+
+Proposed by two scouts, one per half of the file, and debated by a KEEP and a REMOVE agent. The two openings agreed on every chunk, including each fold's exact shape, so no rebuttal round was needed.
+
+| Chunk | Tests | Verdict | What happened |
+|---|---|---|---|
+| S1 | "one station file on disk renders on the board, loop running" | fold (both sides) | Its id and title check right after the first tick moved into "a passing edit stands ready until explicit reload swaps the running version", which already waits for the same first draw. Then deleted. |
+| S2 | "a directory that has never built shows as a directory-titled region" | fold (both sides) | Its title "fresh-typo" and `reload-failing` checks moved into "sessions an older build left under a gravestone come home when the directory first evaluates", which has the same broken import and fix. Then deleted. |
+| S3 | "reload refuses with the approved sentence when no version is pending" | fold (both sides) | "reload refuses when neither active nor ready matches the expected fingerprint" now also reloads with no fingerprint and expects the same sentence. The other candidate cover, "an unchanged station does not reload, …", runs behind a failing program check, so its station may never activate. Then deleted. |
+| S4 | "a view reload keeps its prior immutable href and serves the newest" | fold (both sides) | It never reloaded. "a view-only edit waits for reload without evaluating the station again" now checks that, after the view-only edit, the first whole fingerprint still serves "view one" and the new one serves "view two". Then deleted. |
+| S5 | the stale draw check in "two directories declaring one id: neither activates, the frame names the duplicate station" | fix (both sides) | It read a snapshot taken before the sleep, so it could not fail. It now re-reads the record, so it catches a loop that starts despite the duplicate. |
+| S6 | "a failure the restarted code leaks while its restart is still finishing stops the station" | fold (both sides) | The `stoppedLeaky` helper repeats its steps line for line. The helper now checks the full condition, detail included, so all three tests that use it carry the check. Then deleted. |
+| S7 | the confirmation half of "a station lists every running station's agent-callable actions, …" | trim (both sides) | Still covered by "one seam: the person, a granted agent and a double meet the same confirmation, review and record on Close": same grant, same declaration, the same refusal sentence and success for the person and the agent. The test keeps the listing check, the only test of the listing filter, and is renamed to "a station lists every running station's agent-callable actions". |
+| S8 | "draws persist across a reload — the region is not blanked" | fold (both sides) | It never reloaded. "a broken edit keeps the last working version, wearing reload-failing" now waits for the first draw and checks that it is still there after the broken edit. Then deleted. |
+
+Gap both sides named, left for later work: no test checks that the draw survives a successful reload before the new loop draws.
+
+Coverage spot-check: making a no-fingerprint reload of an active station with nothing ready return a receipt instead of refusing makes "reload refuses when neither active nor ready matches the expected fingerprint" fail (S3's behaviour). Reverted.
+
+Measured: `station-hosting.test.ts` went from 246 tests to 240 (the stations shard from 920 to 914), and the file is 102 lines shorter. In the full `bun run test` after slice 2, the load average was 33 to 41, and 12 tests in files neither slice touched failed on timeouts, or once in a file that did not finish. Each of those files passes on its own: `remote-source-publication-authority`, `remote-stations`, `session-host`, `SessionSurface`, `ui-audit/{isolation,replacement,wave-two}`, `prs/lifecycle` and `prs/properties`, plus the slice-1 three. The "300 generations" test needs a timeout above 30 s at load 33 and passes in 11 s. Shard wall times are not comparable under this load.
+
+Running total after slice 2: −20 tests (15,192 → about 15,172 on the same tree, one upstream test added in between), −629 test lines, 0 files.
+
 ## Comments
 
-- Slice 1 landed in the commit that adds this ticket. Next slice: `apps/daemon/src/stations/station-hosting.test.ts`. Its 8 chunks are scouted and debated, and both sides agree on every chunk with folds.
+- Slice 1 landed in 5f63c67, slice 2 in the commit after it. Next slices, largest first: `remote-stations.test.ts`, `session-host.test.ts`, `machine-provisioner.test.ts` with `machine-provisioner-adversarial.test.ts`, `machine-ssh.test.ts`, `daemon-server.test.ts`.
+- Wall time is the wrong yardstick on a shared Mac. These slices removed little run time; the suite's time sits in tests that cover distinct branches. A clean before/after needs R-142's per-file timings on an idle machine.
 - Gates: `check-types`, `check-deps`, the repo-wide station-source tests (187 pass), and conversation-host.test.ts 456 pass. Spot-check: replacing the `transcriptAccess` restore in `restFailedRevive` with `{}` makes the covering test fail.
