@@ -33,8 +33,11 @@ const RUNNABLE: ReadonlySet<string> = new Set(
   TEND_TOOL_DEFINITIONS.flatMap((definition) => "agent" in definition && definition.name !== "code.run" ? [definition.name] : []),
 )
 
+const MCP_PREFIX = "mcp__tend__"
+
 const toolNameOf = (name: unknown): TendToolName | undefined => {
-  const dotted = typeof name === "string" ? name.replaceAll("_", ".") : ""
+  const plain = typeof name === "string" && name.startsWith(MCP_PREFIX) ? name.slice(MCP_PREFIX.length) : name
+  const dotted = typeof plain === "string" ? plain.replaceAll("_", ".") : ""
   return RUNNABLE.has(dotted) ? dotted as TendToolName : undefined
 }
 

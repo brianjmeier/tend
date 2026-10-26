@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import type { IsolateAnswer } from "../../../../packages/tend/src/isolate"
 import type { SavedCode } from "../../../../packages/tend/src/saved-code"
-import type { IsolateRunner } from "../isolate/isolate-runner"
+import { createIsolateRunner, spawnIsolate, type IsolateRunner } from "../isolate/isolate-runner"
+import { isolateCommand } from "../isolate/isolate-command"
 import { createCodeRun, type CodeRunDoor } from "./code-run"
 import type { SavedCodeRunNote } from "./saved-code"
 
@@ -43,5 +44,18 @@ describe("a run whose ledger cannot be written", () => {
     const { go } = world({ kind: "threw", message: "no such pr" }, async (note) => { notes.push(note); throw new Error("The document writer is closed.") })
     await expect(go()).rejects.toThrow(`The saved program "gather" threw: no such pr`)
     expect(notes.map((note) => note.run)).toEqual([{ at: "1970-01-01T00:00:05.000Z", ms: 40, ok: false, error: `The saved program "gather" threw: no such pr` }])
+  })
+})
+
+describe("the tool names a program calls", () => {
+  test("a Tend tool's MCP name and its plain name reach the same tool", async () => {
+    const clock = testClock({ startsAt: 5_000 })
+    const run = createCodeRun({ isolate: createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: clock.timers }), clock, report: () => {} })
+    const called: string[] = []
+    const record: SavedCode = { ...gather, source: "async (tools) => [await tools.board_read({}), await tools.mcp__tend__board_read({}), await tools.mcp__other__board_read({})]" }
+    const door: CodeRunDoor = { session: "sess-a", record: async () => record, call: async (tool) => { called.push(tool); return { pages: [] } }, noteRun: async () => {} }
+    const answer = await run({ name: "gather" }, door, undefined)
+    expect(called).toEqual(["board.read", "board.read"])
+    expect(answer.log).toEqual([{ tool: "board.read", isError: false }, { tool: "board.read", isError: false }, { tool: "(not a Tend tool)", isError: true }])
   })
 })
