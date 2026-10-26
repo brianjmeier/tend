@@ -541,6 +541,7 @@ const boot = bootDaemonWithRollback({
     const updateLine = machineId === "local" ? createUpdateLine(createAppUpdates(join(dirname(socketPath), APP_UPDATE_SOCKET), (url, init) => fetch(url, init))) : createRemoteUpdateLine(machineId)
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const proceduresServed = Promise.withResolvers<ReturnType<typeof buildProcedures>>()
+    const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: realTimers })
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
@@ -574,7 +575,7 @@ const boot = bootDaemonWithRollback({
       requestUpdate: (verb, input) => verb === "install" ? updateLine.install(input) : updateLine.switch(input),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
       readStationHealth: async () => decodeStationHealthListing(await (await proceduresServed.promise)["stations.health"]!({})),
-      isolate: createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: realTimers }),
+      isolate,
       servedSnapshots: snapshotProjections.desktop,
       memory: {
         machines: async () => decodeMemoryListing(await (await proceduresServed.promise)["memory.machines"]!({})),
@@ -766,6 +767,7 @@ const boot = bootDaemonWithRollback({
     sessions.wireFiles(sessionFiles)
     const localProcedures = buildProcedures({
       sessions,
+      savedPrograms: { isolate, clock: realClock },
       agents,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
       loadStation: input => {

@@ -42,7 +42,7 @@ import type { StateWriter } from "../state/state-writer"
 import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate, type GateAnswer } from "../permissions/call-gate"
 import type { ProgramJudgment } from "../permissions/gated-asks"
-import { programCallOf, programCommandOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
+import { programCallOf, programCommandOf, tendToolCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
 const NO_LONGER_GATED = "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions."
 
@@ -598,6 +598,7 @@ export type SessionHost = {
   readonly gate: CallGate
   personPrompted(sessionId: string, words: string): void
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
+  judgeTendTool(sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer>
   noteToolsListed(sessionId: string): void
   noteBridgeClosed(child: ConversationChild): void
   whenToolsListed(child: ConversationChild, abandon: AbortSignal): Promise<void>
@@ -1335,6 +1336,14 @@ export const createSessionHost = (options: {
   const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer> => {
     if (!gate.covers(request.door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
     return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd, null)
+  }
+
+  const judgeTendTool = async (sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer> => {
+    const { session } = requireSession(sessionId)
+    const door = session.run?.kind === "conversation" && gate.covers(session.run.program) ? session.run.program : null
+    const call = door === null ? null : tendToolCallOf(door, name, input)
+    if (door === null || call === null) return { verdict: "allowed", reason: "No checker gates this session's program.", text: "", stopsTurn: false }
+    return judgeMappedCall(sessionId, door, call, input, null, null)
   }
 
   type ToolListing = "listed" | "abandoned" | "bridge-closed"
@@ -4044,6 +4053,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       void hostingPort.runPrompted(owner.id, { session: capabilitySummary(sessionId, session), words }).catch((error: unknown) => report(`[tend] "${owner.id}" could not hear the prompt to "${sessionId}":`, messageOf(error)))
     },
     judgeProgramCall,
+    judgeTendTool,
     noteToolsListed,
     noteBridgeClosed,
     whenToolsListed,

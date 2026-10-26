@@ -38,6 +38,30 @@ export type SavedCode = SavedCodeEntry & {
 
 export type SavedCodeListing = { readonly code: readonly SavedCodeEntry[] }
 
+export type SavedCodeRunInput = {
+  readonly name: string
+  readonly args?: SavedCodeArgs
+}
+
+/** What every call a saved program makes through `tools` resolves: the
+ *  answer as JSON and its text, or a refusal's words with `isError`. */
+export type SavedCodeToolAnswer = {
+  readonly result: unknown
+  readonly isError: boolean
+  readonly text: string
+}
+
+export type SavedCodeRunCall = { readonly tool: string; readonly isError: boolean }
+
+/** A program's answer, the Tend calls it made in order, and how long it ran. */
+export type SavedCodeRunAnswer = {
+  readonly result: unknown
+  readonly log: readonly SavedCodeRunCall[]
+  readonly ms: number
+}
+
+export const CODE_RUN_TIMEOUT_MS = 60_000
+
 export type SavedCodeHeldInput = { readonly session: string }
 
 export type SavedCodeHeld = { readonly code: readonly SavedCode[] }

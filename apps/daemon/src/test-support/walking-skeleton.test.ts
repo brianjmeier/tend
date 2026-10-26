@@ -65,6 +65,7 @@ const AGENT_DIRECT_REACH = [
   "code.list",
   "code.get",
   "code.remove",
+  "code.run",
 ] as const
 
 type World = {

@@ -4,7 +4,7 @@ import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
-import type { SavedCode, SavedCodeEntry, SavedCodeHeld, SavedCodeHeldInput, SavedCodeListing, SavedCodeNameInput, SavedCodeSaveInput } from "./saved-code"
+import type { SavedCode, SavedCodeEntry, SavedCodeHeld, SavedCodeHeldInput, SavedCodeListing, SavedCodeNameInput, SavedCodeRunAnswer, SavedCodeRunInput, SavedCodeSaveInput } from "./saved-code"
 import type { IsolateAnswer, IsolateRunInput } from "./isolate"
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "./permissions"
 import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
@@ -1153,8 +1153,7 @@ export interface Tend<Region = unknown, Card = unknown> {
 
   code: {
     /** Verb: keep a piece of code under a name in the calling session, to
-     *  run again with new arguments through the session's own tools. The
-     *  daemon stores it and never runs it. Saving a name again bumps its
+     *  run again with new arguments through `code.run`. Saving a name again bumps its
      *  revision; its kind stays the one it was first saved with. It goes
      *  when the session is archived or deleted. A session's own call only. */
     save(input: SavedCodeSaveInput): Promise<SavedCodeEntry>
@@ -1164,6 +1163,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     get(input: SavedCodeNameInput): Promise<SavedCode>
     /** Verb: forget one of the calling session's saved code. */
     remove(input: SavedCodeNameInput): Promise<void>
+    /** Verb: run one of the calling session's saved programs in a Tend-owned
+     *  isolate. Its one binding, `tools`, calls Tend's tools as the session,
+     *  each judged by the session's gate under its grants. */
+    run(input: SavedCodeRunInput): Promise<SavedCodeRunAnswer>
     /** Trusted station code only — no wire verb, no agent tool. Read: the
      *  saved code of a session this station holds, sources included, in
      *  name order. The station shows it; it never keeps or runs it. */

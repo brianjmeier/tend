@@ -727,15 +727,21 @@ unsubscribes and ends every parked wait speakably, so shutdown never blocks
 on a wait; `parkedWaiters()` is the leak check exit paths owe.
 
 `apps/daemon/src/sessions/saved-code.ts` owns a session's saved code: the
-agent base verbs `code.save`, `code.list`, `code.get` and `code.remove`, and
-the trusted-station reads `code.held` and `code.heldList`. A record (name,
+agent base verbs `code.save`, `code.list`, `code.get`, `code.remove` and
+`code.run`, and the trusted-station reads `code.held` and `code.heldList`. A record (name,
 kind fixed at first save, source, args, sha256, revision, who saved it and
 when) lives on the session beside its boards, commits through the one
 writer, outlives a restart and a program switch, and goes on archive or
-delete. Only the session's own call reaches it. The daemon stores saved code
-and never runs it: the session's own code mode runs a `program` by name, so
-each call meets the session's gate. `render` and `check` records are kept
-but do not run yet. One check in `packages/tend/src/saved-code.ts` owns the
+delete. Only the session's own call reaches it. `code.run`
+(`apps/daemon/src/sessions/code-run.ts`) runs a `program` in the isolate
+below, whatever program the session is on: its one binding, `tools` (and
+`tool(name, input)`), calls the session's agent-projected Tend tools, each
+judged first at the session's program door as `mcp__tend__<name>` and then
+dispatched through the same procedures, grants and Tend door as the
+session's own MCP call, and resolves `{result, isError, text}`, a refusal
+included, so the program goes on. It reaches nothing else: no program tool,
+no station action, no nested `code.run`. `render` and `check` records are
+kept but do not run yet. One check in `packages/tend/src/saved-code.ts` owns the
 limits: 64 KiB a source, 40-character names, 16 KiB of args, 64 records and
 1 MiB a session.
 
@@ -767,8 +773,7 @@ write) are its test surface, not a proof. Code that escapes the realm runs
 as the user, with the user's files and network, the daemon's state and
 credentials on disk among them, and a shell, outside the permission gate;
 it does not reach the daemon's memory or environment. No OS sandbox wraps
-the child yet; that is accepted until `code.run` (SC-03) runs agent code in
-it.
+the child yet, and `code.run` (SC-03) now runs agent-written programs in it.
 
 `apps/daemon/src/conversations/conversation-host.ts` owns conversation
 custody over the program's `ChildTransport`: it spawns the child from

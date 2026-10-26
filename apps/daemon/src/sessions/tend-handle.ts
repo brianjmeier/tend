@@ -484,6 +484,7 @@ export const makeTendHandle = (options: {
       list: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
       get: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
       remove: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
+      run: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
       held: async (input) => {
         assertLive()
         return heldCodeOf(writer.current(), options.stationId, input)

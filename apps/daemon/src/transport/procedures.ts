@@ -81,6 +81,10 @@ import type { Reports } from "../reports/reports"
 import type { LogGroups } from "../diagnostics/log-groups"
 import { OPEN_ASKS_PROCEDURE, type OpenAskSession } from "../../../../packages/protocol/src/open-asks-wire"
 import type { MachineMemoryOwner } from "../machines/machine-memory"
+import type { IsolateRunner } from "../isolate/isolate-runner"
+import type { Clock } from "../../../../packages/protocol/src/clock"
+import type { SavedCodeRunInput } from "../../../../packages/tend/src/saved-code"
+import { createCodeRun } from "../sessions/code-run"
 import type { ReportInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
@@ -474,12 +478,14 @@ export const buildProcedures = (options: {
   gateway?: PhoneGateway
   machineGrants?: MachineGrantRevocation
   composer?: { note(model: AgentModel): Promise<void> }
+  savedPrograms?: { readonly isolate: IsolateRunner; readonly clock: Clock }
   diagnostics?: {
     readonly logPath: string | undefined
     traces(): TraceCaptureView
   }
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
+  const runSavedProgram = options.savedPrograms === undefined ? undefined : createCodeRun(options.savedPrograms)
   const userTools = TEND_TOOL_DEFINITIONS.flatMap((definition) =>
     "user" in definition && definition.user === false ? [] : [{ name: definition.name, description: definition.description, input: definition.input }],
   )
@@ -761,6 +767,19 @@ export const buildProcedures = (options: {
     },
     "code.save": async (input, execution) => options.sessions.code.save(input, callerOf(execution)),
     "code.remove": async (input, execution) => options.sessions.code.remove(input, callerOf(execution)),
+    "code.run": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent" || "forwarded" in caller) return speakably("Saved code belongs to a session: only that session's own call runs it.")
+      if (runSavedProgram === undefined) return speakably("This daemon runs no saved programs.")
+      return runSavedProgram(input as SavedCodeRunInput, {
+        record: (name) => options.sessions.code.get({ name }, caller),
+        call: async (tool, toolInput, signal) => {
+          const judged = await options.sessions.judgeTendTool(caller.sessionId, tool, toolInput)
+          if (judged.verdict !== "allowed") speakably(judged.text)
+          return procedures[tool]!(toolInput, { caller, signal })
+        },
+      }, execution?.signal)
+    },
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {

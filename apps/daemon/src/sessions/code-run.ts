@@ -1,0 +1,97 @@
+import type { Clock } from "../../../../packages/protocol/src/clock"
+import { speakably } from "../../../../packages/protocol/src/errors"
+import { TEND_TOOL_DEFINITIONS, type TendToolName } from "../../../../packages/tend/src/catalogue"
+import type { IsolateAnswer } from "../../../../packages/tend/src/isolate"
+import {
+  CODE_RUN_TIMEOUT_MS,
+  SAVED_CODE_ARGS_MAX_BYTES,
+  utf8Bytes,
+  type SavedCode,
+  type SavedCodeArgs,
+  type SavedCodeRunAnswer,
+  type SavedCodeRunCall,
+  type SavedCodeToolAnswer,
+} from "../../../../packages/tend/src/saved-code"
+import type { IsolateRunner } from "../isolate/isolate-runner"
+
+/** What a run reaches: the session's record, and its Tend tools through the
+ *  door its own calls take. */
+export type CodeRunDoor = {
+  readonly record: (name: string) => Promise<SavedCode>
+  readonly call: (tool: TendToolName, input: unknown, signal: AbortSignal) => Promise<unknown>
+}
+
+export type CodeRun = (input: { readonly name: string; readonly args?: SavedCodeArgs }, door: CodeRunDoor, signal: AbortSignal | undefined) => Promise<SavedCodeRunAnswer>
+
+const RUNNABLE: ReadonlySet<string> = new Set(
+  TEND_TOOL_DEFINITIONS.flatMap((definition) => "agent" in definition && definition.name !== "code.run" ? [definition.name] : []),
+)
+
+const toolNameOf = (name: unknown): TendToolName | undefined => {
+  const dotted = typeof name === "string" ? name.replaceAll("_", ".") : ""
+  return RUNNABLE.has(dotted) ? dotted as TendToolName : undefined
+}
+
+const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+const refusal = (text: string): SavedCodeToolAnswer => ({ result: null, isError: true, text })
+
+const sourceOf = (program: string, args: SavedCodeArgs): string => `const call = api.tool;
+const tool = (name, input) => call(String(name), input === undefined ? {} : input);
+const tools = new Proxy(Object.create(null), { get: (_target, name) => typeof name === "string" && name !== "then" ? (input) => tool(name, input) : undefined });
+const program = ((api) => (
+${program}
+))(undefined);
+if (typeof program !== "function") throw new Error("A saved program is a function: async (tools, args) => { … }.");
+return await program(tools, ${JSON.stringify(args)});`
+
+const answerOf = (name: string, answer: IsolateAnswer): unknown => {
+  if (answer.kind === "returned") return answer.value
+  if (answer.kind === "threw") return speakably(`The saved program "${name}" threw: ${answer.message}`)
+  return speakably(`The saved program "${name}" was stopped: ${answer.reason}`)
+}
+
+/** Runs a session's saved program in the isolate. Its one binding, `tools`,
+ *  reaches the session's Tend tools through `door.call`; every answer and
+ *  every refusal comes back as a `SavedCodeToolAnswer`, so the program goes on. */
+export const createCodeRun = (options: { readonly isolate: IsolateRunner; readonly clock: Clock }): CodeRun =>
+  async (input, door, signal) => {
+    const args = input.args ?? {}
+    if (utf8Bytes(JSON.stringify(args)) > SAVED_CODE_ARGS_MAX_BYTES) speakably(`A saved program's args are at most ${SAVED_CODE_ARGS_MAX_BYTES} bytes of JSON.`)
+    const record = await door.record(input.name)
+    if (record.kind !== "program") speakably(`"${record.name}" is a ${record.kind}; only a program runs.`)
+    const log: SavedCodeRunCall[] = []
+    const answerCall = async (name: unknown, toolInput: unknown, callSignal: AbortSignal): Promise<SavedCodeToolAnswer> => {
+      const tool = toolNameOf(name)
+      if (tool === undefined) return refusal(`"${String(name)}" is not a Tend tool a saved program can call; it reaches Tend's tools only.`)
+      try {
+        const answered = await door.call(tool, toolInput, callSignal)
+        const result = answered === undefined ? {} : answered
+        return { result, isError: false, text: JSON.stringify(result) }
+      } catch (error) {
+        return refusal(messageOf(error))
+      }
+    }
+    const startedAt = options.clock.now()
+    const running = options.isolate.start({
+      source: sourceOf(record.source, args),
+      timeoutMs: CODE_RUN_TIMEOUT_MS,
+      api: {
+        tool: async ([name, toolInput], call) => {
+          const answer = await answerCall(name, toolInput, call.signal)
+          log.push({ tool: toolNameOf(name) ?? String(name), isError: answer.isError })
+          return answer
+        },
+      },
+    })
+    let stopping: Promise<void> = Promise.resolve()
+    const stop = () => { stopping = running.stop() }
+    signal?.addEventListener("abort", stop, { once: true })
+    try {
+      const answer = await running.answer
+      await stopping
+      return { result: answerOf(record.name, answer), log, ms: options.clock.now() - startedAt }
+    } finally {
+      signal?.removeEventListener("abort", stop)
+    }
+  }

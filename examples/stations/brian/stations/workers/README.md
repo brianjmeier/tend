@@ -464,8 +464,9 @@ bounds, the store, the tick over a fake Tend, the four actions' decisions).
 ## Saved code
 
 A Worker keeps a small program it reruns with `code.save` and runs it again
-by name with new arguments through its own code mode, so every call it makes
-meets its own permission gate. Tend keeps the record on the session, beside
+by name with new arguments with `code.run`. Tend runs it in its isolate,
+whatever program the Worker is on, and every Tend call it makes meets the
+Worker's own permission gate. Tend keeps the record on the session, beside
 its boards; it carries across a program switch and goes when the Worker is
 archived. Only kind `program` runs today; `render` and `check` records are
 kept for a later lock into a kit.

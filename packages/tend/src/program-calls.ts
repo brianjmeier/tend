@@ -64,6 +64,13 @@ export const programCallOf = (door: string, tool: string, input: unknown): Progr
   return reader(tool, input)
 }
 
+/** What the gate judges when a session's program calls one of Tend's own
+ *  tools, or null for a program whose calls of them no checker reads. */
+export const tendToolCallOf = (door: string, name: string, input: unknown): ProgramCall | null => {
+  const reader = Object.hasOwn(READERS, door) ? READERS[door] : undefined
+  return reader === undefined ? null : reader(`mcp__tend__${name.replaceAll(".", "_")}`, input)
+}
+
 const SHELL_TOOLS: Readonly<Record<string, string>> = { "claude-code": "Bash", pi: "bash" }
 
 const BARE_WORD = /^[A-Za-z0-9_@%+=:,./-]+$/

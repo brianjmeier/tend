@@ -33,6 +33,8 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { decodeGatewayStatus, type GatewayStatus } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { MachineFileUploadEnd, MachineFileUploadPiece, MachineFileUploadStart } from "../../../../packages/protocol/src/machine-file-upload"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { createIsolateRunner, spawnIsolate } from "../isolate/isolate-runner"
+import { isolateCommand } from "../isolate/isolate-command"
 
 let sentKeys = 0
 const nextKey = (): string => `send-${++sentKeys}`
@@ -1422,7 +1424,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.save", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -2715,4 +2717,145 @@ test("sessions.openAsks lists this daemon's open questions by session for the pe
   const bare = await openWorld()
   await expect(bare.procedures["sessions.openAsks"]!({})).rejects.toThrow("Open questions are not read on this daemon.")
   await writer.close(); await bare.writer.close()
+})
+
+describe("code.run runs a session's saved program on Tend's side, as the session", () => {
+  type Checked = { door: string; tool: string; subject: string }
+  const programWorld = async (program: "pi" | "claude-code", judge: (call: Checked) => { allow: boolean; reason: string } = () => ({ allow: true, reason: "Fine." })) => {
+    const armed: Array<() => void> = []
+    const timers = { setTimeout: (callback: () => void) => { armed.push(callback); return armed.length }, clearTimeout: () => {} }
+    const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers })
+    const world = await openWorld({ savedPrograms: { isolate, clock: testClock({ startsAt: 5_000 }) } }, true)
+    const sessionId = ((await world.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
+    await world.writer.write((document) => ({
+      ...document,
+      stations: [...document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === sessionId
+          ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program, sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never
+          : session),
+      })), bareStation("safety")],
+      agents: { ...document.agents, permissions: { checker: "safety", gated: [program], warnAfter: 50, stopAfter: 100 } },
+    }))
+    const checked: Checked[] = []
+    world.sessions.wireHosting({ runChecker: async (_checker: string, call: Checked) => { checked.push({ door: call.door, tool: call.tool, subject: call.subject }); return judge(call) }, mailRelations: () => [], declaresSessionLifecycle: () => false } as never)
+    const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    const save = (name: string, source: string, kind = "program") => world.procedures["code.save"]!({ name, kind, source }, agent)
+    const run = (name: string, args: Record<string, unknown> = {}) => world.procedures["code.run"]!({ name, args }, agent)
+    return { ...world, sessionId, agent, save, run, checked, fire: () => { for (const callback of armed) callback() } }
+  }
+
+  const GATHER = `async (tools, args) => {
+    const listed = await tools.code_list({})
+    const one = await tool("code.get", { name: "gather" })
+    return { names: listed.result.code.map((entry) => entry.name), kind: one.result.kind, isError: listed.isError, text: typeof listed.text, n: args.n }
+  }`
+
+  test("a program that calls a read verb gets its answer, and code.run answers its result, the calls it made and how long it ran", async () => {
+    const world = await programWorld("pi")
+    await world.save("gather", GATHER)
+    expect(await world.run("gather", { n: 2 })).toEqual({
+      result: { names: ["gather"], kind: "program", isError: false, text: "string", n: 2 },
+      log: [{ tool: "code.list", isError: false }, { tool: "code.get", isError: false }],
+      ms: 0,
+    })
+    expect(world.checked).toEqual([
+      { door: "pi", tool: "mcp__tend__code_list", subject: "mcp__tend__code_list {}" },
+      { door: "pi", tool: "mcp__tend__code_get", subject: `mcp__tend__code_get {"name":"gather"}` },
+    ])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a call the session's gate refuses resolves as a refusal inside the program, which goes on", async () => {
+    const world = await programWorld("claude-code", (call) => call.tool === "mcp__tend__code_remove" ? { allow: false, reason: "Keep your code." } : { allow: true, reason: "Fine." })
+    await world.save("tidy", `async (tools) => {
+      const removed = await tools.code_remove({ name: "tidy" })
+      const listed = await tools.code_list({})
+      return { refused: removed.isError, words: removed.text, result: removed.result, still: listed.result.code.map((entry) => entry.name) }
+    }`)
+    const answer = await world.run("tidy") as { result: { refused: boolean; words: string; result: unknown; still: string[] }; log: unknown }
+    expect(answer.result).toMatchObject({ refused: true, result: null, still: ["tidy"] })
+    expect(answer.result.words).toStartWith("PERMISSION_DENIED")
+    expect(answer.result.words).toContain("Keep your code.")
+    expect(answer.log).toEqual([{ tool: "code.remove", isError: true }, { tool: "code.list", isError: false }])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a program reaches Tend's tools only: its program's own tools and code.run itself answer as refusals", async () => {
+    const world = await programWorld("claude-code")
+    await world.save("reach", `async (tools) => {
+      const read = await tools.Read({ file_path: "/etc/hosts" })
+      const bash = await tool("Bash", { command: "ls" })
+      const nested = await tools.code_run({ name: "reach" })
+      return [read.isError, bash.isError, nested.isError, read.text]
+    }`)
+    const answer = await world.run("reach") as { result: [boolean, boolean, boolean, string] }
+    expect(answer.result.slice(0, 3)).toEqual([true, true, true])
+    expect(answer.result[3]).toContain("Read")
+    expect(world.checked).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a render or a check is refused with a plain reason, and a program that throws answers its message", async () => {
+    const world = await programWorld("pi")
+    await world.save("card", "({ title }) => `<b>${title}</b>`", "render")
+    await expect(world.run("card")).rejects.toThrow(`"card" is a render; only a program runs.`)
+    await world.save("broken", `async () => { throw new Error("no such pr") }`)
+    await expect(world.run("broken")).rejects.toThrow(`The saved program "broken" threw: no such pr`)
+    await world.save("bare", `return 1`)
+    await expect(world.run("bare")).rejects.toThrow(`The saved program "bare" threw`)
+    await expect(world.run("missing")).rejects.toThrow(`no saved code "missing"`)
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a program over its time is cut", async () => {
+    const fire: Array<() => void> = []
+    const world = await programWorld("pi", () => { fire[0]!(); return { allow: true, reason: "Fine." } })
+    fire.push(world.fire)
+    await world.save("spin", `async (tools) => { await tools.code_list({}); while (true) {} }`)
+    await expect(world.run("spin")).rejects.toThrow(`The saved program "spin" was stopped: The run passed its 60000 ms and was stopped.`)
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("a run whose caller hangs up is stopped", async () => {
+    const hangUp = new AbortController()
+    const world = await programWorld("pi", () => { hangUp.abort(); return { allow: true, reason: "Fine." } })
+    await world.save("wait", `async (tools) => { await tools.code_list({}); await new Promise(() => {}) }`)
+    await expect(world.procedures["code.run"]!({ name: "wait" }, { ...world.agent, signal: hangUp.signal })).rejects.toThrow(`The saved program "wait" was stopped: The run was stopped before it answered.`)
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("an archived session's run is refused", async () => {
+    const world = await programWorld("pi")
+    await world.save("gather", GATHER)
+    await world.writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === world.sessionId ? { ...session, alive: false } : session) })) }))
+    await world.procedures["sessions.archive"]!({ id: world.sessionId })
+    await expect(world.run("gather", { n: 1 })).rejects.toThrow(/archived|not on the board|does not exist/)
+    expect(world.checked).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("the same record runs the same whether the session's program is pi or claude-code", async () => {
+    const answers: unknown[] = []
+    for (const program of ["pi", "claude-code"] as const) {
+      const world = await programWorld(program)
+      await world.save("gather", GATHER)
+      answers.push(await world.run("gather", { n: 3 }))
+      expect(world.checked.map(({ door, tool }) => [door, tool])).toEqual([[program, "mcp__tend__code_list"], [program, "mcp__tend__code_get"]])
+      await world.writer.close()
+    }
+    expect(answers[0]).toEqual(answers[1])
+    await runtime.dispose()
+  })
+
+  test("a person, a forwarded call and a daemon without an isolate do not run saved code", async () => {
+    const world = await programWorld("pi")
+    await world.save("gather", GATHER)
+    await expect(world.procedures["code.run"]!({ name: "gather" })).rejects.toThrow(/session/)
+    await expect(world.procedures["code.run"]!({ name: "gather" }, { caller: { ...world.agent.caller, forwarded: true } } as never)).rejects.toThrow(/cannot reach/)
+    const bare = await openWorld({}, true)
+    const bareSession = ((await bare.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
+    await expect(bare.procedures["code.run"]!({ name: "gather" }, { caller: { ...world.agent.caller, sessionId: bareSession } })).rejects.toThrow("This daemon runs no saved programs.")
+    await runtime.dispose(); await world.writer.close(); await bare.writer.close()
+  })
 })

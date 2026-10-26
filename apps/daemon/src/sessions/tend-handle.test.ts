@@ -138,6 +138,7 @@ describe("tend.code", () => {
     await expect(tend.code.list()).rejects.toThrow(refusal)
     await expect(tend.code.get({ name: "gather" })).rejects.toThrow(refusal)
     await expect(tend.code.remove({ name: "gather" })).rejects.toThrow(refusal)
+    await expect(tend.code.run({ name: "gather" })).rejects.toThrow(refusal)
     await writer.close()
   })
 

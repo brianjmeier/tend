@@ -146,7 +146,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
   "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
-  "code.save", "code.list", "code.get", "code.remove",
+  "code.save", "code.list", "code.get", "code.remove", "code.run",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
@@ -1480,7 +1480,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "code.save",
     kind: "verb",
-    description: "Keep a piece of code in your session under a name, to run again with new arguments through your own tools. `kind` is program (the body of `async (tools, args)`), render or check. Only a program runs now; render and check records are kept for a later lock. A name keeps the kind it was first saved with. `args` describes the arguments it takes. Saving a name again replaces its source and bumps its revision. Tend stores it and never runs it; it goes when your session is archived, and no other session reads it. Answers {name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}.",
+    description: "Keep a piece of code in your session under a name, to run again with new arguments through code.run. `kind` is program (a source `async (tools, args) => { … }`), render or check. Only a program runs; render and check records are kept for a later lock. A name keeps the kind it was first saved with. `args` describes the arguments it takes. Saving a name again replaces its source and bumps its revision. It goes when your session is archived, and no other session reads it. Answers {name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1516,6 +1516,19 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "verb",
     description: "Forget one piece of code your session saved, by name.",
     input: { type: "object", additionalProperties: false, required: ["name"], properties: { name: savedCodeNameToolSchema } },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "code.run",
+    kind: "verb",
+    description: "Run a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.board_read(input)` or `tool(\"board.read\", input)` calls a Tend tool as your session, judged by your permission gate as your own call, and resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. It reaches only Tend's tools, never your program's own. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past a minute or answers more than 64 KiB is refused, saying why.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["name"],
+      properties: { name: savedCodeNameToolSchema, args: { type: "object" } },
+    },
     agent: { omit: [] },
     user: false,
   },

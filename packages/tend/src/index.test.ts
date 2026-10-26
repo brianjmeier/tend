@@ -276,6 +276,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "code.list",
     "code.get",
     "code.remove",
+    "code.run",
     "logs.groups",
     "memory.machines",
   ])
@@ -291,14 +292,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is forty-seven writes and twenty-four reads, each wearing its kind", () => {
+test("the catalogue is forty-eight writes and twenty-four reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(47)
+  ).toHaveLength(48)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -507,9 +508,10 @@ test("board comments: a session is served list, reply and resolve with nothing i
   expect(() => decodeTendToolInput("board.comments.send", { board: "b" })).toThrow(/to/)
 })
 
-test("the code.save description says only a program runs now, and render and check records are kept for a later lock", () => {
+test("the code.save description says only a program runs, through code.run, and render and check records are kept for a later lock", () => {
   const save = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "code.save")!.description
-  expect(save).toContain("Only a program runs now; render and check records are kept for a later lock")
+  expect(save).toContain("to run again with new arguments through code.run")
+  expect(save).toContain("Only a program runs; render and check records are kept for a later lock")
   expect(save).not.toContain("a monitor body")
   expect(save).not.toContain("=> html")
 })
