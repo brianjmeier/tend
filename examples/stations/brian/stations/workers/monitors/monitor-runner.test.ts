@@ -62,7 +62,7 @@ const world = () => {
 	let answer = async (): Promise<unknown> => ({ updated: true });
 	const mail: string[] = [];
 	const judged: PermissionJudgeCommandInput[] = [];
-	const ran: { argv: readonly string[]; cwd: string | undefined }[] = [];
+	const ran: { argv: readonly string[]; cwd: string | undefined; timeoutMs: number | undefined }[] = [];
 	const verdicts = new Map<string, PermissionJudgment>();
 	let held: ReturnType<typeof Promise.withResolvers<PermissionJudgment>> | null = null;
 	const asked = Promise.withResolvers<void>();
@@ -88,7 +88,7 @@ const world = () => {
 		} },
 	} as unknown as MonitorTend;
 	const commands: ManagedCommandRunner = { run: async (argv, options) => {
-		ran.push({ argv, cwd: options?.cwd });
+		ran.push({ argv, cwd: options?.cwd, timeoutMs: options?.timeoutMs });
 		return { exitCode: 0, stdout: "3 open", stderr: "" };
 	} };
 	const runner = () => createMonitorRunner({
@@ -468,6 +468,32 @@ test("a command whose verdict comes after its station stopped never starts", asy
 	answer({ verdict: "allowed", reason: "Allowed late.", standing: true });
 	await nextTurn();
 	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
+});
+
+test("a command whose judge never answers fails within its own timeoutMs, saying it was not judged", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["gh", "pr", "view", "42"], { timeoutMs: 100 }); return { status: "ok", summary: "read" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
+	const { asked } = w.holdJudgments();
+	const ticking = w.monitorRunner.tick(w.tend, running);
+	await asked;
+	await w.clock.advance(100);
+	await ticking;
+	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "gh pr view 42 was not judged within 100 ms." } });
+	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
+});
+
+test("a command judged slowly runs with only what is left of its timeoutMs", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["gh", "pr", "view", "42"], { timeoutMs: 1000 }); return { status: "ok", summary: "read" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
+	const { asked, answer } = w.holdJudgments();
+	const ticking = w.monitorRunner.tick(w.tend, running);
+	await asked;
+	await w.clock.advance(400);
+	answer({ verdict: "allowed", reason: "Allowed late.", standing: true });
+	await ticking;
+	expect(w.ran.at(-1)).toMatchObject({ argv: ["gh", "pr", "view", "42"], timeoutMs: 600 });
 });
 
 test("a station stop aborts a running check's fetch and leaves the monitor as it stood", async () => {

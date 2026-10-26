@@ -1,3 +1,5 @@
+import { GITHUB_READS } from "./lib/github-requests";
+
 export const monitorGuidance = `---
 name: worker-monitors
 description: Use when you are waiting on an external condition or a time, including a person's reply in Slack.
@@ -8,6 +10,17 @@ repeated checks in the conversation. Make its first run succeed, tell the
 person what it watches and what happens when it alerts, then end the turn so
 the check can run while your session rests. Keep checks quick, idempotent and
 read-only. Remove a monitor when the wait is over.
+
+## Running commands
+
+Run each command as argv, with no shell: \`sh -c\` is refused. Pass
+\`api.run\` a \`timeoutMs\` well under the monitor's own timeout. GitHub reads
+go through Pull Requests, which answers only these, for the repositories it
+keeps; \`<repo>\` is \`owner/name\`, and a read without \`-R\` reads its own:
+
+${GITHUB_READS.map((read) => `- \`${read}\``).join("\n")}
+
+Anything else, including every write, is refused at once with this list.
 
 ## Acting when the wait is over
 

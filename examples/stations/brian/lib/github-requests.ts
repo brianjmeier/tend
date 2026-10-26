@@ -1,7 +1,6 @@
 import type { StationRequest, Tend } from "tend";
 
 import { isRecord } from "./decode";
-import { isGitHubRead } from "./github-argv";
 import type { ManagedCommandOptions, ManagedCommandResult, ManagedCommandRunner } from "./managed-command";
 import { answerFor, settleOnce } from "./request-pass";
 
@@ -14,37 +13,98 @@ const active = new Set<string>();
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
 type Command = { argv: string[]; options?: Pick<ManagedCommandOptions, "cwd" | "timeoutMs" | "source"> };
-export type GitHubRequestPolicy = { workers: string; repository: string };
+export type GitHubRequestPolicy = { workers: string; repository: string; repositories: readonly string[] };
 
-const allowed = (argv: readonly string[], repository: string): boolean => {
-	const number = (value: string | undefined) => value !== undefined && /^[1-9][0-9]*$/.test(value);
-	if (argv[0] !== "gh" || argv[1] !== "pr") return false;
-	if (argv[2] === "list") return argv.length === 11 && argv[3] === "--repo" && argv[4] === repository && argv[5] === "--head" && argv[7] === "--state" && argv[8] === "open" && argv[9] === "--json" && argv[10] === "number,author,headRepositoryOwner";
-	if (!number(argv[3])) return false;
-	if (argv[2] === "view") return argv.length === 8 && argv[4] === "--repo" && argv[5] === repository && argv[6] === "--json" && argv[7] === "number,headRefName,author,state";
-	if (argv[2] === "checks") return (argv.length === 6 && argv[4] === "--json" && argv[5] === "name,state") ||
-		(argv.length === 8 && argv[4] === "--repo" && argv[5] === repository && argv[6] === "--json" && argv[7] === "name,state");
-	return false;
+export const GITHUB_READS: readonly string[] = [
+	"gh pr list [-R <repo>] [--state open|closed|merged|all] [--head|--base|--author|--label <value>] [--json <fields>] [--limit <1-100>]",
+	"gh pr view <number> [-R <repo>] [--json <fields>]",
+	"gh pr checks <number> [-R <repo>] [--json <fields>]",
+	"gh api [-X GET] repos/<repo>/<path>",
+];
+
+export const githubReadsRefusal = (repositories: readonly string[] | null): string =>
+	`PRs reads only these GitHub commands: ${GITHUB_READS.join("; ")}${repositories === null ? "." : `, where <repo> is ${repositories.join(" or ")}.`}`;
+
+type IsRepository = (repository: string) => boolean;
+type FlagRule = (value: string) => boolean;
+
+const MAX_LIMIT = 100;
+const isValue: FlagRule = (value) => value.length > 0 && !value.startsWith("-") && !/[:"]/.test(value);
+const isFields: FlagRule = (value) => /^[A-Za-z]+(,[A-Za-z]+)*$/.test(value);
+const isLimit: FlagRule = (value) => /^[1-9][0-9]*$/.test(value) && Number(value) <= MAX_LIMIT;
+const isPrNumber = (value: string | undefined): boolean => value !== undefined && /^[1-9][0-9]*$/.test(value);
+const VIEW_FLAGS: Readonly<Record<string, FlagRule>> = { "--json": isFields };
+const LIST_FLAGS: Readonly<Record<string, FlagRule>> = {
+	"--json": isFields,
+	"--limit": isLimit,
+	"--state": (value) => ["open", "closed", "merged", "all"].includes(value),
+	"--head": isValue,
+	"--base": isValue,
+	"--author": isValue,
+	"--label": isValue,
+};
+const API_ENDPOINT = /^repos\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)(\/[A-Za-z0-9_.,\/-]*)?(\?[A-Za-z0-9_.,=&-]*)?$/;
+
+const prReadOf = (argv: readonly string[], repository: string, isRepository: IsRepository): string[] | null => {
+	const sub = argv[2];
+	const positional = sub === "list" ? 3 : 4;
+	if (sub !== "list" && sub !== "view" && sub !== "checks") return null;
+	if (sub !== "list" && !isPrNumber(argv[3])) return null;
+	const rules = sub === "list" ? LIST_FLAGS : VIEW_FLAGS;
+	const rest = argv.slice(positional);
+	if (rest.length % 2 !== 0) return null;
+	const seen = new Set<string>();
+	let repo: string | null = null;
+	const kept: string[] = [];
+	for (let index = 0; index < rest.length; index += 2) {
+		const flag = rest[index]!;
+		const value = rest[index + 1]!;
+		const name = flag === "-R" ? "--repo" : flag;
+		if (seen.has(name)) return null;
+		seen.add(name);
+		if (name === "--repo") {
+			if (!isRepository(value)) return null;
+			repo = value;
+			continue;
+		}
+		const rule = rules[name];
+		if (rule === undefined || !rule(value)) return null;
+		kept.push(name, value);
+	}
+	return [...argv.slice(0, positional), "--repo", repo ?? repository, ...kept];
 };
 
-const commandOf = (value: unknown, repository: string): Command | null => {
+const apiReadOf = (argv: readonly string[], isRepository: IsRepository): string[] | null => {
+	const rest = argv.slice(2);
+	const method = rest.length === 3 && (rest[0] === "-X" || rest[0] === "--method") && rest[1]!.toUpperCase() === "GET";
+	if (rest.length !== 1 && !method) return null;
+	const endpoint = API_ENDPOINT.exec(rest.at(-1)!);
+	if (endpoint === null || endpoint[0].split(/[/?]/).includes("..") || !isRepository(endpoint[1]!)) return null;
+	return [...argv];
+};
+
+export const githubReadOf = (argv: readonly string[], repository: string, isRepository: IsRepository): string[] | null => {
+	if (argv[0] !== "gh") return null;
+	if (argv[1] === "pr") return prReadOf(argv, repository, isRepository);
+	if (argv[1] === "api") return apiReadOf(argv, isRepository);
+	return null;
+};
+
+const commandOf = (value: unknown, policy: GitHubRequestPolicy): Command | null => {
 	if (!isRecord(value) || !Array.isArray(value.argv) || value.argv[0] !== "gh" || !value.argv.every((part) => typeof part === "string")) return null;
-	if (!allowed(value.argv as string[], repository)) return null;
+	const argv = githubReadOf(value.argv as string[], policy.repository, (repository) => policy.repositories.includes(repository));
+	if (argv === null) return null;
 	if (value.options !== undefined && (!isRecord(value.options) ||
 		(value.options.cwd !== undefined && typeof value.options.cwd !== "string") ||
 		(value.options.timeoutMs !== undefined && (typeof value.options.timeoutMs !== "number" || !Number.isSafeInteger(value.options.timeoutMs) || value.options.timeoutMs <= 0)) ||
 		(value.options.source !== undefined && typeof value.options.source !== "string") ||
 		Object.keys(value.options).some((key) => !["cwd", "timeoutMs", "source"].includes(key)))) return null;
-	const argv = value.argv as string[];
-	const pinned = argv[2] === "checks" && argv.length === 6
-		? ["gh", "pr", "checks", argv[3]!, "--repo", repository, "--json", "name,state"]
-		: argv;
 	const given = value.options as Command["options"] | undefined;
 	const options = given === undefined ? undefined : {
 		...(given.timeoutMs === undefined ? {} : { timeoutMs: given.timeoutMs }),
 		...(given.source === undefined ? {} : { source: given.source }),
 	};
-	return { argv: pinned, ...(options === undefined || Object.keys(options).length === 0 ? {} : { options }) };
+	return { argv, ...(options === undefined || Object.keys(options).length === 0 ? {} : { options }) };
 };
 
 const resultOf = (value: unknown): ManagedCommandResult | null =>
@@ -71,7 +131,7 @@ export const routedGitHubRunner = (
 ): ManagedCommandRunner => ({
 	run: async (argv, options) => {
 		if (argv[0] !== "gh") return base.run(argv, options);
-		if (!isGitHubRead(argv)) throw new Error("Workers can ask PRs only for GitHub reads.");
+		if (githubReadOf(argv, "", () => true) === null) throw new Error(githubReadsRefusal(null));
 		if (options?.env !== undefined) throw new Error("A routed GitHub command cannot carry environment overrides.");
 		if (signal?.aborted) throw new Error("The GitHub request's station activation ended.");
 		await recoverGitHubRequests(requests, to);
@@ -84,7 +144,8 @@ export const routedGitHubRunner = (
 				...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
 				...(options.source === undefined ? {} : { source: options.source }),
 			} }) } });
-			const deadline = io.now() + WAIT_MS;
+			const waitMs = options?.timeoutMs ?? WAIT_MS;
+			const deadline = io.now() + waitMs;
 			for (;;) {
 				if (signal?.aborted) throw new Error(`The station activation ended while GitHub request ${id} was pending; it may still run in PRs.`);
 				const { requests: visible } = await requests.list({ id });
@@ -100,8 +161,8 @@ export const routedGitHubRunner = (
 					return result;
 				}
 				if (visible.length === 0) throw new Error("The GitHub request disappeared before PRs answered it.");
-				if (io.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after 3 minutes; PRs may still answer it.`);
-				await io.wait(POLL_MS);
+				if (io.now() >= deadline) throw new Error(`GitHub request ${id} is still pending after ${waitMs} ms; PRs may still answer it.`);
+				await io.wait(Math.min(POLL_MS, deadline - io.now()));
 			}
 		} finally {
 			active.delete(id);
@@ -121,9 +182,9 @@ export const answerGitHubRequests = async (
 			await settleOnce(requests, request.id, { refusal: "Only the Workers station may ask PRs to read GitHub." });
 			continue;
 		}
-		const command = commandOf(request.input, policy.repository);
+		const command = commandOf(request.input, policy);
 		if (command === null) {
-			await settleOnce(requests, request.id, { refusal: "PRs reads only Workers' allowed GitHub commands." });
+			await settleOnce(requests, request.id, { refusal: githubReadsRefusal(policy.repositories) });
 			continue;
 		}
 		let answer: { result: ManagedCommandResult } | { refusal: string };

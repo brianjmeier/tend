@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { StationRequest, Tend } from "tend";
 import { requestTestKit } from "tend/testing";
 
-import { answerGitHubRequests, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
+import { answerGitHubRequests, GITHUB_READS, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
 import { type ManagedCommandRunner } from "./managed-command";
 
 const requestIo = () => {
@@ -11,7 +11,7 @@ const requestIo = () => {
   return { now: io.clock.now, wait: async () => {}, newId: io.newId };
 };
 
-const policy = { workers: "workers", repository: "brian/tend" };
+const policy = { workers: "workers", repository: "brian/tend", repositories: ["brian/tend", "get-theo-ai/monorepo"] };
 const view = ["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,headRefName,author,state"];
 const checks = ["gh", "pr", "checks", "42", "--json", "name,state"];
 const list = ["gh", "pr", "list", "--repo", "brian/tend", "--head", "brian/the-1", "--state", "open", "--json", "number,author,headRepositoryOwner"];
@@ -136,7 +136,7 @@ describe("Workers' GitHub request to PRs", () => {
 			kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } },
 			{ wait: async () => { now = 180_001; }, now: () => now, newId: () => "timed-out" },
 		);
-		await expect(runner.run(view)).rejects.toThrow("still pending after 3 minutes");
+		await expect(runner.run(view)).rejects.toThrow("still pending after 180000 ms");
 		expect(kit.standing).toMatchObject([{ outcome: { state: "pending" } }]);
 		const id = kit.standing[0]!.id;
 		await recoverGitHubRequests(kit.handle("workers"), "prs");
@@ -184,7 +184,7 @@ describe("Workers' GitHub request to PRs", () => {
 
 	test("PRs refuses token access, writes, flag injection and foreign repositories", async () => {
 		const kit = requestTestKit({ stations: ["workers", "prs"] });
-		await expect(routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(["gh", "pr", "comment", "42"])).rejects.toThrow("only for GitHub reads");
+		await expect(routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo()).run(["gh", "pr", "comment", "42"])).rejects.toThrow("PRs reads only these GitHub commands: gh pr list");
 		expect(kit.standing).toEqual([]);
 		const forbidden = [
 			["gh", "auth", "token"],
@@ -193,15 +193,65 @@ describe("Workers' GitHub request to PRs", () => {
 			[...view.slice(0, 5), "somebody/private", ...view.slice(6)],
 			["gh", "pr", "checks", "42", "--repo", "somebody/private", "--json", "name,state"],
 			[...view, "--jq", "."],
-			["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,headRefName,author,state,body"],
+			["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number", "--json", "state"],
+			["gh", "pr", "merge", "42", "--repo", "brian/tend"],
+			["gh", "api", "-X", "POST", "repos/brian/tend/issues/42/comments", "-f", "body=x"],
+			["gh", "api", "repos/brian/tend/issues/42/comments", "-f", "body=x"],
+			["gh", "api", "repos/brian/tend/../../user"],
+			["gh", "api", "repos/somebody/private/pulls"],
+			["gh", "pr", "list", "--limit", "1", "--json", "number", "--web"],
+			["gh", "pr", "list", "--search", "repo:somebody/private"],
+			["gh", "pr", "list", "--label", "x repo:somebody/private"],
+			["gh", "pr", "list", "--author", "a\" repo:somebody/private \""],
 			[...list.slice(0, 4), "somebody/private", ...list.slice(5)],
-			[...list.slice(0, 10), "number,author,body"],
 			[...list, "--limit", "1000"],
 		];
 		for (const argv of forbidden) await kit.handle("workers").open({ to: "prs", kind: "github", input: { argv } });
 		let executions = 0;
 		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, { run: async () => { executions++; throw new Error("executed"); } }, policy);
 		expect(executions).toBe(0);
-		expect(kit.standing.map((request) => request.outcome)).toMatchObject(forbidden.map(() => ({ state: "refused", refusal: expect.stringContaining("allowed GitHub commands") })));
+		expect(kit.standing.map((request) => request.outcome)).toMatchObject(forbidden.map(() => ({ state: "refused", refusal: expect.stringContaining("PRs reads only these GitHub commands: gh pr list") })));
+	});
+
+	test("PRs answers the reads monitors run: pr list, view and checks with or without -R, and gh api GET, for the profile's repositories", async () => {
+		const kit = requestTestKit({ stations: ["workers", "prs"] });
+		const asked = [
+			["gh", "pr", "list", "-R", "get-theo-ai/monorepo", "--limit", "1", "--json", "number"],
+			["gh", "pr", "view", "42", "--json", "number,title,body"],
+			["gh", "pr", "checks", "42", "-R", "get-theo-ai/monorepo"],
+			["gh", "api", "repos/get-theo-ai/monorepo/pulls/42/reviews"],
+			["gh", "api", "-X", "GET", "repos/brian/tend/commits/abc123/check-runs?per_page=10"],
+		];
+		for (const argv of asked) await kit.handle("workers").open({ to: "prs", kind: "github", input: { argv } });
+		const executed: string[][] = [];
+		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, { run: async (argv) => { executed.push([...argv]); return { exitCode: 0, stdout: "[]", stderr: "" }; } }, policy);
+		expect(executed).toEqual([
+			["gh", "pr", "list", "--repo", "get-theo-ai/monorepo", "--limit", "1", "--json", "number"],
+			["gh", "pr", "view", "42", "--repo", "brian/tend", "--json", "number,title,body"],
+			["gh", "pr", "checks", "42", "--repo", "get-theo-ai/monorepo"],
+			["gh", "api", "repos/get-theo-ai/monorepo/pulls/42/reviews"],
+			["gh", "api", "-X", "GET", "repos/brian/tend/commits/abc123/check-runs?per_page=10"],
+		]);
+		expect(kit.standing.map((request) => request.outcome.state)).toEqual(asked.map(() => "settled"));
+	});
+
+	test("a write is refused at once, before any request opens, naming the reads PRs answers", async () => {
+		const kit = requestTestKit({ stations: ["workers", "prs"] });
+		const runner = routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } }, requestIo());
+		for (const argv of [["gh", "pr", "merge", "42"], ["gh", "api", "-X", "POST", "repos/brian/tend/issues/42/comments", "-f", "body=x"]]) {
+			await expect(runner.run(argv)).rejects.toThrow(`PRs reads only these GitHub commands: ${GITHUB_READS.join("; ")}`);
+		}
+		expect(kit.standing).toEqual([]);
+	});
+
+	test("a read waits for PRs only as long as its timeoutMs", async () => {
+		const kit = requestTestKit({ stations: ["workers", "prs"] });
+		let now = 0;
+		const runner = routedGitHubRunner(
+			kit.handle("workers"), "prs", { run: async () => { throw new Error("local gh ran"); } },
+			{ wait: async (ms) => { now += ms; }, now: () => now, newId: () => "bounded" },
+		);
+		await expect(runner.run(view, { timeoutMs: 10_000 })).rejects.toThrow("GitHub request github-bounded is still pending after 10000 ms");
+		expect(now).toBe(10_000);
 	});
 });

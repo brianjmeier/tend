@@ -46,9 +46,31 @@ const UNRUN: Readonly<Record<Exclude<PermissionJudgment["verdict"], "allowed">, 
 	unavailable: "could not be judged",
 };
 
-const admitCommand = async (tend: MonitorTend, owner: string, argv: readonly string[], cwd: string | undefined): Promise<void> => {
-	const judgment = await tend.permissions.judgeCommand({ sessionId: owner, argv: [...argv], cwd: cwd ?? null });
-	if (judgment.verdict !== "allowed") throw new Error(`${argv.join(" ")} ${UNRUN[judgment.verdict]}: ${judgment.reason}`);
+type Admission = { owner: string; argv: readonly string[]; cwd: string | undefined; timeoutMs: number; signal: AbortSignal; clock: KitTimers };
+
+const judgedWithin = (tend: MonitorTend, { owner, argv, cwd, timeoutMs, signal, clock }: Admission): Promise<PermissionJudgment> => {
+	const command = argv.join(" ");
+	let handle: unknown;
+	let onAbort: () => void = () => {};
+	const unjudged = new Promise<never>((_, reject) => {
+		handle = clock.setTimeout(() => reject(new Error(`${command} was not judged within ${timeoutMs} ms.`)), timeoutMs);
+		onAbort = () => reject(new Error(`${command} did not start: the monitor stopped while it was judged.`));
+		signal.addEventListener("abort", onAbort, { once: true });
+		if (signal.aborted) onAbort();
+	});
+	return Promise.race([tend.permissions.judgeCommand({ sessionId: owner, argv: [...argv], cwd: cwd ?? null }), unjudged]).finally(() => {
+		clock.clearTimeout(handle);
+		signal.removeEventListener("abort", onAbort);
+	});
+};
+
+const admitCommand = async (tend: MonitorTend, admission: Admission): Promise<number> => {
+	const started = admission.clock.now();
+	const judgment = await judgedWithin(tend, admission);
+	if (judgment.verdict !== "allowed") throw new Error(`${admission.argv.join(" ")} ${UNRUN[judgment.verdict]}: ${judgment.reason}`);
+	const left = admission.timeoutMs - (admission.clock.now() - started);
+	if (left <= 0) throw new Error(`${admission.argv.join(" ")} was not judged within ${admission.timeoutMs} ms.`);
+	return left;
 };
 
 export type MonitorInvoke = (owner: string, operation: string, input: Record<string, unknown>) => Promise<unknown>;
@@ -252,11 +274,11 @@ export const createMonitorRunner = ({
 				isolate: (input) => tend.isolate.run(input),
 				run: async (argv, options) => {
 					const at = options.cwd ?? cwd;
-					await admitCommand(tend, owner, argv, at);
+					const left = await admitCommand(tend, { owner, argv, cwd: at, timeoutMs: options.timeoutMs, signal: options.signal, clock });
 					if (options.signal.aborted) throw new Error(`${argv.join(" ")} did not start: the monitor stopped while it was judged.`);
 					return runner.run(argv, {
 						...opt("cwd", at),
-						timeoutMs: options.timeoutMs,
+						timeoutMs: left,
 						signal: options.signal,
 						source: "monitor",
 					});

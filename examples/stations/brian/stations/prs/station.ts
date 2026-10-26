@@ -326,7 +326,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
 				const standing = opened.store;
 				await step("answering GitHub requests", answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf({ tend: tend as PrsTend, ctx }), {
-					workers: profile.state.stationId("workers"), repository,
+					workers: profile.state.stationId("workers"), repository, repositories: [...new Set([repository, ...github.managed])],
 				}));
 				await step("advancing babysitting", babysitting.advance({
 					pass: { tend, ctx },
