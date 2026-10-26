@@ -348,13 +348,22 @@ describe("the driver", () => {
 		expect(await preflightOf(await supabaseDir())).toBeNull();
 	});
 
-	test("stopping keeps the data unless told otherwise", async () => {
+	test("stopping keeps the data unless told otherwise, and a drop leaves no container, volume or network of its project behind", async () => {
 		const { calls, driver } = fake(QUIET);
 		const kept = join(await supabaseDir({}, rewriteConfig(CONFIG, "pantry-1", 1)), "..");
 		const dropped = join(await supabaseDir({}, rewriteConfig(CONFIG, "pantry-2", 2)), "..");
 		await driver.stop(kept, "pantry-1", { keepData: true });
 		await driver.stop(dropped, "pantry-2", { keepData: false });
-		expect(calls).toEqual([`supabase stop --workdir ${kept}`, `supabase stop --no-backup --workdir ${dropped}`]);
+		expect(calls).toEqual([
+			`supabase stop --workdir ${kept}`,
+			`supabase stop --no-backup --workdir ${dropped}`,
+			"docker ps -a -q --filter label=com.supabase.cli.project=pantry-2",
+			"docker rm -f c1 c2",
+			"docker volume ls -q --filter label=com.supabase.cli.project=pantry-2",
+			"docker network ls -q --filter label=com.supabase.cli.project=pantry-2",
+			"docker volume rm v1 v2",
+			"docker network rm n1",
+		]);
 	});
 
 	test("an instance whose workdir is gone is taken down by its project's label: containers and network always, volumes unless its data is kept", async () => {

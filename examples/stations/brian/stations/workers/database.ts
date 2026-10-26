@@ -29,6 +29,7 @@ import {
 } from "./lib/pantry-protocol";
 import { settleOnce } from "./lib/request-pass";
 import { inAgentShell } from "./lib/shell-agent";
+import { isExited } from "./lib/session-life";
 
 type Seed = NonNullable<DatabaseAdapter["seed"]>;
 type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
@@ -36,6 +37,7 @@ type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
 export type DatabaseHolder = { sessionId: string; station: string; cwd: string; repository?: string };
 
 type Requests = Pick<Tend["requests"], "open" | "list" | "forget" | "settle">;
+type BoardSession = { id: string; alive: boolean; conversation?: { status: string } };
 type Mail = { send(input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }): Promise<unknown> };
 
 export const databaseInput = {
@@ -85,6 +87,7 @@ export type DatabaseAnswer =
 const POLL_MS = 2_000;
 export const DATABASE_WAIT_MS = 45_000;
 const RENEW_MS = 10 * 60_000;
+export const PAUSE_GRACE_MS = 30 * 60_000;
 
 const HELD_ELSEWHERE = "One .env serves one database, and another Worker standing in this checkout holds it. Call database again: if this checkout's database cannot serve you, Workers stands you in a clone of your own.";
 
@@ -133,6 +136,8 @@ export const createDatabases = (deps: {
 	const seeding = new Map<string, string>();
 	const isSeedingFor = (sessionId: string): boolean => [...seeding.values()].includes(sessionId);
 	let renewedAt = Number.NEGATIVE_INFINITY;
+	let renewedFor = "";
+	const exitedSince = new Map<string, number>();
 
 	const adapterOf = (holder: DatabaseHolder): DatabaseAdapter => {
 		const adapter = holder.repository === undefined ? undefined : adapterFor(holder.repository, adapters);
@@ -389,13 +394,32 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[] }): Promise<void> => {
+	const renewAskOf = async (sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[] }> => {
+		const standing = await deps.liveHolders();
+		const board = new Map(sessions.map((session) => [session.id, session]));
+		for (const holder of [...exitedSince.keys()].filter((held) => !standing.includes(held))) exitedSince.delete(holder);
+		for (const holder of standing) {
+			const session = board.get(holder);
+			if (session === undefined || !isExited(session)) exitedSince.delete(holder);
+			else if (!exitedSince.has(holder)) exitedSince.set(holder, now());
+		}
+		const isPaused = (holder: string): boolean => {
+			const since = exitedSince.get(holder);
+			return since !== undefined && now() - since >= PAUSE_GRACE_MS;
+		};
+		return { holders: standing.filter((holder) => !isPaused(holder)), paused: standing.filter(isPaused) };
+	};
+
+	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[]; sessions: readonly BoardSession[] }): Promise<void> => {
 		await tell(tend, ctx.asked);
 		await configure(tend, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
-		if (now() - renewedAt >= RENEW_MS) {
-			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: { holders: await deps.liveHolders() } });
+		const asked = await renewAskOf(ctx.sessions);
+		const askedFor = JSON.stringify(asked);
+		if (now() - renewedAt >= RENEW_MS || askedFor !== renewedFor) {
+			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: asked });
 			renewedAt = now();
+			renewedFor = askedFor;
 		}
 	};
 

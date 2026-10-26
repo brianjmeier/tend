@@ -27,6 +27,15 @@ const UNHELD: Record<DrawnInstance["state"], string> = { preparing: "Preparing",
 const SCHEMA_DOT: Record<DrawnSchema["state"], DotState> = { building: "working", ready: "settled", failed: "broken", removing: "stopping" };
 const SCHEMA_WORD: Record<DrawnSchema["state"], string> = { building: "preparing", ready: "prepared", failed: "failed to prepare", removing: "removing" };
 
+const leaseWord = (lease: LeaseRow, instance: DrawnInstance): string => {
+	if (lease.isReleasing) return "releasing";
+	if (lease.paused) return "paused";
+	if (instance.waitingForMemory === true) return "waiting for memory";
+	if (instance.state === "starting") return "starting";
+	if (instance.state === "stopped") return "stopped";
+	return lease.configured ? instance.mode : "configuring";
+};
+
 const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
 
 function Line({ dot, main, age, action }: { dot: DotState | null; main: ReactNode; age: string; action?: ReactNode }) {
@@ -87,13 +96,13 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 			...instance.leases.map((drawnLease) => {
 				const lease = leaseOf(drawnLease.id) ?? { ...drawnLease, isReleasing: false };
 				const key = controlKey("releaseLease", lease.id);
-				const word = lease.isReleasing ? "releasing" : instance.waitingForMemory === true ? "waiting for memory" : instance.state === "starting" ? "starting" : lease.configured ? instance.mode : "configuring";
+				const word = leaseWord(lease, instance);
 				return (
 					<Line
 						key={lease.id}
 						dot={lease.isReleasing ? "stopping" : instance.waitingForMemory === true ? "queued" : DOT[instance.state]}
 						age={ageOf(lease.since, now)}
-						main={<>{holder(lease)}<Quiet>{word}</Quiet><Quiet>{instance.needs}</Quiet><Url href={instance.url} /></>}
+						main={<>{holder(lease)}<Quiet>{word}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Url href={instance.url} /></>}
 						action={
 							<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
 								Release
@@ -140,7 +149,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 								<Line
 									dot={DOT[instance.state]}
 									age={ageOf(instance.stoppedAt ?? instance.idleSince, now)}
-									main={<><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Url href={instance.url} /></>}
+									main={<><Quiet>{instance.mode}</Quiet><Quiet>{instance.needs}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Quiet>{gigabytes(instance.bytes)}</Quiet><Url href={instance.url} /></>}
 								/>
 							</div>
 						</Tip>

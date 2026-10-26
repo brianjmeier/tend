@@ -579,7 +579,7 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   }
   await requestPass(f, requests, createWorkersStation(profile, io()))
   expect(await writes.of(clone)).toMatchObject({ lease: "a", isLeased: true })
-  expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "renew", input: { holders: [f.isolated.id, f.shared.id, "reviewer"] } }))
+  expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "renew", input: { holders: [f.isolated.id, f.shared.id, "reviewer"], paused: [] } }))
   await prs.patch("review", (entry) => ({ ...entry, archived: true }))
   await requestPass(f, requests, createWorkersStation(profile, io()))
   expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "release", input: { holder: "reviewer" } }))

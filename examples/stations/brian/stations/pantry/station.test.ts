@@ -36,7 +36,7 @@ test("a cap or an exclude list is no longer a Pantry setting, and naming one is 
 const FIGURES = { memoryAsked: 0, databases: { count: 0, bytes: 0 }, schemas: { count: 0, bytes: 0 }, diskFree: null };
 
 test("the subtitle counts what runs, who waits, the strays and the free disk", () => {
-	const ready: DrawnInstance = { id: "a", mode: "shared", needs: "full", state: "ready", block: 0, dirty: false, digest: "abc", leases: [] };
+	const ready: DrawnInstance = { id: "a", mode: "shared", needs: "full", state: "ready", block: 0, dirty: false, digest: "abc", bytes: 0, leases: [] };
 	expect(subtitleOf({ figures: FIGURES, schemas: [], instances: [ready, { ...ready, id: "b", state: "stopped" }], queue: [], strays: [], events: [] })).toBe("1 database running");
 	expect(subtitleOf({ figures: FIGURES, schemas: [], instances: [ready, { ...ready, id: "b" }], queue: [{ request: "r", holder: "s", name: "s", mode: "shared", needs: "full", since: "", waitingFor: "schema" }], strays: [{ project: "monorepo", containers: 12, running: 12 }], events: [] }))
 		.toBe("2 databases running · 1 waiting · 1 other stack running");

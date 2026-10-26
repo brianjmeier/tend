@@ -175,6 +175,8 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		return outcomeOf(session, mode);
 	};
 	const release = (holder: string) => workers.open({ id: `release-${holder}-${at}`, to: "pantry", kind: "release", input: { holder } });
+	let renews = 0;
+	const renew = (holders: string[], paused: string[] = []) => workers.open({ id: `renew-${++renews}`, to: "pantry", kind: "renew", input: { holders, paused } });
 	const reload = () => {
 		const fresh = createPantry({ ...deps, newId: () => String(++minted) });
 		return { pass: async () => { const draw = await fresh.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }); await fresh.settled(); return draw; } };
@@ -192,7 +194,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
+	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; } };
 };
 
 describe("a holder's named leases", () => {
@@ -689,7 +691,7 @@ describe("moving the old pool over", () => {
 			...EMPTY_POOL,
 			since: "2026-10-01T09:00:00.000Z",
 			instances: [{ id: "old", digest: "digest-of-schema-1", golden: null, mode: "isolated", needs: "full", block: 0, workdir: "/pantry/old", state: "ready", dirty: false, createdAt: "2026-10-01T09:00:00.000Z", connect: { needs: "full", apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "a", serviceRoleKey: "s" } }],
-			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z" }],
+			leases: [{ id: "l-old", instance: "old", mode: "isolated", needs: "full", slot: "main", holder: { station: "workers", sessionId: "a", name: "a name" }, grantedAt: "2026-10-01T09:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", pausedAt: null }],
 		});
 		w.schemas("schema-1");
 		await w.reload().pass();
@@ -989,6 +991,116 @@ describe("putting away what nobody holds", () => {
 		await w.release("b");
 		await w.pass();
 		expect(w.outcomeOf("b")).toMatchObject({ state: "refused", refusal: "Its holder released its databases before one was ready." });
+	});
+});
+
+describe("holders that exited", () => {
+	test("an exited Worker's isolated database is stopped with its data kept, and starts again when the Worker comes back", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.renew([], ["a"]);
+		const paused = await w.pass();
+		expect(w.calls.slice(-1)).toEqual(["stop /pantry/1"]);
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "stopped" }]);
+		expect(w.state().leases).toMatchObject([{ holder: { sessionId: "a" } }]);
+		expect(w.volumes.has("supabase_db_pantry-1")).toBe(true);
+		expect(paused.instances[0]!.leases).toMatchObject([{ name: "a name", paused: true }]);
+		w.later(2 * 24 * 60 * MINUTE);
+		await w.renew([], ["a"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "stopped" }]);
+		await w.renew(["a"]);
+		const resumed = await w.pass();
+		expect(w.calls.slice(-1)).toEqual(["up pantry-1"]);
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "ready", dirty: false }]);
+		expect(resumed.instances[0]!.leases).toMatchObject([{ paused: false }]);
+	});
+
+	test("a paused Worker that asks for its database again gets the same one, started before the answer", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		const first = (await w.granted("a", "isolated")) as { result: { lease: string } };
+		await w.renew([], ["a"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ state: "stopped" }]);
+		await w.kit.handle("workers").forget({ id: leaseRequestId("isolated", "a") });
+		await w.ask("a", "schema-1", "isolated");
+		expect(await w.granted("a", "isolated")).toMatchObject({ state: "settled", result: { lease: first.result.lease, instance: "1" } });
+		expect(w.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1", "up pantry-1"]);
+		expect(w.state().leases).toMatchObject([{ id: first.result.lease, pausedAt: null }]);
+	});
+
+	test("a shared database stops only once every holder is paused or gone", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-1");
+		await w.ask("c", "schema-1");
+		await w.granted("a");
+		w.later(MINUTE);
+		await w.renew(["b", "c"], ["a"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ state: "ready" }]);
+		await w.renew(["c"], ["a", "b"]);
+		await w.pass();
+		expect(w.state().instances).toMatchObject([{ state: "ready" }]);
+		await w.renew([], ["a", "b"]);
+		const draw = await w.pass();
+		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a", "b"]);
+		expect(w.state().instances).toMatchObject([{ state: "stopped" }]);
+		expect(w.calls.slice(-1)).toEqual(["stop /pantry/1"]);
+		expect(draw.events.map((event) => event.text)).toContain("Released the database c name held: Workers no longer names its holder.");
+	});
+
+	test("a lease whose holder Workers no longer names is released on the next pass, and its isolated database goes with no container or volume left", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-1", "isolated");
+		await w.granted("a");
+		await w.granted("b", "isolated");
+		const isolated = w.state().leases.find((lease) => lease.holder.sessionId === "b")!.instance;
+		w.later(MINUTE);
+		await w.renew(["a"]);
+		await w.pass();
+		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a"]);
+		expect(w.state().instances.map((instance) => instance.id)).not.toContain(isolated);
+		expect(w.calls.slice(-2)).toEqual([`stop /pantry/${isolated} --no-backup`, `rm /pantry/${isolated}`]);
+		expect(w.volumes.has(`supabase_db_pantry-${isolated}`)).toBe(false);
+	});
+
+	test("a lease granted after Workers asked to renew is not taken for its holder's absence", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.renew([]);
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		expect(w.state().leases.map((lease) => lease.holder.sessionId)).toEqual(["a"]);
+	});
+
+	test("a finished Worker's isolated database and its volume are dropped with its lease", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.renew([], ["a"]);
+		await w.pass();
+		await w.release("a");
+		await w.pass();
+		expect(w.state().instances).toEqual([]);
+		expect(w.volumes.has("supabase_db_pantry-1")).toBe(false);
+	});
+
+	test("the page shows each database's disk", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		const draw = await w.pass();
+		expect(draw.instances).toMatchObject([{ id: "1", bytes: 105e6 }]);
 	});
 });
 

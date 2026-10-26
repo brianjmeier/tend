@@ -361,6 +361,7 @@ export const createSupabaseDriver = (runner: ManagedCommandRunner, options: { cl
 		stop: async (workdir, project, { keepData }) => {
 			if (await isWorkdirOf(workdir, project)) {
 				await supabase(workdir, ["stop", ...(keepData ? [] : ["--no-backup"])], STOP_MS);
+				if (!keepData) await takenDown(project, { keepData });
 				return;
 			}
 			await takenDown(project, { keepData });

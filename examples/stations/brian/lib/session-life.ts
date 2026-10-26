@@ -20,6 +20,10 @@ export type LifeSession = {
 	conversation?: { status?: string; pendingRequests?: number; asks: { waiting: number; open: number }; waitingForMemory?: { since: string } };
 };
 
+/** A session whose program has ended: its terminal is gone or its conversation exited. */
+export const isExited = (session: { alive: boolean; conversation?: { status?: string } }): boolean =>
+	!session.alive || session.conversation?.status === "exited";
+
 /** A worker whose program waits to start until its machine has the memory. */
 export const isWaitingForMemory = (session: LifeSession | undefined): boolean =>
 	session?.alive !== false && session?.conversation?.waitingForMemory !== undefined;

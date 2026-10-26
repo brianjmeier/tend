@@ -32,7 +32,7 @@ export type Leased = { lease: string; instance: string; mode: LeaseMode; needs: 
 export type ReleaseAsk = { holder: string } | { holder: string; slot: string } | { lease: string };
 export type Released = { released: string[] };
 
-export type RenewAsk = { holders: string[] };
+export type RenewAsk = { holders: string[]; paused: string[] };
 export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
@@ -94,8 +94,11 @@ export const releaseAskOf = (value: unknown): ReleaseAsk => {
 };
 
 export const renewAskOf = (value: unknown): RenewAsk => {
-	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord)) throw new Error("Pantry reads a renew as { holders: [session ids] }.");
-	return { holders: [...value.holders] };
+	const paused = isRecord(value) && value.paused !== undefined ? value.paused : [];
+	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord) || !Array.isArray(paused) || !paused.every(isWord)) {
+		throw new Error("Pantry reads a renew as { holders: [session ids], paused?: [session ids] }.");
+	}
+	return { holders: [...value.holders], paused: [...paused] };
 };
 
 export const renewedOf = (value: unknown): Renewed => {

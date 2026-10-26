@@ -3,6 +3,7 @@ import { pullRequestStateOf } from "./pull-request-state";
 import type { ManagedCommandRunner } from "./managed-command";
 import { githubNameOf, isManagedRepository, managedDefaultBranch, type ManagedRepositories } from "./managed-repositories";
 import type { RosterEntry } from "./roster-entry";
+import { isExited } from "./session-life";
 
 export const PR_LOOKUP_INTERVAL_MS = 10 * 60_000;
 
@@ -11,8 +12,6 @@ type BoardSession = { id: string; alive: boolean; conversation?: { status: strin
 type ArchivingTend = { sessions: { archive(id: string): Promise<void> } };
 
 type CloneWorkspace = { cwd: string; repository: string };
-
-const exited = (session: BoardSession): boolean => !session.alive || session.conversation?.status === "exited";
 
 const cloneOf = (entry: RosterEntry): CloneWorkspace | undefined =>
 	entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited" ? entry.workspace : undefined;
@@ -39,7 +38,7 @@ export const createFinishedPrArchive = ({ catalog, now }: { catalog: ManagedRepo
 		for (const entry of entries) {
 			const session = entry.sessionId === undefined ? undefined : board.get(entry.sessionId);
 			const clone = cloneOf(entry);
-			if (session === undefined || entry.archived === true || clone === undefined || !exited(session)) continue;
+			if (session === undefined || entry.archived === true || clone === undefined || !isExited(session)) continue;
 			if (!isManagedRepository(clone.repository, catalog)) continue;
 			const last = lookedUpAt.get(entry.slot);
 			if (last !== undefined && at - last < PR_LOOKUP_INTERVAL_MS) continue;

@@ -93,8 +93,19 @@ answers the lease with the connect info.
   volume replaced with a fresh copy of its golden, and started again before
   the next holder is let in.
 - **Putting away** — an idle shared instance stops after 30 minutes and its
-  data goes after a day; an isolated one goes with its lease. A lease nobody
-  renews for 30 minutes goes (Workers renews its standing holders every 10).
+  data goes after a day; an isolated one goes with its lease, its containers,
+  volumes and network taken down by its project's label after the CLI's
+  `stop --no-backup`. A lease nobody renews for 30 minutes goes (Workers renews
+  its standing holders every 10).
+- **Holders that exited** — Workers' renew names its holders in two lists:
+  `holders` (working) and `paused` (exited past Workers' 30-minute grace). A
+  database whose holders are all paused is stopped with its data kept; a shared
+  one keeps running while any holder works. A paused holder that is named
+  working again, or asks for its database again, has it started before the
+  answer. A lease whose holder the renew names in neither list (Workers no
+  longer stands it) is released at once, unless it was granted after the
+  renew was asked. The page shows each holder as working or paused and each
+  database's disk.
   A removal is saved as `removing` before its folder is deleted, so a pass
   interrupted midway is finished by the next one. A database is saved as
   `preparing` before its folder is copied, so no folder exists without a

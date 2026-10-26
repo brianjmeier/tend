@@ -45,7 +45,7 @@ const leaseOf = (written: Written) => (value: unknown): Lease => {
 	if (!isRecord(value) || !isWord(value.id) || !isWord(value.instance) || !isMode(value.mode) || !isRecord(value.holder) ||
 		!isWord(value.holder.station) || !isWord(value.holder.sessionId) || !isWord(value.grantedAt) || !isWord(value.renewedAt)) throw new Error(SHAPE);
 	const holder = holderFrom({ ...value.holder, station: value.holder.station, sessionId: value.holder.sessionId });
-	return { ...value, needs: needsOf(value.needs, written), slot: isWord(value.slot) ? value.slot : MAIN_SLOT, holder } as Lease;
+	return { ...value, needs: needsOf(value.needs, written), slot: isWord(value.slot) ? value.slot : MAIN_SLOT, pausedAt: isWord(value.pausedAt) ? value.pausedAt : null, holder } as Lease;
 };
 
 const isGoldenRecord = (value: Record<string, unknown>): boolean =>
