@@ -782,6 +782,26 @@ describe("a Worker's saved code and monitors page", () => {
     await waitFor(() => expect(within(view.getByRole("region", { name: "Saved code" })).getByText("Nothing saved")).toBeDefined())
     expect(within(view.getByRole("region", { name: "Monitors" })).getByText("No monitors")).toBeDefined()
   })
+
+  test("a refused read says why above the saved list and keeps how many were saved", async () => {
+    const view = render(page(async () => { throw new Error("The Workers lead may not read this session's code.") }))
+    const saved = view.getByRole("region", { name: "Saved code" })
+    await waitFor(() => expect(within(saved).getByText("The Workers lead may not read this session's code.")).toBeDefined())
+    expect(within(saved).getByText("1")).toBeDefined()
+    expect(within(saved).queryByRole("article")).toBeNull()
+  })
+
+  test("a page whose Worker no longer holds a session reads nothing and says nothing is saved", () => {
+    const calls: object[] = []
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <Desk {...deskProps(codePageKey("s-gone"), daemon())} dispatch={async (action, input) => { calls.push({ action, input }); return { code: [] } }} />
+      </TendViewProvider>,
+    )
+    expect(calls).toEqual([])
+    expect(within(view.getByRole("region", { name: "Saved code" })).getByText("Nothing saved")).toBeDefined()
+    expect(within(view.getByRole("region", { name: "Monitors" })).getByText("No monitors")).toBeDefined()
+  })
 })
 
 function HeadConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode; readonly attach?: () => string | null }) {

@@ -136,7 +136,7 @@ export function CodePage({ draw, dispatch, staged }: DeskProps<WorkerRegion, Wor
 			<section aria-label="Saved code" className="flex flex-col">
 				<Plate label="Saved code" count={listed.length} />
 				{refusal === null ? null : <Banner tone="lost">{refusal}</Banner>}
-				{code !== null && code.length === 0 ? <Nothing>Nothing saved</Nothing> : null}
+				{sessionId === null || code?.length === 0 ? <Nothing>Nothing saved</Nothing> : null}
 				{(code ?? []).map((record) => <SavedEntry key={record.name} record={record} now={now} />)}
 			</section>
 			<section aria-label="Monitors" className="flex flex-col">

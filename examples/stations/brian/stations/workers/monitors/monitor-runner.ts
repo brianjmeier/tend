@@ -27,6 +27,7 @@ import {
 	type MonitorStore,
 	type MonitorThen,
 	type PrMonitor,
+	type PrRequirement,
 	type TimerMonitor,
 	type MonitorWhen,
 } from "../lib/worker-monitors";
@@ -90,8 +91,15 @@ const factStatusOf = (record: CheckMonitor): MonitorFact["status"] => {
 const ranOf = (record: Pick<CheckMonitor, "then" | "act">): string | null =>
 	record.then.kind === "act" && record.act?.state === "acted" && record.act.outcome === "ran" ? record.then.action.replace(/^actions\./, "") : null;
 
+const REQUIREMENT_WORDS: Readonly<Record<PrRequirement, string>> = {
+	"ci-green-at-head": "CI green at head",
+	"bot-approved-at-head": "bot approval at head",
+};
+
+const requirementsWordOf = (require: readonly PrRequirement[]): string => require.map((requirement) => REQUIREMENT_WORDS[requirement]).join(" and ");
+
 const waitingSummaryOf = (record: Exclude<MonitorRecord, CheckMonitor>): string =>
-	record.kind === "timer" ? `next at ${record.timer.dueAt}` : `waits on ${record.pr.require.join(" and ")}`;
+	record.kind === "timer" ? `next at ${record.timer.dueAt}` : `waits on ${requirementsWordOf(record.pr.require)}`;
 
 export const MONITOR_EVERY_MS = 30_000;
 
@@ -158,7 +166,7 @@ const waitingFactOf = (record: Exclude<MonitorRecord, CheckMonitor>, when: strin
 export const factOf = (record: MonitorRecord): MonitorFact => {
 	if (isCheckMonitor(record)) return checkFactOf(record);
 	if (record.kind === "timer") return waitingFactOf(record, timerWhenOf(record), "mail", record.timer.dueAt);
-	return waitingFactOf(record, `${prsWordOf(record.pr.prs)} reach ${record.pr.require.join(" and ")}`, thenWordsOf(record.then), null);
+	return waitingFactOf(record, `${prsWordOf(record.pr.prs)} reach ${requirementsWordOf(record.pr.require)}`, thenWordsOf(record.then), null);
 };
 
 type Outcome = { last: MonitorLast; failures: number; paused: CheckMonitor["paused"]; isTriggered: boolean; mail: string | undefined };

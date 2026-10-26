@@ -486,3 +486,39 @@ test("the strip keeps only the last eight results, and a paused check has no nex
 	const [fact] = (await runner.tick(w.tend, running))[OWNER] ?? [];
 	expect(fact).toMatchObject({ status: "paused", failures: 3, next: null, when: "on every alert, once", then: "run backlog.update" });
 });
+
+test("a timer's fact fires at its time, every N minutes, or both, mails its owner, and runs next at its due time", async () => {
+	const w = world();
+	const due = new Date(w.clock.now() + 60 * 60_000).toISOString();
+	const everyDue = new Date(w.clock.now() + 30 * 60_000).toISOString();
+	const owner = { sessionId: OWNER, slot: "s1" };
+	await w.sessionMonitors.wakeAt(owner, { name: "standup", at: due });
+	await w.sessionMonitors.wakeAt(owner, { name: "pulse", everyMinutes: 30 });
+	await w.sessionMonitors.wakeAt(owner, { name: "daily", at: due, everyMinutes: 24 * 60 });
+	const facts = (await w.runner().tick(w.tend, running))[OWNER] ?? [];
+	const waiting = { enabled: true, status: "pending" as const, then: "mail", at: null, runs: 0, ran: null, failures: 0, alertedAt: null, recent: [] };
+	expect(facts).toEqual([
+		{ ...waiting, id: "monitor-1", name: "standup", when: `at ${due}`, next: due, summary: `next at ${due}` },
+		{ ...waiting, id: "monitor-2", name: "pulse", when: "every 30 min", next: everyDue, summary: `next at ${everyDue}` },
+		{ ...waiting, id: "monitor-3", name: "daily", when: `at ${due}, every 1440 min`, next: due, summary: `next at ${due}` },
+	]);
+});
+
+test("a timer saved with neither a time nor a period is refused, so no fact fires on an empty when", async () => {
+	const w = world();
+	await expect(w.sessionMonitors.wakeAt({ sessionId: OWNER, slot: "s1" }, { name: "never" })).rejects.toThrow("Give at, everyMinutes or both");
+	expect(await w.runner().tick(w.tend, running)).toEqual({});
+});
+
+test("a PR watch's fact names its PRs and what they must reach in words, says what it does then, and has no next run", async () => {
+	const w = world();
+	const owner = { sessionId: OWNER, slot: "s1" };
+	const allowed = async () => ({ ok: true as const });
+	await w.sessionMonitors.watchPrs(owner, { name: "green", prs: ["12", "#14"], require: ["ci-green-at-head", "bot-approved-at-head"] }, allowed);
+	await w.sessionMonitors.watchPrs(owner, { name: "open-green", prs: ["open"], require: ["ci-green-at-head"] }, allowed);
+	const facts = (await w.runner().tick(w.tend, running))[OWNER] ?? [];
+	expect(facts).toMatchObject([
+		{ name: "green", status: "pending", when: "#12, #14 reach CI green at head and bot approval at head", then: "mail", next: null, recent: [], summary: "waits on CI green at head and bot approval at head" },
+		{ name: "open-green", status: "pending", when: "open PRs reach CI green at head", then: "mail", next: null, recent: [] },
+	]);
+});

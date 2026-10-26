@@ -1,5 +1,6 @@
 import type { WorkerState, WorkerSummary } from "./controller";
-import { codeChip, type CodeChip, type MonitorFacts, type SavedCodeFacts } from "./monitors/monitor-facts";
+import { codeChip, type CodeChip, type SavedCodeFacts } from "./code-facts";
+import type { MonitorFacts } from "./monitors/monitor-facts";
 import {
 	folderSort,
 	slotsIn,

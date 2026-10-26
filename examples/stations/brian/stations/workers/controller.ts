@@ -1,5 +1,6 @@
 import type { Ask } from "./lib/asks";
-import type { MonitorFacts, SavedCodeFacts } from "./monitors/monitor-facts";
+import type { SavedCodeFacts } from "./code-facts";
+import type { MonitorFacts } from "./monitors/monitor-facts";
 import type { WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./folders/worker-folders";
 import type { WorkersFiled } from "./worker-filing";

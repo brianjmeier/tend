@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { codeChip, savedCodeFactsOf, type MonitorFact, type SavedCodeFact } from "./monitor-facts";
+import { codeChip, savedCodeFactsOf, type SavedCodeFact } from "./code-facts";
+import type { MonitorFact } from "./monitors/monitor-facts";
 
 const fact = (name: string, status: MonitorFact["status"], ran: string | null = null): Pick<MonitorFact, "name" | "status" | "ran"> => ({ name, status, ran });
 
