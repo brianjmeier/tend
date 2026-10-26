@@ -177,6 +177,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-76 — A Safety outage mails the PRs lead once, and the lane wakes when the checker answers](upkeep/issues/76-safety-outage-mails-once-and-wakes-when-the-checker-answers.md) | bug | done |
 | [UPK-77 — The PRs lead reports a refused press as refused, and the ADR refusal names the adr label](upkeep/issues/77-lead-reports-refused-press-as-refused.md) | bug | done |
 | [UPK-78 — When Safety keeps answering "unavailable", one alert reaches Brian and the keeper within minutes](upkeep/issues/78-safety-outage-alerts-once.md) | bug | done |
+| [UPK-79 — Builders run the repo-wide tests that read station source before they push](upkeep/issues/79-builders-run-station-source-gates.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

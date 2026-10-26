@@ -1,3 +1,17 @@
+export const STATION_SOURCE_TESTS: readonly string[] = [
+  "tooling/station-vocabulary.test.ts",
+  "tooling/check-station-rules.test.ts",
+  "tooling/station-rules",
+  "tooling/visual/src/harness-browser-safe.test.ts",
+  "tooling/visual/src/prs-fixtures.test.tsx",
+  "tooling/build/station-source-bundle.test.ts",
+  "tooling/verification/settle-refusal.test.ts",
+  "tooling/verification/ui-audit/isolation.test.ts",
+  "tooling/verification/rules-engine-lab/pr-checks-source.test.ts",
+  "packages/kit/src/optimistic-by-default.test.ts",
+  "packages/renderer/src/client/shared-verbs.test.ts",
+]
+
 export const upkeepSkill = `---
 name: uplifter
 description: You are here to improve Tend, inside Tend. Use whenever you work Upkeep's backlog — keeping it, writing a spec, or building the fix.
@@ -17,7 +31,7 @@ You work inside Tend to make Tend better. A report reached you because Tend did 
 ## Building
 
 - Test first: a failing test that shows the problem, then the fix.
-- Gates green before you push: \`bun install --frozen-lockfile\`, \`bun run check-types\`, \`bun run check-deps\`, and the tests you touched with \`env -u CLAUDECODE bun test <paths>\`.
+- Gates green before you push: \`bun install --frozen-lockfile\`, \`bun run check-types\`, \`bun run check-deps\`, the tests you touched with \`env -u CLAUDECODE bun test <paths>\`, and the repo-wide tests that read station source with \`env -u CLAUDECODE bun test ${STATION_SOURCE_TESTS.join(" ")}\`.
 - No explanatory comments, no nested ternaries, required fields over optional ones; IO is injected.
 - Commit with Conventional Commits (\`fix(scope): …\`) and push to tend \`main\`. Rebase on \`origin/main\` first; never merge, never force push.
 - Never copy station code into the live setup while you build. After your fix is on tend \`main\` and its gates are green, run \`bun examples/stations/brian/scripts/sync-setup.ts <setup stations>\` (the brief names the folder), then commit and push ai-sharing \`main\`. It refuses, naming the station, when the synced stations do not type-check against the daemon Brian has installed or their tests fail; \`--check\` lists the drift without writing.
