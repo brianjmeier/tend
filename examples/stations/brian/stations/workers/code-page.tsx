@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { SavedCode } from "tend";
+import type { SavedCode, SavedCodeRun } from "tend";
 import { Banner, Chip, CodePreview, Plate, StateDot, useNow, type DeskProps, type DotState } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
+import type { SavedCodeFact } from "./code-facts";
 import { messageOf } from "./lib/errors";
-import { ageOf } from "./lib/text";
+import { ageOf, countWord } from "./lib/text";
 import type { MonitorFact, MonitorFactStatus } from "./monitors/monitor-facts";
 import type { MonitorResult } from "./lib/worker-monitors";
 
@@ -69,7 +70,29 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
 	);
 }
 
-function SavedEntry({ record, now }: { readonly record: SavedCode; readonly now: number }) {
+const tookOf = (ms: number): string => (ms < 1_000 ? `${ms} ms` : `${(ms / 1_000).toFixed(1)} s`);
+
+function RunWords({ run, now }: { readonly run: SavedCodeRun; readonly now: number }) {
+	return (
+		<>
+			<StateDot state={run.ok ? "settled" : "broken"} />
+			<span className="text-muted">{momentOf(run.at, now)}</span>
+			<span className="text-muted">{tookOf(run.ms)}</span>
+			{run.ok ? <span className="text-ink">ok</span> : <span className="min-w-0 text-red [overflow-wrap:anywhere]">{run.error}</span>}
+		</>
+	);
+}
+
+function LastRun({ fact, now }: { readonly fact: Pick<SavedCodeFact, "lastRun" | "runs">; readonly now: number }) {
+	return (
+		<div role="group" aria-label="Last run" className="flex min-w-0 flex-wrap items-center gap-2 text-meta">
+			{fact.lastRun === null ? <span className="text-muted">never run</span> : <RunWords run={fact.lastRun} now={now} />}
+			{fact.runs === 0 ? null : <span className="text-faint">{countWord(fact.runs, "run")}</span>}
+		</div>
+	);
+}
+
+function SavedEntry({ record, ran, now }: { readonly record: SavedCode; readonly ran: Pick<SavedCodeFact, "lastRun" | "runs"> | undefined; readonly now: number }) {
 	return (
 		<article aria-label={record.name} className="flex flex-col gap-1 border-b border-line px-4 py-3">
 			<div className="flex min-w-0 flex-wrap items-center gap-2 text-meta">
@@ -79,6 +102,7 @@ function SavedEntry({ record, now }: { readonly record: SavedCode; readonly now:
 				<span className="text-muted">saved {ageOf(record.savedAt, now)} ago</span>
 				<span className="font-mono text-faint" title={record.sha256}>{record.sha256.slice(0, SHA_SHOWN)}</span>
 			</div>
+			{record.kind === "program" && ran !== undefined ? <LastRun fact={ran} now={now} /> : null}
 			<CodePreview source={record.source} />
 		</article>
 	);
@@ -137,7 +161,7 @@ export function CodePage({ draw, dispatch, staged }: DeskProps<WorkerRegion, Wor
 				<Plate label="Saved code" count={listed.length} />
 				{refusal === null ? null : <Banner tone="lost">{refusal}</Banner>}
 				{sessionId === null || code?.length === 0 ? <Nothing>Nothing saved</Nothing> : null}
-				{(code ?? []).map((record) => <SavedEntry key={record.name} record={record} now={now} />)}
+				{(code ?? []).map((record) => <SavedEntry key={record.name} record={record} ran={listed.find((fact) => fact.name === record.name)} now={now} />)}
 			</section>
 			<section aria-label="Monitors" className="flex flex-col">
 				<Plate label="Monitors" count={monitors.length} />

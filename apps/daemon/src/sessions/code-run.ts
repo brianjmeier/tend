@@ -14,6 +14,7 @@ import {
   type SavedCodeToolAnswer,
 } from "../../../../packages/tend/src/saved-code"
 import type { IsolateRunner } from "../isolate/isolate-runner"
+import type { SavedCodeRunNote } from "./saved-code"
 
 /** What a run reaches: the session's record, and its Tend tools through the
  *  door its own calls take. A session runs one program at a time. */
@@ -21,6 +22,7 @@ export type CodeRunDoor = {
   readonly session: string
   readonly record: (name: string) => Promise<SavedCode>
   readonly call: (tool: TendToolName, input: unknown, signal: AbortSignal) => Promise<unknown>
+  readonly noteRun: (note: SavedCodeRunNote) => Promise<void>
 }
 
 export type CodeRun = (input: { readonly name: string; readonly args?: SavedCodeArgs }, door: CodeRunDoor, signal: AbortSignal | undefined) => Promise<SavedCodeRunAnswer>
@@ -93,12 +95,17 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
     const stop = () => { stopping = isolated.stop() }
     signal?.addEventListener("abort", stop, { once: true })
     if (signal?.aborted === true) stop()
+    const at = new Date(startedAt).toISOString()
     try {
       const answer = await isolated.answer
       await stopping
       const answered = { result: answerOf(record.name, answer), log, ms: options.clock.now() - startedAt }
       if (utf8Bytes(JSON.stringify(answered)) > CODE_RUN_ANSWER_MAX_BYTES) speakably(`The saved program "${record.name}" answered more than ${CODE_RUN_ANSWER_MAX_BYTES / 1024} KiB with its log; return less.`)
+      await door.noteRun({ name: record.name, revision: record.revision, run: { at, ms: answered.ms, ok: true } })
       return answered
+    } catch (error) {
+      await door.noteRun({ name: record.name, revision: record.revision, run: { at, ms: options.clock.now() - startedAt, ok: false, error: messageOf(error) } })
+      throw error
     } finally {
       signal?.removeEventListener("abort", stop)
     }

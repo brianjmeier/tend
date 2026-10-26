@@ -1498,7 +1498,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "code.list",
     kind: "read",
-    description: "Read the code your session saved, without sources: {code: [{name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}]}.",
+    description: "Read the code your session saved, without sources: {code: [{name, kind, sha256, revision, savedBy: {session, callsign}, savedAt, runs?}]}. A program that ran carries runs: {count, recent} with its revision's last 20 runs, each {at, ms, ok, error?}.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
     agent: { omit: [] },
     user: false,
@@ -1506,7 +1506,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "code.get",
     kind: "read",
-    description: "Read one piece of code your session saved, by name: {name, kind, source, args?, sha256, revision, savedBy: {session, callsign}, savedAt}.",
+    description: "Read one piece of code your session saved, by name: {name, kind, source, args?, sha256, revision, savedBy: {session, callsign}, savedAt, runs?}.",
     input: { type: "object", additionalProperties: false, required: ["name"], properties: { name: savedCodeNameToolSchema } },
     agent: { omit: [] },
     user: false,

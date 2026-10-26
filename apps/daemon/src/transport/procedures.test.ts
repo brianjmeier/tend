@@ -2767,6 +2767,21 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     await runtime.dispose(); await world.writer.close()
   })
 
+  test("each run is noted on its record's ledger: an answer as ok, a refusal by its first line; a render that cannot run is not", async () => {
+    const world = await programWorld("pi")
+    const runsOf = async (name: string) => ((await world.procedures["code.get"]!({ name }, world.agent)) as { runs?: unknown }).runs
+    await world.save("gather", GATHER)
+    await world.run("gather", { n: 1 })
+    expect(await runsOf("gather")).toEqual({ count: 1, recent: [{ at: "1970-01-01T00:00:05.000Z", ms: 0, ok: true }] })
+    await world.save("broken", `async () => { throw new Error("no such pr\\nsecond line") }`)
+    await expect(world.run("broken")).rejects.toThrow("no such pr")
+    expect(await runsOf("broken")).toEqual({ count: 1, recent: [{ at: "1970-01-01T00:00:05.000Z", ms: 0, ok: false, error: `The saved program "broken" threw: no such pr` }] })
+    await world.save("card", "({ title }) => `<b>${title}</b>`", "render")
+    await expect(world.run("card")).rejects.toThrow(/only a program runs/)
+    expect(await runsOf("card")).toBeUndefined()
+    await runtime.dispose(); await world.writer.close()
+  })
+
   test("a call the session's gate refuses resolves as a refusal inside the program, which goes on", async () => {
     const world = await programWorld("claude-code", (call) => call.tool === "mcp__tend__code_remove" ? { allow: false, reason: "Keep your code." } : { allow: true, reason: "Fine." })
     await world.save("tidy", `async (tools) => {

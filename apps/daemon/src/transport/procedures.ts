@@ -780,6 +780,7 @@ export const buildProcedures = (options: {
         const answer = await runSavedProgram(input as SavedCodeRunInput, {
           session: caller.sessionId,
           record: (name) => options.sessions.code.get({ name }, caller),
+          noteRun: (note) => options.sessions.code.noteRun(note, caller),
           call: async (tool, toolInput, signal) => {
             const judged = await options.sessions.judgeTendTool(caller.sessionId, tool, toolInput)
             if (judged.stopsTurn) {

@@ -45,7 +45,21 @@ describe("savedCodeFactsOf", () => {
 			return { code: sessionId === "s1" ? [record] : [] };
 		};
 		expect(await savedCodeFactsOf(["s1", "s2", "gone"], held)).toEqual({
-			s1: [{ name: "gather", kind: "program", revision: 2, savedAt: "2026-10-25T09:00:00.000Z", sha256: "a".repeat(64) }],
+			s1: [{ name: "gather", kind: "program", revision: 2, savedAt: "2026-10-25T09:00:00.000Z", sha256: "a".repeat(64), lastRun: null, runs: 0 }],
+		});
+	});
+
+	test("a program that ran carries its last run and how many times it ran, not the whole ledger", async () => {
+		const runs = {
+			count: 27,
+			recent: [
+				{ at: "2026-10-25T09:01:00.000Z", ms: 40, ok: true as const },
+				{ at: "2026-10-25T09:02:00.000Z", ms: 1_200, ok: false as const, error: "The saved program \"gather\" threw: no such pr" },
+			],
+		};
+		const entry = { name: "gather", kind: "program" as const, sha256: "a".repeat(64), revision: 2, savedBy: { session: "s1", callsign: "fox" }, savedAt: "2026-10-25T09:00:00.000Z", runs };
+		expect(await savedCodeFactsOf(["s1"], async () => ({ code: [entry] }))).toEqual({
+			s1: [{ name: "gather", kind: "program", revision: 2, savedAt: "2026-10-25T09:00:00.000Z", sha256: "a".repeat(64), lastRun: runs.recent[1]!, runs: 27 }],
 		});
 	});
 });

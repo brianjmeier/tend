@@ -216,8 +216,12 @@ every saved name with its kind and revision and every monitor `name · status`
 after its repo · branch as plain words, redrawn only when it changed since the
 last tick. Pressing the row's chip opens the session's page (`code-page.tsx`): its saved code
 with sources (`readSavedCode`, the person's read alone: no agent and no
-Lead is lent it, SC-Q7), and every monitor with its rule, its numbers
-and its last results as a strip of dots.
+Lead is lent it, SC-Q7), each program with its last run (when, how long,
+`ok` or the error's first line) and how many times its revision ran, and
+every monitor with its rule, its numbers and its last results as a strip of
+dots. A `SavedCodeFact` carries `lastRun` and `runs` from the run ledger the
+daemon keeps on each record (`runs: {count, recent}`, the revision's last 20
+runs, started fresh by each save).
 
 ## Slack conversations (watchSlack)
 

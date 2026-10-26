@@ -473,8 +473,8 @@ describe("topRowsOf", () => {
 		const workers = [worker("w-saver", "saver"), worker("w-plain", "plain")];
 		const monitor = { id: "m1", name: "ci", enabled: true, status: "alert" as const, summary: "red", at: ago(1), runs: 3, ran: null, failures: 0, alertedAt: ago(1), next: null, when: "on a change", then: "mail", recent: [] };
 		const saved = [
-			{ name: "gather", kind: "program" as const, revision: 2, savedAt: ago(3), sha256: "a".repeat(64) },
-			{ name: "pr-card", kind: "render" as const, revision: 1, savedAt: ago(2), sha256: "b".repeat(64) },
+			{ name: "gather", kind: "program" as const, revision: 2, savedAt: ago(3), sha256: "a".repeat(64), lastRun: null, runs: 0 },
+			{ name: "pr-card", kind: "render" as const, revision: 1, savedAt: ago(2), sha256: "b".repeat(64), lastRun: null, runs: 0 },
 		];
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, { monitors: { saver: [monitor] }, saved: { saver: saved } }, NOW, "brian");
 		expect(rows.map((each) => each.code?.text ?? null)).toEqual(["2 saved · 1 of 1 alert", null]);

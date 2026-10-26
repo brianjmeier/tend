@@ -22,6 +22,15 @@ export type SavedCodeNameInput = { readonly name: string }
 
 export type SavedCodeSaver = { readonly session: string; readonly callsign: string }
 
+export const SAVED_CODE_RUNS_KEPT = 20
+export const SAVED_CODE_RUN_ERROR_MAX = 200
+
+export type SavedCodeRun =
+  | { readonly at: string; readonly ms: number; readonly ok: true }
+  | { readonly at: string; readonly ms: number; readonly ok: false; readonly error: string }
+
+export type SavedCodeRuns = { readonly count: number; readonly recent: readonly SavedCodeRun[] }
+
 export type SavedCodeEntry = {
   readonly name: string
   readonly kind: SavedCodeKind
@@ -29,6 +38,7 @@ export type SavedCodeEntry = {
   readonly revision: number
   readonly savedBy: SavedCodeSaver
   readonly savedAt: string
+  readonly runs?: SavedCodeRuns
 }
 
 export type SavedCode = SavedCodeEntry & {
@@ -93,7 +103,27 @@ export const checkSavedCodeLimits = (
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const ENTRY_KEYS = ["name", "kind", "source", "args", "sha256", "revision", "savedBy", "savedAt"]
+const ENTRY_KEYS = ["name", "kind", "source", "args", "sha256", "revision", "savedBy", "savedAt", "runs"]
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+
+const decodeRun = (value: unknown, at: string, refuse: (detail: string) => never): SavedCodeRun => {
+  if (!isObject(value)) refuse(`${at} must be an object`)
+  const { ok, error, ms } = value
+  if (typeof value.at !== "string" || Number.isNaN(Date.parse(value.at))) refuse(`${at}.at is invalid`)
+  if (!isCount(ms)) refuse(`${at}.ms is invalid`)
+  if (ok === true && Object.keys(value).length === 3) return { at: value.at, ms, ok }
+  if (ok === false && typeof error === "string" && error.length <= SAVED_CODE_RUN_ERROR_MAX && Object.keys(value).length === 4) return { at: value.at, ms, ok, error }
+  return refuse(`${at} is neither an ok run nor a failed one with its error`)
+}
+
+const decodeRuns = (value: unknown, at: string, refuse: (detail: string) => never): SavedCodeRuns => {
+  if (!isObject(value) || Object.keys(value).length !== 2) refuse(`${at} must be {count, recent}`)
+  const { count, recent } = value
+  if (!Array.isArray(recent) || recent.length > SAVED_CODE_RUNS_KEPT) refuse(`${at}.recent holds at most ${SAVED_CODE_RUNS_KEPT} runs`)
+  if (!isCount(count) || count < recent.length) refuse(`${at}.count is invalid`)
+  return { count, recent: recent.map((run, index) => decodeRun(run, `${at}.recent.${index}`, refuse)) }
+}
 
 export const decodeSavedCodeShelf = (value: unknown, where: string, refuse: (detail: string) => never): SavedCodeShelf => {
   if (!isObject(value)) refuse(`${where} must be an object`)
@@ -106,7 +136,7 @@ export const decodeSavedCodeShelf = (value: unknown, where: string, refuse: (det
     const entry = value[name]
     if (!isObject(entry)) refuse(`${at} must be an object`)
     for (const key of Object.keys(entry)) if (!ENTRY_KEYS.includes(key)) refuse(`${at} does not take "${key}"`)
-    const { kind, source, args, sha256, revision, savedBy, savedAt } = entry
+    const { kind, source, args, sha256, revision, savedBy, savedAt, runs } = entry
     if (entry.name !== name) refuse(`${at}.name must match its key`)
     if (!SAVED_CODE_KINDS.includes(kind as SavedCodeKind)) refuse(`${at}.kind is invalid`)
     if (typeof source !== "string" || source.length === 0) refuse(`${at}.source is invalid`)
@@ -125,6 +155,7 @@ export const decodeSavedCodeShelf = (value: unknown, where: string, refuse: (det
       revision,
       savedBy: { session: savedBy.session, callsign: savedBy.callsign },
       savedAt,
+      ...(runs === undefined ? {} : { runs: decodeRuns(runs, `${at}.runs`, refuse) }),
     }
     bytes += savedCodeBytes(record)
     shelf[name] = record

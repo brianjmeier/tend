@@ -474,7 +474,8 @@ kept for a later lock into a kit.
 The row and card chip reads `2 saved`, or `2 saved · 1 of 3 alert` beside
 monitors; the title names each record with its kind and revision. Pressing
 the row's chip opens the Worker's page (`code-page.tsx`): every record with
-its kind, revision, saved at, sha and source, then every monitor with its
+its kind, revision, saved at, sha and source, each program's last run (when,
+how long, ok or the error's first line) and its run count, then every monitor with its
 rule, its numbers and its last results. The sources come from
 `readSavedCode`, which only the person can call: no agent or Lead reads
 them. The chip reads `tend.code.heldList`, which carries no sources.

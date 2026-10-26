@@ -6,6 +6,8 @@ import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
 import {
   SAVED_CODE_MAX_BYTES_PER_SESSION,
   SAVED_CODE_MAX_PER_SESSION,
+  SAVED_CODE_RUN_ERROR_MAX,
+  SAVED_CODE_RUNS_KEPT,
   checkSavedCodeLimits,
   savedCodeBytes,
   type SavedCode,
@@ -14,6 +16,8 @@ import {
   type SavedCodeHeldInput,
   type SavedCodeListing,
   type SavedCodeNameInput,
+  type SavedCodeRun,
+  type SavedCodeRuns,
   type SavedCodeSaveInput,
   type SavedCodeShelf,
 } from "../../../../packages/tend/src/saved-code"
@@ -33,7 +37,10 @@ export type SessionCode = {
   list(caller: Caller): Promise<SavedCodeListing>
   get(input: unknown, caller: Caller): Promise<SavedCode>
   remove(input: unknown, caller: Caller): Promise<void>
+  noteRun(input: SavedCodeRunNote, caller: Caller): Promise<void>
 }
+
+export type SavedCodeRunNote = { readonly name: string; readonly revision: number; readonly run: SavedCodeRun }
 
 const ownSession = (caller: Caller): string => {
   if (caller.kind !== "agent") speakably("Saved code belongs to a session: only that session's own call reaches it.")
@@ -80,6 +87,14 @@ export const heldCodeOf = (document: StateDocument, stationId: string, input: Sa
 
 export const heldListingOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCodeListing =>
   ({ code: heldShelfOf(document, stationId, input).map((record) => structuredClone(entryOf(record))) })
+
+const keptRun = (run: SavedCodeRun): SavedCodeRun =>
+  run.ok ? run : { ...run, error: run.error.split("\n", 1)[0]!.slice(0, SAVED_CODE_RUN_ERROR_MAX) }
+
+const withRun = (runs: SavedCodeRuns | undefined, run: SavedCodeRun): SavedCodeRuns => ({
+  count: (runs?.count ?? 0) + 1,
+  recent: [...(runs?.recent ?? []), keptRun(run)].slice(-SAVED_CODE_RUNS_KEPT),
+})
 
 const missing = (name: string): never => speakably(`Your session has no saved code "${name}". code.list names what it keeps.`)
 
@@ -146,5 +161,17 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
     })
   }
 
-  return { save, list, get, remove }
+  const noteRun: SessionCode["noteRun"] = async ({ name, revision, run }, caller) => {
+    const sessionId = ownSession(caller)
+    await writer.write((document: StateDocument) => {
+      const conversation = findLive(document, sessionId)?.run
+      if (conversation?.kind !== "conversation") return document
+      const standing = ownRecord(conversation.savedCode, name)
+      if (standing?.revision !== revision) return document
+      const record: SavedCode = { ...standing, runs: withRun(standing.runs, run) }
+      return withSessionRun(document, sessionId, withShelf(conversation, { ...conversation.savedCode, [name]: record }))
+    })
+  }
+
+  return { save, list, get, remove, noteRun }
 }

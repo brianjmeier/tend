@@ -180,7 +180,7 @@ test("what a Worker's session saved reaches the region and its card as one chip,
     heldList: async ({ session }: { session: string }) => ({ code: session === f.isolated.id ? [entry] : [] }),
   } })
   const { draw } = await requestPass(f, requestTestKit({ stations: ["workers"] }))
-  expect(draw.saved).toEqual({ [f.isolated.id]: [{ name: "gather", kind: "program", revision: 2, savedAt: "2026-10-25T09:00:00.000Z", sha256: "a".repeat(64) }] })
+  expect(draw.saved).toEqual({ [f.isolated.id]: [{ name: "gather", kind: "program", revision: 2, savedAt: "2026-10-25T09:00:00.000Z", sha256: "a".repeat(64), lastRun: null, runs: 0 }] })
   expect(f.cards.get(f.isolated.id)?.chips).toContain("1 saved")
   expect(f.cards.get(f.shared.id)?.chips ?? []).not.toContain("1 saved")
   expect(sourcesRead).toEqual([])

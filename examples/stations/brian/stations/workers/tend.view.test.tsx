@@ -485,7 +485,7 @@ describe("the Workers page", () => {
 
   test("a Worker's saved code and monitors are one chip; pressing it opens their page, not the Worker", () => {
     const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
-    const saved = [{ name: "gather", kind: "program" as const, revision: 1, savedAt: fix.createdAt!, sha256: "a".repeat(64) }]
+    const saved = [{ name: "gather", kind: "program" as const, revision: 1, savedAt: fix.createdAt!, sha256: "a".repeat(64), lastRun: null, runs: 0 }]
     const view = render(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={draw({ saved: { [fix.id]: saved }, monitors: { [fix.id]: [monitorFact("m-ci", "ci", "alert")] } })} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf(opened, [])} />
@@ -753,7 +753,7 @@ describe("a Worker's saved code and monitors page", () => {
   }
   const page = (dispatch: (action: string, input: object) => Promise<object>, over: Partial<WorkerRegion> = {}) => (
     <TendViewProvider runtime={runtime}>
-      <Desk {...deskProps(codePageKey("s-fix"), daemon())} draw={draw({ saved: { [fix.id]: [{ name: "gather", kind: "program", revision: 3, savedAt: record.savedAt, sha256: record.sha256 }] }, monitors: { [fix.id]: [flapping] }, ...over })} dispatch={dispatch} />
+      <Desk {...deskProps(codePageKey("s-fix"), daemon())} draw={draw({ saved: { [fix.id]: [{ name: "gather", kind: "program", revision: 3, savedAt: record.savedAt, sha256: record.sha256, lastRun: null, runs: 0 }] }, monitors: { [fix.id]: [flapping] }, ...over })} dispatch={dispatch} />
     </TendViewProvider>
   )
 
@@ -775,6 +775,41 @@ describe("a Worker's saved code and monitors page", () => {
     }
     const strip = within(ci).getByRole("list", { name: "Last results" })
     expect(within(strip).getAllByRole("listitem").map((item) => item.getAttribute("aria-label"))).toEqual(["ok, 3m ago", "alert, 2m ago", "ok, 2m ago", "alert, 1m ago"])
+  })
+
+  test("a program shows its last run: when, how long, ok, and how many times it ran", async () => {
+    const lastRun = { at: new Date(AT - 120_000).toISOString(), ms: 340, ok: true as const }
+    const view = render(page(async () => ({ code: [record] }), { saved: { [fix.id]: [{ name: "gather", kind: "program", revision: 3, savedAt: record.savedAt, sha256: record.sha256, lastRun, runs: 7 }] } }))
+    const gather = await waitFor(() => within(view.getByRole("region", { name: "Saved code" })).getByRole("article", { name: "gather" }))
+    const ran = within(gather).getByRole("group", { name: "Last run" })
+    expect(within(ran).getByText("2m ago")).toBeDefined()
+    expect(within(ran).getByText("340 ms")).toBeDefined()
+    expect(within(ran).getByText("ok")).toBeDefined()
+    expect(within(ran).getByText("7 runs")).toBeDefined()
+  })
+
+  test("a program whose last run failed shows the error's first line and a long run in seconds", async () => {
+    const lastRun = { at: new Date(AT - 60_000).toISOString(), ms: 61_500, ok: false as const, error: "The saved program \"gather\" was stopped: The run passed its 60000 ms and was stopped." }
+    const view = render(page(async () => ({ code: [record] }), { saved: { [fix.id]: [{ name: "gather", kind: "program", revision: 3, savedAt: record.savedAt, sha256: record.sha256, lastRun, runs: 1 }] } }))
+    const gather = await waitFor(() => within(view.getByRole("region", { name: "Saved code" })).getByRole("article", { name: "gather" }))
+    const ran = within(gather).getByRole("group", { name: "Last run" })
+    expect(within(ran).getByText("1m ago")).toBeDefined()
+    expect(within(ran).getByText("61.5 s")).toBeDefined()
+    expect(within(ran).getByText(lastRun.error)).toBeDefined()
+    expect(within(ran).getByText("1 run")).toBeDefined()
+    expect(within(ran).queryByText("ok")).toBeNull()
+  })
+
+  test("a program that never ran says so, and a render or a check shows no runs", async () => {
+    const card = { ...record, name: "pr-card", kind: "render", source: "(data) => data.title" }
+    const view = render(page(async () => ({ code: [record, card] }), { saved: { [fix.id]: [
+      { name: "gather", kind: "program", revision: 3, savedAt: record.savedAt, sha256: record.sha256, lastRun: null, runs: 0 },
+      { name: "pr-card", kind: "render", revision: 3, savedAt: record.savedAt, sha256: record.sha256, lastRun: null, runs: 0 },
+    ] } }))
+    const saved = view.getByRole("region", { name: "Saved code" })
+    const gather = await waitFor(() => within(saved).getByRole("article", { name: "gather" }))
+    expect(within(within(gather).getByRole("group", { name: "Last run" })).getByText("never run")).toBeDefined()
+    expect(within(within(saved).getByRole("article", { name: "pr-card" })).queryByRole("group", { name: "Last run" })).toBeNull()
   })
 
   test("a session that saved nothing and watches nothing says so in each list", async () => {
