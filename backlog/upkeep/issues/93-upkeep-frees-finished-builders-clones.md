@@ -35,3 +35,15 @@ In `examples/stations/brian`:
   - the page shows the sweep and the kept clones.
 
 ## Comments
+- Landed in tend `f530da6` (sweep, page, `reclaimClones`) and `e3cfb8f`. The first live sweep left 67 builders on the board because their closed cases no longer named them (reopened, or a new session id). `e3cfb8f` also reads the case from the builder's brief (`R-N — title`). Synced to ai-sharing in `bdbf21d2d2`; `e3cfb8f` went live with the setup sync `6f29232924`.
+- Measured on the Mac, `~/.local/state/tend/upkeep-workers/workspaces`, with `du -sk` (GB = GiB):
+  - before: 162 clones, 268.2 GB;
+  - after the first sweep (`f530da6`): 88 clones, 137.7 GB;
+  - after `e3cfb8f`: 25 clones, 70.0 GB.
+  - The data volume went from 36 GiB free to 185 GiB free over the same time.
+- Kept, and listed on the page with their reasons:
+  - 14 "ignored local files". Every one holds only build output: interrupted `bun build` temp files (`.<hash>.bun-build` at the checkout root), compiled `native/tend-shell/binaries/*`, `apps/relay/.wrangler/`, `packages/renderer/public/fixture-views/`.
+  - 2 "changed or untracked files".
+  - 1 "local commits outside origin".
+  - Treating those build outputs as rebuildable in `lib/managed-workspaces.ts` `isRebuildable` would loosen the cleanup safety check, so it was left out of this build: a product call for the keeper.
+- Left for later slices, as the spec says: clones of other stations (PRs, Workers, backlog on the devbox), and sharing git objects and packages across clones.
