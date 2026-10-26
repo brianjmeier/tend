@@ -71,7 +71,7 @@ const cardWorld = async () => {
 	const unavailable = async (): Promise<never> => { throw new Error("The card world does not serve this operation."); };
 	const stations: Tend["stations"] = { load: unavailable, source: unavailable, models: unavailable, history: unavailable, health: unavailable, actions: unavailable, calls: unavailable, host: unavailable, release: unavailable };
 	const tend: PrsTend = {
-		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable,
+		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable, isolate: { run: unavailable },
 		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations, actions: { invoke: unavailable, check: unavailable },
 		requests: requests.handle("prs"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable }, updates: { status: unavailable, install: unavailable, switch: unavailable } as Tend["updates"], permissions: { checks: unavailable, allowOnce: unavailable, judgeCommand: unavailable }, reports: { file: unavailable, list: unavailable }, code: { save: unavailable, list: unavailable, get: unavailable, remove: unavailable, held: unavailable, heldList: unavailable }, logs: { groups: unavailable }, memory: { machines: unavailable, ask: unavailable, withdraw: unavailable },
 		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, delete: unavailable } },

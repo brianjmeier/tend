@@ -41,6 +41,7 @@ type TendHandleOnlyPath =
   | "sessions.withdrawMail"
   | "code.held"
   | "code.heldList"
+  | "isolate.run"
 
 /** Every catalogue entry's path — the verbs and the reads —
  *  derived from the whole interface rather than copied. */

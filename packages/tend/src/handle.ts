@@ -5,6 +5,7 @@ import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
 import type { SavedCode, SavedCodeEntry, SavedCodeHeld, SavedCodeHeldInput, SavedCodeListing, SavedCodeNameInput, SavedCodeSaveInput } from "./saved-code"
+import type { IsolateAnswer, IsolateRunInput } from "./isolate"
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "./permissions"
 import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
 import type {
@@ -990,6 +991,14 @@ export interface Tend<Region = unknown, Card = unknown> {
   /** Host asynchronous work for exactly this station activation. This is
    *  lifecycle machinery, not a Tend verb. */
   manage<T>(start: () => ManagedWork<T>): Promise<T>
+  isolate: {
+    /** Run a source string in a Tend-owned isolate: a child process with an
+     *  empty environment whose realm holds only the language's intrinsics.
+     *  The code reaches out only through `api`, the handlers given here; the
+     *  run is bounded by its timeout and stops when the activation retires.
+     *  Trusted station code only; never an agent tool. */
+    run(input: IsolateRunInput): Promise<IsolateAnswer>
+  }
   /** Verb: draw to the station — the region's interior. */
   draw(view: Region): Promise<void>
   /** The admitted values of this station's declared settings, defaults

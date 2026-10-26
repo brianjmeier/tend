@@ -739,6 +739,28 @@ but do not run yet. One check in `packages/tend/src/saved-code.ts` owns the
 limits: 64 KiB a source, 40-character names, 16 KiB of args, 64 records and
 1 MiB a session.
 
+`apps/daemon/src/isolate/` owns the isolate, where code an agent wrote runs
+on Tend's side. Trusted station code calls `tend.isolate.run({ source, api,
+timeoutMs })` (a handle-only verb, never an agent tool); the runner starts
+this executable again in its `--tend-isolate` mode with an empty
+environment at `/`, and the child runs the source as the body of an `async
+function (api)` in a fresh `node:vm` realm that holds only the language's
+own intrinsics, with `ShadowRealm` (which hands back a realm with `Bun` and
+`process`), `console`, `WebAssembly`, `SharedArrayBuffer` and `Atomics`
+removed and no dynamic-import callback. The one way out is `api`: each call
+crosses stdin and stdout as a JSON line to the handler the station handed
+in, and the answer comes back the same way, so no object of the child's
+outer realm, let alone the daemon's, ever reaches the code. The run is
+killed at its timeout, a line over 64 KiB is cut with a reason, and the run
+is managed work, so a retiring activation stops it. A subprocess, not a Bun
+`Worker`: a Worker shares the daemon's process, so one escape from its
+realm would reach the daemon's memory, descriptors and environment, while
+an escape from the child's realm reaches a process with no environment
+and nothing of the daemon's. The probes in `isolate-runner.test.ts` (a
+computed `constructor` key, `Function`, `process`, `Bun`, `fetch`,
+`require`, `import`, a shadow realm, a file write) are the boundary's
+test surface.
+
 `apps/daemon/src/conversations/conversation-host.ts` owns conversation
 custody over the program's `ChildTransport`: it spawns the child from
 `program.command`, runs the probe, encodes every verb (`prompt`, `abort`,

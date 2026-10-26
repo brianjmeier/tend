@@ -21,6 +21,8 @@ import type { StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { createManagedWorkScope } from "../stations/managed-work"
+import { createIsolateRunner, spawnIsolate } from "../isolate/isolate-runner"
+import { isolateCommand } from "../isolate/isolate-command"
 import {
   makeTendHandle,
   retiredActivationError,
@@ -167,6 +169,44 @@ describe("tend.code", () => {
       code: [{ name: "card", kind: "render", sha256: "a".repeat(64), revision: 2, savedBy: { session: "sess-a", callsign: "called-a" }, savedAt: "2026-10-25T09:00:00.000Z" }],
     })
     await expect(other.code.heldList({ session: "sess-a" })).rejects.toThrow(/does not hold/)
+    await writer.close()
+  })
+})
+
+describe("tend.isolate", () => {
+  const exits: Promise<number>[] = []
+  const isolate = createIsolateRunner({
+    spawn: (command, options) => {
+      const child = spawnIsolate(command, options)
+      exits.push(child.exited)
+      return child
+    },
+    command: isolateCommand(),
+    timers: { setTimeout: () => 0, clearTimeout: () => {} },
+  })
+
+  test("station code runs a source in the isolate, and its api calls reach the station's own handlers", async () => {
+    const writer = await openSeededWriter()
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, managedWork: managedScope(), isolate })
+    const logged: unknown[] = []
+    expect(await tend.isolate.run({ source: `api.log("checked"); return { open: await api.count() }`, api: { log: (line) => { logged.push(line) }, count: () => 3 }, timeoutMs: 5_000 }))
+      .toEqual({ kind: "returned", value: { open: 3 } })
+    expect(logged).toEqual(["checked"])
+    await writer.close()
+  })
+
+  test("a retired activation stops its run in flight, and a handle with no isolate says so", async () => {
+    const writer = await openSeededWriter()
+    const managedWork = managedScope()
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, managedWork, isolate })
+    const started = Promise.withResolvers<void>()
+    const running = tend.isolate.run({ source: `await api.ready(); await new Promise(() => {})`, api: { ready: () => started.resolve() }, timeoutMs: 5_000 })
+    await started.promise
+    await managedWork.retire(retiredActivationError("pr-babysitters"))
+    await expect(running).rejects.toThrow(/retired activation/)
+    expect(await exits.at(-1)).not.toBe(0)
+    const bare = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, managedWork: managedScope() })
+    await expect(bare.isolate.run({ source: "return 1", api: {}, timeoutMs: 1_000 })).rejects.toThrow("This daemon runs no isolates.")
     await writer.close()
   })
 })

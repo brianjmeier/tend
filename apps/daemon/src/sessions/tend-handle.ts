@@ -1,5 +1,6 @@
 
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "../../../../packages/tend/src/permissions"
+import type { IsolateRunner } from "../isolate/isolate-runner"
 import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-paint"
 import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
 import type { AgentOverride } from "../../../../packages/tend/src/index"
@@ -288,6 +289,7 @@ export const makeTendHandle = (options: {
   checkOnBehalf?: (input: ActionInvokeInput) => Promise<ActionCheckAnswer>
   owned?: boolean
   start?: SessionStart
+  isolate?: IsolateRunner
 }): Tend => {
   const { stationId, writer } = options
   const assertReach = () => {
@@ -422,6 +424,17 @@ export const makeTendHandle = (options: {
 
   return {
     manage,
+    isolate: {
+      run: async (input) => {
+        assertLive()
+        const { isolate } = options
+        if (isolate === undefined) throw new Error("This daemon runs no isolates.")
+        return manage(() => {
+          const running = isolate.start(input)
+          return { result: running.answer, teardown: running.stop }
+        })
+      },
+    },
     draw: drawRegion,
     actions,
     settings: Object.freeze({ ...(options.settings ?? {}) }),

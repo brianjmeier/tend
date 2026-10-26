@@ -589,6 +589,7 @@ export const startStationHosting = (options: {
   logLine?: DaemonLog["line"]
   readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
   readStationHealth?: () => Promise<StationHealthListing>
+  isolate?: import("../isolate/isolate-runner").IsolateRunner
   servedSnapshots?: SnapshotSource
   memory?: import("./station-activation").StationMemoryPort
   changes?: StationChangeLog
@@ -815,6 +816,7 @@ export const startStationHosting = (options: {
       reports: options.reports,
       readLogGroups: options.readLogGroups,
       readStationHealth: options.readStationHealth,
+      isolate: options.isolate,
       ...(options.memory === undefined ? {} : { memory: options.memory }),
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),

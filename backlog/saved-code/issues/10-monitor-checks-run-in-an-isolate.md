@@ -19,3 +19,5 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 **Toward Tendy**: A scarf monitor that every sprout runs must be a boundary, or a lock press hands a scarf the daemon's reach.
 
 ## Comments
+
+- 26 Oct, core built: `apps/daemon/src/isolate/` runs a source in a child of the daemon's own executable (`--tend-isolate`), env `{}`, cwd `/`, in a fresh `node:vm` realm with `ShadowRealm`, `console`, `WebAssembly`, `SharedArrayBuffer` and `Atomics` removed and no dynamic-import callback; `api` is a JSON-line bridge to the caller's handlers; timeout kill, 64 KiB line cut, stopped with the activation. Stations reach it as `tend.isolate.run` (handle-only). A subprocess, not a Worker: a Worker shares the daemon's process. Monitors are not moved onto it yet.

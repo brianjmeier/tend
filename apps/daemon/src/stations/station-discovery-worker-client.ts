@@ -1,16 +1,15 @@
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { isAbsolute, join } from "node:path"
+import { join } from "node:path"
 
 import { Cause, Effect, Runtime } from "effect"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 
+import { sidecarCommand } from "../bootstrap/sidecar-command"
 import { useBoundedSubprocess, SubprocessExceededBudget } from "../runtime/disposable-subprocess"
 import {
   CapturedSourceBuildFailure,
   STATION_DISCOVERY_WORKER_FLAG,
-  SIDECAR_ENTRY_SYMBOL_KEY,
-  SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY,
   type StationDiscoveryWorkerRequest,
   type StationDiscoveryWorkerResponse,
 } from "./station-discovery-worker-protocol"
@@ -21,39 +20,7 @@ const DEFAULT_WORKER_TIMEOUT_MS = 120_000
 const workerCommand = (
   requestPath: string,
   responsePath: string,
-): string[] => {
-  const arguments_ = [
-    STATION_DISCOVERY_WORKER_FLAG,
-    requestPath,
-    responsePath,
-  ]
-  const enteredThroughSidecar =
-    Reflect.get(globalThis, Symbol.for(SIDECAR_ENTRY_SYMBOL_KEY)) === true
-  if (!enteredThroughSidecar) {
-    return [
-      process.execPath,
-      join(import.meta.dir, "../bootstrap/sidecar-entry.ts"),
-      ...arguments_,
-    ]
-  }
-  const externalBundle = Reflect.get(
-    globalThis,
-    Symbol.for(SIDECAR_EXTERNAL_BUNDLE_SYMBOL_KEY),
-  )
-  if (externalBundle !== undefined) {
-    if (
-      typeof externalBundle !== "string" ||
-      !isAbsolute(externalBundle) ||
-      externalBundle.includes("\0")
-    ) {
-      throw new Error("The station discovery worker bundle path is invalid.")
-    }
-    return [process.execPath, externalBundle, ...arguments_]
-  }
-  return Bun.main.startsWith("/$bunfs/")
-    ? [process.execPath, ...arguments_]
-    : [process.execPath, Bun.main, ...arguments_]
-}
+): string[] => sidecarCommand([STATION_DISCOVERY_WORKER_FLAG, requestPath, responsePath])
 
 const decodeResponse = (value: unknown): StationDiscoveryWorkerResponse => {
   if (typeof value !== "object" || value === null || !("ok" in value)) {

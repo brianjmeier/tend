@@ -119,6 +119,8 @@ import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connect
 import { restoreStateDocument } from "../state/state-document-version"
 import { isDaemonPrepareInvocation, nodePrepareFilesystem, runDaemonPrepare } from "./daemon-prepare"
 import { openAskSessionsOf } from "../sessions/open-asks"
+import { createIsolateRunner, spawnIsolate } from "../isolate/isolate-runner"
+import { isolateCommand } from "../isolate/isolate-command"
 
 if (isDaemonPrepareInvocation(Bun.argv)) {
   process.exit(await runDaemonPrepare(Bun.argv.slice(2), {
@@ -572,6 +574,7 @@ const boot = bootDaemonWithRollback({
       requestUpdate: (verb, input) => verb === "install" ? updateLine.install(input) : updateLine.switch(input),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
       readStationHealth: async () => decodeStationHealthListing(await (await proceduresServed.promise)["stations.health"]!({})),
+      isolate: createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: realTimers }),
       servedSnapshots: snapshotProjections.desktop,
       memory: {
         machines: async () => decodeMemoryListing(await (await proceduresServed.promise)["memory.machines"]!({})),
