@@ -726,6 +726,19 @@ document once so a commit racing the parking cannot be missed. `drain()`
 unsubscribes and ends every parked wait speakably, so shutdown never blocks
 on a wait; `parkedWaiters()` is the leak check exit paths owe.
 
+`apps/daemon/src/sessions/saved-code.ts` owns a session's saved code: the
+agent base verbs `code.save`, `code.list`, `code.get` and `code.remove`, and
+the trusted-station reads `code.held` and `code.heldList`. A record (name,
+kind fixed at first save, source, args, sha256, revision, who saved it and
+when) lives on the session beside its boards, commits through the one
+writer, outlives a restart and a program switch, and goes on archive or
+delete. Only the session's own call reaches it. The daemon stores saved code
+and never runs it: the session's own code mode runs a `program` by name, so
+each call meets the session's gate. `render` and `check` records are kept
+but do not run yet. One check in `packages/tend/src/saved-code.ts` owns the
+limits: 64 KiB a source, 40-character names, 16 KiB of args, 64 records and
+1 MiB a session.
+
 `apps/daemon/src/conversations/conversation-host.ts` owns conversation
 custody over the program's `ChildTransport`: it spawns the child from
 `program.command`, runs the probe, encodes every verb (`prompt`, `abort`,

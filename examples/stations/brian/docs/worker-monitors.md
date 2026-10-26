@@ -48,7 +48,8 @@ built at run time, such as `api.log["con" + "structor"]`, still reaches the
 station's realm and through it `process`, `Bun.spawn` and the global
 `fetch`, none of them judged. A hostile source can do anything the Workers
 station can, so the station trusts its Workers to the same degree it trusts
-their shell. `api.fetch` is the only web call a
+their shell. Running each check in an isolate that reaches only `api`
+(SC-10) closes that gap; until then the lint is all there is. `api.fetch` is the only web call a
 monitor makes, and it is not judged yet: no checker sees it, unlike the
 Worker's own web calls. The other boundaries are the timeout, the output
 bounds, and the managed command runner.

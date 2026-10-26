@@ -431,7 +431,8 @@ A Worker may leave a monitor behind (`docs/worker-monitors.md`): the body of
 this station's machine while the Worker rests, and whose status change
 arrives as mail — and mail wakes a resting Worker. That replaces polling in
 the conversation for CI, a review, a merge, a deploy, a job, a row. `api`
-gives the body `run` (the managed command runner, so `gh` is serialized),
+gives the body `run` (judged as the Worker's own shell call first, then the
+managed command runner, so `gh` is serialized; a refused command fails the run),
 `fetch`, `previous`, `signal` and `log`; the body returns
 `{ status: "ok" | "alert", summary, data? }`. No imports; source ≤ 8 KiB,
 summary ≤ 240 characters, data ≤ 4 KiB, timeout ≤ 60 s, five monitors per
@@ -448,7 +449,8 @@ only its own; the user any Worker's). An archived Worker's monitors go with
 it, and the tick collects the monitors of archived and departed slots. The
 draw carries `monitors[sessionId]`; a monitored Worker's row and session card
 wear one chip over all of them — `3 monitors`, or `1 of 3 alert` — every
-monitor named in its title. The prepared Pi skill
+monitor named in its title, the same chip that counts the Worker's saved code
+(below). The prepared Pi skill
 (`worker-monitors`) tells a Worker the contract and a worked example.
 
 `watchSlack` writes the monitor for a Slack thread and the channel after it
@@ -458,6 +460,26 @@ so any Worker program can wait on a person without authoring a check — see
 
 Tests: `bun test tests/workers/monitors.test.ts` (the runtime's gate and
 bounds, the store, the tick over a fake Tend, the four actions' decisions).
+
+## Saved code
+
+A Worker keeps a small program it reruns with `code.save` and runs it again
+by name with new arguments through its own code mode, so every call it makes
+meets its own permission gate. Tend keeps the record on the session, beside
+its boards; it carries across a program switch and goes when the Worker is
+archived. Only kind `program` runs today; `render` and `check` records are
+kept for a later lock into a kit.
+
+The row and card chip reads `2 saved`, or `2 saved · 1 of 3 alert` beside
+monitors; the title names each record with its kind and revision. Pressing
+the row's chip opens the Worker's page (`code-page.tsx`): every record with
+its kind, revision, saved at, sha and source, then every monitor with its
+rule, its numbers and its last results. The sources come from
+`readSavedCode`, which only the person can call: no agent or Lead reads
+them. The chip reads `tend.code.heldList`, which carries no sources.
+
+Tests: `bun test` here (`code-facts.test.ts`, the chip and page in
+`tend.view.test.tsx`).
 
 ## Google Cloud, on the person's say-so
 
