@@ -406,6 +406,8 @@ test("an idle switch retains the whole history and hands it to the next explicit
     const firstRow = JSON.stringify({ role: "user", parts: [{ kind: "text", text: "first attempt" }] })
     expect(host.transcript(id)!.items.filter(row => JSON.stringify(row.item) === firstRow)).toHaveLength(1)
     await host.rest(id, "person")
+})
+
   test("saved code belongs to the session: a program switch keeps it whole", async () => {
     const { host, writer } = await world()
     const code = createSessionCode({ writer, clock: testClock({ startsAt: 1_700_000_000_000 }) })
@@ -441,8 +443,6 @@ test("an idle switch retains the whole history and hands it to the next explicit
     expect((await code.list(agent)).code.map(entry => entry.name)).toEqual(["fresh"])
     await host.rest(id, "person")
   })
-
-})
 
 describe("starting over", () => {
   const namedFakeAgent = (id: string) => ({ ...fakeAgent({ executable: process.execPath }), id })
