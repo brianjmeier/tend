@@ -14,18 +14,22 @@ to boards), and the session's own code mode runs it, so every call it makes
 meets the same permission gate as the session's own calls. Monitors stay the
 one thing Tend runs for a session while it rests.
 
+## Rulings (Brian, 25 Oct)
+
+SC-Q1 core · SC-Q2 archive only · SC-Q3 chip and page, monitors on the same page · SC-Q4 sprout or Tendy proposes, Brian locks · SC-Q5 every monitor command is judged · SC-Q6 kinds fixed at save · SC-Q7 no sharing before lock · SC-Q8 "reload station tool" meant stations.load as a workaround; saved code is for temporary, one-session code.
+
 ## Tickets
 
 | ID | Ticket | Depends on |
 |---|---|---|
 | SC-01 | [Pi sessions are told that codemode keeps code as well as cursors](issues/01-pi-guidance-names-saved-code.md) | — |
-| SC-02 | [Saved code is a session resource Tend keeps, next to the session's boards](issues/02-saved-code-is-a-session-resource.md) | SC-Q1 |
+| SC-02 | [Saved code is a session resource Tend keeps, next to the session's boards](issues/02-saved-code-is-a-session-resource.md) | — (SC-Q1 ruled: core) |
 | SC-03 | [Both code modes run saved code by name, through the session's own permission gate](issues/03-code-modes-run-saved-code.md) | SC-02 |
 | SC-04 | [Brian sees what a session saved and what its monitors are doing](issues/04-saved-code-is-visible.md) | SC-02 |
 | SC-05 | [Locking a session's saved code copies its exact bytes into a kit, on the person's press](issues/05-lock-saved-code-into-a-kit.md) | SC-02, TP-03 |
 | SC-06 | [A locked render is a board component filled from station state, with no model per refresh](issues/06-locked-render-is-a-board-component.md) | SC-05, TP-07, TP-11 |
 | SC-07 | [A locked check is a monitor the scarf gives each of its sprouts](issues/07-locked-check-is-a-scarf-monitor.md) | SC-05, TP-06, SC-08 |
-| SC-08 | [A monitor's commands meet the same permission gate as its Worker's own](issues/08-monitor-commands-meet-the-gate.md) | SC-Q5 |
+| SC-08 | [A monitor's commands meet the same permission gate as its Worker's own](issues/08-monitor-commands-meet-the-gate.md) | — (SC-Q5 ruled: yes) |
 | SC-09 | [tool_code's saved snippets are not a second mechanism for the same job](issues/09-one-saved-code-mechanism.md) | SC-03 (setup repo) |
 
 Build order: SC-01 today; SC-02, SC-03 and SC-04 together; SC-08 whenever

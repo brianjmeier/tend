@@ -12,6 +12,8 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 
 **How**: Store them in the daemon beside session boards, with the same per-session discipline (cap the count and bytes; refuse over 64 KiB a source). The daemon only stores: it never compiles or runs a record. Name rule and limits copy the monitor ones.
 
+**Ruling**: SC-Q1 ruled 25 Oct: core.
+
 **Ref**: `apps/daemon/src/sessions/session-boards.ts` (per-session storage and caps to copy); `examples/stations/brian/lib/worker-monitors.ts:57-80` (name and count limits); `packages/tend/src/catalogue.ts`
 
 **Now**: Four verbs, one store, no runner.

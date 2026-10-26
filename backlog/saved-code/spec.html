@@ -345,14 +345,15 @@ footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 </div>
 
 <h2>Questions for Brian</h2>
-<div class="q"><span class="id">SC-Q1</span><p>Where does the record live: in core, next to session boards (on every station and in both programs), or as a Workers action next to monitors (smaller, Workers only)?</p><p class="lean">My lean: core. Under Tendy, most sprouts will not be on Workers.</p></div>
-<div class="q"><span class="id">SC-Q2</span><p>Does disposable mean "goes on archive", or also a TTL for a session that rests for days?</p><p class="lean">My lean: archive only. A TTL is a default nobody chose, and you have ruled against those.</p></div>
-<div class="q"><span class="id">SC-Q3</span><p>Is saved code shown only as a card chip and a page on request, or does Tend also draw a page on the session's board, the way it draws <code>tend-asks</code>?</p><p class="lean">My lean: chip and page. The board gets the locked render, not the source.</p></div>
-<div class="q"><span class="id">SC-Q4</span><p>Who may propose a lock: the sprout that saved it, Tendy, or both?</p><p class="lean">My lean: both propose; only you lock (Q7).</p></div>
-<div class="q"><span class="id">SC-Q5</span><p>Monitors run <code>api.run</code> outside the permission gate. That was ruled on purpose ("no reach the Worker lacked"), but <code>sh -c</code> gets around a <code>gh</code> refusal today. Should every monitor command be judged as the Worker's call, with verdicts cached by argv and cwd?</p><p class="lean">My lean: yes, before any scarf monitor is locked (SC-07).</p></div>
-<div class="q"><span class="id">SC-Q6</span><p>Three kinds (<code>program</code>, <code>render</code>, <code>check</code>), fixed at save, or a free-form snippet whose contract is decided at lock?</p><p class="lean">My lean: fixed. A contract decided at lock means a rewrite at lock.</p></div>
-<div class="q"><span class="id">SC-Q7</span><p>May sprouts of the same scarf share unlocked code, for example seven planners sharing one gather?</p><p class="lean">My lean: no. Lock is cheap, and sharing before lock puts unagreed code on other sessions' paths.</p></div>
-<div class="q"><span class="id">SC-Q8</span><p>"Saved code can take arguments and call station actions — that's what the reload station tool is for." No reload tool exists for agents. Did you mean this primitive, or a specific tool that went missing?</p><p class="lean">I treated it as this primitive.</p></div>
+<p class="lean">All eight ruled on 25 Oct, in chat. Rulings are on each question.</p>
+<div class="q"><span class="id">SC-Q1</span><p>Where does the record live: in core, next to session boards (on every station and in both programs), or as a Workers action next to monitors (smaller, Workers only)?</p><p class="lean">My lean: core. Under Tendy, most sprouts will not be on Workers.</p><p class="lean"><strong>Ruled 25 Oct: core, next to session boards.</strong></p></div>
+<div class="q"><span class="id">SC-Q2</span><p>Does disposable mean "goes on archive", or also a TTL for a session that rests for days?</p><p class="lean">My lean: archive only. A TTL is a default nobody chose, and you have ruled against those.</p><p class="lean"><strong>Ruled 25 Oct: goes on archive only, no TTL.</strong></p></div>
+<div class="q"><span class="id">SC-Q3</span><p>Is saved code shown only as a card chip and a page on request, or does Tend also draw a page on the session's board, the way it draws <code>tend-asks</code>?</p><p class="lean">My lean: chip and page. The board gets the locked render, not the source.</p><p class="lean"><strong>Ruled 25 Oct: card chip plus a page on request; the page also shows the session's monitors (SC-04).</strong></p></div>
+<div class="q"><span class="id">SC-Q4</span><p>Who may propose a lock: the sprout that saved it, Tendy, or both?</p><p class="lean">My lean: both propose; only you lock (Q7).</p><p class="lean"><strong>Ruled 25 Oct: the sprout that saved it or Tendy proposes; only Brian locks.</strong></p></div>
+<div class="q"><span class="id">SC-Q5</span><p>Monitors run <code>api.run</code> outside the permission gate. That was ruled on purpose ("no reach the Worker lacked"), but <code>sh -c</code> gets around a <code>gh</code> refusal today. Should every monitor command be judged as the Worker's call, with verdicts cached by argv and cwd?</p><p class="lean">My lean: yes, before any scarf monitor is locked (SC-07).</p><p class="lean"><strong>Ruled 25 Oct: yes, every monitor command is judged as the Worker's own call. SC-08 is unblocked.</strong></p></div>
+<div class="q"><span class="id">SC-Q6</span><p>Three kinds (<code>program</code>, <code>render</code>, <code>check</code>), fixed at save, or a free-form snippet whose contract is decided at lock?</p><p class="lean">My lean: fixed. A contract decided at lock means a rewrite at lock.</p><p class="lean"><strong>Ruled 25 Oct: fixed at save.</strong></p></div>
+<div class="q"><span class="id">SC-Q7</span><p>May sprouts of the same scarf share unlocked code, for example seven planners sharing one gather?</p><p class="lean">My lean: no. Lock is cheap, and sharing before lock puts unagreed code on other sessions' paths.</p><p class="lean"><strong>Ruled 25 Oct: no, lock first.</strong></p></div>
+<div class="q"><span class="id">SC-Q8</span><p>"Saved code can take arguments and call station actions — that's what the reload station tool is for." No reload tool exists for agents. Did you mean this primitive, or a specific tool that went missing?</p><p class="lean">I treated it as this primitive.</p><p class="lean"><strong>Ruled 25 Oct: Brian meant stations.load / station source reload as a workaround before this tool existed; saved code is the better fit for temporary code wanted on one session, not the whole station.</strong></p></div>
 
 <h2>Tickets</h2>
 <p>Filed at <code>backlog/saved-code/issues/</code> in Why / What / How / Ref shape, with a README.</p>
@@ -360,13 +361,13 @@ footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
 <thead><tr><th>ID</th><th>Ticket</th><th>After</th></tr></thead>
 <tbody>
 <tr><td>SC-01</td><td>Pi sessions are told that codemode keeps code as well as cursors</td><td>—</td></tr>
-<tr><td>SC-02</td><td>Saved code is a session resource Tend keeps, next to the session's boards</td><td>SC-Q1</td></tr>
+<tr><td>SC-02</td><td>Saved code is a session resource Tend keeps, next to the session's boards</td><td>— (SC-Q1 ruled: core)</td></tr>
 <tr><td>SC-03</td><td>Both code modes run saved code by name, through the session's own permission gate</td><td>SC-02</td></tr>
 <tr><td>SC-04</td><td>Brian sees what a session saved and what its monitors are doing</td><td>SC-02</td></tr>
 <tr><td>SC-05</td><td>Locking a session's saved code copies its exact bytes into a kit, on the person's press</td><td>SC-02, TP-03</td></tr>
 <tr><td>SC-06</td><td>A locked render is a board component filled from station state, with no model per refresh</td><td>SC-05, TP-07, TP-11</td></tr>
 <tr><td>SC-07</td><td>A locked check is a monitor the scarf gives each of its sprouts</td><td>SC-05, TP-06, SC-08</td></tr>
-<tr><td>SC-08</td><td>A monitor's commands meet the same permission gate as its Worker's own</td><td>SC-Q5</td></tr>
+<tr><td>SC-08</td><td>A monitor's commands meet the same permission gate as its Worker's own</td><td>— (SC-Q5 ruled: yes)</td></tr>
 <tr><td>SC-09</td><td>tool_code's saved snippets are not a second mechanism for the same job</td><td>SC-03, setup repo</td></tr>
 </tbody>
 </table></div>

@@ -12,6 +12,8 @@ Spec: [Saved code as a Tend primitive](https://claude.ai/artifact/4GZwthmYkcHAUC
 
 **How**: The daemon already judges mapped calls per session and door (`judgeMappedCall`). Bind it into the runner's `run` next to `invokerFor`.
 
+**Ruling**: SC-Q5 ruled 25 Oct: yes, judge every monitor command as the Worker's own call, verdicts cached by argv and cwd.
+
 **Ref**: `examples/stations/brian/lib/managed-command.ts` (no judge); `examples/stations/brian/stations/workers/monitors/monitor-runner.ts:157-174`; `apps/daemon/src/sessions/session-host.ts:1263-1270`; dev-brian `herald-notes.md` "Runner gotcha"; `docs/worker-monitors.md` "Dynamic, never a reload" (today's ruling: daemon authority)
 
 **Now**: Needs Brian's word (SC-Q5), because it changes a documented ruling.
