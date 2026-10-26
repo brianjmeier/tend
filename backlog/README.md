@@ -181,6 +181,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-80 — Safety's "did Brian say it" question shows what each of his replies answered, so "do both" counts](upkeep/issues/80-safety-shows-what-brian-replied-to.md) | bug | done |
 | [UPK-81 — The moved-conversation test checks the move line is gone, not that the run home is silent](upkeep/issues/81-moved-conversation-test-waits-for-thinking.md) | bug | done |
 | [UPK-82 — A devbox hiccup no longer costs local sessions their tools, and a builder that stops mid-build is woken](upkeep/issues/82-devbox-hiccup-keeps-local-tools-and-wakes-builders.md) | bug | done |
+| [UPK-83 — Prune tests that add little, debating every chunk before it goes](upkeep/issues/83-prune-low-value-tests.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

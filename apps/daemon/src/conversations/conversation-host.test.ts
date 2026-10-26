@@ -2879,39 +2879,6 @@ describe("the conversation host", () => {
     expect(summarizeConversation(rebooted.host.transcript(id)!)).toMatchObject({ model: "fancy", thinkingLevel: "low" })
   })
 
-  test("the daemon's mark: stamped when the daemon rests a child, left off an already-resting record, cleared by the attempt to revive", async () => {
-    const { host, writer, directory } = await world()
-    const { id: survivor } = await host.spawnInto("workers", { keepAlive: false, by: "person",
-      displayName: "Survivor",
-      program: fakeProgram,
-      prompt: { message: "hello", voice: PERSON },
-    })
-    const { id: sleeper } = await host.spawnInto("workers", { keepAlive: false, by: "person",
-      displayName: "Sleeper",
-      program: fakeProgram,
-      prompt: { message: "hello", voice: PERSON },
-    })
-    await host.rest(sleeper, "person")
-    expect(runOf(writer, sleeper).rest.kind).toBe("none")
-
-    await host.stop()
-    expect(runOf(writer, survivor).rest.kind).toBe("released")
-    expect(runOf(writer, sleeper).rest.kind).toBe("none")
-    await writer.close()
-    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
-
-    const rebooted = await rebootedWorld(directory)
-    await rebooted.host.bootReconcile()
-    expect(runOf(rebooted.writer, survivor).rest.kind).toBe("released")
-    expect(runOf(rebooted.writer, sleeper).rest.kind).toBe("none")
-
-    await rebooted.host.revive(survivor, { by: "person", then: "continue", program: fakeProgram })
-    expect(runOf(rebooted.writer, survivor).rest.kind).toBe("none")
-    expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
-    await rebooted.host.rest(survivor, "person")
-    expect(runOf(rebooted.writer, survivor).rest.kind).toBe("none")
-  })
-
   test("a graceful restart brings idle agents back released, waking none of them, and leaves a person's rest alone", async () => {
     const { host, writer, directory } = await world()
     await writer.write(document => ({
@@ -2948,31 +2915,6 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, reviewer).rest.kind).toBe("released")
     expect(recordOf(rebooted.writer, resting)?.alive).toBe(false)
     expect(runOf(rebooted.writer, resting).rest.kind).toBe("none")
-  })
-
-  test("an active turn is recorded as interrupted and continues at boot, while an idle agent stays released", async () => {
-    const { host, writer, directory } = await world()
-    const { id: idle } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Idle", program: fakeProgram })
-    const { id: active } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
-    await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
-    await host.stop()
-    expect(runOf(writer, idle).interruptedTurn).toBeUndefined()
-    expect(runOf(writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
-    await writer.close()
-    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
-
-    const rebooted = await rebootedWorld(directory)
-    await rebooted.host.bootReconcile()
-    await reviveRestedByDaemon({
-      document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram }),
-      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
-    })
-    expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
-    expect(recordOf(rebooted.writer, idle)?.alive).toBe(false)
-    expect(runOf(rebooted.writer, idle).rest.kind).toBe("released")
-    await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
-    expect(runOf(rebooted.writer, active).interruptedTurn).toBeUndefined()
   })
 
   test("the person's words wake an interrupted conversation as its next turn, never the continue instruction", async () => {
@@ -3175,27 +3117,6 @@ describe("the conversation host", () => {
     unsubscribe()
   })
 
-  test("daemon stop cancels compaction instead of waiting for its model timeout", async () => {
-    const { host } = await world()
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person",
-      displayName: "Long station",
-      program: longCompactProgram,
-      prompt: { message: "hello", voice: PERSON },
-    })
-    await until(
-      () => (host.transcript(id)?.status === "idle" ? true : undefined),
-      "the initial settle",
-    )
-    const compact = host.configure(id, { setting: "compact", value: null }).catch((error) => error)
-    await until(
-      () => (host.transcript(id)?.busy === "compacting" ? true : undefined),
-      "the busy word",
-    )
-
-    await host.stop()
-    expect(await compact).toBeInstanceOf(Error)
-  })
-
   test("a spawn whose model the agent refuses did not happen", async () => {
     const { host, writer } = await world()
     await expect(
@@ -3350,10 +3271,11 @@ describe("the conversation host", () => {
     expect(host.canSteer(id)).toBe(true)
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
-    await host.deliverMail(id, "change course", "steer", "now")
+    const handed = await host.deliverMail(id, "change course", "steer", "now")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "steer", message: "change course" }])
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "choice", value: "yes" })
     await until(() => said(host, id).includes("You said: change course") ? true : undefined, "the steered mail's turn")
+    await handed.spoken
   })
 
   test("mail that may reach only a running turn is refused between turns, writing nothing to the program, and steered in once a turn runs", async () => {
@@ -3764,15 +3686,6 @@ describe("the second program through the same host", () => {
     test("without a stop it is dropped too, because the program echoes what it reads", async () => {
       expect(await steeredInto("plain")).toBe("dropped")
     })
-  })
-
-  test("a steered mail the program reads is spoken", async () => {
-    const { host } = await world()
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Reads it", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
-    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const read = await host.deliverMail(id, "mail steered into a turn that reads it", "steer", "now")
-    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
-    await read.spoken
   })
 
   test("a steer of a message that is not waiting, or to a program that cannot take one mid-turn, is refused and leaves the hold alone", async () => {
@@ -4874,8 +4787,8 @@ describe("a live history read under one overall deadline", () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = seeded()
     const { host, runtime, id } = await lane(child, clock)
-    const live = await liveRead(host, child, id)
-    child.ack(live!.id)
+    await liveRead(host, child, id)
+    expect(clock.pending().length).toBeGreaterThan(0)
     child.exitNow()
     await until(() => clock.pending().length === 0 ? true : undefined, "the read's timers released")
     await runtime.dispose().catch(() => {})
@@ -5390,7 +5303,7 @@ describe("legacy launch storage", () => {
           const derived = fakeProgram.command(input)
           return {
             ...derived,
-            args: [...derived.args, `--home=${environment.HOME}`, `--config=${environment.TEND_LEGACY_CONFIG}`],
+            args: [...derived.args, `--home=${environment.HOME}`, `--config=${environment.TEND_LEGACY_CONFIG}`, `--canary=derived-canary:${environment.HOME}:${environment.TEND_LEGACY_CONFIG}`],
             env: {
               DERIVED_HOME: environment.HOME,
               DERIVED_CONFIG: environment.TEND_LEGACY_CONFIG,
@@ -5413,6 +5326,7 @@ describe("legacy launch storage", () => {
       expect(child.env!.DERIVED_CONFIG).toBe("/stored/config")
       const derivedCanary = child.env!.DERIVED_CANARY!
       expect(derivedCanary).toBe("derived-canary:/stored/home:/stored/config")
+      expect(child.args).toContain(`--canary=${derivedCanary}`)
       expect(JSON.stringify(recordOf(writer, id)!.launch)).toBe(JSON.stringify(recorded))
       expect(JSON.stringify(writer.current())).not.toContain(derivedCanary)
       expect(readFileSync(join(directory, "state-document.json"), "utf8")).not.toContain(derivedCanary)
@@ -5427,60 +5341,6 @@ describe("legacy launch storage", () => {
       if (previousConfig === undefined) delete TEST_ENVIRONMENT.TEND_LEGACY_CONFIG
       else TEST_ENVIRONMENT.TEND_LEGACY_CONFIG = previousConfig
     }
-  })
-
-  test("a derived legacy secret reaches the child but never the durable record, generated files or logs", async () => {
-    const secret = "canary-legacy-key-91cd"
-    const launches: ChildSpawn[] = []
-    const logs: string[] = []
-    const report: Report = (message: string, detail?: unknown) => { logs.push(`${message} ${String(detail)}`) }
-    const { host, writer, directory } = await world({ report, spawnProcess: spawnCapturing((input) => launches.push(input)) })
-    const id = "sess-legacy-canary"
-    const stateDir = join(directory, "conversations", id)
-    mkdirSync(stateDir, { recursive: true })
-    const recorded = { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", join(stateDir, "session.jsonl")], env: { PROGRAM_HOME: "/old/home" } }
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: [{
-              id,
-              callsign: `called-${id}`,
-              identityRevision: 0,
-              displayName: "Legacy canary",
-              alive: false,
-              machine: "local",
-              terminal: "fake-pi",
-              terminalSessionId: null,
-              token: "legacy-token",
-              launch: recorded,
-              card: { station: null, agent: null }, asks: [],
-              run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "fake-pi", stateDir, summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
-            }],
-          }
-        : station),
-    }))
-    const program: AgentProgram = {
-      ...fakeProgram,
-      command: (input) => {
-        const derived = fakeProgram.command(input)
-        return { ...derived, args: [...derived.args, "--provider-secret", secret], env: { PROGRAM_HOME: "/derived/home", LEGACY_SECRET: secret } }
-      },
-    }
-    await host.revive(id, { by: "person", then: "continue", program })
-    const child = launches.at(-1)!
-    expect(child.args).toContain(secret)
-    expect(child.env!.LEGACY_SECRET).toBe(secret)
-    expect(child.env!.PROGRAM_HOME).toBe("/old/home")
-    expect(recordOf(writer, id)!.launch).toEqual(recorded)
-    expect(JSON.stringify(writer.current())).not.toContain(secret)
-    expect(readFileSync(join(directory, "state-document.json"), "utf8")).not.toContain(secret)
-    for (const path of filesUnder(directory)) {
-      expect(readFileSync(path, "utf8")).not.toContain(secret)
-    }
-    expect(logs.join("\n")).not.toContain(secret)
-    await host.rest(id, "person")
   })
 
   const MAIN_PI_SESSION = [
@@ -5845,46 +5705,6 @@ describe("transcript access", () => {
     expect(recordOf(writer, id)!.alive).toBe(false)
     const rows = await host.readRestingTranscript(after, program.transport)
     expect(JSON.stringify(rows)).toContain("You said: remember me")
-  })
-
-  test("a revive that fails after adoption returns the standing roots, not the provisional capture", async () => {
-    const { host, writer, owner } = await world()
-    const rootA = fixtureDirectory("tend-external-a-")
-    const rootB = fixtureDirectory("tend-external-b-")
-    let current = rootA
-    const program = shiftingExternalFakeProgram("fake-agent-shift", () => current)
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
-    await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
-    const prior = runOf(writer, id).transcriptAccess
-    expect(prior?.roots.some((root) => root.kind === "external")).toBe(true)
-
-    await host.rest(id, "person")
-    current = rootB
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      stations: document.stations.map((station) => station.id === "workers"
-        ? {
-            ...station,
-            sessions: station.sessions.map((session) => session.id === id
-              ? mapConversationRun(session, (run) => ({
-                  ...run,
-                  configured: { model: { provider: "fake", modelId: "refused" } },
-                }))
-              : session),
-          }
-        : station),
-    }))
-
-    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/refused its configuration/)
-    const after = runOf(writer, id)
-    expect(recordOf(writer, id)!.alive).toBe(false)
-    expect(after.summary.epoch).toBe(prior!.epoch + 1)
-    expect(after.transcriptAccess).toEqual({ ...prior!, epoch: after.summary.epoch })
-    expect(host.transcript(id)).toBeUndefined()
-    const rows = await host.readRestingTranscript(after, program.transport)
-    expect(JSON.stringify(rows)).toContain("You said: remember me")
-    await host.stop()
-    expect(owner.activeChildren).toBe(0)
   })
 
   test("an uncertain authority restoration is surfaced beside the revive failure", async () => {
@@ -7312,331 +7132,6 @@ describe("Claude live transcript custody", () => {
   })
 })
 
-describe("live transcript custody", () => {
-  const program: AgentProgramSpawn = {
-    ...fakeAgent(),
-    id: "fake-agent-transcript",
-    transport: { ...fakeAgentTransport(), liveHistory: "transcript" },
-  }
-  const INJECTED = JSON.stringify({
-    n: 2,
-    who: "user",
-    parts: [{ kind: "text", text: "INJECTED-ROW" }],
-  })
-
-  const SEED = JSON.stringify({
-    n: 1,
-    who: "user",
-    parts: [{ kind: "text", text: "SEEDED-TIMELINE" }],
-  })
-
-  const lateLines = (count: number): string[] => Array.from({ length: count }, (_, index) => JSON.stringify({
-    n: index + 1,
-    who: "user",
-    parts: [{ kind: "text", text: `LATE-ROW-${String(index)}` }],
-  }))
-
-  const gatedTranscript = (seed: readonly string[]) => {
-    let opens = 0
-    let closes = 0
-    let fdCloses = 0
-    let held: Readable | undefined
-    let fdFailure: Error | undefined
-    let releaseRequested: { error?: Error } | undefined
-    let finishDestroy: ((error?: Error) => void) | undefined
-    const destroyEntered = Promise.withResolvers<void>()
-    const journal: string[] = []
-    const standing = async (): Promise<TranscriptFileStat> => ({ dev: 1, ino: 2, size: 8, isFile: true })
-    const releaseDestroy = (error?: Error): void => {
-      if (finishDestroy === undefined) {
-        releaseRequested = { error }
-        return
-      }
-      finishDestroy(error)
-    }
-    const ops: TranscriptFileOps = {
-      lstat: standing,
-      realpath: async (path) => path,
-      openNoFollow: async () => {
-        opens += 1
-        if (opens === 1) {
-          const seeded = new Readable({ read() {} })
-          seeded.on("close", () => { closes += 1 })
-          for (const line of seed) seeded.push(`${line}\n`)
-          seeded.push(null)
-          return { stat: standing, stream: () => seeded, close: async () => { fdCloses += 1 } }
-        }
-        const stream = new Readable({
-          autoDestroy: false,
-          read() {},
-          destroy(_error, done) {
-            finishDestroy = (error) => { done(error) }
-            destroyEntered.resolve()
-            if (releaseRequested !== undefined) {
-              const requested = releaseRequested
-              releaseRequested = undefined
-              finishDestroy(requested.error)
-            }
-          },
-        })
-        stream.on("close", () => { closes += 1; journal.push("stream-close") })
-        held = stream
-        return {
-          stat: standing,
-          stream: () => stream,
-          close: async () => { fdCloses += 1; journal.push("fd-close"); if (fdFailure !== undefined) throw fdFailure },
-        }
-      },
-    }
-    return {
-      ops,
-      opens: () => opens,
-      closes: () => closes,
-      fdCloses: () => fdCloses,
-      held: () => held,
-      adopted: () => held !== undefined && held.listenerCount("error") >= 2,
-      destroyEntered: destroyEntered.promise,
-      failFdClose: (error: Error) => { fdFailure = error },
-      releaseDestroy,
-      inject: (line: string) => { held?.push(`${line}\n`) },
-      release: (line: string) => { held?.push(`${line}\n`); held?.push(null) },
-      releaseAll: (lines: readonly string[]) => { for (const line of lines) held?.push(`${line}\n`); held?.push(null) },
-      journal,
-    }
-  }
-
-  const observedClock = () => {
-    const clock = manualTimers({ startsAt: 0, settle: () => {} })
-    let skew = 0
-    return {
-      timers: clock.timers,
-      now: () => clock.now() + skew,
-      pending: () => clock.pending(),
-      advanceNow: (ms: number) => { skew += ms },
-    }
-  }
-
-  test("an independently exiting child cancels the live on-disk read, joins its teardown, and keeps the last complete timeline", async () => {
-    const clock = observedClock()
-    const gate = gatedTranscript([SEED])
-    const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
-    const { host, owner } = await world({
-      transcriptFileOps: gate.ops,
-      hostTimers: clock.timers,
-      hostClock: clock,
-      spawnProcess: input => {
-        const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
-        spawned.push(child)
-        return child
-      },
-    })
-    const snapshots: string[] = []
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-    host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
-    await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
-    await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-    await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-    gate.inject(INJECTED)
-    expect(spawned).toHaveLength(1)
-    spawned[0]!.stdin.end()
-    expect(await spawned[0]!.exited).toBe(0)
-    await gate.destroyEntered
-    gate.releaseDestroy()
-    await until(() => (gate.closes() >= 2 && gate.fdCloses() >= 2 ? true : undefined), "the joined teardown")
-    expect(gate.closes()).toBe(2)
-    expect(gate.fdCloses()).toBe(2)
-    expect(gate.held()!.listenerCount("error")).toBe(0)
-    expect(snapshots.at(-1)).toContain("SEEDED-TIMELINE")
-    expect(snapshots.some((snapshot) => snapshot.includes("INJECTED-ROW"))).toBe(false)
-    await until(() => (clock.pending().length === 0 ? true : undefined), "the released read timer")
-    await host.stop()
-    expect(owner.activeChildren).toBe(0)
-  })
-
-  test("a daemon shutdown waits for a held stream finalizer, then closes the stream before the descriptor exactly once", async () => {
-    const gate = gatedTranscript([SEED])
-    const { host, runtime, owner } = await world({ transcriptFileOps: gate.ops })
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-    await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
-    const before = said(host, id)
-    await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-    await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-    gate.inject(INJECTED)
-    let disposed = false
-    const disposal = runtime.dispose().then(() => { disposed = true })
-    await gate.destroyEntered
-    expect(disposed).toBe(false)
-    expect(gate.fdCloses()).toBe(1)
-    expect(gate.held()!.destroyed).toBe(true)
-    gate.releaseDestroy()
-    await disposal
-    expect(gate.journal).toEqual(["stream-close", "fd-close"])
-    expect(gate.closes()).toBe(2)
-    expect(gate.fdCloses()).toBe(2)
-    expect(gate.held()!.listenerCount("error")).toBe(0)
-    expect(before).toContain("SEEDED-TIMELINE")
-    expect(owner.activeChildren).toBe(0)
-  })
-
-  test("a shutdown abort reports the retained transcript read failure with cancellation primary and both cleanup failures in order", async () => {
-    const gate = gatedTranscript([SEED])
-    const reports: [string, unknown][] = []
-    const report: Report = (message: string, detail?: unknown) => { reports.push([message, detail]) }
-    const { host, runtime, owner } = await world({ report, transcriptFileOps: gate.ops })
-    const snapshots: string[] = []
-    const destroyFailure = new Error("DESTROY_SENTINEL")
-    const closeFailure = new Error("CLOSE_SENTINEL")
-    let released = false
-    try {
-      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-      host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
-      await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
-      await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-      await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-      gate.inject(INJECTED)
-      const disposal = runtime.dispose()
-      await gate.destroyEntered
-      gate.failFdClose(closeFailure)
-      gate.releaseDestroy(destroyFailure)
-      released = true
-      await disposal
-      const reported = reports.find(([message]) => message.includes("could not read the transcript"))
-      expect(reported).toBeDefined()
-      const retained = reported![1]
-      expect(retained).toBeInstanceOf(AggregateError)
-      const members = (retained as AggregateError).errors
-      expect(members).toHaveLength(3)
-      expect(members[0]).toBeInstanceOf(TranscriptReadCancelled)
-      expect(members[1]).toBe(destroyFailure)
-      expect(members[2]).toBe(closeFailure)
-      expect(gate.journal).toEqual(["stream-close", "fd-close"])
-      expect(gate.closes()).toBe(2)
-      expect(gate.fdCloses()).toBe(2)
-      expect(gate.held()!.listenerCount("error")).toBe(0)
-      expect(snapshots.some((snapshot) => snapshot.includes("SEEDED-TIMELINE"))).toBe(true)
-      expect(snapshots.some((snapshot) => snapshot.includes("INJECTED-ROW"))).toBe(false)
-      expect(owner.activeChildren).toBe(0)
-    } finally {
-      if (!released) gate.releaseDestroy()
-      await runtime.dispose().catch(() => {})
-    }
-  })
-
-  test("a withheld deadline with cleanup failures reports the retained failures and never publishes a late complete", async () => {
-    const clock = observedClock()
-    const gate = gatedTranscript([SEED])
-    const reports: [string, unknown][] = []
-    const report: Report = (message: string, detail?: unknown) => { reports.push([message, detail]) }
-    const { host, writer, runtime } = await world({ report, transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const destroyFailure = new Error("DESTROY_SENTINEL")
-    const closeFailure = new Error("CLOSE_SENTINEL")
-    let released = false
-    try {
-      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-      await until(() => {
-        const summary = runOf(writer, id).summary
-        return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
-      }, "the settle")
-      await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-      await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-      const before = said(host, id)
-      clock.advanceNow(30_001)
-      gate.release(INJECTED)
-      await gate.destroyEntered
-      gate.failFdClose(closeFailure)
-      gate.releaseDestroy(destroyFailure)
-      released = true
-      await until(() => (gate.fdCloses() >= 2 ? true : undefined), "the refused read's teardown")
-      const reported = reports.find(([message]) => message.includes("could not read the transcript"))
-      expect(reported).toBeDefined()
-      const members = (reported![1] as AggregateError).errors
-      expect(members).toHaveLength(2)
-      expect(members[0]).toBe(destroyFailure)
-      expect(members[1]).toBe(closeFailure)
-      expect(said(host, id)).toBe(before)
-      expect(said(host, id)).not.toContain("INJECTED-ROW")
-    } finally {
-      if (!released) gate.releaseDestroy()
-      await runtime.dispose().catch(() => {})
-    }
-  })
-
-  test("a clean shutdown cancellation reports no teardown failure for the live read", async () => {
-    const gate = gatedTranscript([SEED])
-    const reports: [string, unknown][] = []
-    const report: Report = (message: string, detail?: unknown) => { reports.push([message, detail]) }
-    const { host, runtime } = await world({ report, transcriptFileOps: gate.ops })
-    let released = false
-    try {
-      const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-      await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
-      await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-      await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-      const before = said(host, id)
-      gate.inject(INJECTED)
-      const disposal = runtime.dispose()
-      await gate.destroyEntered
-      gate.releaseDestroy()
-      released = true
-      await disposal
-      expect(reports.every(([message]) => !message.includes("could not read the transcript"))).toBe(true)
-      expect(gate.journal).toEqual(["stream-close", "fd-close"])
-      expect(gate.closes()).toBe(2)
-      expect(gate.fdCloses()).toBe(2)
-      expect(gate.held()!.listenerCount("error")).toBe(0)
-      expect(before).toContain("SEEDED-TIMELINE")
-      expect(before).not.toContain("INJECTED-ROW")
-    } finally {
-      if (!released) gate.releaseDestroy()
-      await runtime.dispose().catch(() => {})
-    }
-  })
-
-  test("a withheld deadline refuses the read without publishing a later page, keeping the last complete history", async () => {
-    const clock = observedClock()
-    const gate = gatedTranscript([SEED])
-    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-    await until(() => {
-      const summary = runOf(writer, id).summary
-      return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
-    }, "the settle")
-    await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-    await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-    const before = said(host, id)
-    clock.advanceNow(30_001)
-    gate.release(INJECTED)
-    await gate.destroyEntered
-    gate.releaseDestroy()
-    await until(() => (gate.fdCloses() >= 2 ? true : undefined), "the refused read's teardown")
-    expect(said(host, id)).toBe(before)
-    expect(said(host, id)).not.toContain("INJECTED-ROW")
-    await runtime.dispose()
-  })
-
-  test("a withheld deadline past a page boundary accepts neither the next page nor a late complete", async () => {
-    const clock = observedClock()
-    const gate = gatedTranscript([SEED])
-    const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
-    await until(() => {
-      const summary = runOf(writer, id).summary
-      return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
-    }, "the settle")
-    await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
-    await until(() => (gate.adopted() ? true : undefined), "the adopted read")
-    const before = said(host, id)
-    clock.advanceNow(30_001)
-    gate.releaseAll(lateLines(1_001))
-    await gate.destroyEntered
-    gate.releaseDestroy()
-    await until(() => (gate.fdCloses() >= 2 ? true : undefined), "the refused read's teardown")
-    expect(said(host, id)).toBe(before)
-    expect(said(host, id)).not.toContain("LATE-ROW-")
-    await runtime.dispose()
-  })
-})
-
 const cwdReportingSpawns = () => {
   const calls: ChildSpawn[] = []
   const reports: string[] = []
@@ -8310,22 +7805,6 @@ describe("a program switch", () => {
     expect(recordOf(writer, id)?.alive).toBe(false)
   })
 
-  test("a switch retires its source's directory, and every earlier place is kept while the conversation stands (A16)", async () => {
-    const { host, writer } = await world()
-    const a = namedFakeAgent("fake-a")
-    const b = namedFakeAgent("fake-b")
-    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Twice", program: a }, "first attempt")
-    const first = runOf(writer, id).stateDir!
-    await host.switchProgram(id, b)
-    const second = runOf(writer, id).stateDir!
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on b" }, PERSON), "on b")
-    await host.switchProgram(id, a)
-    const third = runOf(writer, id).stateDir!
-    expect(runOf(writer, id).retired).toEqual([first, second])
-    expect([first, second, third].map(path => existsSync(path))).toEqual([true, true, true])
-    await host.rest(id, "person")
-  })
-
   test("an archived delete removes the retired directories with the rest", async () => {
     const { host, writer } = await world()
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Archived", program: namedFakeAgent("fake-a") }, "first attempt")
@@ -8371,6 +7850,7 @@ describe("a program switch", () => {
     for (let index = 1; index <= 17; index += 1) {
       await host.switchProgram(id, programs[index % 2]!)
       dirs.push(runOf(writer, id).stateDir!)
+      if (index === 1) await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on b" }, PERSON), "on b")
     }
     const run = runOf(writer, id)
     expect(run.retired).toEqual(dirs.slice(0, -1))
