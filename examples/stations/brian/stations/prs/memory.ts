@@ -50,7 +50,9 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; readAt?: number }
+export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: Holder | null; readAt?: number }
+
+import type { Holder } from "./lib/pr-leases"
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

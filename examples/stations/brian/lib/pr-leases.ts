@@ -1,0 +1,189 @@
+import { isRecord } from "./decode";
+
+export type SessionHolder = { kind: "session"; id: string; name: string };
+export type StationHolder = { kind: "station"; id: string };
+export type Holder = SessionHolder | StationHolder;
+export const LEASE_VERBS = ["rebase", "squash", "draft", "ready", "auto-merge", "merge"] as const;
+export type LeaseVerb = (typeof LEASE_VERBS)[number];
+const isLeaseVerb = (verb: string): verb is LeaseVerb => LEASE_VERBS.some((known) => known === verb);
+export const leaseVerbsOf = (verbs: readonly string[]): LeaseVerb[] => {
+	const unknown = verbs.filter((verb) => !isLeaseVerb(verb));
+	if (unknown.length > 0) throw new Error(`${unknown.join(", ")} is not a write Pull Requests makes; choose from ${LEASE_VERBS.join(", ")}.`);
+	return verbs.filter(isLeaseVerb);
+};
+export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; name: string };
+export type Gate = { name: string; until: GateUntil; setBy: string; at: string };
+export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; at: string };
+export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; pending: PendingWrite | null };
+export type LeaseBook = { version: 1; leases: Lease[] };
+export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
+export type Told = { to: string; requestId: string; body: string };
+export type PushRecord = { at: string; sessionId: string; branches: string[] };
+
+export const EMPTY_BOOK: LeaseBook = { version: 1, leases: [] };
+export const UNATTRIBUTED = "unattributed";
+
+
+const isWord = (value: unknown): value is string => typeof value === "string" && value !== "";
+const isHolder = (value: unknown): value is Holder =>
+	isRecord(value) && isWord(value.id) && ((value.kind === "session" && isWord(value.name)) || value.kind === "station");
+const isUntil = (value: unknown): value is GateUntil =>
+	isRecord(value) && ((value.kind === "file" && isWord(value.pattern)) || (value.kind === "check" && isWord(value.name)));
+const isGate = (value: unknown): value is Gate => isRecord(value) && isWord(value.name) && isUntil(value.until) && isWord(value.setBy) && isWord(value.at);
+const isPending = (value: unknown): value is PendingWrite =>
+	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && isWord(value.at);
+const isLease = (value: unknown): value is Lease =>
+	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
+	isWord(value.since) && isWord(value.head) && isWord(value.headAt) &&
+	Array.isArray(value.delegated) && value.delegated.every((verb) => typeof verb === "string" && isLeaseVerb(verb)) &&
+	Array.isArray(value.gates) && value.gates.every(isGate) && (value.pending === null || isPending(value.pending));
+
+export const decodeLeaseBook = (text: string | null): LeaseBook => {
+	if (text === null) return EMPTY_BOOK;
+	const parsed = JSON.parse(text) as unknown;
+	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Pull Requests starts a fresh one.");
+	return { version: 1, leases: parsed.leases };
+};
+export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
+
+export const decodePushLog = (text: string | null): PushRecord[] => {
+	if (text === null) return [];
+	const parsed = JSON.parse(text) as unknown;
+	if (!Array.isArray(parsed)) throw new Error("The push log is not a list.");
+	return parsed.filter((record): record is PushRecord => isRecord(record) && isWord(record.at) && isWord(record.sessionId) && Array.isArray(record.branches) && record.branches.every(isWord));
+};
+const PUSH_LOG_BOUND = 200;
+export const withPush = (log: readonly PushRecord[], record: PushRecord): PushRecord[] => [...log, record].slice(-PUSH_LOG_BOUND);
+
+export const holderName = (holder: Holder): string => (holder.kind === "session" ? holder.name : `the ${holder.id === "prs" ? "Pull Requests" : holder.id} station`);
+const sameHolder = (left: Holder | null, right: Holder | null): boolean => left?.kind === right?.kind && left?.id === right?.id;
+export const leaseOf = (book: LeaseBook, pr: number): Lease | null => book.leases.find((lease) => lease.pr === pr) ?? null;
+
+export type LeasePr = { number: number; branch: string; base: string; head: string; isDraft: boolean; project: string };
+export type LeaseFacts = {
+	now: string;
+	station: string;
+	prs: readonly LeasePr[];
+	alive: readonly SessionHolder[];
+	onBranches: readonly { session: SessionHolder; branch: string }[];
+	handed: readonly { pr: number; sessionId: string }[];
+	pushes: readonly PushRecord[];
+	book: LeaseBook;
+};
+
+type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; handed: SessionHolder | null; standing: boolean; worker: SessionHolder | null; pusher: SessionHolder | null };
+type HolderRow = { name: string; holds: (f: HolderFacts) => boolean; holder: (f: HolderFacts) => Holder | null };
+const HOLDER_ROWS: readonly HolderRow[] = [
+	{ name: "handed to PRs", holds: (f) => f.handed !== null, holder: (f) => f.station },
+	{ name: "back in Workers", holds: (f) => f.lease?.holder?.kind === "station" && f.pr.isDraft && f.worker !== null, holder: (f) => f.worker },
+	{ name: "station holds", holds: (f) => f.lease?.holder?.kind === "station", holder: (f) => f.lease!.holder },
+	{ name: "holder stands", holds: (f) => f.standing, holder: (f) => f.lease!.holder },
+	{ name: "pushed while unheld", holds: (f) => f.pusher !== null, holder: (f) => f.pusher },
+	{ name: "Worker on its branch", holds: (f) => f.worker !== null, holder: (f) => f.worker },
+	{ name: "out of draft", holds: (f) => !f.pr.isDraft, holder: (f) => f.station },
+	{ name: "let go", holds: () => true, holder: () => null },
+];
+const holderFor = (f: HolderFacts): Holder | null => HOLDER_ROWS.find((row) => row.holds(f))!.holder(f);
+
+const pushOnto = (facts: LeaseFacts, branch: string, since: string): PushRecord | null =>
+	facts.pushes.filter((push) => push.branches.includes(branch) && push.at >= since).at(-1) ?? null;
+
+const short = (head: string) => head.slice(0, 8);
+const STATION_DID: Readonly<Record<PendingWrite["what"], (pr: LeasePr) => string>> = {
+	rebase: (pr) => `rebased #${pr.number} onto ${pr.base}`,
+	squash: (pr) => `squashed #${pr.number} to one commit on ${pr.base}`,
+};
+const clockOf = (at: string) => at.slice(11, 16);
+
+const movedWords = (pr: LeasePr, from: string, by: string, at: string, holders: readonly SessionHolder[]): string => {
+	const who = by === UNATTRIBUTED ? "no one Tend knows pushed it (a push from outside Tend, or a Tend write that was not recorded)" : `${holders.find((holder) => holder.id === by)?.name ?? by} pushed it`;
+	return `#${pr.number}'s branch ${pr.branch} moved from ${short(from)} to ${short(pr.head)} at ${clockOf(at)}: ${who}. You hold #${pr.number}; fetch origin/${pr.branch} and look at what changed before you push again.`;
+};
+
+export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: FeedEntry[]; told: Told[] } => {
+	const station: StationHolder = { kind: "station", id: facts.station };
+	const fed: FeedEntry[] = [];
+	const told: Told[] = [];
+	const leases = facts.prs.map((pr): Lease => {
+		const lease = leaseOf(facts.book, pr.number);
+		const holding = lease?.holder ?? null;
+		const push = lease === null || lease.head === pr.head ? null : pushOnto(facts, pr.branch, lease.headAt);
+		const live = (id: string) => facts.alive.find((session) => session.id === id) ?? null;
+		const handedTo = facts.handed.find((handed) => handed.pr === pr.number);
+		const holder = holderFor({
+			pr, lease, station,
+			handed: handedTo === undefined ? null : { kind: "session", id: handedTo.sessionId, name: handedTo.sessionId },
+			standing: holding?.kind === "session" && live(holding.id) !== null,
+			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null)?.session ?? null,
+			pusher: holding === null && push !== null ? live(push.sessionId) : null,
+		});
+		const pending = lease?.pending ?? null;
+		const moved = lease !== null && lease.head !== pr.head;
+		if (moved && pending !== null) {
+			fed.push({ pr: pr.number, at: facts.now, by: pending.by, what: pending.what, fromHead: lease.head, toHead: pr.head, newWork: false });
+			if (pending.tell !== null) told.push({ to: pending.tell, requestId: `lease-wrote-${pr.number}-${pr.head}`, body: `Pull Requests ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, as you delegated. Fetch origin/${pr.branch} before you push again.` });
+		}
+		if (moved && pending === null) {
+			const by = push?.sessionId ?? UNATTRIBUTED;
+			fed.push({ pr: pr.number, at: facts.now, by, what: "push", fromHead: lease.head, toHead: pr.head, newWork: true });
+			if (holding?.kind === "session" && holding.id !== by) told.push({ to: holding.id, requestId: `lease-moved-${pr.number}-${pr.head}`, body: movedWords(pr, lease.head, by, facts.now, facts.alive) });
+		}
+		const isSame = lease !== null && sameHolder(lease.holder, holder);
+		return {
+			pr: pr.number, branch: pr.branch, project: pr.project, holder,
+			since: isSame ? lease.since : facts.now,
+			head: pr.head, headAt: lease?.head === pr.head ? lease.headAt : facts.now,
+			delegated: isSame ? lease.delegated : [],
+			gates: lease?.gates ?? [],
+			pending: moved ? null : pending,
+		};
+	});
+	return { book: { version: 1, leases }, fed, told };
+};
+
+export type WriteDecision = { kind: "write"; tell: SessionHolder | null } | { kind: "take" } | { kind: "ask"; holder: Holder };
+type WriteFacts = { lease: Lease | null; verb: LeaseVerb; by: string };
+type WriteRow = { name: string; holds: (f: WriteFacts) => boolean; decide: (f: WriteFacts) => WriteDecision };
+const WRITE_ROWS: readonly WriteRow[] = [
+	{ name: "not leased", holds: (f) => f.lease === null, decide: () => ({ kind: "write", tell: null }) },
+	{ name: "unheld", holds: (f) => f.lease!.holder === null, decide: () => ({ kind: "take" }) },
+	{ name: "held by the writer", holds: (f) => f.lease!.holder!.kind === "station" && f.lease!.holder!.id === f.by, decide: () => ({ kind: "write", tell: null }) },
+	{ name: "delegated", holds: (f) => f.lease!.holder!.kind === "session" && f.lease!.delegated.includes(f.verb), decide: (f) => ({ kind: "write", tell: f.lease!.holder as SessionHolder }) },
+	{ name: "held by another", holds: () => true, decide: (f) => ({ kind: "ask", holder: f.lease!.holder! }) },
+];
+export const writeOf = (book: LeaseBook, pr: number, verb: LeaseVerb, by: string): WriteDecision => {
+	const f: WriteFacts = { lease: leaseOf(book, pr), verb, by };
+	return WRITE_ROWS.find((row) => row.holds(f))!.decide(f);
+};
+
+export const withHolder = (book: LeaseBook, pr: number, holder: Holder | null, at: string): LeaseBook => ({
+	version: 1,
+	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [] } : lease)),
+});
+export const withPending = (book: LeaseBook, pr: number, pending: PendingWrite | null): LeaseBook => ({
+	version: 1,
+	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, pending } : lease)),
+});
+export const withDelegated = (book: LeaseBook, pr: number, verbs: readonly LeaseVerb[]): LeaseBook => ({
+	version: 1,
+	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, delegated: [...verbs] } : lease)),
+});
+
+export const askLeaseCall = (pr: number): string => `actions.prs.askLease({ pr: ${pr}, why })`;
+
+const isCaller = (holder: Holder, caller: { sessionId: string; stationId: string }) => (holder.kind === "session" ? holder.id === caller.sessionId : holder.id === caller.stationId);
+export const leasePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }, branches: readonly string[]): string | null => {
+	const theirs = book.leases.filter((lease) => branches.includes(lease.branch) && lease.holder !== null && !isCaller(lease.holder, caller));
+	const [first] = theirs;
+	if (first === undefined) return null;
+	return `${first.branch} is #${first.pr}'s branch, and ${holderName(first.holder!)} holds #${first.pr}'s lease: only the lease holder pushes to it. Ask for the lease with ${askLeaseCall(first.pr)}, or leave #${first.pr} to its holder.`;
+};
+
+export const unreadablePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }): string | null => {
+	const theirs = book.leases.filter((lease) => lease.holder !== null && !isCaller(lease.holder, caller));
+	if (theirs.length === 0) return null;
+	return `Safety cannot read which branch this push goes to, and other sessions hold PR leases (${theirs.map((lease) => `#${lease.pr} on ${lease.branch}`).join(", ")}). Push with git push <remote> <branch>, naming the branch (not HEAD), with no quotes, variables or aliases.`;
+};
+
+export const heldElsewhereOf = (book: LeaseBook, station: string): Map<number, Holder> =>
+	new Map(book.leases.flatMap((lease) => (lease.holder === null || (lease.holder.kind === "station" && lease.holder.id === station) ? [] : [[lease.pr, lease.holder] as const])));

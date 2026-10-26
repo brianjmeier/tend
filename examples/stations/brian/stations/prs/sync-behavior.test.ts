@@ -1,3 +1,4 @@
+import { memoryLeases } from "./testing/leases"
 import { stationIoFixture } from "../../testing/station-io"
 
 import { expect, test } from "bun:test"
@@ -64,7 +65,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
-    isLeaseReady: async () => false, isCheckerAnswering: async () => false,
+    isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
@@ -75,7 +76,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
-  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }], refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }], refreshedAt: 100 })
   await store.actions.review(1, null, { by: "user" })
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending review", pending: "review" })
   await store.tick()
@@ -86,7 +87,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
   await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")
-  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }], refreshedAt: 100 })
+  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }], refreshedAt: 100 })
   await own.actions.setDraft(1, true)
   expect(own.rows()[0]).toMatchObject({ isDraft: true, plate: "yourDrafts" })
   await own.actions.setDraft(1, false)
@@ -103,7 +104,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: unused, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
-    isLeaseReady: async () => false, isCheckerAnswering: async () => false,
+    isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
     git: { pushPrepared: unused, squash: unused }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
@@ -117,7 +118,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
       relay: async (session) => { throw new Error(`Could not bring back the worker ${session.id}, twice: the hook did not answer within 60 seconds. It stays in the archive; it is safe to retry.`) },
     },
   }
-  const store = makeStore(io, { prs: [{ gh, memory, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }], refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh, memory, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }], refreshedAt: 100 })
   const sent = store.actions.send(4047, "Rebase onto main", { by: "user" })
   await expect(sent).rejects.toThrow("#4047")
   await expect(sent).rejects.toThrow("sess-e6e5c274-0650")
@@ -132,7 +133,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
-    isLeaseReady: async () => false, isCheckerAnswering: async () => false,
+    isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
@@ -150,7 +151,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {},
     },
   }
-  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
   await store.tick()
   expect(started).toEqual([2])
   expect(store.rows().find((row) => row.number === 1)?.actionError).toContain("The workspace policy refuses this branch.")
@@ -162,7 +163,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "prs.json" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
-    isLeaseReady: async () => false, isCheckerAnswering: async () => false,
+    isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
     lead: { mail: async () => {} },
     sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
@@ -397,7 +398,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
-    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }, settings.me)
+    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
   } finally {
     await rm(scratch, { recursive: true, force: true })

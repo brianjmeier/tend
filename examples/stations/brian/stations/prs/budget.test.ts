@@ -1,4 +1,5 @@
 
+import { memoryLeases } from "./testing/leases"
 import { describe, expect, test } from "bun:test"
 import { ALWAYS_WORKING } from "./testing/hours";
 
@@ -36,7 +37,7 @@ describe("a store reading a budgeted GitHub", () => {
       settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
       backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       backlogStation: "backlog",
-      isLeaseReady: async () => false, isCheckerAnswering: async () => false,
+      isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
       lead: { mail: async () => {} },
       sessions: { list: async () => [], stamp: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,

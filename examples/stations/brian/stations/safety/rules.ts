@@ -287,3 +287,40 @@ export const pushRefusal = (branches: readonly string[], subject: string): strin
 	});
 	return refusals[0] ?? null;
 };
+
+const EVERY_BRANCH: readonly string[] = ["--all", "--mirror", "--branches"];
+const IMPLICIT: readonly string[] = ["HEAD", "@"];
+const NEVER_PUSHES: ReadonlySet<string> = new Set(["add", "blame", "branch", "checkout", "commit", "diff", "fetch", "grep", "log", "merge", "mv", "notes", "pull", "reset", "restore", "rm", "show", "stash", "status", "switch", "tag"]);
+const pushTargetsIn = (segment: string, rest: readonly string[]): readonly string[] | "unparseable" => {
+	if (/["'`$\\]/.test(segment) || rest.some((token) => VALUE_FLAGS.includes(token) || EVERY_BRANCH.includes(token))) return "unparseable";
+	const [, ...refspecs] = rest.filter((token) => !token.startsWith("-"));
+	const destinations = refspecs.map((refspec) => {
+		const target = refspec.replace(/^\+/, "");
+		const colon = target.indexOf(":");
+		return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
+	});
+	if (destinations.length === 0 || destinations.some((destination) => IMPLICIT.includes(destination) || destination.includes("*"))) return "unparseable";
+	return destinations;
+};
+
+/** The branches a shell command pushes to by name; "unparseable" when it may push somewhere it does not name plainly. */
+export const pushTargetsOf = (subject: string): readonly string[] | "unparseable" => {
+	const targets: string[] = [];
+	for (const segment of segmentsOf(subject)) {
+		const git = gitCallOf(segment);
+		if (git === null) {
+			if (GIT_ANYWHERE.test(segment) && PUSH_WORD.test(segment)) return "unparseable";
+			continue;
+		}
+		if (git.aliased) return "unparseable";
+		if (git.subcommand === null) continue;
+		if (git.subcommand !== "push") {
+			if (!GIT_COMMANDS.has(git.subcommand) || (PUSH_WORD.test(segment) && !NEVER_PUSHES.has(git.subcommand))) return "unparseable";
+			continue;
+		}
+		const found = pushTargetsIn(segment, git.rest);
+		if (found === "unparseable") return found;
+		targets.push(...found);
+	}
+	return targets;
+};

@@ -1,4 +1,5 @@
 import type { CheapModel } from "./lib/cheap-model"
+import { LeaseHeld, type LeaseIo } from "./leases"
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
@@ -22,7 +23,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -80,6 +81,8 @@ export type Io = LaneIo<Report> & {
   transcriptOf: (session: Session) => Promise<string>
   /** Whether the session's latest turn met the Safety checker's own answer that it could not judge a call. */
   metCheckerOutage: (session: Session) => Promise<boolean>
+  /** Who holds each PR's lease, the feed of writes to it, and word to its holder (`./leases`). */
+  leases: LeaseIo
   /** Sends a session of this station's to Workers and answers whether it went: one already there goes as it is, one in the archive is restored first, and one the daemon no longer has anywhere answers `gone`, so the PR lets it go rather than holding it. */
   toWorkers: (session: Session) => Promise<HandoffSent>
 }
@@ -266,7 +269,7 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rebrief: rebriefOf,
-  rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotParked("fix"), isNotGivenUp, isFixAllowed],
+  rules: [isCaughtUp, isMine, isFixable, isLeasedHere, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotParked("fix"), isNotGivenUp, isFixAllowed],
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
 }
 
@@ -340,7 +343,7 @@ export const rebaseLane: Lane = {
       const rebased = await io.github.updateBranch(pr.gh.number)
       return { kind: "acted", stamp: STAMP_OF_REBASE[rebased.kind](pr.gh.head) }
     } catch (error) {
-      if (await io.workflowScope.refused(pr.gh.number, "rebase", error)) return { kind: "acted", stamp: pr.gh.head }
+      if (error instanceof LeaseHeld || await io.workflowScope.refused(pr.gh.number, "rebase", error)) return { kind: "acted", stamp: pr.gh.head }
       throw error
     }
   },
@@ -356,7 +359,7 @@ export const requeueLane: Lane = {
     const dropped = pr.droppedAutoMerge
     try { await io.github.autoMerge(pr.gh.number, true, dropped?.method ?? null) }
     catch (error) {
-      if (await io.workflowScope.refused(pr.gh.number, "auto-merge", error)) return { kind: "acted", stamp: pr.gh.head }
+      if (error instanceof LeaseHeld || await io.workflowScope.refused(pr.gh.number, "auto-merge", error)) return { kind: "acted", stamp: pr.gh.head }
       if (dropped === null) throw error
       await io.droppedAutoMerge.refused(pr.gh.number, messageOf(error))
       return { kind: "acted", stamp: pr.gh.head }

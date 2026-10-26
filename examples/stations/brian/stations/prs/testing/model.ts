@@ -222,7 +222,7 @@ const IO_UNUSED = {} as Parameters<typeof Settle>[3]
 const wordOf = async (code: Code, lane: LaneName, at: { head: string; base: string }, report: Parameters<typeof Settle>[1]): Promise<Memory> => {
   const started = code.remember(emptyOf(code), { kind: "started", session: RUNNING, stamp: at.head, relayed: null }, lane)
   const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const })
-  const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }, report, { lane, session: RUNNING, execution: { kind: "identity" } }, IO_UNUSED)
+  const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }, report, { lane, session: RUNNING, execution: { kind: "identity" } }, IO_UNUSED)
   return code.remember(started, outcome, lane)
 }
 
@@ -308,7 +308,7 @@ const fixLedgerOfMine = (code: Code, state: Mine): Ledger => {
   }
   const gh = code.factsOf(nodeOf(previous), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const })
   if (state.shape === "promoting") { gh.promoteFrom = 2; gh.promoteOccurrence = `2@${HEAD}` }
-  const ids = obligationsOf({ gh, memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }, "fix", ME, emptyLedger()).owed.map((obligation) => obligation.id)
+  const ids = obligationsOf({ gh, memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null }, "fix", ME, emptyLedger()).owed.map((obligation) => obligation.id)
   if (ids.length === 0) return emptyLedger()
   const started = captureAssignment(emptyLedger(), { route: routeOf(gh.number, "fix"), scope: HEAD, ids })
   return state.lastFixWord === "held" ? started.engine : complete(started.engine, { route: started.assignment.route, assignmentId: started.assignment.id, scope: HEAD })
@@ -340,7 +340,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   }, (state) => [state.selfReview, state.lastFixWord, state.hold, state.press].join())
   const parentOf = memo((state: Mine): PullRequest | null => {
     if (state.parent === "none") return null
-    return { gh: code.factsOf(nodeOf({ ...QUIET, hasConflicts: state.parent === "owes-fix" }), who), memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, readAt: READ_AT }
+    return { gh: code.factsOf(nodeOf({ ...QUIET, hasConflicts: state.parent === "owes-fix" }), who), memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, readAt: READ_AT }
   }, (state) => state.parent)
   return {
     space: MINE_SPACE,
@@ -349,7 +349,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
       const gh = ghOf(state)
       const memory = memoryOf(state)
       const ledger = ledgerOf(state)
-      const pr: PullRequest = { gh: gh.value, memory: memory.value, parent: parentOf(state), providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, readAt: READ_AT }
+      const pr: PullRequest = { gh: gh.value, memory: memory.value, parent: parentOf(state), providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, readAt: READ_AT }
       return seenOf(subjectOf, { fixing: state.fixing, reviewing: "off" }, { pr, gh: gh.id, memory: memory.id, parent: state.parent }, ledger.value, `${gh.id}|${memory.id}|${ledger.id}|${state.parent}|${state.fixing}`)
     },
   }
@@ -391,7 +391,7 @@ export const theirsModel = async (code: Code): Promise<Model<Theirs, Seen>> => {
       const gh = ghOf(state)
       const memory = memoryOf(state)
       const ledger = ledgerOf(state)
-      const pr: PullRequest = { gh: gh.value, memory: memory.value, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, readAt: READ_AT }
+      const pr: PullRequest = { gh: gh.value, memory: memory.value, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, readAt: READ_AT }
       return seenOf(subjectOf, { fixing: "off", reviewing: state.reviewing }, { pr, gh: gh.id, memory: memory.id, parent: "none" }, ledger.value, `${gh.id}|${memory.id}|${ledger.id}|${state.reviewing}`)
     },
   }

@@ -254,6 +254,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-100 — Pantry skips port blocks something else holds, and moves a start whose ports are taken to the next free block instead of refusing](upkeep/issues/100-pantry-skips-port-blocks-something-else-holds.md) | bug | done |
 | [UPK-101 — Stations respect Brian's working hours: no Slack posts off-hours, only the allowed bots review, and an at-risk due date gets asked about](upkeep/issues/101-stations-respect-working-hours.md) | bug | done |
 | [UPK-102 — Pantry's page shows only real database trouble, cleans failed databases, ends paused leases, and reads row by row](upkeep/issues/102-pantry-page-shows-real-trouble-and-cleans-up.md) | bug | done |
+| [UPK-103 — One holder per PR: the PR lease, with every write fed](upkeep/issues/103-one-holder-per-pr-the-pr-lease.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -1,3 +1,4 @@
+import { memoryLeases } from "./testing/leases";
 import { expect, test } from "bun:test";
 import { ALWAYS_WORKING } from "./testing/hours";
 import { mkdir, mkdtemp, readFile, readdir, rmdir, stat, symlink, unlink } from "node:fs/promises";
@@ -94,7 +95,7 @@ test("a pass's GitHub calls carry the pass's own signal, and an action's carry i
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-signals-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		const activation = (signal: AbortSignal): Activation => ({ tend: {} as PrsTend, ctx: { signal } as StationProps });
 		const passing = within(activation(pass.signal), async () => {
 			await io.github.graphql("pass one", {});
@@ -126,7 +127,7 @@ test("the PR's description is read and set through GitHub's API, the body passed
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-body-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		await within(activation, async () => {
 			expect(await io.github.body!.read(7)).toBe("old body");
@@ -154,7 +155,7 @@ test("auto merge turned back on carries the merge method it had; one without a m
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-auto-merge-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		await within(activation, async () => {
 			await io.github.autoMerge(7, true, "rebase");
@@ -178,7 +179,7 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "/state/prs.json" };
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		await io.workers.retire({ id: "sess-a", running: false, heldBy: null, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
 		expect(asked).toEqual(["archive sess-a"]);
 	} finally {
@@ -193,7 +194,7 @@ test("the PR watchdog receives admitted input revisions and the person's last pr
 	const ctx = { sessions: [{ id: "sess-human", alive: true, inputRevision: 28, lastActiveAt: "2026-10-06T21:17:31.968Z", lastPromptAt: "2026-10-06T21:17:30.000Z" }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watchdog-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-06T21:17:57Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-06T21:17:57Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		expect(await io.roster()).toMatchObject([{ id: "sess-human", running: true, inputRevision: 28, lastPromptAt: Date.parse("2026-10-06T21:17:30.000Z"), lastActiveAt: Date.parse("2026-10-06T21:17:31.968Z") }]);
 	} finally {
 		await rmdir(dir);
@@ -207,7 +208,7 @@ test("a PR worker whose program waits for memory is carried to the lanes as wait
 	const ctx = { sessions: [{ id: "sess-memory", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, waitingForMemory: { since: "2026-10-08T16:39:00.000Z" } } }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-memory-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		expect(await io.roster()).toMatchObject([{ id: "sess-memory", waitingForMemory: true }]);
 	} finally {
 		await rmdir(dir);
@@ -230,7 +231,7 @@ test("a fixer this station just sent to Workers gets no card from a tick whose s
 	let ctx = listed;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-moved-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-16T23:13:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-16T23:13:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		expect(await io.toWorkers({ id: "sess-fixer" } as never)).toBe("sent");
 		await io.roster();
 		expect(drawn).toEqual([]);
@@ -252,7 +253,7 @@ test("a PR worker whose conversation waits for an agent to come back is carried 
 	const ctx = { sessions: [{ id: "sess-held", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } } }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-waiting-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		expect(await io.roster()).toMatchObject([{ id: "sess-held", waitingForAgent: true }]);
 	} finally {
 		await rmdir(dir);
@@ -271,7 +272,7 @@ const restoringIo = (restore: (id: string) => Promise<void>, preparing: () => Pr
 	} as unknown as PrsTend;
 	const delegation = { preparing } as unknown as WorkerDelegation;
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "/state/prs.json" };
-	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: "/unused" }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: "/unused" }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 	return { io, heard, settled: () => Promise.allSettled(managed) };
 };
 const archivedWorker = { id: "sess-w", offBoard: true as const, running: false, heldBy: null, checkout: "/clones/w", startedAt: 1, lastActiveAt: 1 };
@@ -317,7 +318,7 @@ test("an auto-merge or rebase GitHub refuses names the repository and the PR in 
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-refused-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases() });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		await within(activation, async () => {
 			await expect(io.github.autoMerge(7, true, "rebase")).rejects.toThrow("auto-merge on acme/repo#7 refused: gh exited with status 1. GraphQL: Pull request is in clean status");

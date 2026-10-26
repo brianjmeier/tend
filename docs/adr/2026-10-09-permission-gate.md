@@ -127,13 +127,13 @@ ignores holds the other kinds. In order:
    other branch, or to one whose shape cannot be read (any segment with the
    word `push` that is not a plain, unquoted
    `git [options] push <remote> <refspec>`). Because the agent being judged
-   can rewrite that file, a binding limit lives in Safety's own state: a
-   station sets a session's limit with a `push-limit` request and lifts it
-   with `push-limit-release`; only a station may send either, a later limit
-   may only narrow, and the project file's list only narrows a stored one.
-   Under a limit, `send-pack`, `subtree push`, `-c alias.*`, git subcommands
-   that are not built in, and git started through another command are refused.
-   No station sets a limit yet: which Workers get one is still open. Its `allow` lists and
+   can rewrite that file, the binding limit lives outside it: Pull Requests'
+   lease book names one holder per open PR, and Safety refuses anyone else's
+   push to a leased branch. While others hold leases, a push Safety cannot
+   read (`send-pack`, `-c alias.*`, git subcommands that are not built in,
+   git started through another command, a quoted or variable refspec) is
+   refused. (Amended 2026-10-26: leases replaced the `push-limit` requests,
+   which no station ever sent.) Its `allow` lists and
    `mode: "replace"` are ignored without a word, because the agent being judged
    can write that file. The shared file's `denyAbsolute` keeps the agent from
    editing either rules file.

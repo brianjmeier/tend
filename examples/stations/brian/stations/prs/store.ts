@@ -1,7 +1,9 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
+import { builtTicketsOf, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
+import { EMPTY_BOOK, heldElsewhereOf, type Holder, type LeaseBook } from "./lib/pr-leases"
+import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
 import { factsOf, IN_HOURS, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
@@ -96,8 +98,8 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null }))
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, Holder>): PullRequest[] => {
+  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhere.get(gh.number) ?? null }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -362,7 +364,9 @@ const stuckPr = (pr: PullRequest): StuckSubject => ({
   extra: pr.memory.refusal === null ? [] : [`Its last report was refused: it ${pr.memory.refusal.why}.`],
 })
 
-export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
+export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
+  const given = leaseGuarded(unguarded)
+  let leaseBook: LeaseBook = EMPTY_BOOK
   const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
     if (draft) await droppingWith(n, "draft")
     await setDraft(n, draft)
@@ -714,12 +718,26 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     }
   }
 
+  const projectOfPr = (gh: GitHubFacts): string => {
+    const ticket = prWornTicketOf(filing, gh)
+    return (ticket === null ? null : projectIn(filing.index, ticket))?.id ?? "unfiled"
+  }
+  const handedTo = (n: number): string | null => {
+    const fixer = core.memoryOf(n).sessions.fix
+    return fixer?.adopted === true && !departures.has(n) ? fixer.id : null
+  }
+  const readLeased = async (): Promise<GitHubFacts[]> => {
+    const facts = await readAllPages()
+    const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
+    leaseBook = await reconcileOn(io, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, project: projectOfPr(gh), handedTo: handedTo(gh.number) })))
+    return facts
+  }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
-    read: readAllPages,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now())),
+    read: readLeased,
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station)),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -1539,11 +1557,13 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
     scope = readScope(await io.file.read(scopePath(io.settings.statePath)))
     verdicts = readTriage(await io.file.read(triagePath(io.settings.statePath)))
+    leaseBook = await io.leases.book()
     await core.load()
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
-  return { read, rows, explain, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  const leases = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)
+  return { read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

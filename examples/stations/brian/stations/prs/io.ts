@@ -30,6 +30,7 @@ import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
 import { GitHubRateLimited } from "./store";
 import type { PrsDraw } from "./view";
+import type { LeaseIo } from "./leases";
 
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
 export type Activation = { tend: PrsTend; ctx: StationProps };
@@ -90,6 +91,7 @@ export type PrsWorld = {
 	readonly cheapOf: (tend: PrsTend) => CheapModel;
 	readonly newId: () => string;
 	readonly leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>;
+	readonly leases: LeaseIo;
 };
 
 const SQUASH_TIMEOUT_MS = 120_000;
@@ -146,6 +148,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		isLeaseReady: (requestId) => isLeaseAnswered(current().tend.requests, requestId),
 		isCheckerAnswering: () => isCheckerAnswered(current().tend.permissions),
 		lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
+		leases: world.leases,
 		sessions: {
 			list: async () => current().ctx.sessions,
 			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, { ticketOf, parentOf: BY_TICKET_REF.parentOf }).then(traceStamps),

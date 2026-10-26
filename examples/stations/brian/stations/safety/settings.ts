@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { stateRoot } from "./lib/private-state";
+import { leaseBookPath, pushLogPath } from "./lib/lease-paths";
 import type { SafetySettings } from "./station";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 
@@ -11,7 +11,8 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		home,
 		rulesPath: environment.SAFETY_RULES_PATH ?? join(home, ".pi", "agent", "permissions.json"),
 		policyPath: environment.SAFETY_POLICY_PATH ?? join(home, ".pi", "agent", "agents", "permission-reviewer.md"),
-		pushLimitsPath: stateRoot(environment, "safety", "push-limits.json"),
+		leaseBookPath: leaseBookPath(environment),
+		pushLogPath: pushLogPath(environment),
 		outageAlertMs: 15 * 60_000,
 		workingHours: BRIAN_WORKING_HOURS,
 	};

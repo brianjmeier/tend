@@ -1,0 +1,59 @@
+# UPK-103 — One holder per PR: the PR lease, with every write fed
+
+ID: UPK-103
+Status: done
+Type: bug
+Created: 2026-10-26
+Project: upkeep
+
+## Why
+
+Report R-159 (report 89), slice 1 of 4. Workers and the PR station trampled each other's PRs. #4058 is the example: a Worker was still pushing to its draft while the PR station rebased and requeued it, and each side took the other's head move for new work. Nothing said who held a PR, Safety's push limits were never set by any station, and no record said who moved a branch.
+
+## What
+
+- `lib/pr-leases.ts` keeps a lease `{pr, branch, project, holder, since, head, delegated, gates, pending}` per open PR of Brian's. The holder is a session or a station. A decision table picks the holder:
+  1. handed to PRs → the station;
+  2. a PR back in Workers (a draft with a Worker on its branch) → that Worker;
+  3. a standing holder keeps it;
+  4. a push to an unheld lease → the pusher;
+  5. a Worker on the branch → that Worker;
+  6. out of draft → the station;
+  7. otherwise unheld.
+  Archive or exit releases the lease: to no one while the PR is a draft, to the station once it isn't. "Release to the lock keeper" waits for slice 3.
+- Pull Requests owns `~/.local/state/tend/leases/book.json` and reconciles it on every read. Workers are read from the Workers roster: slot, branch and checkout HEAD.
+- Safety enforces the lease:
+  - Any other session's push to a leased branch is refused, naming the holder and `actions.prs.askLease`.
+  - While others hold leases, a push that does not name its branch plainly is refused: a bare `git push`, `HEAD` or `@` (a shell keeps its directory between calls, so the session's cwd may not be where git runs), quotes or variables, `--all`/`--mirror`/`--branches`, a `*` refspec, `-c alias.*`, non-built-in git subcommands, a subcommand that may run a push (`submodule foreach git push`, `send-pack`), and `env git push`.
+  - Safety logs every push it allows to `leases/pushes.json`.
+  - The old `push-limit` requests and `push-limits.json` are gone: no station ever sent one. The lease book is the only list.
+  - The holder's other pushes are not limited, so stacked work still pushes. A lease is read as "only the holder pushes this branch", not "the holder pushes only this branch".
+- The PRs station's own writes go through `leaseGuarded`: update-branch/rebase, the promotion stack's rebase, squash, set-draft/ready and auto-merge on/off.
+  - With no lease or an unheld one, it takes the lease and writes.
+  - With the verb delegated (`actions.prs.delegateLease`), it writes and tells the holder.
+  - Otherwise it mails the holder what it would do and how to delegate, and writes nothing. The fix lane waits on `isLeasedHere`.
+- Every write is fed to `leases/feed/<project>.jsonl` as `{pr, at, by, what, fromHead, toHead, newWork}`.
+  - A head-moving station write is marked `pending` before it runs, so the next read attributes the move to it with `newWork: false`. The station never reads the head after a write.
+  - A head move with no recorded writer is fed as `unattributed`. The holder gets one mail per head it didn't push.
+  - `actions.prs.leases` shows the leases and the last 50 writes. That is what the herald reads, so a recorded rebase is not new work.
+- New actions: `askLease` (granted when unheld, else the holder is asked), `releaseLease` and `delegateLease` (holder only), and `leases`.
+- The `merge` action's lease and gate check comes with slice 2 (gates are locks).
+
+## Comments
+
+- Landed in the commit `feat(prs): one holder per PR — the PR lease, Safety enforcing it, every write fed`.
+- Tests:
+  - `lib/pr-leases.test.ts` (13): holder rows, feed, write rows, push refusal, codec.
+  - `stations/prs/leases.test.ts` (8), in the prs testing world on #4058:
+    - a held PR's rebase is mailed, not run;
+    - after archive, the station rebases and feeds `prs rebase`, then `prs auto-merge on`;
+    - an unattributed move is fed and mailed once, and the holder's own push is fed under its name;
+    - a delegated rebase is told, and an undelegated auto-merge is asked for;
+    - hand-off moves the lease, archive then ask grants it, and only the holder releases.
+  - `stations/safety/tend.station.test.ts`: six lease tests, including pushes that name no branch and ones Safety cannot read.
+  - `properties.test.ts`: the fidelity table gains `isLeasedHere: ["heldElsewhere"]` on the fix lane. The model holds leases still; the leases tests cover them.
+- `lease-paths.ts` is split from `pr-leases.ts` so the visual harness bundle, which reaches `store.ts`, still has no Node builtins.
+- Gates at load 23–46: `check-types`, `check-deps`, `check-station-rules`, the prs + lib + safety suites (2,154, after rebasing on 8fac44f; pantry-only commits since), and the repo-wide station-source list.
+  - `properties.test.ts` "reading the PR's old base ref" times out at Bun's 5s default on a busy Mac, on the baseline too (4.4–6.7s against 5.3–6.7s mine). Its `beforeAll` exceeded 120s at load 46, also on the baseline.
+- A commit security review flagged dropping the push-limit requests as a regression. Nothing was lost: no station ever set a limit, branch protection is still `pushAllowBranches` and the rules, and the spec asks for no second list. The same review found gaps in how unreadable pushes are read: `submodule foreach git push`, `--all`/`--mirror`/`*`/`-C`, then `cd elsewhere && git push origin HEAD`. All are fixed and tested here. Safety no longer reads the checkout's branch.
+- No daemon or protocol change: reload.

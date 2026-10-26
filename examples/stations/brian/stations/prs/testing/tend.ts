@@ -1,5 +1,9 @@
 
 import { agentCaller } from "tend/testing"
+import { leaseIoOf } from "../lease-io"
+import { decodePushLog, withPush, type LeaseVerb, type Told } from "../lib/pr-leases"
+import { pushLogPath } from "../lib/lease-paths"
+import type { RosterEntry } from "../lib/roster-entry"
 import type { HistoryReview, PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session, type Followup } from "../memory"
@@ -77,6 +81,7 @@ export type ReviewConnectionFixture = {
 export type TendFixtureOptions = {
   readonly reviewConnections?: ReadonlyMap<number, ReviewConnectionFixture>
   readonly cheap?: CheapModel
+  readonly workers?: readonly { readonly sessionId: string; readonly slot: string; readonly branch: string }[]
 }
 
 const NO_CHEAP_MODEL: CheapModel = { ask: async () => ({ trouble: "no cheap model in this test" }) }
@@ -434,7 +439,25 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       worn.set(id, identity.refs ?? [])
     },
   }
+  const leaseEnvironment = { HOME: "/home/dev" }
+  const workerEntries = new Map<string, RosterEntry>()
+  const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
+  for (const worker of options.workers ?? []) onBranch(worker.sessionId, worker.slot, worker.branch)
+  const told: Told[] = []
+  const leases = leaseIoOf({
+    station: "prs",
+    environment: leaseEnvironment,
+    files: {
+      read: async (path) => files.get(path) ?? null,
+      write: async (path, text) => { files.set(path, text) },
+      append: async (path, text) => { files.set(path, `${files.get(path) ?? ""}${text}`) },
+    },
+    workers: async () => [...workerEntries.values()],
+    own: () => [...roster.values()].map((session) => ({ id: session.id, callsign: session.id })),
+    send: async (to, body, requestId) => { if (!told.some((each) => each.requestId === requestId)) told.push({ to, body, requestId }) },
+  })
   const io: Io = {
+    leases,
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     cheap: options.cheap ?? NO_CHEAP_MODEL,
@@ -789,6 +812,17 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
 
   return {
     happened,
+    leases: {
+      book: () => leases.book(),
+      feed: (project = "unfiled") => leases.feedOf(project),
+      told: () => [...told],
+      worker: onBranch,
+      archive: (sessionId: string) => { const entry = workerEntries.get(sessionId); if (entry !== undefined) workerEntries.set(sessionId, { ...entry, archived: true }) },
+      pushed: (sessionId: string, branches: string[]) => {
+        const path = pushLogPath(leaseEnvironment)
+        files.set(path, JSON.stringify(withPush(decodePushLog(files.get(path) ?? null), { at: iso(nowMs), sessionId, branches })))
+      },
+    },
     backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
     ticketRequests: () => [...ticketRequests.keys()],
     spawnedRefs: (session: string) => spawnedRefs.get(session),
@@ -938,6 +972,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       rebase: (pr: number, caller: "user" | "agent" = "user") => store.actions.rebase(pr, caller),
       squash: (pr: number, caller: "user" | "agent" = "user") => store.actions.squash(pr, caller),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
+      delegateLease: (pr: number, session: string, verbs: readonly LeaseVerb[]) => store.leases.delegate(pr, session, verbs),
+      releaseLease: (pr: number, session: string) => store.leases.release(pr, session),
+      askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: session }, why),
     },
     reports: {
       question: async (session: string, report: { pr: number; question: string; head?: string; options?: readonly OptionInput[]; summary?: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; findings?: string[] }) => { await file(session, { kind: "question", question: report.question, head: report.head ?? currentHead(report.pr), options: report.options === undefined ? [] : [...report.options], ...(report.summary === undefined ? {} : { summary: report.summary }), ...(report.verdict === undefined ? {} : { verdict: report.verdict }), ...(report.findings === undefined ? {} : { findings: report.findings }) }) },

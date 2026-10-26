@@ -11,7 +11,8 @@ import { BRIAN_SAID_WAIT_MS, createSafetyStation, SAFETY_STATION } from "./stati
 
 const RULES = "/Users/brian/.pi/agent/permissions.json";
 const POLICY = "/Users/brian/.pi/agent/agents/permission-reviewer.md";
-const LIMITS = "/Users/brian/.local/state/tend/safety/push-limits.json";
+const LEASES = "/Users/brian/.local/state/tend/leases/book.json";
+const PUSHES = "/Users/brian/.local/state/tend/leases/pushes.json";
 
 const said = (role: "user" | "agent", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const commented = (body: string): ConversationTranscriptRow => ({
@@ -48,7 +49,7 @@ const world = () => {
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
 	const prompts: Array<{ id: string; message: string }> = [];
-	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, pushLimitsPath: LIMITS, home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, home: "/Users/brian", outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async () => null, write: async () => {} },

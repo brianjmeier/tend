@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type Tend } from "tend";
 
-import { callerOf, handOf, speakerOf } from "./lib/caller";
+import { agentSessionOf, callerOf, handOf, speakerOf } from "./lib/caller";
+import { LEASE_VERBS, leaseVerbsOf } from "./lib/pr-leases";
 import type { Speaker } from "./lib/lanes/lane";
 import { messageOf, quietly } from "./lib/errors";
 import { passSteps } from "./lib/pass-step";
@@ -21,7 +22,9 @@ import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { refuseUnread } from "./lib/request-pass";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { activationScopeOf } from "./lib/lane-session";
-import { githubRunnersOf, tendIoOf, type Activation, type PrsTend } from "./io";
+import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
+import { leaseIoOf, realLeaseFiles } from "./lease-io";
+import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { createRateLimitGate } from "./lib/github-budget";
 import { runChecked } from "./lib/managed-command";
 import { stationPrices } from "./lib/cheap-model";
@@ -80,6 +83,10 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	rebase: "Rebase a pull request onto its base",
 	squash: "Squash a pull request to one commit",
 	close: "Close a pull request",
+	leases: "Read who holds each pull request",
+	askLease: "Ask for a pull request's lease",
+	releaseLease: "Let go of a pull request's lease",
+	delegateLease: "Let Pull Requests write on your pull request",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
@@ -129,10 +136,20 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		(pr) => runChecked(githubRunnerOf(current()), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
 	);
 
+	const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog });
+	const leases = leaseIoOf({
+		station: stationId,
+		environment,
+		files: realLeaseFiles(writePrsFile),
+		workers: () => workersRoster.entries(),
+		own: () => current().ctx.sessions,
+		send: async (to, body, requestId) => { await current().tend.sessions.send({ id: to, body, delivery: "steer", when: "now", requestId }); },
+	});
+
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -189,6 +206,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const modeInput = { mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: workers start by themselves, and each decides whether its work lands or holds for your eyes, saying why." } } as const;
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
+	const askLeaseInput = { ...prInput, why: { type: "string", description: "What you would do with the PR, in a sentence its holder reads." } } as const;
+	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Pull Requests may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
+	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 	const inspectInput = {
 		...prInput,
@@ -434,6 +454,31 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Discard the review on the desk.",
 				input: prInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
+			},
+			leases: {
+				description: "Read who holds each of your pull requests' leases (only the holder pushes to, rebases or merges a PR), the writes Pull Requests let through for it, its open gates, and the recent writes to it: each with who made it (a session, prs, or unattributed for a push no one in Tend recorded) and whether it is new work (a rebase or other station write is not).",
+				input: leasesInput, access: "all",
+				run: reading(async (input: InferActionInput<typeof leasesInput>) => (await storeOf()).leases.read(input.pr ?? null)),
+			},
+			askLease: {
+				description: "Ask for a pull request's lease, so you may push to it. An unheld lease is yours at once; a held one stays with its holder, which hears your why.",
+				input: askLeaseInput, access: "all",
+				run: (tend, input: InferActionInput<typeof askLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					if (ctx.caller.kind !== "agent") throw new Error("Only an agent session asks for a lease: it is the session that pushes.");
+					return (await storeOf()).leases.ask(input.pr, { kind: "session", id: ctx.caller.sessionId, name: ctx.caller.callsign }, input.why);
+				}),
+			},
+			releaseLease: {
+				description: "Let go of a pull request's lease you hold, once you are done with it.",
+				input: prInput, access: "all",
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."))),
+			},
+			delegateLease: {
+				description: "Let Pull Requests make some writes on a pull request whose lease you hold, without asking you first; it tells you after each one.",
+				input: delegateLeaseInput, access: "all",
+				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs));
+				}),
 			},
 			"set-draft": {
 				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,

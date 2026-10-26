@@ -13,7 +13,8 @@ import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_STATION
 const HOME = "/Users/brian";
 const RULES = "/Users/brian/.pi/agent/permissions.json";
 const POLICY = "/Users/brian/.pi/agent/agents/permission-reviewer.md";
-const LIMITS = "/Users/brian/.local/state/tend/safety/push-limits.json";
+const LEASES = "/Users/brian/.local/state/tend/leases/book.json";
+const PUSHES = "/Users/brian/.local/state/tend/leases/pushes.json";
 
 const said = (role: "user" | "agent", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 
@@ -46,7 +47,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		now += ms;
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
-	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, pushLimitsPath: LIMITS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, leaseBookPath: LEASES, pushLogPath: PUSHES, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
@@ -210,88 +211,56 @@ describe("a project's own bash rules can only narrow what the shared file allows
 	});
 });
 
-describe("a Worker's push limit is held by Safety, from the station that launched it", () => {
-	const PROJECT = "/work/tend/.pi/permissions.json";
+describe("a PR's lease decides who pushes to its branch", () => {
 	const GIT = JSON.stringify({ bash: { allow: ["git *"] } });
-	let opened = 0;
-	const asked = (from: StationRequest["from"], kind: string, input: unknown): StationRequest =>
-		({ id: `req-${String(++opened)}`, from, to: SAFETY_STATION, kind, input, openedAt: "2026-10-22T00:00:00.000Z", outcome: { state: "pending" } });
-	const workers = { kind: "station", stationId: "workers" } as const;
-	const limitedWorld = (files: Record<string, string>, requests: readonly StationRequest[]) => {
-		const made = world(files);
-		const settled: Array<{ id: string; result?: unknown; refusal?: string }> = [];
-		const tend = { ...(made.tend as object), requests: {
-			settle: async (input: { id: string; result?: unknown; refusal?: string }) => { settled.push(input); },
-			list: async () => ({ requests: [] }),
-		} } as never;
-		const ctx: StationProps = { ...made.ctx, requests: [...requests] };
-		const judge = (call: GatedCall) => Promise.resolve(made.station.checker!.check(tend, { call, transcript: async () => ({ items: [] }) as never }, ctx));
-		const loop = () => made.station.loop!.run(tend, ctx);
-		return { ...made, judge, loop, settled, ctx };
-	};
-	const limitTo = (branches: readonly string[], session = "worker-1") => asked(workers, "push-limit", { session, branches });
+	const lease = (holder: unknown) => JSON.stringify({ version: 1, leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: "2026-10-23T00:00:00.000Z", head: "a".repeat(40), headAt: "2026-10-23T00:00:00.000Z", delegated: [], gates: [], pending: null }] });
+	const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" };
+	const CHECKOUT = "/work/mink";
 
-	test("a limited Worker with no project file is refused a push to main and allowed its own branch", async () => {
-		const { judge } = limitedWorld({ [RULES]: GIT }, [limitTo(["brian/x"])]);
-		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: false, reason: "Push destination 'main' is not this task's branch (brian/x)." });
-		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: true, reason: "Matched git *" });
-		expect(await judge(callOf({ sessionId: "worker-2", subject: "git push origin main" }))).toEqual({ allow: true, reason: "Matched git *" });
+	test("another session's push to the leased branch is refused, naming the holder and how to ask", async () => {
+		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN) });
+		const refused = await judge(callOf({ sessionId: "sess-mink", subject: "git push --force-with-lease origin brian/the-6234" }));
+		expect(refused).toEqual({ allow: false, reason: expect.stringContaining("windy-puffin holds #4058's lease") });
+		expect(refused.reason).toContain("actions.prs.askLease({ pr: 4058, why })");
 	});
 
-	test("a project file listing main does not widen the stored limit", async () => {
-		const { judge } = limitedWorld({ [RULES]: GIT, [PROJECT]: JSON.stringify({ bash: { pushAllowBranches: ["main", "brian/x"] } }) }, [limitTo(["brian/x"])]);
-		expect(await judge(callOf({ subject: "git push origin main" }))).toMatchObject({ allow: false });
-		expect(await judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: true, reason: "Matched git *" });
-	});
-
-	test("pushes that never say git push, and git commands Safety cannot read, are refused under a limit", async () => {
-		const { judge } = limitedWorld({ [RULES]: GIT }, [limitTo(["brian/x"])]);
-		for (const words of ["git send-pack origin main", "git subtree push --prefix x origin main", "git -c alias.p=push p origin main", "git p origin main", "git -C /work/tend p origin main", "env git p origin main"]) {
-			expect(await judge(callOf({ subject: words }))).toMatchObject({ allow: false });
+	test("a push that names no branch is refused while another holds a lease, wherever the checkout is", async () => {
+		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
+		for (const words of ["git push", "git push -u origin HEAD", "git push --force-with-lease", "git push origin @", "cd /work/puffin && git push origin HEAD"]) {
+			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("naming the branch") });
 		}
-		for (const words of ["git status", "git -C /work/tend log --oneline", "git commit -m wip", "git fetch origin"]) {
-			expect(await judge(callOf({ subject: words }))).toEqual({ allow: true, reason: "Matched git *" });
+		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: "git push -u origin brian/mine" }))).toMatchObject({ allow: true });
+	});
+
+	test("the holder pushes, and Safety logs the push so Pull Requests can say who moved the branch", async () => {
+		const { judge, disk } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN) });
+		expect(await judge(callOf({ sessionId: "sess-puffin", subject: "git push origin brian/the-6234" }))).toEqual({ allow: true, reason: "Matched git *" });
+		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([{ at: expect.any(String), sessionId: "sess-puffin", branches: ["brian/the-6234"] }]);
+	});
+
+	test("a station's lease lets that station's sessions push; other branches and unheld leases push freely", async () => {
+		const { judge } = world({ [RULES]: GIT, [LEASES]: lease({ kind: "station", id: "prs" }) });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: { stationId: "prs", displayName: "fixer", refs: [] }, subject: "git push origin brian/the-6234" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "sess-mink", subject: "git push origin brian/the-6234" }))).toMatchObject({ allow: false });
+		expect(await judge(callOf({ sessionId: "sess-mink", subject: "git push origin brian/other" }))).toMatchObject({ allow: true });
+		const unheld = world({ [RULES]: GIT, [LEASES]: lease(null) });
+		expect(await unheld.judge(callOf({ sessionId: "sess-mink", subject: "git push origin brian/the-6234" }))).toMatchObject({ allow: true });
+	});
+
+	test("while others hold leases, a push Safety cannot read is refused; a commit that mentions pushing is not", async () => {
+		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
+		for (const words of ['git push origin "$BRANCH"', "env git push origin brian/the-6234", "git -c alias.p=push p origin brian/the-6234", "git submodule foreach git push origin brian/the-6234", "git send-pack origin brian/the-6234", "git push --all origin", "git push --mirror origin", "git push origin refs/heads/*:refs/heads/*", "git -C /work/puffin push", "git -C /work/puffin push origin HEAD"]) {
+			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("cannot read which branch this push goes to") });
 		}
+		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: 'git commit -m "push the fix"' }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: "git -C /work/mink push origin brian/mine" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "sess-puffin", cwd: CHECKOUT, subject: 'git push origin "$BRANCH"' }))).toMatchObject({ allow: true });
 	});
 
-	test("the limit is kept in Safety's own state and answers its request", async () => {
-		const request = limitTo(["brian/x"]);
-		const { loop, disk, settled } = limitedWorld({ [RULES]: GIT }, [request]);
-		await loop();
-		expect(JSON.parse(disk.get(LIMITS)!)).toEqual({ "worker-1": { branches: ["brian/x"], by: "workers" } });
-		expect(settled).toEqual([{ id: request.id, result: { session: "worker-1", branches: ["brian/x"] } }]);
-	});
-
-	test("a push-limit request from a session or the person, not a station, is refused and limits nothing", async () => {
-		const fromSession = asked({ kind: "agent", sessionId: "worker-1" }, "push-limit", { session: "worker-1", branches: [] });
-		const fromPerson = asked({ kind: "user" }, "push-limit", { session: "worker-1", branches: [] });
-		const { judge, settled, disk } = limitedWorld({ [RULES]: GIT }, [fromSession, fromPerson]);
+	test("with no lease book, pushes follow the rules alone", async () => {
+		const { judge, disk } = world({ [RULES]: GIT });
 		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: true, reason: "Matched git *" });
-		expect(settled).toEqual([{ id: fromSession.id, refusal: "Only a station limits a session's pushes." }, { id: fromPerson.id, refusal: "Only a station limits a session's pushes." }]);
-		expect(disk.has(LIMITS)).toBe(false);
-	});
-
-	test("a later request may only narrow a limit: a widening one is refused and the limit stands", async () => {
-		const widening = limitTo(["brian/x", "main"]);
-		const { judge, settled } = limitedWorld({ [RULES]: GIT, [LIMITS]: JSON.stringify({ "worker-1": { branches: ["brian/x"], by: "workers" } }) }, [widening]);
-		expect(await judge(callOf({ subject: "git push origin main" }))).toMatchObject({ allow: false });
-		expect(settled).toEqual([{ id: widening.id, refusal: "A push limit only narrows: worker-1 may already push only to brian/x." }]);
-		const narrowing = limitTo([]);
-		const narrowed = limitedWorld({ [RULES]: GIT, [LIMITS]: JSON.stringify({ "worker-1": { branches: ["brian/x"], by: "workers" } }) }, [narrowing]);
-		expect(await narrowed.judge(callOf({ subject: "git push origin brian/x" }))).toEqual({ allow: false, reason: "Push destination 'brian/x' is not this task's branch (none: this child may not push)." });
-	});
-
-	test("the station that set a limit releases it when its session is archived; no other station can", async () => {
-		const stored = JSON.stringify({ "worker-1": { branches: ["brian/x"], by: "workers" } });
-		const stranger = asked({ kind: "station", stationId: "prs" }, "push-limit-release", { session: "worker-1" });
-		const refused = limitedWorld({ [RULES]: GIT, [LIMITS]: stored }, [stranger]);
-		expect(await refused.judge(callOf({ subject: "git push origin main" }))).toMatchObject({ allow: false });
-		expect(refused.settled).toEqual([{ id: stranger.id, refusal: "Only the station that set worker-1's push limit releases it." }]);
-		const release = asked(workers, "push-limit-release", { session: "worker-1" });
-		const released = limitedWorld({ [RULES]: GIT, [LIMITS]: stored }, [release]);
-		await released.loop();
-		expect(JSON.parse(released.disk.get(LIMITS)!)).toEqual({});
-		expect(released.settled).toEqual([{ id: release.id, result: { session: "worker-1", released: true } }]);
+		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([expect.objectContaining({ branches: ["main"] })]);
 	});
 });
 

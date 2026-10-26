@@ -7,10 +7,9 @@ import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-sa
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
-import { refuseUnread, settleOnce, type Answer } from "./lib/request-pass";
-import { decodePushLimits, PUSH_LIMIT_KINDS, ruleOn, type PushLimits } from "./push-limits";
+import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { createReviewer, REVIEWER_REF, type HeldChecks } from "./reviewer";
-import { classify, decodeRules, narrowedBranches, NO_TIERS, pushRefusal, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
@@ -35,7 +34,7 @@ const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
 const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_schedule_message", "slack_post_message", "slack_reply_to_thread", "send_message", "schedule_message", "post_message", "reply_to_thread", "chat_postMessage"];
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
 
@@ -138,31 +137,25 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const merged = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? withProject(shared, parsed as RulesFile) : null;
 		return merged ?? { file: shared, project: NO_TIERS, pushAllowBranches: null };
 	};
-	const pushLimits = async (): Promise<PushLimits> => decodePushLimits(await seams.files.read(settings.pushLimitsPath), settings.pushLimitsPath);
-	let serving: Promise<void> = Promise.resolve();
-	const servePushLimits = (tend: SafetyTend, requests: readonly StationRequest[]): Promise<void> => {
-		const pending = requests.filter((request) => request.to === SAFETY_STATION && PUSH_LIMIT_KINDS.includes(request.kind) && request.outcome.state === "pending");
-		if (pending.length === 0) return serving;
-		const served = serving.then(async () => {
-			const before = await pushLimits();
-			let limits = before;
-			const answers: Array<{ id: string; answer: Answer<unknown> }> = [];
-			for (const request of pending) {
-				const ruling = ruleOn(limits, request);
-				limits = ruling.limits;
-				answers.push({ id: request.id, answer: ruling.answer });
-			}
-			if (limits !== before) await seams.files.write(settings.pushLimitsPath, `${JSON.stringify(limits, null, 2)}\n`);
-			for (const { id, answer } of answers) await settleOnce(tend.requests, id, answer);
-		});
-		serving = served.catch(() => undefined);
-		return served;
+	const pushTargets = (call: GatedCall): { targets: readonly string[]; unreadable: boolean } => {
+		if (call.kind !== "shell") return { targets: [], unreadable: false };
+		const targets = pushTargetsOf(call.subject);
+		return targets === "unparseable" ? { targets: [], unreadable: true } : { targets, unreadable: false };
 	};
-	const pushBranchesOf = async (tend: SafetyTend, call: GatedCall, ctx: StationProps, project: readonly string[] | null): Promise<readonly string[] | null> => {
-		if (call.kind !== "shell") return project;
-		await servePushLimits(tend, ctx.requests);
-		const limit = (await pushLimits())[call.sessionId]?.branches ?? null;
-		return limit === null ? project : narrowedBranches(limit, project);
+	const leaseRefusalOf = async (call: GatedCall, pushes: { targets: readonly string[]; unreadable: boolean }): Promise<string | null> => {
+		if (pushes.targets.length === 0 && !pushes.unreadable) return null;
+		const book = decodeLeaseBook(await seams.files.read(settings.leaseBookPath));
+		const caller = { sessionId: call.sessionId, stationId: call.caller.stationId };
+		return pushes.unreadable ? unreadablePushRefusal(book, caller) : leasePushRefusal(book, caller, pushes.targets);
+	};
+	let logging: Promise<void> = Promise.resolve();
+	const logPush = (sessionId: string, branches: readonly string[]): Promise<void> => {
+		const logged = logging.then(async () => {
+			const log = decodePushLog(await seams.files.read(settings.pushLogPath));
+			await seams.files.write(settings.pushLogPath, JSON.stringify(withPush(log, { at: new Date(seams.clock.now()).toISOString(), sessionId, branches: [...branches] })));
+		});
+		logging = logged.catch((error: unknown) => console.warn(`[${SAFETY_STATION}] could not log a push: ${String(error)}`));
+		return logging;
 	};
 	const loadPolicy = async (): Promise<void> => {
 		const text = await seams.files.read(settings.policyPath);
@@ -188,13 +181,22 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
+		const pushes = pushTargets(call);
+		const leaseRefused = await leaseRefusalOf(call, pushes);
+		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };
+		const verdict = await judged(tend, request, ctx);
+		if (verdict.allow && pushes.targets.length > 0) await logPush(call.sessionId, pushes.targets);
+		return verdict;
+	};
+
+	const judged = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
+		const { call } = request;
 		brianSaid.remember(call.sessionId, request.transcript);
 		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
 		const offHours = offHoursSlack(call);
 		if (offHours !== null) return offHours;
 		const project = await projectRules(call);
-		const pushBranches = await pushBranchesOf(tend, call, ctx, project.pushAllowBranches);
-		const pushRefused = pushBranches === null ? null : pushRefusal(pushBranches, call.subject);
+		const pushRefused = call.kind !== "shell" || project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
 		if (pushRefused !== null) return { allow: false, reason: pushRefused };
 		const verdict = classify(decodeRules(project.file), project.project, call, settings.home);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
@@ -242,8 +244,6 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				await refuseUnread({ tend, ctx }, PUSH_LIMIT_KINDS, "Safety");
-				await servePushLimits(tend, ctx.requests);
 				await reviewer.reconcile(tend, ctx.sessions);
 				await draw(tend);
 			},

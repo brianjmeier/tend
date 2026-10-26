@@ -17,18 +17,18 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    shared verdict, its `pushAllowBranches` keeps only the shared file's
    branches it also names (or stands alone when the shared file names none),
    and its `allow` and `mode: "replace"` are ignored.
-   - **Push limits** — the agent can rewrite its project file, so a session's
-     binding push limit lives in Safety's own state
-     (`~/.local/state/tend/safety/push-limits.json`). A station sets it with a
-     `push-limit` request (`{ session, branches }`) and lifts it with
-     `push-limit-release` (`{ session }`). Safety refuses either from anyone
-     but a station, refuses a later limit that adds a branch, and lets only
-     the station that set a limit release it. The project file's list can
-     only narrow a stored limit. No station sets one yet.
-   - Under any limit, a `git push` must name its destinations plainly; `git
-     send-pack`, `git subtree push`, `-c alias.*`, a git subcommand that is
-     not built in (it may be an alias) and git started through another
-     command (`env git …`) are refused as unreadable.
+   - **PR leases** — Pull Requests keeps one holder per open PR in
+     `~/.local/state/tend/leases/book.json` (`lib/pr-leases.ts`). Safety
+     refuses any other session's push to a leased PR's branch, naming the
+     holder and `actions.prs.askLease`. While anyone else holds a lease, a
+     push that does not name its branch plainly is refused: a bare `git push`,
+     `HEAD` or `@` (the shell's directory may not be the session's), quotes or
+     variables in the refspec, `--all`/`--mirror`/`--branches`, a `*`
+     refspec, `git -c alias.*`, a git subcommand that is not built in, one
+     that may run a push (`submodule foreach git push`, `send-pack`), or git
+     started through another command such as `env git push`. Safety logs
+     every push it allows to `leases/pushes.json`, so Pull Requests can say
+     who moved a branch.
    A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.

@@ -1,0 +1,18 @@
+import { leaseIoOf } from "../lease-io"
+import type { LeaseIo } from "../leases"
+
+export const memoryLeases = (): LeaseIo => {
+  const files = new Map<string, string>()
+  return leaseIoOf({
+    station: "prs",
+    environment: { HOME: "/home/dev" },
+    files: {
+      read: async (path) => files.get(path) ?? null,
+      write: async (path, text) => { files.set(path, text) },
+      append: async (path, text) => { files.set(path, `${files.get(path) ?? ""}${text}`) },
+    },
+    workers: async () => [],
+    own: () => [],
+    send: async () => {},
+  })
+}

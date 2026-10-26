@@ -58,6 +58,7 @@ export const isFixable           = rule("isFixable",           "draft",         
 export const isFixSwitchedOn     = rule("isAllowed",           "switch off",            (pr) => pr.memory.mode !== "off" || isRebaseRefused(pr))
 export const isFixAllowed        = skipOnPress(isFixSwitchedOn)
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
+export const isLeasedHere        = wait("isLeasedHere",        "its lease is with another", (pr) => pr.heldElsewhere === null)
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))

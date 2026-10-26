@@ -1,0 +1,104 @@
+import { describe, expect, test } from "bun:test";
+
+import { decodeLeaseBook, EMPTY_BOOK, leasePushRefusal, reconcileLeases, writeOf, type LeaseBook, type LeaseFacts, type LeasePr } from "./pr-leases";
+
+const HEAD = "a".repeat(40);
+const MOVED = "b".repeat(40);
+const AT = "2026-10-23T01:14:00.000Z";
+const LATER = "2026-10-23T01:20:00.000Z";
+const PRS = { kind: "station", id: "prs" } as const;
+const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" } as const;
+
+const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "brian/the-6234", base: "main", head: HEAD, isDraft: true, project: "document-identity", ...over });
+const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], onBranches: [], handed: [], pushes: [], book: EMPTY_BOOK, ...over });
+const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
+	version: 1,
+	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], pending: null, ...over }],
+});
+const holderOf = (book: LeaseBook, number = 4058) => book.leases.find((lease) => lease.pr === number)?.holder;
+
+describe("who holds a PR's lease", () => {
+	test("a Worker on the draft's branch holds it", () => {
+		const { book } = reconcileLeases(facts({ alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }] }));
+		expect(holderOf(book)).toEqual(PUFFIN);
+	});
+
+	test("handing it to PRs moves the lease to the PRs station", () => {
+		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN], handed: [{ pr: 4058, sessionId: PUFFIN.id }] }));
+		expect(holderOf(book)).toEqual(PRS);
+	});
+
+	test("an archived holder's draft lease is let go, and the PRs station takes it once the PR is out of draft", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN) })).book)).toBeNull();
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })] })).book)).toEqual(PRS);
+	});
+
+	test("a standing holder keeps it, even while another Worker sits on the same branch", () => {
+		const other = { kind: "session", id: "sess-mink", name: "rustic-mink" } as const;
+		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN, other], onBranches: [{ session: other, branch: "brian/the-6234" }] }));
+		expect(holderOf(book)).toEqual(PUFFIN);
+	});
+
+	test("a merged or closed PR's lease ends", () => {
+		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN], prs: [] }));
+		expect(book.leases).toEqual([]);
+	});
+});
+
+describe("every write is recorded", () => {
+	test("a head that moved with no recorded writer is fed as unattributed, and the holder is told once", () => {
+		const first = reconcileLeases(facts({ now: LATER, book: held(PUFFIN), alive: [PUFFIN], prs: [pr({ head: MOVED })] }));
+		expect(first.fed).toEqual([{ pr: 4058, at: LATER, by: "unattributed", what: "push", fromHead: HEAD, toHead: MOVED, newWork: true }]);
+		expect(first.told).toEqual([{ to: PUFFIN.id, requestId: `lease-moved-4058-${MOVED}`, body: expect.stringContaining("no one Tend knows pushed it") }]);
+		const again = reconcileLeases(facts({ now: LATER, book: first.book, alive: [PUFFIN], prs: [pr({ head: MOVED })] }));
+		expect(again.fed).toEqual([]);
+		expect(again.told).toEqual([]);
+	});
+
+	test("the holder's own push is fed under its name and tells nobody", () => {
+		const { fed, told } = reconcileLeases(facts({ now: LATER, book: held(PUFFIN), alive: [PUFFIN], prs: [pr({ head: MOVED })], pushes: [{ at: AT, sessionId: PUFFIN.id, branches: ["brian/the-6234"] }] }));
+		expect(fed).toEqual([{ pr: 4058, at: LATER, by: PUFFIN.id, what: "push", fromHead: HEAD, toHead: MOVED, newWork: true }]);
+		expect(told).toEqual([]);
+	});
+
+	test("a push to an unheld draft gives the pusher its lease", () => {
+		const { book } = reconcileLeases(facts({ now: LATER, book: held(null), alive: [PUFFIN], prs: [pr({ head: MOVED })], pushes: [{ at: AT, sessionId: PUFFIN.id, branches: ["brian/the-6234"] }] }));
+		expect(holderOf(book)).toEqual(PUFFIN);
+	});
+});
+
+describe("the PRs station's own writes", () => {
+	test("without the lease it asks the holder rather than writing", () => {
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs")).toEqual({ kind: "ask", holder: PUFFIN });
+	});
+
+	test("with the lease, or the verb delegated, it writes; an unheld lease is taken first", () => {
+		expect(writeOf(held(PRS), 4058, "rebase", "prs")).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PUFFIN, { delegated: ["rebase"] }), 4058, "rebase", "prs")).toEqual({ kind: "write", tell: PUFFIN });
+		expect(writeOf(held(null), 4058, "rebase", "prs")).toEqual({ kind: "take" });
+		expect(writeOf(EMPTY_BOOK, 4058, "rebase", "prs")).toEqual({ kind: "write", tell: null });
+	});
+});
+
+describe("Safety refuses a push to someone else's leased branch", () => {
+	test("another session's push names the holder and how to ask", () => {
+		const refusal = leasePushRefusal(held(PUFFIN), { sessionId: "sess-mink", stationId: "workers" }, ["brian/the-6234"]);
+		expect(refusal).toContain("#4058");
+		expect(refusal).toContain("windy-puffin");
+		expect(refusal).toContain("actions.prs.askLease");
+	});
+
+	test("the holder, a session of the holding station, and unleased branches push freely", () => {
+		expect(leasePushRefusal(held(PUFFIN), { sessionId: PUFFIN.id, stationId: "workers" }, ["brian/the-6234"])).toBeNull();
+		expect(leasePushRefusal(held(PRS), { sessionId: "sess-fixer", stationId: "prs" }, ["brian/the-6234"])).toBeNull();
+		expect(leasePushRefusal(held(PUFFIN), { sessionId: "sess-mink", stationId: "workers" }, ["brian/other"])).toBeNull();
+		expect(leasePushRefusal(held(null), { sessionId: "sess-mink", stationId: "workers" }, ["brian/the-6234"])).toBeNull();
+	});
+});
+
+test("a lease book round-trips, and a malformed one is refused", () => {
+	const book = held(PUFFIN, { delegated: ["rebase"] });
+	expect(decodeLeaseBook(JSON.stringify(book))).toEqual(book);
+	expect(decodeLeaseBook(null)).toEqual(EMPTY_BOOK);
+	expect(() => decodeLeaseBook(JSON.stringify({ version: 1, leases: [{ pr: "x" }] }))).toThrow();
+});
