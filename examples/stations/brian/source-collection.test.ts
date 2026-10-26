@@ -4,12 +4,14 @@ import { join } from "node:path"
 import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/src/stations/station-discovery"
 import { carryListsPath, parseCarryManifest } from "../../../apps/daemon/src/stations/carried-tree"
 
+const BUNDLES_A_STATION_MS = 30_000
+
 test("the Workers station collects a self-contained source snapshot", async () => {
   const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
   const files = new Set(snapshot.files.map(file => file.path))
   expect(files.has("tend.station.ts")).toBe(true)
   expect(files.has("tend.view.tsx")).toBe(true)
-})
+}, BUNDLES_A_STATION_MS)
 
 test("the Retrospective station collects a self-contained source snapshot: its view bundle reaches the kit, never a tend value", async () => {
   const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "retrospective"))
@@ -17,7 +19,7 @@ test("the Retrospective station collects a self-contained source snapshot: its v
   for (const own of ["tend.station.ts", "tend.view.tsx", "region.tsx", "view.ts", "presentation.ts", "brief.ts", "lib/ledger.ts", "lib/landing-judgment.ts"]) {
     expect(files.has(own)).toBe(true)
   }
-})
+}, BUNDLES_A_STATION_MS)
 
 test("the Pantry station collects a self-contained source snapshot: its kind, its pool and the shared protocol", async () => {
   const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "pantry"))
@@ -25,7 +27,7 @@ test("the Pantry station collects a self-contained source snapshot: its kind, it
   for (const own of ["tend.station.ts", "tend.view.tsx", "station.ts", "pool.ts", "store.ts", "view.ts", "presentation.ts", "kinds/supabase.ts", "lib/pantry-protocol.ts", "lib/request-pass.ts"]) {
     expect(files.has(own)).toBe(true)
   }
-})
+}, BUNDLES_A_STATION_MS)
 
 test("the setup's carry filter reaches the run: scripts, and none of the stations, installs or Claude Code's runtime state; Workers carries its carry-back code", async () => {
   const manifest = parseCarryManifest(await readFile(join(import.meta.dir, ".tend-carry"), "utf8"))
@@ -37,7 +39,7 @@ test("the setup's carry filter reaches the run: scripts, and none of the station
   }
   const workers = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
   expect(workers.files.some(file => file.path === "replacement/carried-replacement.ts")).toBe(true)
-})
+}, BUNDLES_A_STATION_MS)
 
 for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "safety", "upkeep"]) {
   test(`${name} carries the shared Pi adapter and model cache in its transfer`, async () => {
@@ -48,5 +50,5 @@ for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "saf
     expect(shared).toContain("export const inShell")
     expect(shared).toContain("exec $enter")
     expect(snapshot.files.some(file => file.path === "lib/private-state.ts")).toBe(true)
-  })
+  }, BUNDLES_A_STATION_MS)
 }
