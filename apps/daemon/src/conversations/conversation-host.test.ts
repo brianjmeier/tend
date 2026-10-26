@@ -10372,12 +10372,20 @@ describe("a usage limit", () => {
       expect(listed.statusLine).toBe(line)
       expect(peers.movedFor).toEqual(moved)
       expect(peers.statusLine).toBe(line)
+      const homeGlances: ReturnType<typeof glances>[] = []
+      const unsubscribe = writer.subscribe(() => {
+        if (runOf(writer, id).program === "fake-a") homeGlances.push(glances())
+      })
       await passReset()
-      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
-      const home = glances()
-      expect(home.listed.movedFor).toBeUndefined()
-      expect(home.peers.movedFor).toBeUndefined()
-      expect(home.peers.statusLine).toBeUndefined()
+      await until(() => homeGlances.some(home => home.peers.statusLine === "thinking") ? true : undefined, "the run home at work")
+      await settledAfterMove(host, writer, id, "home again")
+      unsubscribe()
+      for (const home of homeGlances) {
+        expect(home.listed.movedFor).toBeUndefined()
+        expect(home.peers.movedFor).toBeUndefined()
+        expect(home.listed.statusLine).not.toBe(line)
+        expect(home.peers.statusLine).not.toBe(line)
+      }
       await host.rest(id, "person")
     }, 20_000)
 

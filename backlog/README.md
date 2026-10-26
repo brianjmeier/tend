@@ -179,6 +179,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-78 — When Safety keeps answering "unavailable", one alert reaches Brian and the keeper within minutes](upkeep/issues/78-safety-outage-alerts-once.md) | bug | done |
 | [UPK-79 — Builders run the repo-wide tests that read station source before they push](upkeep/issues/79-builders-run-station-source-gates.md) | bug | done |
 | [UPK-80 — Safety's "did Brian say it" question shows what each of his replies answered, so "do both" counts](upkeep/issues/80-safety-shows-what-brian-replied-to.md) | bug | done |
+| [UPK-81 — The moved-conversation test checks the move line is gone, not that the run home is silent](upkeep/issues/81-moved-conversation-test-waits-for-thinking.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
