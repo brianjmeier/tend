@@ -61,6 +61,10 @@ const AGENT_DIRECT_REACH = [
   "stations.models",
   "updates.status",
   "reports.file",
+  "code.save",
+  "code.list",
+  "code.get",
+  "code.remove",
 ] as const
 
 type World = {

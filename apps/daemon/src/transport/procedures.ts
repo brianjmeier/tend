@@ -759,6 +759,8 @@ export const buildProcedures = (options: {
       if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
       return options.reports.fileByAgent(caller.sessionId, input as ReportInput)
     },
+    "code.save": async (input, execution) => options.sessions.code.save(input, callerOf(execution)),
+    "code.remove": async (input, execution) => options.sessions.code.remove(input, callerOf(execution)),
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
@@ -850,6 +852,8 @@ export const buildProcedures = (options: {
       if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
       return { hosts: [{ machine: options.reports.machine, local: true, reports: await options.reports.list() }], unreachable: [] }
     },
+    "code.list": async (_input, execution) => options.sessions.code.list(callerOf(execution)),
+    "code.get": async (input, execution) => options.sessions.code.get(input, callerOf(execution)),
   } satisfies Record<TendReadName, Procedure>
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }

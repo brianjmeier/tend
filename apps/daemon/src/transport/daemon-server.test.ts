@@ -1321,6 +1321,10 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "stations.models" }),
       expect.objectContaining({ name: "updates.status" }),
       expect.objectContaining({ name: "reports.file" }),
+      expect.objectContaining({ name: "code.save" }),
+      expect.objectContaining({ name: "code.list" }),
+      expect.objectContaining({ name: "code.get" }),
+      expect.objectContaining({ name: "code.remove" }),
     ]
     expect(discoveries).toEqual([
       { tools: [] },

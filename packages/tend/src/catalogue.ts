@@ -13,6 +13,7 @@ import {
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
 import type { MessageDelivery, SendWhen, StationChangeMessage, Tend } from "./handle"
 import { CARRY_SLOT, wellFormedName } from "./refusals"
+import { SAVED_CODE_KINDS, SAVED_CODE_NAME_MAX, SAVED_CODE_NAME_PATTERN } from "./saved-code"
 
 type MethodName<Value, Prefix extends string = ""> = {
   [Key in keyof Value & string]: Value[Key] extends (
@@ -69,6 +70,8 @@ export type TendReadName =
   | "permissions.checks"
   | "updates.status"
   | "reports.list"
+  | "code.list"
+  | "code.get"
   | "logs.groups"
   | "memory.machines"
 
@@ -140,6 +143,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
   "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
+  "code.save", "code.list", "code.get", "code.remove",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
@@ -151,6 +155,13 @@ export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknow
 const nonEmptyStringToolSchema = {
   type: "string",
   minLength: 1,
+} as const satisfies ToolJsonSchema
+
+const savedCodeNameToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: SAVED_CODE_NAME_MAX,
+  pattern: SAVED_CODE_NAME_PATTERN,
 } as const satisfies ToolJsonSchema
 
 const pointToolSchema = {
@@ -1462,6 +1473,48 @@ export const TEND_TOOL_DEFINITIONS = [
     kind: "read",
     description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
+  },
+  {
+    name: "code.save",
+    kind: "verb",
+    description: "Keep a piece of code in your session under a name, to run again with new arguments through your own tools. `kind` is program (the body of `async (tools, args)`), render (a pure `(data) => html` that calls no tools) or check (a monitor body); a name keeps the kind it was first saved with. `args` describes the arguments it takes. Saving a name again replaces its source and bumps its revision. Tend stores it and never runs it; it goes when your session is archived, and no other session reads it. Answers {name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "kind", "source"],
+      properties: {
+        name: savedCodeNameToolSchema,
+        kind: { type: "string", enum: SAVED_CODE_KINDS },
+        source: nonEmptyStringToolSchema,
+        args: { type: "object" },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "code.list",
+    kind: "read",
+    description: "Read the code your session saved, without sources: {code: [{name, kind, sha256, revision, savedBy: {session, callsign}, savedAt}]}.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "code.get",
+    kind: "read",
+    description: "Read one piece of code your session saved, by name: {name, kind, source, args?, sha256, revision, savedBy: {session, callsign}, savedAt}.",
+    input: { type: "object", additionalProperties: false, required: ["name"], properties: { name: savedCodeNameToolSchema } },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "code.remove",
+    kind: "verb",
+    description: "Forget one piece of code your session saved, by name.",
+    input: { type: "object", additionalProperties: false, required: ["name"], properties: { name: savedCodeNameToolSchema } },
+    agent: { omit: [] },
+    user: false,
   },
   {
     name: "logs.groups",

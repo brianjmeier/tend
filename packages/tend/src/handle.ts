@@ -4,6 +4,7 @@ import type { AskAnswerSource, AskCounts, SessionAsk } from "../../protocol/src/
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
+import type { SavedCode, SavedCodeEntry, SavedCodeListing, SavedCodeNameInput, SavedCodeSaveInput } from "./saved-code"
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput, PermissionJudgeCommandInput, PermissionJudgment } from "./permissions"
 import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
 import type {
@@ -1138,6 +1139,21 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: ask the Tend app to switch to the build that waits now, as its
      *  Switch now press does. */
     switch(input?: UpdateRequestInput): Promise<UpdateSnapshotAnswer>
+  }
+
+  code: {
+    /** Verb: keep a piece of code under a name in the calling session, to
+     *  run again with new arguments through the session's own tools. The
+     *  daemon stores it and never runs it. Saving a name again bumps its
+     *  revision; its kind stays the one it was first saved with. It goes
+     *  when the session is archived or deleted. A session's own call only. */
+    save(input: SavedCodeSaveInput): Promise<SavedCodeEntry>
+    /** Read: the calling session's saved code, without sources. */
+    list(): Promise<SavedCodeListing>
+    /** Read: one of the calling session's saved code, source included. */
+    get(input: SavedCodeNameInput): Promise<SavedCode>
+    /** Verb: forget one of the calling session's saved code. */
+    remove(input: SavedCodeNameInput): Promise<void>
   }
 
   reports: {

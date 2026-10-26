@@ -2874,6 +2874,32 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("archive takes a conversation's saved code with it, and restore brings none back", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Sprout",
+      launch: { executable: "sh" },
+    })
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === id
+          ? { ...rawSession(session), alive: false, run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: `/state/${id}.jsonl`, summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 } } }
+          : session),
+      })),
+    }))
+    const self = { kind: "agent", sessionId: id } as const
+    await host.code.save({ name: "gather", kind: "program", source: "return 1" }, self)
+    expect((await host.code.list(self)).code.map((entry) => entry.name)).toEqual(["gather"])
+    await host.verbsFor("workers").archive(id)
+    const archived = writer.current().archived[0]!.session.run
+    expect(archived?.kind === "conversation" && Object.hasOwn(archived, "savedCode")).toBe(false)
+    await host.userVerbs().restore(id)
+    expect(await host.code.list(self)).toEqual({ code: [] })
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a session spawned on a subject still says so after archive and restore, and in the drawer's list", async () => {
     const { writer, host } = await openWorld()
     const onTicket = { kind: "ticket", id: "TEN-12", url: "https://linear.app/t/TEN-12", target: { station: "backlog", desk: "TEN-12" } }

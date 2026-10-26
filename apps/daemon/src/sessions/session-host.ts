@@ -28,6 +28,7 @@ import {
   validateSpawnLink,
   type SessionBoards,
 } from "./session-boards"
+import { createSessionCode, withoutSavedCode, type SessionCode } from "./saved-code"
 import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
 import { createPageCaptures, PAGE_CAPTURE_ANSWER_MS, PAGE_CAPTURE_GRACE_MS, PAGE_CAPTURE_LISTEN_MS, type PageCaptures } from "../boards/page-captures"
@@ -562,6 +563,7 @@ export type SessionHost = {
   requests: StationRequests
   mailDelivery: MailDelivery
   boards: SessionBoards
+  code: SessionCode
   boardComments: BoardComments
   presence: BoardPresence
   captures: PageCaptures
@@ -3134,7 +3136,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               `The session "${id}" changed owners mid-${reason}; it now belongs to "${current.stationId}".`,
             )
           }
-          removed = { ...current.session, alive: false }
+          removed = withoutSavedCode({ ...current.session, alive: false })
           const stations = document.stations.map((candidate) => ({
             ...candidate,
             sessions: candidate.sessions.filter(
@@ -3852,6 +3854,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     requests,
     mailDelivery,
     boards,
+    code: createSessionCode({ writer, clock: options.clock }),
     boardComments,
     presence,
     captures,

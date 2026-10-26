@@ -89,6 +89,8 @@ import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput,
 import { ASK_PERSON_ONLY, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 export { sameJsonPaint, toJsonPaint }
 
+const SAVED_CODE_STAYS_WITH_ITS_SESSION = "Saved code belongs to the session that saved it; station code neither keeps nor reads it."
+
 const paint = (value: unknown, what: string): unknown => {
   if (value === undefined) {
     throw new Error(`${what} is undefined — draw null to clear a slot.`)
@@ -462,6 +464,12 @@ export const makeTendHandle = (options: {
         assertLive()
         return memoryOr().withdraw(input)
       },
+    },
+    code: {
+      save: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
+      list: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
+      get: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
+      remove: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
     },
     reports: {
       file: async (input) => {

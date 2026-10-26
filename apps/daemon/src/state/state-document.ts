@@ -36,6 +36,7 @@ import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFa
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
+import { decodeSavedCodeShelf, type SavedCodeShelf } from "../../../../packages/tend/src/saved-code"
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { askCountsOf, decodeSessionAsks, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
@@ -189,6 +190,7 @@ export type ConversationRunRecord = {
   boards?: BoardsRecord
   archivedBoards?: ClosedBoardsRecord
   boardViewers?: BoardViewersRecord
+  savedCode?: SavedCodeShelf
   rest: ConversationRest
   interruptedTurn?: ConversationInterruption
 }
@@ -1060,6 +1062,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "boards",
         "archivedBoards",
         "boardViewers",
+        "savedCode",
         "interruptedTurn",
         "transcriptAccess",
         "handoff",
@@ -1180,6 +1183,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
               refuse,
             ),
           }
+        : {}),
+      ...(Object.hasOwn(record, "savedCode")
+        ? { savedCode: decodeSavedCodeShelf(record.savedCode, `${where}.savedCode`, refuse) }
         : {}),
     }
   }

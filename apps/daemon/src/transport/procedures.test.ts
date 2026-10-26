@@ -456,6 +456,29 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a session keeps its own saved code without a grant; the person and a forwarded call do not reach it", async () => {
+    const { writer, procedures } = await openWorld({}, true)
+    const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === sessionId
+          ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: `/state/${sessionId}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as never
+          : session),
+      })),
+    }))
+    const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    expect(await procedures["code.save"]!({ name: "gather", kind: "program", source: "return 1" }, agent)).toMatchObject({ name: "gather", revision: 1 })
+    expect(await procedures["code.list"]!({}, agent)).toMatchObject({ code: [{ name: "gather" }] })
+    expect(await procedures["code.get"]!({ name: "gather" }, agent)).toMatchObject({ source: "return 1" })
+    await procedures["code.remove"]!({ name: "gather" }, agent)
+    expect(await procedures["code.list"]!({}, agent)).toEqual({ code: [] })
+    await expect(procedures["code.list"]!({})).rejects.toThrow(/session/)
+    await expect(procedures["code.list"]!({}, { caller: { ...agent.caller, forwarded: true } } as never)).rejects.toThrow(/cannot reach/)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("the person reads the health of this daemon's stations, and an agent cannot", async () => {
     const station = { stationId: "prs", title: "Pull requests", destinationName: "prs", activation: { fingerprint: "f-1" }, conditions: [{ kind: "loop-failing", detail: "It threw." }], stack: ["at head (prs/queue.ts:3:15)"] }
     const { writer, procedures } = await openWorld({ stationHealth: { machine: "local", read: () => [station] } })
@@ -1399,7 +1422,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.save", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
