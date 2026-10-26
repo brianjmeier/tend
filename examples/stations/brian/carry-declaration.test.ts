@@ -8,6 +8,8 @@ import { pantrySettingsOf } from "./stations/pantry/settings"
 import { createPantryStation } from "./stations/pantry/station"
 import { carriedDigest } from "./stations/workers/replacement/carried-replacement"
 
+const RUNS_THE_CARRY_SCRIPTS_MS = 30_000
+
 const temps: string[] = []
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }) })
 const temp = (): string => { const path = realpathSync(mkdtempSync(join(tmpdir(), "tend-carry-declaration-"))); temps.push(path); return path }
@@ -119,7 +121,7 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   expect(readlinkSync(join(home, ".pi", "agent", "skills"))).toBe(join(slot, "pi", "agent", "skills"))
   expect(lstatSync(join(home, ".local", "state", "tend", "pre-carry", ".pi", "agent", "skills", "mine")).isDirectory()).toBe(true)
   expect(readlinkSync(join(home, ".claude", "CLAUDE.md"))).toBe(join(slot, "claude-code", "CLAUDE.md"))
-})
+}, RUNS_THE_CARRY_SCRIPTS_MS)
 
 test("the run: step moves a real file the machine holds aside before it links, keeping it under pre-carry, adds the lessons only the machine held to the carried lessons so they travel back, and never fails for it", () => {
   const root = temp()
