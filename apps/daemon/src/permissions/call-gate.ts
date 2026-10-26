@@ -31,6 +31,7 @@ export type CallGate = {
   turnBegan(sessionId: string): void
   sessionLeft(sessionId: string): void
   allowOnce(checkId: string): CheckEntry
+  noteUngated(call: GatedCall, reason: string): void
   checks(filter: { readonly sessionId?: string }): readonly CheckEntry[]
 }
 
@@ -338,6 +339,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       if (turn !== undefined) turn.refused = turn.refused.filter((refusedKey) => refusedKey !== key)
       return entry
     },
+    noteUngated: (call, reason) => { record(call, "allowed", reason, "ungated") },
     checks: (filter) => journal.filter((entry) => filter.sessionId === undefined || entry.sessionId === filter.sessionId),
   }
 }

@@ -69,7 +69,7 @@ export type CheckRequest = {
 }
 
 export type PermissionVerdict = "allowed" | "refused" | "unavailable"
-export type PermissionDecider = "checker" | "repeat" | "once"
+export type PermissionDecider = "checker" | "repeat" | "once" | "ungated"
 
 /** One call the gate judged: newest first in `permissions.checks`. */
 export type PermissionCheck = {

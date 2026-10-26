@@ -45,6 +45,7 @@ import type { ProgramJudgment } from "../permissions/gated-asks"
 import { programCallOf, programCommandOf, tendToolCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
 const NO_LONGER_GATED = "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions."
+const UNGATED_PROGRAM = "No checker gates this session's program; Tend's grants still apply."
 
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
@@ -1342,10 +1343,13 @@ export const createSessionHost = (options: {
 
   const judgeTendTool = async (sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer> => {
     const { session } = requireSession(sessionId)
-    const door = session.run?.kind === "conversation" && gate.covers(session.run.program) ? session.run.program : null
-    const call = door === null ? null : tendToolCallOf(door, name, input)
-    if (door === null || call === null) return { verdict: "allowed", reason: "No checker gates this session's program.", text: "", stopsTurn: false }
-    return judgeMappedCall(sessionId, door, call, input, null, null)
+    const door = session.run?.kind === "conversation" ? session.run.program : TEND_DOOR
+    const call = tendToolCallOf(door, name, input)
+    if (call !== null && gate.covers(door)) return judgeMappedCall(sessionId, door, call, input, null, null)
+    const caller = gatedSessionOf(sessionId)
+    const tool = `mcp__tend__${name.replaceAll(".", "_")}`
+    if (caller !== null) gate.noteUngated({ sessionId, ...caller, door, kind: "tend", tool, subject: `${tool} ${JSON.stringify(input ?? {})}`, input, policy: null, via: null }, UNGATED_PROGRAM)
+    return { verdict: "allowed", reason: UNGATED_PROGRAM, text: "", stopsTurn: false }
   }
 
   type ToolListing = "listed" | "abandoned" | "bridge-closed"

@@ -1393,7 +1393,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "permissions.checks",
     kind: "read",
-    description: "Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, unavailable), reason and who decided (the checker, a repeat, or the person's allow-once). `sessionId` narrows to one session. Never available as an agent tool.",
+    description: "Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, unavailable), reason and who decided (the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates). `sessionId` narrows to one session. Never available as an agent tool.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1522,7 +1522,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "code.run",
     kind: "verb",
-    description: "Run a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.board_read(input)` or `tool(\"board.read\", input)` calls a Tend tool as your session, judged by your permission gate as your own call, and resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. It reaches only Tend's tools, never your program's own. Your session runs one program at a time. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past a minute or answers more than 64 KiB is refused, saying why.",
+    description: "Run a program your session saved, by name, with `args`, in Tend's isolate. Its `tools.board_read(input)`, `tools.mcp__tend__board_read(input)` or `tool(\"board.read\", input)` calls a Tend tool as your session, judged exactly as your own call: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach. Each call resolves {result, isError, text}: a refusal is `isError` with its words in `text`, and the program goes on. It reaches only Tend's tools, never your program's own. Your session runs one program at a time. Answers {result, log: [{tool, isError}], ms}; a program that throws, runs past a minute or answers more than 64 KiB is refused, saying why.",
     input: {
       type: "object",
       additionalProperties: false,

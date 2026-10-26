@@ -670,6 +670,8 @@ describe("the journal", () => {
       { subject: "ls", verdict: "allowed", by: "checker" },
     ])
     expect(gate.checks({ sessionId: "worker-2" })).toEqual([])
-    expect(gate.checks({})[0]).toMatchObject({ id: "check-3", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash" })
+    gate.noteUngated(callOf("mcp__tend__board_read {}", { door: "codex", kind: "tend", tool: "mcp__tend__board_read" }), "No checker gates this session's program; Tend's grants still apply.")
+    expect(gate.checks({})[0]).toMatchObject({ door: "codex", tool: "mcp__tend__board_read", verdict: "allowed", reason: "No checker gates this session's program; Tend's grants still apply.", by: "ungated" })
+    expect(gate.checks({})[1]).toMatchObject({ id: "check-3", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash" })
   })
 })

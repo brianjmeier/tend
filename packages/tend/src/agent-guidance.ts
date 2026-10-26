@@ -43,7 +43,8 @@ const SAVE_CODE = `To repeat a program, save it once with code.save: a name, kin
 source \`async (tools, args) => { … }\` whose \`tools.board_read(input)\` calls a
 Tend tool and resolves \`{ result, isError, text }\`. Run it by name with new
 arguments with code.run: Tend runs it the same way whatever program you are, and
-each call it makes to Tend meets your permission gate as your own.`
+each call it makes to Tend is judged as your own: by your checker where one gates
+your program, and always by your Tend grants, so a program adds no reach.`
 
 const codeModeRule =(tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
 offered, make them in one \`${tool}\` program and return only what you need.

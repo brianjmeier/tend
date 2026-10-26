@@ -735,10 +735,13 @@ writer, outlives a restart and a program switch, and goes on archive or
 delete. Only the session's own call reaches it. `code.run`
 (`apps/daemon/src/sessions/code-run.ts`) runs a `program` in the isolate
 below, whatever program the session is on: its one binding, `tools` (and
-`tool(name, input)`), calls the session's agent-projected Tend tools, each
-judged first at the session's program door as `mcp__tend__<name>` and then
-dispatched through the same procedures, grants and Tend door as the
-session's own MCP call, and resolves `{result, isError, text}`, a refusal
+`tool(name, input)`), calls the session's agent-projected Tend tools by
+their plain or `mcp__tend__` name, each judged exactly as the session's own
+call: first by the checker at the session's program door as
+`mcp__tend__<name>` where one gates that program, journalled as ungated in
+`permissions.checks` where none does, and then dispatched through the same
+procedures, grants and Tend door as the session's own MCP call, so a
+program adds no reach. Each resolves `{result, isError, text}`, a refusal
 included, so the program goes on. It reaches nothing else: no program tool,
 no station action, no nested `code.run`. `render` and `check` records are
 kept but do not run yet. One check in `packages/tend/src/saved-code.ts` owns the

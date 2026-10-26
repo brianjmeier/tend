@@ -163,7 +163,7 @@ describe("Tend agent guidance", () => {
   })
 
   it("tells every program, with code mode or without, the same two sentences: save with code.save, run with code.run", () => {
-    const sentences = 'To repeat a program, save it once with code.save: a name, kind "program" and a source `async (tools, args) => { … }` whose `tools.board_read(input)` calls a Tend tool and resolves `{ result, isError, text }`. Run it by name with new arguments with code.run: Tend runs it the same way whatever program you are, and each call it makes to Tend meets your permission gate as your own.'
+    const sentences = 'To repeat a program, save it once with code.save: a name, kind "program" and a source `async (tools, args) => { … }` whose `tools.board_read(input)` calls a Tend tool and resolves `{ result, isError, text }`. Run it by name with new arguments with code.run: Tend runs it the same way whatever program you are, and each call it makes to Tend is judged as your own: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach.'
     for (const dialect of [PI_CODE_MODE, CLAUDE_CODE_MODE, DIRECT_CALLS]) {
       const plain = tendSkillFor(dialect).replace(/\s+/g, " ")
       expect(plain).toContain(sentences)

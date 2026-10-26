@@ -516,6 +516,14 @@ test("the code.save description says only a program runs, through code.run, and 
   expect(save).not.toContain("=> html")
 })
 
+test("the code.run description says a program's calls are judged as the session's own, by its checker where one gates it and always by its grants", () => {
+  const run = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "code.run")!.description
+  expect(run).toContain("`tools.board_read(input)`, `tools.mcp__tend__board_read(input)` or `tool(\"board.read\", input)`")
+  expect(run).toContain("judged exactly as your own call: by your checker where one gates your program, and always by your Tend grants, so a program adds no reach")
+  const checks = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "permissions.checks")!.description
+  expect(checks).toContain("the checker, a repeat, the person's allow-once, or no checker, for a saved program's call on a session none gates")
+})
+
 test("the board.patch description names every board cap and the pattern that fits under them", () => {
   const patch = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "board.patch")!.description
   expect(patch).toContain(

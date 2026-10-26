@@ -26,6 +26,7 @@ import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
   TEND_TOOL_DEFINITIONS,
+  type PermissionChecksAnswer,
   type Terminal,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
@@ -2808,6 +2809,27 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     await expect(world.run("persist")).rejects.toThrow(/^PERMISSION_BLOCK/)
     expect(world.checked.map((call) => call.tool)).toEqual(["mcp__tend__code_remove"])
     expect(((await world.procedures["code.list"]!({}, world.agent)) as { code: Array<{ name: string }> }).code.map((entry) => entry.name)).toEqual(["persist"])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("on a session no checker gates, a program's call still needs the session's grant, and each ungated call shows in the checks with who let it through", async () => {
+    const world = await programWorld("pi")
+    await world.writer.write((document) => ({ ...document, agents: { ...document.agents, permissions: { checker: "safety", gated: ["claude-code"], warnAfter: 50, stopAfter: 100 } } }))
+    await world.save("reach", `async (tools) => {
+      const requests = await tools.requests_list({})
+      const own = await tools.mcp__tend__code_list({})
+      return [requests.isError, requests.text, own.isError]
+    }`)
+    const answer = await world.run("reach") as { result: [boolean, string, boolean] }
+    expect(answer.result[0]).toBe(true)
+    expect(answer.result[1]).toContain("no current grant")
+    expect(answer.result[2]).toBe(false)
+    expect(world.checked).toEqual([])
+    const { checks } = await world.procedures["permissions.checks"]!({}) as PermissionChecksAnswer
+    expect(checks.map(({ sessionId, door, tool, verdict, reason, by }) => ({ sessionId, door, tool, verdict, reason, by }))).toEqual([
+      { sessionId: world.sessionId, door: "pi", tool: "mcp__tend__code_list", verdict: "allowed", reason: "No checker gates this session's program; Tend's grants still apply.", by: "ungated" },
+      { sessionId: world.sessionId, door: "pi", tool: "mcp__tend__requests_list", verdict: "allowed", reason: "No checker gates this session's program; Tend's grants still apply.", by: "ungated" },
+    ])
     await runtime.dispose(); await world.writer.close()
   })
 
