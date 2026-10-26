@@ -97,9 +97,10 @@ MCP, Tend actions — by rules he can tweak.
    An allowed answer says whether it is `standing`: true only for the
    checker's own verdict. The gate keeps a standing allow itself, by session,
    call and cwd, and answers the same call again without the checker until
-   that session's gate policy (`agents.permissions`) changes, a refusal is
-   recorded for that session, or the session leaves; a pass or an ungated
-   answer is never kept. A station keeps no verdict: it asks before every
+   that session's gate policy (`agents.permissions`) changes, the checker
+   station reloads, a refusal is recorded for that session, or the session
+   leaves. An allow that arrives after one of those is not kept. A pass or an
+   ungated answer is never kept. A station keeps no verdict: it asks before every
    run, and only the gate can forget. Workers monitors ask for every
    `api.run`. A monitor's check runs in Tend's isolate (`tend.isolate.run`),
    which reaches only its `api`; `api.run` is a bridge call back to the

@@ -529,6 +529,7 @@ export type StationHost = {
   runSessionCapabilities(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]>
   runSessionMailPolicy(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<import("../../../../packages/tend/src/station-config").SessionMailPolicy>
   runGrantReview(stationId: string, request: import("../../../../packages/tend/src/station-config").GrantReviewRequest): Promise<unknown>
+  checkerGeneration(stationId: string): object | undefined
   runChecker(stationId: string, call: import("../../../../packages/tend/src/permissions").GatedCall, transcript: import("../../../../packages/tend/src/permissions").CheckRequest["transcript"]): Promise<unknown>
   publicationGeneration(stationId: string): { fingerprint: string; viewStatus: "absent" | "built" | "failed" } | undefined
   declaredFacts(
@@ -1180,6 +1181,8 @@ export const startStationHosting = (options: {
     if (section === undefined) throw new Error(`The station "${stationId}" declares no grantReview.`)
     return await section.review(activation.handle, request, propsOf(activation))
   }
+
+  const checkerGeneration = (stationId: string): object | undefined => stopped ? undefined : activationOf(stationId)
 
   const runChecker = async (
     stationId: string,
@@ -4343,6 +4346,7 @@ export const startStationHosting = (options: {
     runSessionCapabilities,
     runSessionMailPolicy,
     runGrantReview,
+    checkerGeneration,
     runChecker,
     catalogGeneration,
     catalogReadScope,

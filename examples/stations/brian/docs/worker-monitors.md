@@ -26,8 +26,9 @@ command never runs and fails the run with the refusal, and three such runs
 pause the monitor like any error. The station asks before every run and keeps
 no verdict. The gate keeps the checker's own allow (`standing`) by session,
 argv and cwd, and answers the same command again at once until that session's
-gate policy changes, a refusal is recorded for the session, or the session
-leaves. A one-time pass (an Allow once in Safety, a late pass) or a program no
+gate policy changes, the checker station reloads, a refusal is recorded for
+the session, or the session leaves. An allow that arrives after one of those
+is not kept. A one-time pass (an Allow once in Safety, a late pass) or a program no
 checker gates is never kept, so the next run is judged again and an Allow once
 reaches exactly one call. A refused or unjudged command is asked again on the
 next run; the pause bounds those asks. A verdict that arrives after the run

@@ -36,6 +36,7 @@ export type CallGate = {
 export type CallGateOptions = {
   readonly permissions: () => AgentPermissions | undefined
   readonly hosts: (stationId: string) => boolean
+  readonly checkerGeneration: (checker: string) => object | undefined
   readonly check: (checker: string, call: GatedCall) => Promise<unknown>
   readonly stopTurn: (sessionId: string) => Promise<void>
   readonly tell: (checker: string, sessionId: string, text: string) => Promise<void>
@@ -48,7 +49,8 @@ type Turn = { refused: string[]; labels: string[] }
 type Pass = { readonly reason: string; readonly by: CheckDecider; readonly until: number }
 type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string }
 type Deciding = { turn: Turn; waiter: ((decision: Decision) => void) | null }
-type Standing = { readonly policy: string; readonly reasons: Map<string, string> }
+type Grounds = { readonly policy: string; readonly checker: object | undefined; readonly epoch: object }
+type Standing = { readonly policy: string; readonly checker: object | undefined; readonly reasons: Map<string, string> }
 
 const clamp = (text: string, length: number): string => text.length <= length ? text : `${text.slice(0, length - 1)}…`
 const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cwd" | "policy" | "via">): string =>
@@ -114,25 +116,38 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
   const keys = new Map<string, string>()
   const allowed = new Set<string>()
   const standings = new Map<string, Standing>()
+  const epochs = new Map<string, object>()
 
-  const standingReasonOf = (call: GatedCall, policy: string): string | undefined => {
+  const forgetStandings = (sessionId: string): void => {
+    standings.delete(sessionId)
+    epochs.delete(sessionId)
+  }
+
+  const groundsOf = (sessionId: string, permissions: AgentPermissions): Grounds => {
+    const epoch = epochs.get(sessionId) ?? {}
+    epochs.set(sessionId, epoch)
+    return { policy: JSON.stringify(permissions), checker: options.checkerGeneration(permissions.checker), epoch }
+  }
+
+  const standingReasonOf = (call: GatedCall, grounds: Grounds): string | undefined => {
     const held = standings.get(call.sessionId)
     if (held === undefined) return undefined
-    if (held.policy === policy) return held.reasons.get(keyOf(call))
+    if (held.policy === grounds.policy && held.checker === grounds.checker) return held.reasons.get(keyOf(call))
     standings.delete(call.sessionId)
     return undefined
   }
 
-  const keepStanding = (call: GatedCall, policy: string, reason: string): void => {
+  const keepStanding = (call: GatedCall, grounds: Grounds, reason: string): void => {
+    if (epochs.get(call.sessionId) !== grounds.epoch) return
     const held = standings.get(call.sessionId)
-    const kept = held?.policy === policy ? held : { policy, reasons: new Map<string, string>() }
+    const kept = held?.policy === grounds.policy && held.checker === grounds.checker ? held : { policy: grounds.policy, checker: grounds.checker, reasons: new Map<string, string>() }
     kept.reasons.set(keyOf(call), reason)
     standings.set(call.sessionId, kept)
   }
 
   const record = (call: GatedCall, verdict: CheckVerdict, reason: string, by: CheckDecider): void => {
     const id = options.newId()
-    if (verdict === "refused") standings.delete(call.sessionId)
+    if (verdict === "refused") forgetStandings(call.sessionId)
     keys.set(id, keyOf(call))
     journal.unshift({
       id,
@@ -259,7 +274,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     }
   })
 
-  const ask = async (call: GatedCall, permissions: AgentPermissions, until: number): Promise<GateAnswer> => {
+  const ask = async (call: GatedCall, permissions: AgentPermissions, until: number, grounds: Grounds | null): Promise<GateAnswer> => {
     const key = keyOf(call)
     const held = passes.get(call.sessionId) ?? new Map<string, Pass>()
     const now = options.clock.now()
@@ -277,7 +292,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     if (decision.kind === "unavailable") return unavailable(call, decision.reason)
     if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting", turn)
     record(call, "allowed", decision.reason, "checker")
-    if (call.via !== null) keepStanding(call, JSON.stringify(permissions), decision.reason)
+    if (grounds !== null) keepStanding(call, grounds, decision.reason)
     return { verdict: "allowed", reason: decision.reason, standing: true }
   }
 
@@ -291,11 +306,12 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker."))
       const until = options.clock.now() + CHECK_DEADLINE_MS
       if (call.via !== null) {
-        const reason = standingReasonOf(call, JSON.stringify(permissions))
-        return reason === undefined ? ask(call, permissions, until) : Promise.resolve({ verdict: "allowed", reason, standing: true })
+        const grounds = groundsOf(call.sessionId, permissions)
+        const reason = standingReasonOf(call, grounds)
+        return reason === undefined ? ask(call, permissions, until, grounds) : Promise.resolve({ verdict: "allowed", reason, standing: true })
       }
       const previous = queues.get(call.sessionId) ?? Promise.resolve()
-      const judged = previous.then(() => ask(call, permissions, until))
+      const judged = previous.then(() => ask(call, permissions, until, null))
       queues.set(call.sessionId, judged.then(() => undefined, () => undefined))
       return judged
     },
@@ -303,7 +319,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     sessionLeft: (sessionId) => {
       turns.delete(sessionId)
       passes.delete(sessionId)
-      standings.delete(sessionId)
+      forgetStandings(sessionId)
       queues.delete(sessionId)
       decidings.delete(sessionId)
     },

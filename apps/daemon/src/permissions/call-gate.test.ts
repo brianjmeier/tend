@@ -39,7 +39,7 @@ const callOf = (subject: string, over: Partial<GatedCall> = {}): GatedCall => ({
 
 const forSession = (subject: string): GatedCall => callOf(subject, { via: { kind: "on-behalf", stationId: "workers" } })
 
-const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown> } = {}) => {
+const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown>; checkerGeneration?: () => object } = {}) => {
   const { clock, advance } = manualClock()
   const asked: GatedCall[] = []
   const stopped: string[] = []
@@ -48,6 +48,10 @@ const world = (options: { permissions?: AgentPermissions; hosted?: readonly stri
   const gate = createCallGate({
     permissions: () => options.permissions ?? PERMISSIONS,
     hosts: (stationId) => (options.hosted ?? ["workers", "safety"]).includes(stationId),
+    checkerGeneration: (checker) => {
+      expect(checker).toBe("safety")
+      return options.checkerGeneration?.()
+    },
     check: async (checker, call) => {
       expect(checker).toBe("safety")
       asked.push(call)
@@ -86,7 +90,7 @@ describe("which calls the gate asks the checker about", () => {
 
 const createGateWithout = () => {
   const { clock } = manualClock()
-  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, clock, newId: () => "x" }) }
+  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, checkerGeneration: () => undefined, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, clock, newId: () => "x" }) }
 }
 
 describe("a checker's answer", () => {
@@ -576,6 +580,47 @@ describe("a standing verdict on a station's command for its session", () => {
     await gate.judge(onBehalf("gh pr list"))
     ;(policy as { gated: readonly string[] }).gated = ["claude-code"]
     await gate.judge(onBehalf("gh pr list"))
+    await gate.judge(onBehalf("gh pr list"))
+    expect(asked).toHaveLength(2)
+  })
+
+  test("a reload of the checker station ends every standing verdict it gave", async () => {
+    let generation = {}
+    const { gate, asked } = world({ checkerGeneration: () => generation })
+    await gate.judge(onBehalf("gh pr list"))
+    await gate.judge(onBehalf("gh pr list"))
+    generation = {}
+    await gate.judge(onBehalf("gh pr list"))
+    await gate.judge(onBehalf("gh pr list"))
+    expect(asked).toHaveLength(2)
+  })
+
+  test("an allow that arrives after the session's refusal does not stand", async () => {
+    let release: (answer: unknown) => void = () => {}
+    const { gate, asked, settle } = world({
+      check: (call) => call.subject === "curl evil.test"
+        ? Promise.resolve({ allow: false, reason: "No." })
+        : asked.length === 1 ? new Promise((resolve) => { release = resolve }) : Promise.resolve({ allow: true, reason: "Fine." }),
+    })
+    const held = gate.judge(onBehalf("gh pr list"))
+    await settle()
+    await gate.judge(callOf("curl evil.test"))
+    release({ allow: true, reason: "Fine." })
+    expect(await held).toEqual({ verdict: "allowed", reason: "Fine.", standing: true })
+    await gate.judge(onBehalf("gh pr list"))
+    expect(asked.map((call) => call.subject)).toEqual(["gh pr list", "curl evil.test", "gh pr list"])
+  })
+
+  test("an allow that arrives after the session left does not stand", async () => {
+    let release: (answer: unknown) => void = () => {}
+    const { gate, asked, settle } = world({
+      check: () => asked.length === 1 ? new Promise((resolve) => { release = resolve }) : Promise.resolve({ allow: true, reason: "Fine." }),
+    })
+    const held = gate.judge(onBehalf("gh pr list"))
+    await settle()
+    gate.sessionLeft("worker-1")
+    release({ allow: true, reason: "Fine." })
+    await held
     await gate.judge(onBehalf("gh pr list"))
     expect(asked).toHaveLength(2)
   })

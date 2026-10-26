@@ -423,6 +423,7 @@ export type HostingPort = {
     id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
   }): Promise<SessionMailPolicy>
   runGrantReview?(issuer: string, request: GrantReviewRequest): Promise<unknown>
+  checkerGeneration?(stationId: string): object | undefined
   runChecker?(stationId: string, call: GatedCall, transcript: (read: Exclude<ConversationRead, { read: "content" }>) => Promise<ConversationTranscriptAnswer>): Promise<unknown>
   declaredFacts(
     stationId: string,
@@ -1263,6 +1264,7 @@ export const createSessionHost = (options: {
   const gate = createCallGate({
     permissions: () => writer.current().agents?.permissions,
     hosts: (stationId) => writer.current().stations.some((station) => station.id === stationId),
+    checkerGeneration: (checker) => hostingPort?.checkerGeneration?.(checker),
     check: async (checker, call) => {
       const port = hostingPort
       if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
