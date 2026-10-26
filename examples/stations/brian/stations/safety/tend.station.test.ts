@@ -249,7 +249,7 @@ describe("a PR's lease decides who pushes to its branch", () => {
 
 	test("while others hold leases, a push Safety cannot read is refused; a commit that mentions pushing is not", async () => {
 		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
-		for (const words of ['git push origin "$BRANCH"', "env git push origin brian/the-6234", "git -c alias.p=push p origin brian/the-6234", "git submodule foreach git push origin brian/the-6234", "git send-pack origin brian/the-6234", "git push --all origin", "git push --mirror origin", "git push origin refs/heads/*:refs/heads/*", "git -C /work/puffin push", "git -C /work/puffin push origin HEAD"]) {
+		for (const words of ['git push origin "$BRANCH"', "env git push origin brian/the-6234", "git -c alias.p=push p origin brian/the-6234", "git submodule foreach git push origin brian/the-6234", "git send-pack origin brian/the-6234", "git push --all origin", "git push --mirror origin", "git push origin refs/heads/*:refs/heads/*", "git push origin HEAD:heads/brian/the-6234", "git push origin HEAD:refs/heads/heads/x", "git push origin main:", "git push origin x:brian/the-6234~1", "git push origin x:brian/..the-6234", "git -C /work/puffin push", "git -C /work/puffin push origin HEAD"]) {
 			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("cannot read which branch this push goes to") });
 		}
 		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: 'git commit -m "push the fix"' }))).toMatchObject({ allow: true });

@@ -290,6 +290,7 @@ export const pushRefusal = (branches: readonly string[], subject: string): strin
 
 const EVERY_BRANCH: readonly string[] = ["--all", "--mirror", "--branches"];
 const IMPLICIT: readonly string[] = ["HEAD", "@"];
+const PLAIN_BRANCH = /^(?!.*(?:\.\.|@\{|\/\/))[A-Za-z0-9._][A-Za-z0-9._\/-]*$/;
 const NEVER_PUSHES: ReadonlySet<string> = new Set(["add", "blame", "branch", "checkout", "commit", "diff", "fetch", "grep", "log", "merge", "mv", "notes", "pull", "reset", "restore", "rm", "show", "stash", "status", "switch", "tag"]);
 const pushTargetsIn = (segment: string, rest: readonly string[]): readonly string[] | "unparseable" => {
 	if (/["'`$\\]/.test(segment) || rest.some((token) => VALUE_FLAGS.includes(token) || EVERY_BRANCH.includes(token))) return "unparseable";
@@ -299,7 +300,7 @@ const pushTargetsIn = (segment: string, rest: readonly string[]): readonly strin
 		const colon = target.indexOf(":");
 		return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
 	});
-	if (destinations.length === 0 || destinations.some((destination) => IMPLICIT.includes(destination) || destination.includes("*"))) return "unparseable";
+	if (destinations.length === 0 || destinations.some((destination) => IMPLICIT.includes(destination) || !PLAIN_BRANCH.test(destination) || /^(?:refs|heads)\//.test(destination))) return "unparseable";
 	return destinations;
 };
 
