@@ -180,6 +180,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-79 — Builders run the repo-wide tests that read station source before they push](upkeep/issues/79-builders-run-station-source-gates.md) | bug | done |
 | [UPK-80 — Safety's "did Brian say it" question shows what each of his replies answered, so "do both" counts](upkeep/issues/80-safety-shows-what-brian-replied-to.md) | bug | done |
 | [UPK-81 — The moved-conversation test checks the move line is gone, not that the run home is silent](upkeep/issues/81-moved-conversation-test-waits-for-thinking.md) | bug | done |
+| [UPK-82 — A devbox hiccup no longer costs local sessions their tools, and a builder that stops mid-build is woken](upkeep/issues/82-devbox-hiccup-keeps-local-tools-and-wakes-builders.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

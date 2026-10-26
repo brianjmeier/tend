@@ -827,7 +827,7 @@ const boot = bootDaemonWithRollback({
             remote: remoteStations,
             localFacts: hosting.declaredFacts,
             admitAgentAction: hosting.admitRemoteAgentAction,
-            projectAgentActions: agentActionProjection(sessions),
+            agentDiscovery: { project: agentActionProjection(sessions), timers: realTimers },
           })
         : undefined
     proceduresServed.resolve(routedProcedures?.procedures ?? localProcedures)

@@ -8,6 +8,7 @@ import type { ActionProps, LogGroup, Report, ReportFiling, StationHealth, Statio
 import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
+import { BUILDER_REVIVED } from "./brief"
 import { FIX_HOLD_MS } from "./fixes"
 import type { ManagedCommandResult } from "./lib/managed-command"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
@@ -644,6 +645,33 @@ test("a builder that is gone frees its slot and its spec gets a new builder; one
   expect(f.wordsTo(keeper)).toContain("R-2: its builder holds — Its builder has rested two hours without landing or holding.")
   await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(second!.id))
   expect(f.tierOf("R-2")).toBe("Done")
+})
+
+test("a builder whose conversation exits mid-build is woken once per stop and shows as stopped until it runs again; one that landed or held is left resting", async () => {
+  const f = fixture()
+  f.file(reportOf(1, [agentFiling("fixer-1", "lucky-otter")]), reportOf(2, [agentFiling("fixer-2", "brave-heron")]), reportOf(3, [agentFiling("fixer-3", "calm-finch")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  for (const report of ["R-1", "R-2", "R-3"]) await f.invoke("writeSpec", { ...f.spec, report }, f.as(keeper))
+  const [building, landed, holding] = f.builders().map((session) => session.id)
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(landed!))
+  await f.invoke("hold", { reason: "Needs a product call." }, f.as(holding!))
+  const woken = (id: string) => f.mail.filter((sent) => sent.id === id && sent.body === BUILDER_REVIVED).length
+  for (const id of [building!, landed!, holding!]) f.kit.rest(id)
+  await f.loop()
+  expect(woken(building!)).toBe(1)
+  expect(woken(landed!)).toBe(0)
+  expect(woken(holding!)).toBe(0)
+  expect(f.lastDraw().tiers.flatMap((tier) => tier.cases).find((drawn) => drawn.id === "R-1")?.meta).toStartWith("builder stopped mid-build")
+  await f.loop()
+  expect(woken(building!)).toBe(1)
+  f.kit.settle(building!)
+  await f.loop()
+  expect(f.lastDraw().tiers.flatMap((tier) => tier.cases).find((drawn) => drawn.id === "R-1")?.meta).toStartWith("builder building")
+  f.kit.rest(building!)
+  await f.loop()
+  expect(woken(building!)).toBe(2)
+  expect(f.tierOf("R-1")).toBe("Building")
 })
 
 test("a reply read after Brian closed the report changes nothing, and a transcript without Upkeep's question is no answer", async () => {

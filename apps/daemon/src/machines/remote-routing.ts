@@ -38,6 +38,7 @@ import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import type { Timers } from "../../../../packages/protocol/src/timers"
 import { decodeCredentialListing } from "../../../../packages/protocol/src/credentials-wire"
 import {
   decodeAgentAccountListing,
@@ -252,6 +253,8 @@ type ArchiveListing = {
   unreachable: { machineId: string; detail: string }[]
 }
 
+export const REMOTE_DISCOVERY_DEADLINE_MS = 3_000
+
 const settleInOrder = async <Value>(
   operations: readonly Promise<Value>[],
 ): Promise<Value[]> => {
@@ -273,7 +276,10 @@ export const createRemoteProcedureRouter = (options: {
     stationId: string,
   ) => { machine: string; terminal: string } | undefined
   readonly admitAgentAction: AdmitRemoteAgentAction
-  readonly projectAgentActions?: (tools: readonly ActionTool[], execution: ProcedureExecutionContext) => Promise<readonly ActionTool[]>
+  readonly agentDiscovery?: {
+    readonly project: (tools: readonly ActionTool[], execution: ProcedureExecutionContext) => Promise<readonly ActionTool[]>
+    readonly timers: Timers
+  }
   readonly report?: Report
 }): {
   procedures: Record<string, Procedure>
@@ -806,18 +812,21 @@ export const createRemoteProcedureRouter = (options: {
       const tools = decodeList(await localTools(input, execution), "tools")
       if (execution?.caller?.kind === "agent") {
         execution.signal?.throwIfAborted()
-        if (options.projectAgentActions === undefined) return { tools }
+        const discovery = options.agentDiscovery
+        if (discovery === undefined) return { tools }
         const candidates = await Promise.all(options.remote.machineIds().map(async machineId => {
           const client = options.remote.clientForMachine(machineId)
           if (client === undefined) {
             discoveryState(machineId).note("[tend] remote action discovery omitted an unavailable machine.", { machineId })
             return []
           }
+          const deadline = new AbortController()
+          const timer = discovery.timers.setTimeout(() => deadline.abort(), REMOTE_DISCOVERY_DEADLINE_MS)
           try {
-            const callOptions = execution.signal === undefined ? {} : { signal: execution.signal }
+            const signal = execution.signal === undefined ? deadline.signal : AbortSignal.any([execution.signal, deadline.signal])
             const [catalogue, metadata] = await settleInOrder([
-              client.rpc("tools", {}, callOptions),
-              client.rpc(STATION_ACTIONS_PROCEDURE, {}, callOptions),
+              client.rpc("tools", {}, { signal }),
+              client.rpc(STATION_ACTIONS_PROCEDURE, {}, { signal }),
             ])
             const listings = decodeStationActions(metadata).filter(listing => {
               const owner = options.view.stationOwner(listing.station)
@@ -829,6 +838,8 @@ export const createRemoteProcedureRouter = (options: {
           } catch {
             if (!execution.signal?.aborted) discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
             return []
+          } finally {
+            discovery.timers.clearTimeout(timer)
           }
         }))
         execution.signal?.throwIfAborted()
@@ -837,7 +848,7 @@ export const createRemoteProcedureRouter = (options: {
           return owner.kind === "machine" && owner.machineId === candidate.machineId
         })
         if (remote.length === 0) return { tools }
-        const projected = await options.projectAgentActions(remote.map(candidate => candidate.tool), execution)
+        const projected = await discovery.project(remote.map(candidate => candidate.tool), execution)
         execution.signal?.throwIfAborted()
         const owners = new Map(remote.map(candidate => [candidate.tool.name, candidate]))
         const names = new Set(tools.flatMap(tool => isRecord(tool) && typeof tool.name === "string" ? [tool.name] : []))

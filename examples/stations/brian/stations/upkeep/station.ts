@@ -3,7 +3,7 @@ import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
 import {
-  buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
+  BUILDER_REVIVED, buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
   landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
@@ -22,7 +22,7 @@ import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
-  askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
+  askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
   landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, toBuild, toHand, toldAll,
   uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports,
   type AgentPick, type Case, type GroupSeen, type State,
@@ -317,6 +317,26 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     }
   })
 
+  const reviveExited = async (tend: UpkeepTend, ctx: StationProps, id: string, builder: string): Promise<void> => {
+    const session = ctx.sessions.find((one) => one.id === builder)
+    if (session === undefined) return
+    if (session.alive && session.conversation?.status !== "exited") {
+      if (!caseNamed(await upkeepFile.read(), id).stopped) return
+      await upkeepFile.update((standing) => ({ next: builderBack(standing, id, builder), value: null }))
+      return
+    }
+    const stopped = await upkeepFile.update((standing) => {
+      const moved = builderExited(standing, id, builder)
+      return { next: moved.state, value: moved.held }
+    })
+    if (stopped === null) return
+    try { await tell(tend, ctx, builder, BUILDER_REVIVED, newRequestId()) }
+    catch (error) {
+      await upkeepFile.update((standing) => ({ next: builderBack(standing, id, builder), value: null }))
+      throw error
+    }
+  }
+
   const restingSince = new Map<string, number>()
   const watchBuilders = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
     const at = now()
@@ -324,6 +344,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     for (const held_ of building) {
       const builder = held_.builder!
       const isGone = !(await isOnBoard(tend.sessions, builder))
+      if (!isGone) await reviveExited(tend, ctx, held_.id, builder)
       if (!isGone && isRunning(ctx, builder)) {
         restingSince.delete(builder)
         continue

@@ -135,6 +135,7 @@ const PHASE_META: Readonly<Record<Phase, string>> = {
 const phaseMetaOf = (held: Case): string => {
   const outcome = held.outcome
   if (outcome.kind === "landed") return `${PHASE_META[held.phase]} in ${outcome.commit.slice(0, 9)}`
+  if (held.phase === "building" && held.stopped) return "builder stopped mid-build · Upkeep woke it"
   if (held.phase === "queued" && held.startFailure !== null) return `no builder could start: ${held.startFailure.message}`
   return PHASE_META[held.phase]
 }

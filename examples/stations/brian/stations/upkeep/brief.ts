@@ -150,6 +150,8 @@ export const noAnswerWords = (held: Case): string =>
 export const holdWords = (held: Case, reason: string): string =>
   [`${held.id}: its builder holds — ${fitBytes(reason, WORDS_AT_MOST, CUT)}`, "", "Settle it: ask the reporter or Brian, then write the spec again (the same builder picks it up), or close it."].join("\n")
 
+export const BUILDER_REVIVED = "Upkeep woke you: you stopped mid-build. Your checkout has your work; carry on."
+
 export const landedKeeperWords = (held: Case, commit: string, size: "reload" | "install"): string =>
   `${held.id} landed in tend ${commit}${size === "install" ? "; it lands with the next install" : ""}.`
 

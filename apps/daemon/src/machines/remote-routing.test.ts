@@ -25,7 +25,7 @@ import {
   type RemoteMachineGateway,
 } from "./remote-stations"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
-import { createRemoteProcedureRouter } from "./remote-routing"
+import { createRemoteProcedureRouter, REMOTE_DISCOVERY_DEADLINE_MS } from "./remote-routing"
 import type { MachineUpdate } from "./remote-station-types"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
@@ -34,6 +34,7 @@ import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
 import { StationBuilding } from "../stations/station-building"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
 import { NO_ATTACHMENTS } from "../test-support/launch-environment"
 
 const localSource: SnapshotSource = {
@@ -87,7 +88,8 @@ const world = (options?: {
     callOptions?: Parameters<DaemonChannelClient["rpc"]>[2],
   ) => Promise<unknown>
   readonly admitAgentAction?: AdmitRemoteAgentAction
-  readonly projectAgentActions?: Parameters<typeof createRemoteProcedureRouter>[0]["projectAgentActions"]
+  readonly projectAgentActions?: NonNullable<Parameters<typeof createRemoteProcedureRouter>[0]["agentDiscovery"]>["project"]
+  readonly timers?: Timers
   readonly report?: Parameters<typeof createRemoteProcedureRouter>[0]["report"]
   readonly stream?: boolean
 }) => {
@@ -283,7 +285,7 @@ const world = (options?: {
     view: merger,
     remote,
     admitAgentAction: options?.admitAgentAction ?? ((_call, forward) => forward()),
-    projectAgentActions: options?.projectAgentActions,
+    agentDiscovery: options?.projectAgentActions === undefined ? undefined : { project: options.projectAgentActions, timers: options.timers ?? realTimers },
     report: options?.report,
     localFacts: (stationId) =>
       stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
@@ -348,6 +350,33 @@ test("an unavailable remote catalogue leaves local discovery usable and reports 
   reachable = false
   await routed.procedures.tools!({}, caller)
   expect(reports).toHaveLength(2)
+  merger.stop()
+})
+
+test("a remote catalogue read that hangs is omitted at the discovery deadline, so local tools still answer", async () => {
+  const reports: unknown[] = []
+  const clock = testClock({ startsAt: 0 })
+  const remoteSignals: AbortSignal[] = []
+  const localTools = [{ name: "sessions.archive", description: "Archive this session.", input: { type: "object", properties: {}, required: [] } }]
+  const { routed, merger } = world({
+    localTools,
+    timers: clock.timers,
+    remoteRpc: async (_name, _input, callOptions) => {
+      const signal = callOptions!.signal!
+      remoteSignals.push(signal)
+      await new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("The connection was closed")), { once: true }))
+    },
+    projectAgentActions: async () => { throw new Error("no remote actions should be projected") },
+    report: (message, detail) => reports.push([message, detail]),
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
+  const reading = routed.procedures.tools!({}, caller)
+  await clock.whenPending(pending => pending.includes(REMOTE_DISCOVERY_DEADLINE_MS))
+  await clock.advance(REMOTE_DISCOVERY_DEADLINE_MS)
+  await expect(reading).resolves.toEqual({ tools: localTools })
+  expect(remoteSignals.map(signal => signal.aborted)).toEqual([true, true])
+  expect(JSON.stringify(reports)).toContain("brian@dev.internal")
+  expect(clock.armed()).toBe(0)
   merger.stop()
 })
 
