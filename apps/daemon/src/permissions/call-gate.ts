@@ -50,8 +50,8 @@ type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly re
 type Deciding = { turn: Turn; waiter: ((decision: Decision) => void) | null }
 
 const clamp = (text: string, length: number): string => text.length <= length ? text : `${text.slice(0, length - 1)}…`
-const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cwd" | "policy">): string =>
-  JSON.stringify([call.door, call.tool, call.subject, call.input ?? null, call.cwd, call.policy])
+const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cwd" | "policy" | "via">): string =>
+  JSON.stringify([call.door, call.tool, call.subject, call.input ?? null, call.cwd, call.policy, call.via])
 const labelOf = (call: Pick<GatedCall, "tool" | "subject">): string => `${call.tool} ${clamp(call.subject, MAX_SUBJECT_LENGTH)}`
 
 const verdictOf = (answer: unknown): { allow: boolean; reason: string } | null => {
@@ -128,6 +128,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       verdict,
       reason,
       by,
+      via: call.via,
     })
     for (const dropped of journal.splice(JOURNAL_SIZE)) {
       keys.delete(dropped.id)
@@ -137,6 +138,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
 
   const refuse = async (call: GatedCall, key: string, permissions: AgentPermissions, reason: string, by: CheckDecider, heard: "waiting" | "late", turn: Turn): Promise<Refusal> => {
     record(call, "refused", reason, by)
+    if (call.via !== null) return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}` }
     if (turns.get(call.sessionId) !== turn) {
       return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${heard === "late" ? HEARD_LATE : ""}${EARLIER_TURN}` }
     }
@@ -164,20 +166,24 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return fresh
   }
 
+  const tellAgent = async (checker: string, call: GatedCall, text: string): Promise<void> => {
+    if (call.via === null) await options.tell(checker, call.sessionId, text)
+  }
+
   const settleLate = async (call: GatedCall, key: string, permissions: AgentPermissions, decision: Decision, turn: Turn): Promise<void> => {
     const checker = permissions.checker
     if (decision.kind === "unavailable") {
       record(call, "unavailable", decision.reason, "checker")
-      await options.tell(checker, call.sessionId, unavailableText(call, decision.reason))
+      await tellAgent(checker, call, unavailableText(call, decision.reason))
       return
     }
     if (!decision.allow) {
       const refused = await refuse(call, key, permissions, decision.reason, "checker", "late", turn)
-      await options.tell(checker, call.sessionId, refused.text)
+      await tellAgent(checker, call, refused.text)
       return
     }
     passOf(call.sessionId).set(key, { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
-    await options.tell(checker, call.sessionId, lateAllowedText(call, decision.reason))
+    await tellAgent(checker, call, lateAllowedText(call, decision.reason))
   }
 
   const decidingOf = (call: GatedCall, key: string, permissions: AgentPermissions, turn: Turn): Deciding => {
@@ -193,7 +199,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     const isHeld = (): boolean => decidings.get(call.sessionId)?.get(key) === deciding
     const backedUp = armDeadline({ ms: CHECK_PATIENCE_MS, timers: options.clock }, () => {
       if (deciding.waiter !== null || !isHeld()) return
-      options.tell(permissions.checker, call.sessionId, backedUpText(call))
+      tellAgent(permissions.checker, call, backedUpText(call))
         .catch((error: unknown) => { options.report("[tend] a permission check whose review is backed up could not be told:", error) })
     })
     Promise.resolve()
@@ -265,6 +271,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       const permissions = options.permissions()
       if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker."))
       const until = options.clock.now() + CHECK_DEADLINE_MS
+      if (call.via !== null) return ask(call, permissions, until)
       const previous = queues.get(call.sessionId) ?? Promise.resolve()
       const judged = previous.then(() => ask(call, permissions, until))
       queues.set(call.sessionId, judged.then(() => undefined, () => undefined))

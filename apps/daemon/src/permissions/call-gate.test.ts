@@ -33,8 +33,11 @@ const callOf = (subject: string, over: Partial<GatedCall> = {}): GatedCall => ({
   input: { command: subject },
   cwd: "/work/tend",
   policy: null,
+  via: null,
   ...over,
 })
+
+const forSession = (subject: string): GatedCall => callOf(subject, { via: { kind: "on-behalf", stationId: "workers" } })
 
 const world = (options: { permissions?: AgentPermissions; hosted?: readonly string[]; check?: (call: GatedCall) => Promise<unknown> } = {}) => {
   const { clock, advance } = manualClock()
@@ -488,6 +491,51 @@ describe("the person's override", () => {
     const [allowed] = gate.checks({ sessionId: "worker-1" })
     expect(() => gate.allowOnce(allowed!.id)).toThrow("Only a refused call can be allowed once.")
     expect(() => gate.allowOnce("check-404")).toThrow("No check check-404 is held on this daemon.")
+  })
+})
+
+describe("a call a station runs for its session", () => {
+  test("is judged and journalled with the station's hand, but never counts toward the agent's turn or stops it", async () => {
+    const { gate, stopped } = world({ check: refusing })
+    for (const subject of ["one", "two", "three", "three"]) {
+      expect(await gate.judge(forSession(subject))).toEqual({ verdict: "refused", reason: `No: ${subject}`, stopsTurn: false, text: `PERMISSION_DENIED\nCall: Bash ${subject}\nReason: No: ${subject}` })
+    }
+    expect(stopped).toEqual([])
+    expect(gate.checks({}).map(({ subject, by, via }) => ({ subject, by, via }))).toEqual([
+      { subject: "three", by: "checker", via: { kind: "on-behalf", stationId: "workers" } },
+      { subject: "three", by: "checker", via: { kind: "on-behalf", stationId: "workers" } },
+      { subject: "two", by: "checker", via: { kind: "on-behalf", stationId: "workers" } },
+      { subject: "one", by: "checker", via: { kind: "on-behalf", stationId: "workers" } },
+    ])
+    const own = await gate.judge(callOf("one"))
+    expect(own.verdict === "refused" && own.text).toContain("refusal 1 this turn")
+  })
+
+  test("never tells the agent about it: not backed up, not a late verdict", async () => {
+    const answers: ((verdict: unknown) => void)[] = []
+    const { gate, advance, settle, told } = world({ check: () => new Promise<unknown>((resolve) => { answers.push(resolve) }) })
+    const pending = gate.judge(forSession("gh pr list"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    expect(await pending).toMatchObject({ verdict: "pending" })
+    advance(CHECK_PATIENCE_MS)
+    await settle()
+    answers[0]!({ allow: false, reason: "No reads." })
+    await settle()
+    expect(told).toEqual([])
+    expect(gate.checks({})).toMatchObject([{ subject: "gh pr list", verdict: "refused", reason: "No reads." }])
+  })
+
+  test("waits behind none of the agent's own checks, and its pass or refusal is never the agent's", async () => {
+    const answers: ((verdict: unknown) => void)[] = []
+    const { gate, settle } = world({ check: (call) => call.via === null ? new Promise<unknown>((resolve) => { answers.push(resolve) }) : refusing(call) })
+    const own = gate.judge(callOf("gh pr list"))
+    await settle()
+    expect(await gate.judge(forSession("gh pr list"))).toMatchObject({ verdict: "refused" })
+    gate.allowOnce(gate.checks({})[0]!.id)
+    answers[0]!({ allow: false, reason: "Not yours." })
+    expect(await own).toMatchObject({ verdict: "refused", reason: "Not yours." })
+    expect(await gate.judge(forSession("gh pr list"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
   })
 })
 

@@ -1,7 +1,7 @@
 import type { ActionCheckAnswer } from "tend";
 import type { Caller } from "../lib/caller";
 import { omit, opt } from "../lib/decode";
-import { isLive, isTriggered, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./monitor-runner";
+import { isLive, isTriggered, workspaceCwdOf, type MonitorAllowed, type MonitorRunner, type MonitorTend } from "./monitor-runner";
 import { compileMonitor, type MonitorReport } from "../lib/monitor-runtime";
 import { MONITOR_NAME_SHAPE, type SessionMonitors, type WakeAtInput } from "../lib/session-monitors";
 import {
@@ -111,7 +111,7 @@ export const createMonitorActions = ({
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
-	runner: Pick<MonitorRunner, "attempt">;
+	runner: Pick<MonitorRunner, "attempt" | "keep">;
 	sessionMonitors: Pick<SessionMonitors, "wakeAt">;
 	checkerFor(tend: MonitorTend): MonitorCheck;
 	now: () => string;
@@ -160,9 +160,10 @@ export const createMonitorActions = ({
 			if (!answer.ok) throw new Error(`A monitor acts only through an action you may call now; ${then.action} would be refused: ${answer.refusal}`);
 		}
 		const checker = compileMonitor(input.source);
+		const allowed: MonitorAllowed = new Set<string>();
 		const first = await runner.attempt(tend, checker, {
 			owner: owner.sessionId,
-			verdicts: new Map(),
+			allowed,
 			timeoutMs: timeoutSeconds * 1_000,
 			previous: undefined,
 			cwd: workspaceCwdOf(entry),
@@ -188,6 +189,7 @@ export const createMonitorActions = ({
 			last: lastOf(at, first),
 		};
 		await store.add(record);
+		runner.keep(record, checker, allowed);
 		return {
 			monitorId: record.id,
 			name: record.name,

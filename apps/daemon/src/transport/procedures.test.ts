@@ -1627,7 +1627,7 @@ test("the daemon's agent catalogue emits portable schemas for each admitted oper
   await runtime.dispose(); await writer.close()
 })
 
-test("the app and agents cannot mint, revoke, or inspect session grants", async () => {
+test("the app and agents cannot mint, revoke, or inspect session grants, nor judge a session's command for it", async () => {
   const { writer, procedures } = await openWorld()
   try {
     const user = await procedures.tools!({}) as { tools: Array<{ name: string }> }
@@ -1638,6 +1638,9 @@ test("the app and agents cannot mint, revoke, or inspect session grants", async 
     await expect(procedures["grants.mint"]!(input)).rejects.toThrow("only by trusted station code")
     await expect(procedures["grants.revoke"]!({ id: "grant-one" })).rejects.toThrow("only by trusted station code")
     await expect(procedures["grants.calls"]!({})).rejects.toThrow("only by trusted station code")
+    expect(user.tools.some((tool) => tool.name === "permissions.judgeCommand")).toBe(false)
+    expect(agent.tools.some((tool) => tool.name === "permissions.judgeCommand")).toBe(false)
+    await expect(procedures["permissions.judgeCommand"]!({ sessionId: "s-1", argv: ["ls"], cwd: null })).rejects.toThrow("only by trusted station code")
   } finally { await writer.close() }
 })
 

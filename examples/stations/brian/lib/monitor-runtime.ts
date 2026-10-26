@@ -89,7 +89,7 @@ export const boundedReport = (value: unknown): MonitorReport => {
 };
 
 export type MonitorRunTools = {
-	run: MonitorApi["run"];
+	run(argv: readonly string[], options: { cwd?: string; timeoutMs: number; signal: AbortSignal }): Promise<MonitorCommandResult>;
 	previous: MonitorPrevious | undefined;
 	clock: KitTimers;
 	fetch: typeof fetch;
@@ -117,6 +117,7 @@ export const runMonitorOnce = async (
 			tools.run(argv, {
 				...options,
 				timeoutMs: Math.min(options.timeoutMs ?? timeoutMs, timeoutMs),
+				signal: controller.signal,
 			}),
 		fetch: ((input, init) =>
 			tools.fetch(input, {

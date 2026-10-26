@@ -23,9 +23,14 @@ A monitor adds no reach the Worker lacked, only a clock. Every `api.run`
 command is judged by `tend.permissions.judgeCommand` as the Worker's own
 shell call, at its program's door, before it runs (SC-Q5, 25 Oct): a refused
 command never runs and fails the run with the refusal, and three such runs
-pause the monitor like any error. An allowed or refused verdict is kept by
-exact argv and cwd until the monitor is edited or the station reloads; a
-verdict the checker has not given yet is asked again on the next run. The
+pause the monitor like any error. An allowed verdict is kept by exact argv
+and cwd from the add on, until the monitor is edited or re-enabled or the
+station reloads, so a checker rule change reaches it only then. A refused or
+unjudged command is asked again on the next run, so an Allow once in Safety
+reaches the monitor's next run; the pause bounds the asks. A verdict that
+arrives after the run timed out or the station stopped never starts the
+command. The checks show in Safety as run by Workers; they never count
+toward the Worker's own turn and the Worker gets no mail about them. The
 code runs through `new Function` on transpiled source on purpose; the other
 boundaries are the timeout, the output bounds, and the managed command
 runner.

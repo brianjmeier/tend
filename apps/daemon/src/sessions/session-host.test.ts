@@ -1369,7 +1369,7 @@ describe("the call gate on Tend calls", () => {
     expect(heard).toEqual([{ checker: "safety", call: {
       sessionId: lead.id, caller: { stationId: "workers", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] },
       door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, cwd: "/work/tend",
-      policy: "Only on a PR Brian asked about.",
+      policy: "Only on a PR Brian asked about.", via: null,
     } }])
     expect(host.gate.checks({ sessionId: lead.id })).toMatchObject([{ verdict: "refused", by: "checker", tool: "actions.prs.review" }])
   })
@@ -1447,6 +1447,24 @@ describe("the call gate on Tend calls", () => {
     await asProgram("claude-code")
     expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "allowed", reason: "No checker gates this session's program." })
     expect(heard).toHaveLength(1)
+  })
+
+  test("a command a station judges for its session is judged where it runs, journalled with the station's hand, never stops the session's turn, and its allow-once mails the session nothing", async () => {
+    const heard: GatedCall[] = []
+    const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Workers ask PRs for GitHub reads." } }, { ...PERMISSIONS, gated: ["tend", "pi"] })
+    await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id
+      ? { ...session, run: { kind: "conversation", keepAlive: false, rest: { kind: "none" }, program: "pi", sessionFile: "/tmp/history.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } } } as typeof session
+      : session) })) }))
+    for (const _ of [1, 2, 3, 4, 5, 6]) await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })
+    expect(heard.map((call) => [call.cwd, call.via])).toEqual(Array.from({ length: 6 }, () => ["/work/other", { kind: "on-behalf", stationId: "workers" }]))
+    const own = await host.judgeProgramCall(lead.id, { door: "pi", tool: "bash", input: { command: "gh pr view 1" }, cwd: "/work/tend" })
+    expect(own.verdict === "refused" && own.text).toContain("refusal 1 this turn")
+    const checks = host.gate.checks({ sessionId: lead.id })
+    expect(checks.at(-1)).toMatchObject({ subject: "gh pr list", via: { kind: "on-behalf", stationId: "workers" } })
+    await host.verbsFor("safety").allowOnce!({ checkId: checks.at(-1)!.id })
+    const bodies = (writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
+    expect(bodies.filter((body) => body.includes("The person allowed"))).toEqual([])
+    expect(await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
   })
 
   test("a station reads only the checks of its own sessions, and only the checker station may allow one once", async () => {

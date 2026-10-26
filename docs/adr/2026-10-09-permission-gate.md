@@ -40,8 +40,8 @@ MCP, Tend actions — by rules he can tweak.
 3. **Judging is station code.** `defineStation({ checker: { check(tend,
    { call, transcript }, ctx) } })` answers `{ allow, reason }`. A `GatedCall`
    is `{ sessionId, caller { stationId, displayName, refs }, door, kind, tool,
-   subject, input, cwd, policy }`; `kind` is shell, edit, read, mcp, tend, web
-   or other. `transcript` reads the judged session's conversation. The checker's
+   subject, input, cwd, policy, via }`; `kind` is shell, edit, read, mcp, tend,
+   web or other; `via` is null for the agent's own call (see 7). `transcript` reads the judged session's conversation. The checker's
    own sessions are gated too; it judges them without asking itself. Core
    ships no rules, prompt or model.
 
@@ -87,8 +87,14 @@ MCP, Tend actions — by rules he can tweak.
    code judge an argv it runs on behalf of one of its own sessions as that
    session's own shell call at its program's door (`bash` for Pi, `Bash` for
    Claude Code), before running it. A program the gate does not cover answers
-   allowed, as the session's own call would run. A refusal counts toward the
-   session's turn like its own. Workers monitors use it for every `api.run`.
+   allowed, as the session's own call would run. The call carries the
+   station's hand (`via`), is judged in the cwd it runs in, and is journalled
+   like the session's own, but it is not the agent's call: it never counts
+   toward the agent's turn or stops it, never waits behind the agent's own
+   checks, and the agent is told nothing about it (no backed-up, late-verdict
+   or allow-once mail). A pass from Allow once or a late allow is kept apart
+   from the agent's calls and covers only the station's next run of it.
+   Workers monitors use it for every `api.run`.
 
 ## Brian's checker
 

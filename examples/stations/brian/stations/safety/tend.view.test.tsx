@@ -11,13 +11,13 @@ afterEach(() => { cleanup(); });
 
 const check = (over: Partial<SafetyDraw["checks"][number]>): SafetyDraw["checks"][number] => ({
 	id: "chk-1", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" },
-	door: "claude-code", kind: "shell", tool: "Bash", subject: "git push origin main", verdict: "refused", reason: "Brian asked for a branch.", by: "checker", ...over,
+	door: "claude-code", kind: "shell", tool: "Bash", subject: "git push origin main", verdict: "refused", reason: "Brian asked for a branch.", by: "checker", via: null, ...over,
 });
 
 const DRAW: SafetyDraw = {
 	checks: [
 		check({}),
-		check({ id: "chk-2", subject: "curl https://x", verdict: "unavailable", reason: "Claude Code sign-in expired" }),
+		check({ id: "chk-2", subject: "curl https://x", verdict: "unavailable", reason: "Claude Code sign-in expired", via: { kind: "on-behalf", stationId: "workers" } }),
 		check({ id: "chk-3", subject: "bun test", verdict: "allowed", reason: "Matched bun*" }),
 	],
 	rules: [
@@ -53,6 +53,8 @@ describe("the Safety page", () => {
 		expect(lines[0]!.textContent).toContain("amber-otter");
 		expect(lines[0]!.querySelector("[data-call]")!.textContent).toBe("git push origin main");
 		expect(lines[0]!.querySelector("[data-reason]")!.textContent).toBe("Brian asked for a branch.");
+		expect(lines[0]!.textContent).not.toContain("run by");
+		expect(lines[1]!.textContent).toContain("amber-otter · run by workers");
 		expect(lines[1]!.textContent).toContain("Checker down");
 		expect(view.container.textContent).toContain("The checker could not answer some calls");
 	});

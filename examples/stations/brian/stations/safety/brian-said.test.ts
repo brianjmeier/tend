@@ -33,6 +33,7 @@ const pressOf = (sessionId: string): GatedCall => ({
 	input: { pr: 4012 },
 	cwd: "/clones/lead",
 	policy: "When the PRs lead calls this, it acts with Brian's own hand.",
+	via: null,
 });
 const shellOf = (sessionId: string): GatedCall => ({ ...pressOf(sessionId), door: "claude-code", kind: "shell", tool: "Bash", subject: "curl https://example.com", input: {}, policy: null });
 

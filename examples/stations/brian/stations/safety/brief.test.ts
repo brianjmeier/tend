@@ -17,6 +17,7 @@ const CALL: GatedCall = {
 	input: { pr: 3846, instruction: "against the ADR" },
 	cwd: "/clones/lead",
 	policy: "Only on a PR Brian asked about.",
+	via: null,
 };
 
 describe("the reviewer's brief", () => {

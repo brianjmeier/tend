@@ -1313,21 +1313,22 @@ export const createSessionHost = (options: {
       subject: `${use.operation} ${JSON.stringify(use.input)}`,
       input: use.input,
       policy: policyWordsFor(use.policy, session.caller.refs),
+      via: null,
     }
   }
 
-  const judgeMappedCall = async (sessionId: string, door: string, call: ProgramCall, input: unknown, cwd: string | null): Promise<ProgramCallAnswer> => {
+  const judgeMappedCall = async (sessionId: string, door: string, call: ProgramCall, input: unknown, cwd: string | null, via: CallVia | null): Promise<ProgramCallAnswer> => {
     if (!gate.covers(door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
     const session = gatedSessionOf(sessionId)
     if (session === null) return { verdict: "unavailable", reason: "The session is not on this daemon.", text: "PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused.", stopsTurn: false }
-    const answer = await gate.judge({ sessionId, caller: session.caller, cwd: session.cwd ?? cwd, ...call, door, input, policy: null })
+    const answer = await gate.judge({ sessionId, caller: session.caller, cwd: via === null ? session.cwd ?? cwd : cwd ?? session.cwd, ...call, door, input, policy: null, via })
     if (answer.verdict === "refused") return answer
     return { ...answer, text: answer.verdict === "allowed" ? "" : answer.text, stopsTurn: false }
   }
 
   const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer> => {
     if (!gate.covers(request.door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
-    return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd)
+    return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd, null)
   }
 
   type ToolListing = "listed" | "abandoned" | "bridge-closed"
@@ -1377,7 +1378,7 @@ export const createSessionHost = (options: {
   const allowOnce = async (input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
     const decoded = decodeTendToolInput("permissions.allowOnce", input)
     const check = gate.allowOnce(decoded.checkId as string)
-    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "steer", when: "now", requestId: `allow-once-${check.id}` }, { kind: "user" })
+    if (check.via === null) await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "steer", when: "now", requestId: `allow-once-${check.id}` }, { kind: "user" })
     return { ...check }
   }
 
@@ -1401,7 +1402,7 @@ export const createSessionHost = (options: {
     const door = found.session.run?.kind === "conversation" ? found.session.run.program : null
     if (door === null || !gate.covers(door)) return { verdict: "allowed", reason: "No checker gates this session's program." }
     const call = programCommandOf(door, decoded.argv as string[])
-    const answer = await judgeMappedCall(sessionId, door, call, { command: call.subject }, decoded.cwd as string | null)
+    const answer = await judgeMappedCall(sessionId, door, call, { command: call.subject }, decoded.cwd as string | null, { kind: "on-behalf", stationId })
     return { verdict: answer.verdict, reason: answer.reason }
   }
 
@@ -4039,7 +4040,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     noteToolsListed,
     noteBridgeClosed,
     whenToolsListed,
-    judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null),
+    judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null, null),
     recordPersonCall,
     readStationCalls,
     agentGrants: async (sessionId, issuer) => {

@@ -14,6 +14,7 @@ const callOf = (sessionId: string, subject = "git push origin main"): GatedCall 
 	input: { command: subject },
 	cwd: "/work/tend",
 	policy: null,
+	via: null,
 });
 const A = "worker-a";
 const MINUTE = 60_000;

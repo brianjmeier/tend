@@ -1,5 +1,5 @@
 import type { ConversationRead } from "../../protocol/src/conversation-pages"
-import type { ConversationTranscriptAnswer, SessionRef } from "./handle"
+import type { CallVia, ConversationTranscriptAnswer, SessionRef } from "./handle"
 
 /** The door a call comes through: Tend's own calls, or one program's tools. */
 export const TEND_DOOR = "tend"
@@ -32,7 +32,8 @@ export type GatedCaller = {
 
 /** One call an agent is about to make. `subject` is the string rules match:
  *  the command, the path, the operation. `policy` is what the station that
- *  offers the call says about who may make it. */
+ *  offers the call says about who may make it. `via` names the station when
+ *  it runs the call for the session rather than the agent making it. */
 export type GatedCall = {
   readonly sessionId: string
   readonly caller: GatedCaller
@@ -43,6 +44,7 @@ export type GatedCall = {
   readonly input: unknown
   readonly cwd: string | null
   readonly policy: string | null
+  readonly via: CallVia | null
 }
 
 /** A session whose gated calls go to the daemon's checker. */
@@ -82,6 +84,7 @@ export type PermissionCheck = {
   readonly verdict: PermissionVerdict
   readonly reason: string
   readonly by: PermissionDecider
+  readonly via: CallVia | null
 }
 
 export type PermissionChecksInput = { sessionId?: string; limit?: number }

@@ -26,6 +26,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	input: {},
 	cwd: "/work/tend",
 	policy: null,
+	via: null,
 	...over,
 });
 
@@ -457,7 +458,7 @@ describe("the reviewer's own calls", () => {
 });
 
 describe("Brian's overrides and rule edits", () => {
-	const refused: PermissionCheck = { id: "chk-7", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash", subject: "bun run deploy:preview", verdict: "refused", reason: "Not asked.", by: "checker" };
+	const refused: PermissionCheck = { id: "chk-7", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash", subject: "bun run deploy:preview", verdict: "refused", reason: "Not asked.", by: "checker", via: null };
 
 	test("Always allow this adds the exact subject to its kind's allow list in the shared file and lets the call run once now", async () => {
 		const { act, disk, allowed, checks } = world({ [RULES]: PI_FILE });

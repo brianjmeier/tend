@@ -40,7 +40,7 @@ function CheckLine({ check, controls }: { readonly check: Check; readonly contro
 	return (
 		<div data-check={check.id} data-verdict={check.verdict} className={LINE}>
 			<span className="font-mono text-fact text-muted">{timeOf(check.at)}</span>
-			<Tip text={`${check.caller.displayName} · ${check.caller.stationId}`}><span className="min-w-0 truncate text-row-title text-ink">{check.caller.displayName}</span></Tip>
+			<Tip text={`${check.caller.displayName} · ${check.caller.stationId}`}><span className="min-w-0 truncate text-row-title text-ink">{check.via === null ? check.caller.displayName : `${check.caller.displayName} · run by ${check.via.stationId}`}</span></Tip>
 			<Tip text={`${check.tool} ${check.subject}`}><span data-call="" className="min-w-0 truncate font-mono text-fact text-ink">{check.subject}</span></Tip>
 			<span className="flex min-w-0 items-center gap-2">
 				<Chip tone={VERDICT_TONE[check.verdict]}>{VERDICT_WORD[check.verdict]}</Chip>

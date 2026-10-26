@@ -58,6 +58,8 @@ const world = () => {
 	const judged: PermissionJudgeCommandInput[] = [];
 	const ran: { argv: readonly string[]; cwd: string | undefined }[] = [];
 	const verdicts = new Map<string, PermissionJudgment>();
+	let held: ReturnType<typeof Promise.withResolvers<PermissionJudgment>> | null = null;
+	const asked = Promise.withResolvers<void>();
 	const tend = {
 		manage: () => Promise.reject(new Error("The monitor world runs no managed work.")),
 		sessions: { send: async (input: { id: string; body: string; requestId: string }) => {
@@ -66,6 +68,10 @@ const world = () => {
 		} },
 		permissions: { judgeCommand: async (input: PermissionJudgeCommandInput): Promise<PermissionJudgment> => {
 			judged.push(input);
+			if (held !== null) {
+				asked.resolve();
+				return held.promise;
+			}
 			return verdicts.get(input.argv.join(" ")) ?? { verdict: "allowed", reason: "Matched gh pr *." };
 		} },
 	} as unknown as MonitorTend;
@@ -86,10 +92,11 @@ const world = () => {
 	});
 	let ids = 0;
 	const sessionMonitors = createSessionMonitors({ store, now: () => clock.now(), newId: () => `monitor-${++ids}` });
+	const monitorRunner = runner();
 	const actions = createMonitorActions({
 		store,
 		roster,
-		runner: runner(),
+		runner: monitorRunner,
 		sessionMonitors,
 		checkerFor: () => async (_owner, operation) => (REFUSALS[operation] === undefined ? { ok: true } : { ok: false, refusal: REFUSALS[operation]! }),
 		now: () => new Date(clock.now()).toISOString(),
@@ -103,8 +110,12 @@ const world = () => {
 		return record;
 	};
 	return {
-		store, stateRoot, tend, calls, mail, runner, add, only, actions, sessionMonitors, clock, judged, ran,
+		store, stateRoot, tend, calls, mail, runner, monitorRunner, add, only, actions, sessionMonitors, clock, judged, ran,
 		judge: (command: string, verdict: PermissionJudgment) => { verdicts.set(command, verdict); },
+		holdJudgments: () => {
+			held = Promise.withResolvers<PermissionJudgment>();
+			return { asked: asked.promise, answer: held.resolve };
+		},
 		alert: () => { status = "alert"; },
 		hang: () => { status = "hang"; return hanging.promise; },
 		fail: (error: Error) => { status = error; },
@@ -306,22 +317,64 @@ test("a monitor's command runs only once the gate allows it as its owner's own c
 	await expect(addCommand(w, "again", COMMAND_SOURCE)).rejects.toThrow("gh pr list was refused: Workers can ask PRs only for GitHub reads.");
 });
 
-test("the same command in the same place is judged once for the monitor's life; another place, or a verdict the checker has not given yet, is asked again", async () => {
+test("an allowed command in the same place is judged once for the monitor's life, from its add on; another place is asked again", async () => {
 	const w = world();
 	await addCommand(w, "open-prs", 'await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"], { cwd: "/work/other" }); return { status: "ok", summary: "read" };');
 	expect(w.judged.map((input) => input.cwd)).toEqual([null, "/work/other"]);
-	const runner = w.runner();
-	await runner.tick(w.tend, running);
-	await runner.tick(w.tend, running);
-	expect(w.judged).toHaveLength(4);
+	await w.monitorRunner.tick(w.tend, running);
+	await w.monitorRunner.tick(w.tend, running);
+	expect(w.judged).toHaveLength(2);
 	expect(w.ran).toHaveLength(9);
-	w.judge("git fetch", { verdict: "pending", reason: "The checker has not answered yet." });
+});
+
+test("a refused or unjudged command is asked again on the next run, so an allow-once reaches it; three unanswered runs pause the monitor and stop the asks", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	w.judge("git fetch", { verdict: "refused", reason: "No fetches." });
 	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["git", "fetch"]); return { status: "ok", summary: "fetched" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
-	await runner.tick(w.tend, running);
-	await runner.tick(w.tend, running);
-	expect(w.judged.slice(4).map((input) => input.argv.join(" "))).toEqual(["git fetch", "git fetch"]);
-	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "git fetch waits on the checker: The checker has not answered yet." } });
-	expect(w.ran).toHaveLength(9);
+	await w.monitorRunner.tick(w.tend, running);
+	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "git fetch was refused: No fetches." } });
+	w.judge("git fetch", { verdict: "allowed", reason: "The person allowed this call once." });
+	await w.monitorRunner.tick(w.tend, running);
+	expect(await w.only()).toMatchObject({ consecutiveFailures: 0, last: { status: "ok", summary: "fetched" } });
+	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list", "git fetch"]);
+	w.judge("git status", { verdict: "unavailable", reason: "The checker is down." });
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["git", "status"]); return { status: "ok", summary: "clean" };', updatedAt: "2026-10-09T14:00:00.000Z" }));
+	for (const _ of [1, 2, 3, 4, 5]) await w.monitorRunner.tick(w.tend, running);
+	expect(w.judged.filter((input) => input.argv.join(" ") === "git status")).toHaveLength(3);
+	expect(await w.only()).toMatchObject({ paused: { reason: "git status could not be judged: The checker is down." } });
+});
+
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("a command whose verdict comes after its monitor timed out never starts", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["git", "fetch"]); return { status: "ok", summary: "fetched" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
+	const { asked, answer } = w.holdJudgments();
+	const ticking = w.monitorRunner.tick(w.tend, running);
+	await asked;
+	await w.clock.advance(5_000);
+	await ticking;
+	answer({ verdict: "allowed", reason: "Allowed late." });
+	await nextTurn();
+	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "The monitor timed out after 5000ms." } });
+	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
+});
+
+test("a command whose verdict comes after its station stopped never starts", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["git", "fetch"]); return { status: "ok", summary: "fetched" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
+	const { asked, answer } = w.holdJudgments();
+	const stopping = new AbortController();
+	const ticking = w.monitorRunner.tick(w.tend, stopping.signal);
+	await asked;
+	stopping.abort();
+	await ticking;
+	answer({ verdict: "allowed", reason: "Allowed late." });
+	await nextTurn();
+	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
 });
 
 test("a station stop aborts a running check's fetch and leaves the monitor as it stood", async () => {
