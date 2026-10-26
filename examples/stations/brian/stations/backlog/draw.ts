@@ -22,6 +22,7 @@ export type DrawWorld = {
   refsOf: (sessionId: string | null) => WornRef[]
   facets: Facets | null
   asks: readonly Ask[]
+  leads: ReadonlyMap<string, string>
   now: () => number
 }
 
@@ -52,6 +53,7 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
     },
     readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
     restingUntil: standing.restingUntil(),
+    leads: Object.fromEntries(world.leads),
     unreadable: null,
   }
 }

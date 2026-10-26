@@ -6,7 +6,9 @@ import type { SessionPeer, SessionPeerRef } from "tend"
 
 import { R16_UNSAID } from "../../testing/r16-fence"
 import { projectLeadRefsOf, type Project } from "./lib/projects"
-import { isLivePeer, leadLivesFile, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, tendLeads, type LeadGlance } from "./project-lead"
+import { amongLeads } from "./lib/among-leads"
+import { renameSession } from "./lib/session-identity"
+import { isLivePeer, leadLivesFile, leadsHeld, PROJECT_LEAD_SKILL, projectLeadGrants, projectLeadSkill, projectLeadSpawn, tendLeads, type LeadGlance } from "./project-lead"
 
 const DEADLINES = { id: "p1", name: "Deadlines" }
 const DIGEST = { id: "p2", name: "Digest" }
@@ -49,31 +51,43 @@ const world = (peersOf: Record<string, readonly SessionPeer[] | "unread">, wereL
 }
 
 
-test("the lead's brief names its project and what it reads and tells, and carries the fence: no ticket is started, ranked or owed, and Brian decides what is worked on", () => {
+test("the lead's brief names its project and what it reads, and carries the fence: no ticket is started, ranked or owed, and Brian decides what is worked on", () => {
   const brief = projectLeadSkill(DEADLINES, "backlog")
   expect(brief).toContain("Deadlines")
   expect(brief).toContain("`actions.backlog.projectDesk` with `{project: \"p1\", tickets: \"cached\"}`")
   expect(brief).toContain("`actions.backlog.projectThread`")
-  expect(brief).toContain("`actions.backlog.ticketNote`")
-  expect(brief).toContain("`sessions.send`")
-  expect(brief).toContain("`delivery: \"steer\", when: \"now\"`")
-  expect(brief).toContain("send `when: \"running\"`, so you never wake it. Refused, it is not running: leave a ticket note on its ticket instead.")
   expect(brief).toContain("Brian decides what is worked on")
-  expect(brief).toContain("Each session's ticket is its own scope")
   expect(brief).toContain("never that it should be started")
-  expect(brief).toContain("don't restate what happens to a PR after it opens; Workers already know. Write \"open it as a draft and call done\".")
   expect(brief).not.toMatch(R16_UNSAID)
 })
 
-test("the lead holds the project's reads and ticket notes on Backlog and its own session's mail, and no press that starts, specs, delegates, files or changes work", () => {
+test("the lead only watches: it never messages, steers, wakes or starts a Worker, leaves no ticket notes, and writes no PR handling into the project's files", () => {
+  const brief = projectLeadSkill(DEADLINES, "backlog")
+  expect(brief).toContain("Never message, steer, wake or start a Worker or any other session on the project.")
+  expect(brief).toContain("tell him, on your page and in your reply, which session to switch into and what to do there")
+  expect(brief).toContain("Never write how pull requests are handled into the project's files or docs")
+  expect(brief).toContain("Never ask a lead to pass words to its Workers.")
+  expect(brief).not.toContain("ticketNote")
+  expect(brief).not.toContain("when: \"running\"")
+})
+
+test("the status page on the lead's board is the station's, and the lead's notes go on a page of its own linking the sessions they name", () => {
+  const brief = projectLeadSkill(DEADLINES, "backlog")
+  expect(brief).toContain("Backlog keeps the page `status` on your board `project`")
+  expect(brief).toContain("The `status` page is the station's: never redraw, edit or remove it, and keep no timer to refresh it.")
+  expect(brief).toContain("a page of your own beside it, such as \"switch into silver-mole: it needs X\"")
+  expect(brief).toContain("`data-board-session=\"<session id>\"`")
+})
+
+test("the lead holds the project's reads on Backlog and its own session's mail, and no press that starts, specs, delegates, files, notes or changes work", () => {
   const grants = projectLeadGrants("lead-1", "backlog")
   expect(grants).toEqual([
-    { operations: ["actions.backlog.ticketNote", "actions.backlog.projectDesk", "actions.backlog.projectThread", "actions.backlog.projectClosed"], resources: ["@action"] },
+    { operations: ["actions.backlog.projectDesk", "actions.backlog.projectThread", "actions.backlog.projectClosed"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: ["lead-1"] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
   const operations = grants.flatMap((grant) => grant.operations)
-  expect(operations.filter((operation) => /start|spec|delegate|collaborate|create|split|update|comment|post|open|report|spawn|revive|prompt|requests\.|actions\.workers|actions\.prs/i.test(operation))).toEqual([])
+  expect(operations.filter((operation) => /start|spec|delegate|collaborate|create|split|update|comment|post|open|report|spawn|revive|prompt|note|requests\.|actions\.workers|actions\.prs/i.test(operation))).toEqual([])
 })
 
 test("a lead is spawned resting, wearing its project's ref and the lead's role, with its brief as a skill: its program never starts", () => {
@@ -224,9 +238,8 @@ test("the lead's brief says how to find the other leads, mail them and wait for 
   expect(brief).toContain("## Other leads")
   expect(brief).toContain('`sessions.peers` `{kind: "leads", id: "lead"}`')
   expect(brief).toContain("station's lead or a project's lead")
-  expect(brief).toContain("Ask the Workers, Pull Requests and Backlog leads for what their stations do")
+  expect(brief).toContain("Ask the Workers, Pull Requests and Backlog leads what their stations do")
   expect(brief).toContain("Tend carries that reply back to it, so never mail it an answer")
-  expect(brief).toContain("Mail only your project's sessions and other leads; never another project's Workers: ask that project's lead.")
   expect(brief).toContain("Never start a ticket, take one")
 })
 
@@ -245,4 +258,32 @@ test("a lead whose wearing throws is logged and passed over: the other leads are
   expect(f.wore).toEqual(["lead-ok"])
   expect(f.logged).toEqual(["project lead lead-throws could not wear the leads ref: identity moved"])
   expect(f.spawned).toEqual(["p2"])
+})
+
+test("a pass with the leads ref already worn writes no session update: the identity is read, and no rename is sent", async () => {
+  const renames: unknown[] = []
+  const sessions = {
+    identity: async () => ({ displayName: "Lead · Deadlines", subtitle: null, refs: [...projectLeadRefsOf(DEADLINES, "backlog"), { kind: "leads", id: "lead" }], identityRevision: 4 }),
+    rename: async (_id: string, rename: unknown) => { renames.push(rename) },
+  }
+  await renameSession(sessions, "lead-p1", amongLeads)
+  expect(renames).toEqual([])
+  const f = world({ p1: [peer("w-builder")] }, ["p1"])
+  await tendLeads(f.life, [DEADLINES], [{ ...lead("lead-p1", "p1", "idle"), refs: [...projectLeadRefsOf(DEADLINES, "backlog"), { kind: "leads", id: "lead" }] }])
+  await tendLeads(f.life, [DEADLINES], [{ ...lead("lead-p1", "p1", "idle"), refs: [...projectLeadRefsOf(DEADLINES, "backlog"), { kind: "leads", id: "lead" }] }])
+  expect(f.wore).toEqual([])
+})
+
+test("a pass says each followed project's lead, on Backlog or among its peers, and its peers when they were read", async () => {
+  const f = world({ p1: [peer("w-builder")], p2: [peer("w-other"), leadPeer("lead-away", "p2")], p3: "unread" }, ["p3"])
+  const seen = await tendLeads(f.life, [DEADLINES, DIGEST], [lead("lead-p1", "p1", "idle")])
+  expect(seen.map((one) => [one.project, one.lead, one.peers?.map((p) => p.id) ?? null])).toEqual([["p1", "lead-p1", ["w-builder"]], ["p2", "lead-away", ["w-other", "lead-away"]], ["p3", null, null]])
+})
+
+test("the station holds each project's lead until it no longer stands: a pass that misses it keeps it, an archived one drops, a newly seen one replaces it", async () => {
+  const standing = new Set(["lead-p1"])
+  const held = await leadsHeld(new Map([["p1", "lead-p1"], ["p2", "lead-gone"]]), [{ project: "p1", lead: null, peers: null }, { project: "p3", lead: "lead-p3", peers: [] }], async (id) => standing.has(id))
+  expect([...held]).toEqual([["p1", "lead-p1"], ["p3", "lead-p3"]])
+  const moved = await leadsHeld(held, [{ project: "p1", lead: "lead-new", peers: [] }], async () => false)
+  expect([...moved]).toEqual([["p1", "lead-new"]])
 })

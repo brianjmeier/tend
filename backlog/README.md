@@ -259,6 +259,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-105 — Upkeep runs as many builders at once as its buildersAtOnce setting allows, six unless set](upkeep/issues/105-builders-at-once-is-a-setting.md) | bug | done |
 | [UPK-106 — A project's workflow file can't hand a Worker the PRs station's jobs](upkeep/issues/106-project-files-never-hand-workers-prs-jobs.md) | bug | done |
 | [UPK-107 — Nothing in an ask, its answer or a mail is refused for length: long text is attached the way a long message is](upkeep/issues/107-long-text-in-asks-and-mail-is-attached.md) | bug | done |
+| [UPK-108 — A project lead is a desk and a board: its chat beside a status page the station keeps, linking every session](upkeep/issues/108-project-lead-desk-and-board.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

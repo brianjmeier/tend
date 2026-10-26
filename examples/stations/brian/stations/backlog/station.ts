@@ -1,4 +1,5 @@
 
+import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 import { isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
@@ -31,7 +32,7 @@ import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { createDueDateAsks } from "./due-dates"
-import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
+import { PROJECT_REF_KIND, TICKET_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { amongLeads } from "./lib/among-leads"
 import { createLeadTalkBack } from "./lib/lead-talk-back"
@@ -47,10 +48,13 @@ import { reportInput, reportOf, type ReportInput } from "./report"
 import type { Settings } from "./settings"
 import type { Facets, Ticket, TicketSource, TicketStanding } from "./sources/contract"
 import type { Owing } from "./owed-specs"
-import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, glanceOnDesk, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer } from "./project-desk-model"
+import { PROJECT_CLOSED_ACTION, PROJECT_DESK_ACTION, PROJECT_THREAD_ACTION, glanceOnDesk, readClosedTickets, readProjectDesk, readProjectThread, type DeskIo, type DeskPeer, type TicketsRead } from "./project-desk-model"
 import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tickets"
 import { prsPath, prsUnder, readPrs } from "./lib/published-prs"
-import { isLivePeer, leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
+import { decodeLeaseBook, type FeedEntry, type Lease } from "./lib/pr-leases"
+import { feedPath, leaseBookPath } from "./lib/lease-paths"
+import { isLivePeer, leadLivesFile, leadsHeld, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife, type LeadSeen } from "./project-lead"
+import { createStatusPages, projectStatusOf, statusPageOf, type StatusQuestion } from "./project-status"
 import { linearSource } from "./sources/linear"
 import { FILED_AFTER_GIVE_UP, makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
@@ -418,21 +422,53 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     return project === null ? [] : [{ slot: `project-lead-${project}`, station: stationId, name: session.displayName, session }]
   }), sessions).then((failures) => { for (const failure of failures) logLine(`project lead talk-back could not mail: ${failure.message}`) })
   const inLeadTurn = inTurnsPerOwner()
-  const spawnedLeads = new Map<string, string>()
+  const heldLeads = new Map<string, string>()
   type StandingLead = { readonly id: string; readonly isAlive: boolean }
   const leadStanding = async (tend: BacklogTend, project: string, sessions: StationProps["sessions"]): Promise<StandingLead | null> => {
     const own = projectLeadOf(sessions, project)
     if (own !== null) return { id: own.id, isAlive: own.alive }
     const elsewhere = projectLeadAmongPeers(await peersOn(tend, { kind: PROJECT_REF_KIND, id: project }), project)
     if (elsewhere !== null) return { id: elsewhere.id, isAlive: isLivePeer(elsewhere) }
-    const spawned = spawnedLeads.get(project)
+    const spawned = heldLeads.get(project)
     return spawned !== undefined && (await isOnBoard(tend.sessions, spawned)) ? { id: spawned, isAlive: false } : null
   }
   const spawnLead = (tend: BacklogTend, sessions: StationProps["sessions"]) => (project: Project) => inLeadTurn(project.id, async () => {
     if ((await leadStanding(tend, project.id, sessions)) !== null) return
     const { id } = await tend.sessions.spawn(projectLeadSpawn(project, stationId))
-    spawnedLeads.set(project.id, id)
+    heldLeads.set(project.id, id)
   })
+  const statusPages = createStatusPages(stationId)
+  const questionsOn = (ticket: string): readonly StatusQuestion[] =>
+    openAsksOf(asks).filter((ask) => ask.to.kind === "you" && ask.about?.kind === TICKET_REF_KIND && ask.about.id.toUpperCase() === ticket.toUpperCase()).map((ask) => ({ question: ask.question, session: ask.from.kind === "session" ? ask.from.id : null }))
+  const holdLeads = async (tend: BacklogTend, seen: readonly LeadSeen[]) => {
+    const held = await leadsHeld(heldLeads, seen, (id) => isOnBoard(tend.sessions, id))
+    heldLeads.clear()
+    for (const [project, id] of held) heldLeads.set(project, id)
+  }
+  const leaseText = (path: string): Promise<string | null> => readFile(path, "utf8").catch(() => null)
+  const leasesNow = async (): Promise<readonly Lease[]> => {
+    try { return decodeLeaseBook(await leaseText(leaseBookPath(environment))).leases } catch (error) {
+      logLine(`the PR lease book did not read for the status pages: ${messageOf(error)}`)
+      return []
+    }
+  }
+  const feedOf = async (project: string): Promise<readonly FeedEntry[]> =>
+    ((await leaseText(feedPath(environment, project))) ?? "").split("\n").flatMap((line): FeedEntry[] => {
+      if (line === "") return []
+      try { return [JSON.parse(line) as FeedEntry] } catch { return [] }
+    })
+  const keepStatusPages = async (standing: Store, tend: BacklogTend, sessions: StationProps["sessions"], seen: readonly LeadSeen[]) => {
+    if (typeof tend.board?.read !== "function" || typeof tend.board.patch !== "function") return
+    const leases = await leasesNow()
+    for (const { project: id, peers } of seen) {
+      const lead = heldLeads.get(id)
+      const project = await projectWithId(id)
+      if (lead === undefined || peers === null || project === null || !sessions.some((session) => session.id === lead)) continue
+      const tickets = await deskTicketsHeld.read(standing.io.tickets, id, "open", "cached").then((read): TicketsRead => ({ kind: "read", tickets: [...read] }), (error: unknown): TicketsRead => ({ kind: "unread", why: messageOf(error) }))
+      const status = projectStatusOf({ project, tickets, peers: peers.map(deskPeerOf), prs: prsUnder(await readPrs(prsFile), id), questionsOn, leases: leases.filter((lease) => lease.project === id), feed: await feedOf(id) })
+      await statusPages.keep(tend, lead, project, statusPageOf(status)).catch((error: unknown) => logLine(`project lead ${lead} status page could not be drawn: ${messageOf(error)}`))
+    }
+  }
   const leadLifeOf = (tend: BacklogTend, sessions: StationProps["sessions"]): LeadLife => ({
     peers: (ref) => peersOn(tend, ref),
     spawn: spawnLead(tend, sessions),
@@ -449,7 +485,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       const standing = await leadStanding(tend, project.id, ctx.sessions)
       if (standing !== null) return standing
       const created = await tend.sessions.spawn(projectLeadAsked(project, stationId))
-      spawnedLeads.set(project.id, created.id)
+      heldLeads.set(project.id, created.id)
       return { id: created.id, isAlive: true }
     })
     await relaySaid(tend.sessions, provided, { text: input.words, by: "user" }, `project-lead-${profile.execution.newId()}`)
@@ -529,7 +565,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
     quietly(renameSession(tend.sessions, sessionId, wearingTicket(ticket, conversationRefs(ticket, stationId, String(now())))))
 
-  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
+  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), leads: heldLeads, now })
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
@@ -596,7 +632,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await standing.pruneIntents()
           const index = await publish(standing, ctx)
           await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps))
-          await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
+          const seen = (await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))) ?? []
+          await quietly(holdLeads(tend as BacklogTend, seen))
+          await quietly(keepStatusPages(standing, tend as BacklogTend, ctx.sessions, seen))
           await quietly(askDueDates(tend as BacklogTend, ctx.sessions))
           await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
           await quietly(lead.tick(tend, ctx.sessions))

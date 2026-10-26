@@ -233,32 +233,28 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   updates through its source drops every held list. An
   agent granted them reads only a project whose ref it carries, as
   `sessions.peers` would let it, or the project it leads.
-  `deskModelOf` turns a read into the desk: open tickets, then closed ones
-  (folded under a press, read when it unfolds and then counted, their titles muted), each in Linear's manual order
-  (`sortOrder`, lowest first), with Linear's status (a closed one's own
-  state: Done, Canceled), priority and cycle and the live work on it (filed by `onTickets`;
-  a session's name never repeats its ticket's title), then the pull requests
-  no working session wears as a `pr` ref (`prsWorn`), each with PRs' state
-  dot and word and opening the PR's desk on the PRs station that published
-  it, or GitHub where the shell cannot open another station's desk (filed
-  by `filedOnTickets`), work and pull requests on a ticket the project no
-  longer lists apart. The facts say how long ago PRs read GitHub whenever a
-  pull request shows, so rows PRs stopped refreshing read as old. The desk holds the thread it has read:
-  `caughtUp` joins each fresh newest page to it, and when the page does not
-  meet it reads the pages before until one does, so no message drops out;
-  past five pages it begins again from what it read. `withOlder` adds the
-  page before the cursor. `threadOf` orders it oldest first, names each end
-  by its session's callsign, and names each message's place in the recipient's
-  transcript `(to.id, revision)`: the sender's chip opens the sender, the
-  recipient's chip opens the recipient at that message. A search press opens
-  Backlog's filters on the project. The desk reads again every 30 seconds and
-  keeps what it holds when a read fails. Below the thread stands the project
-  lead: its callsign and state and its conversation in place, found among
-  Backlog's own sessions by its lead role, else among the project's peers
-  wherever it stands (`projectLeadAmongPeers`), and in no work row though the
-  desk's read lists it among the project's sessions; with none standing, a
-  composer whose words go through `projectLead`. Nothing on the desk starts,
-  wakes or proposes work.
+  These reads are the lead's; the desk itself reads none of them. The desk
+  is the lead's desk alone, full width: its conversation and its board,
+  through the shell's `Conversation`. The lead is the one the station names
+  in its draw (`leads`, project id to session id), else the one Brian's
+  words just opened; with none, a composer whose words go through
+  `projectLead`. Nothing polls for the lead, so a brief gap in a station
+  list never unmounts its chat. A search press opens Backlog's filters on
+  the project. Nothing on the desk starts, wakes or proposes work.
+- **project-status.ts** — the lead's status page. Each pass, for every
+  project whose lead stands on Backlog, `projectStatusOf` reads the
+  project's open tickets (the held list), its peers (the read `tendLeads`
+  just made), the PRs Pull Requests published, the PR leases and the
+  project's write feed (`lib/pr-leases`, `lib/lease-paths`), and the
+  questions sessions asked Brian about each ticket. `statusPageOf` draws
+  one row per ticket (title and state, each PR with its state, lease holder
+  and open gates, each Worker with a `data-board-session` link and its
+  state, the open questions), and above them what needs Brian now and what
+  moved lately, each naming the session to switch into.
+  `createStatusPages` keeps it as the page `status` on the lead's board
+  `project`, drawn by Backlog: a pass whose page reads as the board already
+  holds it writes nothing, and a changed one replaces it where Brian left
+  it. No timer redraws it. A tend without boards draws none.
 - **project-lead.ts** — the project lead (spec §5, R13/R14/R16). One per
   project at most: a Backlog session wearing the project ref like any member
   and the role `{kind: "project-lead", id: <project id>, target: <the
@@ -266,7 +262,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `lib/projects`), so station leads and other project leads find it. It is a
   peer: `sessions.peers` lists it, its mail is in the thread, and it reads
   peers' transcripts by the shared ref. The role keeps every stamp off it
-  (`isLeadRef`), names it in the desk's lead slot, and leaves it out of the
+  (`isLeadRef`), names it as the desk's lead, and leaves it out of the
   project's live peers and work rows. Each pass `tendLeads` follows each
   project's live peers (standing, unarchived, not the lead, the conversation
   running, waiting, compacting or idle) against what the last pass saw,
@@ -278,14 +274,17 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   idle lead of its own, and a busy one once it stands idle; a lead moved to
   another station is that station's to rest. No pass revives, prompts or
   mails a lead, and an archived one is not replaced until the next first
-  live peer. The person's `projectLead` (access `user`, his alone) says his
+  live peer. A pass answers each project's lead it saw, on Backlog or
+  among its peers; the station holds it (`leadsHeld`) until it no longer
+  stands, so a pass that misses it keeps naming it. The person's `projectLead` (access `user`, his alone) says his
   words as his own turn, reviving a resting lead or opening one when none
   (a pass and his words take turns per project, so they never open two)
-  stands. Its grants (`projectLeadGrants`) are `ticketNote`, `projectDesk`,
-  `projectThread`, `projectClosed` and its own session's card and mail; `sessions.send` is
-  every agent's base reach. The brief names what it reads and whom it
-  tells, and the R16 fence: no ticket started, ranked or owed, each
-  session's ticket its own scope, Brian deciding what is worked on.
+  stands. Its grants (`projectLeadGrants`) are `projectDesk`,
+  `projectThread`, `projectClosed` and its own session's card and mail. The
+  lead watches: its brief says the `status` page is the station's, its own
+  notes go on a page of its own, it never messages, steers, wakes or starts
+  a Worker, writes no PR handling into project files, and carries the R16
+  fence: no ticket started, ranked or owed, Brian deciding what is worked on.
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved. Who it is from is the request's verified

@@ -42,6 +42,7 @@ export type BacklogDrawLike = {
   readonly filter: FilterState
   readonly readAge: number | null
   readonly restingUntil?: number | null
+  readonly leads?: Readonly<Record<string, string>>
   readonly unreadable: string | null
 }
 

@@ -2230,7 +2230,7 @@ test("a project's lead is its peers' peer: its project's reads list it, and a se
   expect(await f.invoke("projectDesk", { project: "p1", tickets: "cached" }, agentCaller("w-builder"))).toMatchObject({ kind: "known", peers: [{ id: lead!.id, callsign: `called-${lead!.id}`, station: { id: "backlog" } }, { id: "w-builder" }] })
 })
 
-test("a project's lead reaches its project's reads and ticket notes and its own session, and nothing else; it reads its own project's desk, never another's", async () => {
+test("a project's lead reaches its project's reads and its own session, and nothing else: no ticket notes; it reads its own project's desk, never another's", async () => {
   const f = await fixture()
   await f.loop()
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
@@ -2238,7 +2238,7 @@ test("a project's lead reaches its project's reads and ticket notes and its own 
   const glance = { ...f.kit.props().find((session) => session.id === sessionId)!, machine: "m" }
   const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   expect(await f.station.sessionCapabilities!.forSession(glance, ctx)).toEqual([
-    { operations: ["actions.backlog.ticketNote", "actions.backlog.projectDesk", "actions.backlog.projectThread", "actions.backlog.projectClosed"], resources: ["@action"] },
+    { operations: ["actions.backlog.projectDesk", "actions.backlog.projectThread", "actions.backlog.projectClosed"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
@@ -2248,7 +2248,32 @@ test("a project's lead reaches its project's reads and ticket notes and its own 
   expect(f.station.actions?.projectThread?.access).toBe("all")
 })
 
-test("a lead's note to a ticket a working session holds reaches it as a steer, and starts nothing", async () => {
+test("a pass names the project's lead in the draw and keeps the status page on its board: drawn once, never again while nothing moved; a tend without boards still names the lead", async () => {
+  const f = await fixture()
+  await f.loop()
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  await f.loop()
+  const [lead] = leadOn(f)
+  expect(lead).toBeDefined()
+  expect(f.lastDraw().leads).toEqual({ p1: lead!.id })
+  const patches: { session?: string; board: string; ops: readonly { op: string; shape?: { id: string; html?: string } }[] }[] = []
+  let shapes: { id: string; kind: string; html?: string }[] = []
+  Object.assign(f.tend, { board: {
+    read: async () => ({ boards: shapes.length === 0 ? {} : { project: { revision: patches.length, shapes } }, owner: { session: lead!.id } }),
+    patch: async (input: (typeof patches)[number]) => {
+      patches.push(input)
+      shapes = input.ops.flatMap((op) => (op.shape === undefined ? [] : [{ kind: "html", ...op.shape }]))
+      return {}
+    },
+  } })
+  await f.loop()
+  await f.loop()
+  expect(patches.map((patch) => [patch.session, patch.board])).toEqual([[lead!.id, "project"]])
+  expect(shapes[0]?.html).toContain("data-board-session=\"w-builder\"")
+  expect(f.lastDraw().leads).toEqual({ p1: lead!.id })
+})
+
+test("an agent's note to a ticket a working session holds reaches it as a steer, and starts nothing", async () => {
   const f = await fixture()
   await f.loop()
   f.elsewhere.push({ ...workerOn("w-builder", "THE-1", "running"), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
