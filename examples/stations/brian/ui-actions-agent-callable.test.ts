@@ -34,7 +34,9 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 		projectLead: "a project's lead hears Brian's words as his own turn; no agent speaks to it in his place (ruling 2026-10-16)",
 	},
 	prs: {},
-	workers: {},
+	workers: {
+		readSavedCode: "no session reads another session's saved code, and nothing is shared before a lock; the sources are Brian's to read (SC-Q7, SC-02)",
+	},
 	retrospective: {},
 	tunnels: {},
 	shells: {},
