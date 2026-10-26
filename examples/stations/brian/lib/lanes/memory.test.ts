@@ -33,13 +33,15 @@ describe("today's file", () => {
     expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane question")
   })
 
-  test("a failure keeps whether the station or the worker failed; one written before it said so reads as the worker's, and any other is refused", () => {
+  test("a failure keeps whether the station or the worker failed; one written before it said so reads as the worker's, one written before usage limits were told apart says so, and any other is refused", () => {
     const failed = remember(emptyMemory<null, Lane>(), { kind: "failed", session: session("s"), stamp: "h1", why: "report refused", error: { category: "station", message: "report refused", retryable: false } }, "fix")
     const text = encodeState(5, new Map([[7, failed]]), { fixing: "on", reviewing: "off" }, emptyLedger())
-    expect(decodeState(text, SPEC).memories.get(7)?.failures.fix).toEqual({ at: "h1", count: 1, why: "report refused", retryable: false, by: "station" })
+    expect(decodeState(text, SPEC).memories.get(7)?.failures.fix).toEqual({ at: "h1", count: 1, why: "report refused", retryable: false, by: "station", limitsKnown: true })
     const older = JSON.parse(text) as { memories: Record<string, { failures: Record<string, Record<string, unknown>> }> }
     delete older.memories["7"]!.failures.fix!.by
     expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.failures.fix?.by).toBe("worker")
+    delete older.memories["7"]!.failures.fix!.limitsKnown
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.failures.fix?.limitsKnown).toBe(false)
     older.memories["7"]!.failures.fix!.by = "someone"
     expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane failure")
   })

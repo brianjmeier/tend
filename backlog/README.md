@@ -192,6 +192,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-91 — askBrianSaid finds the session from the label Safety itself prints](upkeep/issues/91-ask-brian-said-accepts-safety-labels.md) | bug | done |
 | [UPK-92 — The PRs nudge retries a failed CodeRabbit answer, resolves on a rate limit, and asks only when CodeRabbit can run](upkeep/issues/92-prs-nudge-retries-and-resolves-coderabbit.md) | bug | done |
 | [UPK-93 — Upkeep frees a builder's clone when its report is finished, and sweeps the clones it left behind](upkeep/issues/93-upkeep-frees-finished-builders-clones.md) | bug | done |
+| [UPK-94 — Backlog: a usage limit is not a failure, a given-up lane rests its worker, and a late report waits on the ticket](upkeep/issues/94-backlog-usage-limits-are-not-give-ups.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

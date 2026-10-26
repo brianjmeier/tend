@@ -37,6 +37,8 @@ export type Io = LaneIo<Report> & {
    *  spec worker could not be archived, with why. */
   rosterRead: () => Promise<RosterRead>
   builders: Builders
+  /** Stop a worker's program, its conversation kept and revivable: nothing wakes it by itself. */
+  rest: (session: Session) => Promise<void>
   stacks: Stacks
   builds: Builds
   owedSpecs: OwedSpecs
@@ -171,7 +173,7 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
     case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why, heldFor: [] } }
     case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }
     case "nothing": return isRevisionDue(subject) ? { kind: "failed", session, stamp, why: "it filed nothing while a spec review's findings stood" } : { kind: "handled", session, stamp, by: filed.lane }
-    case "failed":  return { kind: "failed", session, stamp }
+    case "failed":  return { kind: "failed", session, stamp, why: report.reason }
     case "blocked": return { kind: "parked", session, stamp, assignmentId: assignmentIdOf(filed.execution), waitsOn: report.waitsOn, reason: report.reason }
     case "unclear": return { kind: "cleared", session, clears: "spec", instruction: { text: questionsText(report.questions), by: "station" } }
     case "spec": {

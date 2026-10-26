@@ -3,14 +3,15 @@ import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
 import { lanes, settle, type Io } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
-import { isUnresolvedEffect, manualEffectId, sessionsOf } from "./lib/lanes/memory"
+import { quietly } from "./lib/errors"
+import { givenUpAt, hasLaneGivenUp, isUnresolvedEffect, manualEffectId, NOTHING_CHANGED, sessionsOf, untroubled, without, type Failure } from "./lib/lanes/memory"
 import { stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
 import { decisionOf, isInLoop, reviewOf } from "./loop"
-import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
+import { hasGivenUp, isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
 import type { Builds, BuildSetter } from "./builds"
@@ -48,6 +49,23 @@ const withOwedSpecs = (subjects: Subject[], owed: OwedSpecs): Subject[] => subje
 
 export const LANE_DRAFT = "draft"
 export const NOT_FOUND_READS = 3
+
+export const FILED_AFTER_GIVE_UP = "filed after the station gave up"
+
+const lateReportText = (report: Report): string => {
+  switch (report.kind) {
+    case "spec":     return report.body
+    case "reviewed": return [`Spec review: ${report.verdict} · ${report.why}`, ...report.findings.map((finding) => `- ${finding}`)].join("\n")
+    case "done":     return [`Done · ${report.summary}`, report.pr ?? "", report.why].filter((line) => line !== "").join("\n")
+    case "ready":    return `Ready on ${report.branch} · ${report.summary}\n${report.why}`
+    case "nothing":  return `Nothing to do · ${report.reason}`
+    case "failed":   return `Failed · ${report.reason}`
+    case "blocked":  return `Blocked · ${report.reason}`
+    case "unclear":  return ["Unclear:", ...report.questions.map((question) => `- ${question}`)].join("\n")
+  }
+}
+
+const isLimitGiveUpFromBefore = (failure: Failure): boolean => !failure.limitsKnown && failure.by === "worker" && failure.why === NOTHING_CHANGED
 
 const over = <T extends object>(base: T, changes: Partial<T>): T => Object.create(base, Object.getOwnPropertyDescriptors(changes)) as T
 
@@ -149,6 +167,10 @@ export const makeStore = (outer: Io) => {
     },
     conditions: outer.conditions,
     onStuck: stuckToLead(STATION, stuckTicket),
+    onGiveUp: async (subject, lane, outcome, io) => {
+      const session = outcome.kind === "failed" && outcome.session !== null ? outcome.session : subject.memory.sessions[lane]
+      if (session !== undefined && lanes.some((owned) => owned.name === lane && doesOwnSessions(owned))) await quietly(io.rest(session))
+    },
   })
   const io = core.io
 
@@ -338,7 +360,24 @@ export const makeStore = (outer: Io) => {
     await clearStaleChecks()
   }
 
+  const clearLimitGiveUps = async () => {
+    for (const subject of core.read().subjects) {
+      const cleared = givenUpAt(subject.memory, stampOf(subject)).filter(([, failure]) => isLimitGiveUpFromBefore(failure)).map(([lane]) => lane)
+      if (cleared.length > 0) await core.update(subject.ticket.id, (memory) => cleared.reduce((kept, lane) => untroubled(untroubled({ ...kept, failures: without(kept.failures, lane) }, "worker", lane), "report", lane), memory))
+    }
+  }
+
+  const keepLateReport = async (sessionId: string, report: Report): Promise<boolean> => {
+    const owner = core.sessionOwnerOf(sessionId)
+    const subject = owner === null ? undefined : core.subjectOf(owner.key)
+    if (owner === null || subject === undefined || !hasLaneGivenUp(subject.memory, stampOf(subject), owner.lane)) return false
+    await io.stacks.add(owner.key, { kind: "comment", id: owner.key, text: lateReportText(report), why: FILED_AFTER_GIVE_UP, by: owner.lane })
+    restack(owner.key)
+    return true
+  }
+
   const tick = async () => {
+    await clearLimitGiveUps()
     await core.tick()
     await verifyInterrupted()
   }
@@ -347,7 +386,7 @@ export const makeStore = (outer: Io) => {
     spec:    async (id: string, said: Said | null = null) => {
       const subject = core.subjectOf(id)
       if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
-      if (isInLoop(subject)) throw new Error(`${id} is under spec review; wait for it to land.`)
+      if (isInLoop(subject) && !hasGivenUp(subject)) throw new Error(`${id} is under spec review; wait for it to land.`)
       await core.update(id, (memory) => ({ ...memory, kept: null }))
       return core.actions.press(id, "spec", said, { undoes: true, reopen: {
         route: routeOf(subject, "spec"),
@@ -435,5 +474,5 @@ export const makeStore = (outer: Io) => {
     await io.owedSpecs.remove(io.owedSpecs.tickets().filter(isFinished))
   }
 
-  return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, keepLateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
 }

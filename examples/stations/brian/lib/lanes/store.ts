@@ -676,6 +676,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const kept = memory.sessions[lane]
     if ((kept !== undefined && kept.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
     const ended = { ...stopped.session, running: false }
+    if (ended.limited === true || (hasLaneGivenUp(memory, source.stampOf(subject), lane) && !memory.pressed)) { await update(key, (current) => endedTurn(current, lane, ended)); return }
     const isStrike = hasEndedByItself(ended) && !isStoppedByPerson(ended) && hasMovedNothing(ended, source.progressOf(subject))
     if (isStrike && state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
     if (isStrike) { await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), why: kept?.reportedFailure ?? NOTHING_CHANGED }, lane); return }

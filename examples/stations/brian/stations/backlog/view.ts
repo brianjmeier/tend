@@ -63,7 +63,10 @@ const asksYou: Holds     = (s) => s.memory.question !== null
 const isInLoop: Holds    = isLoopRunning
 const isPending: Holds   = (s) => s.memory.pending !== null
 const isUnspecced = (f: Facts) => !f.isSpecced
-const gaveUpHeadline = (s: Subject): string => `Failed ${givenUpAt(s.memory, stampOf(s))[0]?.[1].count ?? 0} times`
+const gaveUpHeadline = (s: Subject): string => {
+  const failure = givenUpAt(s.memory, stampOf(s))[0]?.[1]
+  return [`Failed ${failure?.count ?? 0} times`, failure?.why ?? ""].filter((part) => part !== "").join(" · ")
+}
 const NOTHING_STACKED: readonly Stacked[] = []
 const stackedOf = (s: Subject): readonly Stacked[] => s.stacked ?? NOTHING_STACKED
 const draftOf = (s: Subject): Proposal[] => {
@@ -130,6 +133,8 @@ export const SITUATIONS: Situation[] = [
   { holds: hasDraft,                         press: "post",   headline: waitingHeadline,                          tone: "warn", state: "needs" },
   { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
   { holds: waitsForMemory,                   press: "stop",   headline: () => "Waiting for memory",               tone: "none", state: "working" },
+  { holds: (f) => hasWorkerGivenUp(f) && !f.isSpecced, press: "spec", headline: gaveUpHeadline,                 tone: "bad",  state: "needs" },
+  { holds: hasWorkerGivenUp,                 press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isInLoop,                         press: "stop",   headline: (s) => loopOf(s)?.headline ?? "",         tone: "ok",   state: "working" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
@@ -138,8 +143,6 @@ export const SITUATIONS: Situation[] = [
   { holds: (f) => parkedOn(f, "spec"),       press: "spec",   headline: parkedHeadline,                           tone: "none", state: "resting" },
   { holds: (f) => parkedOn(f, "start"),      press: "start",  headline: parkedHeadline,                           tone: "none", state: "resting" },
   { holds: hasSpecStalled,                   press: "retrySpec", headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
-  { holds: (f) => hasWorkerGivenUp(f) && !f.isSpecced, press: "spec", headline: gaveUpHeadline,                 tone: "bad",  state: "needs" },
-  { holds: hasWorkerGivenUp,                 press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },
   { holds: isUnspecced,                      press: "spec",   headline: () => "No spec",                          tone: "none", state: "resting" },
   { holds: isBlocked,                        press: null,     headline: blockedHeadline,                          tone: "warn", state: "resting" },

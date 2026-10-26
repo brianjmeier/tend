@@ -51,7 +51,7 @@ import { deskTickets, forgettingDeskTickets, type TicketRead } from "./desk-tick
 import { prsPath, prsUnder, readPrs } from "./lib/published-prs"
 import { isLivePeer, leadLivesFile, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife } from "./project-lead"
 import { linearSource } from "./sources/linear"
-import { makeStore, type Store } from "./store"
+import { FILED_AFTER_GIVE_UP, makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
 import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET_NOTE, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
@@ -813,7 +813,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           const caller = callerOf(ctx.caller)
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
           const standing = await storeOf()
-          const report = standing.validateReport(caller.sessionId, reportOf(input))
+          const filed = reportOf(input)
+          if (await standing.keepLateReport(caller.sessionId, filed)) return { accepted: false, kept: `Backlog had already given up on this ticket, so your report waits on its page for Brian, ${FILED_AFTER_GIVE_UP}. End your turn.` }
+          const report = standing.validateReport(caller.sessionId, filed)
           await reports.file(caller.sessionId, report)
           return { accepted: true }
         }),

@@ -78,6 +78,8 @@ export const backlogIo = (world: IoWorld): Io => {
     const projection = await delegation.reconcile(tend, ctx)
     const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
     const waitingForMemory = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForMemory !== undefined).map((session) => session.id))
+    const waitingForAgent = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForAgent !== undefined).map((session) => session.id))
+    const limited = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForAgent !== undefined || session.conversation?.movedFor !== undefined).map((session) => session.id))
     const turnEnds = new Map(ctx.sessions.flatMap((session) => (session.conversation?.turnEnd === undefined ? [] : [[session.id, session.conversation.turnEnd] as const])))
     const withTurnEnd = <T extends { id: string }>(session: T) => {
       const turnEnd = turnEnds.get(session.id)
@@ -89,7 +91,7 @@ export const backlogIo = (world: IoWorld): Io => {
       const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt)
       const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : ""
       const heldBy = held.get(worker.sessionId)
-      return [withTurnEnd({ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(waitingForMemory.has(worker.sessionId) ? { waitingForMemory: true } : {}) })]
+      return [withTurnEnd({ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(waitingForMemory.has(worker.sessionId) ? { waitingForMemory: true } : {}), ...(waitingForAgent.has(worker.sessionId) ? { waitingForAgent: true } : {}), ...(limited.has(worker.sessionId) ? { limited: true } : {}) })]
     })
     return { sessions: [...own, ...(await builders.roster()).map(withTurnEnd)], unarchived: unarchivedOf(projection.workers) }
   }
@@ -196,6 +198,7 @@ export const backlogIo = (world: IoWorld): Io => {
         if (refused.length > 0) throw new Error(refused.map((refusal) => refusal.reason).join("; "))
       },
     },
+    rest: (session) => current().tend.sessions.rest(session.id),
     reports: {
       take: async (session) => (await reports.take(session.id)) ?? builders.take(session),
       peek: async (session) => (await reports.peek(session.id)) ?? builders.peek(session),

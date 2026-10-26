@@ -20,11 +20,11 @@ const worker = (over: Partial<WorkerSummary>): WorkerSummary => ({
   supervisor: null, root: "spec", depth: 0, goal: "Spec ticket THE-1", state: "resting", createdAt: "2026-10-07T11:00:00Z", ...over,
 })
 
-const rosterOf = async (workers: WorkerSummary[]) => {
+const rosterOf = async (workers: WorkerSummary[], conversation: Record<string, unknown> = {}) => {
   const dir = await mkdtemp(join(tmpdir(), "tend-backlog-io-"))
   try {
     const delegation = { reconcile: async () => ({ workers }) } as unknown as WorkerDelegation
-    const ctx = { sessions: [{ id: "sess-spec", alive: true, lastActiveAt: "2026-10-07T11:10:00Z" }] } as unknown as StationProps
+    const ctx = { sessions: [{ id: "sess-spec", alive: true, lastActiveAt: "2026-10-07T11:10:00Z", conversation }] } as unknown as StationProps
     const world = {
       settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
       now: () => NOW,
@@ -82,6 +82,12 @@ test("a spec worker waiting on its sub-Worker stands as running and held by it; 
   const child = worker({ slot: "child", sessionId: "sess-child", supervisor: "sess-spec", root: "spec", depth: 1, goal: "Check the schema", state: "running" })
   expect(await rosterOf([worker({}), child])).toMatchObject([{ id: "sess-spec", running: true, heldBy: "sess-child" }, { id: "sess-child", heldBy: null }])
   expect(await rosterOf([worker({}), { ...child, state: "archived" }])).toMatchObject([{ id: "sess-spec", running: false, heldBy: null }])
+})
+
+test("a spec worker a usage limit holds or moved off its program reads limited, and held for an agent it stands as waiting", async () => {
+  expect((await rosterOf([worker({})]))[0]).not.toHaveProperty("limited")
+  expect((await rosterOf([worker({})], { movedFor: { from: "claude-code", until: "2026-10-07T15:00:00Z" } }))[0]).toMatchObject({ limited: true })
+  expect((await rosterOf([worker({})], { waitingForAgent: { until: null } }))[0]).toMatchObject({ limited: true, waitingForAgent: true })
 })
 
 test("a spec worker Backlog retires is marked leaving on the roster and archived by the drain, and one that is no Worker here is refused", async () => {

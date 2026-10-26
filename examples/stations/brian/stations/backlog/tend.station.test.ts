@@ -693,7 +693,7 @@ test("a spec worker that gave up needs Brian only once it has failed four times,
     await f.invoke("report", { kind: "failed", reason: "still no access" }, agentCaller(spec.id))
     await f.loop()
   }
-  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times", state: "needs" })
+  expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times · still no access", state: "needs" })
 })
 
 test("Spec stands is an action of the station: a ticket changed since its spec is specced at today's text on the press, no worker starts and no comment is written", async () => {

@@ -11,7 +11,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean; adopted?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; briefedAt?: Stamp; inputRevision?: number; lastPromptAt?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; limited?: boolean; waitingForMemory?: boolean; adopted?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string; target?: { station: string; desk: string } }
 
@@ -83,7 +83,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   mode: Mode
 }
 
-export type Failure = { at: Stamp; count: number; why: string; retryable: boolean; by: "worker" | "station" }
+export type Failure = { at: Stamp; count: number; why: string; retryable: boolean; by: "worker" | "station"; limitsKnown: boolean }
 
 export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "stop", "effect", "ledger", "worker", "report", "station", "pass"] as const
 export type TroubleKind = typeof TROUBLE_KINDS[number]
@@ -189,7 +189,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
       const standing = memory.failures[lane]
       const count = standing?.at === outcome.stamp ? standing.count + 1 : 1
       const retryable = outcome.error?.retryable !== false
-      const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable, by: outcome.error?.category === "station" ? "station" : "worker" }
+      const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable, by: outcome.error?.category === "station" ? "station" : "worker", limitsKnown: true }
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
       return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
     }
@@ -368,7 +368,7 @@ const failuresIn = <L extends string>(value: unknown): Partial<Record<L, Failure
 const failureIn = (value: unknown): Failure => {
   if (!isRecord(value) || typeof value.at !== "string" || typeof value.count !== "number" || typeof value.why !== "string" || typeof value.retryable !== "boolean") throw new Error("Invalid lane failure")
   if (value.by !== undefined && value.by !== "worker" && value.by !== "station") throw new Error("Invalid lane failure")
-  return { at: value.at, count: value.count, why: value.why, retryable: value.retryable, by: value.by ?? "worker" }
+  return { at: value.at, count: value.count, why: value.why, retryable: value.retryable, by: value.by ?? "worker", limitsKnown: value.limitsKnown === true }
 }
 
 const waitsOnIn = (value: unknown): WaitsOn => {

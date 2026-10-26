@@ -94,6 +94,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
       stop: async (session) => { roster.delete(session.id) },
       retire: async (session) => { roster.delete(session.id) },
     },
+    rest: async () => {},
     builders: {
       delegate: async ({ ticket: id }) => {
         const handle = `start-${id.toLowerCase()}`

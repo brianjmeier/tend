@@ -32,6 +32,7 @@ type Happened =
   | { kind: "spoken"; session: string; words: string; from: "station" | "user" | "agent" }
   | { kind: "stopped"; session: string }
   | { kind: "retired"; session: string }
+  | { kind: "rested"; session: string }
   | { kind: "commented"; ticket: string; body: string }
   | { kind: "updated"; ticket: string; patch: Patch }
 
@@ -160,6 +161,11 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       stop: async (session) => { roster.delete(session.id); happened.push({ kind: "stopped", session: session.id }) },
       retire: async (session) => { roster.delete(session.id); happened.push({ kind: "retired", session: session.id }) },
     },
+    rest: async (session) => {
+      const live = roster.get(session.id)
+      if (live !== undefined) roster.set(session.id, { ...live, running: false })
+      happened.push({ kind: "rested", session: session.id })
+    },
     builders: {
       delegate: async ({ ticket: id, goal, refs }) => {
         builders += 1
@@ -219,6 +225,28 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       return id
     },
     workersDismiss: (session: string) => { roster.delete(session) },
+    limitHits: (session: string) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No session ${session} stands.`)
+      roster.set(session, { ...live, running: false, limited: true, turnEnd: { kind: "interrupted", by: "tend" } })
+    },
+    limitResets: (session: string) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No session ${session} stands.`)
+      const { limited: _, turnEnd: _end, ...rest } = live
+      roster.set(session, { ...rest, running: true, lastActiveAt: now })
+    },
+    turnEnds: (session: string) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No session ${session} stands.`)
+      roster.set(session, { ...live, running: false, turnEnd: { kind: "ended" } })
+    },
+    wakes: (session: string) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No session ${session} stands.`)
+      const { turnEnd: _, ...rest } = live
+      roster.set(session, { ...rest, running: true, lastActiveAt: now })
+    },
     workersEnd: (session: string) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No session ${session} stands.`)
@@ -257,6 +285,7 @@ const started = (tend: Tend) => tend.happened.filter((event): event is Extract<H
 const delegated = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "delegated" }> => event.kind === "delegated")
 const spoken = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "spoken" }> => event.kind === "spoken")
 const commented = (tend: Tend) => tend.happened.filter((event) => event.kind === "commented").map((event) => ({ ...event, body: specBodyOf(event.body) }))
+const rested = (tend: Tend) => tend.happened.filter((event) => event.kind === "rested").map((event) => (event as { session: string }).session)
 const updated = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "updated" }> => event.kind === "updated")
 
 const SPEC: Report = { kind: "spec", body: "the spec", land: true, why: "the ticket names the file and the approach" }
@@ -368,7 +397,7 @@ describe("what a row says", () => {
       tend.report("sess-2", { kind: "failed", reason: "no access" })
       await tend.tick()
     }
-    expect(tend.row("THE-2")).toMatchObject({ headline: "Failed 4 times", state: "needs" })
+    expect(tend.row("THE-2")).toMatchObject({ headline: "Failed 4 times · no access", state: "needs" })
     await tend.store.actions.start("THE-3")
     tend.linearNow([{ id: "THE-1", status: "inProgress" }, { id: "THE-2", status: "inProgress" }, { id: "THE-3", status: "inProgress", blockedBy: ["THE-2"] }, { id: "THE-4", status: "prioritized" }])
     await tend.tick()
@@ -673,7 +702,7 @@ describe("speccing", () => {
     }
     tend.report("sess-1", { kind: "failed", reason: "still no access" })
     await tend.tick()
-    expect(tend.row("THE-1")).toMatchObject({ press: "spec", headline: "Failed 4 times", headlineTone: "bad" })
+    expect(tend.row("THE-1")).toMatchObject({ press: "spec", headline: "Failed 4 times · still no access", headlineTone: "bad" })
     await tend.tick()
     expect(spoken(tend)).toHaveLength(3)
     await tend.store.actions.spec("THE-1")
@@ -1635,5 +1664,133 @@ describe("station trouble goes to the Backlog lead", () => {
     await tend.tick(11)
     await tend.tick(11)
     expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on the Backlog station: a pass of the station hung."])
+  })
+})
+
+describe("usage limits and give-ups", () => {
+  const failuresOf = (tend: Tend, id: string) => tend.store.memoryOf(id).failures
+
+  test("a worker a usage limit stops is not failing: the ticket is never given up however often the limit ends its turn, and after the reset the worker carries on and its spec lands", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    for (let limits = 1; limits <= 5; limits += 1) {
+      tend.limitHits("sess-1")
+      await tend.tick()
+      await tend.tick()
+    }
+    expect(failuresOf(tend, "THE-1")).toEqual({})
+    expect(tend.row("THE-1").headline).not.toContain("Failed")
+    expect(tend.leadMails()).toEqual([])
+    tend.limitResets("sess-1")
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
+    expect(started(tend)).toHaveLength(1)
+  })
+
+  test("a worker that gave up is rested, and a reset that wakes it again counts no failure and mails no one", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    for (let failures = 1; failures <= 4; failures += 1) {
+      tend.report("sess-1", { kind: "failed", reason: "no access" })
+      await tend.tick()
+    }
+    expect(tend.row("THE-1")).toMatchObject({ press: "spec", headline: "Failed 4 times · no access", state: "needs" })
+    expect(rested(tend)).toEqual(["sess-1"])
+    const mails = tend.leadMails().length
+    tend.wakes("sess-1")
+    await tend.tick()
+    tend.turnEnds("sess-1")
+    await tend.tick()
+    await tend.tick()
+    expect(failuresOf(tend, "THE-1").spec?.count).toBe(4)
+    expect(tend.leadMails()).toHaveLength(mails)
+    expect(spoken(tend)).toHaveLength(3)
+  })
+
+  test("a spec review that gave up reads given up with its reason rather than reviewing, its reviewer rested, and Spec starts the ticket again", async () => {
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    for (let failures = 1; failures <= 4; failures += 1) {
+      tend.report("sess-2", { kind: "failed", reason: "the review tool is down" })
+      await tend.tick()
+    }
+    expect(tend.row("THE-1")).toMatchObject({ press: "spec", headline: "Failed 4 times · the review tool is down", state: "needs" })
+    expect(rested(tend)).toEqual(["sess-2"])
+    await tend.store.actions.spec("THE-1")
+  })
+
+  test("a ticket given up before Tend told usage limits apart, its worker's turns each ending with nothing changed, is cleared once: the review runs again and is filed", async () => {
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    for (let strikes = 1; strikes <= 4 && failuresOf(tend, "THE-1")["spec-review"]?.count !== 4; strikes += 1) {
+      tend.wakes("sess-2")
+      await tend.tick()
+      tend.turnEnds("sess-2")
+      await tend.tick()
+      await tend.tick()
+    }
+    expect(failuresOf(tend, "THE-1")["spec-review"]).toMatchObject({ count: 4, why: "its turn ended with nothing changed" })
+    const saved = JSON.parse(tend.persisted()!) as { memories: Record<string, { failures: Record<string, Record<string, unknown>> }> }
+    delete saved.memories["THE-1"]!.failures["spec-review"]!.limitsKnown
+    tend.onDisk(JSON.stringify(saved))
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await again.tick()
+    expect(again.memoryOf("THE-1").failures).toEqual({})
+    const reviewer = again.memoryOf("THE-1").sessions["spec-review"]!.id
+    tend.report(reviewer, { ...approved, assignmentId: again.memoryOf("THE-1").bindings["spec-review"]!.assignmentId })
+    await again.tick()
+    await again.tick()
+    expect(commented(tend)).toEqual([{ kind: "commented", ticket: "THE-1", body: "the spec" }])
+    await again.tick()
+    expect(again.memoryOf("THE-1").failures).toEqual({})
+  })
+
+  test("a genuine give-up from before stays given up", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    for (let failures = 1; failures <= 4; failures += 1) {
+      tend.report("sess-1", { kind: "failed", reason: "no access" })
+      await tend.tick()
+    }
+    const saved = JSON.parse(tend.persisted()!) as { memories: Record<string, { failures: Record<string, Record<string, unknown>> }> }
+    delete saved.memories["THE-1"]!.failures.spec!.limitsKnown
+    tend.onDisk(JSON.stringify(saved))
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await again.tick()
+    expect(again.memoryOf("THE-1").failures.spec?.count).toBe(4)
+  })
+
+  test("a review its own worker files after the station gave up is kept on the ticket for Brian, marked so, and is no failure", async () => {
+    const tend = await standing([{ id: "THE-1", estimate: 3 }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", SPEC)
+    await tend.tick()
+    for (let failures = 1; failures <= 4; failures += 1) {
+      tend.report("sess-2", { kind: "failed", reason: "the review tool is down" })
+      await tend.tick()
+    }
+    expect(() => tend.store.validateReport("sess-2", approved)).toThrow()
+    expect(await tend.store.keepLateReport("sess-2", approved)).toBe(true)
+    const row = tend.row("THE-1")
+    expect(row).toMatchObject({ press: "post", state: "needs" })
+    expect(row.stacked).toMatchObject([{ kind: "comment", id: "THE-1", why: "filed after the station gave up", by: "spec-review" }])
+    expect((row.stacked[0] as { text: string }).text).toContain(approved.why)
+    tend.wakes("sess-2")
+    await tend.tick()
+    tend.turnEnds("sess-2")
+    await tend.tick()
+    await tend.tick()
+    expect(failuresOf(tend, "THE-1")["spec-review"]?.count).toBe(4)
+    expect(await tend.store.keepLateReport("sess-1", approved)).toBe(false)
   })
 })
