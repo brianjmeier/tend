@@ -10,7 +10,7 @@ export type ProvidedSession = { id: string; how: "found" | "restored" | "created
 export const isOnBoard = async (sessions: SessionSource, id: string): Promise<boolean> =>
 	(await sessions.await({ session: { id, until: "gone" }, timeoutMs: 1 })).kind === "timeout"
 
-const isNotArchived = (error: unknown): boolean => error instanceof Error && error.message.includes("is not in the archive")
+export const isNotArchived = (error: unknown): boolean => error instanceof Error && error.message.includes("is not in the archive")
 
 const isRestored = async (sessions: SessionSource, id: string, isKept: boolean): Promise<boolean> => {
 	try { await sessions.restore(id) }

@@ -46,10 +46,29 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 		holding.push({ reached: reached.resolve, gate: gate.promise });
 		return { reached: reached.promise, release: gate.resolve };
 	};
+	const preparing: Array<{ reached(): void; gate: Promise<void> }> = [];
+	const holdNextPrepare = () => {
+		const reached = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		preparing.push({ reached: reached.resolve, gate: gate.promise });
+		return { reached: reached.promise, release: gate.resolve };
+	};
+	const prepareFailures: Error[] = [];
 	const workspaces = {
 		stopServices: async (slot: string) => { order.push(`stop ${slot}`); if (releaseRefuses) throw new Error("docker rm failed"); return [`stack-${slot}`]; },
 		dropServiceData: async (projects: readonly string[]) => { order.push(`drop ${projects.join(" ")}`); },
-		prepare: async ({ slot }: { slot: string }) => { order.push(`prepare ${slot}`); onDisk.add(slot); return { checkout: `/clones/${slot}/checkout` }; },
+		prepare: async ({ slot }: { slot: string }) => {
+			order.push(`prepare ${slot}`);
+			const held = preparing.shift();
+			if (held !== undefined) {
+				held.reached();
+				await held.gate;
+			}
+			const failure = prepareFailures.shift();
+			if (failure !== undefined) throw failure;
+			onDisk.add(slot);
+			return { checkout: `/clones/${slot}/checkout` };
+		},
 		remove: async (slot: string, options?: { discardLocalWork: true }) => {
 			order.push(`remove ${slot}`);
 			const held = holding.shift();
@@ -94,7 +113,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 		await settled();
 		return lifecycle.cleanupFailures();
 	};
-	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp, settled, retire, holdNextRemoval };
+	return { roster, lifecycle, removed, discarded, renamed, order, tend, asked, cleanedUp, settled, retire, holdNextRemoval, holdNextPrepare, prepareFailures };
 };
 
 const gone = (id: string) => ({ id, displayName: id, alive: false });
@@ -316,6 +335,40 @@ describe("archiving a Worker", () => {
 	});
 });
 
+describe("a restore whose clone is slow to come back", () => {
+	test("answers at once with the record restored; the clone comes after, and the follow-up waits for it", async () => {
+		const { lifecycle, order, roster, tend, holdNextPrepare } = await standing([entry("slow", { sessionId: "sess-slow", archived: true })]);
+		const { reached, release } = holdNextPrepare();
+		await lifecycle.restore(tend, { id: "sess-slow", displayName: "sess-slow" });
+		await reached;
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
+		const steps: string[] = [];
+		const waiting = lifecycle.preparing(tend, "sess-slow")!.then(() => { steps.push("ready"); });
+		steps.push("restored");
+		release();
+		await waiting;
+		expect(steps).toEqual(["restored", "ready"]);
+		expect(order).toEqual(["prepare slow"]);
+		expect(lifecycle.preparing(tend, "sess-slow")).toBeUndefined();
+	});
+
+	test("a clone that fails to come back says why to the follow-up waiting for it, and the next follow-up tries again", async () => {
+		const { lifecycle, order, roster, tend, prepareFailures, holdNextPrepare } = await standing([entry("flaky", { sessionId: "sess-flaky", archived: true })]);
+		prepareFailures.push(new Error("git clone timed out"));
+		const { reached, release } = holdNextPrepare();
+		await lifecycle.restore(tend, { id: "sess-flaky", displayName: "sess-flaky" });
+		await reached;
+		const waiting = lifecycle.preparing(tend, "sess-flaky")!;
+		release();
+		await expect(waiting).rejects.toThrow("git clone timed out");
+		await lifecycle.preparing(tend, "sess-flaky");
+		expect(order).toEqual(["prepare flaky", "prepare flaky"]);
+		expect((await roster.entries())[0]).toMatchObject({ sessionId: "sess-flaky" });
+		expect((await roster.entries())[0]!.archived).toBeUndefined();
+		expect(lifecycle.preparing(tend, "sess-flaky")).toBeUndefined();
+	});
+});
+
 describe("deleting the archived record", () => {
 	test("takes the clone with it, local work included — a clone the ordinary reclaim would have kept is discarded, and the record settles", async () => {
 		const { lifecycle, discarded, roster, tend, cleanedUp } = await standing(
@@ -376,6 +429,7 @@ describe("a clone one record took over from another (ADR 2026-10-01, one owner p
 	test("is provisioned again where it lives when its owner is restored", async () => {
 		const { lifecycle, asked, roster, tend } = await standing([inherited("p1", { sessionId: "sess-p", archived: true })]);
 		await lifecycle.restore(tend, { id: "sess-p", displayName: "sess-p" });
+		await lifecycle.preparing(tend, "sess-p");
 		expect(new Set(asked)).toEqual(new Set(["workers-ns"]));
 		expect((await roster.entries())[0]!.archived).toBeUndefined();
 	});

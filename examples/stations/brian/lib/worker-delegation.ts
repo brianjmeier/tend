@@ -291,7 +291,12 @@ export const createWorkerDelegation = ({
 		clearSettled: retirement.clearSettled,
 		stopTree: retirement.stopTree,
 		remove,
-		restore: lifecycle.restore,
+		restore: async (tend: WorkerTend, session: { id: string; displayName: string }): Promise<void> => {
+			await lifecycle.restore(tend, session);
+			await lifecycle.preparing(tend, session.id);
+		},
+		restoreQuickly: lifecycle.restore,
+		preparing: lifecycle.preparing,
 		drafts,
 		warmSpare: async (tend: WorkerTend, repository: ManagedRepository): Promise<void> => {
 			await workspacesFor(tend, ISOLATED_NAMESPACE).warm?.(repository);

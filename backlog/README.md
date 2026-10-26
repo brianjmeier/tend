@@ -187,6 +187,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-86 — Each test shard isolates its files only when that is measured to pay, and a shard's wall time is its own](upkeep/issues/86-test-gate-isolation-by-shard.md) | bug | done |
 | [UPK-87 — checkLogs reads CI logs that hold terminal color codes, and strips them](upkeep/issues/87-check-logs-terminal-escapes.md) | bug | done |
 | [UPK-88 — Released conversations go back to their agent at boot once the stations are hosted](upkeep/issues/88-released-returns-arm-after-stations-live.md) | bug | done |
+| [UPK-89 — The PRs station's restore hook answers before the worker's clone is back, and prs.send retries a failed restore once](upkeep/issues/89-prs-restore-hook-answers-before-the-clone.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

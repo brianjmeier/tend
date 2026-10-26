@@ -257,3 +257,49 @@ test("a PR worker whose conversation waits for an agent to come back is carried 
 		await rmdir(dir);
 	}
 });
+
+const restoringIo = (restore: (id: string) => Promise<void>, preparing: () => Promise<void> | undefined) => {
+	const heard: string[] = [];
+	const managed: Promise<unknown>[] = [];
+	const tend = {
+		manage: <T>(start: () => { result: Promise<T>; teardown(): void }) => { const { result } = start(); managed.push(result); return result; },
+		sessions: {
+			restore: async (id: string) => { heard.push(`restore ${id}`); await restore(id); },
+			send: async ({ id, body }: { id: string; body: string }) => { heard.push(`send ${id}: ${body}`); },
+		},
+	} as unknown as PrsTend;
+	const delegation = { preparing } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
+	const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: "/unused" }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); } });
+	return { io, heard, settled: () => Promise.allSettled(managed) };
+};
+const archivedWorker = { id: "sess-w", offBoard: true as const, running: false, heldBy: null, checkout: "/clones/w", startedAt: 1, lastActiveAt: 1 };
+const HOOK_TIMEOUT = 'The station "prs" could not prepare "sess-w" for its restore: the hook did not answer within 60 seconds';
+
+test("words to an archived PR worker answer once it is restored; they reach it after its clone comes back", async () => {
+	const clone = Promise.withResolvers<void>();
+	let pending: Promise<void> | undefined = clone.promise;
+	const { io, heard, settled } = restoringIo(async () => {}, () => pending);
+	await io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r1");
+	expect(heard).toEqual(["restore sess-w"]);
+	pending = undefined;
+	clone.resolve();
+	await settled();
+	expect(heard).toEqual(["restore sess-w", "send sess-w: Rebase onto main"]);
+});
+
+test("a restore the hook fails once is tried again once, and the words go through", async () => {
+	let failures = 1;
+	const { io, heard } = restoringIo(async () => { if (failures-- > 0) throw new Error(HOOK_TIMEOUT); }, () => undefined);
+	await io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r1");
+	expect(heard).toEqual(["restore sess-w", "restore sess-w", "send sess-w: Rebase onto main"]);
+});
+
+test("a restore the hook fails twice tells the sender plainly, naming the worker, that it is safe to retry", async () => {
+	const { io, heard } = restoringIo(async () => { throw new Error(HOOK_TIMEOUT); }, () => undefined);
+	const sent = io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r1");
+	await expect(sent).rejects.toThrow("Could not bring back the worker sess-w");
+	await expect(sent).rejects.toThrow("the hook did not answer within 60 seconds");
+	await expect(sent).rejects.toThrow("it is safe to retry");
+	expect(heard).toEqual(["restore sess-w", "restore sess-w"]);
+});

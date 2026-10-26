@@ -160,14 +160,21 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		});
 	};
 
-	const restore = async (
-		tend: Handle,
-		session: { id: string; displayName: string },
-	): Promise<void> => {
-		const entries = await roster.entries();
-		const entry = entryFor(entries, session);
-		if (entry === undefined) return;
-		await holding(entry.slot, async () => {
+	type Provision = { slot: string; done: Promise<void>; failed: boolean };
+	const provisions = new Map<string, Provision>();
+
+	const markRestored = async (slot: string, sessionId: string): Promise<void> => {
+		await roster.patch(slot, (candidate) => ({
+			...omit(candidate, "archived", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt"),
+			sessionId,
+		}));
+		await forgetIntent(slot);
+	};
+
+	const provision = (tend: Handle, slot: string, sessionId: string): Promise<void> => {
+		const done = holding(slot, async () => {
+			const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
+			if (entry === undefined) return;
 			for (const clone of ownedClonesOf(tend, entry)) {
 				const prepared = await clone.workspaces.prepare({
 					slot: clone.slot,
@@ -180,12 +187,35 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 					);
 				}
 			}
-			await roster.patch(entry.slot, (candidate) => ({
-				...omit(candidate, "archived", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt"),
-				sessionId: session.id,
-			}));
-			await forgetIntent(entry.slot);
+			await markRestored(slot, sessionId);
 		});
+		const record: Provision = { slot, done, failed: false };
+		provisions.set(sessionId, record);
+		void Promise.resolve(tend.manage(() => ({
+			result: done.then(
+				() => { if (provisions.get(sessionId) === record) provisions.delete(sessionId); },
+				() => { record.failed = true; },
+			),
+			teardown: () => done.then(() => undefined, () => undefined),
+		}))).catch(() => undefined);
+		return done;
+	};
+
+	const restore = async (
+		tend: Handle,
+		session: { id: string; displayName: string },
+	): Promise<void> => {
+		const entries = await roster.entries();
+		const entry = entryFor(entries, session);
+		if (entry === undefined) return;
+		void provision(tend, entry.slot, session.id).catch(() => undefined);
+		await markRestored(entry.slot, session.id);
+	};
+
+	const preparing = (tend: Handle, sessionId: string): Promise<void> | undefined => {
+		const record = provisions.get(sessionId);
+		if (record === undefined) return undefined;
+		return record.failed ? provision(tend, record.slot, sessionId) : record.done;
 	};
 
 	type Disposal = { entry: RosterEntry; how: "discard" | "release" | "reclaim" };
@@ -290,5 +320,5 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const cleanupFailures = (): CleanupFailure[] => [...failures.values()];
 
-	return { remove, restore, reconcileCleanup, cleanupFailures, discardPending };
+	return { remove, restore, preparing, reconcileCleanup, cleanupFailures, discardPending };
 };

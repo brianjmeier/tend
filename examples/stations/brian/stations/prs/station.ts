@@ -344,7 +344,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await quietly(putClonesBack(databaseWrites, event.session.id));
 				return delegation.remove(tend, event, ctx);
 			},
-			restore: (tend, session) => delegation.restore(tend, session),
+			restore: (tend, session) => delegation.restoreQuickly(tend, session),
 		},
 		actions: titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
 			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation, { now, pause: sleep }),

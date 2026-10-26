@@ -14,6 +14,7 @@ import { createPrsStation } from "./station"
 import { makeStore } from "./store"
 import type { PrsDraw } from "./view"
 import { EMPTY_MEMORY, HELD_SECTION, PR_BOARD } from "./memory"
+import { remember } from "./lib/lanes/memory"
 import { emptyLedger } from "./lib/rules-engine"
 import { factsOf, page, stacks } from "./testing/board"
 import { nodeOf, tendOf } from "./testing/tend"
@@ -90,6 +91,36 @@ test("queued work remains Pending until launch and failed launch restores its pr
   await own.actions.setDraft(1, false)
   expect(own.rows()[0]).toMatchObject({ isDraft: false, plate: "yours" })
   expect(draftCalls).toEqual([true, false])
+})
+
+test("words a PR's worker could not be brought back for tell the sender the PR, the worker and that it is safe to retry", async () => {
+  const gh = factsOf({ number: 4047, author: DEV }, { prs: [] })
+  const fixer = { id: "sess-e6e5c274-0650", running: false, heldBy: null, checkout: "/clones/pr", startedAt: 1, lastActiveAt: 1, offBoard: true as const }
+  const memory = remember(EMPTY_MEMORY, { kind: "started", relayed: null, session: fixer, stamp: gh.head }, "fix")
+  const unused = async (): Promise<never> => { throw new Error("unused") }
+  const io: Io = {
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
+    backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: unused, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
+    isLeaseReady: async () => false, isCheckerAnswering: async () => false,
+    lead: { mail: async () => {} },
+    sessions: { list: async () => [], stamp: async () => {} },
+    git: { pushPrepared: unused, squash: unused }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
+    now: () => 100,
+    cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
+    file: { read: async () => null, write: async () => {} },
+    github: { hasComment: async () => false, graphql: unused, head: unused, post: unused, autoMerge: unused, updateBranch: unused, comment: unused, requestReview: unused },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
+    workers: {
+      findOrCreate: unused, stop: unused, retire: unused, send: unused,
+      relay: async (session) => { throw new Error(`Could not bring back the worker ${session.id}, twice: the hook did not answer within 60 seconds. It stays in the archive; it is safe to retry.`) },
+    },
+  }
+  const store = makeStore(io, { prs: [{ gh, memory, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null }], refreshedAt: 100 })
+  const sent = store.actions.send(4047, "Rebase onto main", { by: "user" })
+  await expect(sent).rejects.toThrow("#4047")
+  await expect(sent).rejects.toThrow("sess-e6e5c274-0650")
+  await expect(sent).rejects.toThrow("it is safe to retry")
 })
 
 test("one PR's refusal is written on its row; the lane goes on to the others and the tick completes", async () => {

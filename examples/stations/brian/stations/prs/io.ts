@@ -4,7 +4,7 @@ import { constants } from "node:fs";
 import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "tend";
+import type { SessionAwaitInput, StationProps, StationRequest, StationRequestOutcome, Tend } from "tend";
 import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { hasMetCheckerOutage } from "./lib/worker-diagnostics";
@@ -13,7 +13,7 @@ import { REVISE, REVISE_UNMOVED, revisionRequestOf } from "./lib/revise-requests
 import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
-import { findOrCreateSession } from "./lib/find-or-create-session";
+import { findOrCreateSession, isNotArchived } from "./lib/find-or-create-session";
 import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
@@ -105,6 +105,18 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	let squashing: Promise<unknown> = Promise.resolve();
 	const sentAway = new Set<string>();
 	const traceStamps = stampFailuresTraced((line) => console.error(`[prs] ${line}`));
+	const restoreForWork = async (tend: PrsTend, id: string): Promise<void> => {
+		try { await tend.sessions.restore(id); return; }
+		catch (first) { if (isNotArchived(first)) throw first; }
+		try { await tend.sessions.restore(id); }
+		catch (second) { throw new Error(`Could not bring back the worker ${id}, twice: ${messageOf(second).replace(/\.$/, "")}. It stays in the archive; it is safe to retry.`); }
+	};
+	const onceReady = async (tend: PrsTend, id: string, deliver: () => Promise<void>): Promise<void> => {
+		const pending = delegation.preparing(tend, id);
+		if (pending === undefined) return deliver();
+		const delivered = pending.then(deliver).catch((error: unknown) => console.warn(`[prs] Words for the worker ${id} were not delivered after its clone came back: ${messageOf(error)}`));
+		void Promise.resolve(tend.manage(() => ({ result: delivered, teardown: () => {} }))).catch(() => undefined);
+	};
 	return {
 		settings,
 		now: world.now,
@@ -212,8 +224,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			try { return await send() }
 			catch (refusal) {
 				if (ctx.sessions.some((entry) => entry.id === session.id)) throw refusal;
-				try { await tend.sessions.restore(session.id) }
+				try { await restoreForWork(tend, session.id) }
 				catch { return "gone" as const }
+				await delegation.preparing(tend, session.id);
 				return send();
 			}
 		},
@@ -268,19 +281,21 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					});
 					return { id: worker.sessionId };
 				};
-				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate, { isKept: true });
+				const sessions = { await: (input: SessionAwaitInput) => tend.sessions.await(input), restore: (id: string) => restoreForWork(tend, id) };
+				const provided = await findOrCreateSession(sessions, remembered?.id ?? null, delegate, { isKept: true });
 				return sessionOfProvided(provided, remembered, world.now());
 			},
 			send: async (session, body, tags, requestId) => {
-				const { sessions } = current().tend;
-				if (session.offBoard === true) await sessions.restore(session.id);
-				await continueSession(sessions, session, body, tags, `prs-${requestId}`);
+				const { tend } = current();
+				if (session.offBoard === true) await restoreForWork(tend, session.id);
+				await onceReady(tend, session.id, () => continueSession(tend.sessions, session, body, tags, `prs-${requestId}`));
 			},
 			relay: async (session, said) => {
 				const { tend, ctx } = current();
-				if (session.offBoard === true) await tend.sessions.restore(session.id);
+				if (session.offBoard === true) await restoreForWork(tend, session.id);
 				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);
-				await relaySaid(tend.sessions, { id: session.id, isAlive }, said, `prs-${world.newId()}`);
+				const requestId = `prs-${world.newId()}`;
+				await onceReady(tend, session.id, () => relaySaid(tend.sessions, { id: session.id, isAlive }, said, requestId));
 			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),

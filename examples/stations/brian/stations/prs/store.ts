@@ -1394,10 +1394,11 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
       const answer = await pressAnswer(n, core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker)))
       return { ...answer, posting: postingOf(pr, io.settings) }
     },
-    send:      (n: number, words: string, speaker: Speaker) => {
+    send:      async (n: number, words: string, speaker: Speaker) => {
       const pr = core.subjectOf(n)
       const said: Said = { ...speaker, text: words }
-      return pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said)
+      try { return await (pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said)) }
+      catch (error) { throw new Error(`Words for #${n} did not reach its worker: ${messageOf(error)}`) }
     },
     answer:    (n: number, text: string, speaker: Speaker) => core.actions.answer(n, { ...speaker, text }),
     mute:      (n: number) => {
