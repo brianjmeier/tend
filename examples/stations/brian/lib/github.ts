@@ -44,7 +44,7 @@ export type CheckRead = { name: string; state: CheckState; at: number };
 
 const STILL_RUNNING_AT = Number.MAX_SAFE_INTEGER;
 
-export const runAtOf = (check: { status?: unknown; startedAt?: unknown }): number => {
+const runAtOf = (check: { status?: unknown; startedAt?: unknown }): number => {
 	if (typeof check.status === "string" && check.status !== "COMPLETED") return STILL_RUNNING_AT;
 	const at = typeof check.startedAt === "string" ? Date.parse(check.startedAt) : Number.NaN;
 	return Number.isFinite(at) ? at : 0;
@@ -83,7 +83,7 @@ export const checkStateOf = (check: unknown): CheckRead | undefined => {
 export const latestByName = <T extends { name: string; at: number }>(checks: readonly T[]): T[] =>
 	[...new Map([...checks].sort((a, b) => a.at - b.at).map((check) => [check.name, check])).values()];
 
-const stateOf = (states: readonly CheckState[]): CheckSummary["state"] => {
+export const stateOf = (states: readonly CheckState[]): CheckSummary["state"] => {
 	if (states.includes("failing")) return "failing";
 	return states.includes("pending") ? "running" : "passing";
 };
@@ -97,19 +97,4 @@ export const checksFrom = (value: unknown): Required<CheckSummary> | undefined =
 	const failing = latest.filter((check) => check.state === "failing").map((check) => check.name);
 	const countOf = (counted: CheckState) => latest.filter((check) => check.state === counted).length;
 	return { state: stateOf(latest.map((check) => check.state)), failing, total: latest.length, passed: countOf("passing"), pending: countOf("pending"), skipped: countOf("skipped") };
-};
-
-const ROLLUP_STATE_OF: Readonly<Record<string, CheckSummary["state"]>> = {
-	ERROR: "failing",
-	FAILURE: "failing",
-	EXPECTED: "running",
-	PENDING: "running",
-	SUCCESS: "passing",
-};
-
-export const rollupSummary = (value: unknown): CheckSummary | undefined => {
-	if (value === null) return { state: "passing", failing: [] };
-	if (!isRecord(value) || typeof value.state !== "string") return undefined;
-	const state = ROLLUP_STATE_OF[value.state];
-	return state === undefined ? undefined : { state, failing: [] };
 };

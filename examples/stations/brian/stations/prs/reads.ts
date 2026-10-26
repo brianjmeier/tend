@@ -1,4 +1,4 @@
-import { checkStateOf, latestByName, type CheckRead, type CheckState } from "./lib/github";
+import { checkStateOf, latestByName, stateOf, type CheckRead, type CheckState, type CheckSummary } from "./lib/github";
 import { isRecord } from "./lib/decode";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { count, field, githubCalls, graphqlArgv, list, NOT_FOUND, Refused, text, type Repository } from "./github-calls";
@@ -87,11 +87,11 @@ const ROW = `fragment Row on PullRequest {
 
 const SEVERITY: Readonly<Record<CheckState, number>> = { failing: 0, pending: 1, passing: 2, skipped: 3 };
 
+const CI_OF: Readonly<Record<CheckSummary["state"], Ci>> = { failing: "failing", running: "pending", passing: "passing" };
+
 const ciOf = (checks: readonly CheckRead[]): Ci => {
-	const latest = latestByName(checks).map((check) => check.state);
-	if (latest.length === 0) return "none";
-	if (latest.includes("failing")) return "failing";
-	return latest.includes("pending") ? "pending" : "passing";
+	if (checks.length === 0) return "none";
+	return CI_OF[stateOf(latestByName(checks).map((check) => check.state))];
 };
 
 const headCommitOf = (pr: unknown): unknown => list(field(pr, "commits", "nodes")).map((node) => field(node, "commit")).find((commit) => text(field(commit, "oid")) === text(field(pr, "headRefOid")));
@@ -281,11 +281,12 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 
 	const checksOf = (pr: unknown) => {
 		const commit = text(field(pr, "headRefOid")) ?? "";
-		const rows = list(field(checkNodesOf(pr), "nodes")).flatMap((node) => {
+		const nodes = list(field(checkNodesOf(pr), "nodes"));
+		const rows = nodes.flatMap((node) => {
 			const check = checkOf(node, commit);
 			return check === null ? [] : [check];
 		});
-		return { summary: ciOf(knownStates(list(field(checkNodesOf(pr), "nodes")))), rows: sortedBy(rows, (row) => SEVERITY[row.state]) };
+		return { summary: ciOf(knownStates(nodes)), rows: sortedBy(rows, (row) => SEVERITY[row.state]) };
 	};
 
 	const findByCommit = async (repo: Repository, commit: string, state: FindState, limit: number) => {

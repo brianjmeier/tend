@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { checksFrom, rollupSummary } from "./github";
+import { checksFrom } from "./github";
 
 const run = (name: string, conclusion: string | null, status = "COMPLETED", startedAt: string | null = null) => ({ __typename: "CheckRun", name, status, conclusion, startedAt });
 
@@ -45,9 +45,5 @@ describe("checksFrom", () => {
 
 	test("a running check as `gh --json` spells it, its conclusion empty, is pending", () => {
 		expect(checksFrom([run("unit", "", "IN_PROGRESS")])).toEqual({ state: "running", failing: [], total: 1, passed: 0, pending: 1, skipped: 0 });
-	});
-
-	test("the rollup's verdict carries no counts", () => {
-		expect(rollupSummary({ state: "FAILURE" })).toEqual({ state: "failing", failing: [] });
 	});
 });

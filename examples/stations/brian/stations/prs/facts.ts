@@ -1,6 +1,6 @@
 
 import { UNTRIAGED, type CommentTriage } from "./comment-triage"
-import { latestByName, runAtOf } from "./lib/github"
+import { checkStateOf, latestByName, type CheckRead } from "./lib/github"
 
 export type Head = string
 
@@ -125,7 +125,7 @@ export const PULLS_QUERY = `
           }
           labels(first: 20) { pageInfo { hasNextPage endCursor } nodes { name } }
           reviewRequests(first: 20) { pageInfo { hasNextPage endCursor } nodes { requestedReviewer { ... on User { login } } } }
-          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state checks: contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { name: context state } } } } author { user { login } } } } }
+          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state checks: contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
@@ -217,30 +217,28 @@ type ThreadNode = {
 }
 type ReviewRequestEvent = { id: string; createdAt: string; actor: { login: string } | null; requestedReviewer: { login?: string } | null }
 type RollupState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
-type RollupCheck = { __typename: "CheckRun"; name: string; status: string; conclusion: string | null; startedAt: string | null } | { __typename: "StatusContext"; name: string; state: RollupState }
+type RollupCheck = { __typename: "CheckRun"; name: string; status: string; conclusion: string | null; startedAt: string | null } | { __typename: "StatusContext"; context: string; state: RollupState }
 type Rollup = { state: RollupState; checks: { pageInfo: { hasNextPage: boolean }; nodes: RollupCheck[] } }
-const GREEN_CONCLUSIONS: ReadonlySet<string> = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
-const isCheckDone = (check: RollupCheck) => (check.__typename === "CheckRun" ? check.status === "COMPLETED" : check.state !== "PENDING" && check.state !== "EXPECTED")
-const isCheckGreen = (check: RollupCheck) => (check.__typename === "CheckRun" ? GREEN_CONCLUSIONS.has(check.conclusion ?? "") : check.state === "SUCCESS")
-const isCheckDoneAndGreen = (check: RollupCheck) => isCheckDone(check) && isCheckGreen(check)
-const isReviewBotCheck = (check: RollupCheck) => check.name === REVIEW_BOT_CHECK
-const latestChecksOf = (rollup: Rollup): RollupCheck[] => latestByName(rollup.checks.nodes.map((check) => ({ ...check, at: check.__typename === "CheckRun" ? runAtOf(check) : 0 })))
-const isCiFailingOf = (rollup: Rollup | null): boolean => {
-  if (rollup === null) return false
-  if (rollup.checks.pageInfo.hasNextPage) return rollup.state === "FAILURE" || rollup.state === "ERROR"
-  return latestChecksOf(rollup).some((check) => isCheckDone(check) && !isCheckGreen(check))
+const isRead = (check: CheckRead | undefined): check is CheckRead => check !== undefined
+const isGreen = (check: CheckRead) => check.state === "passing" || check.state === "skipped"
+const isReviewBotCheck = (check: CheckRead) => check.name === REVIEW_BOT_CHECK
+const NO_ROLLUP = { isCiFailing: false, isCiGreen: false, isCiDoneAndGreen: true, isReviewBotRunning: false }
+// shortcut: past one page of checks, or on a check this station cannot read, CI falls back to GitHub's rollup, which a superseded failed run still holds at FAILURE; page the checks if a PR outgrows 100.
+const ciFactsOf = (rollup: Rollup | null) => {
+  if (rollup === null) return NO_ROLLUP
+  const read = rollup.checks.nodes.map(checkStateOf)
+  const isReviewBotRunning = latestByName(read.filter(isRead).filter(isReviewBotCheck)).some((check) => check.state === "pending")
+  if (rollup.checks.pageInfo.hasNextPage || !read.every(isRead)) {
+    return { isCiFailing: rollup.state === "FAILURE" || rollup.state === "ERROR", isCiGreen: rollup.state === "SUCCESS", isCiDoneAndGreen: rollup.state === "SUCCESS", isReviewBotRunning }
+  }
+  const latest = latestByName(read)
+  return {
+    isCiFailing: latest.some((check) => check.state === "failing"),
+    isCiGreen: latest.every(isGreen),
+    isCiDoneAndGreen: latest.filter((check) => !isReviewBotCheck(check)).every(isGreen),
+    isReviewBotRunning,
+  }
 }
-const isCiGreenOf = (rollup: Rollup | null): boolean => {
-  if (rollup === null) return false
-  if (rollup.checks.pageInfo.hasNextPage) return rollup.state === "SUCCESS"
-  return latestChecksOf(rollup).every(isCheckDoneAndGreen)
-}
-const isCiDoneAndGreenOf = (rollup: Rollup | null): boolean => {
-  if (rollup === null) return true
-  if (rollup.checks.pageInfo.hasNextPage) return rollup.state === "SUCCESS"
-  return latestChecksOf(rollup).filter((check) => !isReviewBotCheck(check)).every(isCheckDoneAndGreen)
-}
-const isReviewBotRunningOf = (rollup: Rollup | null): boolean => rollup !== null && rollup.checks.nodes.some((check) => isReviewBotCheck(check) && !isCheckDone(check))
 type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; id: string; createdAt: string; reason: string | null }
 
 /** The standalone comments at the PR's head that may ask its author for work, with what they say. */
@@ -304,8 +302,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     isAdr: node.labels.nodes.some((label) => label.name === "adr"),
     promoteFrom: null, promoteOccurrence: null,
     hasConflicts: node.mergeable === "CONFLICTING",
-    isCiFailing: isCiFailingOf(commit?.statusCheckRollup ?? null),
-    isCiGreen: isCiGreenOf(commit?.statusCheckRollup ?? null),
+    ...ciFactsOf(commit?.statusCheckRollup ?? null),
     hasChangesRequested: changeRequestsAtHead.length > 0,
     changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
     changeRequestsAtHead: changeRequestsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
@@ -341,8 +338,6 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
       isRateLimited: answers.some((answer) => replyOf(answer.body) === "rateLimited"),
       isResolved: node.comments.nodes.some((comment) => comment.author.login === who.me && Date.parse(comment.createdAt) > committedAt && isResolveAsk(comment.body)),
     },
-    isReviewBotRunning: isReviewBotRunningOf(commit?.statusCheckRollup ?? null),
-    isCiDoneAndGreen: isCiDoneAndGreenOf(commit?.statusCheckRollup ?? null),
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     isRereviewAskedSinceHeld: isRereviewAskedSinceHeld(node.comments.nodes, node.author.login, who.me),

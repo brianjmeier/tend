@@ -68,7 +68,7 @@ const rollupOf = (pull: WorldPull): PullNode["commits"]["nodes"][number]["commit
     running: [run("build", "COMPLETED", "SUCCESS"), run("test", "IN_PROGRESS", null)],
     unknown: [],
   }[ci]
-  const bot: RollupCheck[] = pull.reviewBotCheck === undefined ? [] : [{ __typename: "StatusContext", name: "CodeRabbit", state: REVIEW_BOT_CHECK_STATE[pull.reviewBotCheck] }]
+  const bot: RollupCheck[] = pull.reviewBotCheck === undefined ? [] : [{ __typename: "StatusContext", context: "CodeRabbit", state: REVIEW_BOT_CHECK_STATE[pull.reviewBotCheck] }]
   const states = [...(ci === "unknown" ? [] : [ROLLUP[ci]]), ...bot.map((check) => check.__typename === "StatusContext" ? check.state : "SUCCESS")]
   const state = states.find((each) => each === "FAILURE") ?? states.find((each) => each === "PENDING") ?? "SUCCESS"
   return { state, checks: { pageInfo: { hasNextPage: false }, nodes: [...checks, ...bot] } }
