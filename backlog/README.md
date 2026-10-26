@@ -185,6 +185,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-84 — The test gate runs each shard's files in parallel, and a flaky file costs one rerun, not the whole gate](upkeep/issues/84-test-gate-parallel-and-rerun.md) | bug | done |
 | [UPK-85 — Tests clean up their temp dirs, and two contended test files get fast](upkeep/issues/85-tests-clean-temp-dirs-and-contended-files.md) | bug | done |
 | [UPK-86 — Each test shard isolates its files only when that is measured to pay, and a shard's wall time is its own](upkeep/issues/86-test-gate-isolation-by-shard.md) | bug | done |
+| [UPK-87 — checkLogs reads CI logs that hold terminal color codes, and strips them](upkeep/issues/87-check-logs-terminal-escapes.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

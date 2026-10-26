@@ -254,6 +254,8 @@ const globMatches = (patterns: readonly string[] | undefined) => {
 
 const NO_PATCH = "GitHub sends no patch for this file: it is binary, renamed without changes, or too large to show.";
 const ERROR_MARK = /##\[error\]/;
+const TERMINAL_ESCAPE = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[()#][0-9A-Za-z]|[@-Z\\-_])/g;
+const UNKNOWN_ESCAPES_FLAG = /unknown flag: --allow-escape-sequences/;
 const lastIndexWhere = <T,>(items: readonly T[], matches: (item: T) => boolean): number => {
 	for (let index = items.length - 1; index >= 0; index -= 1) if (matches(items[index]!)) return index;
 	return -1;
@@ -426,6 +428,12 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		return check;
 	};
 
+	const jobLog = async (path: string) => {
+		const flagged = await run(["gh", "api", "--allow-escape-sequences", path]);
+		if (flagged instanceof Error || flagged.exitCode === 0 || !UNKNOWN_ESCAPES_FLAG.test(flagged.stderr)) return flagged;
+		return run(["gh", "api", path]);
+	};
+
 	const logs = async (input: LogsInput) => {
 		const repo = repositoryOf(input.repo);
 		const check = await headCheck(repo, input.pr, input.check);
@@ -443,13 +451,13 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		try { steps = list(field(JSON.parse(job.stdout), "steps")); }
 		catch { throw new Refused(`GitHub's answer for ${what} was not readable. It is safe to retry.`); }
 		const step = text(field(steps.find((candidate) => field(candidate, "conclusion") === "failure"), "name"));
-		const raw = await run(["gh", "api", `repos/${repo.full}/actions/jobs/${check.jobId}/logs`]);
+		const raw = await jobLog(`repos/${repo.full}/actions/jobs/${check.jobId}/logs`);
 		if (raw instanceof Error) throw plainly(raw, what);
 		if (raw.exitCode !== 0) {
 			if (!NOT_FOUND.test(`${raw.stderr}\n${raw.stdout}`)) throw plainly(new Error(`${raw.stderr}\n${raw.stdout}`), what);
 			return { ...about, step, log: null, why: `No log: GitHub has no log for ${check.name}; it expired, the job never ran a step, or it has not written one yet.${elsewhere}` };
 		}
-		const all = raw.stdout.replace(/\n+$/, "").split("\n");
+		const all = raw.stdout.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "").split("\n");
 		const lastError = lastIndexWhere(all, (line) => ERROR_MARK.test(line));
 		const lines = lastError < 0 ? all : all.slice(0, lastError + 1);
 		const size = Math.max(1, Math.floor(input.lines ?? LOG_LINES));

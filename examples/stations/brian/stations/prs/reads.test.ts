@@ -226,6 +226,31 @@ test("logs answers the failed step's tail, paged from the end", async () => {
 	expect(earlier).toMatchObject({ fromLine: 1, toLine: 51, next: null });
 });
 
+const failedTest = (logs: (argv: readonly string[]) => Answer) => (argv: readonly string[]): Answer => {
+	if (argv[2] === "graphql") return checksAnswer([{ __typename: "CheckRun", databaseId: 42, name: "test", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "u" }]);
+	if (argv[2] === "repos/acme/widgets/actions/jobs/42") return ok({ steps: [{ name: "Run tests", conclusion: "failure" }] });
+	return logs(argv);
+};
+const ESCAPES_REFUSED = "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway";
+
+test("logs holding terminal escape sequences are read with gh's flag for them", async () => {
+	const { reads } = world(failedTest((argv) => (argv.includes("--allow-escape-sequences") ? ok("t ##[error]boom") : failed(ESCAPES_REFUSED))));
+	expect((await reads.logs({ pr: 7, check: "test" })).log).toBe("t ##[error]boom");
+});
+
+test("a gh that does not know the escape-sequence flag is asked again without it", async () => {
+	const { reads, calls } = world(failedTest((argv) => (argv.includes("--allow-escape-sequences") ? failed("unknown flag: --allow-escape-sequences\n\nUsage:  gh api <endpoint> [flags]") : ok("t ##[error]boom"))));
+	expect((await reads.logs({ pr: 7, check: "test" })).log).toBe("t ##[error]boom");
+	expect(calls.filter((call) => call.argv.some((arg) => arg.endsWith("/logs")))).toHaveLength(2);
+});
+
+test("terminal escape sequences are stripped, so a colored error line is the last error", async () => {
+	const log = ["\x1b]0;title\x07t start", "\x1b[31m##[error]boom\x1b[0m", "\x1b(Bt Post job cleanup."].join("\n");
+	const { reads } = world(failedTest(() => ok(log)));
+	const answer = await reads.logs({ pr: 7, check: "test" });
+	expect(answer.log).toBe("t start\n##[error]boom");
+});
+
 test("no read needs a working directory, and repo defaults to the station's repository", async () => {
 	const { reads, calls } = world((argv) => {
 		if (argv[2] === "graphql" && queryOf(argv).includes("search(")) return ok({ data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
