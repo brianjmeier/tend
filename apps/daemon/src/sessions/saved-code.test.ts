@@ -13,6 +13,8 @@ import {
   SAVED_CODE_RUN_ERROR_MAX,
   SAVED_CODE_RUNS_KEPT,
   SAVED_CODE_SOURCE_MAX_BYTES,
+  type SavedCode,
+  type SavedCodeRun,
 } from "../../../../packages/tend/src/saved-code"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { SessionRecord, StateDocument } from "../state/state-document"
@@ -208,12 +210,17 @@ describe("saved code", () => {
 
 describe("a saved program's run ledger", () => {
   const ok = (at: string, ms: number) => ({ at, ms, ok: true as const })
+  const noteOf = ({ name, revision, savedAt, sha256 }: SavedCode, run: SavedCodeRun) => ({ name, revision, savedAt, sha256, run })
+  const saved = async (code: SessionCode, name: string, source: string): Promise<SavedCode> => {
+    await code.save({ name, kind: "program", source }, a)
+    return code.get({ name }, a)
+  }
 
   test("each run is noted on its record: when, how long and ok, with a count; the listing and the holding station read it", async () => {
     const { code, writer } = await world()
-    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
-    await code.noteRun({ name: "gather", revision: 1, run: ok("2026-10-25T09:01:00.000Z", 340) }, a)
-    await code.noteRun({ name: "gather", revision: 1, run: { at: "2026-10-25T09:02:00.000Z", ms: 12, ok: false, error: "The saved program \"gather\" threw: no such pr\n    at line 3" } }, a)
+    const gather = await saved(code, "gather", "return 1")
+    await code.noteRun(noteOf(gather, ok("2026-10-25T09:01:00.000Z", 340)), a)
+    await code.noteRun(noteOf(gather, { at: "2026-10-25T09:02:00.000Z", ms: 12, ok: false, error: "The saved program \"gather\" threw: no such pr\n    at line 3" }), a)
     const runs = {
       count: 2,
       recent: [ok("2026-10-25T09:01:00.000Z", 340), { at: "2026-10-25T09:02:00.000Z", ms: 12, ok: false, error: "The saved program \"gather\" threw: no such pr" }],
@@ -226,18 +233,18 @@ describe("a saved program's run ledger", () => {
 
   test("a record that never ran carries no ledger", async () => {
     const { code, writer } = await world()
-    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
+    const gather = await saved(code, "gather", "return 1")
     expect((await code.list(a)).code[0]).not.toHaveProperty("runs")
     await writer.close()
   })
 
   test("the ledger keeps the last twenty runs and counts every one; an error keeps a bounded first line", async () => {
     const { code, writer } = await world()
-    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
+    const gather = await saved(code, "gather", "return 1")
     for (let index = 0; index < SAVED_CODE_RUNS_KEPT + 5; index += 1) {
-      await code.noteRun({ name: "gather", revision: 1, run: ok(new Date(Date.parse("2026-10-25T10:00:00.000Z") + index * 1_000).toISOString(), index) }, a)
+      await code.noteRun(noteOf(gather, ok(new Date(Date.parse("2026-10-25T10:00:00.000Z") + index * 1_000).toISOString(), index)), a)
     }
-    await code.noteRun({ name: "gather", revision: 1, run: { at: "2026-10-25T11:00:00.000Z", ms: 1, ok: false, error: "x".repeat(SAVED_CODE_RUN_ERROR_MAX * 2) } }, a)
+    await code.noteRun(noteOf(gather, { at: "2026-10-25T11:00:00.000Z", ms: 1, ok: false, error: "x".repeat(SAVED_CODE_RUN_ERROR_MAX * 2) }), a)
     const runs = (await code.get({ name: "gather" }, a)).runs!
     expect(runs.count).toBe(SAVED_CODE_RUNS_KEPT + 6)
     expect(runs.recent).toHaveLength(SAVED_CODE_RUNS_KEPT)
@@ -246,39 +253,64 @@ describe("a saved program's run ledger", () => {
     await writer.close()
   })
 
-  test("saving a new revision starts a fresh ledger, and a run of an older revision or of a removed record is not noted", async () => {
-    const { code, writer } = await world()
-    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
-    await code.noteRun({ name: "gather", revision: 1, run: ok("2026-10-25T09:01:00.000Z", 5) }, a)
-    await code.save({ name: "gather", kind: "program", source: "return 2" }, a)
-    expect((await code.get({ name: "gather" }, a))).not.toHaveProperty("runs")
-    await code.noteRun({ name: "gather", revision: 1, run: ok("2026-10-25T09:02:00.000Z", 5) }, a)
-    expect((await code.get({ name: "gather" }, a))).not.toHaveProperty("runs")
+  test("saving a new revision starts a fresh ledger, and a run of a replaced or removed record is not noted, even when a re-save restarts its revision", async () => {
+    const { code, writer, clock } = await world()
+    const first = await saved(code, "gather", "return 1")
+    await code.noteRun(noteOf(first, ok("2026-10-25T09:01:00.000Z", 5)), a)
+    const second = await saved(code, "gather", "return 2")
+    expect(second).not.toHaveProperty("runs")
+    await code.noteRun(noteOf(first, ok("2026-10-25T09:02:00.000Z", 5)), a)
+    expect(await code.get({ name: "gather" }, a)).not.toHaveProperty("runs")
     await code.remove({ name: "gather" }, a)
-    await code.noteRun({ name: "gather", revision: 2, run: ok("2026-10-25T09:03:00.000Z", 5) }, a)
+    await code.noteRun(noteOf(second, ok("2026-10-25T09:03:00.000Z", 5)), a)
     expect(await code.list(a)).toEqual({ code: [] })
+    const sameInstant = await saved(code, "gather", "return 'new'")
+    expect(sameInstant.revision).toBe(first.revision)
+    await code.noteRun(noteOf(first, { at: "2026-10-25T09:04:00.000Z", ms: 5, ok: false, error: "old program failed" }), a)
+    expect(await code.get({ name: "gather" }, a)).not.toHaveProperty("runs")
+    await code.remove({ name: "gather" }, a)
+    await clock.advance(1_000)
+    const sameSource = await saved(code, "gather", "return 1")
+    expect([sameSource.revision, sameSource.sha256]).toEqual([first.revision, first.sha256])
+    await code.noteRun(noteOf(first, ok("2026-10-25T09:05:00.000Z", 5)), a)
+    expect(await code.get({ name: "gather" }, a)).not.toHaveProperty("runs")
     await writer.close()
   })
 
   test("a run that ends after its session left the board is not noted, and says nothing", async () => {
     const { code, writer } = await world()
-    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
+    const gather = await saved(code, "gather", "return 1")
     await writer.write((document: StateDocument) => ({
       ...document,
       stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.filter((session) => session.id !== "sess-a") })),
     }))
-    await code.noteRun({ name: "gather", revision: 1, run: ok("2026-10-25T09:01:00.000Z", 5) }, a)
+    await code.noteRun(noteOf(gather, ok("2026-10-25T09:01:00.000Z", 5)), a)
     await writer.close()
   })
 
   test("the ledger is kept across a daemon restart", async () => {
     const { code, writer, directory, clock } = await world()
-    await code.save({ name: "gather", kind: "program", source: "return 1" }, a)
-    await code.noteRun({ name: "gather", revision: 1, run: ok("2026-10-25T09:01:00.000Z", 340) }, a)
+    const gather = await saved(code, "gather", "return 1")
+    await code.noteRun(noteOf(gather, ok("2026-10-25T09:01:00.000Z", 340)), a)
     await writer.close()
     const reopened = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: directory })
     const again = createSessionCode({ writer: reopened, clock })
     expect((await again.get({ name: "gather" }, a)).runs).toEqual({ count: 1, recent: [ok("2026-10-25T09:01:00.000Z", 340)] })
+    await reopened.close()
+  })
+
+  test("a run whose clock stepped back is kept as no time at all, and the ledger still opens after a restart", async () => {
+    const { code, writer, directory, clock } = await world()
+    const gather = await saved(code, "gather", "return 1")
+    await code.noteRun(noteOf(gather, ok("2026-10-25T09:01:00.000Z", -3)), a)
+    await code.noteRun(noteOf(gather, { at: "2026-10-25T09:02:00.000Z", ms: 2.6, ok: false, error: "slow" }), a)
+    await writer.close()
+    const reopened = await openStateWriter({ now: clock.now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const again = createSessionCode({ writer: reopened, clock })
+    expect((await again.get({ name: "gather" }, a)).runs).toEqual({
+      count: 2,
+      recent: [ok("2026-10-25T09:01:00.000Z", 0), { at: "2026-10-25T09:02:00.000Z", ms: 3, ok: false, error: "slow" }],
+    })
     await reopened.close()
   })
 })

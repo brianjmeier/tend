@@ -78,6 +78,7 @@ import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/stati
 import { isRearmRequest, REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
+import type { Report } from "../runtime/report"
 import type { LogGroups } from "../diagnostics/log-groups"
 import { OPEN_ASKS_PROCEDURE, type OpenAskSession } from "../../../../packages/protocol/src/open-asks-wire"
 import type { MachineMemoryOwner } from "../machines/machine-memory"
@@ -478,7 +479,7 @@ export const buildProcedures = (options: {
   gateway?: PhoneGateway
   machineGrants?: MachineGrantRevocation
   composer?: { note(model: AgentModel): Promise<void> }
-  savedPrograms?: { readonly isolate: IsolateRunner; readonly clock: Clock }
+  savedPrograms?: { readonly isolate: IsolateRunner; readonly clock: Clock; readonly report: Report }
   diagnostics?: {
     readonly logPath: string | undefined
     traces(): TraceCaptureView

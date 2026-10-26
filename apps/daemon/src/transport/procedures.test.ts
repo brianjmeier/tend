@@ -2726,7 +2726,7 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     const armed: Array<() => void> = []
     const timers = { setTimeout: (callback: () => void) => { armed.push(callback); return armed.length }, clearTimeout: () => {} }
     const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers })
-    const world = await openWorld({ savedPrograms: { isolate, clock: testClock({ startsAt: 5_000 }) } }, true)
+    const world = await openWorld({ savedPrograms: { isolate, clock: testClock({ startsAt: 5_000 }), report: () => {} } }, true)
     const sessionId = ((await world.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
     await world.writer.write((document) => ({
       ...document,

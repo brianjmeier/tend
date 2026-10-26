@@ -40,7 +40,13 @@ export type SessionCode = {
   noteRun(input: SavedCodeRunNote, caller: Caller): Promise<void>
 }
 
-export type SavedCodeRunNote = { readonly name: string; readonly revision: number; readonly run: SavedCodeRun }
+export type SavedCodeRunNote = {
+  readonly name: string
+  readonly revision: number
+  readonly savedAt: string
+  readonly sha256: string
+  readonly run: SavedCodeRun
+}
 
 const ownSession = (caller: Caller): string => {
   if (caller.kind !== "agent") speakably("Saved code belongs to a session: only that session's own call reaches it.")
@@ -88,13 +94,18 @@ export const heldCodeOf = (document: StateDocument, stationId: string, input: Sa
 export const heldListingOf = (document: StateDocument, stationId: string, input: SavedCodeHeldInput): SavedCodeListing =>
   ({ code: heldShelfOf(document, stationId, input).map((record) => structuredClone(entryOf(record))) })
 
-const keptRun = (run: SavedCodeRun): SavedCodeRun =>
-  run.ok ? run : { ...run, error: run.error.split("\n", 1)[0]!.slice(0, SAVED_CODE_RUN_ERROR_MAX) }
+const keptRun = (run: SavedCodeRun): SavedCodeRun => {
+  const ms = Math.max(0, Math.round(run.ms))
+  return run.ok ? { ...run, ms } : { ...run, ms, error: run.error.split("\n", 1)[0]!.slice(0, SAVED_CODE_RUN_ERROR_MAX) }
+}
 
 const withRun = (runs: SavedCodeRuns | undefined, run: SavedCodeRun): SavedCodeRuns => ({
   count: (runs?.count ?? 0) + 1,
   recent: [...(runs?.recent ?? []), keptRun(run)].slice(-SAVED_CODE_RUNS_KEPT),
 })
+
+const isNoted = (standing: SavedCode | undefined, note: SavedCodeRunNote): standing is SavedCode =>
+  standing?.revision === note.revision && standing.savedAt === note.savedAt && standing.sha256 === note.sha256
 
 const missing = (name: string): never => speakably(`Your session has no saved code "${name}". code.list names what it keeps.`)
 
@@ -161,13 +172,14 @@ export const createSessionCode = (options: { writer: StateWriter; clock: Clock }
     })
   }
 
-  const noteRun: SessionCode["noteRun"] = async ({ name, revision, run }, caller) => {
+  const noteRun: SessionCode["noteRun"] = async (note, caller) => {
+    const { name, run } = note
     const sessionId = ownSession(caller)
     await writer.write((document: StateDocument) => {
       const conversation = findLive(document, sessionId)?.run
       if (conversation?.kind !== "conversation") return document
       const standing = ownRecord(conversation.savedCode, name)
-      if (standing?.revision !== revision) return document
+      if (!isNoted(standing, note)) return document
       const record: SavedCode = { ...standing, runs: withRun(standing.runs, run) }
       return withSessionRun(document, sessionId, withShelf(conversation, { ...conversation.savedCode, [name]: record }))
     })

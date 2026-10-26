@@ -767,7 +767,7 @@ const boot = bootDaemonWithRollback({
     sessions.wireFiles(sessionFiles)
     const localProcedures = buildProcedures({
       sessions,
-      savedPrograms: { isolate, clock: realClock },
+      savedPrograms: { isolate, clock: realClock, report: daemonReport },
       agents,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
       loadStation: input => {

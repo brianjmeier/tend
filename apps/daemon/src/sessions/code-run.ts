@@ -9,11 +9,13 @@ import {
   utf8Bytes,
   type SavedCode,
   type SavedCodeArgs,
+  type SavedCodeRun,
   type SavedCodeRunAnswer,
   type SavedCodeRunCall,
   type SavedCodeToolAnswer,
 } from "../../../../packages/tend/src/saved-code"
 import type { IsolateRunner } from "../isolate/isolate-runner"
+import type { Report } from "../runtime/report"
 import type { SavedCodeRunNote } from "./saved-code"
 
 /** What a run reaches: the session's record, and its Tend tools through the
@@ -57,10 +59,12 @@ const answerOf = (name: string, answer: IsolateAnswer): unknown => {
   return speakably(`The saved program "${name}" was stopped: ${answer.reason}`)
 }
 
+type Settled = { readonly ok: true; readonly answer: SavedCodeRunAnswer } | { readonly ok: false; readonly error: unknown }
+
 /** Runs a session's saved program in the isolate. Its one binding, `tools`,
  *  reaches the session's Tend tools through `door.call`; every answer and
  *  every refusal comes back as a `SavedCodeToolAnswer`, so the program goes on. */
-export const createCodeRun = (options: { readonly isolate: IsolateRunner; readonly clock: Clock }): CodeRun => {
+export const createCodeRun = (options: { readonly isolate: IsolateRunner; readonly clock: Clock; readonly report: Report }): CodeRun => {
   const runningFor = new Set<string>()
   const runOnce: CodeRun = async (input, door, signal) => {
     const args = input.args ?? {}
@@ -96,19 +100,26 @@ export const createCodeRun = (options: { readonly isolate: IsolateRunner; readon
     signal?.addEventListener("abort", stop, { once: true })
     if (signal?.aborted === true) stop()
     const at = new Date(startedAt).toISOString()
-    try {
-      const answer = await isolated.answer
-      await stopping
-      const answered = { result: answerOf(record.name, answer), log, ms: options.clock.now() - startedAt }
-      if (utf8Bytes(JSON.stringify(answered)) > CODE_RUN_ANSWER_MAX_BYTES) speakably(`The saved program "${record.name}" answered more than ${CODE_RUN_ANSWER_MAX_BYTES / 1024} KiB with its log; return less.`)
-      await door.noteRun({ name: record.name, revision: record.revision, run: { at, ms: answered.ms, ok: true } })
-      return answered
-    } catch (error) {
-      await door.noteRun({ name: record.name, revision: record.revision, run: { at, ms: options.clock.now() - startedAt, ok: false, error: messageOf(error) } })
-      throw error
-    } finally {
-      signal?.removeEventListener("abort", stop)
+    const msSince = () => options.clock.now() - startedAt
+    const settle = async (): Promise<Settled> => {
+      try {
+        const answer = await isolated.answer
+        await stopping
+        const answered = { result: answerOf(record.name, answer), log, ms: msSince() }
+        if (utf8Bytes(JSON.stringify(answered)) > CODE_RUN_ANSWER_MAX_BYTES) speakably(`The saved program "${record.name}" answered more than ${CODE_RUN_ANSWER_MAX_BYTES / 1024} KiB with its log; return less.`)
+        return { ok: true, answer: answered }
+      } catch (error) {
+        return { ok: false, error }
+      } finally {
+        signal?.removeEventListener("abort", stop)
+      }
     }
+    const settled = await settle()
+    const run: SavedCodeRun = settled.ok ? { at, ms: settled.answer.ms, ok: true } : { at, ms: msSince(), ok: false, error: messageOf(settled.error) }
+    const { name, revision, savedAt, sha256 } = record
+    await door.noteRun({ name, revision, savedAt, sha256, run }).catch((error: unknown) => options.report(`[tend] the run of saved program "${name}" was not noted on its ledger:`, error))
+    if (!settled.ok) throw settled.error
+    return settled.answer
   }
   return async (input, door, signal) => {
     if (runningFor.has(door.session)) speakably("Your session is already running a saved program; run the next when it answers.")
