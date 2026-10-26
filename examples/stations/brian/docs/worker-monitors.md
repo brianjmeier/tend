@@ -49,9 +49,15 @@ values given at the start of the run. There is no name list to get past: a
 source that names `process` fails its run with the realm's own
 `ReferenceError`. `api.fetch` is the only web call a check makes, and it is
 not judged yet: no checker sees it, unlike the Worker's own web calls. The
-other boundaries are the timeout, at most 128 api calls a run, the 64 KiB cut
-on what the check sends, the output bounds, and the managed command runner.
-No OS sandbox wraps the child yet (SC-10, open for Brian).
+follow-up is to judge it on the station's side like `api.run`, once the gate
+has a web verb (SC-10's `What`; gap 5 in
+`backlog/saved-code/UPKEEP-HANDOFF.md`). The other boundaries are the
+timeout, at most 128 api calls a run, the 64 KiB cut on what the check sends,
+the output bounds, the managed command runner, and the OS boundary around the
+child (`sandbox-exec` on macOS, `bwrap` or `unshare` on Linux; see
+`docs/architecture.md`). On a machine with none, checks still run and each
+check's monitor on the saved-code page carries an Isolation fact saying so
+and why.
 
 ## The contract
 
@@ -64,9 +70,9 @@ returns `{ status: "ok" | "alert", summary: string, data?: unknown }`. `api`:
   the default cwd is the Worker's isolated clone or shared checkout, none for
   a foreign one; a command's timeout is capped to the monitor's.
 - `fetch(url, { method?, headers?, body? })` — the station's fetch, stopped
-  with the run; not judged. It answers `{ ok, status, statusText, url,
-  headers.get(name), text(), json() }`, the whole body read on the station's
-  side.
+  with the run; not judged yet (follow-up above). It answers `{ ok, status,
+  statusText, url, headers.get(name), text(), json() }`, the whole body read
+  on the station's side.
 - `previous` — `{ status, summary, data, at }` of the last run, for change
   detection.
 - `now()` — epoch milliseconds when the run began, from the station's clock.

@@ -9,10 +9,12 @@ session's own tools. It is disposable: it goes when the session is archived,
 it is never station source, and no other session runs it until the person
 locks it into a kit with a press.
 
-The recommendation on the page: Tend keeps the record (a session resource next
-to boards), and the session's own code mode runs it, so every call it makes
-meets the same permission gate as the session's own calls. Monitors stay the
-one thing Tend runs for a session while it rests.
+The recommendation, as amended on 26 Oct: Tend keeps the record (a session
+resource next to boards) and runs it with `code.run` in its own isolate, a
+child process inside an OS boundary, so every call it makes is judged exactly
+as the session's own: by the checker where one gates the session's program,
+and always by Tend's grants. Monitor checks run on the same isolate. No code
+mode or mod is needed.
 
 ## Rulings (Brian, 25 Oct)
 
@@ -37,7 +39,7 @@ Running is Tend's job too: `code.run` executes a saved program in a Tend-owned i
 | SC-10 | [A monitor's check runs in an isolate that reaches only api](issues/10-monitor-checks-run-in-an-isolate.md) | SC-08; before SC-07 |
 | SC-09 | [tool_code's saved snippets are not a second mechanism for the same job](issues/09-one-saved-code-mechanism.md) | SC-03 (setup repo) |
 
-Built 26 Oct on the branch: SC-01 (superseded by SC-03), SC-02, SC-03, SC-04, SC-08, with the follow-ups f9eac5fb0..4838386a2. Hand-off: `UPKEEP-HANDOFF.md`.
+Built 26 Oct on the branch: SC-01 (superseded by SC-03), SC-02, SC-04, SC-08, with the follow-ups 1522bf14b..30b2d13b2; SC-10, the isolate and its OS boundary (39ce89d07, a5a5d0284, 9519bbfd0, 80cde9daa, 37b48834b, 61fa32e9a); SC-03 as amended, `code.run` (4776684b8, e1cdf50fe, fb6d3fb33, 4724f2690, bf1805e49, a00fd4142, 9d6127940). Hand-off: `UPKEEP-HANDOFF.md`.
 
 Build order: SC-01 today; SC-02, SC-03 and SC-04 together; SC-08 whenever
 Brian rules on SC-Q5; SC-05 after TP-03; SC-06 and SC-07 last.

@@ -252,5 +252,6 @@ installed app, no `~/.config/tend/`):
 at runtime, in Tend's isolate (`tend.isolate.run`), reaching only its `api`
 and with every `api.run` judged as the Worker's own shell call. Monitors
 declared in locked station source are trusted the way the controller is.
-Should agent-written monitors stay, and should the isolate's child run under
-an OS sandbox?
+The isolate's child now runs inside an OS boundary (`sandbox-exec` on macOS,
+`bwrap` or `unshare` on Linux; `docs/architecture.md`). Should agent-written
+monitors stay?

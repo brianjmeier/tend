@@ -7,64 +7,71 @@ its own isolate, the same way on every program. No code mode and no Claude
 Code mod is needed.
 
 None of this is on `origin/main` yet. The branch
-`worktree-abundant-roaming-hearth` sits on `477bfb1a7`, 43 commits ahead of
-and 15 behind `origin/main` (`7caf2e7c8`). It lands on main first (rebase,
-review, push), then a release carries it, then the keeper's checks below run
-on this Mac.
+`worktree-abundant-roaming-hearth` was rebased on `origin/main` (`3c84d7b60`)
+on 2026-10-26 and is 49 commits ahead of it, none behind. It lands on main
+first (review, push), then a release carries it, then the keeper's checks
+below run on this Mac.
 
 Spec and rulings: `backlog/saved-code/README.md`, `spec.html`, `issues/`.
 
-## 1. What landed since `9d87712d2`, commit by commit
+## 1. What landed since `ca9f08ce5`, commit by commit
 
 | Commit | Ticket | What it does | Files |
 |---|---|---|---|
-| `cd5552cfa` | SC-03, SC-10 | Records the amendment: `code.run` in a Tend isolate through the session's gate, SC-10 first. | `backlog/saved-code/README.md`, `issues/03-…md`, `issues/10-…md` |
-| `44d82a4a1` | SC-10 | The isolate. `tend.isolate.run({ source, api, timeoutMs })` runs a source in a child of the daemon's own executable (`--tend-isolate`), env `{}`, cwd `/`, in a fresh `node:vm` realm holding only the language's intrinsics (`ShadowRealm`, `console`, `WebAssembly`, `SharedArrayBuffer`, `Atomics` removed, no dynamic import). `api` is the one bridge: JSON lines to the caller's handlers. Timeout kill, 64 KiB line cut, stopped with the activation. A subprocess, not a Worker, because a Worker shares the daemon's process. | `apps/daemon/src/isolate/` (new: `isolate-child.ts`, `isolate-command.ts`, `isolate-lines.ts`, `isolate-runner.ts`, test), `bootstrap/daemon-sidecar.ts`, `sidecar-command.ts`, `sidecar-entry.ts`, `sessions/tend-handle.ts`, `stations/station-activation.ts`, `station-discovery-worker-client.ts`, `station-hosting.ts`; `packages/tend/src/isolate.ts` (new), `catalogue.ts`, `handle.ts`, `index.ts`; `docs/architecture.md` |
-| `3b76f4d49` | SC-10 | Handlers get `(args, { signal })` and the signal aborts when the run ends; a run is cut past 128 api calls; the child starts under `ulimit -t` so a busy run ends even after a hard daemon crash. The architecture doc says what a realm escape would reach. | `apps/daemon/src/isolate/isolate-runner.ts`, test; `packages/tend/src/handle.ts`, `isolate.ts`; `docs/architecture.md` |
-| `4a16b429c` | SC-03 | `code.run {name, args}` runs the calling session's `program` record in the isolate (a render or check is refused in words). The program's one binding, `tools` (and `tool(name, input)`), calls the session's agent Tend tools, each judged at the session's program door as `mcp__tend__<name>`, then sent through the same procedures, grants and Tend door; each call resolves `{ result, isError, text }`, a refusal included. Program tools, station actions and a nested `code.run` are not reachable. Answers `{ result, log, ms }`; a throw, the one-minute timeout, the 64 KiB cut or a hung-up caller refuse with the reason. Station code is refused `code.run`. | `apps/daemon/src/sessions/code-run.ts` (new), `session-host.ts`, `tend-handle.ts`, `bootstrap/daemon-sidecar.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `program-calls.ts`, `saved-code.ts`; `docs/architecture.md`; `examples/stations/brian/stations/workers/README.md`; tests |
-| `e06214e7c` | SC-03 | Every program's Tend skill (Pi, Claude Code with or without the mod, Codex, OpenCode) carries the same sentences: save a program `async (tools, args) => { … }` with `code.save`, run it by name with `code.run`. The Pi `eval` recipe and the mod's `saved()` are gone from the guidance. | `packages/tend/src/agent-guidance.ts`, `.test.ts`; `issues/03-…md` |
-| `9abd787cf` | SC-03 | `code.run`'s whole answer is cut at 64 KiB; its log names only Tend tools (anything else reads `(not a Tend tool)`). | `apps/daemon/src/sessions/code-run.ts`; `packages/tend/src/saved-code.ts`; `transport/procedures.test.ts` |
-| `87e55689a` | SC-03 | A refusal that stops the session's turn (`PERMISSION_BLOCK`) stops its `code.run`, which answers the block. | `apps/daemon/src/transport/procedures.ts`, test |
-| `aec0cc98f` | SC-03 | A session runs one saved program at a time; the child also starts under `ulimit -d` at 1 GiB (enforced on Linux, refused on macOS). | `apps/daemon/src/isolate/isolate-runner.ts`, `sessions/code-run.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`; `docs/architecture.md`; tests |
-| `6f573d758` | SC-03, SC-10 | Records the review fixes and the two questions for Brian (gate coverage, OS sandbox). Docs only. | `issues/03-…md`, `issues/10-…md` |
-| `ca9059122` | SC-10 | Monitor checks run in the isolate. `api.run`, `api.fetch` and `api.log` are bridge handlers on the Workers side (`api.run` judged by `permissions.judgeCommand` before it runs); `now` and `previous` are values; `signal` never fires. The name denylist, the shadowing and the textual import refusal are gone; a parse error still refuses the add. The verdict cache moved into the gate: `call-gate.ts` keeps the checker's standing allow for a station's command by session, argv and cwd; Workers asks before every run. The Slack check builds its query with `encodeURIComponent`. | `apps/daemon/src/permissions/call-gate.ts`, test; `examples/stations/brian/lib/monitor-runtime.ts`; `stations/workers/action-inputs.ts`, `monitors/monitor-actions.ts`, `monitor-runner.ts`, `slack-watch.ts`, tests, `tend.station.test.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`; `docs/adr/2026-10-09-permission-gate.md`, `docs/station-foundation.md`, `examples/stations/brian/docs/worker-monitors.md` |
-| `d735b49d1` | SC-10 | A kept allow drops when the checker station reloads; an allow that lands after a refusal or after the session left is not kept. | `apps/daemon/src/permissions/call-gate.ts`, test, `sessions/session-host.ts`, `stations/station-hosting.ts`; ADR; `worker-monitors.md` |
-| `ec7e4d1c8` | SC-04b | The daemon keeps a run ledger on each program record (`runs: { count, recent }`, the revision's last 20, each ok or the error's first line); a save starts a fresh ledger. The Workers page shows each program's last run (when, how long, ok or the error) and its run count. The chip is unchanged. | `apps/daemon/src/sessions/code-run.ts`, `saved-code.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `saved-code.ts`; `examples/stations/brian/stations/workers/code-facts.ts`, `code-page.tsx`, `README.md`; `worker-monitors.md`; `issues/04-…md`; tests |
-| `206974c54` | SC-04b | A run's note names the record's revision, savedAt and sha256, so a late run of a removed record is not noted on a re-save; ms is a whole number of at least 0; a note that cannot be written goes to the daemon log and never replaces the answer. | `apps/daemon/src/sessions/code-run.ts`, `saved-code.ts`, `transport/procedures.ts`, `bootstrap/daemon-sidecar.ts`; `issues/04-…md`; tests |
+| `866c02568` | SC-03, SC-10 | Records the amendment: `code.run` in a Tend isolate through the session's gate, SC-10 first. | `backlog/saved-code/README.md`, `issues/03-…md`, `issues/10-…md` |
+| `39ce89d07` | SC-10 | The isolate. `tend.isolate.run({ source, api, timeoutMs })` runs a source in a child of the daemon's own executable (`--tend-isolate`), env `{}`, cwd `/`, in a fresh `node:vm` realm holding only the language's intrinsics (`ShadowRealm`, `console`, `WebAssembly`, `SharedArrayBuffer`, `Atomics` removed, no dynamic import). `api` is the one bridge: JSON lines to the caller's handlers. Timeout kill, 64 KiB line cut, stopped with the activation. A subprocess, not a Worker, because a Worker shares the daemon's process. | `apps/daemon/src/isolate/` (new: `isolate-child.ts`, `isolate-command.ts`, `isolate-lines.ts`, `isolate-runner.ts`, test), `bootstrap/daemon-sidecar.ts`, `sidecar-command.ts`, `sidecar-entry.ts`, `sessions/tend-handle.ts`, `stations/station-activation.ts`, `station-discovery-worker-client.ts`, `station-hosting.ts`; `packages/tend/src/isolate.ts` (new), `catalogue.ts`, `handle.ts`, `index.ts`; `docs/architecture.md` |
+| `a5a5d0284` | SC-10 | Handlers get `(args, { signal })` and the signal aborts when the run ends; a run is cut past 128 api calls; the child starts under `ulimit -t` so a busy run ends even after a hard daemon crash. The architecture doc says what a realm escape would reach. | `apps/daemon/src/isolate/isolate-runner.ts`, test; `packages/tend/src/handle.ts`, `isolate.ts`; `docs/architecture.md` |
+| `4776684b8` | SC-03 | `code.run {name, args}` runs the calling session's `program` record in the isolate (a render or check is refused in words). The program's one binding, `tools` (and `tool(name, input)`), calls the session's agent Tend tools, each judged at the session's program door as `mcp__tend__<name>`, then sent through the same procedures, grants and Tend door; each call resolves `{ result, isError, text }`, a refusal included. Program tools, station actions and a nested `code.run` are not reachable. Answers `{ result, log, ms }`; a throw, the one-minute timeout, the 64 KiB cut or a hung-up caller refuse with the reason. Station code is refused `code.run`. | `apps/daemon/src/sessions/code-run.ts` (new), `session-host.ts`, `tend-handle.ts`, `bootstrap/daemon-sidecar.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `program-calls.ts`, `saved-code.ts`; `docs/architecture.md`; `examples/stations/brian/stations/workers/README.md`; tests |
+| `e1cdf50fe` | SC-03 | Every program's Tend skill (Pi, Claude Code with or without the mod, Codex, OpenCode) carries the same sentences: save a program `async (tools, args) => { … }` with `code.save`, run it by name with `code.run`. The Pi `eval` recipe and the mod's `saved()` are gone from the guidance. | `packages/tend/src/agent-guidance.ts`, `.test.ts`; `issues/03-…md` |
+| `fb6d3fb33` | SC-03 | `code.run`'s whole answer is cut at 64 KiB; its log names only Tend tools (anything else reads `(not a Tend tool)`). | `apps/daemon/src/sessions/code-run.ts`; `packages/tend/src/saved-code.ts`; `transport/procedures.test.ts` |
+| `4724f2690` | SC-03 | A refusal that stops the session's turn (`PERMISSION_BLOCK`) stops its `code.run`, which answers the block. | `apps/daemon/src/transport/procedures.ts`, test |
+| `bf1805e49` | SC-03 | A session runs one saved program at a time; the child also starts under `ulimit -d` at 1 GiB (enforced on Linux, refused on macOS). | `apps/daemon/src/isolate/isolate-runner.ts`, `sessions/code-run.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`; `docs/architecture.md`; tests |
+| `9dae4acd1` | SC-03, SC-10 | Records the review fixes and the two questions for Brian (gate coverage, OS sandbox). Docs only. | `issues/03-…md`, `issues/10-…md` |
+| `9519bbfd0` | SC-10 | Monitor checks run in the isolate. `api.run`, `api.fetch` and `api.log` are bridge handlers on the Workers side (`api.run` judged by `permissions.judgeCommand` before it runs); `now` and `previous` are values; `signal` never fires. The name denylist, the shadowing and the textual import refusal are gone; a parse error still refuses the add. The verdict cache moved into the gate: `call-gate.ts` keeps the checker's standing allow for a station's command by session, argv and cwd; Workers asks before every run. The Slack check builds its query with `encodeURIComponent`. | `apps/daemon/src/permissions/call-gate.ts`, test; `examples/stations/brian/lib/monitor-runtime.ts`; `stations/workers/action-inputs.ts`, `monitors/monitor-actions.ts`, `monitor-runner.ts`, `slack-watch.ts`, tests, `tend.station.test.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`; `docs/adr/2026-10-09-permission-gate.md`, `docs/station-foundation.md`, `examples/stations/brian/docs/worker-monitors.md` |
+| `80cde9daa` | SC-10 | A kept allow drops when the checker station reloads; an allow that lands after a refusal or after the session left is not kept. | `apps/daemon/src/permissions/call-gate.ts`, test, `sessions/session-host.ts`, `stations/station-hosting.ts`; ADR; `worker-monitors.md` |
+| `ea35c3e5e` | SC-04b | The daemon keeps a run ledger on each program record (`runs: { count, recent }`, the revision's last 20, each ok or the error's first line); a save starts a fresh ledger. The Workers page shows each program's last run (when, how long, ok or the error) and its run count. The chip is unchanged. | `apps/daemon/src/sessions/code-run.ts`, `saved-code.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `saved-code.ts`; `examples/stations/brian/stations/workers/code-facts.ts`, `code-page.tsx`, `README.md`; `worker-monitors.md`; `issues/04-…md`; tests |
+| `2ff77b605` | SC-04b | A run's note names the record's revision, savedAt and sha256, so a late run of a removed record is not noted on a re-save; ms is a whole number of at least 0; a note that cannot be written goes to the daemon log and never replaces the answer. | `apps/daemon/src/sessions/code-run.ts`, `saved-code.ts`, `transport/procedures.ts`, `bootstrap/daemon-sidecar.ts`; `issues/04-…md`; tests |
+| `b33e6a89b` | SC-03, SC-10 | This hand-off rewritten for the amendment. Docs only. | `backlog/saved-code/UPKEEP-HANDOFF.md` |
+| `37b48834b` | SC-10 | The gate keeps at most 256 standing verdicts a session and drops the oldest past that. | `apps/daemon/src/permissions/call-gate.ts`, test |
+| `a00fd4142` | SC-03 | A program reaches a Tend tool by its `mcp__tend__` name as well as its plain name. | `apps/daemon/src/sessions/code-run.ts`, test |
+| `61fa32e9a` | SC-10 | The isolate's child starts inside an OS boundary the composition root picks per platform and the daemon logs at start: `sandbox-exec` with a deny-default profile on macOS (reads only its executable, bundle, system libraries and the names above them; no writes, network or exec), `bwrap` or else `unshare --user --net` on Linux, else none, where `code.run` refuses and each check's monitor shows an Isolation fact. Stations read it as `tend.isolate.boundary`. Probes on this Mac pin no read of `~/.ssh` or a state directory, no write, no socket, no spawn. | `apps/daemon/src/isolate/isolate-boundary.ts` (new), test (new), `isolate-command.ts`, `isolate-runner.ts`, test, `bootstrap/daemon-sidecar.ts`, `sessions/code-run.ts`, `tend-handle.ts`, `test-support/isolate-boundary.ts` (new); `packages/tend/src/isolate.ts`, `handle.ts`; `examples/stations/brian/stations/workers/code-page.tsx`, `monitors/monitor-facts.ts`, `monitor-runner.ts`; `docs/architecture.md`; `issues/10-…md`; tests |
+| `9d6127940` | SC-03 | Brian's ruling: a program's calls are judged exactly as the session's own, by the checker where one gates the program and always by Tend's grants. Each call on an ungated session is journalled (`by: "ungated"`) so Safety's list shows it; the `code.run` description and the guidance say who judges. | `apps/daemon/src/permissions/call-gate.ts`, `sessions/session-host.ts`; `packages/tend/src/permissions.ts`, `catalogue.ts`, `agent-guidance.ts`; `docs/architecture.md`; `issues/03-…md`; tests |
 
-Measured cost of one isolate run (from `44d82a4a1` and `ca9059122`): about
-16 ms in a dev checkout; about 64 to 71 ms warm on the compiled sidecar, and
-about 1.1 s on the first run after a new binary. The status-board check runs
-55 times an hour.
+Measured cost of one isolate run on this Mac, inside `sandbox-exec` (from
+`61fa32e9a`; median of 20 warm runs): 24 ms in a dev checkout (21 ms
+without the sandbox); 64 to 66 ms warm on a compiled sidecar (62 ms
+without), and about 1 s on the first run after a new binary (0.86 s
+without). The status-board check runs 55 times an hour.
 
-### Before the amendment (`59acfb9ae..9d87712d2`)
+### Before the amendment (`8f0ad52de..ca9f08ce5`)
 
-Kept for the record. `de97c5faa` and `f002e2c11` (the Pi `eval` recipe and
-the mod's `saved()`) are superseded by `e06214e7c`; the monitor name refusal
-from the follow-ups `f9eac5fb0..4838386a2` is superseded by `ca9059122`.
+Kept for the record; none of it is required now. `8f0ad52de`, `041fc877b`,
+`9f11f045d` and `e231078dc` (Pi's `store`/`load` and `eval` recipes and the
+mod's `saved()`) are superseded by `e1cdf50fe`; the monitor name refusal
+from the follow-ups `1522bf14b..30b2d13b2` is superseded by `9519bbfd0`.
 
 | Commit | Ticket | What it does | Files |
 |---|---|---|---|
-| `59acfb9ae` | SC-01 | Pi guidance says codemode `store`/`load` keeps code it can `eval` again. | `packages/tend/src/agent-guidance.ts`, `.test.ts` |
-| `09358a089` | SC-01 | Names the move to another program plainly in that paragraph. | same |
-| `85bdcf79a` | SC-08 | Every monitor `api.run` asks `tend.permissions.judgeCommand` first, as the Worker's own shell call at its program's door. A refused command never runs and fails the run. | `apps/daemon/src/sessions/session-host.ts`, `tend-handle.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `permissions.ts`, `program-calls.ts`; `examples/stations/brian/stations/workers/monitors/monitor-runner.ts`, `monitor-actions.ts`; `docs/adr/2026-10-09-permission-gate.md`; `examples/stations/brian/docs/worker-monitors.md` |
-| `dd7361ff8` | SC-08 | A verdict that lands after the run died never starts the command. Only allowed verdicts are kept, so Allow once reaches the next run. Judged checks never count toward the Worker's turn and never mail it; Safety shows them as run by the station. | `apps/daemon/src/permissions/call-gate.ts`, `sessions/session-host.ts`; `examples/stations/brian/lib/monitor-runtime.ts`; `stations/workers/monitors/*`; `stations/safety/tend.view.tsx`; ADR; tests |
-| `bc67bf0ef` | SC-02 | `code.save`, `code.list`, `code.get`, `code.remove` are agent base tools. A record is name, kind (program, render or check, fixed at first save), source, args, sha256, revision, savedBy, savedAt. Records live on the conversation run beside its boards, outlive a program switch and a restart, and go on archive or delete. Only the session's own call reaches them. The daemon stores and never runs. | `apps/daemon/src/sessions/saved-code.ts` (new), `session-host.ts`, `tend-handle.ts`, `state/state-document.ts`, `transport/procedures.ts`; `packages/tend/src/saved-code.ts` (new), `catalogue.ts`, `handle.ts`, `index.ts` |
-| `466766697` | SC-02 | A program switch commits the session's current saved code, not the snapshot read before the launch. One check owns the limits: 64 KiB a source, 40-character names, 16 KiB args, 64 records and 1 MiB a session. | `apps/daemon/src/conversations/conversation-host.ts`, `sessions/saved-code.ts`, `sessions/session-boards.ts`, `state/state-document.ts`; `packages/tend/src/saved-code.ts` |
-| `de97c5faa` | SC-03 | Both code-mode guidances show how to run saved code by name: Pi with `code_get` plus `(0, eval)`, Claude Code with the mod's `saved(name, args)`. Superseded. | `packages/tend/src/agent-guidance.ts`, `.test.ts` |
-| `f002e2c11` | SC-03 | Saved code sees one answer shape (`{ content, structuredContent, isError }`) in both programs; only kind `program` runs. Superseded. | same, plus `issues/03-…md` |
-| `8a2e73541` | SC-04 | Trusted-station-only `tend.code.held({session})` (no wire verb, no agent tool). Workers folds saved code and monitors into one chip (`2 saved · 1 of 3 alert`) on the row and the card; the row chip opens a desk page with every record (kind, revision, saved at, sha, source) and every monitor (watches, summary, when/then, enabled, runs, errors in a row, next run, last eight results). New Workers action `readSavedCode`. | `apps/daemon/src/sessions/saved-code.ts`, `tend-handle.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `saved-code.ts`; `packages/kit/src/rows.tsx`; `examples/stations/brian/stations/workers/code-page.tsx` (new), `station.ts`, `desk.tsx`, `lead.ts`, `view-model-rows.ts`, `tend.view.tsx`, `profile-visibility.ts`, `monitors/*`; `examples/stations/brian/lib/worker-monitors.ts` |
-| `dbe4a9da9` | SC-04 | Timer and PR-watch facts in words; the page says Nothing saved for a Worker with no session and keeps the count under a refused read; facts move to `workers/code-facts.ts`. | `examples/stations/brian/stations/workers/code-facts.ts` (new), `code-page.tsx`, `controller.ts`, `station.ts`, `view-model-rows.ts`, `monitors/monitor-facts.ts`, `monitors/monitor-runner.ts`; `docs/worker-monitors.md` |
-| `cd55c6f88` | SC-04 | Grant-journal volume tests write without fsync so they fit their budget under load. Tests only. | `apps/daemon/src/sessions/grant-journal.test.ts`, `session-host.test.ts` |
+| `8f0ad52de` | SC-01 | Pi guidance says codemode `store`/`load` keeps code it can `eval` again. | `packages/tend/src/agent-guidance.ts`, `.test.ts` |
+| `041fc877b` | SC-01 | Names the move to another program plainly in that paragraph. | same |
+| `65ba76ff9` | SC-08 | Every monitor `api.run` asks `tend.permissions.judgeCommand` first, as the Worker's own shell call at its program's door. A refused command never runs and fails the run. | `apps/daemon/src/sessions/session-host.ts`, `tend-handle.ts`, `transport/procedures.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `permissions.ts`, `program-calls.ts`; `examples/stations/brian/stations/workers/monitors/monitor-runner.ts`, `monitor-actions.ts`; `docs/adr/2026-10-09-permission-gate.md`; `examples/stations/brian/docs/worker-monitors.md` |
+| `e0c386baa` | SC-08 | A verdict that lands after the run died never starts the command. Only allowed verdicts are kept, so Allow once reaches the next run. Judged checks never count toward the Worker's turn and never mail it; Safety shows them as run by the station. | `apps/daemon/src/permissions/call-gate.ts`, `sessions/session-host.ts`; `examples/stations/brian/lib/monitor-runtime.ts`; `stations/workers/monitors/*`; `stations/safety/tend.view.tsx`; ADR; tests |
+| `54e0bdcdf` | SC-02 | `code.save`, `code.list`, `code.get`, `code.remove` are agent base tools. A record is name, kind (program, render or check, fixed at first save), source, args, sha256, revision, savedBy, savedAt. Records live on the conversation run beside its boards, outlive a program switch and a restart, and go on archive or delete. Only the session's own call reaches them. The daemon stores and never runs. | `apps/daemon/src/sessions/saved-code.ts` (new), `session-host.ts`, `tend-handle.ts`, `state/state-document.ts`, `transport/procedures.ts`; `packages/tend/src/saved-code.ts` (new), `catalogue.ts`, `handle.ts`, `index.ts` |
+| `bdeee6bc0` | SC-02 | A program switch commits the session's current saved code, not the snapshot read before the launch. One check owns the limits: 64 KiB a source, 40-character names, 16 KiB args, 64 records and 1 MiB a session. | `apps/daemon/src/conversations/conversation-host.ts`, `sessions/saved-code.ts`, `sessions/session-boards.ts`, `state/state-document.ts`; `packages/tend/src/saved-code.ts` |
+| `9f11f045d` | SC-03 | Both code-mode guidances show how to run saved code by name: Pi with `code_get` plus `(0, eval)`, Claude Code with the mod's `saved(name, args)`. Superseded. | `packages/tend/src/agent-guidance.ts`, `.test.ts` |
+| `e231078dc` | SC-03 | Saved code sees one answer shape (`{ content, structuredContent, isError }`) in both programs; only kind `program` runs. Superseded. | same, plus `issues/03-…md` |
+| `68c646db7` | SC-04 | Trusted-station-only `tend.code.held({session})` (no wire verb, no agent tool). Workers folds saved code and monitors into one chip (`2 saved · 1 of 3 alert`) on the row and the card; the row chip opens a desk page with every record (kind, revision, saved at, sha, source) and every monitor (watches, summary, when/then, enabled, runs, errors in a row, next run, last eight results). New Workers action `readSavedCode`. | `apps/daemon/src/sessions/saved-code.ts`, `tend-handle.ts`; `packages/tend/src/catalogue.ts`, `handle.ts`, `saved-code.ts`; `packages/kit/src/rows.tsx`; `examples/stations/brian/stations/workers/code-page.tsx` (new), `station.ts`, `desk.tsx`, `lead.ts`, `view-model-rows.ts`, `tend.view.tsx`, `profile-visibility.ts`, `monitors/*`; `examples/stations/brian/lib/worker-monitors.ts` |
+| `f21bab8ec` | SC-04 | Timer and PR-watch facts in words; the page says Nothing saved for a Worker with no session and keeps the count under a refused read; facts move to `workers/code-facts.ts`. | `examples/stations/brian/stations/workers/code-facts.ts` (new), `code-page.tsx`, `controller.ts`, `station.ts`, `view-model-rows.ts`, `monitors/monitor-facts.ts`, `monitors/monitor-runner.ts`; `docs/worker-monitors.md` |
+| `1df4fe0c0` | SC-04 | Grant-journal volume tests write without fsync so they fit their budget under load. Tests only. | `apps/daemon/src/sessions/grant-journal.test.ts`, `session-host.test.ts` |
 
-`bc67bf0ef`'s message states 256 KiB a source and 64-character names;
-`466766697` changed them to 64 KiB and 40. Read the code, not the first
+`54e0bdcdf`'s message states 256 KiB a source and 64-character names;
+`bdeee6bc0` changed them to 64 KiB and 40. Read the code, not the first
 message.
 
 ### Tests
 
-Run on this branch on 2026-10-26, all green (318, 2528 and 1297 pass, 0
-fail, one skip in the first):
+Run on this branch on 2026-10-26 after `9d6127940`, all green (329, 2284
+and 1302 pass, 0 fail, one skip in the first, the Linux memory bound):
 
 ```sh
 bun test apps/daemon/src/isolate apps/daemon/src/sessions/code-run.test.ts apps/daemon/src/sessions/saved-code.test.ts apps/daemon/src/sessions/tend-handle.test.ts apps/daemon/src/state/state-document.test.ts apps/daemon/src/permissions/call-gate.test.ts packages/tend/src/agent-guidance.test.ts packages/tend/src/index.test.ts packages/tend/src/program-calls.test.ts
@@ -72,18 +79,19 @@ bun test examples/stations/brian/stations/workers examples/stations/brian/lib ap
 bun test examples/stations/brian/stations/safety examples/stations/brian/stations/prs/pantry.test.ts apps/daemon/src/sessions/grant-journal.test.ts apps/daemon/src/test-support/walking-skeleton.test.ts apps/daemon/src/transport/daemon-server.test.ts
 ```
 
-Install order: no mod first. The release carrying the branch, then mirror the
+Install order: no mod is needed. The release carrying the branch, then mirror the
 Workers, Safety and `lib/` station code into the setup's station folders.
 
 ## 2. Report text to paste
 
-> Saved code now runs on Tend's side. A session saves a small program once with code.save and runs it by name with new arguments with code.run; Tend runs it in its own isolate, a separate process that reaches nothing but the session's Tend tools, and every call the program makes meets that session's permission gate as its own. Every program works the same way, Pi, Claude Code, Codex and OpenCode alike, with no code mode or mod needed, so code saved on one program runs unchanged after a switch to another. Monitor checks run in the same isolate, and the Workers page shows each saved program's last run and run count. It is on branch worktree-abundant-roaming-hearth (commits cd5552cfa through 206974c54, listed with files in backlog/saved-code/UPKEEP-HANDOFF.md). Please review it on the branch against the amendment in backlog/saved-code/README.md and issues 03 and 10, run the three bun test commands in the hand-off, and once a release carries it, run the test plan and the awareness check in the same file. Anything that fails, or any agent that does not know to save and run code it repeats, is a Tend bug to spec; if the agents get it wrong, fix the guidance, not the agent.
+> Saved code now runs on Tend's side. A session saves a small program once with code.save and runs it by name with new arguments with code.run; Tend runs it in its own isolate, a separate process inside an OS sandbox that reaches nothing but the session's Tend tools, and every call the program makes is judged exactly as that session's own: by its checker where one gates its program, and always by its Tend grants. Every program works the same way, Pi, Claude Code, Codex and OpenCode alike, with no code mode or mod needed, so code saved on one program runs unchanged after a switch to another. Monitor checks run in the same isolate, and the Workers page shows each saved program's last run and run count. It is on branch worktree-abundant-roaming-hearth (commits 866c02568 through 9d6127940, listed with files in backlog/saved-code/UPKEEP-HANDOFF.md). Please review it on the branch against the amendment in backlog/saved-code/README.md and issues 03 and 10, run the three bun test commands in the hand-off, and once a release carries it, run the test plan and the awareness check in the same file. Anything that fails, or any agent that does not know to save and run code it repeats, is a Tend bug to spec; if the agents get it wrong, fix the guidance, not the agent.
 
 ## 3. Test plan after install on this Mac
 
 Before you start: the running build carries the branch (grep the installed
 bundle for `code.run` and `--tend-isolate`), the station code is mirrored
-(Workers, Safety and `lib/`), and no Claude Code mod is installed for this.
+(Workers, Safety and `lib/`), no Claude Code mod is installed for this, and
+the daemon log's start lines read `The isolate runs inside sandbox-exec.`
 Write the Worker's session id down at step 1.
 
 1. **Start a Worker** on Pi.
@@ -162,21 +170,24 @@ failure means the guidance is wrong, not the Worker: fix
 
 ## Gaps that remain
 
-1. **Not on main.** The branch is 43 ahead of and 15 behind `origin/main`
-   (`477bfb1a7` vs `7caf2e7c8`); it needs a rebase and a review before the
-   report text is true of main.
-2. **No OS sandbox (open for Brian, SC-10).** The isolate child is a plain
-   process with an empty environment at `/`. A realm escape would reach the
-   user's files, network and shell outside the gate, not the daemon's
-   memory. Either wrap the child in a `sandbox-exec` profile with no file
-   writes, exec or network before `code.run` ships, or accept it and record
-   that in issue 10 and `docs/architecture.md`.
-3. **Gate coverage (open for Brian, SC-03).** On a session no Tend gate
-   covers, `judgeTendTool` answers allowed, so calls from inside `code.run`
-   skip that program's own permission rules (a Claude Code deny on
-   `mcp__tend__sessions_send` does not reach a call a saved program makes).
-   Either refuse `code.run` there, or say in its description and the
-   guidance that only Tend's gate and grants judge the inner calls.
+1. **Not on main.** The branch is rebased on `origin/main` (`3c84d7b60`)
+   but not reviewed or pushed; the report text is true of main only once it
+   lands.
+2. **The OS boundary is weaker on Linux, and untried there (SC-10).** On
+   macOS `sandbox-exec` stops reads outside the executable and bundle,
+   writes, network and exec, and the probes pin it. On Linux `bwrap` takes
+   the network away and hides home and the state directory, but the child
+   can still read the rest of the system and start a process; `unshare`
+   takes only the network away; a machine with neither refuses `code.run`.
+   The Linux adapters are tested by their command lines only: run a
+   `code.run` and a monitor check on a devbox and read the daemon log's
+   start line before calling it done there.
+3. **Program permission rules do not reach inner calls (SC-03, ruled).** A
+   program's calls are judged by the checker where one gates the session's
+   program and always by Tend's grants; a Claude Code rule written for
+   `mcp__tend__…` does not reach a call made from inside `code.run`. The
+   `code.run` description and the guidance say so, and ungated calls show
+   in Safety's list as `ungated`.
 4. **Memory is not capped on macOS.** `ulimit -d` is refused there; only the
    CPU cap, the timeout and the 128-call budget bound a run.
 5. **`api.fetch` is not judged.** A check's web calls reach no checker,
@@ -192,9 +203,9 @@ failure means the guidance is wrong, not the Worker: fix
 9. **Guidance lives in the skill only.** The sentences are in the `tend`
    skill body, not the presence note; a Worker that does not read the skill
    will not know. The awareness check is the test of that.
-10. **Isolate cost on the compiled build.** About 64 to 71 ms a run warm and
-    about 1.1 s on the first run after a new binary. Watch the status-board
-    check's ticks after install.
+10. **Isolate cost on the compiled build.** About 64 to 66 ms a run warm
+    inside the sandbox and about 1 s on the first run after a new binary.
+    Watch the status-board check's ticks after install.
 11. **No headless awareness probe.** `tooling/verification/` has live Pi
     probes that send no model prompt and no headless Claude Code or Codex
     probe to copy, so the keeper asks by hand.
