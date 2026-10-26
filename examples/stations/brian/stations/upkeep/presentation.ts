@@ -2,7 +2,7 @@ import type { CodeFailureFrameKind } from "tend"
 import type { DotState, StationPresenter } from "tend/kit"
 
 import type { Phase } from "./memory"
-import type { DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
+import type { DrawnSweep, DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
 
 export const PHASE_DOT: Readonly<Record<Phase, DotState>> = {
   asking: "needs",
@@ -53,6 +53,11 @@ export const watcherFactsOf = (watcher: DrawnWatcher, now: number): string => {
   if (!watcher.on || watcher.lastPassAt === null) return ""
   return [`last pass ${minutesAgo(watcher.lastPassAt, now)}`, `${watcher.filtered} error lines kept`, `${watcher.sent} sent to Luna`, `${watcher.filed} filed`].join(" · ")
 }
+
+const GIGABYTE = 1024 ** 3
+
+export const sweepLineOf = (sweep: DrawnSweep, now: number): string =>
+  `Freed ${sweep.freed} ${sweep.freed === 1 ? "clone" : "clones"}, ${(sweep.bytes / GIGABYTE).toFixed(1)} GB · ${minutesAgo(sweep.at, now)}`
 
 export const needsWordOf = (draw: UpkeepDraw): string =>
   draw.needs === 0 ? "nothing needs you" : `${draw.needs} ${draw.needs === 1 ? "needs" : "need"} you`

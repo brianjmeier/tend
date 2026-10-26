@@ -199,6 +199,26 @@ export const createWorkerDelegation = ({
 		return operation;
 	};
 
+	const reclaimOnce = async (tend: WorkerTend, ctx: WorkerStation): Promise<void> => {
+		const away = await supervisorsAway(tend, await roster.entries(), ctx.sessions);
+		const entries = await roster.mutate((current) => {
+			const repaired = reconciledEntries(current, ctx.sessions, away);
+			return { entries: repaired, result: repaired };
+		});
+		await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
+	};
+	const reclaimClones = (tend: WorkerTend, ctx: WorkerStation): Promise<void> => {
+		const operation = reconcileQueue.then(
+			() => reclaimOnce(tend, ctx),
+			() => reclaimOnce(tend, ctx),
+		);
+		reconcileQueue = operation.then(
+			() => undefined,
+			() => undefined,
+		);
+		return operation;
+	};
+
 	let naming: Promise<void> | null = null;
 	const nameBeside = (tend: WorkerTend, ctx: WorkerStation) => {
 		if (naming !== null) return;
@@ -283,6 +303,7 @@ export const createWorkerDelegation = ({
 		retry: recovery.retry,
 		reconcile,
 		settle,
+		reclaimClones,
 		capabilitiesFor,
 		archiveMany: retirement.archiveMany,
 		drainLeaving: retirement.drainLeaving,

@@ -11,7 +11,8 @@ import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { BUILDER_REVIVED } from "./brief"
 import { FIX_HOLD_MS } from "./fixes"
 import type { ManagedCommandResult } from "./lib/managed-command"
-import type { ManagedWorkspaces } from "./lib/managed-workspaces"
+import { CLONE_RETENTION, type CloneRetention } from "./lib/clone-retention"
+import { WorkspacePreservedError, type ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { WATCH_EVERY_MS } from "./memory"
@@ -62,7 +63,20 @@ const fixture = () => {
   let now = NOW
   const profile = createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, machine: "local", namingModel: "", guidedModel: "", agentShell: "" }, stationIoFixture().io)
   const cloned: string[] = []
-  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => { cloned.push(repository); return { slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false } }, remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  const onDisk = new Set<string>()
+  const keeps = new Map<string, CloneRetention>()
+  const prepared: string[] = []
+  const workspaces: ManagedWorkspaces = {
+    prepare: async ({ slot, repository, branch }) => { cloned.push(repository); prepared.push(slot); onDisk.add(slot); return { slot, repository, branch: branch ?? "main", checkout: `/work/${slot}/checkout`, head: "0000000", created: false } },
+    remove: async (slot) => {
+      const kept = keeps.get(slot)
+      if (kept !== undefined) throw new WorkspacePreservedError({ slot, checkout: `/work/${slot}/checkout`, status: "preserved", reason: kept.sentence, fragment: kept.fragment })
+      onDisk.delete(slot)
+    },
+    list: async () => [...onDisk],
+    pruneSpares: async () => {},
+  }
+  const managed: Promise<unknown>[] = []
   const ran: Ran[] = []
   const answers = new Map<string, ManagedCommandResult>([
     ["git -C /setup/brian-setup/tend branch --show-current", { exitCode: 0, stdout: "main\n", stderr: "" }],
@@ -70,6 +84,7 @@ const fixture = () => {
     ["git rev-parse abc1234def5678~1", { exitCode: 0, stdout: "abc1234def5678\n", stderr: "" }],
     ["git rev-list --left-right --count", { exitCode: 0, stdout: "0\t0\n", stderr: "" }],
     ["git merge-base", { exitCode: 0, stdout: "base0000\n", stderr: "" }],
+    ["du -sk", { exitCode: 0, stdout: "1887437\t/clone\n", stderr: "" }],
   ])
   const runner = { run: async (argv: readonly string[], options?: { cwd?: string }) => {
     ran.push({ argv, cwd: options?.cwd ?? "" })
@@ -82,6 +97,7 @@ const fixture = () => {
   const draws: UpkeepDraw[] = []
   const mail: { id: string; body: string }[] = []
   const rested: string[] = []
+  const archived: string[] = []
   let reports: Report[] = []
   let groups: LogGroup[] = []
   let devboxGroups: LogGroup[] = []
@@ -106,7 +122,11 @@ const fixture = () => {
   const tend = {
     requests: requests.handle("upkeep"),
     draw: async (draw: UpkeepDraw) => { draws.push(draw) },
-    manage: () => ({ retire: async () => {} }),
+    manage: (make?: () => { result?: Promise<unknown> }) => {
+      const job = typeof make === "function" ? make() : undefined
+      if (job?.result !== undefined) managed.push(job.result.catch(() => undefined))
+      return { retire: async () => {} }
+    },
     reports: { list: async () => ({ hosts: [{ machine: "brian@dev-brian", local: false, reports }], unreachable: [] }), file: async () => { throw new Error("Upkeep files no reports") } },
     stations: {
       models: async ({ program }: { program: string }) => ({ status: "ok", models: { models: (OFFERED[program] ?? []).map((value) => ({ value, name: value })) } }),
@@ -126,6 +146,12 @@ const fixture = () => {
       spawn,
       send: async (input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }) => { const bytes = new TextEncoder().encode(input.body).length; if (bytes > 16 * 1024) throw new Error(`A message body is at most 16 KiB; this one is ${bytes} bytes.`); mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
       rest: async (id: string) => { rested.push(id); if (id.startsWith("sess-test")) kit.rest(id) },
+      archive: async (id: string) => {
+        const session = kit.props().find((standing) => standing.id === id)
+        await kit.sessions.archive(id)
+        archived.push(id)
+        if (session !== undefined) await station.sessionLifecycle!.remove!(tend, { reason: "archive", session } as never, ctx({ kind: "user" }))
+      },
       transcript: async ({ id }: { id: string }) => {
         const held = transcripts.get(id)
         if (held === undefined) throw new Error(`No transcript for ${id}`)
@@ -151,7 +177,8 @@ const fixture = () => {
   const tierOf = (id: string) => lastDraw().tiers.find((tier) => tier.cases.some((drawn) => drawn.id === id))?.label
   const spec = { report: "R-1", title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
   return {
-    station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
+    station, reactivate: () => { station = make() }, kit, mail, rested, archived, onDisk, keeps, prepared, invoke,
+    drain: async () => { while (managed.length > 0) await managed.shift() }, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
     answer: (id: string, text: string) => {
       const asked = mail.filter((sent) => sent.id === id).at(-1)?.body ?? "nothing asked"
       transcripts.set(id, { status: "idle", items: [{ item: { role: "agent", parts: [{ kind: "text", text: "An old final message." }] } }, { item: { role: "user", parts: [{ kind: "text", text: asked }] } }, { item: { role: "agent", parts: [{ kind: "text", text }] } }] })
@@ -1020,4 +1047,129 @@ test("a state or fix file Upkeep did not write is refused by its name, and a fix
   const fresh = fixture()
   writeFileSync(fresh.settings.statePath, JSON.stringify({ version: 1, next: "one" }))
   await expect(fresh.loop()).rejects.toThrow("upkeep.json could not be read: upkeep.json does not hold Upkeep's state.")
+})
+
+const CLONE_BYTES = 1887437 * 1024
+
+const building = async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!.id
+  return { f, keeper, builder, slot: f.prepared.at(-1)! }
+}
+
+const sweep = async (f: ReturnType<typeof fixture>) => {
+  await f.loop()
+  await f.drain()
+  await f.loop()
+}
+
+test("a landed reload case archives its resting builder and frees its clean clone, and the page says what the sweep freed", async () => {
+  const { f, keeper, builder, slot } = await building()
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  await f.loop()
+  expect(f.archived).toEqual([])
+  f.kit.settle(builder)
+  await sweep(f)
+  expect(f.archived).toEqual([builder])
+  expect(f.onDisk.has(slot)).toBe(false)
+  expect(f.onDisk.has(f.prepared[0]!)).toBe(true)
+  expect(f.kit.props().map((session) => session.id)).toEqual([keeper])
+  expect(f.lastDraw().clones).toEqual({ sweep: { at: new Date(NOW).toISOString(), freed: 1, bytes: CLONE_BYTES }, kept: [] })
+})
+
+test("a landed install case keeps its builder and clone until the build carrying its commit is installed", async () => {
+  const { f, builder, slot } = await building()
+  await f.invoke("landed", { commit: "aaa1111", size: "install" }, f.as(builder))
+  f.kit.settle(builder)
+  await sweep(f)
+  expect(f.archived).toEqual([])
+  expect(f.onDisk.has(slot)).toBe(true)
+  f.updateLine("alpha.131 is running")
+  f.answers.set("git log origin/main", { exitCode: 0, stdout: RELEASED, stderr: "" })
+  f.answers.set("git merge-base --is-ancestor aaa1111 rel131", { exitCode: 0, stdout: "", stderr: "" })
+  await f.loop()
+  expect(f.tierOf("R-1")).toBe("Done")
+  await sweep(f)
+  expect(f.archived).toEqual([builder])
+  expect(f.onDisk.has(slot)).toBe(false)
+})
+
+test("a held case and a case still building keep their builders and clones through every sweep", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.invoke("writeSpec", { ...f.spec, report: "R-2" }, f.as(keeper))
+  const [holding, still] = f.builders().map((session) => session.id)
+  await f.invoke("hold", { reason: "The cause is in the daemon." }, f.as(holding!))
+  f.kit.settle(holding!)
+  f.kit.settle(still!)
+  await sweep(f)
+  await sweep(f)
+  expect(f.archived).toEqual([])
+  expect([...f.onDisk]).toEqual(f.prepared)
+  expect(f.lastDraw().clones).toEqual({ sweep: null, kept: [] })
+})
+
+test("a finished case's clone with local commits stays on disk, listed once with why", async () => {
+  const { f, builder, slot } = await building()
+  f.keeps.set(slot, CLONE_RETENTION.localCommits)
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  f.kit.settle(builder)
+  await sweep(f)
+  await sweep(f)
+  expect(f.archived).toEqual([builder])
+  expect(f.onDisk.has(slot)).toBe(true)
+  expect(f.lastDraw().clones).toEqual({
+    sweep: null,
+    kept: [{ slot, label: "R-1 · build · Push on an ADR question refused although Brian pressed it", reason: "kept: local commits outside origin" }],
+  })
+})
+
+test("a closed case's builder from before this change is archived on the first sweep, even after a reload", async () => {
+  const { f, keeper, builder, slot } = await building()
+  await f.invoke("hold", { reason: "Not ours." }, f.as(builder))
+  await f.invoke("notTend", { report: "R-1", reason: "The disk was full." }, f.as(keeper))
+  f.reactivate()
+  await sweep(f)
+  expect(f.archived).toEqual([builder])
+  expect(f.onDisk.has(slot)).toBe(false)
+})
+
+test("a slot no record or session holds is swept, and so is one whose session is gone; a dirty orphan is kept with why", async () => {
+  const { f, builder, slot } = await building()
+  f.onDisk.add("orphan-clean")
+  f.onDisk.add("orphan-dirty")
+  f.keeps.set("orphan-dirty", CLONE_RETENTION.dirty)
+  await f.invoke("hold", { reason: "Not ours." }, f.as(builder))
+  await f.kit.sessions.delete(builder)
+  await sweep(f)
+  await sweep(f)
+  expect(f.onDisk.has("orphan-clean")).toBe(false)
+  expect(f.onDisk.has(slot)).toBe(false)
+  expect(f.onDisk.has("orphan-dirty")).toBe(true)
+  expect(f.lastDraw().clones).toEqual({
+    sweep: { at: new Date(NOW).toISOString(), freed: 2, bytes: 2 * CLONE_BYTES },
+    kept: [{ slot: "orphan-dirty", label: "orphan-dirty", reason: "kept: changed or untracked files" }],
+  })
+})
+
+test("a finished case that comes back gets a new builder in a fresh clone", async () => {
+  const { f, keeper, builder, slot } = await building()
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))
+  f.kit.settle(builder)
+  await sweep(f)
+  f.kit.settle(keeper)
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "quiet-wren")]))
+  await f.loop()
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const again = f.builders()[0]!.id
+  expect(again).not.toBe(builder)
+  expect(f.prepared.at(-1)).not.toBe(slot)
+  expect(f.onDisk.has(f.prepared.at(-1)!)).toBe(true)
 })

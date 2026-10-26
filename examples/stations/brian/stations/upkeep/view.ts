@@ -1,5 +1,6 @@
 import type { Report, ReportCall, ReportFiling, ReportListing } from "tend"
 
+import type { KeptClone } from "./clones"
 import { goalTitle } from "./lib/text"
 import { isOpen, type FixPhase } from "./fix-phase"
 import type { FailingStation, Failure, Fix, FixBook } from "./fixes"
@@ -59,7 +60,11 @@ export type DrawnStation = {
 
 export type DrawnKeeper = { session: string | null; open: number }
 
-export type UpkeepDraw = { tiers: readonly Tier[]; stations: readonly DrawnStation[]; needs: number; keeper: DrawnKeeper; agents: DrawnAgents; watcher: DrawnWatcher }
+export type DrawnSweep = { at: string; freed: number; bytes: number }
+
+export type DrawnClones = { sweep: DrawnSweep | null; kept: readonly KeptClone[] }
+
+export type UpkeepDraw = { tiers: readonly Tier[]; stations: readonly DrawnStation[]; needs: number; keeper: DrawnKeeper; agents: DrawnAgents; watcher: DrawnWatcher; clones: DrawnClones }
 
 export const TIER_ORDER: readonly Phase[] = ["asking", "waiting", "building", "queued", "reading", "installing", "done", "dismissed"]
 
@@ -241,7 +246,7 @@ const shownOf = (phase: Phase, cases: readonly DrawnCase[]): readonly DrawnCase[
   return isClosed(phase) ? all.slice(0, CLOSED_KEPT) : all
 }
 
-export const drawOf = (state: State, listing: ReportListing, groups: readonly GroupSeen[], offered: readonly AgentPick[], stations: readonly DrawnStation[]): UpkeepDraw => {
+export const drawOf = (state: State, listing: ReportListing, groups: readonly GroupSeen[], offered: readonly AgentPick[], stations: readonly DrawnStation[], kept: readonly KeptClone[]): UpkeepDraw => {
   const cases = state.cases.map((held) => drawnCase(state, held, listing, pickLabel(state.agents.watcher)))
   const tiers = TIER_ORDER
     .map((phase) => ({ phase, label: TIER_LABEL[phase], cases: shownOf(phase, cases) }))
@@ -260,6 +265,10 @@ export const drawOf = (state: State, listing: ReportListing, groups: readonly Gr
       sent: state.watcher.sent,
       filed: filedBy(listing, state.watcher.session),
       groups,
+    },
+    clones: {
+      sweep: state.sweep === null ? null : { at: new Date(state.sweep.at).toISOString(), freed: state.sweep.freed, bytes: state.sweep.bytes },
+      kept,
     },
   }
 }

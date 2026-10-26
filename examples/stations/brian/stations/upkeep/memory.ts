@@ -61,7 +61,9 @@ export type Watcher = {
   sent: number
 }
 
-export type State = { next: number; cases: readonly Case[]; keeper: string | null; retired: readonly string[]; watcher: Watcher; agents: Agents }
+export type Sweep = { at: number; lastAt: number; freed: number; bytes: number }
+
+export type State = { next: number; cases: readonly Case[]; keeper: string | null; retired: readonly string[]; watcher: Watcher; agents: Agents; sweep: Sweep | null }
 
 const EMPTY_STATE: State = {
   next: 1,
@@ -70,6 +72,7 @@ const EMPTY_STATE: State = {
   retired: [],
   watcher: { on: true, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
   agents: DEFAULT_AGENTS,
+  sweep: null,
 }
 
 export const WATCH_EVERY_MS = 5 * 60 * 1000
@@ -78,6 +81,7 @@ export const HANDED_AT_ONCE = 8
 export const RETRY_START_MS = 30 * 60 * 1000
 export const BUILDER_IDLE_MS = 2 * 60 * 60 * 1000
 export const REPORTER_ANSWERS_MS = 2 * 60 * 60 * 1000
+export const SWEEP_GAP_MS = 10 * 60 * 1000
 
 const reportKey = (machine: string, number: number): string => `${machine}#${number}`
 const originKey = (origin: Origin): string | null => origin.kind === "report" ? reportKey(origin.machine, origin.number) : null
@@ -316,6 +320,13 @@ export const toldAll = (state: State, id: string, sessions: readonly string[]): 
 
 export const retiredAll = (state: State, rested: readonly string[]): State => ({ ...state, retired: state.retired.filter((session) => !rested.includes(session)) })
 
+export const swept = (state: State, at: number, freed: number, bytes: number): State => {
+  if (freed === 0) return state
+  const last = state.sweep
+  if (last === null || at - last.lastAt > SWEEP_GAP_MS) return { ...state, sweep: { at, lastAt: at, freed, bytes } }
+  return { ...state, sweep: { ...last, lastAt: at, freed: last.freed + freed, bytes: last.bytes + bytes } }
+}
+
 export const watcherSwitched = (state: State, on: boolean): State => ({ ...state, watcher: { ...state.watcher, on } })
 
 export const watcherSession = (state: State, session: string | null): State => ({ ...state, watcher: { ...state.watcher, session } })
@@ -421,6 +432,11 @@ const decodeState = (value: unknown): State => {
     return { program: text(pick.program), model: text(pick.model) }
   }
   const { cases, retired } = decodeCases(stored.version, stored.cases)
+  const sweepOf = (value: unknown): Sweep | null => {
+    if (value === undefined || value === null) return null
+    const sweep = record(value)
+    return { at: instant(sweep.at), lastAt: instant(sweep.lastAt), freed: instant(sweep.freed), bytes: instant(sweep.bytes) }
+  }
   return {
     agents: { uplifters: list(agents.uplifters).map(pickOf), watcher: pickOf(agents.watcher) },
     next: instant(stored.next),
@@ -429,9 +445,10 @@ const decodeState = (value: unknown): State => {
     retired: stored.version === STATE.version ? texts(stored.retired) : retired,
     watcher: { on: flag(watcher.on), session: textOrNull(watcher.session), seen: texts(watcher.seen), lastPassAt: instantOrNull(watcher.lastPassAt),
       filtered: instant(watcher.filtered), sent: instant(watcher.sent) },
+    sweep: sweepOf(stored.sweep),
   }
 }
 
-const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, keeper: state.keeper, retired: state.retired, watcher: state.watcher, agents: state.agents })
+const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, keeper: state.keeper, retired: state.retired, watcher: state.watcher, agents: state.agents, sweep: state.sweep })
 
 export const STATE_FILE: StoredFile<State> = { name: STATE.name, decode: decodeState, encode: encodeState, empty: EMPTY_STATE }

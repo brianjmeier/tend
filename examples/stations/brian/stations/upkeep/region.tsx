@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Banner, Chip, controlKey, cx, EmptyState, MenuButton, type MenuItem, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
 
-import { PHASE_DOT, STATION_PHASE, watcherFactsOf, watcherLineOf } from "./presentation";
-import type { DrawnAgents, DrawnCase, DrawnPick, DrawnStation, DrawnWatcher, Tier, UpkeepDraw } from "./view";
+import { PHASE_DOT, STATION_PHASE, sweepLineOf, watcherFactsOf, watcherLineOf } from "./presentation";
+import type { DrawnAgents, DrawnCase, DrawnClones, DrawnPick, DrawnStation, DrawnWatcher, Tier, UpkeepDraw } from "./view";
 
 type Stage = RegionProps["stage"];
 
@@ -176,6 +176,20 @@ function StationsBlock({ rows, stage, dispatch }: { readonly rows: readonly Draw
 	);
 }
 
+function ClonesBlock({ clones }: { readonly clones: DrawnClones }) {
+	const now = useNow();
+	if (clones.sweep === null && clones.kept.length === 0) return null;
+	return (
+		<section aria-label="Clones" data-upkeep-clones="" className="border-b border-line">
+			<div className="sticky top-0 z-[1] bg-surface"><Plate label="Clones" count={clones.kept.length} /></div>
+			{clones.sweep === null ? null : <p className="m-0 px-3 py-1.5 text-meta text-muted">{sweepLineOf(clones.sweep, now)}</p>}
+			{clones.kept.map((kept) => (
+				<p key={kept.slot} data-kept-clone={kept.slot} className="m-0 truncate px-3 py-1.5 text-meta text-ink">{kept.label} · {kept.reason}</p>
+			))}
+		</section>
+	);
+}
+
 function TierBlock({ tier, stage }: { readonly tier: Tier; readonly stage: Stage }) {
 	return (
 		<div data-tier={tier.phase}>
@@ -197,6 +211,7 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 			<div data-upkeep-page="" className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
 				<WatcherStrip watcher={draw.watcher} agents={draw.agents} dispatch={dispatch} />
 				<StationsBlock rows={draw.stations} stage={stage} dispatch={dispatch} />
+				<ClonesBlock clones={draw.clones} />
 				{draw.tiers.length === 0
 					? <EmptyState icon="wrench" verb={<ReportPress dispatch={dispatch} stage={stage} kind="primary" />}>No reports of problems with Tend</EmptyState>
 					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} />)}

@@ -191,6 +191,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-90 — Auto-merge refused for missing workflow scope is silent: name the PR and tell Brian once](upkeep/issues/90-workflow-scope-refusal-names-the-pr.md) | bug | done |
 | [UPK-91 — askBrianSaid finds the session from the label Safety itself prints](upkeep/issues/91-ask-brian-said-accepts-safety-labels.md) | bug | done |
 | [UPK-92 — The PRs nudge retries a failed CodeRabbit answer, resolves on a rate limit, and asks only when CodeRabbit can run](upkeep/issues/92-prs-nudge-retries-and-resolves-coderabbit.md) | bug | done |
+| [UPK-93 — Upkeep frees a builder's clone when its report is finished, and sweeps the clones it left behind](upkeep/issues/93-upkeep-frees-finished-builders-clones.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

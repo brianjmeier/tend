@@ -7,6 +7,7 @@ import {
   landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
+import { createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
 import { changeOf, landFixFrom, type LandingIo } from "./landing"
 import { titled } from "./lib/action-titles"
 import { agentSessionOf } from "./lib/caller"
@@ -23,7 +24,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile"
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
   askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
-  landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, toBuild, toHand, toldAll,
+  landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, swept, toBuild, toHand, toldAll,
   uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports,
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
@@ -116,20 +117,22 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const skills = { [skillNameOf(upkeepSkill)!]: upkeepSkill }
   const programs = agentProgramsFor(base).map((program) => withSkills(program, skills))
   const machine = local({ terminal: zellij(), agent: programs[0]!, agents: programs.slice(1) })
-  const { delegation, roster } = createProfileWorkers(profile, { namespace: "upkeep", environment: seams.environment, now: seams.now, machine, ...seams.workers })
+  const { delegation, roster, clones, clonesRoot, peers } = createProfileWorkers(profile, { namespace: "upkeep", environment: seams.environment, now: seams.now, machine, ...seams.workers })
   const { now } = seams
 
   let health: StationHealthListing | null = null
   let listing: ReportListing = NO_REPORTS
   let groups: readonly GroupSeen[] = []
   let offered: readonly AgentPick[] = []
+  let kept: readonly KeptClone[] = []
+  const cloneSweep = createCloneSweep()
   const oneLandingAtATime = inSeries()
   const inTurn = inSeries()
   const upkeepFile = storedAt(settings.statePath, STATE_FILE, inTurn)
   const fixesFile = storedAt(settings.fixesPath, FIXES_FILE, inTurn)
   const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
     const stations = stationRowsOf(await fixesFile.read(), failingStationsOf(health ?? NO_HEALTH, stationId))
-    await tend.draw(drawOf(await upkeepFile.read(), listing, groups, offered, stations))
+    await tend.draw(drawOf(await upkeepFile.read(), listing, groups, offered, stations, kept))
   }
 
   const isRunning = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
@@ -481,6 +484,33 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     for (const id of await carryingRelease(release, () => tend.updates.status(), releases, waiting)) await installedNow(tend, id)
   }
 
+  const sweepIo = (tend: UpkeepTend, ctx: StationProps): CloneSweepIo => {
+    const runner = seams.commands(tend)
+    return {
+      clones: clones(tend),
+      root: clonesRoot,
+      entries: () => roster.entries(),
+      peerEntries: async () => (await peers()).flatMap((peer) => peer.entries),
+      sizeOf: async (dir) => {
+        const measured = await runner.run(["du", "-sk", dir], { cwd: clonesRoot, timeoutMs: 120_000, source: "upkeep.clone-size" })
+        const kibibytes = Number.parseInt(measured.stdout, 10)
+        return measured.exitCode === 0 && Number.isFinite(kibibytes) ? kibibytes * 1024 : null
+      },
+      archive: async (session) => {
+        try { await tend.sessions.archive(session) }
+        catch (error) { console.error(`[upkeep] could not archive the finished builder ${session}:`, error) }
+      },
+      settle: (archived) => delegation.reclaimClones(tend, { ...ctx, sessions: ctx.sessions.filter((session) => !archived.includes(session.id)) }),
+    }
+  }
+
+  const sweepClones = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    const io = sweepIo(tend, ctx)
+    const { freed, bytes } = await cloneSweep.run(io, await upkeepFile.read(), ctx.sessions, (id) => isRunning(ctx, id))
+    if (freed > 0) await upkeepFile.update((standing) => ({ next: swept(standing, now(), freed, bytes), value: null }))
+    kept = await cloneSweep.keptOf(io, await upkeepFile.read())
+  }
+
   const pass = async (tend: UpkeepTend, ctx: StationProps) => {
     const failures: unknown[] = []
     const step = async (work: () => Promise<void>) => {
@@ -496,6 +526,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     await step(() => watch(tend, ctx))
     await step(() => moveFixes(tend, ctx))
     await step(() => installCheck(tend))
+    await step(() => sweepClones(tend, ctx))
     await draw(tend)
     if (failures.length > 0) throw failures[0]
   }

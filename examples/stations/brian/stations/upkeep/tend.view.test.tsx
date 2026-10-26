@@ -7,7 +7,7 @@ import { standKit } from "../../../../../packages/kit/test-support/render-on-clo
 
 import UpkeepView from "./region";
 import { Desk, present } from "./tend.view";
-import type { DrawnCase, DrawnStation, DrawnWatcher, UpkeepDraw } from "./view";
+import type { DrawnCase, DrawnClones, DrawnStation, DrawnWatcher, UpkeepDraw } from "./view";
 
 afterEach(() => { cleanup(); for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove(); });
 
@@ -49,7 +49,9 @@ const failingPrs: DrawnStation = { key: "brian@dev-brian/prs", stationId: "prs",
 	failure: { kind: "stopped-after-failure", detail: "Stopped: its code failed again after a restart", stack: [] }, fix: null, fixer: null, meta: "brian@dev-brian · Stopped: its code failed again after a restart" };
 const stuck: DrawnStation = { ...failingPrs, key: "F-2", stationId: "backlog", title: "Backlog", machine: "local", phase: "needs-you", fix: "F-2", fixer: "sess-fix-2", meta: "F-2 · local · The Linear token expired" };
 
-const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: readonly DrawnStation[] = []): UpkeepDraw => ({
+const NO_CLONES: DrawnClones = { sweep: null, kept: [] };
+
+const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: readonly DrawnStation[] = [], clones: DrawnClones = NO_CLONES): UpkeepDraw => ({
 	stations,
 	tiers: [
 		{ phase: "asking" as const, label: "Needs your answer", cases: cases.filter((drawn) => drawn.phase === "asking") },
@@ -68,6 +70,7 @@ const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: 
 		],
 	},
 	watcher,
+	clones,
 });
 
 const mount = (drawn: UpkeepDraw, answer: object = {}) => {
@@ -101,6 +104,16 @@ const pressIn = (root: ParentNode, label: string): HTMLButtonElement => [...root
 const dispatched = (happened: Happened[]) => happened.flatMap((event) => event.kind === "dispatched" ? [{ action: event.action, input: event.input }] : []);
 
 describe("the Upkeep page", () => {
+	test("the clones Upkeep freed stand under Clones with what the last sweep gave back, and each clone it kept says why", () => {
+		const kept = { slot: "a1", label: "R-12 · build · Fix the fold", reason: "kept: local commits outside origin" };
+		const { view } = mount(drawOf([ready], watching, [], { sweep: { at: "2026-10-09T11:55:00.000Z", freed: 124, bytes: 124 * 1.8 * 1024 ** 3 }, kept: [kept] }));
+		const block = view.container.querySelector("[data-upkeep-clones]")!;
+		expect(block.textContent).toContain("Freed 124 clones, 223.2 GB · 5m ago");
+		expect(block.querySelector("[data-kept-clone=\"a1\"]")!.textContent).toBe("R-12 · build · Fix the fold · kept: local commits outside origin");
+		cleanup();
+		expect(mount(drawOf([ready])).view.container.querySelector("[data-upkeep-clones]")).toBeNull();
+	});
+
 	test("reports stand in tiers, what needs Brian first; each row names its source and count, a keeper's question, and opens who works it", () => {
 		const { view, happened } = mount(drawOf([speccing, ready, installing]));
 		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["asking", "installing", "building"]);
