@@ -26,7 +26,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads (and how Brian's stood), whether Brian
-  already nudged the bot at this head, and any agent's standing review claim
+  already nudged the bot at this head and how CodeRabbit answered (failed,
+  rate limited, or told to resolve), whether every check but CodeRabbit's own
+  is done and green, whether CodeRabbit's check is running, and any agent's
+  standing review claim
   (below). A point read confirms a watched stack parent merged before its
   child is promoted. If the label page is incomplete, ADR approval rules apply
   conservatively so an unseen `adr` label cannot permit an ordinary push.
@@ -327,8 +330,19 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     review of one gives its verdict like any other.
     A verdict is APPROVE or REQUEST_CHANGES; a review is never a COMMENT.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
-    pushed 30+ minutes ago · not nudged at this head → one comment asking it
-    to review (or rereview).
+    pushed 30+ minutes ago · CI done and green (every check but the review
+    bot's own `CodeRabbit` check) · no conflicts · the review bot's check is
+    not pending · not nudged at this head → one comment asking it to review
+    (or rereview). CodeRabbit does not run otherwise, so a nudge then is
+    wasted; its own check failed or missing does not block the nudge.
+    CodeRabbit's replies at this head are read: "couldn't produce a complete
+    response" / "Please try again" is a failure and does not count as asked,
+    so it is nudged again 15 minutes after the failure, at most 3 times in
+    all. After the third failure, or on any "Review rate limited" reply, it
+    posts `@coderabbitai resolve` once at this head instead, without waiting
+    on CI, conflicts or the running check. Each ask is owed in the work
+    ledger by its own stamp (`nudge:<head>`, `nudge:<head>:retry-<n>`,
+    `nudge:resolve:<head>`); a resolve already on GitHub at this head counts.
   - **rerequest**: caught up · mine · not muted · someone's change request
     stands on an older head and they are not asked → one review request to
     each of them, owed in the work ledger (`rerequest:<head>:<login>`) only

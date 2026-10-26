@@ -58,6 +58,9 @@ export type GitHubFacts = {
   reviewBotReviewedAt: Head | null
   reviewBotVerdictAtHead: ReviewState | null
   hasNudgedThisHead: boolean
+  reviewBotNudge: ReviewBotNudge
+  isReviewBotRunning: boolean
+  isCiDoneAndGreen: boolean
   reviewClaim: Claim | null
   isRereviewAsked: boolean
   isRereviewAskedSinceHeld: boolean
@@ -65,6 +68,23 @@ export type GitHubFacts = {
 
 export type Dequeued = { id: string; reason: string; at: string }
 export type Queue = { kind: "none" } | { kind: "queued"; position: number } | ({ kind: "removed" } & Dequeued)
+
+/** What the review bot answered at this head: its failed answers, the age of the last one, a rate limit, and whether it was told to resolve. */
+export type ReviewBotNudge = { failures: number; sinceLastFailureMs: number | null; isRateLimited: boolean; isResolved: boolean }
+export type ReviewBotReply = "answered" | "failed" | "rateLimited"
+const REVIEW_BOT_FAILED = [
+  /couldn.t produce a complete response/i,
+  /please try again/i,
+] as const
+const REVIEW_BOT_RATE_LIMITED = [/review rate limited/i, /rate limit/i] as const
+const REVIEW_BOT_RESOLVE = /@coderabbit(?:ai)?\s+resolve\b/i
+export const REVIEW_BOT_CHECK = "CodeRabbit"
+export const replyOf = (body: string): ReviewBotReply => {
+  if (REVIEW_BOT_RATE_LIMITED.some((phrase) => phrase.test(body))) return "rateLimited"
+  if (REVIEW_BOT_FAILED.some((phrase) => phrase.test(body))) return "failed"
+  return "answered"
+}
+export const isResolveAsk = (body: string) => REVIEW_BOT_RESOLVE.test(body)
 
 export type Who = { me: string; reviewBot: string; now: number }
 export const reviewBotLoginOf = (bot: string): string => bot.replace(/\[bot\]$/, "")
@@ -99,7 +119,7 @@ export const PULLS_QUERY = `
           }
           labels(first: 20) { pageInfo { hasNextPage endCursor } nodes { name } }
           reviewRequests(first: 20) { pageInfo { hasNextPage endCursor } nodes { requestedReviewer { ... on User { login } } } }
-          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
+          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state checks: contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion } ... on StatusContext { name: context state } } } } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
@@ -171,7 +191,7 @@ export type PullNode = {
   reviewRequestEvents: { pageInfo: BackwardPage; nodes: ReviewRequestEvent[] }
   labels: { pageInfo: ForwardPage; nodes: { name: string }[] }
   reviewRequests: { pageInfo: ForwardPage; nodes: { requestedReviewer: { login?: string } | null }[] }
-  commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
+  commits: { nodes: { commit: { committedDate: string; statusCheckRollup: Rollup | null; author: { user: { login: string } | null } } }[] }
   myReviews: { nodes: { commit: { oid: string } | null; submittedAt: string | null }[] }
   myVerdicts: { nodes: { commit: { oid: string } | null; state: VerdictState }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
@@ -191,6 +211,18 @@ type ThreadNode = {
 }
 type ReviewRequestEvent = { id: string; createdAt: string; actor: { login: string } | null; requestedReviewer: { login?: string } | null }
 type RollupState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
+type RollupCheck = { __typename: "CheckRun"; name: string; status: string; conclusion: string | null } | { __typename: "StatusContext"; name: string; state: RollupState }
+type Rollup = { state: RollupState; checks: { pageInfo: { hasNextPage: boolean }; nodes: RollupCheck[] } }
+const GREEN_CONCLUSIONS: ReadonlySet<string> = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"])
+const isCheckDone = (check: RollupCheck) => (check.__typename === "CheckRun" ? check.status === "COMPLETED" : check.state !== "PENDING" && check.state !== "EXPECTED")
+const isCheckGreen = (check: RollupCheck) => (check.__typename === "CheckRun" ? GREEN_CONCLUSIONS.has(check.conclusion ?? "") : check.state === "SUCCESS")
+const isReviewBotCheck = (check: RollupCheck) => check.name === REVIEW_BOT_CHECK
+const isCiDoneAndGreenOf = (rollup: Rollup | null): boolean => {
+  if (rollup === null) return true
+  if (rollup.checks.pageInfo.hasNextPage) return rollup.state === "SUCCESS"
+  return rollup.checks.nodes.filter((check) => !isReviewBotCheck(check)).every((check) => isCheckDone(check) && isCheckGreen(check))
+}
+const isReviewBotRunningOf = (rollup: Rollup | null): boolean => rollup !== null && rollup.checks.nodes.some((check) => isReviewBotCheck(check) && !isCheckDone(check))
 type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; id: string; createdAt: string; reason: string | null }
 
 /** The standalone comments at the PR's head that may ask its author for work, with what they say. */
@@ -210,10 +242,13 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   if (node.reviewThreads.nodes.some((thread) => thread.id === "" || (!thread.isResolved && !thread.latest.nodes[0]?.id))) throw new Error(`PR #${node.number} has a missing thread identity`)
   const commit = node.commits.nodes[0]?.commit
   const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
-  const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`)
+  const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`) && !isResolveAsk(comment.body)
   const myLastNudge = node.comments.nodes.filter(isMyNudge).at(-1)
-  const botLastComment = node.comments.nodes.filter((comment) => comment.author.login === reviewBotLoginOf(who.reviewBot)).at(-1)
-  const isAnsweredAtHead = (nudge: Comment) => botLastComment !== undefined && Date.parse(botLastComment.createdAt) > committedAt && Date.parse(botLastComment.createdAt) > Date.parse(nudge.createdAt)
+  const botRepliesAtHead = node.comments.nodes.filter((comment) => comment.author.login === reviewBotLoginOf(who.reviewBot) && Date.parse(comment.createdAt) > committedAt)
+  const botLastComment = botRepliesAtHead.at(-1)
+  const isAnsweredAtHead = (nudge: Comment) => botLastComment !== undefined && Date.parse(botLastComment.createdAt) > Date.parse(nudge.createdAt)
+  const isAnswerFailed = (nudge: Comment) => isAnsweredAtHead(nudge) && botLastComment !== undefined && replyOf(botLastComment.body) !== "answered"
+  const lastFailure = botRepliesAtHead.filter((comment) => replyOf(comment.body) === "failed").at(-1)
   const rollup = commit?.statusCheckRollup?.state
   const opinions = latestOpinionsOf(node.reviewHistory.nodes)
   const changeRequests = opinions.filter((review) => review.state === "CHANGES_REQUESTED")
@@ -276,7 +311,15 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
     reviewBotVerdictAtHead: botLatest !== undefined && isAtHead(botLatest) ? botLatest.state : null,
-    hasNudgedThisHead: myLastNudge !== undefined && (Date.parse(myLastNudge.createdAt) > committedAt || isAnsweredAtHead(myLastNudge)),
+    hasNudgedThisHead: myLastNudge !== undefined && (Date.parse(myLastNudge.createdAt) > committedAt || isAnsweredAtHead(myLastNudge)) && !isAnswerFailed(myLastNudge),
+    reviewBotNudge: {
+      failures: botRepliesAtHead.filter((comment) => replyOf(comment.body) === "failed").length,
+      sinceLastFailureMs: lastFailure === undefined ? null : who.now - Date.parse(lastFailure.createdAt),
+      isRateLimited: botRepliesAtHead.some((comment) => replyOf(comment.body) === "rateLimited"),
+      isResolved: node.comments.nodes.some((comment) => comment.author.login === who.me && Date.parse(comment.createdAt) > committedAt && isResolveAsk(comment.body)),
+    },
+    isReviewBotRunning: isReviewBotRunningOf(commit?.statusCheckRollup ?? null),
+    isCiDoneAndGreen: isCiDoneAndGreenOf(commit?.statusCheckRollup ?? null),
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     isRereviewAskedSinceHeld: isRereviewAskedSinceHeld(node.comments.nodes, node.author.login, who.me),
@@ -384,7 +427,8 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+export const NO_REVIEW_BOT_NUDGE: ReviewBotNudge = { failures: 0, sinceLastFailureMs: null, isRateLimited: false, isResolved: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

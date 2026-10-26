@@ -190,6 +190,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-89 — The PRs station's restore hook answers before the worker's clone is back, and prs.send retries a failed restore once](upkeep/issues/89-prs-restore-hook-answers-before-the-clone.md) | bug | done |
 | [UPK-90 — Auto-merge refused for missing workflow scope is silent: name the PR and tell Brian once](upkeep/issues/90-workflow-scope-refusal-names-the-pr.md) | bug | done |
 | [UPK-91 — askBrianSaid finds the session from the label Safety itself prints](upkeep/issues/91-ask-brian-said-accepts-safety-labels.md) | bug | done |
+| [UPK-92 — The PRs nudge retries a failed CodeRabbit answer, resolves on a rate limit, and asks only when CodeRabbit can run](upkeep/issues/92-prs-nudge-retries-and-resolves-coderabbit.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

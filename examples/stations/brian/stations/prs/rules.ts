@@ -76,9 +76,12 @@ export const hasDraftAtHead    = rule("hasDraftAtHead",    "no draft at this hea
 export const isNotClaimedByAnother = skipOnPress(rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => !isClaimedByAnother(pr, me)))
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
-export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
+export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => isResolveDue(pr) || pr.gh.headAgeMs >= NUDGE_AFTER_MS)
+export const isCiDoneForReviewBot = wait("isCiDoneAndGreen",     "CI not done and green",  (pr) => isResolveDue(pr) || pr.gh.isCiDoneAndGreen)
+export const hasNoConflictsForReviewBot = wait("hasNoConflicts", "has conflicts",          (pr) => isResolveDue(pr) || !pr.gh.hasConflicts)
+export const isReviewBotIdle      = wait("isReviewBotIdle",      "review bot is running",  (pr) => isResolveDue(pr) || !pr.gh.isReviewBotRunning)
 export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0)
-export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
+export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => isResolveDue(pr) || isNudgeDue(pr))
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.heldReplyAsks.length > 0)
 export const isApprovedByOthers   = rule("isApprovedByOthers",   "no outside approval",   (pr) => pr.gh.approvals.length > 0)
 export const isEjected            = rule("isEjected",            "not ejected from the merge queue", (pr) => pr.gh.dequeued !== null)
@@ -89,5 +92,21 @@ export const isNotScopeBlocked    = rule("isNotScopeBlocked",    "GitHub needs t
 export const isParentNotOwingFix  = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
 
 const NUDGE_AFTER_MS = 30 * 60_000
+export const REVIEW_BOT_RETRY_MS = 15 * 60_000
+export const REVIEW_BOT_TRIES = 3
+const nudgeStampOf = (pr: PullRequest) => (pr.gh.reviewBotNudge.failures === 0 ? pr.gh.head : `${pr.gh.head}:retry-${pr.gh.reviewBotNudge.failures}`)
+const resolveStampOf = (pr: PullRequest) => `resolve:${pr.gh.head}`
+/** The review bot failed REVIEW_BOT_TRIES times or is rate limited at this head, and has not been told to resolve. */
+export const isResolveDue = (pr: PullRequest) => {
+  const nudge = pr.gh.reviewBotNudge
+  return (nudge.isRateLimited || nudge.failures >= REVIEW_BOT_TRIES) && !nudge.isResolved && pr.memory.acted.nudge !== resolveStampOf(pr)
+}
+/** What the nudge lane owes at this head: one stamp per ask, so each retry and the resolve are owed afresh. */
+export const reviewBotAskStampOf = (pr: PullRequest) => (isResolveDue(pr) ? resolveStampOf(pr) : nudgeStampOf(pr))
+const isNudgeDue = (pr: PullRequest) => {
+  const nudge = pr.gh.reviewBotNudge
+  const isRetryDue = nudge.sinceLastFailureMs === null || nudge.sinceLastFailureMs >= REVIEW_BOT_RETRY_MS
+  return !pr.gh.hasNudgedThisHead && !nudge.isRateLimited && nudge.failures < REVIEW_BOT_TRIES && isRetryDue && pr.memory.acted.nudge !== nudgeStampOf(pr)
+}
 
 export const isProviderUp = wait("isProviderUp", "provider wall — reviews paused", (pr) => pr.providerWallUntil <= (pr.readAt ?? Infinity))

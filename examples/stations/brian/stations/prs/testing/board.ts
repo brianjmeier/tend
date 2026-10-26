@@ -1,6 +1,6 @@
 import { UNTRIAGED } from "../comment-triage"
 
-import { isReviewFeedbackComment, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
+import { isReviewFeedbackComment, NO_REVIEW_BOT_NUDGE, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { ATTENTION_ORDER, type Attention } from "../lib/inbox"
@@ -107,6 +107,9 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     reviewBotVerdictAtHead: null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
+    reviewBotNudge: NO_REVIEW_BOT_NUDGE,
+    isReviewBotRunning: pull.reviewBotCheck === "pending",
+    isCiDoneAndGreen: pull.ci === undefined || pull.ci === "green" || pull.ci === "unknown",
     reviewClaim: claimOf(pull, dev, now),
     isRereviewAsked: reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > (pull.myReviewAt === undefined ? 0 : myReviewedAt)),
     isRereviewAskedSinceHeld: heldNoticeAt !== undefined && reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > heldNoticeAt),

@@ -22,7 +22,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -406,11 +406,15 @@ export const nudgeLane: Lane = {
   switch: null,
   needsWorker: false,
   rebrief: null,
-  rules: [...mine, isNotMuted, isOurHead, isReviewBotBehind, hasHeadSettled, isNotNudgedThisHead],
+  rules: [...mine, isNotMuted, isOurHead, isReviewBotBehind, hasHeadSettled, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isNotNudgedThisHead],
   work: async (pr, io) => {
+    if (isResolveDue(pr)) {
+      await io.github.comment(pr.gh.number, `@${reviewBotLoginOf(io.settings.reviewBot)} resolve`)
+      return { kind: "acted", stamp: reviewBotAskStampOf(pr) }
+    }
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
     await io.github.comment(pr.gh.number, `@${reviewBotLoginOf(io.settings.reviewBot)} ${ask}`)
-    return { kind: "acted", stamp: pr.gh.head }
+    return { kind: "acted", stamp: reviewBotAskStampOf(pr) }
   },
 }
 

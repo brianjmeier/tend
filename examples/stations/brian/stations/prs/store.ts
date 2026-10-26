@@ -2,7 +2,7 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode } from "./facts"
+import { factsOf, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
@@ -171,7 +171,7 @@ const readLastRead = (text: string | null, warn: (line: string) => void): GitHub
     if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
     if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
-    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null }, (comment) => comment.triage))
+    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false }, (comment) => comment.triage))
   } catch (error) {
     warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
     return []

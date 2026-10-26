@@ -50,6 +50,23 @@ const HOUR_MS = 60 * MINUTE_MS
 const iso = (ms: number) => new Date(ms).toISOString()
 
 const ROLLUP = { green: "SUCCESS", failing: "FAILURE", running: "PENDING" } as const
+const REVIEW_BOT_CHECK_STATE = { pending: "PENDING", failed: "FAILURE", passed: "SUCCESS" } as const
+type RollupCheck = NonNullable<PullNode["commits"]["nodes"][number]["commit"]["statusCheckRollup"]>["checks"]["nodes"][number]
+const rollupOf = (pull: WorldPull): PullNode["commits"]["nodes"][number]["commit"]["statusCheckRollup"] => {
+  const ci = pull.ci ?? "green"
+  if (ci === "unknown" && pull.reviewBotCheck === undefined) return null
+  const run = (name: string, status: string, conclusion: string | null): RollupCheck => ({ __typename: "CheckRun", name, status, conclusion })
+  const checks: RollupCheck[] = {
+    green: [run("build", "COMPLETED", "SUCCESS"), run("test", "COMPLETED", "SUCCESS")],
+    failing: [run("build", "COMPLETED", "SUCCESS"), ...(pull.failingChecks ?? ["test"]).map((name) => run(name, "COMPLETED", "FAILURE"))],
+    running: [run("build", "COMPLETED", "SUCCESS"), run("test", "IN_PROGRESS", null)],
+    unknown: [],
+  }[ci]
+  const bot: RollupCheck[] = pull.reviewBotCheck === undefined ? [] : [{ __typename: "StatusContext", name: "CodeRabbit", state: REVIEW_BOT_CHECK_STATE[pull.reviewBotCheck] }]
+  const states = [...(ci === "unknown" ? [] : [ROLLUP[ci]]), ...bot.map((check) => check.__typename === "StatusContext" ? check.state : "SUCCESS")]
+  const state = states.find((each) => each === "FAILURE") ?? states.find((each) => each === "PENDING") ?? "SUCCESS"
+  return { state, checks: { pageInfo: { hasNextPage: false }, nodes: [...checks, ...bot] } }
+}
 
 export type ReviewConnectionFixture = {
   readonly latestReviews: PullNode["latestReviews"]["nodes"]
@@ -106,7 +123,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     reviewRequestEvents: { pageInfo: { hasPreviousPage: false }, nodes: (pull.reviewRequestEvents ?? []).map((event) => ({ id: event.id, createdAt: iso(event.at), actor: { login: loginOf(event.by ?? pull.author ?? "reviewer-alpha", dev) }, requestedReviewer: { login: loginOf(event.reviewer ?? "me", dev) } })) },
     labels: { pageInfo: { hasNextPage: false }, nodes: (pull.labels ?? (pull.isAdr ? ["adr"] : [])).map((name) => ({ name })) },
     reviewRequests: { pageInfo: { hasNextPage: false }, nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
-    commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
+    commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: rollupOf(pull), author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
     myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }] },
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt }, state: myVerdictStateOf(pull) }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },

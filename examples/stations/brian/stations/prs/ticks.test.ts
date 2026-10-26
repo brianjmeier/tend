@@ -2985,15 +2985,110 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai please review" }]);
 	});
 
+	const MINUTE = 60_000;
+	const FAILED = `@${ME} I couldn't produce a complete response to this request. Please try again.`;
+	const RATE_LIMITED = "> [!WARNING]\n> ## ⚠️ Action not completed\n> Review rate limited.";
+	const nudgeAt = (id: string, at: number) => ({ id, at, by: ME, words: "@coderabbitai I pushed, please rereview" });
+	const botSays = (id: string, at: number, words: string) => ({ id, at, by: "coderabbitai", isBot: true, words });
+	const nudges = (tend: Tend) => commented(tend).filter((event) => event.body.includes("please rereview"));
+	const resolves = (tend: Tend) => commented(tend).filter((event) => event.body === "@coderabbitai resolve");
+
 	test("no nudge again at a head where the bot answered the nudge without a review", async () => {
-		const committedAt = Date.parse(NOW) - 31 * 60_000;
+		const committedAt = Date.parse(NOW) - 31 * MINUTE;
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ comments: [
-			{ id: "nudge", at: committedAt - 60_000, by: ME, words: "@coderabbitai I pushed, please rereview" },
-			{ id: "bot-failed", at: committedAt + 60_000, by: "coderabbitai", isBot: true, words: `@${ME} I couldn't produce a complete response to this request. Please try again.` },
+			nudgeAt("nudge", committedAt - MINUTE),
+			botSays("bot-answer", committedAt + MINUTE, `@${ME} Sure, I'll take another look at the changes.`),
 		] })] });
 		await tend.tick();
 		await tend.tick();
 		expect(commented(tend)).toEqual([]);
+	});
+
+	test("a failed answer is asked again 15 minutes after it, and not before", async () => {
+		const now = Date.parse(NOW);
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ headAgeMinutes: 60, comments: [nudgeAt("nudge-1", now - 2 * MINUTE), botSays("failed-1", now - MINUTE, FAILED)] })] });
+		await tend.tick();
+		tend.wait(5);
+		await tend.tick();
+		expect(commented(tend)).toEqual([]);
+		await tend.tick();
+		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai I pushed, please rereview" }]);
+		await tend.tick();
+		expect(commented(tend)).toHaveLength(1);
+	});
+
+	test("after the third failed answer: one resolve, and no fourth nudge", async () => {
+		const now = Date.parse(NOW);
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ headAgeMinutes: 180, comments: [
+			nudgeAt("nudge-1", now - 150 * MINUTE), botSays("failed-1", now - 149 * MINUTE, FAILED),
+			nudgeAt("nudge-2", now - 120 * MINUTE), botSays("failed-2", now - 119 * MINUTE, FAILED),
+			nudgeAt("nudge-3", now - 90 * MINUTE), botSays("failed-3", now - 89 * MINUTE, FAILED),
+		] })] });
+		await tend.tick();
+		await tend.tick();
+		tend.wait(30);
+		await tend.tick();
+		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai resolve" }]);
+	});
+
+	test("a rate-limited answer is resolved at once, once", async () => {
+		const now = Date.parse(NOW);
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ comments: [nudgeAt("nudge-1", now - 2 * MINUTE), botSays("limited", now - MINUTE, RATE_LIMITED)] })] });
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai resolve" }]);
+	});
+
+	test("a resolve already on GitHub at this head is not posted again", async () => {
+		const now = Date.parse(NOW);
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ comments: [
+			nudgeAt("nudge-1", now - 5 * MINUTE), botSays("limited", now - 4 * MINUTE, RATE_LIMITED),
+			{ id: "resolve", at: now - 3 * MINUTE, by: ME, words: "@coderabbit resolve" },
+		] })] });
+		await tend.tick();
+		expect(commented(tend)).toEqual([]);
+	});
+
+	test.each<[string, Partial<WorldPull>]>([
+		["the other checks are still running", { ci: "running" }],
+		["another check failed", { ci: "failing", failingChecks: ["unit"] }],
+		["the PR has conflicts", { hasConflicts: true }],
+		["CodeRabbit's own check is running", { reviewBotCheck: "pending" }],
+	])("no nudge while %s", async (_name, over) => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
+		await tend.tick();
+		expect(commented(tend)).toEqual([]);
+	});
+
+	test.each<[string, Partial<WorldPull>]>([
+		["failed", { reviewBotCheck: "failed" }],
+		["missing", {}],
+	])("a nudge goes out when the other checks are green and CodeRabbit's check is %s", async (_name, over) => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
+		await tend.tick();
+		expect(nudges(tend)).toHaveLength(1);
+	});
+
+	test("#3959: the failed answer is asked again, and the rate-limited answer to that ends in the resolve", async () => {
+		const pushedAt = Date.parse("2026-10-22T19:50:00Z");
+		const failedAt = Date.parse("2026-10-22T20:22:59Z");
+		const pr = pushed({ number: 3959, head: "b852c03".padEnd(40, "0"), headAgeMinutes: 33, comments: [
+			nudgeAt("station-nudge", Date.parse("2026-10-22T20:22:42Z")),
+			botSays("cannot-complete", failedAt, FAILED),
+		] });
+		const tend = await standing({ reviewBot: "coderabbitai", now: "2026-10-22T20:23:00Z", prs: [pr] });
+		expect(pushedAt).toBe(tend.now() - 33 * MINUTE);
+		await tend.tick();
+		expect(commented(tend)).toEqual([]);
+		tend.wait(10);
+		await tend.tick();
+		expect(nudges(tend).map((event) => event.pr)).toEqual([3959]);
+		const retriedAt = tend.now();
+		tend.github(3959, { comments: [...pr.comments!, nudgeAt("station-retry", retriedAt), botSays("rate-limited", retriedAt + 7_000, RATE_LIMITED)] });
+		await tend.tick();
+		await tend.tick();
+		expect(resolves(tend).map((event) => event.pr)).toEqual([3959]);
+		expect(nudges(tend)).toHaveLength(1);
 	});
 
 	test.each<[string, Partial<WorldPull>]>([

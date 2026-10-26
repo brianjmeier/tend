@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { factsOf, PULLS_QUERY } from "./facts";
-import { headOf } from "./testing/world";
+import { factsOf, PULLS_QUERY, replyOf } from "./facts";
+import { headOf, type WorldPull } from "./testing/world";
 import { EMPTY_MEMORY } from "./memory";
 import { fingerprintOf } from "./store";
 import { nodeOf } from "./testing/tend";
@@ -118,15 +118,36 @@ test("the review bot's verdict at head is its latest review, and only when that 
 	expect(verdictOf([{ id: "member", head: headOf(number), by: "reviewer-alpha", state: "APPROVED", body: "" }])).toBeNull();
 });
 
-test("the review bot's reply to my nudge at this head, with no review, counts as asked at this head", () => {
+test("the review bot's reply to my nudge at this head counts as asked, unless it failed or was rate limited", () => {
 	const now = Date.parse("2026-09-25T12:00:00Z");
 	const committedAt = now - 60 * 60_000;
-	const pr = { number: 3701, author: "brian", headAgeMinutes: 60, comments: [
-		{ id: "nudge", at: committedAt - 5 * 60_000, by: "brian", words: "@coderabbitai I pushed, please rereview" },
-		{ id: "bot-failed", at: committedAt + 5 * 60_000, by: "coderabbitai", isBot: true, words: "@brian I couldn't produce a complete response to this request. Please try again." },
-	] };
-	const node = nodeOf(pr, { prs: [pr] }, now, now - 60 * 60_000);
-	expect(factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now }).hasNudgedThisHead).toBe(true);
-	const quiet = { ...pr, comments: pr.comments.slice(0, 1) };
-	expect(factsOf(nodeOf(quiet, { prs: [quiet] }, now, now - 60 * 60_000), { me: "brian", reviewBot: "coderabbitai[bot]", now }).hasNudgedThisHead).toBe(false);
+	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now };
+	const factsWith = (words: string | null) => {
+		const nudge = { id: "nudge", at: committedAt - 5 * 60_000, by: "brian", words: "@coderabbitai I pushed, please rereview" };
+		const pr = { number: 3701, author: "brian", headAgeMinutes: 60, comments: words === null ? [nudge] : [nudge, { id: "bot", at: committedAt + 5 * 60_000, by: "coderabbitai", isBot: true, words }] };
+		return factsOf(nodeOf(pr, { prs: [pr] }, now, committedAt), who);
+	};
+	expect(factsWith("@brian Sure, I'll review the changes.")).toMatchObject({ hasNudgedThisHead: true, reviewBotNudge: { failures: 0, sinceLastFailureMs: null, isRateLimited: false, isResolved: false } });
+	expect(factsWith("@brian I couldn't produce a complete response to this request. Please try again.")).toMatchObject({ hasNudgedThisHead: false, reviewBotNudge: { failures: 1, sinceLastFailureMs: 55 * 60_000, isRateLimited: false } });
+	expect(factsWith("> ## ⚠️ Action not completed\n> Review rate limited.")).toMatchObject({ hasNudgedThisHead: false, reviewBotNudge: { failures: 0, isRateLimited: true } });
+	expect(factsWith(null).hasNudgedThisHead).toBe(false);
+});
+
+test("CodeRabbit's replies are classified by their words", () => {
+	expect(replyOf("@brian I couldn't produce a complete response to this request. Please try again.")).toBe("failed");
+	expect(replyOf("⚠️ Action not completed … Review rate limited.")).toBe("rateLimited");
+	expect(replyOf("✅ Action performed. Comments resolved and changes approved.")).toBe("answered");
+});
+
+test("CI is done and green apart from the review bot's own check, which only says whether it is running", () => {
+	const now = Date.parse("2026-09-25T12:00:00Z");
+	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now };
+	const factsAt = (over: Partial<WorldPull>) => {
+		const pr = { number: 3702, author: "brian", ...over };
+		return factsOf(nodeOf(pr, { prs: [pr] }, now, now - 60 * 60_000), who);
+	};
+	expect(factsAt({ ci: "green", reviewBotCheck: "failed" })).toMatchObject({ isCiGreen: false, isCiDoneAndGreen: true, isReviewBotRunning: false });
+	expect(factsAt({ ci: "green", reviewBotCheck: "pending" })).toMatchObject({ isCiDoneAndGreen: true, isReviewBotRunning: true });
+	expect(factsAt({ ci: "running" })).toMatchObject({ isCiDoneAndGreen: false, isReviewBotRunning: false });
+	expect(factsAt({ ci: "failing" })).toMatchObject({ isCiDoneAndGreen: false });
 });

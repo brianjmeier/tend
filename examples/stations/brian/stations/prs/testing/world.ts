@@ -29,6 +29,8 @@ export type Pull = {
 	isClosed?: boolean;
 	ci?: "green" | "failing" | "running" | "unknown";
 	failingChecks?: string[];
+	/** The review bot's own status check; none means it has not posted one. */
+	reviewBotCheck?: "pending" | "failed" | "passed";
 	hasConflicts?: boolean;
 	conflictsOnRebase?: boolean;
 	isBehind?: boolean;

@@ -27,7 +27,7 @@ export const prepareFixture = async (root: string): Promise<void> => {
     createdAt: "2023-11-14T22:10:00.000Z", author: { login: "fixture-dev" }, headRefOid: head, headRefName: "feature/pr-101", baseRefName: "main", baseRefOid: base,
     baseRef: { target: { oid: base } }, isDraft: false, isCrossRepository: false, mergeable: "MERGEABLE", reviewDecision: "REVIEW_REQUIRED",
     autoMergeRequest: null, mergeQueueEntry: null, queueEvents: { nodes: [] }, reviewRequestEvents: { pageInfo: { hasPreviousPage: false }, nodes: [] }, labels: { pageInfo: { hasNextPage: false }, nodes: [] }, reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [] },
-    commits: { nodes: [{ commit: { committedDate: "2023-11-14T22:15:00.000Z", statusCheckRollup: { state: "SUCCESS" }, author: { user: { login: "fixture-dev" } } } }] },
+    commits: { nodes: [{ commit: { committedDate: "2023-11-14T22:15:00.000Z", statusCheckRollup: { state: "SUCCESS", checks: { pageInfo: { hasNextPage: false }, nodes: [] } }, author: { user: { login: "fixture-dev" } } } }] },
     myReviews: { nodes: [] }, myVerdicts: { nodes: [] }, botReviews: { nodes: [] }, latestReviews: { pageInfo: { hasNextPage: false }, nodes: [] }, reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: [] }, comments: { pageInfo: { hasPreviousPage: false }, nodes: [] }, reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
   }
   await Promise.all([

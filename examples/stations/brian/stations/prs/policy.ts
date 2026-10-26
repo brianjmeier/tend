@@ -3,7 +3,7 @@ import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { approvalIdOf, EJECTION, MANUAL_FOLLOWUPS, SELF_REVIEW_ROUND_AT, ejectionEventOf, ejectionIdOf, fixObligations, FLAKY, manualReview, REAL, reviewObligations, reviseObligations } from "./obligations"
-import { isFixable, isFixSwitchedOn } from "./rules"
+import { isFixable, isFixSwitchedOn, reviewBotAskStampOf } from "./rules"
 import { flakeFilingOf } from "./filings"
 import { APPROVED, roundsIn } from "./lib/revision-loop"
 import type { Lane } from "./lanes"
@@ -64,7 +64,7 @@ const REREQUEST_OWED = obligations<OwedFacts>([
   { name: "answered", when: isFixedAtHead, owed: (f) => f.pr.gh.rereviewOwedBy.map((login) => ({ id: `rerequest:${f.pr.gh.head}:${login}`, reason: `@${login}'s change request answered` })) },
 ], [], () => [])
 const NUDGE_OWED = obligations<OwedFacts>([
-  { name: "head", when: () => true, owed: (f) => [{ id: `nudge:${f.pr.gh.head}`, reason: "ask review bot" }] },
+  { name: "head", when: () => true, owed: (f) => [{ id: `nudge:${reviewBotAskStampOf(f.pr)}`, reason: "ask review bot" }] },
 ], [], () => [])
 const CLEANUP_OWED = obligations<OwedFacts>([
   { name: "sessions", when: () => true, owed: (f) => Object.values(f.pr.memory.sessions).filter((session) => session !== undefined).map((session) => ({ id: `cleanup:${session.id}`, reason: "retire merged session" })) },
