@@ -65,6 +65,8 @@ export type Io = LaneIo<Report> & {
     /** Whether a comment of the PR's carries `marker`, read from GitHub now. */
     hasComment: (number: number, marker: string) => Promise<boolean>
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
+    /** Dismisses a review, by its GraphQL id, with the message GitHub shows on the PR. */
+    dismissReview: (number: number, reviewId: string, message: string) => Promise<void>
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
   git: {
@@ -435,6 +437,8 @@ export const heldReplyLane: Lane = {
   },
 }
 
+const OFF_HOURS_DISMISSAL = (head: string) => `Fixed in ${head}. Outside working hours only the allowed review bots review here, so this review is dismissed; ask again in working hours if it still stands.`
+
 export const rerequestLane: Lane = {
   name: "rerequest",
   switch: null,
@@ -442,7 +446,8 @@ export const rerequestLane: Lane = {
   rebrief: null,
   rules: [...mine, isNotMuted, isRereviewOwed],
   work: async (pr, io) => {
-    await io.github.requestReview(pr.gh.number, pr.gh.rereviewOwedBy)
+    if (pr.gh.rereviewOwedBy.length > 0) await io.github.requestReview(pr.gh.number, pr.gh.rereviewOwedBy)
+    for (const review of pr.gh.offHoursDismissals) await io.github.dismissReview(pr.gh.number, review.id, OFF_HOURS_DISMISSAL(short(pr.gh.head)))
     return { kind: "acted", stamp: pr.gh.head }
   },
 }

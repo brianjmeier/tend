@@ -2,6 +2,7 @@
 import { githubNameOf, managedRepositoryOf, type ManagedRepositories, type ManagedRepository } from "./managed-workspaces";
 import { defaultRosterRoot } from "./worker-roster";
 import { join } from "node:path";
+import { BRIAN_WORKING_HOURS, type WorkingHoursConfig } from "./working-hours";
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
@@ -9,7 +10,8 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	/** The cheap model a fixer's guided option runs on; null leaves guided options refused. */
 	guided: { model: string; thinkingLevel: string | null } | null
 	/** Authors whose approvals from a public review of ours never land by themselves: an APPROVE is held for Post; request-changes and comments post as the reviewer judged. */
-	holdApprovalsFrom?: readonly string[] };
+	holdApprovalsFrom?: readonly string[]
+	workingHours: WorkingHoursConfig };
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");
 
@@ -29,6 +31,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		guided: environment.PRS_GUIDED_MODEL === undefined || environment.PRS_GUIDED_MODEL === "" ? guided : { model: environment.PRS_GUIDED_MODEL, thinkingLevel: environment.PRS_GUIDED_THINKING_LEVEL ?? null },
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },
+		workingHours: BRIAN_WORKING_HOURS,
 		holdApprovalsFrom: (environment.PRS_HOLD_APPROVALS_FROM ?? "").split(",").map((login) => login.trim()).filter((login) => login !== ""),
 	};
 };

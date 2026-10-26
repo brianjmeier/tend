@@ -263,6 +263,47 @@ describe("a project desk's tickets", () => {
   })
 })
 
+describe("the due dates Backlog weighs", () => {
+  const teamWith = (projects: unknown[]) => ({ data: { ...team.data, team: { ...team.data.team, projects: { nodes: projects } } } })
+  const due = (identifier: string, dueDate: string | null, project: { id: string; name: string }) => ({ identifier, title: `Ticket ${identifier}`, dueDate, project })
+  const page = (nodes: unknown[]) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } })
+  const DEADLINES = { id: "p1", name: "Deadlines" }
+  const LOOSE = { id: "p2", name: "Loose" }
+
+  test("a project's targetDate weighs all its open tickets, a ticket's dueDate the open ones due by it; read again only past the hour", async () => {
+    const world = linear({
+      BacklogTeam: () => teamWith([{ ...DEADLINES, targetDate: "2026-10-30" }, { ...LOOSE, targetDate: null }]),
+      BacklogDueTickets: (variables) => {
+        const filter = variables.filter as { project: { id?: { eq: string } } }
+        return filter.project.id?.eq === "p1"
+          ? page([due("THE-1", null, DEADLINES), due("THE-2", "2026-10-28", DEADLINES)])
+          : page([due("THE-2", "2026-10-28", DEADLINES), due("THE-3", "2026-10-29", LOOSE)])
+      },
+    })
+    expect(await world.source.dueDates()).toEqual([
+      { project: DEADLINES, due: "2026-10-30", open: [{ id: "THE-1", title: "Ticket THE-1" }, { id: "THE-2", title: "Ticket THE-2" }] },
+      { project: DEADLINES, due: "2026-10-28", open: [{ id: "THE-2", title: "Ticket THE-2" }] },
+      { project: LOOSE, due: "2026-10-29", open: [{ id: "THE-3", title: "Ticket THE-3" }] },
+    ])
+    expect(world.calls.filter((call) => call.op === "BacklogDueTickets").map((call) => call.variables.filter)).toEqual([
+      { team: { key: { eq: "THE" } }, project: { id: { eq: "p1" } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } },
+      { team: { key: { eq: "THE" } }, project: { null: false }, dueDate: { null: false }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } },
+    ])
+    await world.source.dueDates()
+    expect(world.ops().filter((op) => op === "BacklogDueTickets")).toHaveLength(2)
+    world.wait(60 * 60 * 1_000)
+    await world.source.dueDates()
+    expect(world.ops().filter((op) => op === "BacklogDueTickets")).toHaveLength(4)
+  })
+
+  test("a targetDate or dueDate that is not a calendar date is refused as an invalid answer", async () => {
+    const badTarget = linear({ BacklogTeam: () => teamWith([{ ...DEADLINES, targetDate: "soon" }]) })
+    await expect(badTarget.source.dueDates()).rejects.toThrow("Linear returned an invalid response.")
+    const badDue = linear({ BacklogTeam: () => teamWith([]), BacklogDueTickets: () => page([due("THE-1", "next week", DEADLINES)]) })
+    await expect(badDue.source.dueDates()).rejects.toThrow("Linear returned an invalid response.")
+  })
+})
+
 describe("the reads the verbs need", () => {
   test("one ticket is read by its name, whatever the filter lists; a name Linear does not know is refused", async () => {
     const world = linear()

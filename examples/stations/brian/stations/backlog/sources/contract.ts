@@ -36,6 +36,9 @@ export type TicketGlance = Pick<Ticket, "id" | "title" | "url" | "priority" | "s
 
 export type TicketStanding = "open" | "closed"
 
+/** A date a project's open work is due by: the project's target date with all its open tickets, or a ticket's due date with the open tickets due by then. */
+export type DueDate = { project: { id: string; name: string }; due: string; open: readonly { id: string; title: string }[] }
+
 export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
 
 export type Draft = { title: string; body: string; parent?: string; priority?: Priority }
@@ -70,6 +73,8 @@ export type TicketSource = {
   search: (words: string) => Promise<Ticket[]>
   /** A project's open or closed tickets, with only what a desk shows. */
   projectTickets: (project: string, standing: TicketStanding) => Promise<TicketGlance[]>
+  /** The due dates of the team's open projects and their open tickets. */
+  dueDates: () => Promise<DueDate[]>
   facets: () => Promise<Facets>
   /** Every open or recently closed ticket's project, whatever the filter. */
   index: () => Promise<TicketIndex>

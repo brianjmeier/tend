@@ -1,3 +1,4 @@
+import type { WorkingHoursConfig } from "../lib/working-hours";
 
 import type { HeldFor } from "../lib/landing-judgment";
 import type { FileAndSpec, Items } from "../lib/item-shapes";
@@ -120,6 +121,7 @@ export type World = {
 	selfReview?: { model?: string; thinkingLevel?: string };
 	guided?: { model: string; thinkingLevel: string | null };
 	holdApprovalsFrom?: string[];
+	workingHours?: WorkingHoursConfig;
 	/** What Backlog last published; none means no index. */
 	backlog?: Items;
 	/** The refs each session wears, by session id; none means no session wears any. */
@@ -173,6 +175,7 @@ export type Happened =
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "bodySet"; pr: number; body: string }
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
+	| { kind: "reviewDismissed"; pr: number; review: string; message: string }
 	| { kind: "setDraft"; pr: number; draft: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean; method: "squash" | "merge" | "rebase" | null }
 	| { kind: "ticketFiled"; id: string; input: FileAndSpec }

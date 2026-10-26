@@ -153,7 +153,7 @@ const nodeOf = (side: Side): PullNode => ({
   myVerdicts: { nodes: side.myVerdict === null || side.myReviewAt === null ? [] : [{ commit: { oid: side.myReviewAt }, state: side.myVerdict }] },
   botReviews: { nodes: [] },
   latestReviews: { pageInfo: { hasNextPage: false }, nodes: side.hasChangeRequestAtHead ? [{ id: `change-${side.head}`, author: { login: THEM }, state: "CHANGES_REQUESTED", commit: { oid: side.head }, submittedAt: iso(COMMITTED_AT + 2 * MINUTE_MS) }] : [] },
-  reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: side.hasChangeRequestAtHead ? [{ id: `change-${side.head}`, author: { __typename: "User", login: THEM }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: side.head } }] : [] },
+  reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: side.hasChangeRequestAtHead ? [{ id: `change-${side.head}`, author: { __typename: "User", login: THEM }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", submittedAt: null, commit: { oid: side.head } }] : [] },
   comments: { pageInfo: { hasPreviousPage: false }, nodes: [
     ...(side.claimBy === null ? [] : [{ id: `claim-${side.claimBy}-${side.head}`, author: { __typename: "User", login: side.claimBy }, body: `<!-- ${side.claimBy === ME ? "tend" : "prra"}:claim head=${side.head} -->`, createdAt: iso(NOW - 10 * MINUTE_MS) }]),
     ...(side.isRereviewAsked ? [{ id: `ask-${side.head}`, author: { __typename: "User", login: side.author }, body: `@${ME} re-review please`, createdAt: iso(MY_REVIEWED_AT + MINUTE_MS) }] : []),
@@ -221,7 +221,7 @@ const IO_UNUSED = {} as Parameters<typeof Settle>[3]
 
 const wordOf = async (code: Code, lane: LaneName, at: { head: string; base: string }, report: Parameters<typeof Settle>[1]): Promise<Memory> => {
   const started = code.remember(emptyOf(code), { kind: "started", session: RUNNING, stamp: at.head, relayed: null }, lane)
-  const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW })
+  const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const })
   const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }, report, { lane, session: RUNNING, execution: { kind: "identity" } }, IO_UNUSED)
   return code.remember(started, outcome, lane)
 }
@@ -306,7 +306,7 @@ const fixLedgerOfMine = (code: Code, state: Mine): Ledger => {
     hasThreadAwaitingAuthor: state.threadsRelativeToFixWord === "before",
     isDequeued: state.dequeuedRelativeToFixWord === "before",
   }
-  const gh = code.factsOf(nodeOf(previous), { me: ME, reviewBot: "coderabbitai", now: NOW })
+  const gh = code.factsOf(nodeOf(previous), { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const })
   if (state.shape === "promoting") { gh.promoteFrom = 2; gh.promoteOccurrence = `2@${HEAD}` }
   const ids = obligationsOf({ gh, memory: emptyOf(code), parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null }, "fix", ME, emptyLedger()).owed.map((obligation) => obligation.id)
   if (ids.length === 0) return emptyLedger()
@@ -315,7 +315,7 @@ const fixLedgerOfMine = (code: Code, state: Mine): Ledger => {
 }
 
 export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
-  const who = { me: ME, reviewBot: "coderabbitai", now: NOW }
+  const who = { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const }
   const words = {
     "never": emptyOf(code),
     "older-head": await wordOf(code, "fix", { head: OLDER_HEAD, base: BASE_THEN }, { kind: "nothing", reason: "nothing to do" }),
@@ -363,7 +363,7 @@ const ledgerOfTheirs = (state: Theirs): Ledger => {
 }
 
 export const theirsModel = async (code: Code): Promise<Model<Theirs, Seen>> => {
-  const who = { me: ME, reviewBot: "coderabbitai", now: NOW }
+  const who = { me: ME, reviewBot: "coderabbitai", now: NOW, reviewHours: { working: true } as const }
   const words = {
     "never": emptyOf(code),
     "older-head": await wordOf(code, "review", { head: OLDER_HEAD, base: BASE_THEN }, { kind: "nothing", reason: "nothing to say" }),

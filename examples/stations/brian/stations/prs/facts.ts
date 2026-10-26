@@ -41,6 +41,7 @@ export type GitHubFacts = {
   reviewAsks: ReviewAsk[]; heldReplyAsks: ReviewAsk[]
   requestedReviewers: string[]
   rereviewOwedBy: string[]
+  offHoursDismissals: ChangeRequest[]
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
@@ -87,7 +88,10 @@ export const replyOf = (body: string): ReviewBotReply => {
 }
 export const isResolveAsk = (body: string) => REVIEW_BOT_RESOLVE.test(body)
 
-export type Who = { me: string; reviewBot: string; now: number }
+/** The pass's working-hours rule for reviews: in hours nothing changes; off hours no person is asked to review, and a fixed change request the rule dismisses is dismissed. */
+export type ReviewHours = { working: true } | { working: false; dismisses: (review: { login: string; body: string; submittedAt: number | null }) => boolean }
+export const IN_HOURS: ReviewHours = { working: true }
+export type Who = { me: string; reviewBot: string; now: number; reviewHours: ReviewHours }
 export const reviewBotLoginOf = (bot: string): string => bot.replace(/\[bot\]$/, "")
 export const rereviewOwedByOf = (changesRequestedAtOlderHeadBy: readonly string[], requestedReviewers: readonly string[], who: Pick<Who, "me" | "reviewBot">): string[] =>
   changesRequestedAtOlderHeadBy.filter((login) => !requestedReviewers.includes(login) && login !== reviewBotLoginOf(who.reviewBot) && login !== who.me)
@@ -125,7 +129,7 @@ export const PULLS_QUERY = `
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { login } state body commit { oid } submittedAt } }
-          reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
+          reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body submittedAt commit { oid } } }
           comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } body createdAt } }
           reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
             id isResolved
@@ -163,7 +167,7 @@ export const NESTED_QUERY = `
         }
         reviewHistory: reviews(last: 100, before: $historyBefore) @include(if: $withHistory) {
           pageInfo { hasPreviousPage startCursor }
-          nodes { id author { __typename login } authorAssociation state body commit { oid } }
+          nodes { id author { __typename login } authorAssociation state body submittedAt commit { oid } }
         }
         reviewThreads(first: 100, after: $threadsAfter) @include(if: $withThreads) {
           pageInfo { hasNextPage endCursor }
@@ -201,7 +205,7 @@ export type PullNode = {
   comments: { pageInfo: BackwardPage; nodes: { id: string; author: { __typename: string; login: string }; body: string; createdAt: string }[] }
   reviewThreads: { pageInfo: ForwardPage; nodes: ThreadNode[] }
 }
-export type HistoryReview = { id: string; author: { __typename: string; login: string } | null; authorAssociation: string; state: ReviewState; body: string; commit: { oid: string } | null }
+export type HistoryReview = { id: string; author: { __typename: string; login: string } | null; authorAssociation: string; state: ReviewState; body: string; submittedAt: string | null; commit: { oid: string } | null }
 /** Who may ask for work through an approval: someone with a hand in the repository. */
 const INSIDERS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
 type ThreadNode = {
@@ -267,6 +271,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const queue = queueOf(node, commit?.committedDate)
   const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))
   const requestedReviewers = node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer))
+  const offHoursDismissals = offHoursDismissalsOf(changeRequests.filter((review) => !isAtHead(review)), who)
   if (queue.kind === "removed" && !queue.id) throw new Error(`PR #${node.number} has a missing merge queue event identity`)
   const submittedAt = node.myReviews.nodes[0]?.submittedAt
   const lastHeld = node.comments.nodes.filter((comment) => comment.author.login === who.me && isHeldNotice(comment.body)).at(-1)
@@ -300,7 +305,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     heldReplyAsks: lastHeld === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > Date.parse(lastHeld.createdAt)),
     approvalsShort: node.reviewDecision === "REVIEW_REQUIRED" ? 1 : 0,
     requestedReviewers,
-    rereviewOwedBy: rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, who),
+    rereviewOwedBy: who.reviewHours.working ? rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, who) : [],
+    offHoursDismissals,
     lastCommitBy: commit?.author.user?.login ?? "",
     myLastReviewAt: node.myReviews.nodes[0]?.commit?.oid ?? null,
     myLastReviewSubmittedAt: submittedAt == null ? null : Date.parse(submittedAt),
@@ -410,6 +416,17 @@ const severityOf = (body: string): Severity => {
   return badge === null ? null : (`P${badge[1]}` as Severity)
 }
 
+const offHoursDismissalsOf = (fixed: readonly HistoryReview[], who: Who): ChangeRequest[] => {
+  const hours = who.reviewHours
+  if (hours.working) return []
+  return fixed.flatMap((review) => {
+    const login = review.author?.login ?? ""
+    if (login === "" || login === who.me || login === reviewBotLoginOf(who.reviewBot)) return []
+    const submittedAt = review.submittedAt === null ? null : Date.parse(review.submittedAt)
+    return hours.dismisses({ login, body: review.body, submittedAt }) ? [{ id: review.id, by: login }] : []
+  })
+}
+
 const loginOf = (reviewer: { login?: string } | null): string[] => (reviewer?.login ? [reviewer.login] : [])
 type VerdictNode = PullNode["myVerdicts"]["nodes"][number]
 const myVerdictOf = (node: VerdictNode | undefined): MyVerdict | null => (node === undefined || node.commit === null ? null : { head: node.commit.oid, state: node.state })
@@ -433,7 +450,7 @@ export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number)
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
 export const NO_REVIEW_BOT_NUDGE: ReviewBotNudge = { failures: 0, sinceLastFailureMs: null, isRateLimited: false, isResolved: false }
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], approvals: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], offHoursDismissals: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, autoMergeMethod: null, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, reviewBotVerdictAtHead: null, hasNudgedThisHead: false, reviewBotNudge: NO_REVIEW_BOT_NUDGE, isReviewBotRunning: false, isCiDoneAndGreen: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

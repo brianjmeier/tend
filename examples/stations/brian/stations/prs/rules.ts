@@ -80,7 +80,7 @@ export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just no
 export const isCiDoneForReviewBot = wait("isCiDoneAndGreen",     "CI not done and green",  (pr) => isResolveDue(pr) || pr.gh.isCiDoneAndGreen)
 export const hasNoConflictsForReviewBot = wait("hasNoConflicts", "has conflicts",          (pr) => isResolveDue(pr) || !pr.gh.hasConflicts)
 export const isReviewBotIdle      = wait("isReviewBotIdle",      "review bot is running",  (pr) => isResolveDue(pr) || !pr.gh.isReviewBotRunning)
-export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0)
+export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0 || pr.gh.offHoursDismissals.length > 0)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => isResolveDue(pr) || isNudgeDue(pr))
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.heldReplyAsks.length > 0)
 export const isApprovedByOthers   = rule("isApprovedByOthers",   "no outside approval",   (pr) => pr.gh.approvals.length > 0)

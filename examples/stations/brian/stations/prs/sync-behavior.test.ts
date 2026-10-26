@@ -1,6 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io"
 
 import { expect, test } from "bun:test"
+import { ALWAYS_WORKING } from "./testing/hours";
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -60,7 +61,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   let fail = true
   const draftCalls: boolean[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false,
@@ -70,7 +71,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
     file: { read: async () => null, write: async () => {} },
-    github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
+    github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
@@ -99,7 +100,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
   const memory = remember(EMPTY_MEMORY, { kind: "started", relayed: null, session: fixer, stamp: gh.head }, "fix")
   const unused = async (): Promise<never> => { throw new Error("unused") }
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: unused, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false,
@@ -109,7 +110,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
     file: { read: async () => null, write: async () => {} },
-    github: { hasComment: async () => false, graphql: unused, head: unused, post: unused, autoMerge: unused, updateBranch: unused, comment: unused, requestReview: unused },
+    github: { hasComment: async () => false, graphql: unused, head: unused, post: unused, autoMerge: unused, updateBranch: unused, comment: unused, requestReview: unused, dismissReview: unused },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: {
       findOrCreate: unused, stop: unused, retire: unused, send: unused,
@@ -128,7 +129,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const two = factsOf({ number: 2, author: DEV, ci: "failing", failingChecks: ["unit"] }, { prs: [] })
   const started: number[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false,
@@ -138,7 +139,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
     file: { read: async () => null, write: async () => {} },
-    github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
+    github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: {
       findOrCreate: async (_remembered, { branch }) => {
@@ -158,7 +159,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 
 test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "prs.json" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false,
@@ -168,7 +169,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
-    github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
+    github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   })

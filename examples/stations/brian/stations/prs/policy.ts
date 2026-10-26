@@ -61,7 +61,10 @@ const HELD_REPLY_OWED = obligations<OwedFacts>([
 ], [], () => [])
 const isFixedAtHead = (f: OwedFacts) => isCreditedOn(f, "fix", (scope) => scope === f.pr.gh.head)
 const REREQUEST_OWED = obligations<OwedFacts>([
-  { name: "answered", when: isFixedAtHead, owed: (f) => f.pr.gh.rereviewOwedBy.map((login) => ({ id: `rerequest:${f.pr.gh.head}:${login}`, reason: `@${login}'s change request answered` })) },
+  { name: "answered", when: isFixedAtHead, owed: (f) => [
+    ...f.pr.gh.rereviewOwedBy.map((login) => ({ id: `rerequest:${f.pr.gh.head}:${login}`, reason: `@${login}'s change request answered` })),
+    ...f.pr.gh.offHoursDismissals.map((review) => ({ id: `dismiss:${review.id}`, reason: `@${review.by}'s off-hours change request fixed: dismissed` })),
+  ] },
 ], [], () => [])
 const NUDGE_OWED = obligations<OwedFacts>([
   { name: "head", when: () => true, owed: (f) => [{ id: `nudge:${reviewBotAskStampOf(f.pr)}`, reason: "ask review bot" }] },

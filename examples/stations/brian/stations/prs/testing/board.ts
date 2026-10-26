@@ -90,6 +90,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     heldReplyAsks: heldNoticeAt === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > heldNoticeAt),
     requestedReviewers,
     rereviewOwedBy: rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, { me: dev, reviewBot: world.reviewBot ?? "coderabbitai" }),
+    offHoursDismissals: [],
     approvalsShort: pull.isApprovalShort ? 1 : 0,
     lastCommitBy: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev),
     myLastReviewAt: pull.myReviewAt ?? null,

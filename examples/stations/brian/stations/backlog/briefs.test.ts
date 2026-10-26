@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { DUE_DATES } from "./due-dates"
 
 import { requestTestKit } from "tend/testing"
 
@@ -12,7 +13,7 @@ import type { Said } from "./lib/lanes/lane"
 import type { Settings } from "./settings"
 import type { Ticket } from "./sources/contract"
 
-const SETTINGS: Settings = { me: "me", capacity: 5, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }
+const SETTINGS: Settings = { me: "me", capacity: 5, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }
 
 const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
   title: `Ticket ${given.id}`, body: "", text: "", url: null, project: null, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: null, estimate: null, blockedBy: [], sortOrder: 0, assignee: "me", updatedAt: "2026-09-15T09:00:00Z", isGone: false,
@@ -47,6 +48,7 @@ describe("the spec brief", () => {
     expect(brief).toContain("asks a person's permission")
     expect(brief).toContain('to: {kind: "slack", link}')
     expect(brief).toContain("report `failed` with the reason rather than skipping the thread")
+    expect(brief).toContain("Safety refuses Slack posts")
     expect(brief).toContain("Never write code")
     expect(brief).toContain("kind `spec` with `body`, `land` and `why`")
     expect(brief).not.toContain("findings")
@@ -72,7 +74,7 @@ describe("the spec brief", () => {
   })
 
   test("the person's own words are not the station's brief; words somebody else left (the builder's questions) ride at its end; the channel is spelled with one hash however it was set", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "on", { text: "Prefer the existing queue.", by: "user" }), { ...SETTINGS, productChannel: "#product-eng" })
+    const brief = specBrief(subject({ id: "THE-1" }, "on", { text: "Prefer the existing queue.", by: "user" }), { ...SETTINGS, productChannel: "#product-eng", dueDates: DUE_DATES })
     expect(brief).not.toContain("Prefer the existing queue.")
     expect(brief).toContain("#product-eng")
     expect(brief).not.toContain("##product-eng")

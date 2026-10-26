@@ -1,5 +1,6 @@
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import { OFF_HOURS_SLACK_LINE } from "./lib/working-hours"
 import { othersWords, personsWords } from "./lib/lanes/lane"
 import { projectPeerGuidance } from "./lib/projects/peer-guidance"
 import { MAIL_FITS_BYTES } from "./lib/text"
@@ -18,7 +19,7 @@ const asking = (settings: Settings, subject: Subject) => lines([
   "Ask, don't assume — then end your turn; the answer reaches you as mail:",
   "- `sessions_ask` when only a person can decide: it puts your question on your board, with its options and what each would change.",
   `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` to ask the reporter on the ticket; the next comment answers.`,
-  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`actions.backlog.ask\`, \`${aboutOf(subject)}\` and \`to: {kind: "slack", link}\`, the link to your message. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread.`,
+  `- The product channel, ${channelOf(settings)}, for a product question: post the thread through your own Slack tool first — every post asks a person's permission on your own dialog; accept the dialog and never work around it — then record it with \`actions.backlog.ask\`, \`${aboutOf(subject)}\` and \`to: {kind: "slack", link}\`, the link to your message. If the Slack tool refuses or the post fails, report \`failed\` with the reason rather than skipping the thread — except Safety's working-hours refusal: ${OFF_HOURS_SLACK_LINE}`,
 ])
 
 const SPEC_LANDING = "Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`. Holding is filing `spec` with `land: false`: the spec waits as a draft for a person to read and post."

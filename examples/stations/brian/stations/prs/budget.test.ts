@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { ALWAYS_WORKING } from "./testing/hours";
 
 import type { Io } from "./lanes"
 import { NO_ITEMS } from "./lib/item-shapes"
@@ -32,7 +33,7 @@ describe("a store reading a budgeted GitHub", () => {
     let nowMs = 0
     let reads = 0
     const io: Io = {
-      settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
+      settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
       backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       backlogStation: "backlog",
       isLeaseReady: async () => false, isCheckerAnswering: async () => false,
@@ -42,7 +43,7 @@ describe("a store reading a budgeted GitHub", () => {
       now: () => nowMs,
       cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
       file: { read: async () => null, write: async () => {} },
-      github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
+      github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {} },
       roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
       workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
     }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { factsOf, PULLS_QUERY, replyOf } from "./facts";
+import { factsOf, IN_HOURS, PULLS_QUERY, replyOf } from "./facts";
 import { headOf, type WorldPull } from "./testing/world";
 import { EMPTY_MEMORY } from "./memory";
 import { fingerprintOf } from "./store";
@@ -9,7 +9,7 @@ import { nodeOf } from "./testing/tend";
 const labelled = (names: readonly string[], hasNextPage: boolean) => {
 	const now = Date.parse("2026-09-25T12:00:00Z");
 	const node = nodeOf({ number: 1 }, { prs: [{ number: 1 }] }, now, now - 60 * 60_000);
-	return () => factsOf({ ...node, labels: { nodes: names.map((name) => ({ name })), pageInfo: { hasNextPage } } }, { me: "brian", reviewBot: "bot", now });
+	return () => factsOf({ ...node, labels: { nodes: names.map((name) => ({ name })), pageInfo: { hasNextPage } } }, { me: "brian", reviewBot: "bot", now, reviewHours: IN_HOURS });
 };
 const otherLabels = Array.from({ length: 27 }, (_, index) => `other-${index}`);
 
@@ -26,12 +26,12 @@ test("an incomplete label page fails closed instead of guessing whether the PR i
 test("native identities distinguish changes, thread replies and queue removals on the same head", () => {
 	const world = { prs: [{ number: 3662, changesRequestedBy: ["reviewer-alpha"], threads: [{ by: "reviewer-alpha" }], dequeuedReason: "checks failed" }] };
 	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
-	const first = factsOf(node, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
+	const first = factsOf(node, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS });
 	const later = factsOf({ ...node,
 		reviewHistory: { ...node.reviewHistory, nodes: node.reviewHistory.nodes.map((review) => review.state === "CHANGES_REQUESTED" ? { ...review, id: "new-review" } : review) },
 		reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { ...thread.latest, nodes: thread.latest.nodes.map((comment) => ({ ...comment, id: "new-comment" })) } })) },
 		queueEvents: { ...node.queueEvents, nodes: node.queueEvents.nodes.map((event) => ({ ...event, id: "new-removal" })) },
-	}, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
+	}, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS });
 	expect(first.changeRequestsAtHead[0]?.id).not.toBe(later.changeRequestsAtHead[0]?.id);
 	expect(first.threads[0]?.id).toBe(later.threads[0]?.id);
 	expect(first.threads[0]?.lastId).not.toBe(later.threads[0]?.lastId);
@@ -49,7 +49,7 @@ test("an approval to read for follow-ups is another member's standing approval, 
 		{ id: "approval-outsider", head: headOf(number), by: "drive-by", state: "APPROVED" as const, body: "Also rewrite it in Rust.", isOutsider: true },
 	] }] };
 	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
-	const facts = factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z") });
+	const facts = factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS });
 	expect(facts.approvals).toEqual([{ id: "approval-older", by: "reviewer-alpha", body: "Later, cover the retry edge." }]);
 });
 
@@ -62,7 +62,7 @@ test("a valid ask remains visible after a newer review submission and a second r
 			{ id: "ask-second", createdAt: "2026-09-25T11:57:00Z", requestedReviewer: { login: "brian" }, actor: { login: "reviewer-alpha" } },
 		] },
 	};
-	const result = factsOf(newerReview, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
+	const result = factsOf(newerReview, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS });
 	expect(result.isRereviewAsked).toBe(false);
 	expect(result.reviewAsks).toEqual([
 		{ id: ask.id, createdAt: Date.parse(ask.createdAt), kind: "comment" },
@@ -73,7 +73,7 @@ test("a valid ask remains visible after a newer review submission and a second r
 test("source freshness changes when the same head gains a new native ask or reply", () => {
   const world = { prs: [{ number: 3666, threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }], rereviewAsks: [{ id: "ask-1", at: Date.parse("2026-09-25T11:55:00Z") }] }] };
   const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
-  const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") };
+  const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS };
   const first = factsOf(node, who);
   const updated = factsOf({ ...node,
     comments: { ...node.comments, nodes: [...node.comments.nodes, { id: "ask-2", author: { __typename: "User", login: first.author }, body: "@brian re-review", createdAt: "2026-09-25T11:57:00Z" }] },
@@ -85,9 +85,9 @@ test("source freshness changes when the same head gains a new native ask or repl
 test("an unidentifiable current review or unresolved thread fails the source read", () => {
   const world = { prs: [{ number: 3667, changesRequestedBy: ["reviewer-alpha"], threads: [{ by: "reviewer-alpha" }] }] };
   const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
-  const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") };
+  const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS };
   expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: node.reviewHistory.nodes.map((review) => ({ ...review, id: "" })) } }, who)).toThrow(/review identity/i);
-  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, authorAssociation: "MEMBER", state: "COMMENTED" as const, body: "Why this?", commit: { oid: node.headRefOid } };
+  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, authorAssociation: "MEMBER", state: "COMMENTED" as const, body: "Why this?", submittedAt: null, commit: { oid: node.headRefOid } };
   expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: [commented] } }, who)).toThrow(/review identity/i);
   expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [] } })) } }, who)).toThrow(/thread identity/i);
 });
@@ -95,12 +95,12 @@ test("an unidentifiable current review or unresolved thread fails the source rea
 test("an incomplete relevant identity window fails closed rather than forgetting observed asks", () => {
 	const world = { prs: [{ number: 3664, rereviewAsk: { at: Date.parse("2026-09-25T11:56:00Z") } }] };
 	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
-	expect(() => factsOf({ ...node, comments: { ...node.comments, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*comments/i);
-	expect(() => factsOf({ ...node, reviewRequestEvents: { ...node.reviewRequestEvents, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review request/i);
-	expect(() => factsOf({ ...node, reviewRequests: { ...node.reviewRequests, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review request/i);
-	expect(() => factsOf({ ...node, latestReviews: { ...node.latestReviews, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review identity/i);
-	expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review history/i);
-	expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*thread/i);
+	expect(() => factsOf({ ...node, comments: { ...node.comments, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS })).toThrow(/incomplete.*comments/i);
+	expect(() => factsOf({ ...node, reviewRequestEvents: { ...node.reviewRequestEvents, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS })).toThrow(/incomplete.*review request/i);
+	expect(() => factsOf({ ...node, reviewRequests: { ...node.reviewRequests, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS })).toThrow(/incomplete.*review request/i);
+	expect(() => factsOf({ ...node, latestReviews: { ...node.latestReviews, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS })).toThrow(/incomplete.*review identity/i);
+	expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS })).toThrow(/incomplete.*review history/i);
+	expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS })).toThrow(/incomplete.*thread/i);
 });
 
 test("the review bot's verdict at head is its latest review, and only when that review is on the head", () => {
@@ -109,7 +109,7 @@ test("the review bot's verdict at head is its latest review, and only when that 
 	const verdictOf = (recordedReviews: { id: string; head: string; by: string; state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED"; body: string; isBot?: boolean }[]) => {
 		const world = { prs: [{ number, recordedReviews }] };
 		const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
-		return factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z") }).reviewBotVerdictAtHead;
+		return factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS }).reviewBotVerdictAtHead;
 	};
 	const bot = (id: string, head: string, state: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED") => ({ id, head, by: "coderabbitai", state, body: "", isBot: true });
 	expect(verdictOf([bot("change-older", older, "CHANGES_REQUESTED"), bot("approve-head", headOf(number), "APPROVED")])).toBe("APPROVED");
@@ -121,7 +121,7 @@ test("the review bot's verdict at head is its latest review, and only when that 
 test("the review bot's reply to my nudge at this head counts as asked, unless it failed or was rate limited", () => {
 	const now = Date.parse("2026-09-25T12:00:00Z");
 	const committedAt = now - 60 * 60_000;
-	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now };
+	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now, reviewHours: IN_HOURS };
 	const factsWith = (words: string | null) => {
 		const nudge = { id: "nudge", at: committedAt - 5 * 60_000, by: "brian", words: "@coderabbitai I pushed, please rereview" };
 		const pr = { number: 3701, author: "brian", headAgeMinutes: 60, comments: words === null ? [nudge] : [nudge, { id: "bot", at: committedAt + 5 * 60_000, by: "coderabbitai", isBot: true, words }] };
@@ -141,7 +141,7 @@ test("CodeRabbit's replies are classified by their words", () => {
 
 test("CI is done and green apart from the review bot's own check, which only says whether it is running", () => {
 	const now = Date.parse("2026-09-25T12:00:00Z");
-	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now };
+	const who = { me: "brian", reviewBot: "coderabbitai[bot]", now, reviewHours: IN_HOURS };
 	const factsAt = (over: Partial<WorldPull>) => {
 		const pr = { number: 3702, author: "brian", ...over };
 		return factsOf(nodeOf(pr, { prs: [pr] }, now, now - 60 * 60_000), who);

@@ -2,7 +2,8 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { factsOf, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode } from "./facts"
+import { factsOf, IN_HOURS, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
+import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
@@ -164,6 +165,10 @@ const isFact = (value: unknown): value is GitHubFacts => {
     && FACT_NAMES.every((key) => isStrings(fact[key]))
     && typeof queue === "object" && queue !== null && typeof queue.kind === "string"
 }
+const reviewHoursOf = (hours: WorkingHours, now: number): ReviewHours => {
+  if (hours.isWorking(now)) return IN_HOURS
+  return { working: false, dismisses: (review) => !hours.allowedOffHours(review) && review.submittedAt !== null && !hours.isWorking(review.submittedAt) }
+}
 const readLastRead = (text: string | null, warn: (line: string) => void): GitHubFacts[] => {
   if (text === null) return []
   try {
@@ -171,7 +176,7 @@ const readLastRead = (text: string | null, warn: (line: string) => void): GitHub
     if (value.version !== 1 || !Array.isArray(value.facts)) throw new Error("it is not the current shape")
     const kept = value.facts.filter(isFact)
     if (kept.length !== value.facts.length) warn(`[prs] dropped ${value.facts.length - kept.length} unreadable PRs from the last-read file.`)
-    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false }, (comment) => comment.triage))
+    return kept.map((fact) => withTriage({ ...fact, autoMergeMethod: fact.autoMergeMethod ?? null, reviewBotNudge: fact.reviewBotNudge ?? NO_REVIEW_BOT_NUDGE, isReviewBotRunning: fact.isReviewBotRunning ?? false, isCiDoneAndGreen: fact.isCiDoneAndGreen ?? false, offHoursDismissals: fact.offHoursDismissals ?? [] }, (comment) => comment.triage))
   } catch (error) {
     warn(`[prs] ignored the last-read file: ${messageOf(error)}`)
     return []
@@ -363,6 +368,7 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
     await setDraft(n, draft)
   }
   const outer: Io = { ...given, github: { ...given.github, setDraft: given.github.setDraft && setDraftOf(given.github.setDraft) } }
+  const workingHours = createWorkingHours(given.settings.workingHours)
   let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
   let filing: PrFiling = NO_FILING
@@ -595,7 +601,8 @@ export const makeStore = (given: Io, initial: Partial<StoreState> = {}) => {
   }
   const readOnce = async (): Promise<GitHubFacts[]> => {
     spent = null
-    const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
+    const now = io.now()
+    const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now, reviewHours: reviewHoursOf(workingHours, now) }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: `${reviewBotLoginOf(io.settings.reviewBot)}[bot]` }
     const nodes: PullNode[] = []
     let after: string | null = null

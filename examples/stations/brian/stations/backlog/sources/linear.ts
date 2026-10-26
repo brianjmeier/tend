@@ -2,7 +2,7 @@
 import { boundedLine, CONTROLS, isRecord, isTimestamp, opt, stringOrNull } from "../lib/decode"
 import type { IndexProject, TicketIndex } from "../lib/item-shapes"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
-import { TicketNotFound, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketGlance, type TicketSource, type TicketStanding } from "./contract"
+import { TicketNotFound, type DueDate, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketGlance, type TicketSource, type TicketStanding } from "./contract"
 import { filterOf } from "./linear-filter"
 
 export type LinearOptions = {
@@ -13,6 +13,7 @@ export type LinearOptions = {
 }
 
 export const TEAM_FACTS_TTL_MS = 60 * 60 * 1_000
+export const DUE_DATES_TTL_MS = 60 * 60 * 1_000
 export const INDEX_TTL_MS = 5 * 60 * 1_000
 export const RECENTLY_CLOSED_MS = 30 * 24 * 60 * 60 * 1_000
 export const INDEX_AT_MOST = 5_000
@@ -58,6 +59,13 @@ export const PROJECT_TICKETS_QUERY = `query BacklogProjectTickets($filter: Issue
   }
 }`
 
+export const DUE_TICKETS_QUERY = `query BacklogDueTickets($filter: IssueFilter!, $after: String) {
+  issues(filter: $filter, first: 100, after: $after) {
+    nodes { identifier title dueDate project { id name } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
 export const TEAM_QUERY = `query BacklogTeam($team: String!) {
   viewer { id }
   team(id: $team) {
@@ -66,7 +74,7 @@ export const TEAM_QUERY = `query BacklogTeam($team: String!) {
     states(first: 20) { nodes { id name type position } }
     cycles(first: 3, filter: { or: [{ isActive: { eq: true } }, { isNext: { eq: true } }, { isPrevious: { eq: true } }] }) { nodes { id number name startsAt endsAt isActive isNext isPrevious } }
     members(first: 50) { nodes { id displayName isMe active } }
-    projects(first: 100, filter: { state: { nin: ["completed", "canceled"] } }) { nodes { id name } }
+    projects(first: 100, filter: { state: { nin: ["completed", "canceled"] } }) { nodes { id name targetDate } }
   }
 }`
 
@@ -201,7 +209,7 @@ const STANDING_FILTER: Readonly<Record<TicketStanding, Record<string, unknown>>>
 
 export type TeamState = { id: string; name: string; type: string; status: Status; position: number }
 /** `cycleIds` names each cycle by its number, as an update writes it; a project is found among the facets' projects. */
-export type TeamFacts = { id: string; key: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string> }
+export type TeamFacts = { id: string; key: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string>; targetDates: ReadonlyMap<string, string> }
 
 const nodesOf = (connection: unknown): unknown[] => (isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : invalid())
 
@@ -233,12 +241,46 @@ const decodeProject = (node: unknown): Facets["projects"][number] => {
   return { id: node.id, name: node.name }
 }
 
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** A Linear date field such as a project's targetDate or a ticket's dueDate: a calendar date, or null when unset. */
+export const decodeCalendarDate = (value: unknown): string | null => {
+  if (value === null || value === undefined) return null
+  return typeof value === "string" && CALENDAR_DATE.test(value) ? value : invalid()
+}
+
+const targetDateOf = (node: unknown): [string, string][] => {
+  if (!isRecord(node) || !boundedLine(node.id, 64)) return invalid()
+  const date = decodeCalendarDate(node.targetDate)
+  return date === null ? [] : [[node.id, date]]
+}
+
+type DueTicket = { id: string; title: string; dueDate: string | null; project: { id: string; name: string } | null }
+
+export const decodeDueTicket = (node: unknown): DueTicket => {
+  if (!isRecord(node) || !boundedLine(node.identifier, 32) || !boundedLine(node.title, 500)) return invalid()
+  const project = node.project === null || node.project === undefined ? null : decodeProject(node.project)
+  return { id: node.identifier, title: node.title, dueDate: decodeCalendarDate(node.dueDate), project }
+}
+
+/** Each project's target date with all its open tickets, then each ticket due date with the project's open tickets due by it. */
+export const dueDatesOf = (projects: readonly { id: string; name: string; targetDate: string | null }[], tickets: readonly DueTicket[]): DueDate[] =>
+  projects.flatMap((project) => {
+    const open = tickets.filter((ticket) => ticket.project?.id === project.id)
+    const ticketDates = [...new Set(open.flatMap((ticket) => (ticket.dueDate === null ? [] : [ticket.dueDate])))].sort()
+    const byTicket = ticketDates.filter((date) => date !== project.targetDate).map((date) => ({ project: { id: project.id, name: project.name }, due: date, open: open.filter((ticket) => ticket.dueDate !== null && ticket.dueDate <= date).map(({ id, title }) => ({ id, title })) }))
+    const byTarget = project.targetDate === null ? [] : [{ project: { id: project.id, name: project.name }, due: project.targetDate, open: open.map(({ id, title }) => ({ id, title })) }]
+    return [...byTarget, ...byTicket]
+  })
+
 const cycleIdOf = (node: unknown): [number, string][] => (isRecord(node) && typeof node.number === "number" && boundedLine(node.id, 64) ? [[node.number, node.id]] : [])
 
 export const decodeTeam = (data: unknown): TeamFacts => {
   if (!isRecord(data) || !isRecord(data.viewer) || !boundedLine(data.viewer.id, 64) || !isRecord(data.team) || !boundedLine(data.team.id, 64) || !boundedLine(data.team.key, 32)) return invalid()
-  const projects = nodesOf(data.team.projects).map(decodeProject)
+  const projectNodes = nodesOf(data.team.projects)
+  const projects = projectNodes.map(decodeProject)
   return {
+    targetDates: new Map(projectNodes.flatMap(targetDateOf)),
     id: data.team.id,
     key: data.team.key,
     viewer: data.viewer.id,
@@ -409,6 +451,23 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketS
     return found
   }
 
+  let dated: { readAt: number; dues: DueDate[] } | null = null
+  /** Read again past the hour: the open tickets of each project with a target date, and every open ticket with its own due date. */
+  const dueDates = async (): Promise<DueDate[]> => {
+    if (dated !== null && now() - dated.readAt < DUE_DATES_TTL_MS) return dated.dues
+    const { facets, targetDates } = await teamFacts()
+    const open = STANDING_FILTER.open
+    const tickets = new Map<string, DueTicket>()
+    const take = (node: unknown) => { const ticket = decodeDueTicket(node); tickets.set(ticket.id, ticket) }
+    for (const project of facets.projects.filter((each) => targetDates.has(each.id))) {
+      await pages(DUE_TICKETS_QUERY, { team: { key: { eq: team } }, project: { id: { eq: project.id } }, ...open }, take)
+    }
+    await pages(DUE_TICKETS_QUERY, { team: { key: { eq: team } }, project: { null: false }, dueDate: { null: false }, ...open }, take)
+    const dues = dueDatesOf(facets.projects.map((project) => ({ ...project, targetDate: targetDates.get(project.id) ?? null })), [...tickets.values()])
+    dated = { readAt: now(), dues }
+    return dues
+  }
+
   const search = async (words: string): Promise<Ticket[]> => {
     const data = await api(SEARCH_QUERY, { term: words, filter: { team: { key: { eq: team } } } })
     return nodesOf(data.searchIssues).map(decodeIssue).map(remember)
@@ -485,6 +544,7 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketS
     read,
     search,
     projectTickets,
+    dueDates,
     facets: async () => (await teamFacts()).facets,
     index,
     comment,

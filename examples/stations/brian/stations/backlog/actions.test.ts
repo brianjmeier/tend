@@ -1,5 +1,6 @@
 
 import { describe, expect, test } from "bun:test"
+import { DUE_DATES } from "./due-dates"
 
 import { comment, create, read, search, split, update, type Caller } from "./actions"
 import type { Io } from "./lanes"
@@ -41,7 +42,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   let sessions = 0
   let file: string | null = null
   const io: Io = {
-    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+    settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
     station: "backlog",
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
@@ -62,7 +63,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         return found
       },
       search: async (words) => [...listed, ...everywhere.map(ticket)].filter((candidate) => candidate.text.toLowerCase().includes(words.toLowerCase())),
-      projectTickets: async () => [],
+      projectTickets: async () => [], dueDates: async () => [],
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => {

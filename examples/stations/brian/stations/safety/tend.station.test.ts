@@ -7,6 +7,7 @@ import { zellij } from "tend/terminals";
 
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
 import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
+import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_STATION } from "./station";
 
 const HOME = "/Users/brian";
@@ -45,7 +46,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		now += ms;
 		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
 	};
-	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, pushLimitsPath: LIMITS, home: HOME, outageAlertMs: 15 * 60_000 }, {
+	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, pushLimitsPath: LIMITS, home: HOME, outageAlertMs: 15 * 60_000, workingHours: BRIAN_WORKING_HOURS }, {
 		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
@@ -104,6 +105,36 @@ describe("the rules decide first", () => {
 	test("a rules file that cannot be read whole fails the check, so the gate refuses it as unavailable", async () => {
 		const { judge } = world({ [RULES]: "{ not json" });
 		await expect(judge(callOf({}))).rejects.toThrow();
+	});
+});
+
+describe("Slack posts wait for Brian's working hours", () => {
+	const SATURDAY_10_PT = Date.parse("2026-10-24T10:00:00-07:00");
+	const MONDAY_10_PT = Date.parse("2026-10-26T10:00:00-07:00");
+	const slack = (name: string) => callOf({ kind: "mcp", tool: `mcp__plugin_slack_slack__${name}`, subject: `mcp__plugin_slack_slack__${name} {"channel_id":"C0123456789","message":"hi"}` });
+	const rules = JSON.stringify({ tend: { mcp: { allow: ["mcp__plugin_slack_slack__*"] } } });
+
+	test("a Slack post on Saturday at 10:00 PT is refused until Monday, even where the rules allow it", async () => {
+		const { judge, advance, spawned } = world({ [RULES]: rules });
+		advance(SATURDAY_10_PT);
+		const refusal = { allow: false, reason: "Outside Brian's working hours (9:00–18:00 PT, Mon–Fri). Keep the message and post it after Mon Oct 26, 9:00 PT." };
+		expect(await judge(slack("slack_send_message"))).toEqual(refusal);
+		expect(await judge(slack("slack_schedule_message"))).toEqual(refusal);
+		expect(await judge(callOf({ door: "pi", kind: "mcp", tool: "mcp__slack__slack_send_message", subject: "mcp__slack__slack_send_message {}" }))).toEqual(refusal);
+		expect(spawned).toEqual([]);
+	});
+
+	test("a Slack read or search off-hours goes through the usual rules", async () => {
+		const { judge, advance } = world({ [RULES]: rules });
+		advance(SATURDAY_10_PT);
+		expect(await judge(slack("slack_read_thread"))).toEqual({ allow: true, reason: "Matched mcp__plugin_slack_slack__*" });
+		expect(await judge(slack("slack_search_public"))).toEqual({ allow: true, reason: "Matched mcp__plugin_slack_slack__*" });
+	});
+
+	test("on a weekday at 10:00 PT a Slack post takes the usual permission path", async () => {
+		const { judge, advance } = world({ [RULES]: rules });
+		advance(MONDAY_10_PT);
+		expect(await judge(slack("slack_send_message"))).toEqual({ allow: true, reason: "Matched mcp__plugin_slack_slack__*" });
 	});
 });
 

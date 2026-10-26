@@ -30,6 +30,7 @@ import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checko
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
+import { createDueDateAsks } from "./due-dates"
 import { PROJECT_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { amongLeads } from "./lib/among-leads"
@@ -127,6 +128,7 @@ export type BacklogSeams = {
 const FILTERS_FILE = "backlog.filters.json"
 const REPORT_APPLIES_FILE = "backlog.report-applies.json"
 const LEAD_LIVES_FILE = "backlog.project-lives.json"
+const DUE_ASKS_FILE = "backlog.due-asks.json"
 const DESK_TICKETS_FRESH_MS = 5 * 60_000
 const NOTE_HEARINGS_FILE = "backlog.note-hearings.json"
 const TURN_WATCH_MS = 10 * 60 * 1000
@@ -405,6 +407,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
 
   const leadLives = leadLivesFile(join(dirname(settings.statePath), LEAD_LIVES_FILE), logLine)
+  const dueAsks = createDueDateAsks(join(dirname(settings.statePath), DUE_ASKS_FILE), settings.dueDates, now, logLine)
+  const askDueDates = async (tend: BacklogTend, sessions: StationProps["sessions"]) => {
+    const backlogLeadId = sessions.find((session) => lead.isLead(session))?.id ?? null
+    await dueAsks.pass(await store.io.tickets.dueDates(), (project) => projectLeadOf(sessions, project)?.id ?? backlogLeadId, (sessionId, request) => tend.sessions.ask(sessionId, request))
+  }
   const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json" })
   const talkBackOfLeads = (tend: BacklogTend, sessions: StationProps["sessions"]) => leadTalkBack.pass(tend, sessions.flatMap((session) => {
     const project = projectLedBy(session.refs ?? [])
@@ -590,6 +597,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           const index = await publish(standing, ctx)
           await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps))
           await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))
+          await quietly(askDueDates(tend as BacklogTend, ctx.sessions))
           await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
           await quietly(lead.tick(tend, ctx.sessions))
           await quietly(lead.passWatches(tend, ctx.sessions))

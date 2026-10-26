@@ -6,6 +6,7 @@ import { clockOf } from "./lib/text";
 import { CLOSER_REVIEW } from "./briefs";
 import { idOf } from "./testing/ledger"
 import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
+import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { headOf, ME, NOW, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
@@ -3115,6 +3116,48 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
 		await tend.tick();
 		expect(commented(tend)).toEqual([]);
+	});
+});
+
+describe("outside Brian's working hours only the allowed review bots review", () => {
+	const fixed = { landing: { by: "fix", land: true, why: "every finding fixed or answered" } } as const;
+	const OLDER = "f".repeat(40);
+	const IN_HOURS_NOW = "2026-09-11T17:00:00Z";
+	const changeBy = (by: string, body: string) => ({ id: `review-${by}`, head: OLDER, by, state: "CHANGES_REQUESTED" as const, body });
+	const answered = (over: Partial<WorldPull>): WorldPull => mine(3787, { reviewBot: "reviewedHead", remembered: fixed, ...over });
+	const dismissed = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "reviewDismissed" }> => event.kind === "reviewDismissed").map((event) => event.review);
+
+	test("off hours, a fixed change request asks no person to review again", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", workingHours: BRIAN_WORKING_HOURS, prs: [answered({ changesRequestedAtOlderHeadBy: ["reviewer-alpha"] })] });
+		await tend.tick();
+		expect(reviewRequested(tend)).toEqual([]);
+	});
+
+	test.each<[string, string, string]>([
+		["REDDITARUN", "## 🪿 Review — Silly Goose\nPlease rename this.", "kept"],
+		["REDDITARUN", "Please rename this.", "dismissed"],
+		["alanpog", "<!-- prra:close head=abc -->\nAutomated review by pr-review-agent running as @alanpog", "kept"],
+		["alanpog", "Please rename this.", "dismissed"],
+		["reviewer-alpha", "Please rename this.", "dismissed"],
+	])("off hours, %s's fixed change request with body %p ends %s", async (by, body, outcome) => {
+		const tend = await standing({ reviewBot: "coderabbitai", workingHours: BRIAN_WORKING_HOURS, prs: [answered({ recordedReviews: [changeBy(by, body)] })] });
+		await tend.tick();
+		await tend.tick();
+		expect(dismissed(tend)).toEqual(outcome === "dismissed" ? [`review-${by}`] : []);
+		expect(reviewRequested(tend)).toEqual([]);
+	});
+
+	test("off hours, a change request not yet fixed goes to the fixer first and is not dismissed", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", workingHours: BRIAN_WORKING_HOURS, prs: [answered({ remembered: {}, recordedReviews: [changeBy("reviewer-alpha", "Please rename this.")] })] });
+		await tend.tick();
+		expect(dismissed(tend)).toEqual([]);
+	});
+
+	test("in hours, the same fixed change requests are asked again and none is dismissed", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", now: IN_HOURS_NOW, workingHours: BRIAN_WORKING_HOURS, prs: [answered({ recordedReviews: [changeBy("REDDITARUN", "Please rename this.")] })] });
+		await tend.tick();
+		expect(dismissed(tend)).toEqual([]);
+		expect(reviewRequested(tend)).toEqual([{ kind: "reviewRequested", pr: 3787, reviewers: ["REDDITARUN"] }]);
 	});
 });
 

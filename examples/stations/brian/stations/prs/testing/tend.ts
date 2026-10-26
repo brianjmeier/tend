@@ -25,6 +25,7 @@ import { sessionOfProvided } from "../lib/lane-session"
 import type { Ref } from "../lib/lanes/memory"
 import type { Speaker } from "../lib/lanes/lane"
 import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput, SessionRef } from "tend"
+import { ALWAYS_WORKING } from "./hours"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -155,6 +156,7 @@ const historyOf = (bots: ReadonlySet<string>, outsiders: ReadonlySet<string>) =>
   authorAssociation: review.author !== null && outsiders.has(review.author.login) ? "CONTRIBUTOR" : "MEMBER",
   state: review.state,
   body: review.body ?? "",
+  submittedAt: review.submittedAt,
   commit: review.commit,
 })
 
@@ -433,7 +435,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
   }
   const io: Io = {
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     cheap: options.cheap ?? NO_CHEAP_MODEL,
     backlog: async () => world.backlog ?? NO_ITEMS,
@@ -593,6 +595,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           undraftRefusalAfterEffect = null
           throw new Error(reason)
         }
+      },
+      dismissReview: async (number, reviewId, message) => {
+        happened.push({ kind: "reviewDismissed", pr: number, review: reviewId, message })
+        pulls.set(number, { ...pull(number), recordedReviews: (pull(number).recordedReviews ?? []).filter((review) => review.id !== reviewId) })
       },
       requestReview: async (number, reviewers) => {
         happened.push({ kind: "reviewRequested", pr: number, reviewers: [...reviewers] })

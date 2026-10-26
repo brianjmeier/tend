@@ -252,6 +252,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-98 — Clones of finished, ended and unnamed workers are freed: tool output is not the owner's, and a kept clone names the path that kept it](upkeep/issues/98-idle-worker-clones-are-reclaimed.md) | bug | done |
 | [UPK-99 — Board pages can link an element to a session, as boxes can](upkeep/issues/99-board-pages-link-an-element-to-a-session.md) | bug | done |
 | [UPK-100 — Pantry skips port blocks something else holds, and moves a start whose ports are taken to the next free block instead of refusing](upkeep/issues/100-pantry-skips-port-blocks-something-else-holds.md) | bug | done |
+| [UPK-101 — Stations respect Brian's working hours: no Slack posts off-hours, only the allowed bots review, and an at-risk due date gets asked about](upkeep/issues/101-stations-respect-working-hours.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

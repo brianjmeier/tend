@@ -12,6 +12,7 @@ import { decodePushLimits, PUSH_LIMIT_KINDS, ruleOn, type PushLimits } from "./p
 import { createReviewer, REVIEWER_REF, type HeldChecks } from "./reviewer";
 import { classify, decodeRules, narrowedBranches, NO_TIERS, pushRefusal, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
+import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
@@ -31,9 +32,10 @@ const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WIT
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
 /** Pi names its code-mode tool `codemode` in older builds and `tool_code` in newer ones. */
 const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
+const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_schedule_message", "slack_post_message", "slack_reply_to_thread", "send_message", "schedule_message", "post_message", "reply_to_thread", "chat_postMessage"];
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string; outageAlertMs: number };
+export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
 
@@ -86,10 +88,22 @@ const parseOrNull = (text: string): unknown => {
 	}
 };
 
+const slackSend = (call: GatedCall): boolean => {
+	if (call.kind !== "mcp") return false;
+	const [, server = "", name = ""] = /^mcp__(.+)__([^_].*?)$/.exec(call.tool) ?? [];
+	return server.toLowerCase().includes("slack") && SLACK_SENDS.includes(name);
+};
+
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
 export const createSafetyStation = (machine: MachineDeclaration, settings: SafetySettings, seams: SafetySeams) => {
 	let policy = FALLBACK_POLICY;
+	const hours = createWorkingHours(settings.workingHours);
+	const offHoursSlack = (call: GatedCall): CallVerdict | null => {
+		const now = seams.clock.now();
+		if (!slackSend(call) || hours.isWorking(now)) return null;
+		return { allow: false, reason: `Outside Brian's working hours (${hours.hoursLine()}). Keep the message and post it after ${hours.describe(hours.nextWorkingStart(now))}.` };
+	};
 	const cursors = new Map<string, string | null>();
 	const reviewer = createReviewer({
 		stationId: SAFETY_STATION,
@@ -176,6 +190,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
 		brianSaid.remember(call.sessionId, request.transcript);
 		if (call.kind === "other" && Object.hasOwn(NATIVE_ASKS, call.tool)) return { allow: false, reason: NATIVE_ASKS[call.tool]! };
+		const offHours = offHoursSlack(call);
+		if (offHours !== null) return offHours;
 		const project = await projectRules(call);
 		const pushBranches = await pushBranchesOf(tend, call, ctx, project.pushAllowBranches);
 		const pushRefused = pushBranches === null ? null : pushRefusal(pushBranches, call.subject);

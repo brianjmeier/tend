@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { DUE_DATES } from "./due-dates"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -26,7 +27,7 @@ const rosterOf = async (workers: WorkerSummary[], conversation: Record<string, u
     const delegation = { reconcile: async () => ({ workers }) } as unknown as WorkerDelegation
     const ctx = { sessions: [{ id: "sess-spec", alive: true, lastActiveAt: "2026-10-07T11:10:00Z", conversation }] } as unknown as StationProps
     const world = {
-      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
       now: () => NOW,
       current: () => ({ tend: {} as BacklogTend, ctx }),
       builders: { roster: async () => [] },
@@ -55,7 +56,7 @@ test("a pass's reads carry the pass's own signal, and an action's carry its own,
     } as unknown as WorkerDelegation
     const { within, current } = activationScopeOf<Activation>("Backlog")
     const world = {
-      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
       now: () => NOW,
       current,
       builders: { roster: async () => [] },
@@ -111,7 +112,7 @@ test("a spec worker Backlog retires is marked leaving on the roster and archived
       manage: (start: () => { result: Promise<unknown> }) => { const { result } = start(); drains.push(result); return result },
     } as unknown as BacklogTend
     const world = {
-      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
       now: () => NOW,
       current: () => ({ tend, ctx }),
       builders: { roster: async () => [] },

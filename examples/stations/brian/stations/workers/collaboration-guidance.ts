@@ -1,4 +1,5 @@
 import { USAGE_LIMIT_LINE } from "./lib/usage-limit-guidance";
+import { OFF_HOURS_SLACK_LINE } from "./lib/working-hours";
 
 export const collaborationGuidance = `---
 name: worker-collaboration
@@ -29,6 +30,8 @@ cancel a running child when work must stop, and retry only after it has
 stopped. Do not retry an unavailable action in a loop.
 
 ${USAGE_LIMIT_LINE}
+
+${OFF_HOURS_SLACK_LINE}
 
 If a Worker delegated you, your last message is your report: when you rest,
 Tend delivers it to whoever delegated you, with the failure if one stopped

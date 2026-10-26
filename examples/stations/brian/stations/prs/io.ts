@@ -199,6 +199,9 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			close: async (number) => { await gh(current(), ["pr", "close", String(number), "--repo", repository]); },
 			comment: async (number, body) => { await gh(current(), ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+			dismissReview: async (_number, reviewId, message) => {
+				await gh(current(), ["api", "graphql", "-f", "query=mutation($id: ID!, $message: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $id, message: $message }) { pullRequestReview { id } } }", "-f", `id=${reviewId}`, "-f", `message=${message}`]);
+			},
 			requestReview: async (number, reviewers) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
 		},
 		git: {

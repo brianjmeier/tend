@@ -225,7 +225,7 @@ ownedTest("fixture GitHub head and base name real refs from its private bare rep
   expect(pull.baseRef.target.oid).toBe(git("refs/heads/main"))
   expect(pull.headRefOid).toBe(git("refs/heads/feature/pr-101"))
   expect(pull.headRefOid).not.toBe(pull.baseRef.target.oid)
-  const facts = factsOf(pull as PullNode, { me: "fixture-dev", reviewBot: "fixture-bot", now: 1_700_000_000_000 })
+  const facts = factsOf(pull as PullNode, { me: "fixture-dev", reviewBot: "fixture-bot", now: 1_700_000_000_000, reviewHours: { working: true } as const })
   expect({ head: facts.head, base: facts.baseHead, green: facts.isCiGreen, conflicts: facts.hasConflicts, asks: facts.reviewAsks }).toEqual({ head: pull.headRefOid, base: pull.baseRef.target.oid, green: true, conflicts: false, asks: [] })
 })
 
