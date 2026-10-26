@@ -33,7 +33,7 @@ const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges 
 const PI_CODE_MODE_TOOLS: readonly string[] = ["codemode", "tool_code"];
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string };
+export type SafetySettings = { rulesPath: string; policyPath: string; pushLimitsPath: string; home: string; outageAlertMs: number };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[] };
 
@@ -103,6 +103,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		restartWaitMs: RESTART_WAIT_MS,
 		restartWaitMostMs: RESTART_WAIT_MOST_MS,
 		settleMs: SETTLE_MS,
+		outageAlertMs: settings.outageAlertMs,
 		onFresh: (caller) => { cursors.delete(caller); },
 		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
 	});
@@ -235,9 +236,10 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			verdict: {
 				description: "Answer one check: allow it or refuse it, with one short sentence. Only the Safety reviewer calls this.",
 				input: verdictInput,
-				run: async (_tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
+				run: async (tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
 					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), brianSaid.verdictOf(input), ctx.sessions);
 					brianSaid.settled(input.check);
+					await reviewer.flushOutage(tend);
 					return {};
 				},
 			},

@@ -2,12 +2,13 @@ import type { CallVerdict, GatedCall, SessionRef, Tend, TurnEnd } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, readyCheck } from "./brief";
+import { createOutage } from "./outage";
 
 export const REVIEWER_REF: SessionRef = { kind: "safety-reviewer", id: "reviewer" };
 const REVIEWS_KIND = "safety-reviews";
 export const reviewsRef = (caller: string): SessionRef => ({ kind: REVIEWS_KIND, id: caller });
 
-export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers">;
+export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers" | "send">;
 export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file"> };
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
 export type HeldCheck = {
@@ -34,6 +35,7 @@ export type ReviewerOptions = {
 	restartWaitMs: number;
 	restartWaitMostMs: number;
 	settleMs: number;
+	outageAlertMs: number;
 	onFresh: (caller: string) => void;
 	report: (line: string) => void;
 };
@@ -70,6 +72,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const quiet = new Map<string, { revision: number; at: number }>();
 	const replaced = new Map<string, string>();
 	const alarmed = new Set<string>();
+	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, report: options.report });
 
 	const heldFor = (caller: string | null): number => [...pending.values()].filter((check) => (check.caller ?? null) === caller).length;
 
@@ -190,6 +193,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	const reconcile = async (tend: ReviewerTend, onBoard: readonly Standing[]): Promise<void> => {
 		const { sessions } = tend;
+		await outage.flush(tend);
 		if (swept === null) swept = sweepArchived(sessions).then((done) => { if (!done) swept = null; return done; });
 		await swept;
 		for (const session of onBoard) {
@@ -296,6 +300,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	};
 
 	return {
+		flushOutage: (tend: ReviewerTend): Promise<void> => outage.flush(tend),
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
 		gated: async (tend: ReviewerTend, onBoard: readonly Standing[], callers: readonly string[]): Promise<void> => {
@@ -335,10 +340,11 @@ export const createReviewer = (options: ReviewerOptions) => {
 					const waiting = pending.get(checkId);
 					if (waiting === undefined) return;
 					const why = messageOf(error);
-					options.report(`The Safety reviewer could not be asked about check ${checkId}: ${why}`);
 					waiting.cancel();
 					const grace = options.clock.setTimeout(() => {
 						pending.delete(checkId);
+						outage.failed(call.sessionId, why);
+						void outage.flush(tend);
 						waiting.reject(new Error(`The Safety reviewer could not be asked: ${why}`));
 					}, options.promptGraceMs);
 					waiting.cancel = () => options.clock.clearTimeout(grace);
@@ -357,6 +363,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			pending.delete(input.check);
 			heard.add(sessionId);
 			replaced.delete(sessionId);
+			outage.reviewed(reviewing.caller);
 			if (reviewing.caller !== null) {
 				restarts.delete(reviewing.caller);
 				alarmed.delete(reviewing.caller);

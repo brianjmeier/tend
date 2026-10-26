@@ -11,5 +11,6 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		rulesPath: environment.SAFETY_RULES_PATH ?? join(home, ".pi", "agent", "permissions.json"),
 		policyPath: environment.SAFETY_POLICY_PATH ?? join(home, ".pi", "agent", "agents", "permission-reviewer.md"),
 		pushLimitsPath: stateRoot(environment, "safety", "push-limits.json"),
+		outageAlertMs: 15 * 60_000,
 	};
 };

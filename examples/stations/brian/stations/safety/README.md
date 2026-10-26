@@ -92,6 +92,14 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      at once with "The Safety reviewer could not deliver a verdict.", the
      next start waits as above, and Safety files one Tend report until a
      verdict is heard again.
+   - When the reviewer cannot be asked (a model is refused, it cannot be
+     started, the prompt fails), the check is refused as unavailable and an
+     outage opens. Once it has lasted 15 minutes with at least 2 such checks,
+     the person gets one mail naming the cause, when it started and how many
+     checks failed, and Safety files one Tend report with stable evidence, so
+     repeats fold into it. Nothing more is sent while it lasts. The next
+     verdict closes it with one "Safety is reviewing again after N minutes"
+     mail.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
    - **Brian's word in another session.** When a check rests on what Brian

@@ -16,6 +16,7 @@ const callOf = (sessionId: string, subject = "git push origin main"): GatedCall 
 	policy: null,
 });
 const A = "worker-a";
+const MINUTE = 60_000;
 const B = "worker-b";
 
 const manualClock = () => {
@@ -40,6 +41,7 @@ type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: strin
 const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
 
 const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error } = {}) => {
+	const mailed: { id: string; to?: "user"; body: string }[] = [];
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
 	const deleted: string[] = [];
@@ -64,6 +66,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 			if (store.peers instanceof Error) throw store.peers;
 			return { sessions: (store.peers ?? []).map((peer) => ({ ...peer, callsign: peer.id, displayName: "Safety reviewer", subtitle: null, glance: null })) };
 		},
+		send: async (input) => { mailed.push({ id: input.id, ...(input.to === undefined ? {} : { to: input.to }), body: input.body }); return { delivery: input.delivery }; },
 	} satisfies ReviewerSessions;
 	const sessions: ReviewerSessions = { ...fake, archive: async (id: string) => { archived.push(id); }, ...overrides } as ReviewerSessions;
 	const reports: string[] = [];
@@ -71,14 +74,14 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } } };
 	const { clock, advance } = manualClock();
 	let checks = 0;
-	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
+	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
 	const review = (caller: string, subject?: string) => reviewer.review(tend, board, callOf(caller, subject), "delta", null);
 	const answer = (sessionId: string, check: string, allow = true, reason = "ok") => reviewer.verdict(sessionId, { check, allow, reason }, board);
 	const fail = (id: string, conversation: Glance = { status: "failed" }) => { board.find((session) => session.id === id)!.conversation = { revision: 0, ...conversation }; };
 	let turns = 0;
 	const settled = (id: string) => { board.find((session) => session.id === id)!.conversation = { status: "idle", revision: ++turns, turnEnd: { kind: "ended" } }; };
 	const reconcile = () => reviewer.reconcile(tend, board);
-	return { reviewer, sessions, tend, filed, settled, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
+	return { reviewer, sessions, tend, filed, mailed, settled, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
 };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -271,7 +274,7 @@ describe("a check's wait", () => {
 		await settle();
 		answer("reviewer-1", "chk-1");
 		expect(await pending).toEqual({ allow: true, reason: "ok" });
-		expect(reports).toEqual(["The Safety reviewer could not be asked about check chk-1: the steer was not acknowledged"]);
+		expect(reports).toEqual([]);
 	});
 
 	test("a failed spawn with no verdict fails the check after the grace", async () => {
@@ -699,5 +702,100 @@ describe("a reviewer whose turn ends without a verdict", () => {
 		await made.reviewer.gated(made.tend, made.board, [A]);
 		expect(made.spawned).toHaveLength(1);
 		expect(made.deleted).toEqual([]);
+	});
+});
+
+describe("an outage: Safety cannot ask its reviewer", () => {
+	const NO_PRICE = "fireworks/global/deepseek-v4-1-flash reports no price per 1M input tokens; Safety allows only priced models up to $0.50.";
+	const outage = () => {
+		const broken = { on: true };
+		const words: string[] = [];
+		const w = world({
+			prompt: async (input) => { words.push(input.message); return { turn: "started" }; },
+			spawn: async (input) => {
+				if (broken.on) throw new Error(NO_PRICE);
+				words.push(input.conversation?.prompt ?? "");
+				const id = `reviewer-${input.refs!.find((ref) => ref.kind === reviewsRef("").kind)!.id}`;
+				w.board.push({ id, alive: true, refs: input.refs! });
+				return { id };
+			},
+		}, { deadlineMs: 24 * 60 * MINUTE });
+		const failCheck = async (caller = A) => {
+			const pending = review(caller);
+			pending.catch(() => undefined);
+			await settle();
+			w.advance(300);
+			await expect(pending).rejects.toThrow(`The Safety reviewer could not be asked: ${NO_PRICE}`);
+		};
+		const review = (caller: string) => w.review(caller);
+		const failFor = async (minutes: number) => {
+			for (let minute = 0; minute < minutes; minute++) {
+				await failCheck();
+				w.advance(MINUTE - 300);
+				await w.reconcile();
+			}
+		};
+		const reviewOnce = async () => {
+			broken.on = false;
+			const pending = review(A);
+			await settle();
+			const check = /Check (chk-\d+)/.exec(words.at(-1) ?? "")![1]!;
+			w.answer(`reviewer-${A}`, check);
+			expect(await pending).toEqual({ allow: true, reason: "ok" });
+			await w.reconcile();
+		};
+		return { ...w, broken, failCheck, failFor, reviewOnce };
+	};
+
+	test("checks failing for 16 minutes send the person one mail and file one report", async () => {
+		const { mailed, filed, failFor, reports } = outage();
+		await failFor(16);
+		expect(mailed).toEqual([{ id: A, to: "user", body: `Safety cannot review checks: ${NO_PRICE} Since 1970-01-01T00:00:00.300Z, 16 checks were answered unavailable.` }]);
+		expect(filed).toHaveLength(1);
+		expect(filed[0]).toMatchObject({ title: "Safety cannot review checks", evidence: ["station safety", "Safety cannot review checks"] });
+		expect(filed[0]!.happened).toContain(NO_PRICE);
+		expect(reports).toEqual([]);
+	});
+
+	test("failures that go on for hours still send only that one mail and one report", async () => {
+		const { mailed, filed, failFor } = outage();
+		await failFor(180);
+		expect(mailed).toHaveLength(1);
+		expect(filed).toHaveLength(1);
+	});
+
+	test("a reviewed check after the alert sends one recovery mail, and the next outage alerts again", async () => {
+		const { mailed, filed, failFor, reviewOnce, broken } = outage();
+		await failFor(16);
+		await reviewOnce();
+		await reviewOnce();
+		expect(mailed.map((mail) => mail.body)).toEqual([mailed[0]!.body, "Safety is reviewing again after 16 minutes."]);
+		expect(mailed[0]!.body).toStartWith("Safety cannot review checks:");
+		expect(mailed[1]).toMatchObject({ id: A, to: "user" });
+		broken.on = true;
+		await failFor(16);
+		expect(mailed).toHaveLength(3);
+		expect(mailed[2]!.body).toStartWith("Safety cannot review checks:");
+		expect(filed).toHaveLength(2);
+	});
+
+	test("failures that clear within 15 minutes send nothing", async () => {
+		const { mailed, filed, failFor, reviewOnce, advance, reconcile } = outage();
+		await failFor(14);
+		await reviewOnce();
+		advance(60 * MINUTE);
+		await reconcile();
+		expect(mailed).toEqual([]);
+		expect(filed).toEqual([]);
+	});
+
+	test("one failed check followed by a long quiet and then success sends nothing", async () => {
+		const { mailed, filed, failCheck, reviewOnce, advance, reconcile } = outage();
+		await failCheck();
+		advance(30 * MINUTE);
+		await reconcile();
+		await reviewOnce();
+		expect(mailed).toEqual([]);
+		expect(filed).toEqual([]);
 	});
 });

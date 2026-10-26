@@ -176,6 +176,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-75 — Safety honours Brian's word given in another session by asking that session's own reviewer](upkeep/issues/75-safety-asks-the-reviewer-where-brian-spoke.md) | bug | done |
 | [UPK-76 — A Safety outage mails the PRs lead once, and the lane wakes when the checker answers](upkeep/issues/76-safety-outage-mails-once-and-wakes-when-the-checker-answers.md) | bug | done |
 | [UPK-77 — The PRs lead reports a refused press as refused, and the ADR refusal names the adr label](upkeep/issues/77-lead-reports-refused-press-as-refused.md) | bug | done |
+| [UPK-78 — When Safety keeps answering "unavailable", one alert reaches Brian and the keeper within minutes](upkeep/issues/78-safety-outage-alerts-once.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
