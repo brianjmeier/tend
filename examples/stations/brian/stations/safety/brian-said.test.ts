@@ -226,6 +226,20 @@ describe("Brian's word given in another session", () => {
 		expect(fromBrian.answer.reason).toContain("re-arms its auto-merge");
 	});
 
+	test("a reply that answered different proposals names none of them", async () => {
+		const rows = [said("agent", "Rebase every open PR?"), said("user", REPLY), said("agent", PROPOSAL), said("user", REPLY)];
+		const { answer } = await askAbout(world(), rows, "rebase every open PR", REPLY);
+		expect(answer).toMatchObject({ said: true, quote: REPLY, replyingTo: null });
+		expect(answer.reason).not.toContain("Rebase every open PR?");
+	});
+
+	test("only the lines the question showed can be quoted", async () => {
+		const rows = [said("agent", "Rebase every open PR?"), said("user", "yes rebase them all"), ...longAgo(60)];
+		const { question, answer } = await askAbout(world(), rows, "rebase every open PR", "yes rebase them all");
+		expect(question).not.toContain("yes rebase them all");
+		expect(answer).toMatchObject({ said: false });
+	});
+
 	test("Claude Code's task notifications are not Brian's words", async () => {
 		const notice = "<task-notification><task-id>b1</task-id><status>completed</status>enable auto merge on them</task-notification>";
 		const { question, answer } = await askAbout(world(), [said("user", "look at the queue"), said("user", notice)], BRIAN, BRIAN);

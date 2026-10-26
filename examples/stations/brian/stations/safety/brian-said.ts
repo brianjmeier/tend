@@ -1,7 +1,7 @@
 import type { CheckRequest, ConversationTranscriptRow } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { askedEnd, brianLinesOf, questionPrompt, type BrianLine } from "./brief";
+import { askedEnd, brianLinesOf, questionPrompt, shownLines, type BrianLine } from "./brief";
 import { namesSubject } from "./lib/lead";
 import type { Reviewer, ReviewerTend, VerdictInput } from "./reviewer";
 
@@ -15,7 +15,7 @@ export type BrianSaidAnswer = { said: boolean; quote: string | null; replyingTo:
 
 type Standing = Parameters<Reviewer["ask"]>[1][number];
 type Known = { id: string; callsign: string | null; parentId: string | null };
-type Question = { about: string; words: readonly string[]; finish: (answer: AnswerInput) => void };
+type Question = { about: string; finish: (answer: AnswerInput) => void };
 type Outcome = { said: true; quote: string; session: string } | { said: false; session: string; refusal: string };
 
 export type BrianSaidOptions = { stationId: string; clock: KitTimers; newId: () => string; waitMs: number; maxPages: number; transcripts: Transcripts; reviewer: Reviewer };
@@ -110,24 +110,27 @@ export const createBrianSaid = (options: BrianSaidOptions) => {
 			const read = options.transcripts.get(about);
 			if (read === undefined) return settle(input.check, refused(about, `Safety has not read ${labelOf(about)}'s conversation yet.`));
 			const lines: BrianLine[] = brianLinesOf(await readAll(read));
-			const words = lines.map((line) => line.words);
-			if (words.length === 0) return settle(input.check, refused(about, `Brian wrote nothing in ${labelOf(about)}.`));
+			if (lines.length === 0) return settle(input.check, refused(about, `Brian wrote nothing in ${labelOf(about)}.`));
 			const questionId = `q-${options.newId()}`;
 			outcomes.set(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} did not answer in time.`).outcome);
 			const answered = new Promise<AnswerInput | null>((finish) => {
 				const timer = options.clock.setTimeout(() => { questions.delete(questionId); finish(null); }, options.waitMs);
-				questions.set(questionId, { about, words, finish: (answer) => { options.clock.clearTimeout(timer); questions.delete(questionId); finish(answer); } });
+				questions.set(questionId, { about, finish: (answer) => { options.clock.clearTimeout(timer); questions.delete(questionId); finish(answer); } });
 			});
 			await options.reviewer.ask(tend, onBoard, about, questionPrompt(options.stationId, questionId, input.claim, lines)).catch(() => undefined);
 			const answer = await answered;
 			if (answer === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} did not answer in time.`));
 			const quote = (answer.quote ?? "").trim();
-			const matched = lines.map((line) => ({ line, excerpt: aroundQuote(line.words, quote) })).find((candidate) => candidate.excerpt !== null) ?? null;
-			const found = matched?.excerpt ?? null;
+			const matches = shownLines(lines).shown.flatMap((line) => {
+				const excerpt = aroundQuote(line.words, quote);
+				return excerpt === null ? [] : [{ excerpt, asked: line.asked }];
+			});
+			const found = matches.at(-1)?.excerpt ?? null;
+			const proposals = new Set(matches.map((match) => match.asked));
+			const proposal = proposals.size === 1 ? matches[0]!.asked : null;
 			if (!answer.said) return settle(input.check, refused(about, `Asked the Safety reviewer of ${labelOf(about)}: Brian did not say so there.`));
 			if (found === null) return settle(input.check, refused(about, `The Safety reviewer of ${labelOf(about)} quoted words that are not Brian's own there.`));
 			const session = labelOf(about);
-			const proposal = matched?.line.asked ?? null;
 			const replyingTo = proposal === null ? null : askedEnd(proposal, REPLYING_TO_CHARS);
 			const answering = replyingTo === null ? "" : `, replying to the agent's message ending ${replyingTo}`;
 			return settle(input.check, { said: true, quote: found, replyingTo, session, reason: `Brian said in ${session}: "${found}"${answering}. Allow only if his words, read whole with what they answer, cover this exact call.`, outcome: { said: true, quote: found, session } });

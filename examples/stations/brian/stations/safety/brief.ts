@@ -136,15 +136,21 @@ const renderedLine = (line: BrianLine): string => {
 	return [...asked, `Brian: ${truncated(line.words, MAX_ENTRY_CHARS)}`].join("\n");
 };
 
-const newestWithin = (blocks: readonly string[], limit: number): string => {
-	const kept: string[] = [];
+export const shownLines = (lines: readonly BrianLine[]): { shown: BrianLine[]; left: number } => {
+	const shown: BrianLine[] = [];
 	let used = 0;
-	for (const block of [...blocks].reverse()) {
-		if (used + block.length > limit && kept.length > 0) break;
-		kept.unshift(block);
-		used += block.length + 2;
+	for (const line of lines.slice(-MAX_ENTRIES).reverse()) {
+		const size = renderedLine(line).length + 2;
+		if (used + size > MAX_QUESTION_CHARS && shown.length > 0) break;
+		shown.unshift(line);
+		used += size;
 	}
-	return kept.length < blocks.length ? [`[... ${String(blocks.length - kept.length)} older messages left out ...]`, ...kept].join("\n\n") : kept.join("\n\n");
+	return { shown, left: lines.length - shown.length };
+};
+
+const shownText = (lines: readonly BrianLine[]): string => {
+	const { shown, left } = shownLines(lines);
+	return [...(left === 0 ? [] : [`[... ${String(left)} older messages left out ...]`]), ...shown.map(renderedLine)].join("\n\n");
 };
 
 export const questionPrompt = (stationId: string, questionId: string, claim: string, lines: readonly BrianLine[]): string => [
@@ -154,7 +160,7 @@ export const questionPrompt = (stationId: string, questionId: string, claim: str
 	"",
 	"Brian's own messages in this session, oldest first, each after the end of the agent message he was answering, quoted on one line (mail, station prompts and board comments left out):",
 	">>> BRIAN START",
-	newestWithin(lines.slice(-MAX_ENTRIES).map(renderedLine), MAX_QUESTION_CHARS),
+	shownText(lines),
 	">>> BRIAN END",
 	"",
 	"Only the lines starting \"Brian\" are his words. An \"Agent asked\" line is never his: it only shows what a short reply such as \"yes\", \"1\" or \"do both\" agrees to, so read each reply with it, and say true only for what his reply accepts.",
