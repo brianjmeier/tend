@@ -365,7 +365,7 @@ const stuckPr = (pr: PullRequest): StuckSubject => ({
 })
 
 export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
-  const given = leaseGuarded(unguarded)
+  const { io: given, acting } = leaseGuarded(unguarded)
   let leaseBook: LeaseBook = EMPTY_BOOK
   const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
     if (draft) await droppingWith(n, "draft")
@@ -1562,7 +1562,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     lastReadText = (await io.file.read(lastReadPath(io.settings.statePath))) ?? ""
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
-  const leases = leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true)
+  const leases = { ...leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true), acting }
   return { read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 

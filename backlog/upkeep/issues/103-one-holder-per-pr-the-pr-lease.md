@@ -59,4 +59,11 @@ Report R-159 (report 89), slice 1 of 4. Workers and the PR station trampled each
 - Follow-up commit `fix(prs): lease actions are a session's own acts, and a push must name a plain branch`:
   - `ui-actions-agent-callable.test.ts` exempts `leases`, `askLease`, `releaseLease` and `delegateLease` from the PRs lead's presses. They are a session's own acts on its lease, not page presses. The first commit broke that test, and with it every sync.
   - A push destination that is not a plain branch name counts as unreadable: `heads/…`, `refs/…` after `refs/heads/`, empty, `..`, `@{`, `~` or `^`. This came from the push's security review.
+- Follow-up commit `fix(prs): a write the holder or Brian asks for runs as theirs, and GitHub write tools count as pushes`:
+  - Before it, the `rebase`, `squash`, `set-draft` and `auto-merge` actions reached the guard without a caller. A holder's own press was mailed back to it, and Brian's was refused.
+  - Now the action names its actor, and the write table decides:
+    - the holder's own ask runs as its own;
+    - Brian's press runs and tells the holder ("because Brian pressed it");
+    - another session's press is asked of the holder.
+  - Safety treats a GitHub MCP tool that writes a branch (`push_files`, `create_or_update_file`, `delete_file`, `create_branch`, `update_ref`, `merge_pull_request`, `update_pull_request_branch`) as a push it cannot read.
 - No daemon or protocol change: reload.

@@ -13,7 +13,7 @@ export const leaseVerbsOf = (verbs: readonly string[]): LeaseVerb[] => {
 };
 export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; name: string };
 export type Gate = { name: string; until: GateUntil; setBy: string; at: string };
-export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; at: string };
+export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; because: Because; at: string };
 export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; pending: PendingWrite | null };
 export type LeaseBook = { version: 1; leases: Lease[] };
 export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
@@ -31,7 +31,7 @@ const isUntil = (value: unknown): value is GateUntil =>
 	isRecord(value) && ((value.kind === "file" && isWord(value.pattern)) || (value.kind === "check" && isWord(value.name)));
 const isGate = (value: unknown): value is Gate => isRecord(value) && isWord(value.name) && isUntil(value.until) && isWord(value.setBy) && isWord(value.at);
 const isPending = (value: unknown): value is PendingWrite =>
-	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && isWord(value.at);
+	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && (value.because === "delegated" || value.because === "pressed") && isWord(value.at);
 const isLease = (value: unknown): value is Lease =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
 	isWord(value.since) && isWord(value.head) && isWord(value.headAt) &&
@@ -89,6 +89,7 @@ const pushOnto = (facts: LeaseFacts, branch: string, since: string): PushRecord 
 	facts.pushes.filter((push) => push.branches.includes(branch) && push.at >= since).at(-1) ?? null;
 
 const short = (head: string) => head.slice(0, 8);
+export const BECAUSE: Readonly<Record<Because, string>> = { delegated: "as you delegated", pressed: "because Brian pressed it" };
 const STATION_DID: Readonly<Record<PendingWrite["what"], (pr: LeasePr) => string>> = {
 	rebase: (pr) => `rebased #${pr.number} onto ${pr.base}`,
 	squash: (pr) => `squashed #${pr.number} to one commit on ${pr.base}`,
@@ -121,7 +122,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const moved = lease !== null && lease.head !== pr.head;
 		if (moved && pending !== null) {
 			fed.push({ pr: pr.number, at: facts.now, by: pending.by, what: pending.what, fromHead: lease.head, toHead: pr.head, newWork: false });
-			if (pending.tell !== null) told.push({ to: pending.tell, requestId: `lease-wrote-${pr.number}-${pr.head}`, body: `Pull Requests ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, as you delegated. Fetch origin/${pr.branch} before you push again.` });
+			if (pending.tell !== null) told.push({ to: pending.tell, requestId: `lease-wrote-${pr.number}-${pr.head}`, body: `Pull Requests ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, ${BECAUSE[pending.because]}. Fetch origin/${pr.branch} before you push again.` });
 		}
 		if (moved && pending === null) {
 			const by = push?.sessionId ?? UNATTRIBUTED;
@@ -141,18 +142,22 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 	return { book: { version: 1, leases }, fed, told };
 };
 
-export type WriteDecision = { kind: "write"; tell: SessionHolder | null } | { kind: "take" } | { kind: "ask"; holder: Holder };
-type WriteFacts = { lease: Lease | null; verb: LeaseVerb; by: string };
+export type Actor = { kind: "station" } | { kind: "brian" } | { kind: "session"; id: string };
+export type Because = "delegated" | "pressed";
+export type WriteDecision = { kind: "write"; tell: { holder: SessionHolder; because: Because } | null } | { kind: "take" } | { kind: "ask"; holder: Holder };
+type WriteFacts = { lease: Lease | null; verb: LeaseVerb; by: string; actor: Actor };
 type WriteRow = { name: string; holds: (f: WriteFacts) => boolean; decide: (f: WriteFacts) => WriteDecision };
 const WRITE_ROWS: readonly WriteRow[] = [
 	{ name: "not leased", holds: (f) => f.lease === null, decide: () => ({ kind: "write", tell: null }) },
 	{ name: "unheld", holds: (f) => f.lease!.holder === null, decide: () => ({ kind: "take" }) },
 	{ name: "held by the writer", holds: (f) => f.lease!.holder!.kind === "station" && f.lease!.holder!.id === f.by, decide: () => ({ kind: "write", tell: null }) },
-	{ name: "delegated", holds: (f) => f.lease!.holder!.kind === "session" && f.lease!.delegated.includes(f.verb), decide: (f) => ({ kind: "write", tell: f.lease!.holder as SessionHolder }) },
+	{ name: "asked for by its holder", holds: (f) => f.actor.kind === "session" && f.lease!.holder!.kind === "session" && f.lease!.holder!.id === f.actor.id, decide: () => ({ kind: "write", tell: null }) },
+	{ name: "pressed by Brian", holds: (f) => f.actor.kind === "brian", decide: (f) => ({ kind: "write", tell: f.lease!.holder!.kind === "session" ? { holder: f.lease!.holder as SessionHolder, because: "pressed" } : null }) },
+	{ name: "delegated", holds: (f) => f.lease!.holder!.kind === "session" && f.lease!.delegated.includes(f.verb), decide: (f) => ({ kind: "write", tell: { holder: f.lease!.holder as SessionHolder, because: "delegated" } }) },
 	{ name: "held by another", holds: () => true, decide: (f) => ({ kind: "ask", holder: f.lease!.holder! }) },
 ];
-export const writeOf = (book: LeaseBook, pr: number, verb: LeaseVerb, by: string): WriteDecision => {
-	const f: WriteFacts = { lease: leaseOf(book, pr), verb, by };
+export const writeOf = (book: LeaseBook, pr: number, verb: LeaseVerb, by: string, actor: Actor): WriteDecision => {
+	const f: WriteFacts = { lease: leaseOf(book, pr), verb, by, actor };
 	return WRITE_ROWS.find((row) => row.holds(f))!.decide(f);
 };
 

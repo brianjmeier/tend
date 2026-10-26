@@ -257,6 +257,14 @@ describe("a PR's lease decides who pushes to its branch", () => {
 		expect(await judge(callOf({ sessionId: "sess-puffin", cwd: CHECKOUT, subject: 'git push origin "$BRANCH"' }))).toMatchObject({ allow: true });
 	});
 
+	test("while others hold leases, a GitHub tool that writes a branch is refused like a push Safety cannot read", async () => {
+		const { judge } = world({ [RULES]: JSON.stringify({ tend: { mcp: { allow: ["mcp__*"] } } }), [LEASES]: lease(PUFFIN) });
+		const mcp = (tool: string) => callOf({ sessionId: "sess-mink", kind: "mcp", door: "mcp", tool, subject: `${tool} {}`, input: {} });
+		expect(await judge(mcp("mcp__github__push_files"))).toEqual({ allow: false, reason: expect.stringContaining("cannot read which branch") });
+		expect(await judge(mcp("mcp__plugin_github_github__create_or_update_file"))).toMatchObject({ allow: false });
+		expect(await judge(mcp("mcp__github__get_pull_request"))).toMatchObject({ allow: true });
+	});
+
 	test("with no lease book, pushes follow the rules alone", async () => {
 		const { judge, disk } = world({ [RULES]: GIT });
 		expect(await judge(callOf({ subject: "git push origin main" }))).toEqual({ allow: true, reason: "Matched git *" });

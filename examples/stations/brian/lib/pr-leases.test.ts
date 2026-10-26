@@ -68,15 +68,22 @@ describe("every write is recorded", () => {
 });
 
 describe("the PRs station's own writes", () => {
+	const STATION = { kind: "station" } as const;
 	test("without the lease it asks the holder rather than writing", () => {
-		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs")).toEqual({ kind: "ask", holder: PUFFIN });
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs", STATION)).toEqual({ kind: "ask", holder: PUFFIN });
 	});
 
 	test("with the lease, or the verb delegated, it writes; an unheld lease is taken first", () => {
-		expect(writeOf(held(PRS), 4058, "rebase", "prs")).toEqual({ kind: "write", tell: null });
-		expect(writeOf(held(PUFFIN, { delegated: ["rebase"] }), 4058, "rebase", "prs")).toEqual({ kind: "write", tell: PUFFIN });
-		expect(writeOf(held(null), 4058, "rebase", "prs")).toEqual({ kind: "take" });
-		expect(writeOf(EMPTY_BOOK, 4058, "rebase", "prs")).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PRS), 4058, "rebase", "prs", STATION)).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PUFFIN, { delegated: ["rebase"] }), 4058, "rebase", "prs", STATION)).toEqual({ kind: "write", tell: { holder: PUFFIN, because: "delegated" } });
+		expect(writeOf(held(null), 4058, "rebase", "prs", STATION)).toEqual({ kind: "take" });
+		expect(writeOf(EMPTY_BOOK, 4058, "rebase", "prs", STATION)).toEqual({ kind: "write", tell: null });
+	});
+
+	test("a write the holder asks for runs as its own; one Brian presses runs and tells the holder; another session's is asked for", () => {
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs", { kind: "session", id: PUFFIN.id })).toEqual({ kind: "write", tell: null });
+		expect(writeOf(held(PUFFIN), 4058, "auto-merge", "prs", { kind: "brian" })).toEqual({ kind: "write", tell: { holder: PUFFIN, because: "pressed" } });
+		expect(writeOf(held(PUFFIN), 4058, "rebase", "prs", { kind: "session", id: "sess-mink" })).toEqual({ kind: "ask", holder: PUFFIN });
 	});
 });
 

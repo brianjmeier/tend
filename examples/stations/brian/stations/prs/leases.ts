@@ -1,6 +1,6 @@
 import { messageOf } from "./lib/errors";
 import { groupBy } from "./lib/group-by";
-import { holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, writeOf, type FeedEntry, type Holder, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
+import { BECAUSE, holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, writeOf, type Actor, type FeedEntry, type Holder, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
 import type { Io } from "./lanes";
 
 export type LeaseSessions = { alive: SessionHolder[]; onBranches: { session: SessionHolder; branch: string }[] };
@@ -42,14 +42,18 @@ const askWords = (pr: number, verb: LeaseVerb) =>
 	`Pull Requests would ${WOULD[verb]} (#${pr}), but you hold #${pr}'s lease, so it wrote nothing. Do it yourself, or let Pull Requests do it with actions.prs.delegateLease({ pr: ${pr}, verbs: ["${verb}"] }).`;
 
 type Moved = { kind: string };
+const STATION: Actor = { kind: "station" };
 
-export const leaseGuarded = (io: Io): Io => {
+export const leaseGuarded = (io: Io): { io: Io; acting: <T>(actor: Actor, pr: number, run: () => Promise<T>) => Promise<T> } => {
 	const { leases } = io;
 	const station: Holder = { kind: "station", id: leases.station };
+	const permits = new Map<number, Actor>();
+	const byOf = (actor: Actor) => (actor.kind === "station" ? leases.station : actor.kind === "brian" ? "brian" : actor.id);
 	const admitted = async (pr: number, verb: LeaseVerb) => {
 		const at = iso(io.now());
+		const actor = permits.get(pr) ?? STATION;
 		const decision = await leases.mutate((book) => {
-			const decided = writeOf(book, pr, verb, leases.station);
+			const decided = writeOf(book, pr, verb, leases.station, actor);
 			return { book: decided.kind === "take" ? withHolder(book, pr, station, at) : book, result: { decided, lease: leaseOf(book, pr) } };
 		});
 		const { decided, lease } = decision;
@@ -58,12 +62,12 @@ export const leaseGuarded = (io: Io): Io => {
 			if (holder.kind === "session") await leases.tell({ to: holder.id, requestId: `lease-ask-${pr}-${verb}-${lease!.head}`, body: askWords(pr, verb) }).catch((error: unknown) => console.warn(`[prs] could not ask #${pr}'s holder: ${messageOf(error)}`));
 			throw new LeaseHeld(pr, holder);
 		}
-		return { at, lease, tell: decided.kind === "write" ? decided.tell : null };
+		return { at, lease, by: byOf(actor), tell: decided.kind === "write" ? decided.tell : null };
 	};
 	const movingHead = async <T extends Moved>(pr: number, verb: "rebase" | "squash", write: () => Promise<T>): Promise<T> => {
-		const { at, lease, tell } = await admitted(pr, verb);
+		const { at, lease, by, tell } = await admitted(pr, verb);
 		if (lease === null) return write();
-		await leases.mutate((book) => ({ book: withPending(book, pr, { by: leases.station, what: verb, tell: tell?.id ?? null, at }), result: undefined }));
+		await leases.mutate((book) => ({ book: withPending(book, pr, { by, what: verb, tell: tell?.holder.id ?? null, because: tell?.because ?? "delegated", at }), result: undefined }));
 		const cleared = () => leases.mutate((book) => ({ book: withPending(book, pr, null), result: undefined }));
 		let result: T;
 		try { result = await write(); }
@@ -72,14 +76,19 @@ export const leaseGuarded = (io: Io): Io => {
 		return result;
 	};
 	const keepingHead = async (pr: number, verb: "draft" | "ready" | "auto-merge", what: string, write: () => Promise<void>): Promise<void> => {
-		const { at, lease, tell } = await admitted(pr, verb);
+		const { at, lease, by, tell } = await admitted(pr, verb);
 		await write();
 		if (lease === null) return;
-		await leases.feed(lease.project, [{ pr, at, by: leases.station, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
-		if (tell !== null) await leases.tell({ to: tell.id, requestId: `lease-wrote-${pr}-${what}-${at}`, body: `Pull Requests ${DID[verb](pr)} at ${clockOf(at)}, as you delegated.` });
+		await leases.feed(lease.project, [{ pr, at, by, what, fromHead: lease.head, toHead: lease.head, newWork: false }]);
+		if (tell !== null) await leases.tell({ to: tell.holder.id, requestId: `lease-wrote-${pr}-${what}-${at}`, body: `Pull Requests ${DID[verb](pr)} at ${clockOf(at)}, ${BECAUSE[tell.because]}.` });
 	};
 	const { setDraft } = io.github;
-	return {
+	const acting = async <T,>(actor: Actor, pr: number, run: () => Promise<T>): Promise<T> => {
+		permits.set(pr, actor);
+		try { return await run(); }
+		finally { permits.delete(pr); }
+	};
+	const guarded: Io = {
 		...io,
 		github: {
 			...io.github,
@@ -89,6 +98,7 @@ export const leaseGuarded = (io: Io): Io => {
 		},
 		git: { ...io.git, squash: (pr, target) => movingHead(pr, "squash", () => io.git.squash(pr, target)) },
 	};
+	return { io: guarded, acting };
 };
 
 export type LeasedPr = LeasePr & { handedTo: string | null };

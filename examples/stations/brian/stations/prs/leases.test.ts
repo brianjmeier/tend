@@ -84,6 +84,36 @@ describe("a PR a Worker holds", () => {
 	});
 });
 
+describe("a write someone asks Pull Requests for", () => {
+	test("the holder's own rebase press runs, fed under its name, and tells nobody", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined })] });
+		await tend.tick();
+		await tend.press.rebase(4058, "agent", { kind: "session", id: PUFFIN });
+		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 4058 }]);
+		await tend.tick();
+		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ by: PUFFIN, what: "rebase", newWork: false })]);
+		expect(tend.leases.told()).toEqual([]);
+	});
+
+	test("Brian's press runs on a PR a Worker holds, and the holder is told", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined })] });
+		await tend.tick();
+		await tend.press.rebase(4058);
+		await tend.tick();
+		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 4058 }]);
+		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ by: "brian", what: "rebase" })]);
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("because Brian pressed it") })]);
+	});
+
+	test("another session's press is asked of the holder, not written", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined })] });
+		await tend.tick();
+		await tend.press.rebase(4058, "agent", { kind: "session", id: "sess-mink" }).catch(() => undefined);
+		expect(rebases(tend)).toEqual([]);
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("you hold #4058's lease") })]);
+	});
+});
+
 describe("moving a lease", () => {
 	const holder = async (tend: Tend) => (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)?.holder ?? null;
 

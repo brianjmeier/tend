@@ -1,7 +1,8 @@
 
 import { agentCaller } from "tend/testing"
 import { leaseIoOf } from "../lease-io"
-import { decodePushLog, withPush, type LeaseVerb, type Told } from "../lib/pr-leases"
+import { decodePushLog, withPush, type Actor, type LeaseVerb, type Told } from "../lib/pr-leases"
+const BRIAN: Actor = { kind: "brian" }
 import { pushLogPath } from "../lib/lease-paths"
 import type { RosterEntry } from "../lib/roster-entry"
 import type { HistoryReview, PullNode } from "../facts"
@@ -967,10 +968,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
-      autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
+      autoMerge: (pr: number, on: boolean, by: Actor = BRIAN) => store.leases.acting(by, pr, () => store.actions.autoMerge(pr, on)),
       close: (pr: number) => store.actions.close(pr),
-      rebase: (pr: number, caller: "user" | "agent" = "user") => store.actions.rebase(pr, caller),
-      squash: (pr: number, caller: "user" | "agent" = "user") => store.actions.squash(pr, caller),
+      rebase: (pr: number, caller: "user" | "agent" = "user", by: Actor = BRIAN) => store.leases.acting(by, pr, () => store.actions.rebase(pr, caller)),
+      squash: (pr: number, caller: "user" | "agent" = "user", by: Actor = BRIAN) => store.leases.acting(by, pr, () => store.actions.squash(pr, caller)),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
       delegateLease: (pr: number, session: string, verbs: readonly LeaseVerb[]) => store.leases.delegate(pr, session, verbs),
       releaseLease: (pr: number, session: string) => store.leases.release(pr, session),

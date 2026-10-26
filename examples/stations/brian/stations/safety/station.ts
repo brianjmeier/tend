@@ -87,6 +87,13 @@ const parseOrNull = (text: string): unknown => {
 	}
 };
 
+const GITHUB_REF_WRITES: readonly string[] = ["push_files", "create_or_update_file", "delete_file", "create_branch", "update_ref", "merge_pull_request", "update_pull_request_branch"];
+const githubRefWrite = (call: GatedCall): boolean => {
+	if (call.kind !== "mcp") return false;
+	const [, server = "", name = ""] = /^mcp__(.+)__([^_].*?)$/.exec(call.tool) ?? [];
+	return server.toLowerCase().includes("github") && GITHUB_REF_WRITES.includes(name);
+};
+
 const slackSend = (call: GatedCall): boolean => {
 	if (call.kind !== "mcp") return false;
 	const [, server = "", name = ""] = /^mcp__(.+)__([^_].*?)$/.exec(call.tool) ?? [];
@@ -138,6 +145,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return merged ?? { file: shared, project: NO_TIERS, pushAllowBranches: null };
 	};
 	const pushTargets = (call: GatedCall): { targets: readonly string[]; unreadable: boolean } => {
+		if (githubRefWrite(call)) return { targets: [], unreadable: true };
 		if (call.kind !== "shell") return { targets: [], unreadable: false };
 		const targets = pushTargetsOf(call.subject);
 		return targets === "unparseable" ? { targets: [], unreadable: true } : { targets, unreadable: false };

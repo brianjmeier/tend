@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { type ActionProps, type InferActionInput, type Tend } from "tend";
 
 import { agentSessionOf, callerOf, handOf, speakerOf } from "./lib/caller";
-import { LEASE_VERBS, leaseVerbsOf } from "./lib/pr-leases";
+import { LEASE_VERBS, leaseVerbsOf, type Actor } from "./lib/pr-leases";
 import type { Speaker } from "./lib/lanes/lane";
 import { messageOf, quietly } from "./lib/errors";
 import { passSteps } from "./lib/pass-step";
@@ -301,6 +301,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			const speaksAsItself = hand.kind === "agent" || lead.leadOf(ctx.caller, ctx.sessions) !== null;
 			return act(standing, input, hand, speaksAsItself ? speakerOf(ctx.caller) : { by: "user" });
 		});
+	const actorOf = (caller: ActionProps["caller"], hand: Hand): Actor => (hand.kind === "agent" && caller.kind === "agent" ? { kind: "session", id: caller.sessionId } : { kind: "brian" });
+	const leased = <I extends { pr: number },>(act: (standing: Store, input: I, hand: Hand) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) =>
+		handed<I>(asCalled, (standing, pressed, hand) => standing.leases.acting(actorOf(ctx.caller, hand), pressed.pr, () => act(standing, pressed, hand)))(tend, input, ctx);
 	const briefs = async (sessionId: string): Promise<boolean> => {
 		const standing = await standingOf();
 		return standing.kind === "readable" && standing.store.subjectOfSession(sessionId) !== null;
@@ -482,22 +485,22 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			},
 			"set-draft": {
 				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft)),
+				run: leased((standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft)),
 			},
 			"auto-merge": {
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
 				input: autoMergeInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
+				run: leased((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
 			},
 			rebase: {
 				description: "Rebase this pull request of mine onto its base on GitHub. When it conflicts, a fixer starts to rebase it by hand.",
 				input: prInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.rebase(input.pr, hand.kind)),
+				run: leased((standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.rebase(input.pr, hand.kind)),
 			},
 			squash: {
 				description: "Squash this pull request of mine to one commit with its title and body, rebase that commit onto its base and force-push it. When the rebase conflicts, a fixer starts to squash and rebase it by hand.",
 				input: prInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.squash(input.pr, hand.kind)),
+				run: leased((standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.squash(input.pr, hand.kind)),
 			},
 			close: {
 				description: "Close this pull request of mine on GitHub without merging it. Its branch and commits stay; it can be reopened on GitHub.",
