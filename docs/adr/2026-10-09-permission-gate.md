@@ -94,7 +94,10 @@ MCP, Tend actions — by rules he can tweak.
    checks, and the agent is told nothing about it (no backed-up, late-verdict
    or allow-once mail). A pass from Allow once or a late allow is kept apart
    from the agent's calls and covers only the station's next run of it.
-   Workers monitors use it for every `api.run`.
+   An allowed answer says whether it is `standing`: true only for the
+   checker's own verdict, so a station may keep that one and must ask again
+   after a pass or an ungated answer. Workers monitors use it for every
+   `api.run` and keep only standing allows.
 
 ## Brian's checker
 

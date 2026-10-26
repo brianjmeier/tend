@@ -1447,7 +1447,7 @@ describe("the call gate on Tend calls", () => {
     await writer.write((document) => ({ ...document, stations: [...document.stations, { id: "backlog", title: "Backlog", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }] }))
     await expect(host.verbsFor("backlog").judgeCommand!(command)).rejects.toThrow("a station judges only its own sessions' commands")
     await asProgram("claude-code")
-    expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "allowed", reason: "No checker gates this session's program." })
+    expect(await host.verbsFor("workers").judgeCommand!(command)).toEqual({ verdict: "allowed", reason: "No checker gates this session's program.", standing: false })
     expect(heard).toHaveLength(1)
   })
 
@@ -1466,7 +1466,7 @@ describe("the call gate on Tend calls", () => {
     await host.verbsFor("safety").allowOnce!({ checkId: checks.at(-1)!.id })
     const bodies = (writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
     expect(bodies.filter((body) => body.includes("The person allowed"))).toEqual([])
-    expect(await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
+    expect(await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })).toEqual({ verdict: "allowed", reason: "The person allowed this call once.", standing: false })
   })
 
   test("a station reads only the checks of its own sessions, and only the checker station may allow one once", async () => {

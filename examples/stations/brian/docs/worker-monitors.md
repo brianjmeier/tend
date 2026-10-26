@@ -23,10 +23,14 @@ A monitor adds no reach the Worker lacked, only a clock. Every `api.run`
 command is judged by `tend.permissions.judgeCommand` as the Worker's own
 shell call, at its program's door, before it runs (SC-Q5, 25 Oct): a refused
 command never runs and fails the run with the refusal, and three such runs
-pause the monitor like any error. No verdict is kept: the gate's answer
-does not say whether an allow stands or held once (an Allow once in Safety,
-a late pass), so every call is judged, and an Allow once reaches exactly one
-call. The pause bounds the asks of a refused or unjudged command. A verdict that
+pause the monitor like any error. An allowed answer says whether it is
+`standing`: the checker's own verdict stands and is kept by exact argv and
+cwd from the add on, until the monitor is edited or re-enabled or the station
+reloads, so a checker rule change reaches it only then. A one-time pass (an
+Allow once in Safety, a late pass) or a program no checker gates is not kept,
+so the next run is judged again and an Allow once reaches exactly one call. A
+refused or unjudged command is asked again on the next run; the pause bounds
+those asks. A verdict that
 arrives after the run timed out or the station stopped never starts the
 command. The checks show in Safety as run by Workers; they never count
 toward the Worker's own turn and the Worker gets no mail about them.
@@ -35,12 +39,16 @@ A monitor reaches only `api`. The code runs through `new Function` in the
 Workers station process, in strict mode, with `Bun`, `process`,
 `globalThis`, `global`, `self`, `Function`, `eval`, `fetch`, `WebSocket`,
 `Worker` and `require` bound to `undefined`, so `this` and those names give
-it nothing. A source that names any of them outside a string or comment, or
-names `constructor` anywhere, is refused at add time with the name in the
-reason; a stored source that names one fails its run the same way. This is a
-closed scope, not an isolate: a property reached by a computed name still
-leads back to the station's realm, so the station trusts its Workers to the
-same degree it trusts their shell. `api.fetch` is the only web call a
+it nothing. A source that names any of them outside a string or comment,
+names `constructor`, `__proto__` or `prototype` anywhere, strings included,
+or writes a `\u` escape outside a string, is refused at add time with the
+reason; a stored source that does fails its run the same way. These checks
+read the names a source spells, so they are a lint, not a boundary: a name
+built at run time, such as `api.log["con" + "structor"]`, still reaches the
+station's realm and through it `process`, `Bun.spawn` and the global
+`fetch`, none of them judged. A hostile source can do anything the Workers
+station can, so the station trusts its Workers to the same degree it trusts
+their shell. `api.fetch` is the only web call a
 monitor makes, and it is not judged yet: no checker sees it, unlike the
 Worker's own web calls. The other boundaries are the timeout, the output
 bounds, and the managed command runner.

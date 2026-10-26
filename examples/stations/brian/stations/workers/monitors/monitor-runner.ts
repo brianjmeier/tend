@@ -39,15 +39,20 @@ export type MonitorTend = ManagedCommandHost & {
 	permissions: Pick<Tend["permissions"], "judgeCommand">;
 };
 
+export type MonitorAllowed = Set<string>;
+
 const UNRUN: Readonly<Record<Exclude<PermissionJudgment["verdict"], "allowed">, string>> = {
 	refused: "was refused",
 	pending: "waits on the checker",
 	unavailable: "could not be judged",
 };
 
-const admitCommand = async (tend: MonitorTend, owner: string, argv: readonly string[], cwd: string | undefined): Promise<void> => {
+const admitCommand = async (tend: MonitorTend, owner: string, allowed: MonitorAllowed, argv: readonly string[], cwd: string | undefined): Promise<void> => {
+	const key = JSON.stringify([owner, argv, cwd ?? null]);
+	if (allowed.has(key)) return;
 	const judgment = await tend.permissions.judgeCommand({ sessionId: owner, argv: [...argv], cwd: cwd ?? null });
 	if (judgment.verdict !== "allowed") throw new Error(`${argv.join(" ")} ${UNRUN[judgment.verdict]}: ${judgment.reason}`);
+	if (judgment.standing) allowed.add(key);
 };
 
 export type MonitorInvoke = (owner: string, operation: string, input: Record<string, unknown>) => Promise<unknown>;
@@ -204,6 +209,7 @@ export const isLive = (entry: RosterEntry): boolean => !isRetired(entry);
 
 export type MonitorAttempt = {
 	owner: string;
+	allowed: MonitorAllowed;
 	timeoutMs: number;
 	previous: MonitorPrevious | undefined;
 	cwd: string | undefined;
@@ -212,7 +218,7 @@ export type MonitorAttempt = {
 
 export interface MonitorRunner {
 	attempt(tend: MonitorTend, checker: MonitorChecker, options: MonitorAttempt): Promise<MonitorRun>;
-	keep(record: CheckMonitor, checker: MonitorChecker): void;
+	keep(record: CheckMonitor, checker: MonitorChecker, allowed: MonitorAllowed): void;
 	tick(tend: MonitorTend, stop: AbortSignal): Promise<MonitorFacts>;
 }
 
@@ -233,24 +239,24 @@ export const createMonitorRunner = ({
 }): MonitorRunner => {
 	const acting = new Set<string>();
 	const stampNow = (): string => new Date(clock.now()).toISOString();
-	type Held = { updatedAt: string; checker: MonitorChecker };
+	type Held = { updatedAt: string; checker: MonitorChecker; allowed: MonitorAllowed };
 	const compiled = new Map<string, Held>();
 	const heldFor = (record: CheckMonitor): Held => {
 		const standing = compiled.get(record.id);
 		if (standing !== undefined && standing.updatedAt === record.updatedAt) return standing;
-		const held = { updatedAt: record.updatedAt, checker: compileMonitor(record.source) };
+		const held = { updatedAt: record.updatedAt, checker: compileMonitor(record.source), allowed: new Set<string>() };
 		compiled.set(record.id, held);
 		return held;
 	};
 
-	const attempt: MonitorRunner["attempt"] = (tend, checker, { owner, timeoutMs, previous, cwd, stop }) => {
+	const attempt: MonitorRunner["attempt"] = (tend, checker, { owner, allowed, timeoutMs, previous, cwd, stop }) => {
 		const runner = runnerFor(tend);
 		return runMonitorOnce(
 			checker,
 			{
 				run: async (argv, options) => {
 					const at = options.cwd ?? cwd;
-					await admitCommand(tend, owner, argv, at);
+					await admitCommand(tend, owner, allowed, argv, at);
 					if (options.signal.aborted) throw new Error(`${argv.join(" ")} did not start: the monitor stopped while it was judged.`);
 					return runner.run(argv, {
 						...opt("cwd", at),
@@ -275,6 +281,7 @@ export const createMonitorRunner = ({
 			const held = heldFor(record);
 			return attempt(tend, held.checker, {
 				owner: record.sessionId,
+				allowed: held.allowed,
 				timeoutMs: record.timeoutSeconds * 1_000,
 				previous: previousOf(record),
 				cwd: workspaceCwdOf(entry),
@@ -368,8 +375,8 @@ export const createMonitorRunner = ({
 		);
 	};
 
-	const keep: MonitorRunner["keep"] = (record, checker) => {
-		compiled.set(record.id, { updatedAt: record.updatedAt, checker });
+	const keep: MonitorRunner["keep"] = (record, checker, allowed) => {
+		compiled.set(record.id, { updatedAt: record.updatedAt, checker, allowed });
 	};
 
 	return { attempt, keep, tick };

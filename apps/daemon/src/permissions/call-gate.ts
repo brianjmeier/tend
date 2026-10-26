@@ -14,7 +14,7 @@ const REPEATED = "This exact call was already refused this turn."
 const ALLOWED_ONCE = "The person allowed this call once."
 
 export type GateAnswer =
-  | { readonly verdict: "allowed"; readonly reason: string }
+  | { readonly verdict: "allowed"; readonly reason: string; readonly standing: boolean }
   | { readonly verdict: "refused"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
   | { readonly verdict: "unavailable"; readonly reason: string; readonly text: string }
   | { readonly verdict: "pending"; readonly reason: string; readonly text: string }
@@ -250,7 +250,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     if (pass !== undefined) {
       held.delete(key)
       record(call, "allowed", pass.reason, pass.by)
-      return { verdict: "allowed", reason: pass.reason }
+      return { verdict: "allowed", reason: pass.reason, standing: false }
     }
     const turn = turnOf(call.sessionId)
     if (turn.refused.includes(key)) return refuse(call, key, permissions, REPEATED, "repeat", "waiting", turn)
@@ -259,7 +259,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     if (decision.kind === "unavailable") return unavailable(call, decision.reason)
     if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting", turn)
     record(call, "allowed", decision.reason, "checker")
-    return { verdict: "allowed", reason: decision.reason }
+    return { verdict: "allowed", reason: decision.reason, standing: true }
   }
 
   return {

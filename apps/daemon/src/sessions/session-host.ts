@@ -40,7 +40,7 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
-import { createCallGate, type CallGate } from "../permissions/call-gate"
+import { createCallGate, type CallGate, type GateAnswer } from "../permissions/call-gate"
 import type { ProgramJudgment } from "../permissions/gated-asks"
 import { programCallOf, programCommandOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
@@ -1319,13 +1319,17 @@ export const createSessionHost = (options: {
     }
   }
 
-  const judgeMappedCall = async (sessionId: string, door: string, call: ProgramCall, input: unknown, cwd: string | null, via: CallVia | null): Promise<ProgramCallAnswer> => {
-    if (!gate.covers(door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
+  const gateMappedCall = async (sessionId: string, door: string, call: ProgramCall, input: unknown, cwd: string | null, via: CallVia | null): Promise<GateAnswer> => {
+    if (!gate.covers(door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}` }
     const session = gatedSessionOf(sessionId)
-    if (session === null) return { verdict: "unavailable", reason: "The session is not on this daemon.", text: "PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused.", stopsTurn: false }
-    const answer = await gate.judge({ sessionId, caller: session.caller, cwd: via === null ? session.cwd ?? cwd : cwd ?? session.cwd, ...call, door, input, policy: null, via })
+    if (session === null) return { verdict: "unavailable", reason: "The session is not on this daemon.", text: "PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused." }
+    return gate.judge({ sessionId, caller: session.caller, cwd: via === null ? session.cwd ?? cwd : cwd ?? session.cwd, ...call, door, input, policy: null, via })
+  }
+
+  const judgeMappedCall = async (sessionId: string, door: string, call: ProgramCall, input: unknown, cwd: string | null, via: CallVia | null): Promise<ProgramCallAnswer> => {
+    const answer = await gateMappedCall(sessionId, door, call, input, cwd, via)
     if (answer.verdict === "refused") return answer
-    return { ...answer, text: answer.verdict === "allowed" ? "" : answer.text, stopsTurn: false }
+    return { verdict: answer.verdict, reason: answer.reason, text: answer.verdict === "allowed" ? "" : answer.text, stopsTurn: false }
   }
 
   const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer> => {
@@ -1402,10 +1406,10 @@ export const createSessionHost = (options: {
     const found = requireSession(sessionId)
     requireOwnership(sessionId, found.stationId, stationId, "a station judges only its own sessions' commands")
     const door = found.session.run?.kind === "conversation" ? found.session.run.program : null
-    if (door === null || !gate.covers(door)) return { verdict: "allowed", reason: "No checker gates this session's program." }
+    if (door === null || !gate.covers(door)) return { verdict: "allowed", reason: "No checker gates this session's program.", standing: false }
     const call = programCommandOf(door, decoded.argv as string[])
-    const answer = await judgeMappedCall(sessionId, door, call, { command: call.subject }, decoded.cwd as string | null, { kind: "on-behalf", stationId })
-    return { verdict: answer.verdict, reason: answer.reason }
+    const answer = await gateMappedCall(sessionId, door, call, { command: call.subject }, decoded.cwd as string | null, { kind: "on-behalf", stationId })
+    return answer.verdict === "allowed" ? { verdict: "allowed", reason: answer.reason, standing: answer.standing } : { verdict: answer.verdict, reason: answer.reason }
   }
 
   const admitGrantedCall = async <T>(

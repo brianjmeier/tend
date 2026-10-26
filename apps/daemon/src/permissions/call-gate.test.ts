@@ -92,7 +92,7 @@ const createGateWithout = () => {
 describe("a checker's answer", () => {
   test("an allow lets the call run with the checker's reason", async () => {
     const { gate, asked } = world()
-    expect(await gate.judge(callOf("bun test"))).toEqual({ verdict: "allowed", reason: "Ordinary local work." })
+    expect(await gate.judge(callOf("bun test"))).toEqual({ verdict: "allowed", reason: "Ordinary local work.", standing: true })
     expect(asked.map((call) => call.subject)).toEqual(["bun test"])
   })
 
@@ -208,7 +208,7 @@ describe("a checker whose review is backed up past its patience", () => {
     checker.answer({ allow: true, reason: "Read-only." })
     await settle()
     expect(told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `Bash grep -n x f` after your call stopped waiting: Read-only. Make the same call again within 3 minutes if you still need it; it runs once, at once." }])
-    expect(await gate.judge(callOf("grep -n x f"))).toEqual({ verdict: "allowed", reason: "Read-only." })
+    expect(await gate.judge(callOf("grep -n x f"))).toEqual({ verdict: "allowed", reason: "Read-only.", standing: false })
     expect(asked).toHaveLength(1)
   })
 
@@ -225,7 +225,7 @@ describe("a checker whose review is backed up past its patience", () => {
     const again = gate.judge(callOf("grep -n x f"))
     await settle()
     checker.answer({ allow: true, reason: "Read-only." })
-    expect(await again).toEqual({ verdict: "allowed", reason: "Read-only." })
+    expect(await again).toEqual({ verdict: "allowed", reason: "Read-only.", standing: true })
     expect(asked).toHaveLength(1)
   })
 })
@@ -243,7 +243,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     await settle()
     advance(41_000)
     checker.answers[0]!({ allow: true, reason: "Brian asked for the release." })
-    expect(await pending).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+    expect(await pending).toEqual({ verdict: "allowed", reason: "Brian asked for the release.", standing: true })
   })
 
   test("past 45 seconds the agent hears the call is pending, never that the checker is down, and the call has not run", async () => {
@@ -272,7 +272,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     checker.answers[0]!({ allow: true, reason: "Brian asked for the release." })
     await settle()
     expect(told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `Bash bun run release` after your call stopped waiting: Brian asked for the release. Make the same call again within 3 minutes if you still need it; it runs once, at once." }])
-    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release.", standing: false })
     expect(asked).toHaveLength(1)
     expect(gate.checks({})).toMatchObject([{ verdict: "allowed", by: "checker", reason: "Brian asked for the release." }])
   })
@@ -311,7 +311,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     expect(asked).toHaveLength(3)
     checker.answers[2]!({ allow: false, reason: "No word from Brian." })
     expect(await underPolicy).toMatchObject({ verdict: "refused", reason: "No word from Brian." })
-    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release.", standing: false })
   })
 
   test("a late allow lapses when its window passes unused, and the call is asked about again", async () => {
@@ -321,13 +321,13 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     await settle()
     expect(asked).toHaveLength(2)
     checker.answers[1]!({ allow: true, reason: "Still fine." })
-    expect(await late).toEqual({ verdict: "allowed", reason: "Still fine." })
+    expect(await late).toEqual({ verdict: "allowed", reason: "Still fine.", standing: true })
   })
 
   test("a late allow made again just inside its window still runs at once", async () => {
     const { gate, asked, advance } = await lateAllow()
     advance(LATE_PASS_MS - 1)
-    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release.", standing: false })
     expect(asked).toHaveLength(1)
   })
 
@@ -399,7 +399,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     await settle()
     advance(10_000)
     checker.answers[0]!({ allow: true, reason: "Deploys to staging are fine." })
-    expect(await again).toEqual({ verdict: "allowed", reason: "Deploys to staging are fine." })
+    expect(await again).toEqual({ verdict: "allowed", reason: "Deploys to staging are fine.", standing: true })
     expect(asked).toHaveLength(1)
     expect(told).toEqual([])
   })
@@ -442,7 +442,7 @@ describe("a session that leaves the board", () => {
     await settle()
     gate.sessionLeft("worker-1")
     answers[0]!({ allow: true, reason: "Fine." })
-    expect(await waiting).toEqual({ verdict: "allowed", reason: "Fine." })
+    expect(await waiting).toEqual({ verdict: "allowed", reason: "Fine.", standing: true })
   })
 
   test("hears no verdict that comes after it left, and keeps no pass from it", async () => {
@@ -460,7 +460,7 @@ describe("a session that leaves the board", () => {
     await settle()
     expect(asked).toHaveLength(2)
     answers[1]!({ allow: true, reason: "Fine again." })
-    expect(await later).toEqual({ verdict: "allowed", reason: "Fine again." })
+    expect(await later).toEqual({ verdict: "allowed", reason: "Fine again.", standing: true })
   })
 })
 
@@ -470,7 +470,7 @@ describe("the person's override", () => {
     await gate.judge(callOf("git push origin main"))
     const [refusal] = gate.checks({ sessionId: "worker-1" })
     expect(gate.allowOnce(refusal!.id)).toMatchObject({ sessionId: "worker-1", tool: "Bash", subject: "git push origin main" })
-    expect(await gate.judge(callOf("git push origin main"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
+    expect(await gate.judge(callOf("git push origin main"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once.", standing: false })
     expect(await gate.judge(callOf("git push origin main"))).toMatchObject({ verdict: "refused" })
     expect(asked).toHaveLength(2)
   })
@@ -482,7 +482,7 @@ describe("the person's override", () => {
     gate.allowOnce(gate.checks({})[0]!.id)
     expect(await gate.judge(edit("other words"))).toMatchObject({ verdict: "refused", reason: "No: /work/tend/a.ts" })
     expect(asked).toHaveLength(2)
-    expect(await gate.judge(edit("first"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
+    expect(await gate.judge(edit("first"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once.", standing: false })
   })
 
   test("only a refusal can be allowed once", async () => {
@@ -535,7 +535,7 @@ describe("a call a station runs for its session", () => {
     gate.allowOnce(gate.checks({})[0]!.id)
     answers[0]!({ allow: false, reason: "Not yours." })
     expect(await own).toMatchObject({ verdict: "refused", reason: "Not yours." })
-    expect(await gate.judge(forSession("gh pr list"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
+    expect(await gate.judge(forSession("gh pr list"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once.", standing: false })
   })
 })
 

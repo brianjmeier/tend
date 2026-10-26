@@ -72,7 +72,7 @@ const world = () => {
 				asked.resolve();
 				return held.promise;
 			}
-			return verdicts.get(input.argv.join(" ")) ?? { verdict: "allowed", reason: "Matched gh pr *." };
+			return verdicts.get(input.argv.join(" ")) ?? { verdict: "allowed", reason: "Matched gh pr *.", standing: true };
 		} },
 	} as unknown as MonitorTend;
 	const commands: ManagedCommandRunner = { run: async (argv, options) => {
@@ -319,7 +319,7 @@ test("a monitor's command runs only once the gate allows it as its owner's own c
 
 test("a command allowed once is judged again on its next call with the same argv and cwd, and refused then it never runs", async () => {
 	const w = world();
-	w.judge("gh pr list", { verdict: "allowed", reason: "The person allowed this call once." });
+	w.judge("gh pr list", { verdict: "allowed", reason: "The person allowed this call once.", standing: false });
 	await addCommand(w, "open-prs", 'await api.run(["gh", "pr", "list"]); await api.run(["gh", "pr", "list"]); return { status: "ok", summary: "read" };');
 	expect(w.judged).toHaveLength(2);
 	w.judge("gh pr list", { verdict: "refused", reason: "Only once." });
@@ -329,6 +329,16 @@ test("a command allowed once is judged again on its next call with the same argv
 	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "gh pr list was refused: Only once." } });
 });
 
+test("a command the checker allowed stands for the monitor: its later runs with the same argv and cwd run it without asking again", async () => {
+	const w = world();
+	await addCommand(w, "open-prs", COMMAND_SOURCE);
+	await w.monitorRunner.tick(w.tend, running);
+	await w.monitorRunner.tick(w.tend, running);
+	expect(w.judged).toHaveLength(1);
+	expect(w.ran).toHaveLength(3);
+	expect(await w.only()).toMatchObject({ runs: 3, last: { status: "ok", summary: "3 open" } });
+});
+
 test("a refused or unjudged command is asked again on the next run, so an allow-once reaches it; three unanswered runs pause the monitor and stop the asks", async () => {
 	const w = world();
 	await addCommand(w, "open-prs", COMMAND_SOURCE);
@@ -336,7 +346,7 @@ test("a refused or unjudged command is asked again on the next run, so an allow-
 	await w.store.patchCheck("monitor-1", (current) => ({ ...current, source: 'await api.run(["git", "fetch"]); return { status: "ok", summary: "fetched" };', updatedAt: "2026-10-09T13:00:00.000Z" }));
 	await w.monitorRunner.tick(w.tend, running);
 	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "git fetch was refused: No fetches." } });
-	w.judge("git fetch", { verdict: "allowed", reason: "The person allowed this call once." });
+	w.judge("git fetch", { verdict: "allowed", reason: "The person allowed this call once.", standing: false });
 	await w.monitorRunner.tick(w.tend, running);
 	expect(await w.only()).toMatchObject({ consecutiveFailures: 0, last: { status: "ok", summary: "fetched" } });
 	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list", "git fetch"]);
@@ -354,6 +364,25 @@ test("a check that names a daemon global is refused at add, naming it, and never
 	await expect(addCommand(w, "builds", 'const make = api.log.constructor; return make("return 1")();')).rejects.toThrow("A monitor cannot use constructor");
 	expect(await w.store.list()).toEqual([]);
 	expect(w.judged).toEqual([]);
+});
+
+test("a check that reaches the prototype chain by a quoted name, or spells a name with a \\u escape, is refused at add and never runs", async () => {
+	const w = world();
+	const reads = 'return { status: "ok", summary: String(make("return process")().env.HOME) };';
+	await expect(addCommand(w, "quoted", `const make = api.log["constructor"]; ${reads}`)).rejects.toThrow("A monitor cannot use constructor");
+	await expect(addCommand(w, "single", `const make = api.log['constructor']; ${reads}`)).rejects.toThrow("A monitor cannot use constructor");
+	await expect(addCommand(w, "proto", 'const make = api.log.__proto__; return { status: "ok", summary: String(make) };')).rejects.toThrow("A monitor cannot use __proto__");
+	await expect(addCommand(w, "prototype", 'const make = Object.getPrototypeOf(api.log).prototype; return { status: "ok", summary: String(make) };')).rejects.toThrow("A monitor cannot use prototype");
+	await expect(addCommand(w, "escaped", 'return { status: "ok", summary: String(pro\\u0063ess.env.HOME) };')).rejects.toThrow("A monitor cannot write a \\u escape outside a string");
+	await expect(addCommand(w, "escaped-key", `const make = api.log.\\u0063onstructor; ${reads}`)).rejects.toThrow("A monitor cannot write a \\u escape outside a string");
+	expect(await w.store.list()).toEqual([]);
+	expect(w.judged).toEqual([]);
+});
+
+test("a name built at run time still reaches the station's realm: the scope is closed to names a source spells, not an isolate", async () => {
+	const w = world();
+	const source = 'const make = api.log["con" + "structor"]; return { status: "ok", summary: typeof make("return process")() };';
+	expect(await addCommand(w, "computed", source)).toMatchObject({ first: { status: "ok", summary: "object" } });
 });
 
 test("a stored check that reads process.env fails without reading it", async () => {
@@ -382,7 +411,7 @@ test("a command whose verdict comes after its monitor timed out never starts", a
 	await asked;
 	await w.clock.advance(5_000);
 	await ticking;
-	answer({ verdict: "allowed", reason: "Allowed late." });
+	answer({ verdict: "allowed", reason: "Allowed late.", standing: true });
 	await nextTurn();
 	expect(await w.only()).toMatchObject({ last: { status: "error", summary: "The monitor timed out after 5000ms." } });
 	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
@@ -398,7 +427,7 @@ test("a command whose verdict comes after its station stopped never starts", asy
 	await asked;
 	stopping.abort();
 	await ticking;
-	answer({ verdict: "allowed", reason: "Allowed late." });
+	answer({ verdict: "allowed", reason: "Allowed late.", standing: true });
 	await nextTurn();
 	expect(w.ran.map((command) => command.argv.join(" "))).toEqual(["gh pr list"]);
 });
