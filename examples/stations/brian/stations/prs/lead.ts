@@ -17,7 +17,7 @@ export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "explain", "refresh",
 	"fix", "review", "verdict", "followups", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
 	"push", "post", "discard", "set-draft", "auto-merge", "rebase", "squash", "close",
-	"fixing", "reviewing", "watchPrs",
+	"fixing", "reviewing", "setReviewerRule", "clearReviewerRule", "watchPrs",
 ] as const;
 
 export const leadSkill = (station: string): LeadSkill => ({
@@ -36,6 +36,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.rebase\` and \`actions.${station}.squash\` (both rewrite his branch; a conflict starts a fixer), \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
+		`His reviewer rule, only when he asks: \`actions.${station}.setReviewerRule\` with \`{logins, project?}\` (GitHub logins; a Linear project id narrows it to that project's PRs) requests them on each of his ready, green PRs with no reviewer, now and on every pass, until \`actions.${station}.clearReviewerRule\`. Do not request reviewers by hand for a PR the rule covers.`,
 	],
 	monitors: [
 		`To wait until pull requests are ready at their current head — CI green there, the review bot approved that head — arm \`actions.${station}.watchPrs\` with \`{name, prs, require, then?}\`: \`prs\` is PR numbers ("3958") or \`["open"]\` for every open PR, including ones opened later; \`require\` lists \`ci-green-at-head\` and/or \`bot-approved-at-head\`. It mails you once per head, one mail a pass naming every PR newly met, and keeps watching new pushes until you remove it; \`then: {kind: "act", action, input}\` instead runs that action as you for each PR met, with \`pr\` added to its input; such a watch names its PRs (never \`["open"]\`) and is refused when armed if the action would be refused on any of them. Use it, not \`watch\`, for CI and review-bot conditions.`,
