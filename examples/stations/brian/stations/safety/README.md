@@ -109,11 +109,21 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      (`{ check, session, claim }`), once per check. Safety hands that
      session's own reviewer Brian's typed messages there (mail, station
      prompts and agent text left out); it answers with
-     `actions.safety.brianSaid` (`{ question, said, quote }`) and reveals
-     nothing else. Safety counts `said` only when the quote is Brian's own
-     words there. An allow then carries the quote and its session; without
-     them, or with no answer within 2 minutes, the check is refused with
-     "Ask Brian in this session." Only reviewers hold either action.
+     `actions.safety.brianSaid` (`{ question, said, quote, serves, notShown }`)
+     and reveals nothing else. It is asked two things: did Brian ask for this
+     act there, or for a goal the act directly serves? Brian told sandy-bear
+     "when all document identity prs are merged ... let them know"; the
+     herald's once-only trigger that mails sandy-bear when those PRs merge
+     serves that goal, so the answer is `said: true` with `serves` naming it.
+     That only settles that his words cover the act: writes, merges, posts
+     and outside reach still meet the asking session's own rules. Safety
+     counts `said` only when the quote is Brian's own words there. An allow
+     then carries the quote and its session ("serves Brian's order in
+     sandy-bear: …" for a goal); without them, or with no answer within 2
+     minutes, the check is refused with "Ask Brian in this session." Safety
+     reads the whole conversation; when the question still leaves older lines
+     out it names their count and dates, and a `notShown` answer is refused
+     naming that gap. Only reviewers hold either action.
    - Every other call it tries is refused, except `mcp__tend__*` and Pi's
      `codemode` tool, which reach Tend, where each call is judged on its own.
 

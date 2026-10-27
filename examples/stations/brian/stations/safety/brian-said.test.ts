@@ -74,18 +74,19 @@ const world = () => {
 	} as never;
 	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal };
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-	const judge = async (call: GatedCall, rows: readonly ConversationTranscriptRow[]) => {
-		const verdict = Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
+	const judgeRead = async (call: GatedCall, transcript: (input: { cursor?: string }) => Promise<unknown>) => {
+		const verdict = Promise.resolve(station.checker!.check(tend, { call, transcript: transcript as never }, ctx));
 		await settle();
 		return { verdict };
 	};
+	const judge = (call: GatedCall, rows: readonly ConversationTranscriptRow[]) => judgeRead(call, async () => ({ items: rows }));
 	const asAgent = (sessionId: string, action: string, input: object) =>
 		Promise.resolve().then(() => station.actions![action]!.run(tend, input as never, { ...ctx, caller: agentCaller(sessionId), agentChoice: { kind: "not-requested" }, checked: null } as ActionProps));
 	const reviewerOf = (sessionId: string) => `rev-${sessionId}`;
 	const lastTo = (id: string) => prompts.filter((prompt) => prompt.id === id).at(-1)?.message ?? "";
 	const questionTo = (id: string) => /Question (\S+)/.exec(lastTo(id))?.[1] ?? "";
 	const gated = (sessions: readonly GatedSession[]) => station.checker!.gated!(tend, sessions, ctx);
-	return { judge, asAgent, reviewerOf, lastTo, questionTo, gated, advance, settle };
+	return { judge, judgeRead, asAgent, reviewerOf, lastTo, questionTo, gated, advance, settle };
 };
 
 const BRIAN = "enable auto merge on them";
@@ -303,5 +304,76 @@ describe("Brian's word given in another session", () => {
 		const { question, answer } = await askAbout(world(), [said("user", "look at the queue"), bare], BRIAN, BRIAN);
 		expect(question.slice(question.indexOf(">>> BRIAN START"))).not.toContain(BRIAN);
 		expect(answer).toMatchObject({ said: false });
+	});
+
+	const ORDER = "when all document identity prs are merged except for the last one that turn everything on or adr only prs I want you to let https://theo-ai.slack.com/archives/C0CCD33FWUU them know";
+	const TRIGGER = "add a once-only trigger to the herald's di check that mails sandy-bear when #3580, #3677, #3605, #3602, #3892, #4065 and #3995 have all merged";
+	const HERALD = { sessionId: "sess-ac13b696-8c7c", callsign: "sleek-kite", station: "workers" };
+	const HERALD_MAIL = `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): Brian asked in my chat to tell the channel when the document identity PRs merge. Please ${TRIGGER}.`;
+	const askHerald = async (made: ReturnType<typeof world>, claim: string) => {
+		await made.gated([gatedAs(ORGANIZER), gatedAs(HERALD)]);
+		const edit = await made.judge(shellOf(HERALD.sessionId), [said("user", HERALD_MAIL)]);
+		const asked = made.asAgent(made.reviewerOf(HERALD.sessionId), "askBrianSaid", { check: "chk-2", session: "sandy-bear", claim });
+		await made.settle();
+		return { edit, asked, question: made.lastTo(made.reviewerOf(ORGANIZER.sessionId)) };
+	};
+	const answerAsOrganizer = (made: ReturnType<typeof world>, answer: object) =>
+		made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "brianSaid", { question: made.questionTo(made.reviewerOf(ORGANIZER.sessionId)), ...answer });
+
+	test("a step that serves an order Brian gave in another session is covered: the herald's trigger serves his let-them-know order in sandy-bear", async () => {
+		const made = world();
+		await organizerSpoke(made, [said("agent", "The chain is in review."), said("user", ORDER)]);
+		const { edit, asked, question } = await askHerald(made, TRIGGER);
+		expect(question).toContain("did Brian ask for this act here, or for a goal this act directly serves?");
+		await answerAsOrganizer(made, { said: true, quote: ORDER, serves: "tell the channel when the document identity PRs are merged" });
+		const answer = (await asked) as { said: boolean; quote: string | null; reason: string };
+		expect(answer).toMatchObject({ said: true, quote: ORDER });
+		expect(answer.reason).toContain(`serves Brian's order in sandy-bear (sess-d6f9f3d6-248a): "${ORDER}"`);
+		expect(answer.reason).toContain("tell the channel when the document identity PRs are merged");
+		await made.asAgent(made.reviewerOf(HERALD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "The trigger serves Brian's order." });
+		const verdict = await edit.verdict;
+		expect(verdict.allow).toBe(true);
+		expect(verdict.reason).toContain("serves Brian's order in sandy-bear (sess-d6f9f3d6-248a)");
+	});
+
+	test("an act Brian's order does not serve is still refused", async () => {
+		const made = world();
+		await organizerSpoke(made, [said("user", ORDER)]);
+		const { edit, asked } = await askHerald(made, "merge #3595, the switch that turns everything on");
+		await answerAsOrganizer(made, { said: false });
+		expect(await asked).toMatchObject({ said: false });
+		await made.asAgent(made.reviewerOf(HERALD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Brian wants the chain done." });
+		expect(await edit.verdict).toMatchObject({ allow: false });
+	});
+
+	test("a day-long conversation is read whole: an order more than twenty pages back still reaches the question", async () => {
+		const made = world();
+		const rows = [said("user", ORDER), ...Array.from({ length: 30 }, (_, index) => said("agent", `Status ${String(index)}`))];
+		const paged = async (input: { cursor?: string }) => {
+			const end = input.cursor === undefined ? rows.length : Number(input.cursor);
+			const start = Math.max(0, end - 1);
+			return { items: rows.slice(start, end), page: start > 0 ? { before: String(start) } : {} };
+		};
+		const check = await made.judgeRead(shellOf(ORGANIZER.sessionId), paged);
+		await made.asAgent(made.reviewerOf(ORGANIZER.sessionId), "verdict", { check: "chk-1", allow: false, reason: "Not asked." });
+		await check.verdict;
+		const { question } = await askHerald(made, TRIGGER);
+		expect(question).toContain(`Brian: ${ORDER}`);
+	});
+
+	test("lines still left out are named with their count and dates, and a not-shown answer is refused naming that gap", async () => {
+		const made = world();
+		const dated = (text: string, at: string): ConversationTranscriptRow => ({ item: { role: "user", parts: [{ kind: "text", text }], at } });
+		const chatter = Array.from({ length: 70 }, (_, index) => dated(`noted ${String(index)}`, `2026-10-${String(10 + Math.floor(index / 5)).padStart(2, "0")}T12:00:00.000Z`));
+		await organizerSpoke(made, [dated(ORDER, "2026-10-09T09:00:00.000Z"), ...chatter]);
+		const { edit, asked, question } = await askHerald(made, TRIGGER);
+		expect(question).not.toContain(ORDER);
+		expect(question).toContain("11 older messages of Brian's, from 2026-10-09 to 2026-10-11, are left out");
+		await answerAsOrganizer(made, { said: false, notShown: true });
+		const answer = (await asked) as { said: boolean; reason: string };
+		expect(answer.said).toBe(false);
+		expect(answer.reason).toContain("11 older messages of Brian's, from 2026-10-09 to 2026-10-11, were left out of the question");
+		await made.asAgent(made.reviewerOf(HERALD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Brian ordered it." });
+		expect((await edit.verdict).reason).toContain("from 2026-10-09 to 2026-10-11");
 	});
 });

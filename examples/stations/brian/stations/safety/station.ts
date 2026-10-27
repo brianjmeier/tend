@@ -25,7 +25,7 @@ export const RESTART_WAIT_MS = 15_000;
 const RESTART_WAIT_MOST_MS = 240_000;
 const SETTLE_MS = 20_000;
 export const BRIAN_SAID_WAIT_MS = 120_000;
-const BRIAN_SAID_MAX_PAGES = 20;
+const BRIAN_SAID_MAX_PAGES = 200;
 const ASK_WITH_TEND = "Ask with mcp__tend__sessions_ask: it puts your question on your board and you keep working.";
 const NATIVE_ASKS: Readonly<Record<string, string>> = { AskUserQuestion: ASK_WITH_TEND, ask_user: ASK_WITH_TEND };
 const REVIEWER_REACHES_TEND = "The reviewer reaches Tend to answer; Tend judges that call on its own.";
@@ -69,8 +69,10 @@ const askInput = {
 } as const;
 const answerInput = {
 	question: { type: "string", description: "The id the question named." },
-	said: { type: "boolean", description: "true only when Brian's own messages listed in the question say the claim." },
+	said: { type: "boolean", description: "true only when Brian's own messages listed in the question ask for the act, or for a goal the act directly serves." },
 	quote: { type: "string", optional: true, description: "Brian's exact words that say it, copied from the question. Nothing else from the conversation." },
+	serves: { type: "string", optional: true, description: "When the act serves Brian's goal rather than repeating it: that goal, in a few words." },
+	notShown: { type: "boolean", optional: true, description: "true when the claim could rest on Brian's older messages the question left out." },
 } as const;
 
 const personOnly = (ctx: ActionProps): void => {

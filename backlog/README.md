@@ -273,6 +273,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-119 — watchSlack reads the Slack login in the station, not through a shell command Safety refuses](upkeep/issues/119-watch-slack-reads-login-in-station.md) | bug | done |
 | [UPK-120 — Each build carries its station types and installs them when it starts, so the station sync checks against what is running](upkeep/issues/120-station-types-ship-with-the-build.md) | bug | done |
 | [UPK-121 — One lock keeper per project, and restacks told bottom-up](upkeep/issues/121-one-lock-keeper-per-project.md) | bug | done |
+| [UPK-122 — Safety's cross-session check allows a step that serves an order Brian gave in the other session](upkeep/issues/122-brian-said-covers-steps-serving-his-order.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
