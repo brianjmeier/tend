@@ -48,7 +48,7 @@ const grown = (clauses: readonly FilterClause[]): readonly FilterClause[] => (cl
 export const chosen = (clauses: readonly FilterClause[], at: number, facet: Facet, value: string): FilterClause[] =>
   grown(clauses).map((clause, index) => (index === at ? withFacet(clause, facet, value) : clause))
 
-const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], choices: FilterChoices | undefined) => string>> = {
+export const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], choices: FilterChoices | undefined) => string>> = {
   assignee: (value, choices) => assigneeWord(String(value), choices),
   cycle: (value) => capitalized(String(value)),
   status: (value) => statusWordsOf(value as readonly Status[]),
@@ -85,7 +85,7 @@ const cycleChoices = (filter: FilterState): Choice[] => {
   ]
 }
 
-const CHOICES: Readonly<Record<Facet, (filter: FilterState) => Choice[]>> = {
+export const CHOICES: Readonly<Record<Facet, (filter: FilterState) => Choice[]>> = {
   assignee: (filter) => [
     { value: "me", title: "Me" },
     ...(filter.choices?.assignees ?? []).map((assignee) => ({ value: assignee.id, title: assigneeWord(assignee.name) })),
@@ -97,8 +97,8 @@ const CHOICES: Readonly<Record<Facet, (filter: FilterState) => Choice[]>> = {
   project: (filter) => [...(filter.choices?.projects ?? []).map((project) => ({ value: project.id, title: project.name })), { value: ANY, title: "Any" }],
 }
 
-const FACET_ICON: Readonly<Record<Facet, IconName>> = { assignee: "users", cycle: "clock", status: "list", project: "package" }
-const FACET_LABEL: Readonly<Record<Facet, string>> = { assignee: "Assignee", cycle: "Cycle", status: "Status", project: "Project" }
+export const FACET_ICON: Readonly<Record<Facet, IconName>> = { assignee: "users", cycle: "clock", status: "list", project: "package" }
+export const FACET_LABEL: Readonly<Record<Facet, string>> = { assignee: "Assignee", cycle: "Cycle", status: "Status", project: "Project" }
 
 const matches = (text: string, terms: readonly string[]): boolean => {
   const folded = searchText(text)

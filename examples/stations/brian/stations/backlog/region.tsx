@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import {
 	Banner,
 	CarryGhost,
@@ -40,6 +40,8 @@ import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
 import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import type { Plate as PlateId } from "./view";
+import { backlogFilter, drawnClausesOf, storedOfDraw } from "./filter-adapter";
+import { filterKitOf, type FilterKit } from "./lib/filter-kit";
 
 
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
@@ -101,7 +103,53 @@ const readStandingOf = (ms: number | null): string => (ms === null ? "not read y
 
 const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
 
-export default function BacklogView({ draw, sessions, dispatch, stage, filtersOpen = false, project = null }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null }) {
+type BacklogProps = RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null };
+type KitFiltering = { readonly button: ReactNode; readonly readout: ReactNode };
+
+function KitFilteredBacklog({ filterKit, ...props }: BacklogProps & { readonly filterKit: FilterKit }) {
+	const { draw, dispatch, stage, filtersOpen = false, project = null } = props;
+	const filter = filterKit.usePageFilter(filterKit.store, "backlog", { seed: draw === null ? null : storedOfDraw(draw.filter), override: null });
+	const adapter = useMemo(() => backlogFilter(draw?.filter ?? { current: [], isDefault: true }), [draw?.filter]);
+	const modeOf = (query?: string) => filterKit.filterCommandCenter(adapter, filter.stored, filter.change, query);
+	const latestMode = useRef(modeOf);
+	latestMode.current = modeOf;
+	const dispose = useRef<(() => void) | undefined>(undefined);
+	const open = (query?: string) => {
+		dispose.current?.();
+		dispose.current = stage.openCommandCenter?.(latestMode.current(query));
+	};
+	const { registerCommandCenter } = stage;
+	useEffect(() => registerCommandCenter?.(() => latestMode.current()), [registerCommandCenter]);
+	useEffect(() => {
+		if (filtersOpen && filter.ready) open(project === null || draw === null ? undefined : projectWord(project, draw.filter.choices));
+	}, [filter.ready]);
+	useEffect(() => () => dispose.current?.(), []);
+	const wanted = JSON.stringify(drawnClausesOf(filter.stored.current));
+	const sent = useRef<string | null>(null);
+	const drawnNow = draw === null ? null : JSON.stringify(drawnClausesOf(storedOfDraw(draw.filter).current));
+	useEffect(() => {
+		if (!filter.ready || drawnNow === null || wanted === drawnNow || wanted === sent.current) return;
+		sent.current = wanted;
+		void dispatch("filters", { clauses: drawnClausesOf(filter.stored.current) }).catch(() => { sent.current = null; });
+	}, [filter.ready, wanted, drawnNow]);
+	const filtering: KitFiltering = {
+		button: <filterKit.FiltersButton adapter={adapter} stored={filter.stored} onOpen={() => open()} disabled={stage.openCommandCenter === undefined} />,
+		readout: (
+			<span className="flex flex-wrap items-center gap-1 px-[18px] pt-2 text-note text-muted phone:px-4">
+				<filterKit.FilterReadout adapter={adapter} filter={filter} />
+				{draw?.filter.listed === undefined ? null : <span data-filter-cost="" className="font-mono text-fact text-faint">{filterChipsOf(draw.filter).listed}</span>}
+			</span>
+		),
+	};
+	return <BacklogPage {...props} kitFiltering={filtering} />;
+}
+
+export default function BacklogView(props: BacklogProps) {
+	const filterKit = filterKitOf(props.stage);
+	return filterKit === null ? <BacklogPage {...props} kitFiltering={null} /> : <KitFilteredBacklog {...props} filterKit={filterKit} />;
+}
+
+function BacklogPage({ draw, sessions, dispatch, stage, filtersOpen = false, project = null, kitFiltering }: BacklogProps & { readonly kitFiltering: KitFiltering | null }) {
 	const station = useStationView();
 	const screen = useScreen();
 	const controls = useControls(dispatch);
@@ -198,7 +246,7 @@ export default function BacklogView({ draw, sessions, dispatch, stage, filtersOp
 		}));
 	};
 	useEffect(() => {
-		if (filtersOpen) openCenter("filters");
+		if (filtersOpen && kitFiltering === null) openCenter("filters");
 		return () => dispose.current?.();
 	}, []);
 
@@ -207,9 +255,11 @@ export default function BacklogView({ draw, sessions, dispatch, stage, filtersOp
 		<>
 			{draw === null ? null : (
 				<RegionActions>
-					<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
-						className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
-						onClick={() => openCenter("filters")}><Icon name="search" size={13} /> Filters</button>
+					{kitFiltering === null ? (
+						<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
+							className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+							onClick={() => openCenter("filters")}><Icon name="search" size={13} /> Filters</button>
+					) : kitFiltering.button}
 					<NewTicket controls={controls} hands={hands} />
 					<ModeRail draw={draw} name="speccing" controls={controls} />
 					<ModeRail draw={draw} name="starting" controls={controls} />
@@ -224,7 +274,7 @@ export default function BacklogView({ draw, sessions, dispatch, stage, filtersOp
 					/>
 				</RegionActions>
 			)}
-			{draw === null ? null : <FilterReadout draw={draw} />}
+			{draw === null ? null : kitFiltering === null ? <FilterReadout draw={draw} /> : kitFiltering.readout}
 			{screenOf === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (

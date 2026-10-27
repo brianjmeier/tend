@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, FOCUS_RING, Icon, IconButton, type LifeState, RegionActions, type RegionProps, StateDot, Suggestion, Switch, useIntents, useStationView } from "tend/kit";
 import { projectCellKey } from "./lib/projects";
 
@@ -6,8 +6,10 @@ import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL, type Attention, LIFE_OF_ATTENTION } from "./lib/inbox";
 import { isProjectCellOpen, projectFoldOf } from "./lib/projects/group";
 import { pageOf } from "./page";
-import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
+import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue, type PrSearchRecord } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
+import { filterOfPrFilters, prsFilter } from "./pr-filter-adapter";
+import { filterKitOf, type FilterKit } from "./lib/filter-kit";
 import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
 import { prSearchRecords, readAgeWord } from "./presentation";
@@ -22,13 +24,18 @@ import type { PrsDraw, Row } from "./view";
 const FOLDED_BY_DEFAULT: readonly Attention[] = ["idle"];
 const NO_FOLDS: ReadonlySet<never> = new Set();
 
+const recordOf = (row: Row): PrSearchRecord => ({
+	number: row.number, title: row.title, author: row.author, status: row.plateLabel, summary: row.headline,
+	...(row.project === null ? {} : { project: row.project.name }),
+	keywords: row.state === "needs" && !row.isMine ? ["Asked you"] : [],
+	fields: [{ label: "URL", value: row.url }, { label: "Branch", value: row.branch }],
+});
+
 const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
-	rows.filter((row) => matchesPrFilters({
-		number: row.number, title: row.title, author: row.author, status: row.plateLabel, summary: row.headline,
-		...(row.project === null ? {} : { project: row.project.name }),
-		keywords: row.state === "needs" && !row.isMine ? ["Asked you"] : [],
-		fields: [{ label: "URL", value: row.url }, { label: "Branch", value: row.branch }],
-	}, filters, query));
+	rows.filter((row) => matchesPrFilters(recordOf(row), filters, query));
+
+type PrFiltering = { readonly keep: (rows: readonly Row[]) => Row[]; readonly active: boolean; readonly controls: ReactNode };
+type PrsProps = RegionProps<PrsDraw, WorkerCard> & { readonly filters?: FilterValue };
 
 export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query), draw.projects);
 
@@ -89,14 +96,57 @@ const stackedWord = (count: number): string => (count === 1 ? "the PR" : `the ${
 
 const readWord = (ms: number | null): string => (ms === null ? "not read yet" : `read ${readAgeWord(ms)}`);
 
-export default function PrsView({ draw, sessions, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: RegionProps<PrsDraw, WorkerCard> & { readonly filters?: FilterValue }) {
+function OwnFilteredPrs(props: PrsProps) {
+	const { draw, stage, filters: initialFilters = NO_PR_FILTERS } = props;
 	const [filters, setFilters] = useState(initialFilters);
+	const [query, setQuery] = useState("");
+	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
+	const kept = useCallback((rows: readonly Row[]) => keep(rows, filters, query), [filters, query]);
+	const active = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0 || (filters.projects?.length ?? 0) > 0;
+	const controls = <PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />;
+	return <PrsPage {...props} filtering={{ keep: kept, active, controls }} />;
+}
+
+function LibraryFilteredPrs({ filterKit, ...props }: PrsProps & { readonly filterKit: FilterKit }) {
+	const { draw, stage } = props;
+	const override = props.filters === undefined ? null : filterOfPrFilters(props.filters);
+	const filter = filterKit.usePageFilter(filterKit.store, "prs", { seed: filterKit.EMPTY_STORED_FILTER, override });
+	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
+	const adapter = useMemo(() => prsFilter(records), [records]);
+	const current = filter.stored.current;
+	const kept = useCallback((rows: readonly Row[]) => rows.filter((row) => filterKit.matchFilter(adapter, current, recordOf(row))), [filterKit, adapter, current]);
+	const modeOf = () => filterKit.filterCommandCenter(adapter, filter.stored, filter.change);
+	const latestMode = useRef(modeOf);
+	latestMode.current = modeOf;
+	const dispose = useRef<(() => void) | undefined>(undefined);
+	const open = () => {
+		dispose.current?.();
+		dispose.current = stage.openCommandCenter?.(latestMode.current());
+	};
+	const { registerCommandCenter } = stage;
+	useEffect(() => registerCommandCenter?.(() => latestMode.current()), [registerCommandCenter]);
+	useEffect(() => {
+		if (stage.key === "filters" && filter.ready) open();
+	}, [filter.ready]);
+	useEffect(() => () => dispose.current?.(), []);
+	const controls = <span className="flex min-w-0 flex-wrap items-center gap-2">
+		<filterKit.FiltersButton adapter={adapter} stored={filter.stored} onOpen={open} disabled={stage.openCommandCenter === undefined} />
+		<filterKit.FilterReadout adapter={adapter} filter={filter} />
+	</span>;
+	return <PrsPage {...props} filtering={{ keep: kept, active: filterKit.narrowsItems(current), controls }} />;
+}
+
+export default function PrsView(props: PrsProps) {
+	const filterKit = filterKitOf(props.stage);
+	return filterKit === null ? <OwnFilteredPrs {...props} /> : <LibraryFilteredPrs {...props} filterKit={filterKit} />;
+}
+
+function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { readonly filtering: PrFiltering }) {
 	const station = useStationView();
 	const drawn = draw?.rows ?? [];
 	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch, projectionOf: projectionOf(drawn) });
 	const shown = asDrawn(intents.rows);
 	const controls = intents.controls;
-	const [query, setQuery] = useState("");
 	const [folded, toggleTier] = useFolds(`tend.prs.${station.id}.tiers.v1`, FOLDED_BY_DEFAULT);
 	const [projectFolds, toggleProject] = useFolds<string>(`tend.prs.${station.id}.projects.v1`);
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
@@ -110,17 +160,16 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 	const draftStack = (stack: StackSuggestion) => {
 		stack.stacked.forEach((number) => controls.run(controlKey("set-draft", String(number)), "set-draft", { pr: number, draft: true }));
 	};
-	const screen = useMemo(() => (draw === null ? null : screenOf({ ...draw, rows: shown }, query, filters)), [draw, query, filters, shown]);
+	const screen = useMemo(() => (draw === null ? null : pageOf(filtering.keep(shown), draw.projects)), [draw, filtering.keep, shown]);
 	const refresh = controls.state("refresh");
-	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0 || (filters.projects?.length ?? 0) > 0;
-	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
+	const isFiltering = filtering.active;
 	const toggleRow = (pr: number) => setRowFolds((held) => toggled(held, pr));
 	if (draw !== null && draw.unreadable !== null) return <EmptyState icon="git">{draw.unreadable}</EmptyState>;
 	return (
 		<>
 			{draw === null ? null : (
 				<RegionActions>
-					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
+					{filtering.controls}
 					<span data-modes="" className="inline-flex items-center gap-6">
 						<ModeRail draw={draw} name="reviewing" controls={controls} />
 						<ModeRail draw={draw} name="fixing" controls={controls} />
@@ -167,15 +216,15 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 						</div>
 					)}
 					{screen.tiers.map(({ attention: id, count, cells }, place) => {
-						const open = filtering || !folded.has(id) || (id === "running" && shown.some((row) => row.pending));
-						const folds = filtering ? NO_FOLDS : projectFolds;
+						const open = isFiltering || !folded.has(id) || (id === "running" && shown.some((row) => row.pending));
+						const folds = isFiltering ? NO_FOLDS : projectFolds;
 						return (
 							<div key={id} data-tier={id} className={ROW}>
 								<div className={cx(ROW, "sticky top-7 z-[1] bg-surface @max-[1100px]/prs:top-0")}>
 									<GroupHeader label={ATTENTION_LABEL[id]} count={count} open={open} onToggle={() => toggleTier(id)} first={place === 0} dot={null} />
 								</div>
 								{open ? cells.map((cell, at) => {
-									const lines = cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? NO_FOLDS : rowFolds} onFold={toggleRow} />);
+									const lines = cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={isFiltering ? NO_FOLDS : rowFolds} onFold={toggleRow} />);
 									const fold = projectFoldOf(id, cell);
 									if (fold === null || !cell.headed) return <Fragment key={projectCellKey(cell, at)}>{lines}</Fragment>;
 									const isOpen = isProjectCellOpen(id, cell, folds);
@@ -189,7 +238,7 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 							</div>
 						);
 					})}
-					{screen.tiers.length === 0 ? <div className="col-span-full"><EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState></div> : null}
+					{screen.tiers.length === 0 ? <div className="col-span-full"><EmptyState icon="git">{isFiltering ? "No pull requests match these filters" : "No pull requests"}</EmptyState></div> : null}
 				</div>
 			)}
 		</>

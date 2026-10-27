@@ -28,6 +28,8 @@ import {
 	type IntakePrefill,
 } from "tend/kit";
 import { isLeadSession, LeadSlot } from "./lib/lead-slot";
+import { filterKitOf, type FilterKit, type PageFilter } from "./lib/filter-kit";
+import { workersFilter } from "./worker-filter";
 import { LEAD_REF } from "./lead-ref";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
@@ -118,7 +120,19 @@ const archiveOutcomeOf = (answer: object): ArchiveOutcome => {
 	};
 };
 
-export default function WorkersView({ draw, sessions: everySession, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
+type KitFiltering = { readonly kit: FilterKit; readonly filter: PageFilter };
+
+function KitFilteredWorkers({ kit, ...props }: RegionProps<WorkerRegion, WorkerCard> & { readonly kit: FilterKit }) {
+	const filter = kit.usePageFilter(kit.store, "workers", { seed: kit.EMPTY_STORED_FILTER, override: null });
+	return <WorkersPage {...props} filtering={{ kit, filter }} />;
+}
+
+export default function WorkersView(props: RegionProps<WorkerRegion, WorkerCard>) {
+	const kit = filterKitOf(props.stage);
+	return kit === null ? <WorkersPage {...props} filtering={null} /> : <KitFilteredWorkers {...props} kit={kit} />;
+}
+
+function WorkersPage({ draw, sessions: everySession, dispatch, stage, filtering }: RegionProps<WorkerRegion, WorkerCard> & { readonly filtering: KitFiltering | null }) {
 	const sessions = useMemo(() => everySession.filter((session) => !isLeadSession(session, LEAD_REF)), [everySession]);
 	const mintId = useMintId();
 	useAskSettlementDraw(draw, sessions);
@@ -182,7 +196,25 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	const now = Math.floor(useNow() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
 	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, codeFactsOf(draw), now, login, draw?.asks ?? [], draw?.filed ?? {}, draw?.handoffs ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
-	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders, draw?.projects ?? []), [rows, groupBy, draw?.folders, draw?.projects]);
+	const origins = useMemo(() => new Map((draw?.workers ?? []).map((worker) => [worker.slot, worker.origin])), [draw?.workers]);
+	const filterAdapter = useMemo(() => workersFilter(rows, origins), [rows, origins]);
+	const current = filtering?.filter.stored.current ?? null;
+	const shown = useMemo(() => (filtering === null || current === null ? rows : rows.filter((row) => filtering.kit.matchFilter(filterAdapter, current, row))), [filtering?.kit, filterAdapter, current, rows]);
+	const filterModeOf = () => (filtering === null ? null : filtering.kit.filterCommandCenter(filterAdapter, filtering.filter.stored, filtering.filter.change));
+	const latestFilterMode = useRef(filterModeOf);
+	latestFilterMode.current = filterModeOf;
+	const { registerCommandCenter } = stage;
+	const registers = filtering !== null;
+	useEffect(() => (registers ? registerCommandCenter?.(() => latestFilterMode.current()!) : undefined), [registers, registerCommandCenter]);
+	const filterCenter = useRef<(() => void) | undefined>(undefined);
+	useEffect(() => () => filterCenter.current?.(), []);
+	const openFilters = () => {
+		const mode = latestFilterMode.current();
+		if (mode === null) return;
+		filterCenter.current?.();
+		filterCenter.current = stage.openCommandCenter?.(mode);
+	};
+	const plates = useMemo(() => platesOf(shown, groupBy, draw?.folders, draw?.projects ?? []), [shown, groupBy, draw?.folders, draw?.projects]);
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);
 	const [folderError, setFolderError] = useState<string | null>(null);
@@ -435,6 +467,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	return (
 		<>
 			<RegionActions>
+				{filtering === null ? null : <filtering.kit.FiltersButton adapter={filterAdapter} stored={filtering.filter.stored} onOpen={openFilters} disabled={stage.openCommandCenter === undefined} />}
 				<Press kind="primary" size="comfortable" icon="plus" onClick={() => newWorker()}>New worker</Press>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" onClick={() => void archiveSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
@@ -474,6 +507,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 				)}
 			</RegionActions>
 			<LeadSlot dispatch={dispatch} stage={stage} sessions={everySession} refKind={LEAD_REF} label="Lead Worker" />
+			{filtering === null ? null : <div className="px-4 pt-2"><filtering.kit.FilterReadout adapter={filterAdapter} filter={filtering.filter} /></div>}
 			{clearError ? <Banner tone="lost">{clearError}</Banner> : null}
 			{folderError ? <Banner tone="lost">{folderError}</Banner> : null}
 			{
