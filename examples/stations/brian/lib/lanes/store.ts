@@ -1,6 +1,6 @@
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
-import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
+import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
 import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
@@ -124,6 +124,19 @@ const isHeldLive = <D, L extends string, C extends string>(memory: Memory<D, L, 
 
 const ownsAssignment = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, id: string): boolean =>
   memory.reserved[lane] === id || memory.bindings[lane]?.assignmentId === id || memory.heldBindings[lane]?.assignmentId === id
+
+const STALE_WORDS: Readonly<Record<Staleness["why"], string>> = {
+  settled: "its work had already settled",
+  replaced: "its session had moved on to newer work",
+  closed: "the station had closed its assignment",
+  reopened: "the work had reopened under a new assignment",
+  "not-held": "it continued work nothing held",
+}
+const droppedWordOf = (label: string, lane: string, admission: Admission): string | null => {
+  if (admission.kind === "unknown") return `${label}'s ${lane} report was dropped at settlement: it names no assignment the station knows.`
+  if (admission.kind === "stale") return `${label}'s ${lane} report was dropped at settlement: ${STALE_WORDS[admission.staleness.why]}.`
+  return null
+}
 
 export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string>(spec: StoreSpec<F, S, D, L, W, K, R, Io, C>, initial: Partial<StoreState<S, D, L, W, K, C>> = {}) => {
   const { source, lanes } = spec
@@ -533,7 +546,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const selection = spec.accounting.assignment(standing, lane, state.engine, "work")
         if (selection === null || !("kind" in selection) || selection.kind !== "identity") {
           const admission = admitReport(memoryOf(key), state.engine, lane, session, spec.accounting.reportIdentity(report), source.stampOf(standing))
-          if (admission.kind !== "accepted") return null
+          if (admission.kind !== "accepted") {
+            const dropped = droppedWordOf(source.label(key), lane, admission)
+            if (dropped !== null) await update(key, (memory) => {
+              const kept = memory.sessions[lane]
+              return { ...memory, actionError: dropped, sessions: kept?.id === session.id ? { ...memory.sessions, [lane]: { ...kept, reportedFailure: dropped } } : memory.sessions }
+            })
+            return null
+          }
           assignment = admission.assignment === null ? null : await revivedIfGivenUp(admission.assignment)
           if (assignment !== null) execution = { kind: "assignment", assignment }
         }

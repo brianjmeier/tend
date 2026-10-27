@@ -77,6 +77,12 @@ const required = (value: string | undefined, field: string): string => {
 	if (value === undefined || value === "") throw new ReportRefused(`needs \`${field}\``);
 	return value;
 };
+const FULL_HEAD = /^[0-9a-f]{40}$/;
+const fullHead = (value: string | undefined): string => {
+	const head = required(value, "head");
+	if (!FULL_HEAD.test(head)) throw new ReportRefused(`names \`head\` ${head}, and head must be the full 40-character commit id`);
+	return head;
+};
 const requiredFlag = (value: boolean | undefined, field: string): boolean => {
 	if (value === undefined) throw new ReportRefused(`needs \`${field}\``);
 	return value;
@@ -142,11 +148,11 @@ const preparedOf = (input: InferActionInput<typeof reportInput>, options: readon
 export const reportOf = (input: InferActionInput<typeof reportInput>, lane: LaneName | null): Report => {
 	const isSelfReview = lane === "self-review";
 	switch (input.kind) {
-		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
-		case "ready": return { kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
+		case "pushed": return { kind: "pushed", head: fullHead(input.head), summary: input.summary ?? "", why: required(input.why, "why") };
+		case "ready": return { kind: "ready", head: fullHead(input.head), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {
 			const land = requiredFlag(input.land, "land");
-			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
+			return { kind: "reviewed", head: fullHead(input.head), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
 		}
 		case "question": {
 			const options = optionsOf(input.options);

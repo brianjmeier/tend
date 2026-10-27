@@ -724,6 +724,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       retire: async (session) => {
         if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         happened.push({ kind: "retired", session: session.id })
+        const entry = workerEntries.get(session.id)
+        if (entry !== undefined) workerEntries.set(session.id, { ...entry, archived: true })
         unlisted.delete(session.id)
         roster.delete(session.id)
         shelved.add(session.id)

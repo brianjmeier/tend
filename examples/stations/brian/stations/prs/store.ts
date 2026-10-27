@@ -98,8 +98,17 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
+const elsewhereOf = (held: HeldElsewhere | undefined, memory: Memory): HeldElsewhere | null => {
+  if (held === undefined) return null
+  const isOwnLane = held.holder.kind === "session" && Object.values(memory.sessions).some((session) => session?.id === held.holder.id)
+  return isOwnLane ? null : held
+}
+
 export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, gatesOf: (pr: number) => readonly Gate[]): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhere.get(gh.number) ?? null, gates: gatesOf(gh.number) }))
+  const prs: PullRequest[] = facts.map((gh) => {
+    const memory = memories.get(gh.number) ?? EMPTY_MEMORY
+    return { gh, memory, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), gates: gatesOf(gh.number) }
+  })
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -397,6 +406,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
+  const finishedFixers = new Map<string, { n: number; session: Session }>()
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
   let scope: WorkflowScope = NO_SCOPE_BLOCKS
@@ -889,6 +899,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     handoff: wokenOnItsSide,
     keepsConversations: true,
     afterSettle: async (n, lane, outcome) => {
+      if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && outcome.session !== null) await finishedFixer(n, outcome.session)
       const pushWord = pushWordOf(outcome)
       if (lane === "fix" && pushWord !== null) {
         const current = core.memoryOf(n)
@@ -1000,6 +1011,26 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       if (pr.gh.isDraft && !pr.gh.isAdr) await undraftRebased(n, head)
     }
   }
+  const finishedFixer = async (n: number, session: Session) => {
+    finishedFixers.set(session.id, { n, session })
+    const lease = leaseOf(await io.leases.book(), n)
+    if (lease?.holder?.kind === "session" && lease.holder.id === session.id) {
+      try { await leases.release(n, session.id) }
+      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not hand #${n}'s lease back from its finished fixer: ${messageOf(error)}.` }) }
+    }
+  }
+  const retireFinishedFixers = async () => {
+    if (finishedFixers.size === 0) return
+    const live = await io.roster()
+    for (const [id, { n, session }] of finishedFixers) {
+      const memory = core.memoryOf(n)
+      if (memory.sessions.fix?.id !== id || memory.question !== null || memory.bindings.fix?.phase === "running") { finishedFixers.delete(id); continue }
+      const standing = live.find((entry) => entry.id === id)
+      if (standing?.running === true) continue
+      finishedFixers.delete(id)
+      if (standing !== undefined) await quietly(io.workers.retire(session))
+    }
+  }
   const tick = async () => {
     await reconcileSelfReviews()
     const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
@@ -1015,6 +1046,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
     await readyRebasedOff()
+    await retireFinishedFixers()
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)

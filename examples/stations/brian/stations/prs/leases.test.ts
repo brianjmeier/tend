@@ -189,3 +189,65 @@ describe("moving a lease", () => {
 		expect(await tend.press.releaseLease(4058, PUFFIN)).toEqual({ pr: 4058, holder: "no one" });
 	});
 });
+
+describe("a PR's own fixer", () => {
+	const FULL = "f".repeat(40);
+	const draftFix = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 3995, author: ME, ci: "failing", failingChecks: ["unit"], branch: BRANCH, ...over, remembered: { selfReviewedAtHead: true, ...over.remembered } });
+	const fixing = async (world: World): Promise<Tend> => {
+		const tend = await tendOf(world);
+		stands.push(tend);
+		return tend;
+	};
+
+	test("a pushed report whose head is not a full commit id is refused, and nothing is filed", async () => {
+		const tend = await fixing({ switches: { fixing: "on" }, prs: [draftFix()] });
+		await tend.tick();
+		await expect(tend.reports.fix("sess-1", { pr: 3995, verdict: "fixed", pushed: "bd00f996a1" })).rejects.toThrow("head must be the full 40-character commit id");
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(3995)?.landing ?? null).toBeNull();
+	});
+
+	const ownFixer = () => standing({ switches: { fixing: "on" }, prs: [draftFix({ remembered: { session: { id: PUFFIN, state: "resting" } } })] });
+
+	test("a lease its own fixer holds does not keep that PR's fix waiting", async () => {
+		const tend = await ownFixer();
+		await tend.tick();
+		expect((await tend.leases.book()).leases).toEqual([expect.objectContaining({ pr: 3995, holder: expect.objectContaining({ id: PUFFIN }) })]);
+		expect(tend.store().explain(3995).lanes.fix?.decision).not.toMatchObject({ name: "isLeasedHere" });
+		expect(tend.happened).toContainEqual(expect.objectContaining({ kind: "spoken", session: PUFFIN }));
+	});
+
+	test("once its pushed report settles, the lease no longer names the fixer and its worker is retired", async () => {
+		const tend = await ownFixer();
+		await tend.tick();
+		await tend.reports.fix(PUFFIN, { pr: 3995, verdict: "fixed", pushed: FULL });
+		tend.github(3995, { head: FULL, lastCommitBy: ME, ci: "green" });
+		tend.worker(PUFFIN, "resting");
+		await tend.tick();
+		await tend.tick();
+		expect((await tend.leases.book()).leases[0]?.holder?.id).not.toBe(PUFFIN);
+		expect(tend.happened).toContainEqual({ kind: "retired", session: PUFFIN });
+	});
+
+	test("a fixer mid-turn when its push settles is retired once it rests", async () => {
+		const tend = await ownFixer();
+		await tend.tick();
+		await tend.reports.fix(PUFFIN, { pr: 3995, verdict: "fixed", pushed: FULL });
+		tend.github(3995, { head: FULL, lastCommitBy: ME, ci: "green" });
+		await tend.tick();
+		expect(tend.happened).not.toContainEqual({ kind: "retired", session: PUFFIN });
+		tend.worker(PUFFIN, "resting");
+		await tend.tick();
+		expect(tend.happened).toContainEqual({ kind: "retired", session: PUFFIN });
+	});
+
+	test("a report settlement drops says why on the PR", async () => {
+		const tend = await fixing({ switches: { fixing: "on" }, prs: [draftFix()] });
+		await tend.tick();
+		tend.reports.unadmitted("sess-1", { kind: "pushed", head: FULL, summary: "done", why: "one-line fix", assignmentId: "no-such-assignment" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(3995)?.failures.fix?.why).toBe("#3995's fix report was dropped at settlement: it names no assignment the station knows.");
+	});
+});
