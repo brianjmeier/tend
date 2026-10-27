@@ -33,11 +33,12 @@ describe("asking for a lease", () => {
 
 describe("the keeper's verdicts", () => {
 	const held = lease(4058, PUFFIN);
-	test("grant goes to an asker, transfer to a live session, deny keeps the holder; each needs a reason", () => {
+	test("grant goes to an asker, transfer (Brian's alone) to a live session, deny keeps the holder; each needs a reason", () => {
 		expect(settledOf(held, [ask(MINK)], [], { verdict: "grant", to: "mink", reason: "r" }, AT, "lock keeper").holder).toEqual(MINK);
 		expect(() => settledOf(held, [ask(MINK)], [OTTER], { verdict: "grant", to: "otter", reason: "r" }, AT, "lock keeper")).toThrow("one of its askers: mink");
-		expect(settledOf(held, [ask(MINK)], [OTTER], { verdict: "transfer", to: "otter", reason: "r" }, AT, "lock keeper").holder).toEqual(OTTER);
-		expect(() => settledOf(held, [], [], { verdict: "transfer", to: "ghost", reason: "r" }, AT, "lock keeper")).toThrow("ghost is not one");
+		expect(settledOf(held, [ask(MINK)], [OTTER], { verdict: "transfer", to: "otter", reason: "r" }, AT, "brian").holder).toEqual(OTTER);
+		expect(() => settledOf(held, [ask(MINK)], [OTTER], { verdict: "transfer", to: "otter", reason: "r" }, AT, "lock keeper")).toThrow("Only Brian gives #4058 to a session that did not ask");
+		expect(() => settledOf(held, [], [], { verdict: "transfer", to: "ghost", reason: "r" }, AT, "brian")).toThrow("ghost is not one");
 		const denied = settledOf(held, [ask(MINK)], [], { verdict: "deny", to: null, reason: "Puffin finishes first." }, AT, "brian");
 		expect(denied.holder).toEqual(PUFFIN);
 		expect(denied.fed).toEqual(expect.objectContaining({ by: "brian", what: "lease kept (deny)", newWork: false }));

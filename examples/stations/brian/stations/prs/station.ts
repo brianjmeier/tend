@@ -23,7 +23,7 @@ import { refuseUnread } from "./lib/request-pass";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { activationScopeOf } from "./lib/lane-session";
 import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
-import { leaseIoOf, realLeaseFiles } from "./lease-io";
+import { keeperWorkdir, leaseIoOf, realLeaseFiles } from "./lease-io";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { createRateLimitGate } from "./lib/github-budget";
 import { runChecked } from "./lib/managed-command";
@@ -31,7 +31,6 @@ import { DEFAULT_CHEAP_MODEL, stationPrices } from "./lib/cheap-model";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { parseModelRoute } from "./lib/model-route";
 import { VERDICTS } from "./lib/pr-keeper";
-import { stateRoot as privateStateRoot } from "./lib/private-state";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
@@ -159,7 +158,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		wakeKeeper: async (project, body, requestId, standing) => {
 			const { tend } = current();
 			const model = settings.guided?.model ?? DEFAULT_CHEAP_MODEL;
-			const spawn = () => tend.sessions.spawn({ displayName: `${project} lock keeper`, refs: [{ kind: LOCK_KEEPER_REF, id: project }], conversation: { keepAlive: false, cwd: privateStateRoot(environment, "leases"), program: "pi", model: parseModelRoute(model) ?? { modelId: model } } });
+			const spawn = async () => tend.sessions.spawn({ displayName: `${project} lock keeper`, refs: [{ kind: LOCK_KEEPER_REF, id: project }], conversation: { keepAlive: false, cwd: await keeperWorkdir(environment, project), program: "pi", model: parseModelRoute(model) ?? { modelId: model } } });
 			const keeper = await findOrCreateSession(tend.sessions, standing, spawn);
 			await tend.sessions.send({ id: keeper.id, body, delivery: "queue", when: "now", requestId });
 			return keeper.id;

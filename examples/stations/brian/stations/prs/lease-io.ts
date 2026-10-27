@@ -3,7 +3,7 @@ import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { decodeLeaseBook, decodePushLog, leaseBookText, type Actor, type FeedEntry, type LeaseBook, type SessionHolder } from "./lib/pr-leases";
-import { feedPath, keeperBookPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
+import { feedPath, keeperBookPath, keeperWorkdirPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
 import { decodeKeeperBook, keeperBookText, type KeeperBook } from "./lib/pr-keeper";
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
@@ -25,6 +25,12 @@ export const realLeaseFiles = (write: (path: string, text: string) => Promise<vo
 		try { return await readdir(directory); } catch { return []; }
 	},
 });
+
+export const keeperWorkdir = async (environment: Readonly<Record<string, string | undefined>>, project: string): Promise<string> => {
+	const path = keeperWorkdirPath(environment, project);
+	await mkdir(path, { recursive: true, mode: 0o700 });
+	return path;
+};
 
 const globOf = (name: string) => new RegExp(`^${name.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
 export const filedIn = async (files: Pick<LeaseFiles, "list">, root: string, pattern: string): Promise<boolean> => {
