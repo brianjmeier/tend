@@ -95,6 +95,21 @@ describe.each(Object.keys(programs))("recalling on %s", name => {
     expect(said(host, id)).not.toContain("and then this")
     expect(said(host, id)).not.toContain("think ponder")
   })
+
+  test("mail held behind a recalled turn stays held after the message comes back, until the person sends", async () => {
+    const { host, program, id } = await opened(name)
+    await host.prompt(id, { delivery: "queue", message: "too early ponder", recall: "too early ponder" }, PERSON)
+    await running(host, id)
+    await host.deliverMail(id, "a waiting mail", "queue", "now")
+    const answer = await host.recall(id, "person", program)
+    expect(answer.withdrawn.map(each => each.recall)).toEqual(["too early ponder"])
+    await idle(host, id)
+    expect(said(host, id)).not.toContain("a waiting mail")
+    expect(host.transcript(id)?.queue.map(queued => queued.message)).toEqual(["a waiting mail"])
+    await host.prompt(id, { delivery: "queue", message: "the right words", recall: null }, PERSON)
+    await until(() => said(host, id).includes("a waiting mail") && host.transcript(id)?.status === "idle" ? true : undefined, "the held mail after the person's words")
+    expect(said(host, id).indexOf("a waiting mail")).toBeGreaterThan(said(host, id).indexOf("the right words"))
+  })
 })
 
 test("recall on an idle conversation takes nothing back", async () => {

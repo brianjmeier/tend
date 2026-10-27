@@ -575,6 +575,13 @@ const cancelAsks = (memo: OpencodeMemo): Fold => {
   }
 }
 
+const endUnheldRun = (memo: OpencodeMemo): Fold => {
+  if (memo.turns.length > 0 || memo.status !== "running" || memo.busy !== undefined) return nothing(memo)
+  const closed = closeOpen(memo, "agent")
+  const next: OpencodeMemo = { ...closed.memo, status: "idle" }
+  return { events: [...closed.events, statusEvent(next), { kind: "settled" }], memo: next }
+}
+
 const endTurn = (memo: OpencodeMemo, commandId: string, frame: Record<string, unknown>, compaction: boolean): Fold => {
   const crossed = memo.crossed.includes(commandId) ? memo.crossed.filter(candidate => candidate !== commandId) : [...memo.crossed, commandId]
   const turns = memo.turns.filter(candidate => candidate !== commandId)
@@ -670,7 +677,8 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
         next = { ...next, asks: withoutKey(next.asks, parsed.requestId) }
       } else if (parsed.ack === "abort") {
         const cancelled = cancelAsks(next)
-        return { events: [...events, ...cancelled.events], memo: cancelled.memo, ...(cancelled.reply === undefined ? {} : { reply: cancelled.reply }) }
+        const unheld = endUnheldRun(cancelled.memo)
+        return { events: [...events, ...cancelled.events, ...unheld.events], memo: unheld.memo, ...(cancelled.reply === undefined ? {} : { reply: cancelled.reply }) }
       }
       return { events, memo: next }
     }

@@ -13,6 +13,9 @@ const oldPi = argv.includes("--old")
 const compactDelayMs = Number(readFlag("--compact-delay-ms") ?? "0")
 const compactRelease = readFlag("--compact-release")
 const startRelease = readFlag("--start-release")
+const resumesAfterStop = argv.includes("--resumes-after-stop")
+const ignoresStop = argv.includes("--ignores-stop")
+let hasResumed = false
 if (initialSessionFile === undefined) {
   process.stderr.write("fake-pi: --session <path> is required\n")
   process.exit(64)
@@ -171,6 +174,17 @@ const settle = (assistant: Json): void => {
     appendMessage({ role: "user", content: userContent(next.message, next.images) })
     playTurn(next.message)
   }
+}
+
+const resumeOnItsOwn = (): void => {
+  if (streaming) return
+  streaming = true
+  emit({ type: "agent_start" })
+  emit({ type: "turn_start" })
+  const words: Json = { role: "assistant", content: [{ type: "text", text: "a tool result came back" }], stopReason: "toolUse" }
+  emit({ type: "message_start", message: words })
+  emit({ type: "message_end", message: words })
+  appendMessage(words)
 }
 
 const playTurn = (message: string): void => {
@@ -359,8 +373,13 @@ const handle = (command: Json): void => {
     }
     case "abort": {
       respond(command, { success: true })
+      if (ignoresStop) return
       if (streaming) {
         settle({ role: "assistant", content: [{ type: "text", text: "(aborted)" }], stopReason: "aborted" })
+      }
+      if (resumesAfterStop && !hasResumed) {
+        hasResumed = true
+        setTimeout(resumeOnItsOwn, 20)
       }
       return
     }

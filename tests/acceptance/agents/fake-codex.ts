@@ -8,6 +8,9 @@ const argv = process.argv.slice(2)
 const oldCodex = argv.includes("--old")
 const threadless = argv.includes("--threadless")
 const withoutSkills = argv.includes("--without-skills")
+const resumesAfterStop = argv.includes("--resumes-after-stop")
+const ignoresStop = argv.includes("--ignores-stop")
+let hasResumed = false
 if (argv[0] !== "app-server") {
   process.stderr.write("fake-codex: expected `app-server`\n")
   process.exit(64)
@@ -351,6 +354,16 @@ const interrupt = (): void => {
   complete("interrupted")
 }
 
+const resumeOnItsOwn = (): void => {
+  if (running !== null) return
+  startTurn(undefined, {})
+  say("a tool result came back")
+  const item: Item = { type: "agentMessage", id: next("item"), text: "" }
+  running!.streaming = item.id as string
+  notify("item/started", { item, threadId: thread!.id, turnId: running!.turn.id, startedAtMs: Date.now() })
+  notify("item/agentMessage/delta", { threadId: thread!.id, turnId: running!.turn.id, itemId: item.id, delta: "one\n" })
+}
+
 const replied = (id: unknown, result: Json | undefined, error: Json | undefined): void => {
   if (running === null || running.pending === null || running.pending.id !== id) return
   const pending = running.pending
@@ -456,7 +469,13 @@ const handle = (frame: Json): void => {
     case "turn/interrupt": {
       if (running === null || input.turnId !== running.turn.id) return refuse(id, "No such turn is running.")
       answer(id, {})
-      return interrupt()
+      if (ignoresStop) return
+      interrupt()
+      if (resumesAfterStop && !hasResumed) {
+        hasResumed = true
+        setTimeout(resumeOnItsOwn, 20)
+      }
+      return
     }
     case "thread/compact/start": {
       if (thread === null || input.threadId !== thread.id) return refuse(id, "Thread not found.")

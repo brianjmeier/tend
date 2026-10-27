@@ -200,6 +200,17 @@ describe("decode folds the recording into Tend's events", () => {
     expect(of(events, "item")[0]!.item).toEqual({ role: "note", parts: [{ kind: "note", text: "(cancelled)", note: "aborted" }] })
   })
 
+  test("words OpenCode sends after its turn ended run with no prompt holding them; a stop ends that run idle and keeps the words", () => {
+    const settled = fold(OPENCODE_TAPE.slice(2, 81)).memo
+    const stray = transport.decode({ jsonrpc: "2.0", method: "session/update", params: { sessionId: SESSION, update: { sessionUpdate: "agent_message_chunk", messageId: "msg_stray", content: { type: "text", text: "a tool result came back" } } } }, settled)
+    expect(of(stray.events, "status").map(status => status.status)).toEqual(["running"])
+    const stopped = transport.decode(OPENCODE_TAPE[91]!.line, stray.memo)
+    expect(kinds(stopped.events)).toEqual(["accepted", "item", "status", "settled"])
+    expect(lineOf(of(stopped.events, "item")[0]!.item)).toBe("agent:a tool result came back")
+    expect(of(stopped.events, "status")[0]!.status).toBe("idle")
+    expect((stopped.memo as OpencodeMemo).status).toBe("idle")
+  })
+
   test("a cancel while a permission stands answers the ask cancelled, as the protocol requires of a client, and says the ask is over", () => {
     const before = fold(OPENCODE_TAPE.slice(2, 81)).memo
     const asked = fold(OPENCODE_TAPE.slice(83, 89), before)

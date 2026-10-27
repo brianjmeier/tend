@@ -5291,7 +5291,7 @@ describe("mail held behind a turn is never lost", () => {
     }
     const reports: string[] = []
     const { host, writer, sessions, id } = await mailed({ program: refusingOnce, report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) } })
-    await host.abort(id, "person")
+    await host.abort(id, "tend")
     await spokenOnce(host, id)
     expect(hasRefused).toBe(true)
     await sessions.mailDelivery.settled()

@@ -14,6 +14,8 @@ const readFlag = (name: string): string | undefined => {
   return index === -1 ? undefined : argv[index + 1]
 }
 const old = argv.includes("--old")
+const resumesAfterStop = argv.includes("--resumes-after-stop")
+const ignoresStop = argv.includes("--ignores-stop")
 const layered = ((): Json => {
   try { return JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? "") as Json } catch { return {} }
 })()
@@ -311,9 +313,13 @@ const handle = (frame: Json): void => {
       if (turn !== null) { queued.push({ id, text }); return }
       return playTurn(current, id, text)
     }
-    case "session/cancel":
-      if (current !== undefined) cancel(current)
+    case "session/cancel": {
+      if (current === undefined || ignoresStop) return
+      const session = current
+      cancel(session)
+      if (resumesAfterStop) setTimeout(() => { say(session, ["a tool result came back"]) }, 20)
       return
+    }
     case "session/set_config_option": {
       if (current === undefined || params.sessionId !== current.sessionId) return fail(id, -32602, `Invalid params: session not found: ${String(params.sessionId)}`, { sessionId: params.sessionId })
       const value = String(params.value)

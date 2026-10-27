@@ -1114,6 +1114,7 @@ type Running = {
   claimed: Map<string, number>
   transcriptReadGeneration: number
   stop: ConversationStop
+  isStopLatched: boolean
   turnSequence: number
   activity: number
   isTurnOver: boolean
@@ -1163,6 +1164,8 @@ const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
 const PROBE_PROMPT = "Reply with one word."
 const PROBE_DEADLINE_MS = 5 * 60_000
 export const CONTINUE_INSTRUCTION = "Continue the interrupted work."
+
+export const STOP_GRACE_MS = 5_000
 
 export const reportConversationDiagnostic = (
   entry: { diagnosticReportedAt?: number },
@@ -2032,6 +2035,7 @@ export const createConversationHost = (options: {
     let coarse = false
     let settled = false
     let nudgeEmptyTurn = false
+    let isRestopped = false
     const hadOpenAsk = entry.state.pendingRequests.length > 0
     let exited: { code: number | null; reason?: string } | undefined
     for (const echoed of decoded.events) {
@@ -2042,11 +2046,16 @@ export const createConversationHost = (options: {
       if (unwrapped.kind === "exited") { exited = { code: unwrapped.code, ...(unwrapped.reason === undefined ? {} : { reason: unwrapped.reason }) }; continue }
       if (unwrapped.kind === "request" && unwrapped.gated !== undefined && options.gated(programOf(entry))) { gateAsk(entry, unwrapped.ask, unwrapped.gated); continue }
       const event: ConversationEvent = unwrapped.kind === "request" ? { kind: "request", ask: unwrapped.ask } : unwrapped
+      const isRunningEdge = event.kind === "status" && event.status === "running" && entry.state.status !== "running"
       hearContinuation(entry, event)
       if (entry.recallable !== undefined && isOutput(event)) entry.recallable.hasOutput = true
-      if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") options.turnBegan(entry.sessionId)
+      if (isRunningEdge) options.turnBegan(entry.sessionId)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status") passTurnEdge(entry, event.status)
+      if (isRunningEdge && entry.isStopLatched) {
+        entry.stop = { kind: "turn", by: "person" }
+        isRestopped = true
+      }
       if (event.kind === "status" && event.status !== "running") entry.reasoning.wasTurnStopped = entry.stop.kind !== "none"
       if (event.kind === "status" && event.status !== "running") entry.stop = NO_STOP
       if (event.kind === "item" && event.item.role === "agent") {
@@ -2086,6 +2095,7 @@ export const createConversationHost = (options: {
     } else if (now() - (entry.summaryWrittenAt ?? 0) >= SUMMARY_HEARTBEAT_MS) {
       writeSummaryReported(entry)
     }
+    if (isRestopped) report(operations, () => stopTurn(entry, "person"), `[tend] a turn "${entry.sessionId}" started after its stop could not be stopped again:`)
     if (nudgeEmptyTurn) {
       entry.reasoning.isNudged = true
       report(entry.scope, () => speakInto(entry.sessionId, EMPTY_TURN_NUDGE, "queue", "now", BY_TEND).then(() => undefined), `[tend] the empty-turn nudge could not be sent to "${entry.sessionId}":`)
@@ -2181,6 +2191,7 @@ export const createConversationHost = (options: {
       claimed: new Map(),
       transcriptReadGeneration: 0,
       stop: NO_STOP,
+      isStopLatched: false,
       turnSequence: 0,
       activity: 0,
       isTurnOver: true,
@@ -3158,7 +3169,7 @@ export const createConversationHost = (options: {
     if (entry?.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     return withGate(id, async () => {
       const live = await untilNotBusy(id)
-      const plan = planOf(live, input.delivery)
+      const plan = voice.kind === "person" ? personPlanOf(live, input.delivery) : planOf(live, input.delivery)
       if (plan.kind === "hold") {
         if (input.recall !== null) await keepTurn(live, { ...input, recall: input.recall })
         hold(live, { from: voice, message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true, told: UNTOLD })
@@ -3184,9 +3195,16 @@ export const createConversationHost = (options: {
   const turnRuns = (entry: Running): boolean => entry.state.status === "running"
 
   const planOf = (entry: Running, asked: MessageDelivery): DeliveryPlan => {
+    if (entry.isStopLatched) return { kind: "hold" }
     const plan = deliveryPlanOf(asked, entry.transport.deliveries, turnRuns(entry))
     const isBehindHeld = plan.kind === "send" && plan.delivery === "start" && (held.get(entry.sessionId)?.length ?? 0) > 0
     return isBehindHeld ? { kind: "hold" } : plan
+  }
+
+  const personPlanOf = (entry: Running, asked: MessageDelivery): DeliveryPlan => {
+    if (!entry.isStopLatched) return planOf(entry, asked)
+    entry.isStopLatched = false
+    return deliveryPlanOf(asked, entry.transport.deliveries, turnRuns(entry))
   }
 
   const heldQueueOf = (id: string): ConversationQueued[] =>
@@ -3247,7 +3265,7 @@ export const createConversationHost = (options: {
   }
 
   const isEmptyTurn = (entry: Running, hadOpenAsk: boolean): boolean =>
-    entry.reasoning.isLastReasoningOnly && !entry.reasoning.wasTurnStopped && !entry.reasoning.isNudged &&
+    entry.reasoning.isLastReasoningOnly && !entry.reasoning.wasTurnStopped && !entry.reasoning.isNudged && !entry.isStopLatched &&
     !hadOpenAsk && (held.get(entry.sessionId)?.length ?? 0) === 0 && (steered.get(entry.sessionId)?.length ?? 0) === 0
 
   const consumedAtSettle = (entry: Running): void => {
@@ -3268,7 +3286,7 @@ export const createConversationHost = (options: {
 
   const canDrain = (entry: Running): boolean => {
     const id = entry.sessionId
-    return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null &&
+    return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null && !entry.isStopLatched &&
       !switching.has(id) && !governing.has(id) && !acting.has(id)
   }
 
@@ -3378,6 +3396,7 @@ export const createConversationHost = (options: {
       const prompt = standing[at]!
       held.set(id, standing.filter(each => each !== prompt))
       showHeld(entry)
+      entry.isStopLatched = false
       try {
         const outcome = await promptLive(entry, { message: prompt.message, ...(prompt.attachments === undefined ? {} : { attachments: prompt.attachments }), delivery: "steer", recall: prompt.recall }, prompt.doesCarry, prompt.from)
         promptAnswerOf(outcome)
@@ -3680,7 +3699,7 @@ export const createConversationHost = (options: {
       if (switching.has(id)) {
         speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
       }
-      if (when === "running" && wireStatus(entry.state) !== "running") throw new TurnNotRunning(id)
+      if (when === "running" && (wireStatus(entry.state) !== "running" || entry.isStopLatched)) throw new TurnNotRunning(id)
       return entry
     }
     const held = (entry: Running): HandedMail => {
@@ -3951,6 +3970,7 @@ export const createConversationHost = (options: {
       if (found.session.run?.kind !== "conversation") {
         speakably(`The session "${id}" is not a conversation.`)
       }
+      const isStopLatched = running.get(id)?.isStopLatched === true
       const standingAccount = accountNamed(found.session.run.configured?.account)
       const isSameProgram = found.session.run.program === program.id
       const restarts = options?.restart === true
@@ -4161,6 +4181,7 @@ export const createConversationHost = (options: {
           skills,
           prefix: carried.rows,
         })
+        live.isStopLatched = isStopLatched
         target = live
         watchProvisional(live, provisional)
         const provisionalRun: ConversationRun = {
@@ -4989,6 +5010,30 @@ export const createConversationHost = (options: {
 
   const abort = async (id: string, by: TurnStopper): Promise<void> => {
     const entry = requireRunning(id)
+    const wasLatched = entry.isStopLatched
+    if (by === "person" && isTurnActive(entry.state)) entry.isStopLatched = true
+    try {
+      await stopTurn(entry, by)
+    } catch (error) {
+      entry.isStopLatched = wasLatched
+      drainHeld(entry)
+      throw error
+    }
+  }
+
+  const armStopGrace = (entry: Running): void => {
+    const turn = entry.turnSequence
+    entry.scope.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, STOP_GRACE_MS)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => {
+      if (running.get(entry.sessionId) !== entry || !entry.isStopLatched || entry.turnSequence !== turn || !isTurnActive(entry.state)) return
+      diagnose(`[tend] "${entry.sessionId}" kept running ${String(STOP_GRACE_MS / 1000)} seconds after its stop; it is put to rest.`)
+      report(operations, () => rest(entry.sessionId, "person"), `[tend] "${entry.sessionId}" could not be put to rest after its stop:`)
+    }))))
+  }
+
+  const stopTurn = async (entry: Running, by: TurnStopper): Promise<void> => {
     const stopped = entry.state.status === "running"
       ? entry.continuationStop?.turn === entry.turnSequence ? entry.continuationStop : { turn: entry.turnSequence, accepted: false, settled: false }
       : undefined
@@ -4996,6 +5041,7 @@ export const createConversationHost = (options: {
     const previousStop = entry.stop
     if (isTurnActive(entry.state)) entry.stop = { kind: "turn", by }
     await writeSummary(entry, AS_RECORDED)
+    if (entry.isStopLatched) armStopGrace(entry)
     try {
       await request(entry, { kind: "abort" })
       if (entry.continuationStop === stopped && stopped !== undefined && stopped.turn === entry.turnSequence) stopped.accepted = true
@@ -5095,12 +5141,15 @@ export const createConversationHost = (options: {
       guardCurrent()
       const stopped = live.continuationStop!
       const native = live.nativeContinue
+      const wasLatched = live.isStopLatched
       live.continuationStop = undefined
+      live.isStopLatched = false
       publishContinuation(live)
       const outcome = native
         ? await live.client.send({ kind: "configure", setting: RESERVED_SETTINGS.continue, value: null })
         : await sendPrompt(live, { kind: "prompt", message: CONTINUE_INSTRUCTION, delivery: "start" }, BY_TEND)
       if (outcome.kind === "refused") {
+        live.isStopLatched = wasLatched
         if (canRetryStoppedTurn(live, stopped, outcome)) {
           live.continuationStop = stopped
           publishContinuation(live)
@@ -5108,6 +5157,7 @@ export const createConversationHost = (options: {
         speakably(outcome.message)
       }
       if (hasStartedTurn(outcome)) live.lastPrompt = { message: CONTINUE_INSTRUCTION }
+      drainHeld(live)
       return
     }
     if (change.setting === RESERVED_SETTINGS.effort && live.effort.kind === "none") {

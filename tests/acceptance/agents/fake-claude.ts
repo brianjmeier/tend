@@ -11,6 +11,9 @@ const readFlag = (name: string): string | undefined => {
 }
 const oldClaude = argv.includes("--old")
 const steersOpenNextTurn = argv.includes("--steers-open-next-turn")
+const resumesAfterStop = argv.includes("--resumes-after-stop")
+const ignoresStop = argv.includes("--ignores-stop")
+let hasResumed = false
 const guidance = readFlag("--append-system-prompt-file")
 if (guidance === undefined || !existsSync(guidance)) {
   process.stderr.write("fake-claude: --append-system-prompt-file must name a readable file\n")
@@ -276,6 +279,17 @@ const interrupt = (): void => {
   queued.unshift(...folded.splice(0))
 }
 
+const resumeOnItsOwn = (): void => {
+  if (streaming) return
+  streaming = true
+  init()
+  emit({ type: "system", subtype: "status", status: "requesting", session_id: sessionId, uuid: uuid() })
+  say("a tool result came back")
+  stream({ type: "message_start", message: { model, id: messageId(), type: "message", role: "assistant", content: [], stop_reason: null, usage: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 1 } } })
+  stream({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } })
+  stream({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "one\n" } })
+}
+
 const answered = (requestId: string, response: Json, error?: string): void => {
   if (pending === null || pending.requestId !== requestId) return
   const standing = pending
@@ -363,7 +377,13 @@ const handle = (frame: Json): void => {
       return ok({ commands: COMMANDS, output_style: "default", available_output_styles: ["default", "Concise"], models: MODELS, current_permission_mode: permissionMode, session_state: streaming ? "running" : "idle" })
     case "interrupt":
       ok({ still_queued: [] })
-      return interrupt()
+      if (ignoresStop) return
+      interrupt()
+      if (resumesAfterStop && !hasResumed) {
+        hasResumed = true
+        setTimeout(resumeOnItsOwn, 20)
+      }
+      return
     case "set_permission_mode":
       if (typeof request.mode !== "string") return no("set_permission_mode needs a mode")
       permissionMode = request.mode

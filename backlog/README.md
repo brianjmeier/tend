@@ -269,6 +269,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-115 — Code blocks in chat get a Copy press, so text an agent hands over lands on the person's own clipboard](upkeep/issues/115-code-blocks-have-a-copy-press.md) | bug | done |
 | [UPK-116 — Gates are locks: a gated PR stays a draft and does not merge](upkeep/issues/116-gates-are-locks.md) | bug | done |
 | [UPK-117 — An agent hands the person a file: it downloads to the Mac by itself, with progress, listed per session](upkeep/issues/117-agents-give-the-person-files.md) | bug | done |
+| [UPK-118 — Stop wins over everything in flight: a tool result, queued delivery, steer or wake never restarts a stopped turn](upkeep/issues/118-stop-wins-over-everything-in-flight.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
