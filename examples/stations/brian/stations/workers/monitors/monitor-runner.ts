@@ -249,7 +249,6 @@ export type MonitorAttempt = {
 
 export interface MonitorRunner {
 	attempt(tend: MonitorTend, source: string, options: MonitorAttempt): Promise<MonitorRun>;
-	keep(record: CheckMonitor, check: CompiledCheck): void;
 	tick(tend: MonitorTend, stop: AbortSignal): Promise<MonitorFacts>;
 }
 
@@ -272,7 +271,7 @@ export const createMonitorRunner = ({
 }): MonitorRunner => {
 	const acting = new Set<string>();
 	const stampNow = (): string => new Date(clock.now()).toISOString();
-	type Held = { updatedAt: string; check: CompiledCheck };
+	type Held = { source: string; check: CompiledCheck };
 	const compiled = new Map<string, Held>();
 	type Plan = { source: string; input(): Promise<SlackRunInput | null> };
 	const planOf = (source: string): Plan => {
@@ -282,9 +281,9 @@ export const createMonitorRunner = ({
 	};
 	const checkFor = (record: CheckMonitor, source: string): CompiledCheck => {
 		const standing = compiled.get(record.id);
-		if (standing !== undefined && standing.updatedAt === record.updatedAt) return standing.check;
+		if (standing !== undefined && standing.source === source) return standing.check;
 		const check = compileMonitor(source);
-		compiled.set(record.id, { updatedAt: record.updatedAt, check });
+		compiled.set(record.id, { source, check });
 		return check;
 	};
 
@@ -426,9 +425,6 @@ export const createMonitorRunner = ({
 		);
 	};
 
-	const keep: MonitorRunner["keep"] = (record, check) => {
-		compiled.set(record.id, { updatedAt: record.updatedAt, check });
-	};
 
-	return { attempt, keep, tick };
+	return { attempt, tick };
 };

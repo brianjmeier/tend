@@ -21,3 +21,4 @@ R-175. Since the saved-code sync (SC-10, 43ff17c) sent every monitor `api.run` t
 
 - Landed in baead0d ("fix(workers): watchSlack reads the Slack login in the station"). Size: reload.
 - This ticket file was committed empty with that fix; filled in afterwards.
+- Follow-up fix "fix(workers): a Slack lookalike never runs its own code with the login": `add` cached the compiled form of the Worker's own source, while the runner handed the token to whatever ran. A monitor with a Slack watch's header and code of its own got the token on its second run. The runner now caches compiled checks by the exact source it runs, and `keep` is gone.

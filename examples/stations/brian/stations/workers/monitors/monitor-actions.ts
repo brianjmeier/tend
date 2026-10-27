@@ -112,7 +112,7 @@ export const createMonitorActions = ({
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
-	runner: Pick<MonitorRunner, "attempt" | "keep">;
+	runner: Pick<MonitorRunner, "attempt">;
 	sessionMonitors: Pick<SessionMonitors, "wakeAt">;
 	checkerFor(tend: MonitorTend): MonitorCheck;
 	now: () => string;
@@ -160,7 +160,7 @@ export const createMonitorActions = ({
 			const answer = await checkerFor(tend)(owner.sessionId, then.action, then.input);
 			if (!answer.ok) throw new Error(`A monitor acts only through an action you may call now; ${then.action} would be refused: ${answer.refusal}`);
 		}
-		const check = compileMonitor(input.source);
+		compileMonitor(input.source);
 		const first = await runner.attempt(tend, input.source, {
 			owner: owner.sessionId,
 			timeoutMs: timeoutSeconds * 1_000,
@@ -189,7 +189,6 @@ export const createMonitorActions = ({
 			last,
 		}, last);
 		await store.add(record);
-		runner.keep(record, check);
 		return {
 			monitorId: record.id,
 			name: record.name,
