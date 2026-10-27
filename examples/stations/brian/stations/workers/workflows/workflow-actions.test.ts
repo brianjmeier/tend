@@ -96,7 +96,7 @@ const fixture = (shapes: BoardShape[] = []) => {
 		isPushed: async (_tend: unknown, cwd: string) => checkouts.get(cwd)?.pushed ?? false,
 	};
 	const authoring = shippedZellijAuthoring({ host: "local", agent: pi(), agents: [], environmentDirectory: null, runner: null });
-	const restart = () => workflowActions({ home: "workers", authoring, offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch, checkouts: branches });
+	const restart = () => workflowActions({ home: "workers", prs: "prs", authoring, offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch, checkouts: branches });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
 	const station = (): StationProps => ({ ...props(null), sessions: [...live] });
@@ -172,7 +172,8 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 	expect(f.hosted.map((each) => [each.expectedStationId, each.owner])).toEqual(["research", "build", "review"].map((id) => [nodeStationId(OWNER, id), { session: OWNER, stationId: "workers" }]));
 	const tree = readFileSync(join(f.hosted[0]!.directory, "tend.station.ts"), "utf8");
 	expect(tree).toContain(`id: "${nodeStationId(OWNER, "research")}"`);
-	expect(tree).toContain('["actions.workers.next","actions.workers.leave","actions.workers.delegate","actions.workers.database","actions.workers.releaseDatabase"]');
+	expect(tree).toContain('["actions.workers.next","actions.workers.leave","actions.workers.delegate","actions.workers.database","actions.workers.releaseDatabase","actions.prs.find",');
+	expect(tree).toContain('"actions.prs.askLease"');
 	expect(tree).toContain("machine: local({ terminal: zellij() })");
 
 	const record = await f.record();

@@ -20,7 +20,10 @@ const COLLABORATION_ACTIONS = ["actions.backlog.collaborate"] as const;
 export const PR_SESSION_ACTIONS = [
 	"find", "view", "diff", "checkLogs",
 	"edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach",
+	"leases", "askLease", "releaseLease", "delegateLease",
 ] as const;
+
+export const prSessionActions = (prsStationId: string): string[] => PR_SESSION_ACTIONS.map((action) => `actions.${prsStationId}.${action}`);
 
 const SUB_WORKER_ACTIONS = ["delegate", "models", "inspect", "logs", "wait", "cancel", "retry", "clearSettled"] as const;
 
@@ -52,7 +55,7 @@ export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string
 		...workersGrants.map((action) => `actions.${workersStationId}.${action}`),
 		...COLLABORATION_ACTIONS,
 		`actions.${actionStationIds.backlog}.ticketNote`,
-		...PR_SESSION_ACTIONS.map((action) => `actions.${actionStationIds.prs}.${action}`),
+		...prSessionActions(actionStationIds.prs),
 		...(publishesBoardHelpers ? BOARD_HELPERS.map((action) => `actions.${ownerStationId}.${action}`) : []),
 		...(keepsOwnSubWorkers ? SUB_WORKER_ACTIONS.map((action) => `actions.${ownerStationId}.${action}`) : []),
 		...taskActionsFor(taskStationId, actionStationIds),

@@ -2,14 +2,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring";
+import { prSessionActions } from "../lib/worker-capabilities";
 
 const NODE_VERBS = ["next", "leave", "delegate", "database", "releaseDatabase"] as const;
 
-type NodeTree = { readonly stationId: string; readonly title: string; readonly home: string };
+type NodeTree = { readonly stationId: string; readonly title: string; readonly home: string; readonly prs: string };
 type NodeMachineSource = ReturnType<WorkflowMachineAuthoring["materializeNodeMachine"]>;
 
 export const nodeTreeSource = (node: NodeTree, machine: NodeMachineSource): string => {
-	const operations = NODE_VERBS.map((verb) => `actions.${node.home}.${verb}`);
+	const operations = [...NODE_VERBS.map((verb) => `actions.${node.home}.${verb}`), ...prSessionActions(node.prs)];
 	return [
 		'import { defineStation } from "tend";',
 		...machine.imports,

@@ -7,6 +7,7 @@ import { claudeCode } from "tend/agents";
 
 import { collectStationTransferSnapshotInProcess } from "../../../../../../apps/daemon/src/stations/station-discovery";
 import { shippedTmuxAuthoring, shippedZellijAuthoring, type WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring";
+import { PR_SESSION_ACTIONS } from "../lib/worker-capabilities";
 import { writeNodeTree } from "./workflow-node-tree";
 
 const temps: string[] = [];
@@ -16,7 +17,7 @@ const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-node-
 const SDK = join(import.meta.dir, "../../../../../../packages/tend/src");
 const resolvable = (text: string): string => text.replace(/from "tend"/g, `from "${join(SDK, "index.ts")}"`).replace(/from "tend\/terminals"/g, `from "${join(SDK, "terminals.ts")}"`);
 
-const node = { stationId: "wf-1234abcd-build", title: "Build", home: "workers" };
+const node = { stationId: "wf-1234abcd-build", title: "Build", home: "workers", prs: "my-prs" };
 
 test("a node tree is a station the SDK admits: the orchestrator's machine and terminal with no program of its own, granting Workers' in-node verbs to whoever stands in it", async () => {
 	const directory = temp();
@@ -32,7 +33,8 @@ test("a node tree is a station the SDK admits: the orchestrator's machine and te
 	expect(station.loop).toBeUndefined();
 	expect(station.actions ?? {}).toEqual({});
 	const granted = await station.sessionCapabilities!.forSession({ id: "sess-1", displayName: "w", alive: true } as never, {} as never);
-	expect(granted).toEqual([{ resources: ["@action"], operations: ["actions.workers.next", "actions.workers.leave", "actions.workers.delegate", "actions.workers.database", "actions.workers.releaseDatabase"] }]);
+	expect(granted).toEqual([{ resources: ["@action"], operations: ["actions.workers.next", "actions.workers.leave", "actions.workers.delegate", "actions.workers.database", "actions.workers.releaseDatabase", ...PR_SESSION_ACTIONS.map((verb) => `actions.my-prs.${verb}`)] }]);
+	for (const verb of ["leases", "askLease", "releaseLease", "delegateLease"]) expect(granted[0]!.operations).toContain(`actions.my-prs.${verb}`);
 });
 
 test("a private authored node transfers its terminal module and transitive source under its own tree", async () => {

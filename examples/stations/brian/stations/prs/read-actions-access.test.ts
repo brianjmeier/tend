@@ -14,7 +14,7 @@ test("every pull request read is offered to every session", () => {
   expect(station.actions!.logs!.title).toBe("Read a Worker's log")
 })
 
-test("Workers are granted exactly the reads and writes PRs offers every session", () => {
-  expect<string[]>([...PR_SESSION_ACTIONS].sort()).toEqual(["find", "view", "diff", "checkLogs", ...WRITE_ACTIONS].sort())
+test("Workers are granted exactly the reads, writes and lease verbs PRs offers every session", () => {
+  expect<string[]>([...PR_SESSION_ACTIONS].sort()).toEqual(["find", "view", "diff", "checkLogs", ...WRITE_ACTIONS, "leases", "askLease", "releaseLease", "delegateLease"].sort())
   for (const name of PR_SESSION_ACTIONS) expect(station.actions![name]!.access).toBe("all")
 })

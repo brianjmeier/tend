@@ -132,3 +132,12 @@ test("every Worker, of any station, may read and write pull requests through the
 	const named = workerCapabilityProfile(entry("workers"), "workers", "workers", { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" })[0]!.operations;
 	expect(named).toContain("actions.my-prs.find");
 });
+
+test("every Worker may read leases, ask for a PR's lease, let it go and delegate its writes, but never sets the holder's gate", () => {
+	for (const owner of ["workers", "prs", "backlog", "upkeep"]) {
+		const actions = actionsOf(owner);
+		for (const verb of ["leases", "askLease", "releaseLease", "delegateLease"]) expect(actions).toContain(`actions.prs.${verb}`);
+		expect(actions).not.toContain("actions.prs.setGate");
+		expect(actions).not.toContain("actions.prs.decideLease");
+	}
+});

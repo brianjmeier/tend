@@ -120,6 +120,7 @@ const leaveInput = {
 
 export type WorkflowIo<Region, Card> = {
 	readonly home: string;
+	readonly prs: string;
 	readonly authoring: WorkflowMachineAuthoring;
 	readonly offeredPrograms: readonly string[];
 	readonly records: WorkflowRecords;
@@ -198,7 +199,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			for (const node of nodes) {
 				const directory = records.nodeDirectory(owner, node.id);
 				const stationId = nodeStationId(owner, node.id);
-				writeNodeTree(directory, { stationId, title: node.title, home }, io.authoring);
+				writeNodeTree(directory, { stationId, title: node.title, home, prs: io.prs }, io.authoring);
 				await tend.stations.host({ directory, owner: { session: owner, stationId: home }, expectedStationId: stationId });
 			}
 			const record = await records.mutate(owner, (current) => {

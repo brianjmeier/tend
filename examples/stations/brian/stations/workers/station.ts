@@ -328,7 +328,7 @@ export const createWorkersStation = (
 		},
 		write: (all) => saveDurableFile(reviseProgressPath, all),
 	});
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, prs: profile.state.stationId("prs"), authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
 			return launchWorker(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId });
