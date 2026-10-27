@@ -46,3 +46,11 @@ Three runs agree. One earlier run showed ~8 ms for every path that took a JS str
 (including a function that only receives it) and did not reproduce; the client
 reads stream chunks as bytes (`&[u8]`) anyway, which skips the glue's string copy.
 Not measured: an iPhone. A full 1 MiB board should scale to a few ms.
+
+### 5. Diagrams — yes, rendered in the daemon (2026-10-27)
+`poc/mermaid-spike/`: merman 0.9.2 with `default-features = false` (no EPL ELK, no
+math), five diagram kinds. `cargo test`: flowchart, sequence, state, class and gantt
+render to SVG carrying their labels; plain words are refused. In WebKit wasm a
+flowchart renders in 11 ms, but the wasm is 7.8 MB (2.9 MB gzip; 15.4 MB with all
+diagrams). Decision: **render in the daemon natively and send SVG**; heavy pure
+rendering (Mermaid, Markdown, highlighting) lives daemon-side, the wasm UI stays thin.
