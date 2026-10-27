@@ -177,6 +177,14 @@ test("a git step that fails names its exit and git's own cause, and nothing land
   expect(w.loads).toEqual([])
 })
 
+test("changes nobody committed in the setup's root lib refuse the landing before anything is loaded", async () => {
+  const w = await world()
+  await mkdir(join(w.live, "brian-setup/tend/lib"), { recursive: true })
+  await writeFile(join(w.live, "brian-setup/tend/lib/reviewer-requests.ts"), "export const requests = []\n")
+  await expect(w.land()).rejects.toThrow("lib holds changes nobody committed in the live checkout (brian-setup/tend/lib/reviewer-requests.ts)")
+  expect(w.loads).toEqual([])
+})
+
 test("changes Brian makes in the station's folder while the clone's tests run refuse the landing before it overwrites them", async () => {
   const w = await world()
   w.onTests(() => writeFile(join(w.live, STATION, "queue.ts"), "export const head = (queue: string[]) => queue.at(0)\n"))

@@ -177,7 +177,7 @@ const INSTALL_LINE = "Station code reaches Brian's live setup before he installs
 const landingLines = (setupStations: string, size: Size): string[] => [
   "",
   "Test first in your clone, the gates green. Commit the done ticket with the fix, then push to tend main.",
-  `Never copy station code into the live setup while you build. After your fix is on tend main and its gates are green, run \`bun examples/stations/brian/scripts/sync-setup.ts ${setupStations}\` from your clone, then commit and push ai-sharing main. It refuses, naming the station, when the synced stations do not type-check against the daemon Brian has installed or their tests fail.`,
+  `Never copy station code into the live setup while you build. After your fix is on tend main and its gates are green, run \`bun examples/stations/brian/scripts/sync-setup.ts ${setupStations}\` from your clone, stage with the command it prints, commit, and push ai-sharing main; landed refuses, naming the files, while any are uncommitted, unpushed or differ from your commit. Sync-setup refuses, naming the station, when the synced stations do not type-check against the daemon Brian has installed or their tests fail.`,
   ...(size === "install" ? [INSTALL_LINE] : []),
   "Then call `actions.upkeep.landed` with the commit and the size.",
   "When the spec is wrong, or the build meets a question only Brian or the reporter can answer, call `actions.upkeep.hold` with the reason and stop: the keeper settles it and you hear back.",

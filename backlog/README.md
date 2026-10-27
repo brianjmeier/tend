@@ -320,6 +320,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-166 — Only Brian names reviewers: the PRs station and its workers refuse reviewer requests he didn't make](upkeep/issues/166-only-brian-names-reviewers.md) | bug | done |
 | [UPK-167 — An agent's sessions.send reaches a session on another machine, signed with the sender's callsign](upkeep/issues/167-agent-mail-reaches-a-session-on-another-machine.md) | bug | done |
 | [UPK-168 — The PRs loop skips a worker whose session vanished mid-tick instead of failing whole](upkeep/issues/168-prs-roster-skips-a-worker-whose-session-vanished.md) | bug | done |
+| [UPK-169 — A reload landing can't be reported while the setup checkout holds unsynced station or lib files; sync-setup names everything it wrote](upkeep/issues/169-a-reload-landing-needs-a-committed-pushed-setup.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

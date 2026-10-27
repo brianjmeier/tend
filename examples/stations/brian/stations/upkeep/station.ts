@@ -9,6 +9,7 @@ import {
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
 import { CLONE_SWEEP_EVERY_MS, createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
 import { changeOf, landFixFrom, type LandingIo } from "./landing"
+import { setupInStep } from "./setup-check"
 import { titled } from "./lib/action-titles"
 import { agentSessionOf } from "./lib/caller"
 import { messageOf } from "./lib/errors"
@@ -791,11 +792,15 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         },
       },
       landed: {
-        description: "Say the fix you built is on tend main: the commit and the size. Station code is done with its reload; app code waits for Brian's install.",
+        description: "Say the fix you built is on tend main: the commit and the size. For a reload, Upkeep first checks ai-sharing holds every station file sync-setup wrote, committed, pushed and matching that commit, and refuses naming the files when not. Station code is done with its reload; app code waits for Brian's install.",
         input: landedInput,
         run: async (tend, input: InferActionInput<typeof landedInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only the report's builder says its fix landed.")
           const size = input.size as "reload" | "install"
+          if (size === "reload") {
+            const runner = commandsOf(tend as UpkeepTend)
+            await setupInStep((argv, cwd) => runner.run(argv, { cwd, timeoutMs: 60_000, source: "upkeep.setup-check" }), settings.setup, settings.tendCheckout, input.commit)
+          }
           const { done, again } = await changed(tend, (standing) => {
             const made = landed(standing, session, input.commit, size)
             return { next: made.state, value: { done: made.held, again: made.again } }

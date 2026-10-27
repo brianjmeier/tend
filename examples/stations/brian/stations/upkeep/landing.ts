@@ -51,8 +51,10 @@ const changesTo = async (checkout: Checkout, from: string, to: string, path: str
 const liveIsMain = async (live: Checkout, path: string): Promise<void> => {
   const branch = await currentBranch(live, live.cwd).catch((error: unknown) => refused(`git could not read the live checkout's branch: ${messageOf(error)}`))
   if (branch !== "main") refused(`The live checkout is on ${branch ?? "no branch"}, not main; Brian lands ${path} there by hand.`)
-  const dirty = await checked(live, ["status", "--porcelain", "--untracked-files=all", "--", path], `git could not read ${path} in the live checkout`)
-  if (dirty !== "") refused(`${path} holds changes nobody committed in the live checkout (${dirty.split("\n").map((line) => line.slice(3)).join(", ")}); Upkeep lands nothing over them. Call cannotFix and name them for Brian.`)
+  for (const held of [path, "lib"]) {
+    const dirty = await checked(live, ["status", "--porcelain", "--untracked-files=all", "--", held], `git could not read ${held} in the live checkout`)
+    if (dirty !== "") refused(`${held} holds changes nobody committed in the live checkout (${dirty.split("\n").map((line) => line.slice(3)).join(", ")}); Upkeep lands nothing over them. Call cannotFix and name them for Brian.`)
+  }
 }
 
 const originChanged = (path: string): never =>

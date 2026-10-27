@@ -256,3 +256,20 @@ test("a station test that fails its rerun too refuses the sync by file and test,
 	expect(refused.lines).toContain("The stations' tests failed in 0.0s.");
 	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v1\n");
 });
+
+test("a write names every path it created, changed or deleted, the root lib included, and the one command that stages exactly those paths", async () => {
+	const { fs } = world();
+	await fs.write(`${SOURCE}/lib/reviewer-requests.ts`, text.encode("export const requests = [];\n"));
+	const { exec } = passingExec();
+	const { tests } = stationTests();
+	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(written.exitCode).toBe(0);
+	expect(written.lines).toEqual(expect.arrayContaining([
+		"created lib/reviewer-requests.ts",
+		"created contexts/upkeep/lib/reviewer-requests.ts",
+		"created contexts/workers/lib/reviewer-requests.ts",
+		"changed contexts/upkeep/station.ts",
+		"deleted contexts/workers/stale.ts",
+	]));
+	expect(written.lines).toContain(`Stage exactly these with: git -C ${TREE} add -A -- contexts/upkeep contexts/workers lib`);
+});

@@ -68,6 +68,16 @@ const planOf = async (fs: SyncFs, source: string, stations: string): Promise<Cha
 	return changes.sort((left, right) => left.path.localeCompare(right.path));
 };
 
+const DONE: Record<Change["why"], string> = { missing: "created", "differs from tend main": "changed", "not in tend main": "deleted" };
+
+const stagingOf = (tree: string, stations: string, changes: readonly Change[]): string => {
+	const paths = new Set(changes.map((change) => {
+		const under = relative(stations, change.path);
+		return under.startsWith("..") ? "lib" : relative(tree, join(stations, under.split("/")[0]!));
+	}));
+	return `Stage exactly these with: git -C ${tree} add -A -- ${[...paths].sort().join(" ")}`;
+};
+
 const apply = async (fs: SyncFs, changes: readonly Change[], rebase: (path: string) => string): Promise<void> => {
 	for (const change of changes) {
 		if (change.bytes === null) await fs.remove(rebase(change.path));
@@ -179,8 +189,9 @@ export const syncSetup = async ({ fs, exec, tests, source, stations, check }: { 
 	return {
 		exitCode: 0,
 		lines: [
-			...changes.map((change) => `${change.bytes === null ? "deleted" : "wrote"} ${relative(tree, change.path)}`),
+			...changes.map((change) => `${DONE[change.why]} ${relative(tree, change.path)}`),
 			`${changes.length} files brought in step with tend main.`,
+			stagingOf(tree, stations, changes),
 			target.said,
 			...tested.lines,
 		],

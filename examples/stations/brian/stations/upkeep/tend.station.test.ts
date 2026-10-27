@@ -453,6 +453,30 @@ test("a report the keeper filed and Upkeep closes is not also mailed to the keep
   expect(f.mail.filter((sent) => sent.id === keeper && sent.body.includes("dev-brian ran out of disk."))).toEqual([])
 })
 
+test("a reload landing is refused, naming the files, while the setup checkout holds station files nobody committed; the report stays building", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!.id
+  f.answers.set("git status --porcelain --untracked-files=all -- brian-setup/tend", { exitCode: 0, stdout: "?? brian-setup/tend/lib/reviewer-requests.ts\n", stderr: "" })
+  await expect(f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))).rejects.toThrow("ai-sharing holds station files nobody committed: lib/reviewer-requests.ts; commit and push them, then call landed again.")
+  expect(f.tierOf("R-1")).toBe("Building")
+  expect(f.ran.find((one) => one.argv.join(" ").startsWith("git status --porcelain --untracked-files=all -- brian-setup/tend"))?.cwd).toBe("/setup")
+  f.answers.delete("git status --porcelain --untracked-files=all -- brian-setup/tend")
+  await expect(f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder))).resolves.toMatchObject({ report: "R-1" })
+})
+
+test("an install landing does not read the setup checkout", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  await f.invoke("writeSpec", f.spec, f.as(f.keeper().id))
+  f.answers.set("git status --porcelain --untracked-files=all -- brian-setup/tend", { exitCode: 0, stdout: "?? brian-setup/tend/lib/x.ts\n", stderr: "" })
+  await expect(f.invoke("landed", { commit: "abc1234def", size: "install" }, f.as(f.builders()[0]!.id))).resolves.toMatchObject({ report: "R-1" })
+})
+
 test("a second landed call for the same case and commit sends no notice again", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
