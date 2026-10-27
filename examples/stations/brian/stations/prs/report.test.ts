@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
+import { Refusal } from "./lib/refusal";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { HELD_SECTION, type Report } from "./memory";
 import { admissionRefusal, reportInput, reportOf, reportOnto, ReportRefused } from "./report";
@@ -134,6 +135,9 @@ describe("a worker's report", () => {
 	test("an option past one line is refused: the label names the idea, the consequence says what the pick does", () => {
 		expect(() => reportOf({ kind: "question", question: "Which column?", options: [{ label: "l".repeat(LABEL_CHARS + 1), consequence: "", press: "say" as const }] }, "fix")).toThrow(`a label is at most ${LABEL_CHARS} characters`);
 		expect(() => reportOf({ kind: "question", question: "Which column?", options: [{ label: "Keep ours", consequence: "c".repeat(CONSEQUENCE_CHARS + 1), press: "say" as const }] }, "fix")).toThrow(`a consequence is at most ${CONSEQUENCE_CHARS} characters`);
+		const long = { kind: "question" as const, question: "Which proof?", options: [{ label: "C. Build aal2 proof (move to Workers)", consequence: "c".repeat(147), press: "say" as const }] };
+		expect(() => reportOf(long, "fix")).toThrow("The report gives “C. Build aal2 proof (move to Workers)” a 147-character `consequence`, and a consequence is at most 140 characters");
+		expect(() => reportOf(long, "fix")).toThrow(Refusal);
 		expect(reportOf({ kind: "question", question: "Which column?", options: [{ label: "l".repeat(LABEL_CHARS), consequence: "c".repeat(CONSEQUENCE_CHARS), press: "say" as const }] }, "fix")).toEqual({ kind: "question", question: "Which column?", options: [{ label: "l".repeat(LABEL_CHARS), consequence: "c".repeat(CONSEQUENCE_CHARS), press: null, guidance: null }], prepared: { kind: "nothing" } });
 	});
 

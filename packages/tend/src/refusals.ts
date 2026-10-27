@@ -1,6 +1,15 @@
 
 import { STATION_ID } from "../../protocol/src/wire-vocabulary"
 
+/** An action's answer to its caller, not a failure: the caller hears the
+ * message unchanged and the daemon logs it as answered, not as an error. */
+export class Refusal extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "Refusal"
+  }
+}
+
 export const speakably: (message: string) => never = (message) => {
   throw new Error(message)
 }

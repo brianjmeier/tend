@@ -8,6 +8,7 @@ import type { ReportIdentity, Staleness } from "./lib/lanes/bridge";
 import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type Followup, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
 import type { Store } from "./store";
 import { readWaitsOn, WAITS_ON_SHAPE, waitsOnInput, type WaitsOn, type WaitsOnInput } from "./lib/lanes/parking";
+import { Refusal } from "./lib/refusal";
 
 export const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed", "blocked", "ejection", "followups"], description: `blocked (a fixer whose work waits on something outside its reach that the station can check — another pull request merging, or a database it asked for: reason, waitsOn), ejection (why the merge queue ejected the PR: isFlaky, check, why), followups (the work an approval asks for beyond the PR: followups), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
@@ -54,7 +55,7 @@ export const reportInput = {
 	},
 } as const;
 
-export class ReportRefused extends Error {
+export class ReportRefused extends Refusal {
 	constructor(readonly why: string) { super(`The report ${why}.`); }
 }
 

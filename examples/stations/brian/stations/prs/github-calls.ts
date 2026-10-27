@@ -1,8 +1,9 @@
 import { isRecord } from "./lib/decode";
 import { messageOf } from "./lib/errors";
 import type { ManagedCommandOptions, ManagedCommandRunner } from "./lib/managed-command";
+import { Refusal } from "./lib/refusal";
 
-export class Refused extends Error {}
+export class Refused extends Refusal {}
 
 export type Repository = { owner: string; name: string; full: string };
 export type CallKind = "read" | "write";

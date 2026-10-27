@@ -17,6 +17,10 @@ current surface is defined in [`src/index.ts`](src/index.ts) and its descriptor
 [`catalogue`](src/catalogue.ts). The [architecture](../../docs/architecture.md#the-authoring-surface)
 explains how the daemon hosts it.
 
+## Refusing a caller
+
+An action that refuses bad input throws `Refusal` (or a subclass of it): the caller hears its message unchanged, and the daemon logs `answered`, not an error the log watcher files. Station code that also reaches a browser bundle, or must load on an older Tend, declares its own `class Refusal extends Error { override readonly name = "Refusal" }`: the daemon reads the name too.
+
 ## A station's model price ceiling
 
 `models: { maxInputPerMillion, defaults }` caps what a station's sessions may

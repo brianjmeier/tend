@@ -63,4 +63,5 @@ export {
   type CredentialDeclaration,
   type DeclaredCredential,
 } from "./credentials"
+export { Refusal } from "./refusals"
 export { setting, settingsOf, SettingsRefusal, type SettingField, type SettingsOf, type SettingsSchema } from "./settings"

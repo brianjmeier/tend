@@ -7,6 +7,7 @@ import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
 import { clockOf } from "../text"
+import { Refusal } from "../refusal"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
@@ -24,17 +25,17 @@ export class UncertainEffect extends Error {
   constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
 }
 export class SettlementNotApplied extends Error {}
-export class CannotRetry extends Error {}
+export class CannotRetry extends Refusal {}
 const CANNOT_RETRY_ADVICE = "Retrying cannot fix it."
 const isOversizedMessage = (why: string) => /A message body is at most \d+ KiB/.test(why)
 export type Pressed = { status: "pending" | "relayed" | "started" } | { status: "waiting"; why: string }
-export class NotOwed extends Error {
+export class NotOwed extends Refusal {
   constructor(label: string, lane: string) {
     super(`${label} needs no ${lane} now: nothing is owed`)
   }
 }
 
-export class LaneBusy extends Error {
+export class LaneBusy extends Refusal {
   constructor(label: string, lane: string, assignmentId: string) {
     super(`${label}'s ${lane} assignment ${assignmentId} is still held by its worker`)
   }

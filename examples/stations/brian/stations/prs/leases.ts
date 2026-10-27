@@ -4,6 +4,7 @@ import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefus
 import { BECAUSE, holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, keeperOf, settledOf, withAsk, withKeeper, withoutAsks, type Decision, type KeeperBook, type LeaseAsk } from "./lib/pr-keeper";
 import type { Io } from "./lanes";
+import { Refusal } from "./lib/refusal";
 
 export type LeaseSessions = { alive: SessionHolder[]; onBranches: { session: SessionHolder; branch: string }[] };
 export type LeaseIo = {
@@ -23,7 +24,7 @@ export type LeaseIo = {
 	filed: (pattern: string) => Promise<boolean>;
 };
 
-export class LeaseRefusal extends Error {}
+export class LeaseRefusal extends Refusal {}
 export class LeaseHeld extends LeaseRefusal {
 	constructor(readonly pr: number, readonly holder: Holder) {
 		super(`#${pr}'s lease is with ${holderName(holder)}, so Pull Requests asked it rather than writing.`);
