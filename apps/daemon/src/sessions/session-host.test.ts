@@ -6882,6 +6882,31 @@ test("a granted call checked while its session is moving resolves against the st
   expect(await checked).toBeNull()
 })
 
+test("a tools listing that races its session's own move to another station logs no restart line", async () => {
+  const { host, reports } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Babysitter", launch: { executable: "sh" } })
+  host.wireHosting(movingHosting())
+  const moving = host.userVerbs().move(session.id, "planner")
+  const listing = host.ensureAgentCapabilities(session.id, "workers")
+  await moving
+  await listing
+  expect(reports.lines.filter(([message]) => message.includes(`"${session.id}"`))).toEqual([])
+})
+
+test("a tools listing that races its session's moves there and back again is refused without logging a stuck session", async () => {
+  const { host, reports } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Fix rounds", launch: { executable: "sh" } })
+  host.wireHosting(movingHosting())
+  const away = host.userVerbs().move(session.id, "planner")
+  const listing = host.ensureAgentCapabilities(session.id, "workers")
+  await away
+  const back = host.userVerbs().move(session.id, "workers")
+  await back
+  await expect(listing).rejects.toThrow(`The session "${session.id}" is registered in station "workers", not "planner".`)
+  expect(reports.lines.filter(([message]) => message.includes(`"${session.id}"`))).toEqual([])
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
+})
+
 test("a station mismatch that does not resolve is logged once with what to do, even while the right station's calls succeed", async () => {
   const { host, reports } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Foreign", launch: { executable: "sh" } })

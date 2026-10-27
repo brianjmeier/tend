@@ -7,7 +7,7 @@ import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
-import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
+import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
 import type { PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
@@ -1210,11 +1210,12 @@ export const createSessionHost = (options: {
     }))
   }
 
-  const declarationFailureLine = (sessionId: string, issuer: string, error: unknown): string => {
-    const holder = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))?.id
-    return holder !== undefined && holder !== issuer && isSessionInOtherStation(error)
-      ? `[tend] the session "${sessionId}" calls with a credential for "${issuer}", but it is registered in "${holder}" and never moved from "${issuer}"; its Tend tools stay refused until it is restarted from "${holder}":`
-      : `[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`
+  const declarationFailureLine = (sessionId: string, caller: string, error: unknown): string | undefined => {
+    const holder = holdingStationOf(writer.current(), sessionId)
+    const issuer = holderFor(sessionId, caller)
+    if (holder === undefined || !isSessionInOtherStation(error)) return `[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`
+    if (issuer === holder) return undefined
+    return `[tend] the session "${sessionId}" calls with a credential for "${caller}", but it is registered in "${holder}" and never moved from "${caller}"; its Tend tools stay refused until it is restarted from "${holder}":`
   }
 
   const declareAfterMoves = async (sessionId: string, caller: string, issuer: string): Promise<EvaluatedAgentCapabilities> => {
@@ -1237,9 +1238,11 @@ export const createSessionHost = (options: {
       await compactGrantsIfDue()
       return policy
     } catch (error) {
+      const line = declarationFailureLine(sessionId, caller, error)
+      if (line === undefined) throw error
       const note = declarationFailures.get(key) ?? reportOnChange(report)
       declarationFailures.set(key, note)
-      note.note(declarationFailureLine(sessionId, issuer, error), error)
+      note.note(line, error)
       throw error
     }
   }

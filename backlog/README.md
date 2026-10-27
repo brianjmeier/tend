@@ -292,6 +292,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-138 — A session moved to another station keeps its Tend tools](upkeep/issues/138-moved-session-keeps-its-tend-tools.md) | bug | done |
 | [UPK-139 — permissions.judge stops waiting for the checker when its call is cancelled](upkeep/issues/139-permissions-judge-stops-waiting-when-its-call-is-cancelled.md) | bug | done |
 | [UPK-140 — A tool call that arrives while its session is moving keeps its Tend tools](upkeep/issues/140-call-during-a-move-keeps-its-tend-tools.md) | bug | done |
+| [UPK-141 — A tools listing that races its session's move is not logged as a stuck session](upkeep/issues/141-a-move-in-flight-is-not-logged-as-a-stuck-session.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
