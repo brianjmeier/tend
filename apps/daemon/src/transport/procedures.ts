@@ -401,6 +401,7 @@ export const makeActionProcedureResolver = (
         input,
         execution?.caller?.kind !== "agent"
           ? undefined
+          // Trusted as final: the sending daemon ran admitAgentAction with the grants only it holds.
           : "forwarded" in execution.caller
             ? {
                 sessionId: execution.caller.sessionId,
@@ -992,19 +993,22 @@ export const buildProcedures = (options: {
   for (const definition of TEND_TOOL_DEFINITIONS) {
     const implementation = calls[definition.name]
     procedures[definition.name] = async (input, execution) => {
+      const caller = execution?.caller
+      const forwarded = caller?.kind === "agent" && "forwarded" in caller
+      if (forwarded && definition.name !== "sessions.send") speakably(CREDENTIAL_CANNOT_REACH)
       const decoded = withSessionIds(definition.name, decodeTendToolInput(
           definition.name,
           input,
-          execution?.caller?.kind === "agent" && "agent" in definition
+          caller?.kind === "agent" && "agent" in definition
             ? definition.agent.omit
             : [],
       ), options.sessions.sessionIdOf)
-      const caller = execution?.caller
       if (caller?.kind !== "agent") return implementation(decoded, execution)
-      if ("forwarded" in caller) {
-        if (definition.name !== "sessions.send") speakably(CREDENTIAL_CANNOT_REACH)
-        return sendMail(decoded, execution)
-      }
+      // A forwarded caller reaches this daemon only over its owner-only socket, where the peer
+      // daemon that sent it already ran remoteAgentMailAdmission. That peer holds the sender's
+      // grants, mail policy and reviewed targets; this daemon has none of them, so it trusts
+      // the peer's admission as final and keeps only its own refusals for the target.
+      if (forwarded) return sendMail(decoded, execution)
       if (!("agent" in definition)) speakably(CREDENTIAL_CANNOT_REACH)
       if (definition.name === "sessions.send") {
         return admitMail(caller, decoded, (assertLive, onCommitted) => sendMail(decoded, execution, assertLive, onCommitted))

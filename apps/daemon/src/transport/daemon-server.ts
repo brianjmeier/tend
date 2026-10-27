@@ -1280,6 +1280,10 @@ export const startDaemonServer = async (options: {
     trace?.stage("arrival", "ok", { bytes })
     let authorization: ProcedureAuthorization
     if (phone !== undefined) {
+      if (request.headers.get("authorization")?.startsWith("Tend-Forwarded ")) {
+        trace?.stage("authorization", "refused")
+        return errorResponse(CREDENTIAL_INVALID)
+      }
       authorization = { kind: "device", ...phone }
     } else {
       try {

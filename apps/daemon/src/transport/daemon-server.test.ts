@@ -380,6 +380,24 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
   })
 })
 
+test("a forwarded agent identity arriving off the daemon's own socket is refused", async () => {
+  const calls: unknown[] = []
+  const { server } = await startTestDaemon({
+    "sessions.send": async (_input, execution) => { calls.push(execution?.caller); return { delivery: "queue" } },
+  })
+  const authorization = encodeForwardedAgent({ sessionId: "sess-origin", stationId: "planner", callsign: "far-otter" })
+  const path = "/v1/rpc/sessions.send"
+  const response = await server.arm.wire(
+    new Request(`http://tend.local${path}`, { method: "POST", headers: { authorization, "content-type": "application/json" }, body: "{}" }),
+    path,
+    { deviceId: "phone-1", name: "Brian's phone" },
+  )
+
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: { message: "The Tend session credential is invalid." } })
+  expect(calls).toEqual([])
+})
+
 const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
   const token = "0123456789abcdef0123456789abcdef"
   const starting = { sessionId: "sess-starting", stationId: "workers" }

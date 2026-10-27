@@ -1081,6 +1081,30 @@ test("agents are served only request tools granted to their session", async () =
   })
 })
 
+test("a peer daemon's forwarded send is delivered on its admission alone, and meets this daemon's own refusals", async () => {
+  const { writer, procedures, grantJournal } = await openWorld({}, true)
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const recipient = await spawn("Recipient")
+  const retired = await spawn("Retired")
+  await procedures["sessions.archive"]!({ id: retired })
+  const forwarded = { caller: { kind: "agent" as const, sessionId: "sess-on-the-mac", callsign: "steady-whale", stationId: "upkeep", forwarded: true as const } }
+  const send = (id: string) => procedures["sessions.send"]!({ requestId: nextKey(), id, body: "correction", delivery: "queue", when: "now" }, forwarded)
+
+  expect(await send(recipient)).toEqual({ delivery: "queue" })
+  const message = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === recipient)!.mail!.messages[0]!
+  expect(message.from).toEqual({ kind: "agent", sessionId: "sess-on-the-mac", callsign: "steady-whale" })
+  expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "upkeep" } })
+  expect(await grantJournal!.list()).toEqual([])
+
+  await expect(send(retired)).rejects.toThrow(`The session "${retired}" is archived; mail is only delivered to a session on the board.`)
+  await expect(send("sess-nowhere")).rejects.toThrow("does not exist")
+  for (const name of ["sessions.archive", "sessions.messages", "sessions.peers", "board.read"]) {
+    await expect(procedures[name]!({ id: recipient }, forwarded)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+  }
+  expect(writer.current().stations.flatMap((station) => station.sessions).some((session) => session.id === recipient)).toBe(true)
+  await runtime.dispose(); await writer.close()
+})
+
 test("sessions.send is in every agent's base reach: any session on its daemon, no grant, wherever it moves", async () => {
   const { writer, procedures, grantJournal } = await openWorld({}, true)
   const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id

@@ -1230,6 +1230,23 @@ Discovery therefore walks only the user's computer; remote daemons are told
 what to stage and activate. Both processes run the same daemon implementation
 and wire. The distinction is custody, not a daemon kind.
 
+**Forwarded agent calls: the sending daemon admits, the receiver trusts it.**
+When an agent's station action or `sessions.send` targets another machine, the
+daemon that holds the agent admits it (`admitAgentAction`,
+`remoteAgentMailAdmission`) and forwards it with a `Tend-Forwarded` identity:
+session, station and callsign. The receiving daemon does not admit it again. It
+cannot: the sender's grants, mail policy and reviewed targets live only on the
+sending machine. It treats that admission as final, the same for actions and
+mail. The identity is honoured only on the daemon's owner-only Unix socket,
+which a peer reaches through the SSH forward and which already serves
+uncredentialed callers as the person. A forged identity there grants no more
+than the socket already does. The phone arm refuses the marker. The receiver
+still checks what it can know. A forwarded caller reaches only actions and
+`sessions.send`, and every other tool answers `CREDENTIAL_CANNOT_REACH`. Its
+mail meets the ordinary refusals for an archived or missing session. That mail
+is signed with the sender's callsign and the station it came through. The
+identity names no machine.
+
 **Carried artifacts and deployment identity.** The build emits three bounded
 Linux resources through
 [`tooling/build/sidecar-artifacts.ts`](../tooling/build/sidecar-artifacts.ts): a gzip Bun
