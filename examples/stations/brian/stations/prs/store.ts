@@ -19,7 +19,7 @@ import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Actin
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type Ladder, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type Ladder, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
@@ -307,6 +307,16 @@ const readDepartures = (text: string | null): Map<number, Departure> => {
     departures.set(pr, departure)
   }
   return departures
+}
+const pushRefusalOf = (pr: PullRequest): string | null => {
+  const { landing } = pr.memory
+  const n = pr.gh.number
+  const head = pr.gh.head
+  if (landing?.by === "fix" && landing.land) return `PR #${n}'s fixer already pushed its fix at ${short(landing.stamp)}.`
+  if (landing?.by === "fix" && landing.stamp !== head && isReleasedAt(pr.memory, landing.stamp, "fix")) return `PR #${n}'s fixer already pushed its fix: the head moved from ${short(landing.stamp)} to ${short(head)}.`
+  if (landing?.by !== "fix" || landing.stamp !== head) return `PR #${n} has no fix landing at head ${short(head)}.`
+  if (isReleasedAt(pr.memory, head, "fix") && pr.memory.sessions.fix?.running === true) return `PR #${n}'s fixer is still working on the push it was told to make.`
+  return null
 }
 const leaving = (memory: Memory): Memory => {
   const fixer = memory.sessions.fix
@@ -779,10 +789,20 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const fixer = core.memoryOf(n).sessions.fix
     return fixer?.adopted === true && !departures.has(n) ? fixer.id : null
   }
+  const settledOf = (n: number): string[] => {
+    const memory = core.memoryOf(n)
+    return (Object.entries(memory.sessions) as [LaneName, Session][]).flatMap(([lane, session]) => {
+      const binding = memory.bindings[lane]
+      return binding?.phase === "completed" && binding.sessionId === session.id ? [session.id] : []
+    })
+  }
+  const handBackSettled = async () => {
+    for (const pr of openPrs()) await leases.handBack(pr.gh.number, settledOf(pr.gh.number))
+  }
   const readLeased = async (): Promise<GitHubFacts[]> => {
     const facts = await readAllPages()
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
-    leaseBook = await reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number) })))
+    leaseBook = await reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) })))
     return facts
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
@@ -1068,6 +1088,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await readyAnswered()
     await syncFilings()
     await letGoRestored()
+    await handBackSettled()
     freshRead = null
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
@@ -1565,7 +1586,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     push:      async (n: number, caller: "user" | "agent") => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       const pr = core.subjectOf(n)
-      if (pr === undefined || !isHeldAt(pr.memory, pr.gh.head, "fix")) throw new Error(`PR #${n} has no fix held at its head: the fixer already pushed it, or is still working.`)
+      if (pr === undefined) throw new Error(`Pull Requests does not read PR #${n}, so it has no fix to push.`)
+      const refusal = pushRefusalOf(pr)
+      if (refusal !== null) throw new Error(refusal)
+      await leases.handBack(n, settledOf(n))
       const memory = core.memoryOf(n)
       const held = memory.heldBindings.fix
       const session = memory.sessions.fix

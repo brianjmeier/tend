@@ -112,7 +112,7 @@ export const leaseGuarded = (io: Io): Io => {
 	};
 };
 
-export type LeasedPr = LeasePr & { handedTo: string | null; isAutoMergeOn: boolean; passedChecks: readonly string[] };
+export type LeasedPr = LeasePr & { handedTo: string | null; settled: readonly string[]; isAutoMergeOn: boolean; passedChecks: readonly string[] };
 type Unguarded = Pick<Io["github"], "setDraft" | "autoMerge">;
 
 const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil): Promise<boolean> =>
@@ -128,6 +128,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 			now, station: leases.station, prs, pushes, book: current,
 			alive: sessions.alive, onBranches: sessions.onBranches,
 			handed: prs.flatMap((pr) => (pr.handedTo === null ? [] : [{ pr: pr.number, sessionId: pr.handedTo }])),
+			settled: prs.flatMap((pr) => pr.settled.map((sessionId) => ({ pr: pr.number, sessionId }))),
 		});
 		return { book: reconciled.book, result: reconciled };
 	});
@@ -214,6 +215,11 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		return lease;
 	};
 	return {
+		handBack: (pr: number, settled: readonly string[]) => leases.mutate((book) => {
+			const holder = leaseOf(book, pr)?.holder ?? null;
+			const isSettled = holder?.kind === "session" && settled.includes(holder.id);
+			return { book: isSettled ? withHolder(book, pr, { kind: "station", id: leases.station }, at()) : book, result: undefined };
+		}),
 		delegate: (pr: number, sessionId: string, verbs: readonly LeaseVerb[]) => leases.mutate((book) => {
 			holderOnly(book, pr, sessionId);
 			return { book: withDelegated(book, pr, verbs), result: { pr, delegated: [...verbs] } };

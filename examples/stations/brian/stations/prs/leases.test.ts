@@ -251,3 +251,94 @@ describe("a PR's own fixer", () => {
 		expect(tend.store().read().memories.get(3995)?.failures.fix?.why).toBe("#3995's fix report was dropped at settlement: it names no assignment the station knows.");
 	});
 });
+
+describe("a lease held by the PR's own settled session", () => {
+	const ROSY = "sess-1";
+	const STATION = { kind: "station", id: "prs" } as const;
+	const holderOf = async (tend: Tend) => (await tend.leases.book()).leases[0]?.holder ?? null;
+	const reviewed = async (): Promise<Tend> => {
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 4054, author: ME, ci: "green", branch: BRANCH, reviewBot: "reviewedHead" }] }, { workers: [{ sessionId: ROSY, slot: "rosy-moose", branch: BRANCH }] });
+		stands.push(tend);
+		await tend.tick();
+		expect(await holderOf(tend)).toEqual({ kind: "session", id: ROSY, name: "rosy-moose" });
+		await tend.reports.review(ROSY, { pr: 4054 });
+		tend.worker(ROSY, "resting");
+		await tend.tick();
+		return tend;
+	};
+	const fixerOf = (tend: Tend) => tend.store().read().memories.get(4054)!.sessions.fix!.id;
+	const heldForQuestion = async (): Promise<Tend> => {
+		const tend = await reviewed();
+		tend.github(4054, { ci: "failing", failingChecks: ["unit"] });
+		await tend.tick();
+		await tend.reports.fix(fixerOf(tend), { pr: 4054, verdict: "ready", heldFor: ["question-open"], why: "the ask left a question open" });
+		tend.worker(fixerOf(tend), "resting");
+		await tend.tick();
+		return tend;
+	};
+	const pushesTold = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken" && event.words.startsWith("Push it."));
+
+	test("starting a fix lane moves the lease from its finished self-review to the station first", async () => {
+		const tend = await reviewed();
+		tend.github(4054, { ci: "failing", failingChecks: ["unit"] });
+		await tend.tick();
+		expect(fixerOf(tend)).not.toBe(ROSY);
+		expect(await holderOf(tend)).toEqual(STATION);
+	});
+
+	test("Push on a fix held for an open question moves the lease to the station, then pushes it", async () => {
+		const tend = await heldForQuestion();
+		await tend.press.push(4054);
+		expect(await holderOf(tend)).toEqual(STATION);
+		expect(tend.happened).toContainEqual(expect.objectContaining({ kind: "gitPushed", branch: BRANCH }));
+	});
+
+	test("Push again while the told fixer rests without having pushed pushes it", async () => {
+		const tend = await heldForQuestion();
+		tend.gitRefusesPushOnce("the permission gate refused the push");
+		await tend.press.push(4054);
+		expect(pushesTold(tend)).toHaveLength(1);
+		await tend.press.push(4054);
+		expect(await holderOf(tend)).toEqual(STATION);
+		expect(tend.happened).toContainEqual(expect.objectContaining({ kind: "gitPushed", branch: BRANCH }));
+	});
+
+	test("a lease an unrelated session holds is not moved", async () => {
+		const tend = await standing({ prs: [{ number: 4054, author: ME, branch: BRANCH, remembered: { session: { id: "fixer", state: "resting", role: "fix" }, landing: { by: "fix", land: false, why: "the ask left a question open", heldFor: ["question-open"] } } }] });
+		await tend.tick();
+		await tend.press.push(4054);
+		await tend.tick();
+		expect(await holderOf(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+	});
+});
+
+describe("Push's refusals", () => {
+	const SHORT = headOf(4054).slice(0, 7);
+	const held = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 4054, author: ME, remembered: { session: { id: "fixer", state: "resting", role: "fix" }, landing: { by: "fix", land: false, why: "the ask left a question open", heldFor: ["question-open"] } }, ...over });
+	const tendWith = async (pull: WorldPull): Promise<Tend> => {
+		const tend = await tendOf({ prs: [pull] });
+		stands.push(tend);
+		await tend.tick();
+		return tend;
+	};
+
+	test("with no fix landing at the head, it says so", async () => {
+		const tend = await tendWith({ number: 4054, author: ME });
+		await expect(tend.press.push(4054)).rejects.toThrow(`PR #4054 has no fix landing at head ${SHORT}.`);
+	});
+
+	test("once the head moved past the told fix, it says the fixer already pushed it", async () => {
+		const tend = await tendWith(held());
+		await tend.press.push(4054);
+		tend.github(4054, { head: "c".repeat(40) });
+		await tend.tick();
+		await expect(tend.press.push(4054)).rejects.toThrow(`PR #4054's fixer already pushed its fix: the head moved from ${SHORT} to ccccccc.`);
+	});
+
+	test("while the told fixer is at work, it says the fixer is still working", async () => {
+		const tend = await tendWith(held());
+		await tend.press.push(4054);
+		await tend.tick();
+		await expect(tend.press.push(4054)).rejects.toThrow("PR #4054's fixer is still working on the push it was told to make.");
+	});
+});

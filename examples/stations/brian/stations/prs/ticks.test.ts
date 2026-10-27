@@ -1224,7 +1224,7 @@ describe("a fix worker's report", () => {
 
 	test("Push with no fix held at the head is refused and tells no one", async () => {
 		const tend = await reported({ pr: 3260, verdict: "already-fixed" });
-		await expect(tend.press.push(3260)).rejects.toThrow("PR #3260 has no fix held at its head");
+		await expect(tend.press.push(3260)).rejects.toThrow("PR #3260 has no fix landing at head");
 		expect(spoken(tend)).toEqual([]);
 	});
 

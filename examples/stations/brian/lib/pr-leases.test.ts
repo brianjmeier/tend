@@ -10,7 +10,7 @@ const PRS = { kind: "station", id: "prs" } as const;
 const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" } as const;
 
 const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "brian/the-6234", base: "main", head: HEAD, isDraft: true, project: "document-identity", ...over });
-const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], onBranches: [], handed: [], pushes: [], book: EMPTY_BOOK, ...over });
+const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], onBranches: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
 	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], pending: null, ...over }],
@@ -36,6 +36,18 @@ describe("who holds a PR's lease", () => {
 	test("a standing holder keeps it, even while another Worker sits on the same branch", () => {
 		const other = { kind: "session", id: "sess-mink", name: "rustic-mink" } as const;
 		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN, other], onBranches: [{ session: other, branch: "brian/the-6234" }] }));
+		expect(holderOf(book)).toEqual(PUFFIN);
+	});
+
+	test("a holder whose lane on the PR settled hands it to the station, which keeps it while that session stays on the draft's branch", () => {
+		const onBranch = { alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }], settled: [{ pr: 4058, sessionId: PUFFIN.id }] };
+		const first = reconcileLeases(facts({ ...onBranch, book: held(PUFFIN) }));
+		expect(holderOf(first.book)).toEqual(PRS);
+		expect(holderOf(reconcileLeases(facts({ ...onBranch, book: first.book })).book)).toEqual(PRS);
+	});
+
+	test("a settled session of another PR keeps this PR's lease", () => {
+		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN], settled: [{ pr: 3995, sessionId: PUFFIN.id }] }));
 		expect(holderOf(book)).toEqual(PUFFIN);
 	});
 
