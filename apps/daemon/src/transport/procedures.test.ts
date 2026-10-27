@@ -2965,3 +2965,23 @@ describe("code.run runs a session's saved program on Tend's side, as the session
     await runtime.dispose(); await world.writer.close(); await bare.writer.close()
   })
 })
+
+test("permissions.judge stops waiting for the checker when its call is cancelled, so a draining daemon is not left holding it", async () => {
+  const world = await openWorld({}, true)
+  const sessionId = ((await world.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id
+  await world.writer.write((document) => ({
+    ...document,
+    stations: [...document.stations, bareStation("safety")],
+    agents: { ...document.agents, permissions: { checker: "safety", gated: ["claude-code"], warnAfter: 50, stopAfter: 100 } },
+  }))
+  const checked: string[] = []
+  world.sessions.wireHosting({ runChecker: (_checker: string, call: { subject: string }) => { checked.push(call.subject); return new Promise(() => {}) }, mailRelations: () => [], declaresSessionLifecycle: () => false } as never)
+  const stop = new AbortController()
+  const caller = { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" }
+  const judged = world.procedures["permissions.judge"]!({ door: "claude-code", tool: "Bash", input: { command: "bun run release" }, cwd: "/work/tend" }, { caller, signal: stop.signal })
+  for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+  expect(checked).toEqual(["bun run release"])
+  stop.abort()
+  expect(await judged).toMatchObject({ verdict: "pending" })
+  await world.writer.close()
+})

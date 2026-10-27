@@ -27,7 +27,7 @@ export type CheckEntry = PermissionCheck
 
 export type CallGate = {
   covers(door: string): boolean
-  judge(call: GatedCall): Promise<GateAnswer>
+  judge(call: GatedCall, stop: AbortSignal | null): Promise<GateAnswer>
   turnBegan(sessionId: string): void
   sessionLeft(sessionId: string): void
   allowOnce(checkId: string): CheckEntry
@@ -262,23 +262,33 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return deciding
   }
 
-  const heardWithin = (deciding: Deciding, ms: number): Promise<Decision | null> => new Promise((resolve) => {
-    if (ms <= 0) {
+  const heardWithin = (deciding: Deciding, ms: number, stop: AbortSignal | null): Promise<Decision | null> => new Promise((resolve) => {
+    if (ms <= 0 || stop?.aborted === true) {
       resolve(null)
       return
     }
-    const timer = options.clock.setTimeout(() => {
-      deciding.waiter = null
-      resolve(null)
-    }, ms)
-    deciding.waiter = (decision) => {
+    const done = (decision: Decision | null) => {
       options.clock.clearTimeout(timer)
+      stop?.removeEventListener("abort", stopped)
       deciding.waiter = null
       resolve(decision)
     }
+    const stopped = () => { done(null) }
+    const timer = options.clock.setTimeout(stopped, ms)
+    stop?.addEventListener("abort", stopped, { once: true })
+    deciding.waiter = done
   })
 
-  const ask = async (call: GatedCall, permissions: AgentPermissions, until: number, grounds: Grounds | null): Promise<GateAnswer> => {
+  const untilStopped = (ahead: Promise<unknown>, stop: AbortSignal | null): Promise<void> => {
+    if (stop === null) return ahead.then(() => undefined)
+    if (stop.aborted) return Promise.resolve()
+    const stopped = Promise.withResolvers<void>()
+    const done = () => { stopped.resolve() }
+    stop.addEventListener("abort", done, { once: true })
+    return Promise.race([ahead, stopped.promise]).then(() => { stop.removeEventListener("abort", done) })
+  }
+
+  const ask = async (call: GatedCall, permissions: AgentPermissions, until: number, grounds: Grounds | null, stop: AbortSignal | null): Promise<GateAnswer> => {
     const key = keyOf(call)
     const held = passes.get(call.sessionId) ?? new Map<string, Pass>()
     const now = options.clock.now()
@@ -291,7 +301,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     }
     const turn = turnOf(call.sessionId)
     if (turn.refused.includes(key)) return refuse(call, key, permissions, REPEATED, "repeat", "waiting", turn)
-    const decision = await heardWithin(decidingOf(call, key, permissions, turn), until - options.clock.now())
+    const decision = await heardWithin(decidingOf(call, key, permissions, turn), until - options.clock.now(), stop)
     if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call) }
     if (decision.kind === "unavailable") return unavailable(call, decision.reason)
     if (!decision.allow) return refuse(call, key, permissions, decision.reason, "checker", "waiting", turn)
@@ -305,17 +315,17 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       const permissions = options.permissions()
       return permissions !== undefined && permissions.gated.includes(door) && options.hosts(permissions.checker)
     },
-    judge: (call) => {
+    judge: (call, stop) => {
       const permissions = options.permissions()
       if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker."))
       const until = options.clock.now() + CHECK_DEADLINE_MS
       if (call.via !== null) {
         const grounds = groundsOf(call.sessionId, permissions)
         const reason = standingReasonOf(call, grounds)
-        return reason === undefined ? ask(call, permissions, until, grounds) : Promise.resolve({ verdict: "allowed", reason, standing: true })
+        return reason === undefined ? ask(call, permissions, until, grounds, stop) : Promise.resolve({ verdict: "allowed", reason, standing: true })
       }
       const previous = queues.get(call.sessionId) ?? Promise.resolve()
-      const judged = previous.then(() => ask(call, permissions, until, null))
+      const judged = untilStopped(previous, stop).then(() => ask(call, permissions, until, null, stop))
       queues.set(call.sessionId, judged.then(() => undefined, () => undefined))
       return judged
     },

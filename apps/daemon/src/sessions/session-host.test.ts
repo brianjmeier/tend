@@ -1424,11 +1424,11 @@ describe("the call gate on Tend calls", () => {
   test("a program's tool call is read through its door and judged like a Tend call; a door the policy no longer gates refuses, since only a gated launch asks", async () => {
     const heard: unknown[] = []
     const { host, lead } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
-    const refused = await host.judgeProgramCall(lead.id, { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/Users/brian/.ssh" })
+    const refused = await host.judgeProgramCall(lead.id, { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/Users/brian/.ssh" }, null)
     expect(refused).toMatchObject({ verdict: "refused", reason: "Brian asked for a branch." })
     expect(refused.text).toStartWith("PERMISSION_DENIED\nCall: Bash git push origin main\n")
     expect(heard).toEqual([expect.objectContaining({ door: "claude-code", kind: "shell", tool: "Bash", subject: "git push origin main", cwd: "/work/tend", policy: null })])
-    const dropped = await host.judgeProgramCall(lead.id, { door: "codex", tool: "shell", input: {}, cwd: null })
+    const dropped = await host.judgeProgramCall(lead.id, { door: "codex", tool: "shell", input: {}, cwd: null }, null)
     expect(dropped).toMatchObject({ verdict: "unavailable", reason: "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions.", stopsTurn: false })
   })
 
@@ -1469,7 +1469,7 @@ describe("the call gate on Tend calls", () => {
       : session) })) }))
     for (const _ of [1, 2, 3, 4, 5, 6]) await host.verbsFor("workers").judgeCommand!({ sessionId: lead.id, argv: ["gh", "pr", "list"], cwd: "/work/other" })
     expect(heard.map((call) => [call.cwd, call.via])).toEqual(Array.from({ length: 6 }, () => ["/work/other", { kind: "on-behalf", stationId: "workers" }]))
-    const own = await host.judgeProgramCall(lead.id, { door: "pi", tool: "bash", input: { command: "gh pr view 1" }, cwd: "/work/tend" })
+    const own = await host.judgeProgramCall(lead.id, { door: "pi", tool: "bash", input: { command: "gh pr view 1" }, cwd: "/work/tend" }, null)
     expect(own.verdict === "refused" && own.text).toContain("refusal 1 this turn")
     const checks = host.gate.checks({ sessionId: lead.id })
     expect(checks.at(-1)).toMatchObject({ subject: "gh pr list", via: { kind: "on-behalf", stationId: "workers" } })
@@ -1497,11 +1497,11 @@ describe("the call gate on Tend calls", () => {
     const heard: GatedCall[] = []
     const { host, lead } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
     const push = { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/work/tend" }
-    await host.judgeProgramCall(lead.id, push)
+    await host.judgeProgramCall(lead.id, push, null)
     await host.verbsFor("safety").allowOnce!({ checkId: host.gate.checks({ sessionId: lead.id })[0]!.id })
     await host.userVerbs().archive(lead.id)
     await host.userVerbs().restore(lead.id)
-    expect(await host.judgeProgramCall(lead.id, push)).toMatchObject({ verdict: "refused", reason: "Brian asked for a branch." })
+    expect(await host.judgeProgramCall(lead.id, push, null)).toMatchObject({ verdict: "refused", reason: "Brian asked for a branch." })
     expect(heard).toHaveLength(2)
   })
 
@@ -1509,12 +1509,12 @@ describe("the call gate on Tend calls", () => {
     const heard: GatedCall[] = []
     const { host, lead, writer } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
     const push = { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/work/tend" }
-    await host.judgeProgramCall(lead.id, push)
+    await host.judgeProgramCall(lead.id, push, null)
     await host.verbsFor("safety").allowOnce!({ checkId: host.gate.checks({ sessionId: lead.id })[0]!.id })
     const living = (alive: boolean) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => session.id === lead.id ? { ...session, alive } : session) })) }))
     await living(false)
     await living(true)
-    expect(await host.judgeProgramCall(lead.id, push)).toMatchObject({ verdict: "allowed", reason: "The person allowed this call once." })
+    expect(await host.judgeProgramCall(lead.id, push, null)).toMatchObject({ verdict: "allowed", reason: "The person allowed this call once." })
     expect(heard).toHaveLength(1)
   })
 

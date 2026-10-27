@@ -991,7 +991,7 @@ export const buildProcedures = (options: {
     if (caller?.kind !== "agent" || "forwarded" in caller) speakably("Only a Tend session asks the gate about its own calls.")
     const body = expectOnly(input, "permissions.judge", ["door", "tool", "input", "cwd"])
     const cwd = body.cwd === null || body.cwd === undefined ? null : expectString(body.cwd, "cwd")
-    return options.sessions.judgeProgramCall(caller.sessionId, { door: expectString(body.door, "door"), tool: expectString(body.tool, "tool"), input: body.input ?? {}, cwd })
+    return options.sessions.judgeProgramCall(caller.sessionId, { door: expectString(body.door, "door"), tool: expectString(body.tool, "tool"), input: body.input ?? {}, cwd }, execution?.signal ?? null)
   }
   const requireMachineFiles = (execution: Parameters<Procedure>[1]): NonNullable<typeof options.machineFiles> => {
     requireUser(execution)
