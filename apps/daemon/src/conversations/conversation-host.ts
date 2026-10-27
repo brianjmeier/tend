@@ -1080,7 +1080,7 @@ export type ConversationHost = {
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   transcript(id: string): ConversationState | undefined
-  readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined): Promise<ConversationRow[]>
+  readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined, signal?: AbortSignal): Promise<ConversationRow[]>
   subscribe(
     id: string,
     listener: (line: ConversationStreamLine) => void,
@@ -5457,9 +5457,9 @@ export const createConversationHost = (options: {
     switchProgram: admittedStart(relaunchOnly),
     relaunch: admittedStart(relaunchOnly),
     restart: admittedStart(restart),
-    readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined) => {
+    readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined, signal?: AbortSignal) => {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
-      const read = shaping === undefined ? { rows: [] } : await readRestingTail(source, shaping)
+      const read = shaping === undefined ? { rows: [] } : await readRestingTail(source, shaping, signal === undefined ? undefined : { signal })
       const handoff = source.handoff
       const native = read.unread === undefined ? read.rows : [systemNoteRow(unreadOnCardText(read.unread)), ...read.rows]
       if (handoff === undefined) return native

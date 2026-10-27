@@ -40,7 +40,7 @@ import {
 } from "./daemon-server"
 import type { StationHost } from "../stations/station-hosting"
 import { buildProcedures } from "./procedures"
-import { createSessionHost, type SessionHost } from "../sessions/session-host"
+import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import {
@@ -1141,6 +1141,45 @@ describe("POST /v1/rpc/<name>", () => {
       message: "[tend] a call ignored the stop and was let go:",
       error: expect.objectContaining({ message: `The actions.workers.archive call did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.` }),
     }])
+  })
+
+  test("a shutdown stops a sessions.transcript read inside the bound, so nothing is let go", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const directory = await mkdtemp(join(tmpdir(), "tend-transcript-stop-"))
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    await writer.write(document => ({ ...document, stations: [{
+      id: "c", title: "C", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [{
+        id: "conversation", callsign: "called-conversation", identityRevision: 0, displayName: "Conversation", alive: true, machine: "local",
+        terminal: "conversation", terminalSessionId: null, token: "test-token",
+        launch: { executable: "test" }, card: { station: null, agent: null }, asks: [],
+        run: { kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: join(directory, "history.jsonl"),
+          summary: { status: "idle", revision: 7, epoch: 1, pendingRequests: 0 } },
+      }],
+    }] }))
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
+    const entered = Promise.withResolvers<void>()
+    sessions.wireConversations({ transcript: () => undefined, readRestingTranscript: () => {
+      entered.resolve()
+      return new Promise(() => {})
+    } } as unknown as ConversationCustody)
+    const reports: Array<{ message: string; error: unknown }> = []
+    const { socketPath } = await startTestDaemon(buildProcedures({
+      sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      drawStation: async () => {},
+      actionTools: () => [],
+      releaseMachinePin: async () => {}, restartStation: async () => {},
+      reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
+    }), undefined, {}, undefined, { clock, report: (message, error) => { reports.push({ message, error }) } })
+    const answered = rpc(socketPath, "sessions.transcript", { id: "conversation" }).then(() => "answered", () => "closed")
+    await entered.promise
+
+    const stopping = runtime.shutdown(clock.timers).then(() => "clean", (error: unknown) => (error as Error).message)
+    await clock.advance(OWNER_STOP_BOUND_MS - 1)
+    await clock.advance(1)
+    expect(await stopping).toBe("clean")
+    await answered
+    expect(reports).toEqual([])
   })
 
   test("a procedure answers its JSON result", async () => {

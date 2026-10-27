@@ -839,8 +839,8 @@ export const buildProcedures = (options: {
       }),
     "sessions.transcript": objectProcedure(async (input, execution) => {
       const caller = execution?.caller
-      if (caller?.kind === "agent") return options.sessions.peers.transcript(input as ConversationTranscriptInput, caller.sessionId)
-      return user.transcript(input as ConversationTranscriptInput)
+      if (caller?.kind === "agent") return options.sessions.peers.transcript(input as ConversationTranscriptInput, caller.sessionId, execution?.signal)
+      return user.transcript(input as ConversationTranscriptInput, execution?.signal)
     }),
     "sessions.peers": async (input, execution) => {
       const caller = execution?.caller

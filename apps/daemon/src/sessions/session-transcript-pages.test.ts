@@ -166,3 +166,71 @@ test("a corrupt sent turn on disk is reported once with its session, key and rea
   expect(warnings[0]).toContain(`"${key}"`)
   expect(warnings[0]).toContain("JSON")
 })
+
+test("an aborted resting read rejects at once, frees its slot, and the queued read starts", async () => {
+  const { host, rows } = await world()
+  const release = Promise.withResolvers<void>()
+  let started = 0
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => {
+    started++; await release.promise
+    return rows
+  } } as unknown as ConversationCustody)
+  const stopped = new AbortController()
+  const first = host.userVerbs().transcript({ id: "conversation" }, stopped.signal).then(() => "answered", (error: unknown) => error)
+  const others = Array.from({ length: 4 }, () => host.userVerbs().transcript({ id: "conversation" }))
+  await Promise.resolve()
+  expect(started).toBe(4)
+
+  stopped.abort(new Error("stopped"))
+  expect(await first).toEqual(new Error("stopped"))
+  await Promise.resolve()
+  expect(started).toBe(5)
+  release.resolve()
+  expect((await Promise.all(others)).every(answer => answer.items.length > 0)).toBe(true)
+})
+
+test("a read aborted while waiting for admission leaves the queue, and the next waiter takes the freed slot once", async () => {
+  const { host, rows } = await world()
+  const releases: Array<() => void> = []
+  let started = 0
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => {
+    started++
+    await new Promise<void>(resolve => releases.push(resolve))
+    return rows
+  } } as unknown as ConversationCustody)
+  const active = Array.from({ length: 4 }, () => host.userVerbs().transcript({ id: "conversation" }))
+  const stopped = new AbortController()
+  const abandoned = host.userVerbs().transcript({ id: "conversation" }, stopped.signal).then(() => "answered", (error: unknown) => error)
+  const waiting = host.userVerbs().transcript({ id: "conversation" })
+  await Promise.resolve()
+  expect(started).toBe(4)
+
+  stopped.abort(new Error("stopped"))
+  expect(await abandoned).toEqual(new Error("stopped"))
+  expect(started).toBe(4)
+
+  releases.shift()!()
+  await active[0]
+  await Promise.resolve()
+  expect(started).toBe(5)
+  for (const release of releases.splice(0)) release()
+  await Promise.all([...active, waiting])
+  expect(started).toBe(5)
+
+  const fresh = Array.from({ length: 4 }, () => host.userVerbs().transcript({ id: "conversation" }))
+  await Promise.resolve()
+  expect(started).toBe(9)
+  for (const release of releases.splice(0)) release()
+  await Promise.all(fresh)
+})
+
+test("a read already aborted never takes a slot", async () => {
+  const { host, rows } = await world()
+  let started = 0
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => { started++; return rows } } as unknown as ConversationCustody)
+  const stopped = new AbortController()
+  stopped.abort(new Error("stopped"))
+  expect(await host.userVerbs().transcript({ id: "conversation" }, stopped.signal).then(() => "answered", (error: unknown) => error)).toEqual(new Error("stopped"))
+  expect(started).toBe(0)
+  expect((await host.userVerbs().transcript({ id: "conversation" })).items.length).toBeGreaterThan(0)
+})

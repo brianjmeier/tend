@@ -154,6 +154,18 @@ const stopperOf = (withinStationId: string | undefined): TurnStopper => withinSt
 
 const LOCAL_MACHINE_ID = "local"
 
+type SignalledTranscriptReader = ConversationTranscriptReader
+  & ((input: ConversationTranscriptInput, signal?: AbortSignal) => Promise<ConversationTranscriptAnswer | ConversationContentAnswer>)
+
+const untilAborted = <Value>(work: Promise<Value>, signal: AbortSignal | undefined): Promise<Value> => {
+  if (signal === undefined) return work
+  return new Promise<Value>((resolve, reject) => {
+    const abandon = () => { reject(signal.reason) }
+    signal.addEventListener("abort", abandon, { once: true })
+    work.then(resolve, reject).finally(() => { signal.removeEventListener("abort", abandon) })
+  })
+}
+
 const ALIVE_POLL_MS = 2_000
 const ALIVE_POLL_CONCURRENCY = 8
 export const ARCHIVE_CLEANUP_RETRY_MS = 100
@@ -395,7 +407,7 @@ export type UserSessionVerbs = {
     stationId: string,
     change: StationDefaultsChange,
   ): Promise<void>
-  transcript: ConversationTranscriptReader
+  transcript: SignalledTranscriptReader
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }, requesterSessionId?: string): Promise<ConversationAgentInfoAnswer>
@@ -538,7 +550,7 @@ export type ConversationCustody = {
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
   transcript(id: string): ConversationState | undefined
-  readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined): Promise<ConversationRow[]>
+  readRestingTranscript(source: TranscriptSource, transport: ConversationTransport | undefined, signal?: AbortSignal): Promise<ConversationRow[]>
 }
 
 export type AdapterRegistryUpdate = {
@@ -564,7 +576,7 @@ export type PreparedAgentMail = {
 export type SessionPeers = {
   list(ref: SessionPeerRef, readerId: string): SessionPeersAnswer
   mailAmong(input: SessionMailAmongInput, readerId: string): SessionMailAmongAnswer
-  transcript(input: ConversationTranscriptInput, readerId: string): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
+  transcript(input: ConversationTranscriptInput, readerId: string, signal?: AbortSignal): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
   refsOf(sessionId: string): readonly SessionRef[]
 }
 
@@ -1321,7 +1333,7 @@ export const createSessionHost = (options: {
       const port = hostingPort
       if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
       return await port.runChecker(checker, call, (read) =>
-        conversationTranscript({ id: call.sessionId, ...read }, anyOwnedConversation) as Promise<ConversationTranscriptAnswer>)
+        conversationTranscript({ id: call.sessionId, ...read }, anyOwnedConversation, undefined) as Promise<ConversationTranscriptAnswer>)
     },
     stopTurn: async (sessionId) => {
       try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
@@ -2186,17 +2198,33 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const conversationTranscript = (
     input: ConversationTranscriptInput,
     locate: (id: string) => FoundConversation,
+    signal: AbortSignal | undefined,
   ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
     if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
+    if (signal?.aborted === true) return Promise.reject(signal.reason)
     if (waitingTranscriptReads.length >= CONVERSATION_MAX_QUEUED_READS) {
       return Promise.reject(new ConversationReadFailure("resource-busy", "Conversation reads are busy. Retry after the current reads finish."))
     }
     const admission = activeTranscriptReads < CONVERSATION_MAX_PARALLEL_READS
       ? (activeTranscriptReads++, undefined)
-      : new Promise<void>(resolve => waitingTranscriptReads.push(resolve))
+      : new Promise<void>((resolve, reject) => {
+        const admit = () => {
+          signal?.removeEventListener("abort", leave)
+          resolve()
+        }
+        const leave = () => {
+          const at = waitingTranscriptReads.indexOf(admit)
+          if (at === -1) return
+          waitingTranscriptReads.splice(at, 1)
+          reject(signal?.reason)
+        }
+        waitingTranscriptReads.push(admit)
+        signal?.addEventListener("abort", leave, { once: true })
+      })
     const work = (async (): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
       if (admission) await admission
       try {
+      signal?.throwIfAborted()
       if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
       const owner = locate(input.id)
@@ -2210,10 +2238,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (source === undefined) {
         const [read, turns] = conversationCustody === undefined
           ? [[], new Map()]
-          : await Promise.all([
-            conversationCustody.readRestingTranscript(run, programAtHand(stationId, run.program).program?.transport),
+          : await untilAborted(Promise.all([
+            conversationCustody.readRestingTranscript(run, programAtHand(stationId, run.program).program?.transport, signal),
             writer.files.sentTurns(input.id),
-          ])
+          ]), signal)
+        signal?.throwIfAborted()
         const rows = withSaidRows(saidReadingIn(turns, run.handoff, stationTitlesOf(() => writer.current())), read, run.handoff?.prefix.rows ?? 0)
         if (!scope.accepting) throw new Error("The session host is closed.")
         const current = locate(input.id).run
@@ -3949,7 +3978,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const peers: SessionPeers = {
     list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
     mailAmong: (input, readerId) => mailAmongOf(writer.current(), input, { kind: "agent", sessionId: readerId }),
-    transcript: (input, readerId) => conversationTranscript(input, peerConversationOf(readerId)),
+    transcript: (input, readerId, signal) => conversationTranscript(input, peerConversationOf(readerId), signal),
     refsOf: (sessionId) => everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
   }
 
@@ -4063,7 +4092,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       steer: (input) => conversationSteer(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId))) as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId), undefined)) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, stationId),
       programs: (input) => conversationPrograms(input, stationId),
       models: (input) => stationModels(input, stationId),
@@ -4109,7 +4138,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>
         configureStationDefaults(stationId, change),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, anyOwnedConversation)) as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput, signal?: AbortSignal) => conversationTranscript(input, anyOwnedConversation, signal)) as SignalledTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),
