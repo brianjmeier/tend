@@ -6,7 +6,7 @@ Status: ready-for-agent
 The framework choice rests on claims nobody has measured. Settle them before Phase 1.
 
 ## What
-Throwaway code under `poc/rust-ui-spike/`. Each spike ends with a yes/no and the evidence.
+Throwaway code under `dioxus/spikes/`. Each spike ends with a yes/no and the evidence.
 
 1. **Primitives in the Tauri webview.** A Dioxus 0.7 web build with a dialog and a
    combobox from `dioxus-primitives`, loaded by a minimal Tauri 2 app (not
@@ -27,7 +27,7 @@ Each spike has its result written below, and the plan is confirmed or re-debated
 ## Results
 
 ### 1. Primitives — desktop WebKit: yes (2026-10-27)
-`poc/rust-ui-spike/` uses unstyled `dioxus-primitives` at rev `9a758255` with
+`dioxus/spikes/components/` uses unstyled `dioxus-primitives` at rev `9a758255` with
 Dioxus 0.7.10. `dx bundle --web --release` makes a static `index.html` + wasm + one
 JS asset (the primitives' own `focus-trap.js`). `bun test ./spike.e2e.ts` in
 Playwright WebKit: 4/4 pass, and a wrong expectation fails.
@@ -36,10 +36,10 @@ Playwright WebKit: 4/4 pass, and a wrong expectation fails.
   typing filters, ArrowDown + Enter picks.
 
 Still open: the page inside a Tauri window, and iOS WebKit + VoiceOver (by hand).
-Build: `cd poc/rust-ui-spike && nix develop ../.. --command dx bundle --web --release --out-dir ../../.cache/rust-ui-spike-web`.
+Build: `cd dioxus/spikes/components && nix develop ../../.. --command dx bundle --web --release --features web --out-dir ../../../.cache/rust-ui-spike-web`.
 
 ### 2. Board frames in wasm — desktop WebKit: yes (2026-10-27)
-`poc/board-decode-spike/`: a 308 KB synthetic snapshot (12 sessions, one board at
+`dioxus/spikes/board-decode/`: a 308 KB synthetic snapshot (12 sessions, one board at
 the 500-shape cap, every shape kind) decoded into typed serde shapes in Playwright
 WebKit: median 1 ms, p95 2 ms (timer resolution is 1 ms; `JSON.parse` < 1 ms).
 Three runs agree. One earlier run showed ~8 ms for every path that took a JS string
@@ -48,7 +48,7 @@ reads stream chunks as bytes (`&[u8]`) anyway, which skips the glue's string cop
 Not measured: an iPhone. A full 1 MiB board should scale to a few ms.
 
 ### 3. Hot reload — markup yes, Rust hot-patching no (2026-10-27)
-`poc/rust-ui-spike/hotreload.e2e.ts` against `dx serve --port 8765` in Playwright
+`dioxus/spikes/components/hotreload.e2e.ts` against `dx serve --port 8765` in Playwright
 WebKit (a Tauri dev window loads the same `devUrl` over plain http):
 - RSX markup edit applies in 79 ms, same page, no reload.
 - A Rust edit rebuilds and reloads in 4.7 s.
@@ -58,7 +58,7 @@ WebKit (a Tauri dev window loads the same `devUrl` over plain http):
 - Not checked: the page inside an actual Tauri window (visual check by hand).
 
 ### 4. Terminal — yes, with frame-sized writes (2026-10-27)
-`poc/term-spike/`: dxterm at rev `b38310b6` (one day old, one star).
+`dioxus/spikes/terminal/`: dxterm at rev `b38310b6` (one day old, one star).
 - Native `dxterm_core` (`cargo test --release`): 39 MB/s of coloured log, 55 MB/s
   of alternate-screen redraws, snapshot every 16 KB; keeps the tail, restores the
   screen after the alternate buffer, word selection by cell.
@@ -71,7 +71,7 @@ WebKit (a Tauri dev window loads the same `devUrl` over plain http):
   primitives fork (`dxcomp-primitives`), worth comparing with DioxusLabs' later.
 
 ### 5. Diagrams — yes, rendered in the daemon (2026-10-27)
-`poc/mermaid-spike/`: merman 0.9.2 with `default-features = false` (no EPL ELK, no
+`dioxus/spikes/mermaid/`: merman 0.9.2 with `default-features = false` (no EPL ELK, no
 math), five diagram kinds. `cargo test`: flowchart, sequence, state, class and gantt
 render to SVG carrying their labels; plain words are refused. In WebKit wasm a
 flowchart renders in 11 ms, but the wasm is 7.8 MB (2.9 MB gzip; 15.4 MB with all

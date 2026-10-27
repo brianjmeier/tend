@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { webkit, type Browser, type Page } from '/Users/brianmeier/dev/tend/node_modules/playwright-core/index.mjs';
 
-const root = join(import.meta.dir, '../../.cache/rust-ui-spike-web/public');
+const root = join(import.meta.dir, '../../../.cache/rust-ui-spike-web/public');
 let server: ReturnType<typeof Bun.serve>;
 let browser: Browser;
 let page: Page;

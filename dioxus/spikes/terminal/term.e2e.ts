@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { webkit, type Browser, type Page } from '/Users/brianmeier/dev/tend/node_modules/playwright-core/index.mjs';
 
-const root = join(import.meta.dir, '../../.cache/term-spike-web/public');
+const root = join(import.meta.dir, '../../../.cache/term-spike-web/public');
 const lines = 40_000;
 const stream = new TextEncoder().encode(
   Array.from({ length: lines }, (_, i) =>

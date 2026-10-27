@@ -42,6 +42,23 @@ views and sessions, and carries the same scoped SDK to station code, the app,
 and agents. Linux desktop, remote Linux hosting and the phone app exist and
 work, with the caveats in the banner above.
 
+### The Rust rewrite (`dioxus/`), in parallel
+
+A Rust version of Tend is being built **next to** this one, on `main`, in
+[`dioxus/`](dioxus/README.md): a Dioxus app for desktop and phone, then a Rust
+daemon and stations. It is not the product yet.
+
+- **The TypeScript/Tauri app stays the product** and keeps shipping until the
+  Dioxus app is stable enough for daily work. Nothing is deleted before then.
+- The two apps share no code. Their only seam is the wire contract, generated
+  from `packages/tend/src/catalogue.ts` and checked against it.
+- `dioxus/` has its own gates (`cargo test` and WebKit component tests), is not in
+  the `bun test` shards and is never in a release build.
+- It runs isolated: its own data folder, never `~/.config/tend` or the installed
+  daemon.
+
+Plan, rulings and progress: [`backlog/rust-rewrite/`](backlog/rust-rewrite/README.md).
+
 ## How it fits together
 
 One sentence per layer; the full picture — modules, seams, sources of truth,
