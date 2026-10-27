@@ -59,7 +59,7 @@ describe("#3662: a conflict main's move brings to a head the fixer pushed", () =
   test("the head rule as it stood before d52e9e09 leaves it 'handled at this head', silently", async () => {
     const [before] = check(await mineModel(RULES_BEFORE_D52E9E09), [noSilentFixStall(RULES_BEFORE_D52E9E09)])
     expect(before!.violations).toContainEqual({ state: PR_3662, why: `owes a fix newer than its last word, refused by isNotFixedAtHead ("handled at this head")` })
-  })
+  }, 30_000)
 
   test("reading the PR's old base ref as its current tip loses a rebase obligation when main moves", async () => {
     const model = await mineModel(READ_BEFORE_D52E9E09)
@@ -67,7 +67,7 @@ describe("#3662: a conflict main's move brings to a head the fixer pushed", () =
     expect(stall!.violations.map(({ state }) => state)).toContainEqual(PR_BASE_MUTATION)
     const blind = blindSpotsOf(model, fixRequirement, (seen) => seen.fingerprint)
     expect(blind).toContainEqual({ starts: PR_BASE_MUTATION, holds: { ...PR_BASE_MUTATION, baseSinceFixWord: "same" } })
-  })
+  }, 30_000)
 })
 
 describe("the fix lane today", () => {

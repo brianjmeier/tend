@@ -307,6 +307,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-153 — A stacked PR rebased before the PRs station saw its base merge is marked ready](upkeep/issues/153-a-stack-rebase-done-before-the-station-saw-the-merge-is-done.md) | bug | done |
 | [UPK-154 — One filter library, in ⌘K and the Filters button, saved by the daemon per page](upkeep/issues/154-one-filter-library-saved-in-the-daemon.md) | bug | done |
 | [UPK-155 — A PR's finished fixer lets go of its lease, and a short head is refused](upkeep/issues/155-a-prs-finished-fixer-lets-go-of-its-lease.md) | bug | done |
+| [UPK-156 — Sidebar: a folded station shows only the path to the selected row; rows hold their own station's sessions](upkeep/issues/156-folded-sidebar-shows-only-the-path-to-the-selected-row.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

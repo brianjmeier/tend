@@ -345,7 +345,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
     expect(stationIcon({ id: "x", title: "Pull requests" })).toBe("leaf")
   })
 
-  test("children hang under their parent from `parentId`, live ones only; rows and children carry the session's age", () => {
+  test("children hang under their parent from `parentId`, live ones only; rows and children carry the age of their last activity", () => {
     const clock = sidebarClock()
     const parent = session("p", "Extract", { createdAt: new Date(clock.at(-2 * HOUR)).toISOString(), lastActiveAt: new Date(clock.at(-MINUTE)).toISOString(), conversation: glance("running") })
     const live = session("c1", "rank worker", { parentId: "p", createdAt: new Date(clock.at(-14 * MINUTE)).toISOString(), conversation: glance("running") })
@@ -358,7 +358,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
       now: clock.now(),
     })
     expect(section!.rows.map((row) => [row.name, row.age, row.children?.map((child) => [child.name, child.age])])).toEqual([
-      ["Extract", "2h", [["rank worker", "14m"]]],
+      ["Extract", "1m", [["rank worker", "14m"]]],
     ])
     expect(section!.rows[0]?.title).toBe("called-p · since 2h · active 1m ago")
     expect(section!.count).toBe(1)
@@ -824,5 +824,55 @@ describe("the order the stations stand in", () => {
 
   test("an order naming a station no longer on the board is ignored, without a crash", () => {
     expect(standing(["b", "gone", "c"])).toEqual(["b", "c", "a"])
+  })
+})
+
+describe("a station's rows hold that station's own work", () => {
+  const prsStation = (sessions: readonly TendBoardSession[]) => ({
+    ...station("prs", "Pull requests", sessions),
+    presentation: { navigation: { label: "Pull requests", rows: [
+      { id: "project:p1", title: "Document Identity", target: { station: "backlog", desk: "project:p1" } },
+      { id: "pr:1", title: "#3580", parent: "project:p1", target: { desk: "pr:1" } },
+      { id: "pr:2", title: "#3995", parent: "project:p1", target: { desk: "pr:2" } },
+      { id: "lead", title: "Lead", parent: "project:p1", target: { desk: "lead" } },
+      { id: "other", title: "Another project", target: { desk: "other" } },
+    ] } },
+  })
+  const onProject = { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } }
+
+  test("a folded station shows only the path down to the selected row", () => {
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [prsStation([])], folded: new Set(["prs"]), activeTab: "d:prs/pr:2" })
+    const path = (rows: readonly { name: string; children?: readonly unknown[] }[]): unknown =>
+      rows.map((row) => [row.name, path((row.children ?? []) as never)])
+    expect(path(section!.rows as never)).toEqual([["Document Identity", [["#3995", []]]]])
+  })
+
+  test("a row on another station's desk gathers only its own station's sessions; the others stay home", () => {
+    const fixer = session("f1", "Fixer", { refs: [onProject] })
+    const builder = session("b1", "Slice builder", { refs: [onProject] })
+    const [prs, workers] = sidebarSections({ ...sidebarInputs, stations: [prsStation([fixer]), station("workers", "Workers", [builder])] })
+    const project = prs!.rows.find((row) => row.name === "Document Identity")!
+    expect(project.children!.map((row) => row.name)).toEqual(["#3580", "#3995", "Lead", "Fixer"])
+    expect(workers!.rows.map((row) => row.name)).toEqual(["Slice builder"])
+  })
+
+  test("a session resting for over a day leaves the tree; one active 2h ago stays and reads its last activity's age", () => {
+    const clock = sidebarClock()
+    const at = (offset: number) => new Date(clock.at(offset)).toISOString()
+    const old = session("old", "Old builder", { alive: false, refs: [onProject], createdAt: at(-5 * 24 * HOUR), lastActiveAt: at(-25 * HOUR) })
+    const recent = session("new", "Recent builder", { alive: false, refs: [onProject], createdAt: at(-5 * 24 * HOUR), lastActiveAt: at(-2 * HOUR) })
+    const lead = session("lead", "Lead", { conversation: glance("running") })
+    const oldChild = session("oc", "Old pass", { parentId: "lead", conversation: glance("exited"), lastActiveAt: at(-25 * HOUR) })
+    const liveChild = session("lc", "Live pass", { parentId: "lead", conversation: glance("running"), lastActiveAt: at(-30 * HOUR) })
+    const prs = prsStation([old, recent, lead, oldChild, liveChild])
+    const withLead = { ...prs, presentation: { ...prs.presentation, navigation: { ...prs.presentation.navigation, rows: [
+      ...prs.presentation.navigation.rows,
+      { id: "lead-session", title: "Lead session", target: { session: "lead" } },
+    ] } } }
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [withLead], now: clock.now() })
+    const project = section!.rows.find((row) => row.name === "Document Identity")!
+    expect(project.children!.filter((row) => row.sessionId !== undefined).map((row) => [row.name, row.age])).toEqual([["Recent builder", "2h"]])
+    const leadRow = section!.rows.find((row) => row.name === "Lead session")!
+    expect(leadRow.children!.map((row) => row.name)).toEqual(["Live pass"])
   })
 })

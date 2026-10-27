@@ -111,7 +111,7 @@ test("an owned station's idle child has no dot beside its connector and folds wi
   expect(idle.closest("[data-sidebar-depth]")?.getAttribute("data-sidebar-depth")).toBe("1")
   const idleRow = idle.closest("[role=button]")!
   expect(idleRow.querySelector("[data-state]")).toBeNull()
-  expect(idleRow.querySelector("[aria-hidden='true']")?.nextElementSibling?.textContent).toContain("idle · Build")
+  expect(idleRow.querySelector("[data-dot-space]")?.nextElementSibling?.textContent).toContain("idle · Build")
   expect(view.getByText("working · Review").closest("[role=button]")!.querySelector('[data-state="working"]')?.hasAttribute("data-silent")).toBe(false)
   fireEvent.click(idle)
   expect(opened).toEqual(["build"])
@@ -149,4 +149,28 @@ test("a folded row keeps the path to the open worker, and opening a row scrolls 
   fireEvent.click(within(parent).getAllByRole("button", { name: "Fold" })[0]!)
   expect(view.getByText("Open child")).toBeTruthy()
   expect(view.queryByText("Other child")).toBeNull()
+})
+
+test("a folded row shows only the path down to the open row, not the rest under it", () => {
+  const noop = () => {}
+  const handlers: SidebarHandlers = {
+    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop, onQuestions: noop,
+    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop, onKeepRow: noop,
+    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
+    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
+    onSectionMenu: noop, onRetryFrame: noop,
+  }
+  const section: SidebarSectionModel = { stationId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
+    hidden: 0, add: false, frame: null, reach: null, open: true, expanded: false,
+    rows: [{ tab: "d:custom/project", name: "Project", state: "working", children: [
+      { tab: "d:custom/pr", name: "Open PR", state: "working", children: [{ tab: "d:custom/fixer", name: "Fixer", state: "working" }] },
+      { tab: "d:custom/lead", name: "Lead", state: "working" },
+    ] }],
+  }
+  const view = render(<Sidebar sections={[section]} activeTab="d:custom/pr" machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
+  const project = view.getByText("Project").closest("[data-sidebar-depth]") as HTMLElement
+  fireEvent.click(within(project).getAllByRole("button", { name: "Fold" })[0]!)
+  expect(view.getByText("Open PR")).toBeTruthy()
+  expect(view.queryByText("Fixer")).toBeNull()
+  expect(view.queryByText("Lead")).toBeNull()
 })

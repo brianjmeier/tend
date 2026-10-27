@@ -20,7 +20,7 @@ import type { TendBoardStation } from "../../../protocol/src/client"
 import { frameBusy, frameRecovery, frameWordOf, type FrameRecovery } from "./StationPage"
 import { useMachineRecovery } from "./machine-recovery"
 import { Opening } from "./Opening"
-import { holdsTab, type MachineReachModel, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
+import { pathTo, type MachineReachModel, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
 import { RAIL_WIDTH } from "./window-chrome"
 
 export type SidebarHandlers = {
@@ -343,9 +343,8 @@ export function Sidebar({
   const branchOf = (row: SidebarRowModel, depth = 0): ReactNode => (
     <div key={row.tab} data-sidebar-depth={depth} className={depth > 1 ? "ml-3" : undefined}>
       {rowOf(row, depth > 0)}
-      {row.children
-        ?.filter((child) => !folded.has(row.tab) || (activeTab !== null && holdsTab(child, activeTab)))
-        .map((child) => branchOf(child, depth + 1))}
+      {(folded.has(row.tab) ? (row.children ?? []).flatMap((child) => (activeTab === null ? [] : pathTo(child, activeTab) ?? [])) : row.children)
+        ?.map((child) => branchOf(child, depth + 1))}
     </div>
   )
   const rows = (

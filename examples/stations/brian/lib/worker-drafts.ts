@@ -8,7 +8,7 @@ import { quietly } from "./errors";
 import { inSeries } from "./in-series";
 import { wordsOf } from "./lead";
 import { renamedTo, renameSession, subtitled, type Renaming } from "./session-identity";
-import { goalTitle } from "./text";
+import { goalTitle, summaryLineOf } from "./text";
 import { slotFromDisplayName, workerIdentity } from "./worker-identity";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import type { WorkerSession, WorkerStation } from "./worker-tend";
@@ -108,7 +108,7 @@ export const createWorkerDrafts = ({
 		const entry = await draftOf(sessionId);
 		if (entry === undefined) return false;
 		const goal = validGoal(words.trim() === "" ? DRAFT_GOAL : words.trim());
-		await renameSession(tend.sessions, sessionId, (identity) => subtitled(goal)(renamedTo(boundedDisplayName(workerIdentity(entry.slot), goalTitle(goal)))(identity)));
+		await renameSession(tend.sessions, sessionId, (identity) => subtitled(summaryLineOf(goal))(renamedTo(boundedDisplayName(workerIdentity(entry.slot), goalTitle(goal)))(identity)));
 		await tend.sessions.show(sessionId);
 		await tend.sessions.keepAlive(sessionId, false);
 		await roster.patch(entry.slot, (held) => {

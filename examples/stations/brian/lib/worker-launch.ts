@@ -4,7 +4,7 @@ import { messageOf, quietly } from "./errors";
 import { boundedDisplayName } from "./display-name";
 import { deterministicSlot, managedDefaultBranch, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import { parseModelRoute } from "./model-route";
-import { goalTitle } from "./text";
+import { goalTitle, summaryLineOf } from "./text";
 import {
 	admittedRepositoryOf,
 	boundedText,
@@ -430,7 +430,7 @@ export const createWorkerLaunches = ({
 		const parent = parentOf(entry.supervisor, entries, ctx.sessions);
 		const session = await tend.sessions.spawn({
 			displayName: boundedDisplayName(workerIdentity(slot), goalTitle(entry.goal)),
-			subtitle: entry.goal,
+			subtitle: summaryLineOf(entry.goal),
 			conversation: conversationOf(entry, launch, program, "cwd" in provisioned.workspace ? provisioned.workspace.cwd : undefined, modelRoute, parent === undefined ? voice.worker : voice.subWorker),
 			...(launch.link === undefined ? {} : { link: launch.link }),
 			...(launch.refs === undefined ? {} : { refs: launch.refs }),

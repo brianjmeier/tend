@@ -42,7 +42,7 @@ test("the first word locks a draft: renamed from the words, shown and no longer 
 	const w = world([draft("a", "sess-a"), draft("b", "sess-b")]);
 	expect(await w.drafts.lock(w.tend, "sess-a", "  Fix the flaky login test\nand add a regression  ")).toBe(true);
 	expect(w.calls).toEqual([
-		"rename sess-a worker:a · Fix the flaky login test | Fix the flaky login test\nand add a regression @3",
+		"rename sess-a worker:a · Fix the flaky login test | Fix the flaky login test @3",
 		"show sess-a", "keepAlive sess-a false",
 	]);
 	expect(w.entries().map((entry) => [entry.slot, entry.provisional, entry.goal])).toEqual([

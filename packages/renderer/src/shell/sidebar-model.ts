@@ -156,7 +156,7 @@ export const sidebarSections = ({
   readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
   const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, isInWindow, stations))
-  const landings = landingsOf(homes)
+  const landings = landingsOf(homes, now)
   const drawnElsewhere = new Set(landings.keys())
   const placed = new Set(homes.flatMap((home) => home.authoredRows.flatMap((row) => (row.stationId === undefined ? [] : [row.stationId]))))
   const ownedOf = ownedRowsOf(stations, placed)
@@ -223,6 +223,7 @@ type AuthoredRow = SidebarRowModel & {
   readonly id: string
   readonly parent?: string
   readonly stationId?: string
+  readonly foreign: boolean
 }
 
 type Home = {
@@ -238,6 +239,15 @@ type Home = {
 }
 
 type ArrivalsOf = (tab: string) => readonly SidebarRowModel[]
+
+const RESTING_LEAVES_AFTER = 24 * 60 * 60 * 1000
+
+const lastActivityOf = (session: TendBoardSession): string | undefined => session.lastActiveAt ?? session.createdAt
+
+const isStale = (session: TendBoardSession, now: number): boolean => {
+  const last = lastActivityOf(session)
+  return sessionState(session) === "resting" && last !== undefined && now - Date.parse(last) > RESTING_LEAVES_AFTER
+}
 
 const homeOf = (
   station: TendBoardStation,
@@ -255,7 +265,7 @@ const homeOf = (
       ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
       state: sessionState(session),
       sessionId: session.id,
-      ...(session.createdAt === undefined ? {} : { age: ageOf(session.createdAt, clock) }),
+      ...(lastActivityOf(session) === undefined ? {} : { age: ageOf(lastActivityOf(session), clock) }),
       title: [
         session.callsign,
         ...(session.createdAt === undefined ? [] : [`since ${ageOf(session.createdAt, clock)}`]),
@@ -289,6 +299,7 @@ const homeOf = (
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(row.parent === undefined ? {} : { parent: row.parent }),
       ...(row.stationId === undefined ? {} : { stationId: row.stationId }),
+      foreign: "station" in row.target && row.target.station !== station.id,
       }
     })
     const authoredIds = new Set(authoredRows.flatMap(row => row.sessionId === undefined ? [] : [row.sessionId]))
@@ -337,15 +348,15 @@ const homeOf = (
       const unnamed = row.sessionId === undefined
         ? []
         : insideChildrenOf(station, row.sessionId)
-            .filter((child) => !authoredIds.has(child.id) && !drawnElsewhere.has(child.id))
+            .filter((child) => !authoredIds.has(child.id) && !drawnElsewhere.has(child.id) && !isStale(child, clock))
             .map(rowOf)
       const children = [...own, ...unnamed, ...arrivalsOf(row.tab)]
-      const { id: _id, parent: _parent, stationId: _stationId, ...model } = row
+      const { id: _id, parent: _parent, stationId: _stationId, foreign: _foreign, ...model } = row
       return children.length ? { ...model, children } : model
     }
     const genericRowOf = (session: TendBoardSession, drawnElsewhere: ReadonlySet<string>): SidebarRowModel => {
       const children = insideChildrenOf(station, session.id)
-        .filter((child) => !drawnElsewhere.has(child.id))
+        .filter((child) => !drawnElsewhere.has(child.id) && !isStale(child, clock))
         .map(rowOf)
       return children.length === 0 ? rowOf(session) : { ...rowOf(session), children }
     }
@@ -378,15 +389,19 @@ const isLandingCycle = (sessionId: string, landings: ReadonlyMap<string, Landing
   return at !== undefined
 }
 
-const landingsOf = (homes: readonly Home[]): ReadonlyMap<string, Landing> => {
-  const rowsByTab = new Map(homes.flatMap((home) => home.authoredRows.map((row) => [row.tab, row] as const)))
+const landingsOf = (homes: readonly Home[], now: number): ReadonlyMap<string, Landing> => {
+  const placed = homes.flatMap((home) => home.authoredRows.map((row) => ({ home, row })))
+  const rowsByTab = new Map(placed.map(({ row }) => [row.tab, row] as const))
+  const rowsGathering = (home: Home): ReadonlyMap<string, SidebarRowModel> =>
+    new Map(placed.filter((at) => at.home === home || !at.row.foreign).map(({ row }) => [row.tab, row] as const))
   const tentative = new Map<string, Landing>(
-    homes.flatMap((home) =>
-      home.station.sessions.flatMap((session) => {
-        const tab = landingTabOf(session, rowsByTab)
+    homes.flatMap((home) => {
+      const gathering = rowsGathering(home)
+      return home.station.sessions.flatMap((session) => {
+        const tab = isStale(session, now) ? undefined : landingTabOf(session, gathering)
         return tab === undefined ? [] : [[session.id, { home, session, tab }] as const]
-      }),
-    ),
+      })
+    }),
   )
   return new Map([...tentative].filter(([sessionId]) => !isLandingCycle(sessionId, tentative, rowsByTab)))
 }
@@ -394,6 +409,15 @@ const landingsOf = (homes: readonly Home[]): ReadonlyMap<string, Landing> => {
 
 export const holdsTab = (row: SidebarRowModel, tab: string): boolean =>
   row.tab === tab || (row.children ?? []).some((child) => holdsTab(child, tab))
+
+export const pathTo = (row: SidebarRowModel, tab: string): SidebarRowModel | undefined => {
+  if (row.tab === tab) {
+    const { children: _children, ...alone } = row
+    return alone
+  }
+  const below = (row.children ?? []).flatMap((child) => pathTo(child, tab) ?? [])
+  return below.length === 0 ? undefined : { ...row, children: below.slice(0, 1) }
+}
 
 const needsYouOf = (rows: readonly SidebarRowModel[]): number =>
   rows.reduce((count, row) => count + (row.state === "needs" ? 1 : 0) + needsYouOf(row.children ?? []), 0)
@@ -443,7 +467,8 @@ const sectionOf = (
     const capped = isExpanded ? ordered : ordered.slice(0, budget)
     const holding = ordered.find((row) => activeTab !== null && holdsTab(row, activeTab))
     const kept = isOpen ? capped : []
-    const shown = holding === undefined || kept.includes(holding) ? kept : [...kept, holding]
+    const path = holding === undefined || activeTab === null ? undefined : pathTo(holding, activeTab)
+    const shown = holding === undefined || path === undefined || kept.includes(holding) ? kept : [...kept, path]
     const grouping = station.presentation?.grouping
     const groups: SidebarGroupModel[] | undefined =
       grouping === undefined

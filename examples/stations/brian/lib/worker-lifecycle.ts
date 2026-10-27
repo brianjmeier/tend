@@ -7,6 +7,7 @@ import { answeredGone, type SessionAwait } from "./session-gone";
 import { renameSession, subtitled, type Renaming } from "./session-identity";
 import { isManagedRepository, isStationSlot, WorkspacePreservedError, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import { UUID_SLOT } from "./slot";
+import { summaryLineOf } from "./text";
 import type { CleanupIntent, RosterEntry, WorkerLaunchRef } from "./roster-entry";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
@@ -413,7 +414,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		await startSweeping(tend);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
-			if (entry !== undefined) await renameSession(tend.sessions, session.id, subtitled(entry.goal));
+			if (entry !== undefined) await renameSession(tend.sessions, session.id, subtitled(summaryLineOf(entry.goal)));
 		}
 	};
 

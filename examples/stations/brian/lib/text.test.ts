@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { causeOf, plainTextOf } from "./text";
+import { causeOf, plainTextOf, summaryLineOf } from "./text";
 
 describe("plainTextOf", () => {
 	test("drops OSC, CSI and short escapes, so only the words are left", () => {
@@ -23,5 +23,21 @@ describe("plainTextOf", () => {
 describe("causeOf", () => {
 	test("a progress line overwritten in place reads as its last state, not run together", () => {
 		expect(causeOf("Receiving 10%\rReceiving 100%\nerror: the remote hung up")).toBe("Receiving 100%\nerror: the remote hung up");
+	});
+});
+
+describe("summaryLineOf", () => {
+	test("skips headings, fences and rules for the first line that says something", () => {
+		expect(summaryLineOf("# THE-6321 slice rules (all slices)\n\nRoute all uploads through …")).toBe("Route all uploads through …");
+		expect(summaryLineOf("---\n```ts\n## Goal\n- **Fix** the `retry` [loop](https://x)")).toBe("Fix the retry loop");
+	});
+
+	test("a brief without a heading gives its first line, clipped", () => {
+		const long = `${"Make the sidebar read cleanly ".repeat(5)}\nsecond line`;
+		const summary = summaryLineOf(long);
+		expect(summary.length).toBe(80);
+		expect(summary.endsWith("…")).toBe(true);
+		expect(summary.startsWith("Make the sidebar read cleanly")).toBe(true);
+		expect(summaryLineOf("Fix the flaky test\nwith more detail")).toBe("Fix the flaky test");
 	});
 });

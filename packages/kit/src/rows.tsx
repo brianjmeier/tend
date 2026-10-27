@@ -1146,7 +1146,11 @@ export function SidebarRow({
           )}
         />
       ) : null}
-      {dotlessChild ? null : <StateDot state={state} size={phone ? 8 : 6} />}
+      {dotlessChild ? (
+        <span aria-hidden="true" data-dot-space="" className="flex-none" style={{ width: phone ? 8 : 6 }} />
+      ) : (
+        <StateDot state={state} size={phone ? 8 : 6} />
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate">{name}</span>
         {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className="block truncate text-meta font-normal text-muted">{subtitle}</span>}

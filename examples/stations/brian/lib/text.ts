@@ -33,6 +33,22 @@ export const clockOf = (at: number): string => `${new Date(at).toISOString().sli
 
 export const goalTitle = (goal: string): string => goal.split("\n", 1)[0]!;
 
+const SUMMARY_MAX = 80;
+const NOT_A_SUMMARY = /^(#{1,6}\s|#{1,6}$|```|~~~|([-*_])(\s*\2){2,}$)/;
+
+const withoutMarkdown = (line: string): string =>
+	line
+		.replace(/^(>\s*)+/, "")
+		.replace(/^([-*+]|\d+[.)])\s+/, "")
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/(\*\*|__|`)/g, "")
+		.trim();
+
+export const summaryLineOf = (text: string): string => {
+	const line = linesOf(text).find((each) => !NOT_A_SUMMARY.test(each)) ?? "";
+	return clip(oneLine(withoutMarkdown(line)), SUMMARY_MAX);
+};
+
 export const countWord = (count: number, one: string, many = `${one}s`): string =>
 	`${count} ${count === 1 ? one : many}`;
 

@@ -104,11 +104,15 @@ describe("the state dot", () => {
   })
 })
 
-test("a resting sidebar child lets its connector meet the name; working keeps its dot", () => {
+test("a resting sidebar child keeps a dot-wide space in place of its dot, so its name lines up; working keeps its dot", () => {
   const view = render(<SidebarRow name="Resting child" state="resting" child />)
   const quiet = view.getByRole("button", { name: /Resting child/ })
   expect(quiet.querySelector("[data-state]")).toBeNull()
-  expect(quiet.querySelector("[aria-hidden='true']")?.nextElementSibling?.textContent).toContain("Resting child")
+  const space = quiet.querySelector("[data-dot-space]") as HTMLElement
+  expect(space.getAttribute("aria-hidden")).toBe("true")
+  expect(space.style.width).toBe("6px")
+  expect(space.className).toContain("flex-none")
+  expect(space.nextElementSibling?.textContent).toContain("Resting child")
 
   view.rerender(<SidebarRow name="Working child" state="working" child />)
   expect(view.getByRole("button", { name: /Working child/ }).querySelector("[data-state='working']")).not.toBeNull()
