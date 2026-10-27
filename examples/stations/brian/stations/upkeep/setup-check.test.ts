@@ -122,3 +122,12 @@ test("a station file missing from the setup tree refuses landed and names it", a
   await sh(w.live, "git", "push", "--quiet", "origin", "main")
   await expect(w.check()).rejects.toThrow("contexts/prs/lib/lanes.ts")
 })
+
+test("a commit that is not a hex id is refused before git sees it", async () => {
+  const w = await world()
+  const ran: string[][] = []
+  const watched = (argv: readonly string[], cwd: string) => { ran.push([...argv]); return run(argv, cwd) }
+  const setup: Setup = { repository: "ai-sharing", checkout: w.live, root: TREE, stations: "contexts" }
+  await expect(setupInStep(watched, setup, "/nowhere", "--output=/tmp/owned")).rejects.toThrow("is not a commit id")
+  expect(ran).toEqual([])
+})

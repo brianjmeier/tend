@@ -10,6 +10,7 @@ const SETUP_OWNED = new Set(["lib", "types", "node_modules"])
 const SETTINGS = new Set(["settings.json", "example-settings.ts"])
 const LINKS = new Set(["120000", "160000"])
 const NAMED = 12
+const COMMIT = /^[0-9a-f]{7,40}$/
 
 const refused = (reason: string): never => { throw new Error(reason) }
 
@@ -66,6 +67,7 @@ const committedAndPushed = async (run: SetupRun, setup: Setup): Promise<void> =>
 }
 
 export const setupInStep = async (run: SetupRun, setup: Setup, tendCheckout: string, commit: string): Promise<void> => {
+  if (!COMMIT.test(commit)) refused(`"${commit}" is not a commit id; name the tend commit on main by its hex id, then call landed again.`)
   await committedAndPushed(run, setup)
   await git(run, tendCheckout, ["fetch", "--quiet", "origin", "main"], "fetch tend main")
   const changed = await git(run, tendCheckout, ["diff", "--name-only", `${commit}~1`, commit, "--", `${SOURCE}/stations`], `read what tend ${commit} changed`)
