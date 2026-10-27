@@ -14,6 +14,7 @@ import type { RosterEntry } from "../lib/worker-roster";
 import { createSessionMonitors } from "../lib/session-monitors";
 import { createMonitorActions, type MonitorPolicyInput } from "./monitor-actions";
 import { createMonitorRunner, type MonitorTend } from "./monitor-runner";
+import { SLACK_LOGIN, slackWatchOfLink } from "./slack-watch";
 
 const garbage: string[] = [];
 const isolated: IsolateRun[] = [];
@@ -51,6 +52,8 @@ const world = () => {
 	const fetched: { url: string; method: string | undefined; headers: unknown }[] = [];
 	const fetcher = (async (input: unknown, init: RequestInit) => {
 		fetched.push({ url: String(input), method: init.method, headers: init.headers });
+		const slack = /^https:\/\/slack\.com\/api\/([a-z.]+)/i.exec(String(input))?.[1];
+		if (slack !== undefined) return new Response(JSON.stringify(SLACK_REPLIES[slack] ?? { ok: false, error: "unknown_method" }));
 		if (status instanceof Error) throw status;
 		if (status === "hang") {
 			hanging.resolve();
@@ -59,6 +62,8 @@ const world = () => {
 		return new Response(JSON.stringify({ status, summary: `upstream ${status}` }), { headers: { "content-type": "application/json" } });
 	}) as unknown as typeof fetch;
 	const calls: Call[] = [];
+	let login: () => Promise<string> = async () => SLACK_LOGIN_FILE;
+	const loginsRead: string[] = [];
 	let answer = async (): Promise<unknown> => ({ updated: true });
 	const mail: string[] = [];
 	const judged: PermissionJudgeCommandInput[] = [];
@@ -101,6 +106,7 @@ const world = () => {
 		},
 		clock,
 		fetch: fetcher,
+		slackLogin: { home: "/Users/ana", read: (path) => { loginsRead.push(path); return login(); } },
 	});
 	let ids = 0;
 	const sessionMonitors = createSessionMonitors({ store, now: () => clock.now(), newId: () => `monitor-${++ids}` });
@@ -134,8 +140,80 @@ const world = () => {
 		archive: () => { entries[0] = { ...entry, archived: true }; },
 		ok: () => { status = "ok"; },
 		answerWith: (next: () => Promise<unknown>) => { answer = next; },
+		loginsRead,
+		loginWith: (next: () => Promise<string>) => { login = next; },
 	};
 };
+
+const SLACK_TOKEN = "xoxp-secret";
+const SLACK_LOGIN_FILE = JSON.stringify({ [SLACK_LOGIN.key]: { tokens: { access_token: SLACK_TOKEN } } });
+const SLACK_REPLIES: Readonly<Record<string, unknown>> = {
+	"auth.test": { ok: true, user_id: "U-ME" },
+	"conversations.replies": { ok: true, messages: [{ ts: "1700000000.123456", user: "U-ME", text: "Can you review?" }] },
+	"conversations.history": { ok: true, messages: [{ ts: "1700000001.000001", user: "U-ANA", text: "On it" }] },
+	"users.info": { ok: true, user: { profile: { display_name: "Ana" } } },
+};
+const WATCH = slackWatchOfLink({ link: "https://acme.slack.com/archives/C0123456789/p1700000000123456", label: "Review" });
+const LEGACY_SLACK_SOURCE = `const W = ${JSON.stringify({ ...WATCH, ...SLACK_LOGIN })};
+const login = await api.run(["sh", "-c", 'cat "$HOME/$0"', W.file]);
+if (login.exitCode !== 0) throw new Error("cannot read the Slack login Pi keeps (~/" + W.file + "); sign in to Slack in Pi");
+return { status: "ok", summary: "old check" };`;
+const MCP_REFUSAL = `sh -c cat "$HOME/$0" .pi/agent/mcp-auth.json was refused: Matched sh -c*`;
+
+const storedWatch = (id: string, changes: Partial<CheckMonitor> = {}): CheckMonitor => ({
+	id, slot: "s1", sessionId: OWNER, name: id, source: LEGACY_SLACK_SOURCE, timeoutSeconds: 30, when: "every-alert", once: false,
+	then: { kind: "mail" }, enabled: true, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z", runs: 362, consecutiveFailures: 0,
+	...changes,
+});
+
+const checkNamed = async (w: ReturnType<typeof world>, id: string): Promise<CheckMonitor> => {
+	const record = (await w.store.list()).find((candidate) => candidate.id === id);
+	if (record === undefined || !isCheckMonitor(record)) throw new Error(`No check ${id}.`);
+	return record;
+};
+
+test("a Slack watch stored before the station read the login runs the new check: no command, the login read by the station, Slack read with it", async () => {
+	const w = world();
+	await w.store.add(storedWatch("watch-1"));
+	await w.runner().tick(w.tend, running);
+	expect(w.judged).toEqual([]);
+	expect(w.ran).toEqual([]);
+	expect(w.loginsRead).toEqual(["/Users/ana/.pi/agent/mcp-auth.json"]);
+	expect(w.fetched.map(({ url }) => new URL(url).pathname)).toContain("/api/conversations.history");
+	expect(new Set(w.fetched.map(({ headers }) => (headers as Record<string, string>).Authorization))).toEqual(new Set([`Bearer ${SLACK_TOKEN}`]));
+	expect(await checkNamed(w, "watch-1")).toMatchObject({ runs: 363, consecutiveFailures: 0, last: { status: "ok", summary: "Review: watching, 2 messages so far." } });
+});
+
+test("watchSlack's token never shows in the stored record, its log, its summary or a mail, and a missing login fails the run where Pi keeps it", async () => {
+	const w = world();
+	await w.store.add(storedWatch("watch-1", { consecutiveFailures: 2 }));
+	w.loginWith(async () => { throw new Error(`ENOENT ${SLACK_TOKEN}`); });
+	await w.runner().tick(w.tend, running);
+	const record = await checkNamed(w, "watch-1");
+	expect(record.last?.summary).toBe("Slack login not found where Pi keeps it (/Users/ana/.pi/agent/mcp-auth.json)");
+	expect(w.mail.at(-1)).toContain("Slack login not found where Pi keeps it");
+	w.loginWith(async () => SLACK_LOGIN_FILE);
+	await w.actions.set({ monitorId: "watch-1", enabled: true }, { kind: "user" });
+	await w.runner().tick(w.tend, running);
+	expect(JSON.stringify(await w.store.list())).not.toContain(SLACK_TOKEN);
+	expect(w.mail.join("\n")).not.toContain(SLACK_TOKEN);
+});
+
+test("a watch paused because its login read was refused runs again once and its owner is told; one paused for anything else is left alone", async () => {
+	const w = world();
+	const paused = { at: "2026-10-26T18:20:00.000Z", reason: MCP_REFUSAL };
+	await w.store.add(storedWatch("refused", { consecutiveFailures: 3, paused }));
+	await w.store.add(storedWatch("other", { name: "other", consecutiveFailures: 3, paused: { at: paused.at, reason: "Slack conversations.history: channel_not_found" } }));
+	const runner = w.runner();
+	await runner.tick(w.tend, running);
+	const refused = await checkNamed(w, "refused");
+	expect(refused.paused).toBeUndefined();
+	expect(refused).toMatchObject({ runs: 363, consecutiveFailures: 0, last: { status: "ok" } });
+	expect(await checkNamed(w, "other")).toMatchObject({ runs: 362, paused: { reason: "Slack conversations.history: channel_not_found" } });
+	expect(w.mail).toEqual([`${OWNER}: [monitor refused] is watching Slack again: the station now reads your Slack login itself, so the refused command is gone.`]);
+	await runner.tick(w.tend, running);
+	expect(w.mail).toHaveLength(1);
+});
 
 const update = { kind: "act", action: UPDATE, input: '{"ticket":"THE-5844","state":"started"}' };
 const actOnce: MonitorPolicyInput = { when: "turns-alert", once: true, then: update };

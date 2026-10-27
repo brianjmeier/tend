@@ -32,6 +32,7 @@ import {
 	type MonitorWhen,
 } from "../lib/worker-monitors";
 import { isRetired, type RosterEntry, type WorkerRoster } from "../lib/worker-roster";
+import { slackTokenOf, slackWatchOfSource, slackWatchSource, type SlackLogin, type SlackRunInput } from "./slack-watch";
 
 
 export type MonitorTend = ManagedCommandHost & {
@@ -91,6 +92,19 @@ export const refusedMail = (record: Pick<CheckMonitor, "name">, action: string, 
 
 export const interruptedMail = (record: Pick<CheckMonitor, "name">, action: string): string =>
 	`[monitor ${record.name}] ${action} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\n${MONITOR_HINT}`;
+
+export const slackAgainMail = (record: Pick<CheckMonitor, "name">): string =>
+	`[monitor ${record.name}] is watching Slack again: the station now reads your Slack login itself, so the refused command is gone.`;
+
+const LOGIN_REFUSED = "mcp-auth.json was refused";
+
+const isLoginRefused = (record: CheckMonitor): boolean =>
+	record.paused?.reason.includes(LOGIN_REFUSED) === true && slackWatchOfSource(record.source) !== undefined;
+
+const resumed = (record: CheckMonitor): CheckMonitor => {
+	const { paused: _paused, ...rest } = record;
+	return { ...rest, consecutiveFailures: 0 };
+};
 
 type Acted = Extract<MonitorAct, { state: "acted" }>;
 
@@ -234,7 +248,7 @@ export type MonitorAttempt = {
 };
 
 export interface MonitorRunner {
-	attempt(tend: MonitorTend, check: CompiledCheck, options: MonitorAttempt): Promise<MonitorRun>;
+	attempt(tend: MonitorTend, source: string, options: MonitorAttempt): Promise<MonitorRun>;
 	keep(record: CheckMonitor, check: CompiledCheck): void;
 	tick(tend: MonitorTend, stop: AbortSignal): Promise<MonitorFacts>;
 }
@@ -246,6 +260,7 @@ export const createMonitorRunner = ({
 	invokerFor,
 	clock,
 	fetch: fetcher,
+	slackLogin,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
@@ -253,21 +268,29 @@ export const createMonitorRunner = ({
 	invokerFor(tend: MonitorTend): MonitorInvoke;
 	clock: KitTimers;
 	fetch: typeof globalThis.fetch;
+	slackLogin: SlackLogin;
 }): MonitorRunner => {
 	const acting = new Set<string>();
 	const stampNow = (): string => new Date(clock.now()).toISOString();
 	type Held = { updatedAt: string; check: CompiledCheck };
 	const compiled = new Map<string, Held>();
-	const checkFor = (record: CheckMonitor): CompiledCheck => {
+	type Plan = { source: string; input(): Promise<SlackRunInput | null> };
+	const planOf = (source: string): Plan => {
+		const watch = slackWatchOfSource(source);
+		if (watch === undefined) return { source, input: async () => null };
+		return { source: slackWatchSource(watch), input: async () => ({ token: await slackTokenOf(slackLogin) }) };
+	};
+	const checkFor = (record: CheckMonitor, source: string): CompiledCheck => {
 		const standing = compiled.get(record.id);
 		if (standing !== undefined && standing.updatedAt === record.updatedAt) return standing.check;
-		const check = compileMonitor(record.source);
+		const check = compileMonitor(source);
 		compiled.set(record.id, { updatedAt: record.updatedAt, check });
 		return check;
 	};
 
-	const attempt: MonitorRunner["attempt"] = (tend, check, { owner, timeoutMs, previous, cwd, stop }) => {
+	const attemptWith = async (tend: MonitorTend, check: CompiledCheck, plan: Plan, { owner, timeoutMs, previous, cwd, stop }: MonitorAttempt): Promise<MonitorRun> => {
 		const runner = runnerFor(tend);
+		const input = await plan.input();
 		return runMonitorOnce(
 			check,
 			{
@@ -284,6 +307,7 @@ export const createMonitorRunner = ({
 					});
 				},
 				previous,
+				input,
 				clock,
 				fetch: fetcher,
 			},
@@ -292,11 +316,17 @@ export const createMonitorRunner = ({
 		);
 	};
 
+	const attempt: MonitorRunner["attempt"] = (tend, source, options) => {
+		const plan = planOf(source);
+		return attemptWith(tend, compileMonitor(plan.source), plan, options);
+	};
+
 	const runOne = async (tend: MonitorTend, record: CheckMonitor, entry: RosterEntry | undefined, stop: AbortSignal): Promise<void> => {
 		const started = clock.now();
 		const at = new Date(started).toISOString();
+		const plan = planOf(record.source);
 		const run = async (): Promise<MonitorRun> =>
-			attempt(tend, checkFor(record), {
+			attemptWith(tend, checkFor(record, plan.source), plan, {
 				owner: record.sessionId,
 				timeoutMs: record.timeoutSeconds * 1_000,
 				previous: previousOf(record),
@@ -379,8 +409,14 @@ export const createMonitorRunner = ({
 			return { records: kept, result: kept.filter(isCheckMonitor) };
 		});
 		await Promise.allSettled(records.filter(isInterrupted).map((record) => settleInterrupted(tend, record)));
+		const again = records.filter(isLoginRefused);
+		await Promise.allSettled(again.map(async (record) => {
+			await store.patchCheck(record.id, resumed);
+			await quietly(tend.sessions.send({ id: record.sessionId, body: slackAgainMail(record), delivery: "steer", when: "now", requestId: `monitor-slack-again-${record.id}` }));
+		}));
+		const fresh = new Map(again.map((record) => [record.id, resumed(record)]));
 		await Promise.allSettled(
-			records.filter(isRunnable).map((record) => runOne(tend, record, record.slot === undefined ? undefined : live.get(record.slot), stop)),
+			records.map((record) => fresh.get(record.id) ?? record).filter(isRunnable).map((record) => runOne(tend, record, record.slot === undefined ? undefined : live.get(record.slot), stop)),
 		);
 		return Object.fromEntries(
 			[...groupBy((await store.list()).filter((record) => record.slot !== undefined), (record) => record.slot!)].flatMap(([slot, held]) => {

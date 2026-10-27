@@ -72,6 +72,8 @@ returns `{ status: "ok" | "alert", summary: string, data?: unknown }`. `api`:
   on the station's side.
 - `previous` — `{ status, summary, data, at }` of the last run, for change
   detection.
+- `input` — what the station hands this run: `{ token }` for a watchSlack
+  watch, `null` for any other check.
 - `now()` — epoch milliseconds when the run began, from the station's clock.
 - `log(line)` — ≤ 20 lines of ≤ 200 characters, kept on the last run.
 
@@ -243,8 +245,10 @@ change mails once. News is a new message from someone else, an edit, a
 deletion, or a reaction change, including one on the person's own message.
 Their own new messages are not news.
 
-The login is the person's own Slack MCP user token, read on each run from
-`~/.pi/agent/mcp-auth.json` (`mcp__slack|https://mcp.slack.com/mcp`) through
-`api.run` and sent only to slack.com in the `Authorization` header. It is
-never part of the source, summary, data or log, and the managed runner keeps
-no command output.
+The login is the person's own Slack MCP user token. The station reads it on
+each run from `~/.pi/agent/mcp-auth.json` (`mcp__slack|https://mcp.slack.com/mcp`)
+and hands it to the check as `api.input.token`; the check runs no command and
+sends it only to slack.com in the `Authorization` header. It is never part of
+the source, a command, summary, data, log or mail. A missing login fails the
+run with "Slack login not found where Pi keeps it (<path>)". Every stored
+watch runs today's check, derived from the watch it was written for.

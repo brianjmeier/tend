@@ -161,7 +161,7 @@ export const createMonitorActions = ({
 			if (!answer.ok) throw new Error(`A monitor acts only through an action you may call now; ${then.action} would be refused: ${answer.refusal}`);
 		}
 		const check = compileMonitor(input.source);
-		const first = await runner.attempt(tend, check, {
+		const first = await runner.attempt(tend, input.source, {
 			owner: owner.sessionId,
 			timeoutMs: timeoutSeconds * 1_000,
 			previous: undefined,

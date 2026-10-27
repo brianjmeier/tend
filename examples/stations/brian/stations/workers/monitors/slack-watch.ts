@@ -1,9 +1,11 @@
 // A Slack conversation as a monitor (watchSlack). The Worker names the
-// conversation; this writes the check. Every run reads the person's own Slack
-// login from where Pi keeps it and sends it only to slack.com; the token
-// never enters the monitor's source, summary, data or log.
+// conversation; this writes the check. Every run the station reads the
+// person's own Slack login from where Pi keeps it and hands the token to the
+// check as the run's input; the check sends it only to slack.com, and it never
+// enters the monitor's source, a command, summary, data or log.
 
-import { opt } from "../lib/decode";
+import { join } from "node:path";
+import { isRecord, opt } from "../lib/decode";
 import { slackThreadOf } from "../lib/slack-link";
 
 export type SlackWatch = {
@@ -22,6 +24,31 @@ export const SLACK_EVERY_MAX = 24 * 60;
 
 /** Where Pi keeps the person's Slack MCP login: their own user token. */
 export const SLACK_LOGIN = { file: ".pi/agent/mcp-auth.json", key: "mcp__slack|https://mcp.slack.com/mcp" } as const;
+
+/** The station's own reach to the login: the person's home and a file read. */
+export type SlackLogin = { home: string | undefined; read(path: string): Promise<string> };
+
+export type SlackRunInput = { token: string };
+
+const tokenIn = (text: string): unknown => {
+	try {
+		const login: unknown = JSON.parse(text);
+		if (!isRecord(login)) return undefined;
+		const held = login[SLACK_LOGIN.key];
+		return isRecord(held) && isRecord(held.tokens) ? held.tokens.access_token : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
+export const slackTokenOf = async (login: SlackLogin): Promise<string> => {
+	const path = login.home === undefined ? `~/${SLACK_LOGIN.file}` : join(login.home, SLACK_LOGIN.file);
+	const missing = new Error(`Slack login not found where Pi keeps it (${path})`);
+	if (login.home === undefined) throw missing;
+	const token = tokenIn(await login.read(path).catch(() => ""));
+	if (typeof token !== "string" || token === "") throw missing;
+	return token;
+};
 
 const CHANNEL = /^[CDG][A-Z0-9]{6,}$/;
 const TS = /^\d{10}\.\d{6}$/;
@@ -57,11 +84,8 @@ const last = api.previous?.data;
 if (last?.checkedAt !== undefined && api.now() - last.checkedAt < W.everyMinutes * 60000) {
   return { status: "ok", summary: api.previous.summary.replace(" changed: ", " changed (already reported): "), data: { checkedAt: last.checkedAt, seen: last.seen } };
 }
-const login = await api.run(["sh", "-c", 'cat "$HOME/$0"', W.file]);
-if (login.exitCode !== 0) throw new Error("cannot read the Slack login Pi keeps (~/" + W.file + "); sign in to Slack in Pi");
-let token;
-try { token = JSON.parse(login.stdout)[W.key]?.tokens?.access_token; } catch {}
-if (typeof token !== "string" || token === "") throw new Error("no Slack login in ~/" + W.file + "; sign in to Slack in Pi");
+const token = api.input?.token;
+if (typeof token !== "string" || token === "") throw new Error("the station handed this run no Slack login");
 const slack = async (method, params) => {
   const query = Object.entries(params).map(([key, value]) => encodeURIComponent(key) + "=" + encodeURIComponent(value)).join("&");
   const res = await api.fetch("https://slack.com/api/" + method + "?" + query, { headers: { Authorization: "Bearer " + token } });
@@ -103,8 +127,36 @@ return { status: "alert", summary: W.label + " changed: " + changes.join(" · ")
 `;
 
 /** The body of `async function check(api)` that watches `watch`. */
-export const slackWatchSource = (watch: SlackWatch): string =>
-	`const W = ${JSON.stringify({ ...watch, ...SLACK_LOGIN })};\n${CHECK}`;
+export const slackWatchSource = (watch: SlackWatch): string => `const W = ${JSON.stringify(watch)};\n${CHECK}`;
+
+const HEADER = /^const W = (\{[^\n]*\});\n/;
+
+const watchIn = (header: Record<string, unknown>): SlackWatch | undefined => {
+	try {
+		return slackWatchOf(header as Parameters<typeof slackWatchOf>[0]);
+	} catch {
+		return undefined;
+	}
+};
+
+const isLegacyHeader = (header: Record<string, unknown>): boolean => header.file === SLACK_LOGIN.file && header.key === SLACK_LOGIN.key;
+
+/** The watch a stored watchSlack source was written for, so a watch from
+ *  before the station read the login runs today's check. */
+export const slackWatchOfSource = (source: string): SlackWatch | undefined => {
+	const json = HEADER.exec(source)?.[1];
+	if (json === undefined) return undefined;
+	let header: unknown;
+	try {
+		header = JSON.parse(json);
+	} catch {
+		return undefined;
+	}
+	if (!isRecord(header)) return undefined;
+	const watch = watchIn({ channel: header.channel, thread: header.thread, everyMinutes: header.everyMinutes, label: header.label });
+	if (watch === undefined) return undefined;
+	return isLegacyHeader(header) || source === slackWatchSource(watch) ? watch : undefined;
+};
 
 export const slackWatchDescription = (watch: SlackWatch): string =>
 	`${watch.label}: Slack ${watch.channel}${watch.thread === undefined ? "" : ` thread ${watch.thread} and the channel after it`}, read every ${watch.everyMinutes} min; alerts on replies, edits, deletions and reactions.`;

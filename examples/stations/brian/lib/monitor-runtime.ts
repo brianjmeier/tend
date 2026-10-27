@@ -70,6 +70,7 @@ export type MonitorRunTools = {
 	isolate(input: IsolateRunInput): Promise<IsolateAnswer>;
 	run(argv: readonly string[], options: { cwd?: string; timeoutMs: number; signal: AbortSignal }): Promise<MonitorCommandResult>;
 	previous: MonitorPrevious | undefined;
+	input: unknown;
 	clock: KitTimers;
 	fetch: typeof fetch;
 };
@@ -94,6 +95,7 @@ const responseOf = (answer) => Object.freeze({
   text: async () => answer.body,
   json: async () => JSON.parse(answer.body),
 });
+const input = await bridge.input();
 const requestOf = (init) => init === undefined || init === null ? {} : { method: init.method, headers: init.headers, body: init.body };
 return await check(Object.freeze({
   run: (argv, options) => bridge.run(argv, options === undefined || options === null ? {} : { cwd: options.cwd, timeoutMs: options.timeoutMs }),
@@ -101,6 +103,7 @@ return await check(Object.freeze({
   log: (line) => { bridge.log(String(line)); },
   now: () => STARTED,
   previous: PREVIOUS,
+  input,
   signal: Object.freeze({ aborted: false, reason: undefined, addEventListener: () => {}, removeEventListener: () => {}, throwIfAborted: () => {} }),
 }));
 `;
@@ -169,6 +172,7 @@ export const runMonitorOnce = async (
 				body: await response.text(),
 			};
 		},
+		input: () => tools.input ?? null,
 		log: ([line]) => {
 			log.push(clip(oneLine(String(line)), MONITOR_LOG_LINE_MAX));
 			if (log.length > MONITOR_LOG_MAX_LINES) log.shift();

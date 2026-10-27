@@ -37,6 +37,7 @@ import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-req
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { REPOSITORY_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { createRevising, decodeProgresses, decodeRevision, REVISE, REVISE_UNMOVED } from "./lib/revise-requests";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file";
 import { messageOf } from "./lib/errors";
@@ -346,6 +347,7 @@ export const createWorkersStation = (
 		invokerFor: (tend) => (owner, operation, input) => (tend as Tend<WorkerRegion, WorkerCard>).actions.invoke({ as: owner, operation, input }),
 		clock: io.clock,
 		fetch: io.fetch,
+		slackLogin: { home: environment.HOME, read: (path) => readFile(path, "utf8") },
 	});
 	const sessionMonitors = createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId });
 	const monitorActions = createMonitorActions({
