@@ -37,3 +37,12 @@ Playwright WebKit: 4/4 pass, and a wrong expectation fails.
 
 Still open: the page inside a Tauri window, and iOS WebKit + VoiceOver (by hand).
 Build: `cd poc/rust-ui-spike && nix develop ../.. --command dx bundle --web --release --out-dir ../../.cache/rust-ui-spike-web`.
+
+### 2. Board frames in wasm — desktop WebKit: yes (2026-10-27)
+`poc/board-decode-spike/`: a 308 KB synthetic snapshot (12 sessions, one board at
+the 500-shape cap, every shape kind) decoded into typed serde shapes in Playwright
+WebKit: median 1 ms, p95 2 ms (timer resolution is 1 ms; `JSON.parse` < 1 ms).
+Three runs agree. One earlier run showed ~8 ms for every path that took a JS string
+(including a function that only receives it) and did not reproduce; the client
+reads stream chunks as bytes (`&[u8]`) anyway, which skips the glue's string copy.
+Not measured: an iPhone. A full 1 MiB board should scale to a few ms.
