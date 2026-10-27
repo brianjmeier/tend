@@ -66,6 +66,7 @@ const world = () => {
 	const loginsRead: string[] = [];
 	let answer = async (): Promise<unknown> => ({ updated: true });
 	const mail: string[] = [];
+	const tagged: (readonly string[] | undefined)[] = [];
 	const judged: PermissionJudgeCommandInput[] = [];
 	const ran: { argv: readonly string[]; cwd: string | undefined; timeoutMs: number | undefined }[] = [];
 	const verdicts = new Map<string, PermissionJudgment>();
@@ -79,9 +80,10 @@ const world = () => {
 			return run.answer;
 		} },
 		manage: () => Promise.reject(new Error("The monitor world runs no managed work.")),
-		sessions: { send: async (input: { id: string; body: string; requestId: string }) => {
+		sessions: { send: async (input: { id: string; body: string; requestId: string; tags?: readonly string[] }) => {
 			if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.");
 			mail.push(`${input.id}: ${input.body}`);
+			tagged.push(input.tags);
 		} },
 		permissions: { judgeCommand: async (input: PermissionJudgeCommandInput): Promise<PermissionJudgment> => {
 			judged.push(input);
@@ -128,7 +130,7 @@ const world = () => {
 		return record;
 	};
 	return {
-		store, stateRoot, tend, calls, mail, runner, monitorRunner, add, only, actions, sessionMonitors, clock, judged, ran, fetched,
+		store, stateRoot, tend, calls, mail, tagged, runner, monitorRunner, add, only, actions, sessionMonitors, clock, judged, ran, fetched,
 		judge: (command: string, verdict: PermissionJudgment) => { verdicts.set(command, verdict); },
 		holdJudgments: () => {
 			held = Promise.withResolvers<PermissionJudgment>();
@@ -264,7 +266,7 @@ test("a once monitor stopped mid-action is never retried: the next start mails i
 	await restarted.tick(w.tend, running);
 	await restarted.tick(w.tend, running);
 	expect(w.calls).toHaveLength(1);
-	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] ${UPDATE} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+	expect(w.mail).toEqual([`${OWNER}: Monitor “upstream-done” fired, but ${UPDATE} may not have run → woke the worker\n[monitor upstream-done] ${UPDATE} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 	expect(await w.only()).toMatchObject({ act: { state: "acted", outcome: "unknown" } });
 });
 
@@ -300,7 +302,7 @@ test("a refused action pauses the monitor and mails its owner the reason", async
 		act: { state: "acted", outcome: "refused" },
 		paused: { reason: "The Tend session credential has no current grant for that procedure." },
 	});
-	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] paused: ${UPDATE} was refused: The Tend session credential has no current grant for that procedure.\nEnable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.`]);
+	expect(w.mail).toEqual([`${OWNER}: Monitor “upstream-done” fired, but ${UPDATE} was refused → woke the worker\n[monitor upstream-done] paused: ${UPDATE} was refused: The Tend session credential has no current grant for that procedure.\nEnable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.`]);
 });
 
 test("adding refuses an action that asks for confirmation, one the owner may not call, a then that mixes the two kinds, and a policy without when or once", async () => {
@@ -325,7 +327,7 @@ test("one trigger rule serves mail and act: turns-alert mails on each turn into 
 	await turning.tick(turns.tend, running);
 	turns.alert();
 	await turning.tick(turns.tend, running);
-	expect(turns.mail).toEqual([`${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`, `${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+	expect(turns.mail).toEqual([`${OWNER}: Monitor “upstream-done” fired: upstream alert → woke the worker\n[monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`, `${OWNER}: Monitor “upstream-done” fired: upstream alert → woke the worker\n[monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 
 	const every = world();
 	await every.add({ when: "every-alert", once: false, then: update });
@@ -366,7 +368,7 @@ test("a monitor saved before monitors could act reads its notify as a mail polic
 	w.alert();
 	await w.runner().tick(w.tend, running);
 	expect(w.calls).toEqual([]);
-	expect(w.mail).toEqual([`${OWNER}: [monitor ci] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+	expect(w.mail).toEqual([`${OWNER}: Monitor “ci” fired: upstream alert → woke the worker\n[monitor ci] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 });
 
 test("a change monitor keeps its first report as the baseline, mails a changed status once, and stays quiet while the status holds", async () => {
@@ -378,7 +380,20 @@ test("a change monitor keeps its first report as the baseline, mails a changed s
 	w.alert();
 	await runner.tick(w.tend, running);
 	await runner.tick(w.tend, running);
-	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+	expect(w.mail).toEqual([`${OWNER}: Monitor “upstream-done” fired: upstream alert → woke the worker\n[monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+	expect(w.tagged).toEqual([["monitor"]]);
+	expect(await w.only()).toMatchObject({ firedAt: "2026-10-09T12:00:00.000Z" });
+});
+
+test("a firing mail opens with one line naming the monitor, what it saw and that it woke the worker, then carries the mail the agent always got", async () => {
+	const w = world();
+	await w.add({ when: "turns-alert", once: false, then: { kind: "mail" } });
+	w.alert();
+	await w.runner().tick(w.tend, running);
+	const [line, ...rest] = w.mail[0]!.slice(`${OWNER}: `.length).split("\n");
+	expect(line).toBe("Monitor “upstream-done” fired: upstream alert → woke the worker");
+	expect(rest.join("\n")).toBe(`[monitor upstream-done] alert: upstream alert\n${"Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor."}`);
+	expect(w.tagged).toEqual([["monitor"]]);
 });
 
 test("three consecutive failures pause a monitor and mail its owner; it runs again only once re-enabled", async () => {
@@ -391,6 +406,8 @@ test("three consecutive failures pause a monitor and mail its owner; it runs aga
 	await runner.tick(w.tend, running);
 	expect(await w.only()).toMatchObject({ runs: 4, consecutiveFailures: 3, paused: { reason: "Source unavailable" } });
 	expect(w.mail.at(-1)).toContain("paused after 3 consecutive errors");
+	expect(w.mail.at(-1)).toStartWith(`${OWNER}: Monitor “upstream-done” paused after 3 errors: Source unavailable → woke the worker\n[monitor upstream-done] paused after 3`);
+	expect(w.tagged.at(-1)).toEqual(["monitor"]);
 	const mailed = w.mail.length;
 	await runner.tick(w.tend, running);
 	expect(await w.only()).toMatchObject({ runs: 4 });
@@ -672,6 +689,7 @@ test("a check keeps its last results as a strip, when it last alerted, and its n
 		ran: null,
 		failures: 0,
 		alertedAt: "2026-10-09T12:00:30.000Z",
+		firedAt: "2026-10-09T12:00:30.000Z",
 		next: "2026-10-09T12:02:00.000Z",
 		when: "when it turns alert",
 		then: "mail",
@@ -705,7 +723,7 @@ test("a timer's fact fires at its time, every N minutes, or both, mails its owne
 	await w.sessionMonitors.wakeAt(owner, { name: "pulse", everyMinutes: 30 });
 	await w.sessionMonitors.wakeAt(owner, { name: "daily", at: due, everyMinutes: 24 * 60 });
 	const facts = (await w.runner().tick(w.tend, running))[OWNER] ?? [];
-	const waiting = { enabled: true, status: "pending" as const, then: "mail", at: null, runs: 0, ran: null, failures: 0, alertedAt: null, recent: [] };
+	const waiting = { enabled: true, status: "pending" as const, then: "mail", at: null, runs: 0, ran: null, failures: 0, alertedAt: null, firedAt: null, recent: [] };
 	expect(facts).toEqual([
 		{ ...waiting, id: "monitor-1", name: "standup", when: `at ${due}`, next: due, summary: `next at ${due}` },
 		{ ...waiting, id: "monitor-2", name: "pulse", when: "every 30 min", next: everyDue, summary: `next at ${everyDue}` },

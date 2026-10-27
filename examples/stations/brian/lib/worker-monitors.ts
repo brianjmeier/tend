@@ -49,6 +49,7 @@ export type CheckMonitor = MonitorBase & {
 	last?: MonitorLast;
 	recent?: MonitorResult[];
 	alertedAt?: string;
+	firedAt?: string;
 	act?: MonitorAct;
 };
 
@@ -311,7 +312,7 @@ const exactCheckMonitor = (value: unknown): CheckMonitor => {
 	const record = exactly(
 		value,
 		["id", "sessionId", "name", "source", "timeoutSeconds", ...POLICY_KEYS[kind], "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
-		["kind", "slot", "description", "paused", "last", "recent", "alertedAt", "act"],
+		["kind", "slot", "description", "paused", "last", "recent", "alertedAt", "firedAt", "act"],
 	);
 	if (record.kind !== undefined && record.kind !== "check") return shape();
 	if (!validMonitorName(record.name)) return shape();
@@ -340,6 +341,7 @@ const exactCheckMonitor = (value: unknown): CheckMonitor => {
 	if (record.last !== undefined) monitor.last = exactLast(record.last);
 	if (record.recent !== undefined) monitor.recent = exactRecent(record.recent);
 	if (record.alertedAt !== undefined) monitor.alertedAt = stamp(record.alertedAt);
+	if (record.firedAt !== undefined) monitor.firedAt = stamp(record.firedAt);
 	if (record.act !== undefined) monitor.act = exactAct(record.act);
 	return monitor;
 };

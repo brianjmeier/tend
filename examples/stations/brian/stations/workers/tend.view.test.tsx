@@ -84,7 +84,7 @@ function FakeBoards({ address }: { readonly address: { readonly session: string 
 }
 
 const monitorFact = (id: string, name: string, status: "ok" | "alert"): MonitorFact => ({
-  id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3, ran: null, failures: 0, alertedAt: null, next: null, when: "on a change", then: "mail", recent: [],
+  id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3, ran: null, failures: 0, alertedAt: null, firedAt: null, next: null, when: "on a change", then: "mail", recent: [],
 })
 
 const daemon = () => {
@@ -741,6 +741,7 @@ describe("a Worker's saved code and monitors page", () => {
     runs: 14,
     failures: 0,
     alertedAt: new Date(AT - 60_000).toISOString(),
+    firedAt: null,
     next: new Date(AT + 30_000).toISOString(),
     when: "on a change",
     then: "mail",

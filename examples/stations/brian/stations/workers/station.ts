@@ -52,6 +52,7 @@ import { createMonitorActions, type MonitorCaller } from "./monitors/monitor-act
 import { createSessionMonitors, wakeAtInput } from "./lib/session-monitors";
 import { slackWatchDescription, slackWatchOfLink, slackWatchSource } from "./monitors/slack-watch";
 import { savedCodeFactsOf, type SavedCodeFacts } from "./code-facts";
+import { createMonitorBoxes } from "./monitors/monitor-box";
 import type { MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner, MONITOR_EVERY_MS } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -359,6 +360,7 @@ export const createWorkersStation = (
 		now: stamp,
 		createId: profile.execution.newId,
 	});
+	const monitorBoxes = createMonitorBoxes({ drawnBy: id });
 	let standingMonitors: MonitorFacts = {};
 	let standingSaved: SavedCodeFacts = {};
 	let standingHandoffs: Readonly<Record<string, string>> = {};
@@ -782,7 +784,9 @@ export const createWorkersStation = (
 				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
-				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
+				const ticked = await quietly(monitorRunner.tick(tend, ctx.signal));
+				standingMonitors = ticked ?? {};
+				if (ticked !== undefined) await monitorBoxes.keep(tend, ticked, ctx.sessions.map((session) => session.id));
 				await quietly(lead.passMonitors(tend, ctx.sessions));
 				standingSaved = await savedCodeFactsOf(ctx.sessions.map((session) => session.id), (session) => tend.code.heldList({ session }));
 				await wearChips(tend, ctx, projection, { monitors: standingMonitors, saved: standingSaved }, new Map([...(profile.providers.pantry ? await databases.chips(ctx) : []), ...handoffs]));

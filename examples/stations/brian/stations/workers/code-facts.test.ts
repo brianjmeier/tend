@@ -10,13 +10,9 @@ describe("codeChip with monitors only", () => {
 		expect(codeChip([], [])).toBeNull();
 	});
 
-	test("counts the monitors and says nothing more while none needs a look; the title names each with its status", () => {
-		expect(codeChip([], [fact("ci", "ok")])).toEqual({ text: "1 monitor", title: "ci · ok", tone: "neutral" });
-		expect(codeChip([], [fact("ci", "ok"), fact("lint", "paused"), fact("deploy", "pending")])).toEqual({
-			text: "3 monitors",
-			title: "ci · ok\nlint · paused\ndeploy · pending",
-			tone: "neutral",
-		});
+	test("monitors that need no look leave the chip to saved code: their box on the worker's board says the rest", () => {
+		expect(codeChip([], [fact("ci", "ok")])).toBeNull();
+		expect(codeChip([], [fact("ci", "ok"), fact("lint", "paused"), fact("deploy", "pending")])).toBeNull();
 	});
 
 	test("an alert or an error turns the chip amber and worded: how many of how many", () => {
@@ -28,12 +24,8 @@ describe("codeChip with monitors only", () => {
 		expect(codeChip([], [fact("ci", "error"), fact("lint", "alert")])?.text).toBe("2 of 2 alert");
 	});
 
-	test("a monitor whose action ran says which action, in the chip and its title line", () => {
-		expect(codeChip([], [fact("upstream-done", "disabled", "workers.delegate"), fact("ci", "ok")])).toEqual({
-			text: "ran workers.delegate",
-			title: "upstream-done · ran workers.delegate\nci · ok",
-			tone: "neutral",
-		});
+	test("a monitor whose action ran is said on its board box, not the chip", () => {
+		expect(codeChip([], [fact("upstream-done", "disabled", "workers.delegate"), fact("ci", "ok")])).toBeNull();
 	});
 });
 
@@ -80,10 +72,10 @@ describe("codeChip folds saved code and monitors", () => {
 		});
 	});
 
-	test("both read as one chip: what was saved, then what the monitors say", () => {
+	test("quiet monitors add nothing to the saved code's chip", () => {
 		expect(codeChip([saved("gather", "program", 1), saved("ci-red", "check", 2)], [fact("ci", "ok"), fact("lint", "ok")])).toEqual({
-			text: "2 saved · 2 monitors",
-			title: "gather · program, revision 1\nci-red · check, revision 2\nci · ok\nlint · ok",
+			text: "2 saved",
+			title: "gather · program, revision 1\nci-red · check, revision 2",
 			tone: "neutral",
 		});
 	});

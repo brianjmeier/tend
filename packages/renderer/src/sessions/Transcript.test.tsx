@@ -37,6 +37,24 @@ test("a held batch row shows the person's words as their own bubble between two 
   expect(mine.compareDocumentPosition(letters[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
+test("a station's tagged mail reads as its one opening line, folded; what follows opens on a press and keeps its tag", () => {
+  const body = "Monitor “CI green #4101” fired: all checks passed → woke the worker\n[monitor CI green #4101] ok: all checks passed\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor."
+  const entry: ChatEntry = {
+    kind: "said",
+    key: "monitor",
+    entryId: null,
+    said: { letters: [{ from: { kind: "station", stationId: "workers", title: "Workers" }, mail: { via: null, tags: ["monitor"], revision: 7 }, content: { kind: "words", body } }] },
+  }
+  const view = render(<Entry entry={entry} />)
+  const letter = view.container.querySelector("[data-mail-revision]")!
+  expect(letter.querySelector("[data-folded-gist]")?.textContent).toBe("Monitor “CI green #4101” fired: all checks passed → woke the worker")
+  expect(letter.querySelector("[data-folded-body]")).toBeNull()
+  expect(view.queryByText(/Inspect with actions\.workers\.listMonitors/)).toBeNull()
+  fireEvent.click(letter.querySelector("[aria-expanded]")!)
+  expect(view.getByText(/Inspect with actions\.workers\.listMonitors/)).toBeDefined()
+  expect(letter.querySelector("[data-said-provenance]")?.textContent).toBe("monitor · message 7")
+})
+
 test("a code mode row keeps only its title and live source, and stays visible after completion", () => {
   const run = (outcome: Record<string, unknown>) => ({ codeMode: { outcome, logs: [], calls: [], elapsedMs: null } })
   const tool: ToolCallView = { toolCallId: "cm", toolName: "mcp__codemode__run", args: { code: "const evidence = 1;" }, partial: null, resultText: null, details: run({ kind: "running" }), isError: false, done: false, callCompleteness: "preview", inputCompleteness: "preview", omitted: null, content: null }

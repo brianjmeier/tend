@@ -36,7 +36,7 @@ import { slackTokenOf, slackWatchOfSource, slackWatchSource, type SlackLogin, ty
 
 
 export type MonitorTend = ManagedCommandHost & {
-	sessions: { send(input: { id: string; body: string; delivery: "steer"; when: "now"; requestId: string }): Promise<unknown> };
+	sessions: { send(input: { id: string; body: string; delivery: "steer"; when: "now"; tags?: string[]; requestId: string }): Promise<unknown> };
 	permissions: Pick<Tend["permissions"], "judgeCommand">;
 	isolate: Pick<Tend["isolate"], "run">;
 };
@@ -79,19 +79,25 @@ export type MonitorInvoke = (owner: string, operation: string, input: Record<str
 export const MONITOR_HINT =
 	"Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.";
 
+export const MONITOR_TAG = "monitor";
+
+const WOKE = "→ woke the worker";
+
+const firingMail = (line: string, body: string): string => `${line} ${WOKE}\n${body}`;
+
 export const reportMail = (record: Pick<CheckMonitor, "name">, report: MonitorReport): string =>
-	`[monitor ${record.name}] ${report.status}: ${report.summary}\n${MONITOR_HINT}`;
+	firingMail(`Monitor “${record.name}” fired: ${report.summary}`, `[monitor ${record.name}] ${report.status}: ${report.summary}\n${MONITOR_HINT}`);
 
 const PAUSED_HINT = "Enable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.";
 
 export const pausedMail = (record: Pick<CheckMonitor, "name">, reason: string): string =>
-	`[monitor ${record.name}] paused after ${MONITOR_PAUSE_AFTER} consecutive errors: ${monitorSummary(reason)}\n${PAUSED_HINT}`;
+	firingMail(`Monitor “${record.name}” paused after ${MONITOR_PAUSE_AFTER} errors: ${monitorSummary(reason)}`, `[monitor ${record.name}] paused after ${MONITOR_PAUSE_AFTER} consecutive errors: ${monitorSummary(reason)}\n${PAUSED_HINT}`);
 
 export const refusedMail = (record: Pick<CheckMonitor, "name">, action: string, reason: string): string =>
-	`[monitor ${record.name}] paused: ${action} was refused: ${monitorSummary(reason)}\n${PAUSED_HINT}`;
+	firingMail(`Monitor “${record.name}” fired, but ${action} was refused`, `[monitor ${record.name}] paused: ${action} was refused: ${monitorSummary(reason)}\n${PAUSED_HINT}`);
 
 export const interruptedMail = (record: Pick<CheckMonitor, "name">, action: string): string =>
-	`[monitor ${record.name}] ${action} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\n${MONITOR_HINT}`;
+	firingMail(`Monitor “${record.name}” fired, but ${action} may not have run`, `[monitor ${record.name}] ${action} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\n${MONITOR_HINT}`);
 
 export const slackAgainMail = (record: Pick<CheckMonitor, "name">): string =>
 	`[monitor ${record.name}] is watching Slack again: the station now reads your Slack login itself, so the refused command is gone.`;
@@ -171,6 +177,7 @@ const checkFactOf = (record: CheckMonitor): MonitorFact => ({
 	ran: ranOf(record),
 	failures: record.consecutiveFailures,
 	alertedAt: record.alertedAt ?? null,
+	firedAt: record.firedAt ?? null,
 	next: nextCheckOf(record),
 	when: checkWhenOf(record),
 	then: thenWordsOf(record.then),
@@ -189,6 +196,7 @@ const waitingFactOf = (record: Exclude<MonitorRecord, CheckMonitor>, when: strin
 	ran: null,
 	failures: 0,
 	alertedAt: null,
+	firedAt: null,
 	next,
 	when,
 	then,
@@ -344,11 +352,12 @@ export const createMonitorRunner = ({
 			last: outcome.last,
 			...opt("paused", outcome.paused ?? current.paused),
 			enabled: current.enabled && !(outcome.isTriggered && record.once),
+			...opt("firedAt", outcome.isTriggered ? at : current.firedAt),
 		}, outcome.last);
 		const then = record.then;
 		if (!outcome.isTriggered || then.kind !== "act") {
 			await store.patchCheck(record.id, ran);
-			if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "steer", when: "now", requestId: `monitor-${record.id}-${started}` }));
+			if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "steer", when: "now", tags: [MONITOR_TAG], requestId: `monitor-${record.id}-${started}` }));
 			return;
 		}
 		acting.add(record.id);
@@ -377,7 +386,7 @@ export const createMonitorRunner = ({
 			act: acted,
 			...(isRefused ? { paused: { at: acted.at, reason: acted.summary } } : {}),
 		}));
-		if (isRefused) await quietly(tend.sessions.send({ id: record.sessionId, body: refusedMail(record, then.action, acted.summary), delivery: "steer", when: "now", requestId: `monitor-refused-${record.id}-${Date.parse(acted.at)}` }));
+		if (isRefused) await quietly(tend.sessions.send({ id: record.sessionId, body: refusedMail(record, then.action, acted.summary), delivery: "steer", when: "now", tags: [MONITOR_TAG], requestId: `monitor-refused-${record.id}-${Date.parse(acted.at)}` }));
 	};
 
 	const isInterrupted = (record: CheckMonitor): boolean => record.act?.state === "acting" && !acting.has(record.id);
@@ -390,7 +399,7 @@ export const createMonitorRunner = ({
 			...current,
 			act: { state: "acted", at, outcome: "unknown", summary: INTERRUPTED },
 		}));
-		await quietly(tend.sessions.send({ id: record.sessionId, body: interruptedMail(record, then.action), delivery: "steer", when: "now", requestId: `monitor-interrupted-${record.id}-${Date.parse(at)}` }));
+		await quietly(tend.sessions.send({ id: record.sessionId, body: interruptedMail(record, then.action), delivery: "steer", when: "now", tags: [MONITOR_TAG], requestId: `monitor-interrupted-${record.id}-${Date.parse(at)}` }));
 	};
 
 	const isRunnable = (record: CheckMonitor): boolean => record.enabled && record.paused === undefined;

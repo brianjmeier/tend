@@ -212,12 +212,29 @@ in stations/workers/code-facts.ts, both node-free; the saved code is read each
 tick with `tend.code.heldList`, without sources). A check
 keeps its last eight results (`recent`) and when it last alerted
 (`alertedAt`); its fact adds those, its errors in a row, its next run, and its
-`when` and `then` in words. `topRowsOf` folds both into one chip on the row
-(`codeChip`): `2 saved` for saved code, then `3 monitors` while none needs a
-look, `1 of 3 alert` once one does, `ran backlog.update` once an act
-monitor's action ran — `2 saved · 1 of 3 alert` when a session has both —
-every saved name with its kind and revision and every monitor `name · status`
-(or `name · ran <action>`) in the title. The session card gets the same chip
+`when` and `then` in words, and when it last fired (`firedAt`).
+
+Each worker with a monitor gets a Monitors box on its board
+(`stations/workers/monitors/monitor-box.ts`, shape `workers-monitors`, drawn
+by Workers): one row per monitor — alerting first, then active, then paused —
+with its state (waiting, alerting in amber, paused, off, failing N×), when it
+fires and what it does then, its last summary and check time, its next check
+and, once it fired, `fired 14:02 UTC, woke the worker`. Times are UTC clock
+times, so a box never goes stale between draws. Each tick redraws a box only
+when its worker's facts changed since the last draw; a moved box keeps its
+place, a box the agent deleted comes back on the next change, and the box
+goes when the last monitor does. Nothing else on the board is touched.
+
+A mail a monitor sends when it fires, pauses on errors, has its action
+refused or interrupted opens with one line —
+`Monitor “ci” fired: all checks passed → woke the worker` — above the mail it
+always sent, tagged `monitor`; the conversation folds it to that line.
+
+`topRowsOf` folds both into one chip on the row (`codeChip`): `2 saved` for
+saved code, and `1 of 3 alert` only while a monitor alerts (`2 saved · 1 of 3
+alert` when a session has both); quiet monitors are said on the board, not
+the chip. The title holds every saved name with its kind and revision and
+every monitor `name · status` (or `name · ran <action>`). The session card gets the same chip
 after its repo · branch as plain words, redrawn only when it changed since the
 last tick. Pressing the row's chip opens the session's page (`code-page.tsx`): its saved code
 with sources (`readSavedCode`, the person's read alone: no agent and no
