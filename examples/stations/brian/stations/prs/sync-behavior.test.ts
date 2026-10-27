@@ -71,7 +71,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
-    file: { read: async () => null, write: async () => {} },
+    file: { read: async () => null, write: async () => {}, exists: async () => true },
     github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
@@ -110,7 +110,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
     git: { pushPrepared: unused, squash: unused }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
-    file: { read: async () => null, write: async () => {} },
+    file: { read: async () => null, write: async () => {}, exists: async () => true },
     github: { hasComment: async () => false, graphql: unused, head: unused, post: unused, autoMerge: unused, updateBranch: unused, comment: unused, requestReview: unused, dismissReview: unused },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: {
@@ -139,7 +139,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
-    file: { read: async () => null, write: async () => {} },
+    file: { read: async () => null, write: async () => {}, exists: async () => true },
     github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: {
@@ -169,7 +169,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
     now: () => 100,
     cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
-    file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
+    file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {}, exists: async () => true },
     github: { hasComment: async () => false, graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
@@ -186,7 +186,7 @@ test("a prs.json an older Tend wrote, without a rules ledger, leaves the board u
     const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
     await mkdir(dirname(settings.statePath), { recursive: true })
     await writeFile(settings.statePath, JSON.stringify({ version: 4, switches: { fixing: "on", reviewing: "on" }, memories: {} }))
-    const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const draws: PrsDraw[] = []
     const tend = { draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, signal: new AbortController().signal } as unknown as StationProps & ActionProps
@@ -297,7 +297,7 @@ test("the explain action takes only a PR and returns current work and opening mo
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
-    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const draws: PrsDraw[] = []
     const tend = { sessions: kit.sessions, requests: requests.handle("prs"), draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, signal: new AbortController().signal } as unknown as StationProps & ActionProps
@@ -325,7 +325,7 @@ test("the station's report action refuses a person, and a worker no pull request
     const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
-    const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const tend = { draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
     const called = (caller: ActionProps["caller"]) => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller, agentChoice: { kind: "not-requested" } }) as unknown as ActionProps
     const nothing = { kind: "nothing", reason: "already green" } as never
@@ -358,7 +358,7 @@ test("the station's report action files a worker's report naming its own PR, and
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, fixed.stateFile(), { mode: 0o600 })
-    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const draws: PrsDraw[] = []
     const tend = { sessions: kit.sessions, requests: requests.handle("prs"), board: { read: async ({ session }: { session: string }) => ({ boards: session === "sess-1" ? { [PR_BOARD]: { shapes: [{ id: "ask", kind: "text", group: HELD_SECTION.ask }] } } : {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, signal: new AbortController().signal } as unknown as StationProps & ActionProps
@@ -391,7 +391,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
-    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal } as unknown as StationProps & ActionProps
     await station.loop!.run(tend, ctx)
@@ -421,7 +421,7 @@ test("each GitHub read publishes the open pull requests as drawn, each with its 
     world.me = settings.me
     await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
     await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
-    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
     const draws: PrsDraw[] = []
     const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
@@ -449,7 +449,7 @@ test("a session moved into PRs wearing a ticket of a project is stamped with it 
     const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
     await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
     const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
-    const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 100, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
     const kit = conversationTestKit()
     const tend = { sessions: kit.sessions } as unknown as Tend<PrsDraw, WorkerCard>
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal } as unknown as StationProps

@@ -125,13 +125,14 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
 	readonly random: () => number;
+	readonly checkoutExists: (path: string) => Promise<boolean>;
 };
 
 const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
-export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
+export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
 	const { delegation, roster, stateRoot, cloneNamespace, cloneFor, monitors: monitorStore } = createProfileWorkers(profile, { namespace: "prs", environment, now, idleClones: "reclaim", ...seams });
@@ -168,7 +169,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }

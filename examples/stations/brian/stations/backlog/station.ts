@@ -128,6 +128,7 @@ export type BacklogSeams = {
   checkouts?: SharedCheckouts
   now: () => number
   environment: Readonly<Record<string, string | undefined>>
+  checkoutExists: (path: string) => Promise<boolean>
 }
 
 const FILTERS_FILE = "backlog.filters.json"
@@ -198,7 +199,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await lead.mailTrouble(tend, ctx.sessions, leadClone, body, requestId)
   }
 
-  const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, leadMail }))
+  const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, leadMail, checkoutExists: seams.checkoutExists }))
   let loaded = false
   const standingOf = async (): Promise<{ kind: "readable" } | { kind: "unreadable"; why: string }> => {
     if (loaded) return { kind: "readable" }

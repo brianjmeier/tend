@@ -28,6 +28,8 @@ export class SettlementNotApplied extends Error {}
 export class CannotRetry extends Refusal {}
 const CANNOT_RETRY_ADVICE = "Retrying cannot fix it."
 const isOversizedMessage = (why: string) => /A message body is at most \d+ KiB/.test(why)
+const isCheckoutGone = (why: string) => /The working directory .+ could not be resolved/.test(why)
+class CheckoutGone extends Error {}
 export type Pressed = { status: "pending" | "relayed" | "started" } | { status: "waiting"; why: string }
 export class NotOwed extends Refusal {
   constructor(label: string, lane: string) {
@@ -810,8 +812,34 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       release()
     }
   }
+  const forgetWorker = async (key: K, lane: L, sessionId: string) => {
+    const forgot = await commit((current) => {
+      const memory = memoryIn(current, key)
+      if (memory.sessions[lane]?.id !== sessionId) return { next: current, result: false }
+      const reserved = current.engine.assignments.find((entry) => entry.id === memory.reserved[lane] && entry.status === "assigned")
+      const engine = reserved === undefined ? current.engine : abandonAssignment(current.engine, reserved, "closed")
+      const forgotten = { ...memory, sessions: without(memory.sessions, lane), bindings: without(memory.bindings, lane), heldBindings: without(memory.heldBindings, lane), reserved: without(memory.reserved, lane) }
+      return { next: withSubjectMemory({ ...current, engine }, key, forgotten), result: true }
+    })
+    if (forgot) io.warn(`${lane} for ${source.label(key)}: its old worker's checkout was gone, so a new one starts`)
+  }
+  const forgetGoneCheckout = async (key: K, lane: L) => {
+    const kept = memoryOf(key).sessions[lane]
+    if (kept === undefined || kept.running || kept.checkout === "" || await io.file.exists(kept.checkout)) return
+    await forgetWorker(key, lane, kept.id)
+  }
+  const onceMore = async <T>(key: K, lane: L, attempt: () => Promise<T>): Promise<T> => {
+    await forgetGoneCheckout(key, lane)
+    try { return await attempt() }
+    catch (error) {
+      if (!(error instanceof CheckoutGone)) throw error
+      return attempt()
+    }
+  }
+
   const perform = (key: K, laneName: L, work: Lane<S, D, Io, W, L, C>["work"]): Promise<Outcome<D, L, C> | null> => exclusive(key, async () => {
-      requireRead()
+    requireRead()
+    return onceMore(key, laneName, async () => {
       const lane = laneNamed(laneName)
       const captured = await commit((current) => {
         const subject = subjectIn(current, key)
@@ -839,6 +867,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       try { outcome = await work(captured.subject, io, handoff, captured.execution) }
       catch (error) {
         const why = messageOf(error)
+        const kept = captured.subject.memory.sessions[laneName]
+        if (kept !== undefined && isCheckoutGone(why)) { await forgetWorker(key, laneName, kept.id); throw new CheckoutGone(why) }
         if (!isOversizedMessage(why)) { await refuseStart(lane, key, why, "Try again."); return null }
         await refuseStart(lane, key, why, CANNOT_RETRY_ADVICE)
         throw new CannotRetry(memoryOf(key).actionError ?? why)
@@ -846,6 +876,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       await recordOutcome(key, laneName, outcome, captured.execution)
       beforePress.delete(key)
       return outcome
+    })
   })
 
   const boundAssignment = (memory: Memory<D, L, C>, engine: Ledger, lane: L): Assignment | undefined =>
@@ -1161,8 +1192,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return lane
   }
 
-  const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<Pressed> => exclusive(key, async () => {
+  type PressHow = { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } }
+  const press = (key: K, laneName: L, said: Said | null = null, how: PressHow = {}): Promise<Pressed> => exclusive(key, async () => {
     requireRead()
+    return onceMore(key, laneName, () => pressOnce(key, laneName, said, how))
+  })
+  const pressOnce = async (key: K, laneName: L, said: Said | null, how: PressHow): Promise<Pressed> => {
     const lane = laneNamed(laneName)
     const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: true } | { kind: "waiting"; why: string }>((current) => {
       const memory = memoryIn(current, key)
@@ -1235,7 +1270,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       return { next: withSubjectMemory(current, key, saved), result: { kind: "pressed" as const, previous: memory, admitted: true as const } }
     })
     if (result.kind === "relay") {
-      await io.workers.relay(result.session, said!)
+      try { await io.workers.relay(result.session, said!) }
+      catch (error) {
+        if (!isCheckoutGone(messageOf(error))) throw error
+        await forgetWorker(key, laneName, result.session.id)
+        throw new CheckoutGone(messageOf(error))
+      }
       return { status: "relayed" }
     }
     if (result.kind === "startedWithWords") {
@@ -1255,6 +1295,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         }
         if (started.kind !== "started") throw new Error("Word-bearing work did not start a worker")
       } catch (error) {
+        if (result.isOwn && isCheckoutGone(messageOf(error))) {
+          await commit((current) => ({ next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, result.assignment, "closed") }, key, result.previous), result: undefined }))
+          beforePress.delete(key)
+          await forgetWorker(key, laneName, result.session.id)
+          throw new CheckoutGone(messageOf(error))
+        }
         await refuseStart(lane, key, messageOf(error), "Try again.")
         throw error
       }
@@ -1274,7 +1320,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     beforePress.set(key, result.previous)
     quicken()
     return { status: "pending" }
-  })
+  }
 
   const say = (key: K, laneName: L, said: Said): Promise<void> => exclusive(key, async () => {
     const lane = laneNamed(laneName)

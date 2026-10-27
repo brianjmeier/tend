@@ -30,7 +30,7 @@ export type Workers = {
 export type LaneIo<R> = {
   settings: { me: string; capacity: number; statePath: string }
   now: () => number
-  file: { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void> }
+  file: { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void>; exists: (path: string) => Promise<boolean> }
   roster: () => Promise<Session[]>
   workers: Workers
   reports: {

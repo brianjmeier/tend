@@ -57,7 +57,7 @@ const standing = async () => {
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
   const tend = { sessions: { ...kit.sessions, transcript: async () => ({ items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
-  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const watched = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("watch"))
   return { kit, first, second, lead, station, pass, ctx, tend, watched }

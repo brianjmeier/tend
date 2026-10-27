@@ -504,6 +504,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     file: {
       read: async (path) => files.get(path) ?? null,
+      exists: async () => true,
       write: async (path, text) => {
         if (fileRefusalAt !== null && path.endsWith(fileRefusalAt.suffix)) {
           const reason = fileRefusalAt.reason

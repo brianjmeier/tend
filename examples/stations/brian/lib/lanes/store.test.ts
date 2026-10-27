@@ -74,6 +74,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     now: () => now,
     file: {
       read: async () => saved,
+      exists: async () => true,
       write: async (_path, text) => {
         writing?.()
         writing = null

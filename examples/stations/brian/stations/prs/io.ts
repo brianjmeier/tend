@@ -92,6 +92,7 @@ export type PrsWorld = {
 	readonly newId: () => string;
 	readonly leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>;
 	readonly leases: LeaseIo;
+	readonly checkoutExists: (path: string) => Promise<boolean>;
 };
 
 const SQUASH_TIMEOUT_MS = 120_000;
@@ -158,6 +159,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				try { return await readFile(path, "utf8"); } catch { return null; }
 			},
 			write: writePrsFile,
+			exists: world.checkoutExists,
 		},
 		github: {
 			graphql: async (query, variables) => {

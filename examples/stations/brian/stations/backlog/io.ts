@@ -64,6 +64,7 @@ export type IoWorld = {
   delegation: WorkerDelegation
   reports: Mailbox<Report>
   leadMail: (activation: Activation, body: string, requestId: string) => Promise<void>
+  checkoutExists: (path: string) => Promise<boolean>
 }
 
 /** The tickets whose spec worker is leaving but could not be archived, with
@@ -141,6 +142,7 @@ export const backlogIo = (world: IoWorld): Io => {
         await mkdir(dirname(path), { recursive: true })
         await writeFile(path, text)
       },
+      exists: world.checkoutExists,
     },
     conditions: {
       isMet: async (waitsOn) => {

@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { realStationIo } from "./lib/station-io";
 import { createWorkflowProfile } from "./lib/workflow-profile";
 import { settingsOf } from "./lib/prs-settings";
@@ -13,4 +14,5 @@ export default createPrsStation(profile, settingsOf(process.env, profile.identit
 	environment: process.env,
 	sleep: io.wait,
 	random: Math.random,
+	checkoutExists: (path) => access(path).then(() => true, () => false),
 });

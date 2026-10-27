@@ -83,7 +83,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES },
     station: "backlog",
     now: () => now,
-    file: { read: async () => file, write: async (_path, text) => { file = text } },
+    file: { read: async () => file, write: async (_path, text) => { file = text }, exists: async () => true },
     roster: async () => [...roster.values()],
     rosterRead: async () => ({ sessions: [...roster.values()], unarchived }),
     filter: () => DEFAULT_FILTER,

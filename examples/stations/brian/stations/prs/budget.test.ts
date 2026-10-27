@@ -43,7 +43,7 @@ describe("a store reading a budgeted GitHub", () => {
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "", metCheckerOutage: async () => false,
       now: () => nowMs,
       cheap: { ask: async () => ({ trouble: "no cheap model here" }) },
-      file: { read: async () => null, write: async () => {} },
+      file: { read: async () => null, write: async () => {}, exists: async () => true },
       github: { hasComment: async () => false, graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, dismissReview: async () => {} },
       roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
       workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },

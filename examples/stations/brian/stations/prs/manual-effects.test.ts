@@ -17,7 +17,7 @@ test("a fresh PR manual effect after a completed Review press owes no manual rev
   const pr: PullRequest = { ...bare!, memory }
   const io: LaneIo<never> = {
     settings: { me: DEV, capacity: 1, statePath: "unused" }, now: () => Date.parse(NOW),
-    file: { read: unused, write: async () => {} }, roster: unused,
+    file: { read: unused, write: async () => {}, exists: async () => true }, roster: unused,
     workers: { findOrCreate: unused, send: unused, relay: unused, stop: unused, retire: unused },
     reports: { take: unused }, ledger: { append: async () => {} }, warn: () => {},
   }
