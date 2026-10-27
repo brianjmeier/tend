@@ -308,6 +308,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let daemonRefusal: string | null = null
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
+  let compareRefusal: string | null = null
   let bodyRefusal: string | null = null
   const bodies = new Map<number, string>()
   let headRefusal: string | null = null
@@ -547,7 +548,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
             }
             return { repository: { pullRequest: page } }
           }
-          return { repository: { pullRequest: candidate === undefined ? null : { merged: candidate.isMerged ?? false, baseRefName: candidate.base ?? "main", headRefName: candidate.branch ?? `${loginOf(candidate.author ?? "reviewer-alpha", dev)}/the-${candidate.number}`, isCrossRepository: candidate.isCrossRepository ?? false } } }
+          return { repository: { pullRequest: candidate === undefined ? null : { merged: candidate.isMerged ?? false, baseRefName: candidate.base ?? "main", headRefName: candidate.branch ?? `${loginOf(candidate.author ?? "reviewer-alpha", dev)}/the-${candidate.number}`, isCrossRepository: candidate.isCrossRepository ?? false, headRefOid: candidate.head ?? headOf(candidate.number) } } }
         }
         const failure = outerFailures.shift()
         if (failure !== undefined) throw new Error(failure)
@@ -574,6 +575,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (reason !== undefined) {
           throw new Error(reason)
         }
+      },
+      compare: async (_base, head) => {
+        if (compareRefusal !== null) throw new Error(compareRefusal)
+        return head === REBASED_HEAD ? "diverged" : "ahead"
       },
       head: async (number) => {
         if (headRefusal !== null) {
@@ -854,6 +859,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     ledger,
     now: () => nowMs,
     stateFile: () => files.get(statePath)!,
+    stacksFile: () => files.get(`${statePath}.stacks.json`),
+    setStacksFile: (text: string) => { files.set(`${statePath}.stacks.json`, text) },
     lastReadFile: () => files.get(`${statePath}.last-read.json`) ?? null,
     writeLastRead: (text: string) => { files.set(`${statePath}.last-read.json`, text) },
     tick: async () => {
@@ -895,6 +902,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     daemonRefusesStartsOn: (pr: number, reason: string | null) => { if (reason === null) startRefusals.delete(pr); else startRefusals.set(pr, reason) },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    githubRefusesCompare: (reason: string | null) => { compareRefusal = reason },
     githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },

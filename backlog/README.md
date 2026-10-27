@@ -304,6 +304,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-150 — PRs page: Running shows only PRs a worker is on; queued and stuck PRs get their own groups](upkeep/issues/150-prs-running-shows-only-live-workers.md) | bug | done |
 | [UPK-151 — A session can learn its own callsign, so it knows when the board names it](upkeep/issues/151-a-session-learns-its-own-callsign.md) | bug | done |
 | [UPK-152 — A lane worker whose checkout was freed is replaced, not retried forever](upkeep/issues/152-a-worker-whose-checkout-was-freed-is-replaced-not-retried.md) | bug | done |
+| [UPK-153 — A stacked PR rebased before the PRs station saw its base merge is marked ready](upkeep/issues/153-a-stack-rebase-done-before-the-station-saw-the-merge-is-done.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

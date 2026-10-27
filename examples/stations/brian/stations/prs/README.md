@@ -48,7 +48,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   and delivered to the author) · `question` · `nothing` · `failed`. `prs.json`
   holds lane memory and the rules ledger (`engine`), version 5;
   `prs.json.stacks.json` keeps second-position
-  draft stack watches across restarts. `prs.json.last-read.json` keeps the
+  draft stack watches across restarts, with the merged parent's final head;
+  the stack rebase is done once GitHub's compare says the child's head no
+  longer contains it, whoever pushed the rebase. `prs.json.last-read.json` keeps the
   last GitHub read (rewritten when it changes) so a restart that finds GitHub
   resting still draws its PRs: until a real read lands the rows have no presses,
   presses and actions are refused in plain words, and a worker's report is kept

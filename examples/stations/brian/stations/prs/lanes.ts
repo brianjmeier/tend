@@ -53,6 +53,8 @@ export type Io = LaneIo<Report> & {
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
+    /** How `head` relates to `base` in history, as GitHub's compare of `base...head` says. */
+    compare: (base: Head, head: Head) => Promise<"ahead" | "behind" | "diverged" | "identical">
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     /** Turns auto merge on or off; a method arms it with that merge method, null with GitHub's default. */
     autoMerge: (number: number, on: boolean, method: MergeMethod | null) => Promise<void>

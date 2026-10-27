@@ -177,6 +177,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
 				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
 			},
+			compare: async (base, head) => {
+				const status = (await gh(current(), ["api", `repos/${repository}/compare/${base}...${head}`, "--jq", ".status"])).trim();
+				if (status !== "ahead" && status !== "behind" && status !== "diverged" && status !== "identical") throw new Error(`GitHub compared ${base}...${head} as "${status}".`);
+				return status;
+			},
 			hasComment: async (number, marker) => {
 				const listed = await gh(current(), ["api", "--paginate", `repos/${repository}/issues/${number}/comments`, "--jq", ".[] | .body | @json"]);
 				return listed.split("\n").filter((line) => line !== "").some((line) => (JSON.parse(line) as string).includes(marker));

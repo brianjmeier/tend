@@ -1390,6 +1390,73 @@ describe("Fixing on", () => {
 		expect(started(tend).map((event) => event.pr)).toEqual([2]);
 	});
 
+	test("a stacked draft already rebased off its parent when the merge is first seen is marked ready by the station, with no worker turn", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/child", base: "feature/base", isDraft: true })),
+		] });
+		await tend.tick();
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main", head: PUSHED });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
+		expect(row(tend, 2).headline).not.toContain("stack rebase");
+		expect(JSON.parse(tend.stacksFile()!).watches).toEqual({});
+	});
+
+	test("a stacked child whose head still contains the merged parent keeps its promotion and gets the stack-rebase brief", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/child", base: "feature/base", isDraft: true })),
+		] });
+		await tend.tick();
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main" });
+		await tend.tick();
+		expect(started(tend)[0]!.goal).toContain("Finish this stack rebase");
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
+		expect(JSON.parse(tend.stacksFile()!).watches["2"]).toMatchObject({ parent: 1, merged: true, parentHead: headOf(1), containsAt: headOf(2) });
+	});
+
+	test("a compare GitHub cannot answer keeps the stack rebase owed and the pass going, and is asked again next read", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/child", base: "feature/base", isDraft: true })),
+		] });
+		await tend.tick();
+		tend.github(1, { isMerged: true });
+		tend.github(2, { base: "main", head: PUSHED });
+		tend.githubRefusesCompare("HTTP 404: No common ancestor");
+		await tend.tick();
+		expect(JSON.parse(tend.stacksFile()!).watches["2"]).toMatchObject({ merged: true, parentHead: headOf(1) });
+		expect(JSON.parse(tend.stacksFile()!).watches["2"].containsAt).toBeUndefined();
+		tend.githubRefusesCompare(null);
+		await tend.refresh();
+		await tend.tick();
+		expect(JSON.parse(tend.stacksFile()!).watches).toEqual({});
+		expect(tend.happened.filter((event) => event.kind === "setDraft").at(-1)).toEqual({ kind: "setDraft", pr: 2, draft: false });
+	});
+
+	test("a merged stack watch saved without its parent's head is backfilled, then clears and the given-up stack rebase is let go", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [
+			reviewed(mine(1, { branch: "feature/base", base: "main", isMerged: true })),
+			reviewed(mine(2, { branch: "feature/child", base: "main", isDraft: true, head: PUSHED })),
+		] });
+		await tend.tick();
+		tend.setStacksFile(JSON.stringify({ version: 1, watches: { "2": { parent: 1, branch: "feature/base", merged: true, head: PUSHED } } }));
+		const why = "its turn ended with nothing changed";
+		await tend.rebootRemembering(2, (memory) => ({ ...memory, failures: { fix: { at: PUSHED, count: 4, why, retryable: false, by: "worker", limitsKnown: true } }, troubles: [{ kind: "worker", lane: "fix", at: PUSHED, since: 0, attempts: 1, retryable: false, why, wait: 16, routed: false }] }));
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
+		expect(JSON.parse(tend.stacksFile()!).watches).toEqual({});
+		const memory = JSON.parse(tend.stateFile()).memories["2"];
+		expect(memory.failures.fix).toBeUndefined();
+		expect(memory.troubles).toEqual([]);
+	});
+
 	test("a direct stacked child that is not a draft is rebased onto main too once its parent merged, left ready, and rebased once", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [
 			reviewed(mine(1, { branch: "feature/base", base: "main" })),

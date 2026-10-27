@@ -17,7 +17,7 @@ import type { RevisionRequest } from "./lib/revise-requests"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Acting, type Effect, type Filed, type Pressed, type Source, type StoreState as LaneStoreState, type Uncertain, type Verified } from "./lib/lanes/store"
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
-import { isUnresolvedEffect, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
+import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
@@ -140,14 +140,14 @@ const newerPage = <T,>(current: { pageInfo: ForwardPage; nodes: T[] }, page: { p
   if (page === undefined || page.nodes.length === 0 || (page.pageInfo.hasNextPage && page.pageInfo.endCursor === cursor)) throw new Error(`PR #${number} has a stalled ${name} cursor`)
   return { pageInfo: page.pageInfo, nodes: [...current.nodes, ...page.nodes] }
 }
-type ParentPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: { merged: boolean; baseRefName: string; headRefName: string; isCrossRepository: boolean } | null } }
+type ParentPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: { merged: boolean; baseRefName: string; headRefName: string; isCrossRepository: boolean; headRefOid: string } | null } }
 const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining limit resetAt }
   repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) { merged baseRefName headRefName isCrossRepository }
+    pullRequest(number: $number) { merged baseRefName headRefName isCrossRepository headRefOid }
   }
 }`
-type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
+type StackWatch = { parent: number; branch: string; merged: boolean; head?: string; parentHead?: string; containsAt?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const lastReadPath = (statePath: string) => `${statePath}.last-read.json`
 const isStrings = (value: unknown): boolean => Array.isArray(value) && value.every((each) => typeof each === "string")
@@ -197,6 +197,11 @@ const withTriage = (fact: GitHubFacts, triageOf: (comment: GitHubFacts["standalo
   const triage = triageOf(comment)
   return { ...comment, triage: isTriage(triage) ? triage : UNTRIAGED }
 }) })
+const givenUpAt = (memory: Memory, head: Head): Memory => ({
+  ...memory,
+  failures: without(memory.failures, "fix"),
+  troubles: memory.troubles.filter((trouble) => trouble.lane !== "fix" || trouble.at !== head || (trouble.kind !== "worker" && trouble.kind !== "report")),
+})
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string; assignmentId: string | null }
 type PreparedPush = { held: string; local: string; sessionId: string }
@@ -339,7 +344,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
   const watches = new Map<number, StackWatch>()
   for (const [key, watch] of Object.entries(value.watches)) {
     const child = Number(key)
-    if (!Number.isSafeInteger(child) || child <= 0 || !Number.isSafeInteger(watch?.parent) || watch.parent <= 0 || typeof watch.branch !== "string" || watch.branch === "" || typeof watch.merged !== "boolean" || !(watch.head === undefined || typeof watch.head === "string")) throw new Error("Invalid PR stack watch file.")
+    if (!Number.isSafeInteger(child) || child <= 0 || !Number.isSafeInteger(watch?.parent) || watch.parent <= 0 || typeof watch.branch !== "string" || watch.branch === "" || typeof watch.merged !== "boolean" || [watch.head, watch.parentHead, watch.containsAt].some((head) => head !== undefined && typeof head !== "string")) throw new Error("Invalid PR stack watch file.")
     watches.set(child, watch)
   }
   return watches
@@ -377,6 +382,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let budget: Budget | null = initial.budget ?? null
   let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
+  const rebasedOff = new Map<number, Head>()
   let lastReadText = ""
   let verdicts = new Map<string, CommentTriage>()
   const triaged = async (nodes: readonly PullNode[], who: Who): Promise<(id: string) => CommentTriage> => {
@@ -666,28 +672,39 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     for (const node of nodes) complete.push(await completeNested(node))
     const triageOf = await triaged(complete, who)
     const facts = complete.map((node) => withTriage(factsOf(node, who), (comment) => triageOf(comment.id)))
-    const parentMerged = async (watch: StackWatch): Promise<boolean> => {
+    const mergedParentHead = async (watch: StackWatch): Promise<Head | null> => {
       const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: watch.parent })) as ParentPage
       account(page)
       const parent = page.repository.pullRequest
-      return parent?.merged === true && parent.baseRefName === "main" && parent.headRefName === watch.branch && !parent.isCrossRepository
+      return parent?.merged === true && parent.baseRefName === "main" && parent.headRefName === watch.branch && !parent.isCrossRepository ? parent.headRefOid : null
+    }
+    const comparedOf = async (childNumber: number, parentHead: Head, childHead: Head): Promise<string | null> => {
+      try { return await io.github.compare(parentHead, childHead) }
+      catch (error) {
+        io.warn(`#${childNumber}: could not compare its head with its merged parent's, so its stack rebase stays owed: ${messageOf(error)}`)
+        return null
+      }
     }
     const byNumber = new Map(facts.map((gh) => [gh.number, gh]))
     const nextWatches = new Map(stackWatches)
-    const isRebased = (child: GitHubFacts, watch: StackWatch) => watch.merged && !child.isDraft && watch.head !== undefined && child.head !== watch.head
     for (const [childNumber, watch] of nextWatches) {
       const child = byNumber.get(childNumber)
-      if (child === undefined || isRebased(child, watch)) { nextWatches.delete(childNumber); continue }
+      if (child === undefined) { nextWatches.delete(childNumber); continue }
       const parent = byNumber.get(watch.parent)
       if (parent !== undefined) {
         if (parent.headRef !== watch.branch || parent.baseRef !== "main" || child.baseRef !== watch.branch) nextWatches.delete(childNumber)
       } else if (child.baseRef === "main") {
-        if (watch.merged || await parentMerged(watch)) {
-          child.promoteFrom = watch.parent
-          child.promoteOccurrence = `${watch.parent}@${watch.head ?? child.head}`
-          nextWatches.set(childNumber, { ...watch, merged: true, head: watch.head ?? child.head })
+        const parentHead = watch.parentHead ?? await mergedParentHead(watch)
+        if (parentHead === null) { nextWatches.delete(childNumber); continue }
+        const compared = watch.containsAt === child.head ? "ahead" : await comparedOf(childNumber, parentHead, child.head)
+        if (compared === "behind" || compared === "diverged") {
+          nextWatches.delete(childNumber)
+          rebasedOff.set(childNumber, child.head)
+          continue
         }
-        else nextWatches.delete(childNumber)
+        child.promoteFrom = watch.parent
+        child.promoteOccurrence = `${watch.parent}@${watch.head ?? child.head}`
+        nextWatches.set(childNumber, { ...watch, merged: true, head: watch.head ?? child.head, parentHead, ...(compared === null ? {} : { containsAt: child.head }) })
       } else if (child.baseRef !== watch.branch) nextWatches.delete(childNumber)
     }
     for (const gh of facts) {
@@ -886,36 +903,9 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
           return { ...memory, landing: { ...held, why: pushWord } }
         })
       }
-      if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && core.subjectOf(n)?.gh.promoteFrom != null) {
-        try {
-          const before = await io.github.head(n)
-          if (before.head !== outcome.stamp || before.baseRef !== "main") throw new Error("GitHub no longer shows the pushed head on main")
-          let undraftError: unknown = null
-          if (before.isDraft) {
-            if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable")
-            try { await io.github.setDraft(n, false) }
-            catch (error) { undraftError = error }
-          }
-          let after: Awaited<ReturnType<typeof io.github.head>>
-          try { after = await io.github.head(n) }
-          catch (error) {
-            if (before.isDraft) {
-              try { await io.github.setDraft!(n, true) }
-              catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
-            }
-            throw error
-          }
-          if (after.head !== outcome.stamp || after.baseRef !== "main" || after.isDraft) {
-            if (before.isDraft && !after.isDraft) await io.github.setDraft!(n, true)
-            if (undraftError !== null && after.head === outcome.stamp && after.baseRef === "main" && after.isDraft) throw undraftError
-            throw new Error("GitHub changed the head, base or draft status while marking it ready")
-          }
-          core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: false, promoteFrom: null, promoteOccurrence: null } }))
-          core.quicken()
-        } catch (error) {
-          await core.write(n, { ...core.memoryOf(n), actionError: `The rebase was pushed, but #${n} was not marked ready: ${error instanceof Error ? error.message : String(error)}. Check the branch before marking it ready.` })
-          core.quicken()
-        }
+      if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && (core.subjectOf(n)?.gh.promoteFrom != null || rebasedOff.get(n) === outcome.stamp)) {
+        rebasedOff.delete(n)
+        await undraftRebased(n, outcome.stamp)
       }
       if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
@@ -926,6 +916,37 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     },
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
+  const undraftRebased = async (n: number, head: Head): Promise<void> => {
+    try {
+      const before = await io.github.head(n)
+      if (before.head !== head || before.baseRef !== "main") throw new Error("GitHub no longer shows the pushed head on main")
+      let undraftError: unknown = null
+      if (before.isDraft) {
+        if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable")
+        try { await io.github.setDraft(n, false) }
+        catch (error) { undraftError = error }
+      }
+      let after: Awaited<ReturnType<typeof io.github.head>>
+      try { after = await io.github.head(n) }
+      catch (error) {
+        if (before.isDraft) {
+          try { await io.github.setDraft!(n, true) }
+          catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
+        }
+        throw error
+      }
+      if (after.head !== head || after.baseRef !== "main" || after.isDraft) {
+        if (before.isDraft && !after.isDraft) await io.github.setDraft!(n, true)
+        if (undraftError !== null && after.head === head && after.baseRef === "main" && after.isDraft) throw undraftError
+        throw new Error("GitHub changed the head, base or draft status while marking it ready")
+      }
+      core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: false, promoteFrom: null, promoteOccurrence: null } }))
+      core.quicken()
+    } catch (error) {
+      await core.write(n, { ...core.memoryOf(n), actionError: `The rebase was pushed, but #${n} was not marked ready: ${error instanceof Error ? error.message : String(error)}. Check the branch before marking it ready.` })
+      core.quicken()
+    }
+  }
 
   const openPrs = () => core.read().subjects.filter((pr) => !pr.gh.isMerged)
 
@@ -969,6 +990,16 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       }, "clears")
     }
   }
+  const readyRebasedOff = async (): Promise<void> => {
+    for (const [n, head] of [...rebasedOff]) {
+      const pr = core.subjectOf(n)
+      if (pr === undefined || pr.gh.head !== head || pr.gh.promoteFrom !== null) { rebasedOff.delete(n); continue }
+      if (core.memoryOf(n).failures.fix?.at === head) await core.update(n, (memory) => givenUpAt(memory, head))
+      if (pr.gates.length > 0) continue
+      rebasedOff.delete(n)
+      if (pr.gh.isDraft && !pr.gh.isAdr) await undraftRebased(n, head)
+    }
+  }
   const tick = async () => {
     await reconcileSelfReviews()
     const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
@@ -983,6 +1014,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     freshRead = null
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
+    await readyRebasedOff()
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)
