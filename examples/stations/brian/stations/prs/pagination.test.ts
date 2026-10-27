@@ -205,6 +205,23 @@ test("GitHub's own query timeout and gh's client timeout both shrink the page", 
   expect(tend.seen()).toHaveLength(10)
 })
 
+test("a garbled reply gh cannot decode shrinks the page like a cut-off one", async () => {
+  const tend = await tendOf({ prs: crowd(10) })
+  tend.githubFailsOuterReads("gh exited with status 1. invalid character ' ' in string escape code")
+  tend.githubQueries.length = 0
+  await tend.refresh()
+  expect(sizesOf(tend)).toEqual([25, 12])
+  expect(tend.seen()).toHaveLength(10)
+})
+
+test("a gh error that is not a timeout fails the read without shrinking the page", async () => {
+  const tend = await tendOf({ prs: crowd(3) })
+  tend.githubFailsOuterReads("gh exited with status 1. Could not resolve to a Repository with the name 'acme/gone'.")
+  tend.githubQueries.length = 0
+  await expect(tend.refresh()).rejects.toThrow("Could not resolve to a Repository")
+  expect(sizesOf(tend)).toEqual([25])
+})
+
 test("a timeout at size one fails the read as before and the next read starts over", async () => {
   const tend = await tendOf({ prs: crowd(3) })
   tend.githubFailsOuterReads(TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT)

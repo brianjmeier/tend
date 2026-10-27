@@ -45,7 +45,7 @@ export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
 
 const PULLS_PAGE_SIZE = 25
-const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof|something went wrong while executing your query|timed out after \d+ms/i
+const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof|invalid character .* (looking for|after|in string)|something went wrong while executing your query|timed out after \d+ms/i
 const isGitHubTimeout = (error: unknown): boolean => error instanceof SyntaxError || (error instanceof Error && !(error instanceof Resting) && GITHUB_TIMEOUT.test(error.message))
 export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
 
