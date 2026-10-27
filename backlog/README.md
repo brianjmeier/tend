@@ -319,6 +319,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-165 — A PR's settled lane hands its lease back, and Push names why it refuses](upkeep/issues/165-a-prs-settled-lane-hands-its-lease-back-and-push-names-its-refusal.md) | bug | done |
 | [UPK-166 — Only Brian names reviewers: the PRs station and its workers refuse reviewer requests he didn't make](upkeep/issues/166-only-brian-names-reviewers.md) | bug | done |
 | [UPK-167 — An agent's sessions.send reaches a session on another machine, signed with the sender's callsign](upkeep/issues/167-agent-mail-reaches-a-session-on-another-machine.md) | bug | done |
+| [UPK-168 — The PRs loop skips a worker whose session vanished mid-tick instead of failing whole](upkeep/issues/168-prs-roster-skips-a-worker-whose-session-vanished.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

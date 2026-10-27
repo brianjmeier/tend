@@ -18,6 +18,7 @@ import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
+import { drawUnlessGone } from "./lib/session-gone";
 import type { CheapModel } from "./lib/cheap-model";
 import { pushPrepared } from "./push";
 import { squashBranch } from "./squash";
@@ -262,11 +263,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			const listed = new Set(ctx.sessions.map((session) => session.id));
 			for (const id of sentAway) if (!listed.has(id)) sentAway.delete(id);
 			const onBoard = new Set([...listed].filter((id) => !sentAway.has(id)));
+			const refusedCards = new Map<string, string>();
 			for (const worker of projection.workers) {
 				if (worker.sessionId !== null && onBoard.has(worker.sessionId)) {
+					const sessionId = worker.sessionId;
 					const card = workerCard(worker);
-					const warning = warnings.get(worker.sessionId);
-					await tend.sessions.draw(worker.sessionId, { ...card, chips: [...(card.chips ?? []), ...(warning === undefined ? [] : [warning])] });
+					const warning = warnings.get(sessionId);
+					const drawn = await drawUnlessGone(tend.sessions.await, sessionId, () => tend.sessions.draw(sessionId, { ...card, chips: [...(card.chips ?? []), ...(warning === undefined ? [] : [warning])] }));
+					if (drawn.kind === "refused") refusedCards.set(sessionId, drawn.words);
 				}
 			}
 			const sessionsById = new Map(ctx.sessions.map((session) => [session.id, session]));
@@ -280,7 +284,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
 				const heldBy = held.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(refusedCards.has(worker.sessionId) ? { cardRefused: refusedCards.get(worker.sessionId) } : {}), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
 			});
 		},
 		workers: {

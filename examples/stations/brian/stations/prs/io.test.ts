@@ -328,3 +328,50 @@ test("an auto-merge or rebase GitHub refuses names the repository and the PR in 
 		await rmdir(dir);
 	}
 });
+
+const rosterIoOf = (tend: PrsTend, ctx: StationProps, workers: readonly string[], dir: string) => {
+	const delegation = { reconcile: async () => ({ workers: workers.map((id) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: id, depth: 0, goal: `Fix PR for ${id}`, state: "running", createdAt: "2026-10-27T20:00:00.000Z" })) }) } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	return tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-27T20:02:12Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+};
+const snapshotOf = (ids: readonly string[]) => ({ sessions: ids.map((id) => ({ id, alive: true, lastActiveAt: "2026-10-27T20:01:00.000Z" })) }) as unknown as StationProps;
+
+test("a worker whose session was removed after the tick's snapshot is skipped without a card, and the next worker is still drawn", async () => {
+	const live = new Set(["sess-gone", "sess-next"]);
+	const drawn: string[] = [];
+	const tend = { sessions: {
+		draw: async (id: string) => {
+			if (id === "sess-gone") { live.delete(id); throw new Error(`The session "${id}" does not exist.`); }
+			drawn.push(id);
+		},
+		await: async ({ session }: { session: { id: string } }) => (live.has(session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
+	} } as unknown as PrsTend;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-vanished-"));
+	try {
+		const roster = await rosterIoOf(tend, snapshotOf(["sess-gone", "sess-next"]), ["sess-gone", "sess-next"], dir).roster();
+		expect(drawn).toEqual(["sess-next"]);
+		expect(roster.some((entry) => entry.cardRefused !== undefined)).toBe(false);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a worker still listed whose card the daemon refuses carries the refusal to its PR, and the other workers are still drawn", async () => {
+	const drawn: string[] = [];
+	const tend = { sessions: {
+		draw: async (id: string) => {
+			if (id === "sess-refused") throw new Error("The card is too large.");
+			drawn.push(id);
+		},
+		await: async () => ({ kind: "timeout" }),
+	} } as unknown as PrsTend;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-refused-card-"));
+	try {
+		const roster = await rosterIoOf(tend, snapshotOf(["sess-refused", "sess-next"]), ["sess-refused", "sess-next"], dir).roster();
+		expect(drawn).toEqual(["sess-next"]);
+		expect(roster.find((entry) => entry.id === "sess-refused")?.cardRefused).toBe("Could not draw the worker card of sess-refused: The card is too large.");
+		expect(roster.find((entry) => entry.id === "sess-next")?.cardRefused).toBeUndefined();
+	} finally {
+		await rmdir(dir);
+	}
+});

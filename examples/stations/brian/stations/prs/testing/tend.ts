@@ -944,6 +944,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonLoses: (session: string) => { lost.add(session) },
     daemonArchives: (session: string) => { shelved.add(session) },
     rosterDrops: (session: string) => { unlisted.add(session) },
+    daemonRefusesCardOf: (session: string, words: string) => { const live = roster.get(session); if (live !== undefined) roster.set(session, { ...live, cardRefused: words }) },
     isArchived: (session: string) => shelved.has(session),
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     daemonRefusesMoveOnce: (reason: string) => { moveRefusal = reason },

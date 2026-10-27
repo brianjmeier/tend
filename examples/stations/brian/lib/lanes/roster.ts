@@ -15,6 +15,7 @@ const askerHeard = <D, L extends string, C extends string>(memory: Memory<D, L, 
 export const withRoster = <D, L extends string, C extends string>(memory: Memory<D, L, C>, roster: readonly Session[], keeps = false, observedAt?: number): Memory<D, L, C> => {
   const bindings = { ...memory.bindings }
   const heldBindings = { ...memory.heldBindings }
+  let cardRefused: string | null = null
   const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
     const live = liveOf(session, roster)
     if (live === undefined) return keeps ? [[lane, { ...session, running: false, offBoard: true }]] : []
@@ -22,7 +23,8 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
     if (binding !== undefined && binding.sessionId === session.id && live.id !== session.id) bindings[lane] = { ...binding, sessionId: live.id }
     const held = heldBindings[lane]
     if (held !== undefined && held.sessionId === session.id && live.id !== session.id) heldBindings[lane] = { ...held, sessionId: live.id }
-    const { offBoard: _, waitingForAgent: _waiting, limited: _limited, waitingForMemory: _memory, turnEnd: _turnEnd, ...onBoard } = session
+    const { offBoard: _, waitingForAgent: _waiting, limited: _limited, waitingForMemory: _memory, turnEnd: _turnEnd, cardRefused: _card, ...onBoard } = session
+    if (live.cardRefused !== undefined) cardRefused = live.cardRefused
     const isWaiting = live.waitingForAgent === true || live.waitingForMemory === true
     const running = live.running || isWaiting
     const hasResumed = (session.waitingForAgent === true || session.waitingForMemory === true) && !isWaiting
@@ -44,7 +46,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
       ...(live.waitingForMemory === true ? { waitingForMemory: true } : {}),
     }]]
   })
-  return { ...memory, bindings, heldBindings, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>>, question: askerHeard(memory, roster) ? null : memory.question }
+  return { ...memory, bindings, heldBindings, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>>, question: askerHeard(memory, roster) ? null : memory.question, actionError: cardRefused ?? memory.actionError }
 }
 
 const hasQuit = (before: Session | undefined, now: Session) => before !== undefined && before.running && before.reported !== true && !now.running && now.offBoard !== true

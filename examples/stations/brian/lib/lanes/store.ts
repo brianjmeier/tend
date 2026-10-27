@@ -425,7 +425,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const rosterMemories = (current: StoreState<S, D, L, W, K, C>, roster: Session[], observedAt: number) => {
     const memories = new Map([...current.memories].map(([key, memory]) => {
       const updated = withTurnsBegun(current, key, memory, withRoster(memory, roster, keeps, observedAt))
-      return [key, JSON.stringify(updated.sessions) === JSON.stringify(memory.sessions) ? memory : updated] as const
+      return [key, JSON.stringify(updated.sessions) === JSON.stringify(memory.sessions) && updated.actionError === memory.actionError ? memory : updated] as const
     }))
     const quits = [...memories].flatMap(([key, memory]) => quitsSince(current.memories.get(key), memory, isOwned).map(([lane, session]) => {
       const binding = current.memories.get(key)?.bindings[lane]

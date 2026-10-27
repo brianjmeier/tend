@@ -117,3 +117,15 @@ test("a lane remembered without its clone learns it from the roster, and an empt
   const kept = withRoster(launched, [session({ checkout: "" })], true)
   expect(kept.sessions.fix!.checkout).toBe("/clones/brian/the-3820")
 })
+
+test("a worker whose card the daemon refused to draw puts that refusal on its subject, and the session stays on the lane", () => {
+  const synced = withRoster(memory(session()), [session({ cardRefused: "Could not draw the worker card of conversation: the board is full." })], true)
+  expect(synced.actionError).toBe("Could not draw the worker card of conversation: the board is full.")
+  expect(synced.sessions.fix).toMatchObject({ id: "conversation", running: true })
+  expect(synced.sessions.fix).not.toHaveProperty("cardRefused")
+})
+
+test("a roster with every card drawn leaves the subject's own action error as it stood", () => {
+  const standing = { ...memory(session()), actionError: "Could not convert #4 to draft: no." }
+  expect(withRoster(standing, [session()], true).actionError).toBe("Could not convert #4 to draft: no.")
+})
