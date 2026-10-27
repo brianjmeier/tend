@@ -43,7 +43,7 @@ const decodeGatedAsk = (value: unknown, where: string, refuse: Refuse): GatedAsk
 
 export const CONVERSATION_EVENT_KINDS = Object.freeze([
   "status", "settled", "background", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
-  "described", "history", "resume", "accepted", "refused", "withdrawn", "exited", "limit",
+  "described", "history", "resume", "accepted", "refused", "withdrawn", "exited", "limit", "refusal",
 ] as const)
 
 const decodeOption = (value: unknown, where: string, refuse: Refuse): { value: string; label: string; description?: string; resolves?: string } => {
@@ -204,5 +204,11 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
         limit: decodeUsageLimit(record.limit, `${where}.limit`, refuse),
         ...spread("isTurnRefused", record.isTurnRefused === undefined ? undefined : expectBoolean(record.isTurnRefused, `${where}.isTurnRefused`, refuse)),
       }
+    case "refusal": {
+      expectKeys(record, ["kind", "refusal"], [], where, refuse)
+      const refusal = expectRecord(record.refusal, `${where}.refusal`, refuse)
+      expectKeys(refusal, ["reason"], [], `${where}.refusal`, refuse)
+      return { kind, refusal: { reason: expectOneOf(refusal.reason, ["content_filter"] as const, `${where}.refusal.reason`, refuse) } }
+    }
   }
 }

@@ -92,6 +92,14 @@ describe("decode folds the recording into Tend's events", () => {
     expect(of(failed.events, "item")[0]!.item.parts).toEqual([{ kind: "note", text: "Invalid API key", note: "error" }])
   })
 
+  test("a result the model refused to finish speaks a provider refusal before it settles; any other stop is none", () => {
+    const refused = fold([{ type: "result", subtype: "success", is_error: false, stop_reason: "refusal", result: "", session_id: "s" }])
+    expect(kinds(refused.events)).toEqual(["refusal", "status", "settled", "chips"])
+    expect(of(refused.events, "refusal")[0]).toEqual({ kind: "refusal", refusal: { reason: "content_filter" } })
+    const ended = fold([{ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", result: "done", session_id: "s" }])
+    expect(kinds(ended.events)).not.toContain("refusal")
+  })
+
   test("a turn: init names the session, the replay is the person's item, the paint runs by block, the item is whole, the result settles with chips", () => {
     const turn = fold(slice(isInit, isResult).concat(slice(isResult).slice(0, 1)))
     expect(kinds(turn.events)).toEqual([

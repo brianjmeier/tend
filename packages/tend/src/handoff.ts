@@ -1,6 +1,6 @@
 
 import type { AgentModel } from "./agent-model"
-import type { AgentChoice, UploadedFile, UsageLimit } from "./handle"
+import type { AgentChoice, ProviderRefusal, UploadedFile, UsageLimit } from "./handle"
 
 export type HandoffPrompt = {
   readonly message: string
@@ -41,6 +41,12 @@ export type FallbackProbe = {
   readonly everyMinutes: number
 }
 
+/** Where a conversation a provider refusal moved goes next: back to the
+ *  agent that refused on the person's next prompt, or it stays. */
+export type RefusalReturn = "on-next-prompt" | "stay"
+
+export const REFUSAL_RETURNS: readonly RefusalReturn[] = Object.freeze(["on-next-prompt", "stay"])
+
 /** The fallback's rules, written in Settings › Agents beside the ladder. */
 export type FallbackRules = {
   readonly onWarning: WarningMove
@@ -52,7 +58,12 @@ export type FallbackRules = {
   readonly returnOnReset: boolean
   /** The probes watching accounts a limit spent with no known reset. */
   readonly probes: readonly FallbackProbe[]
+  /** Where a conversation a refusal moved goes next; unwritten is
+   *  `on-next-prompt`. */
+  readonly returnAfterRefusal?: RefusalReturn
 }
+
+export const refusalReturnOf = (rules: FallbackRules): RefusalReturn => rules.returnAfterRefusal ?? "on-next-prompt"
 
 /** The source and target as their agents are named to each other:
  *  `Claude Code · Opus 5.5`. */
@@ -70,6 +81,9 @@ export type HandoffInput = {
   /** True when the target is the choice a limit moved the conversation off
    *  and `limit` is that choice's, now reset: Tend is moving it back. */
   readonly isReturning?: boolean
+  /** Present when the move is for the source's provider refusing a turn,
+   *  not for a limit; going back, the refusal that moved it away. */
+  readonly refusal?: ProviderRefusal
   readonly rules: FallbackRules
 }
 
@@ -109,6 +123,7 @@ const limitWordsOf = (limit: UsageLimit): string =>
 
 /** Where the conversation moved from, to whom, and why. */
 export const takeoverLineOf = (input: HandoffInput): string => {
+  if (input.refusal !== undefined) return `${input.labels.source} refused (content filter); continuing on ${input.labels.target}.`
   const reached = input.source.isExhausted ? "hit" : "nearly reached"
   return `The conversation moved to you, ${input.labels.target}, from ${input.labels.source} ` +
     `because ${input.labels.source} ${reached} its ${limitWordsOf(input.limit)}.`
@@ -117,7 +132,7 @@ export const takeoverLineOf = (input: HandoffInput): string => {
 /** What the target of a limit move is told first, after the carried
  *  conversation: it owns the work from now on. */
 export const takeoverMessageOf = (input: HandoffInput): string =>
-  `${takeoverLineOf(input)} That limit is not yours: you have usage. ` +
+  `${takeoverLineOf(input)} ${input.refusal === undefined ? "That limit is not yours: you have usage. " : ""}` +
   "You own this work now: carry it through, and never plan around, defer to or wait for another program. " +
   "Background tasks or subagents the previous agent started ended with its process; start any you still need. " +
   "Acknowledge in one line, then continue."
@@ -125,8 +140,10 @@ export const takeoverMessageOf = (input: HandoffInput): string =>
 /** What the agent a limit moved off is told when the conversation moves to
  *  it at the reset; the target is that agent, the source the fallback. */
 export const returnMessageOf = (input: HandoffInput): string =>
-  `The conversation moved to you, ${input.labels.target}; carry on where it left off. ` +
-  `Start any background work you still need: what started on ${input.labels.source} ended with it.`
+  input.refusal !== undefined
+    ? `The conversation moved back to you, ${input.labels.target}, from ${input.labels.source}, which took it over when you refused (content filter). The person's next message follows.`
+    : `The conversation moved to you, ${input.labels.target}; carry on where it left off. ` +
+      `Start any background work you still need: what started on ${input.labels.source} ended with it.`
 
 /** What the warned agent is asked for: its own handoff, as its whole reply. */
 export const HANDOFF_REQUEST =
@@ -148,6 +165,9 @@ export const handoffFromSourceOf = (input: HandoffInput, handoff: string): strin
 export type AgentFallback = {
   readonly rungs: readonly AgentChoice[]
   readonly rules: FallbackRules
+  /** The agent a conversation moves to when its provider refuses a turn
+   *  (a content filter); unwritten, a refusal stops the turn as before. */
+  readonly onRefusal?: AgentChoice
 }
 
 /** Whether a conversation is worth compacting, by the glance's
@@ -169,7 +189,7 @@ const fillOf = (contextPercent: number | undefined): string =>
 export const compactOnTarget: HandoffStrategy = Object.freeze({
   id: "compact-on-target",
   handOff: async (input: HandoffInput, operations: HandoffOperations): Promise<HandoffOutcome> => {
-    const isWarning = !input.source.isExhausted && input.isReturning !== true
+    const isWarning = !input.source.isExhausted && input.isReturning !== true && input.refusal === undefined
     if (isWarning && input.rules.onWarning === "stay") return "stayed"
     if (isWarning) {
       const handoff = (await operations.promptSource({ message: HANDOFF_REQUEST })).trim()

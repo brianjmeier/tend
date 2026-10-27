@@ -1026,3 +1026,36 @@ describe("a turn Pi's provider account refuses is a spent limit", () => {
     expect(kinds(failed.events)).not.toContain("limit")
   })
 })
+
+describe("a turn Pi's provider refused to finish is a provider refusal", () => {
+  const erredReply = (errorMessage: string) => ({
+    type: "message_end",
+    message: { role: "assistant", content: [], stopReason: "error", errorMessage },
+  })
+  const answeredReply = {
+    type: "message_end",
+    message: { role: "assistant", content: [{ type: "text", text: "Done." }], stopReason: "stop" },
+  }
+
+  test("a turn that ended with finish_reason content_filter speaks a refusal before it settles, and no limit", () => {
+    const turn = fold([{ type: "agent_start" }, erredReply("Provider finish_reason: content_filter"), { type: "agent_settled" }])
+    expect(kinds(turn.events).slice(-3)).toEqual(["status", "refusal", "settled"])
+    expect(turn.events.find(event => event.kind === "refusal")).toEqual({ kind: "refusal", refusal: { reason: "content_filter" } })
+    expect(kinds(turn.events)).not.toContain("limit")
+  })
+
+  test("any other error is no refusal", () => {
+    for (const message of ["500: upstream exploded", "429: rate limited", "Provider finish_reason: length"]) {
+      const failed = fold([{ type: "agent_start" }, erredReply(message), { type: "agent_settled" }])
+      expect(kinds(failed.events)).not.toContain("refusal")
+    }
+  })
+
+  test("a retry that answers clears the refusal, and the next turn starts clean", () => {
+    const retried = fold([{ type: "agent_start" }, erredReply("Provider finish_reason: content_filter"), answeredReply, { type: "agent_settled" }])
+    expect(kinds(retried.events)).not.toContain("refusal")
+    const refused = fold([{ type: "agent_start" }, erredReply("Provider finish_reason: content_filter"), { type: "agent_settled" }])
+    const next = fold([{ type: "agent_start" }, answeredReply, { type: "agent_settled" }], refused.memo)
+    expect(kinds(next.events)).not.toContain("refusal")
+  })
+})

@@ -672,6 +672,12 @@ export const SIGNED_OUT_WINDOW = "signed_out"
  *  used (0 to 1), and whether the program refuses turns until then. */
 export type UsageLimit = { readonly window: string; readonly resetsAt?: string; readonly utilization?: number; readonly exhausted: boolean; readonly detail: string }
 
+/** A turn the model's provider refused to finish, as the program reported
+ *  it in its own structured frames. */
+export type ProviderRefusal = { readonly reason: "content_filter" }
+
+export const CONTENT_FILTERED: ProviderRefusal = Object.freeze({ reason: "content_filter" })
+
 export type StationLoadManifest = {
   readonly version: 1
   readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]

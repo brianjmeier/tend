@@ -13,6 +13,7 @@ import type {
   ProgramSetting,
 } from "./index"
 import { PROMPT_DISPOSITIONS, type PromptDisposition } from "./machines"
+import { CONTENT_FILTERED } from "./handle"
 import { secretAskOf } from "../../protocol/src/wire-vocabulary"
 
 export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
@@ -276,6 +277,7 @@ export type PiMemo = {
   }
   readonly isPromptDeclared: boolean
   readonly isTurnRefused: boolean
+  readonly isContentFiltered: boolean
 }
 
 export const PI_MEMO0: PiMemo = Object.freeze({
@@ -290,6 +292,7 @@ export const PI_MEMO0: PiMemo = Object.freeze({
   facts: {},
   isPromptDeclared: false,
   isTurnRefused: false,
+  isContentFiltered: false,
 })
 
 const memoOf = (memo: unknown): PiMemo => (isRecord(memo) && Array.isArray(memo.tools) ? (memo as PiMemo) : PI_MEMO0)
@@ -911,6 +914,13 @@ const ACCOUNT_REFUSED = /^(429\b|401\b)|^your authentication token has expired\b
 const isRefusedByLimit = (message: Record<string, unknown>): boolean =>
   message.stopReason === "error" && ACCOUNT_REFUSED.test(stringOf(message.errorMessage) ?? "")
 
+const CONTENT_FILTER = /\bfinish_reason: content_filter$/
+
+const isContentFiltered = (message: Record<string, unknown>): boolean =>
+  message.stopReason === "error" && CONTENT_FILTER.test(stringOf(message.errorMessage) ?? "")
+
+const REFUSED_TURN: ConversationEvent = Object.freeze({ kind: "refusal", refusal: CONTENT_FILTERED })
+
 const SPENT_LIMIT: ConversationEvent = Object.freeze({
   kind: "limit",
   limit: usageLimitOf("Pi", UNNAMED_LIMIT_WINDOW, { resetsAtSeconds: undefined, utilization: undefined, exhausted: true }),
@@ -924,13 +934,13 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
     case "response":
       return decodeResponse(memo, frame)
     case "agent_start": {
-      const next = { ...memo, status: "running" as const, isTurnRefused: false }
+      const next = { ...memo, status: "running" as const, isTurnRefused: false, isContentFiltered: false }
       return { events: [statusEvent(next)], memo: next }
     }
     case "agent_settled": {
       const closed = closeDialogs({ events: [], memo }, Object.keys(memo.dialogs))
-      const next: PiMemo = { ...closed.memo, status: "idle", tools: [], ended: {}, parts: {}, isTurnRefused: false }
-      const refused = memo.isTurnRefused === true ? [SPENT_LIMIT] : []
+      const next: PiMemo = { ...closed.memo, status: "idle", tools: [], ended: {}, parts: {}, isTurnRefused: false, isContentFiltered: false }
+      const refused = [...(memo.isTurnRefused === true ? [SPENT_LIMIT] : []), ...(memo.isContentFiltered === true ? [REFUSED_TURN] : [])]
       return { events: [...closed.events, statusEvent(next), ...refused, { kind: "settled" }], memo: next }
     }
     case "compaction_start": {
@@ -949,7 +959,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
       if (isSystemMessage(frame.message) && !memo.isPromptDeclared) return { events: [], memo: { ...memo, isPromptDeclared: true } }
       const item = itemOfMessage(frame.message, memo.ended)
       const next = isRecord(frame.message) && frame.message.role === "assistant"
-        ? { ...memo, parts: {}, isTurnRefused: isRefusedByLimit(frame.message) }
+        ? { ...memo, parts: {}, isTurnRefused: isRefusedByLimit(frame.message), isContentFiltered: isContentFiltered(frame.message) }
         : memo
       return { events: item === undefined ? [] : [{ kind: "item", item }], memo: next }
     }

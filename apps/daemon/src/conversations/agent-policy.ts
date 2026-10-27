@@ -193,6 +193,11 @@ export const nextFallback = (
 ): AgentChoice | undefined =>
   ladder.find((rung) => !isSameAccount(rung, current) && !isExhausted(rung, ledger))
 
+const modelOf = (choice: AgentChoice): string | undefined => choice.model === undefined ? undefined : modelValueOf(choice.model)
+
+export const isSameChoice = (left: AgentChoice, right: AgentChoice): boolean =>
+  isSameAccount(left, right) && modelOf(left) === modelOf(right)
+
 export const keptEffortOf = (offered: ProgramEffort, asked: string | undefined, rung: string | undefined): string | undefined =>
   asked !== undefined && offered.kind !== "none" && offered.levels.includes(asked) ? asked : rung
 

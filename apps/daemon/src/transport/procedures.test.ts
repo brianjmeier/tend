@@ -2599,6 +2599,12 @@ describe("Settings › Agents procedures", () => {
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", everyMinutes: 5 }] } } })).rejects.toThrow(/probes\[0\]/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 15 }] } } })).rejects.toThrow(/probes\[0\] is missing "effort"/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs: [], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/rungs must be a non-empty array/)
+    const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
+    const refusalRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "stay" }
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: refusalRules, onRefusal: kimi } })
+    expect(writer.current().agents?.fallback).toEqual({ rungs, rules: refusalRules, onRefusal: kimi } as never)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: refusalRules, onRefusal: { model: kimi.model } } })).rejects.toThrow(/onRefusal\.program/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { ...refusalRules, returnAfterRefusal: "later" } } })).rejects.toThrow(/rules\.returnAfterRefusal/)
     await procedures["agents.configure"]!({ machine: "brian@dev-brian", default: null, fallback: null, handoff: null })
     expect("agents" in writer.current()).toBe(false)
     await runtime.dispose(); await writer.close()

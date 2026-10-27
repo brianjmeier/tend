@@ -49,6 +49,8 @@ import {
   type HandoffStrategy,
   type UploadedFile,
   type UsageLimit,
+  type ProviderRefusal,
+  refusalReturnOf,
   TurnNotRunning,
   ProgramBusy,
   SessionResting,
@@ -155,6 +157,10 @@ import {
   offersModel,
   resetReasonOf,
   movedNoteOf,
+  refusalBackReasonOf,
+  refusalMovedNoteOf,
+  refusalReasonOf,
+  refusedTooNoteOf,
   returnWordsOf,
   prefixRowsOf,
   stripHandoffEnvelope,
@@ -171,7 +177,7 @@ import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
-import { choiceWordsOf, exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, keptEffortOf, ledgerAccountOf, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { choiceWordsOf, exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, ledgerAccountOf, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
@@ -1135,6 +1141,7 @@ type Running = {
   summaryWrittenAt?: number
   heardLimit?: UsageLimit
   isTurnRefused?: boolean
+  heardRefusal?: ProviderRefusal
   heldForAgent?: HeldForAgent
   movedNote?: { readonly at: number; readonly row: ConversationRow }
   lastPrompt?: HandoffPrompt
@@ -2101,6 +2108,7 @@ export const createConversationHost = (options: {
         entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
         entry.isTurnRefused = entry.isTurnRefused === true || event.isTurnRefused === true
       }
+      if (event.kind === "refusal") entry.heardRefusal = event.refusal
       const heard = heardOf(entry, event)
       const reduction = reduceConversationEvent(entry.state, heard)
       entry.state = reduction.state
@@ -2808,7 +2816,7 @@ export const createConversationHost = (options: {
     if (policy === undefined || fallback === undefined || !fallback.rules.returnOnReset || running.has(id)) return undefined
     const found = requireConversation(id)
     const from = found.session.run?.kind === "conversation" ? found.session.run.fallbackFrom : undefined
-    if (found.session.alive || from === undefined || now() < returnDueAt(from, ledgerOf(policy.accounts))) return undefined
+    if (found.session.alive || from === undefined || from.refusal !== undefined || now() < returnDueAt(from, ledgerOf(policy.accounts))) return undefined
     const program = policy.programOf(found.stationId, from.choice.program)
     if (program === undefined) return undefined
     return { program, choice: from.choice, reason: resetReasonOf(limitLabelOf(program.label ?? program.id, from.choice, from.window), from.window) }
@@ -3195,6 +3203,11 @@ export const createConversationHost = (options: {
     }
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     if (entry?.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+    const home = voice.kind === "person" && entry !== undefined && policy !== undefined ? refusalHomeOf(entry) : undefined
+    if (home !== undefined && entry !== undefined && policy !== undefined) {
+      returnAfterRefusal(policy, entry, home, { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) })
+      return { turn: "held" }
+    }
     return withGate(id, async () => {
       const live = await untilNotBusy(id)
       const plan = voice.kind === "person" ? personPlanOf(live, input.delivery) : planOf(live, input.delivery)
@@ -4484,8 +4497,17 @@ export const createConversationHost = (options: {
 
   const actOnLimit = (entry: Running, after: Promise<void>): void => {
     const limit = entry.heardLimit
+    const refusal = entry.heardRefusal
+    entry.heardRefusal = undefined
     if (limit === undefined && entry.state.limit === undefined) clearWarnings(entry.sessionId)
     if (policy === undefined) return
+    if (limit === undefined && refusal !== undefined) {
+      actBeforeHeld(entry, async () => {
+        await after
+        await governRefusal(policy, entry, refusal)
+      }, `[tend] the provider refusal of "${entry.sessionId}" could not be acted on:`)
+      return
+    }
     if (limit === undefined) {
       if (conversationRunOf(entry.sessionId)?.fallbackFrom === undefined) return
       actBeforeHeld(entry, async () => {
@@ -4528,6 +4550,7 @@ export const createConversationHost = (options: {
     readonly failedPrompt?: HandoffPrompt
     readonly fallbackFrom?: ConversationFallbackFrom
     readonly isReturning: boolean
+    readonly refusal?: ProviderRefusal
     readonly rules: FallbackRules
   }): Promise<boolean> => {
     const id = entry.sessionId
@@ -4595,6 +4618,7 @@ export const createConversationHost = (options: {
         ...(move.failedPrompt === undefined ? {} : { failedPrompt: move.failedPrompt }),
         limit,
         ...(move.isReturning ? { isReturning: true } : {}),
+        ...(move.refusal === undefined ? {} : { refusal: move.refusal }),
         rules: move.rules,
       }, handoffOperations)
       if (outcome === "moved") await stand()
@@ -4615,7 +4639,10 @@ export const createConversationHost = (options: {
     const live = running.get(id)
     if (live === undefined) return
     const model = summarizeConversation(live.state, live.kept).model
-    const row = systemNoteRow(movedNoteOf({ from: programLabelOf({ program: from.choice.program }), until: from.resetsAt }, program.label ?? program.id, model, hadBackgroundWork))
+    const label = program.label ?? program.id
+    const row = systemNoteRow(from.refusal === undefined
+      ? movedNoteOf({ from: programLabelOf({ program: from.choice.program }), until: from.resetsAt }, label, model, hadBackgroundWork)
+      : refusalMovedNoteOf(label, model, hadBackgroundWork))
     live.movedNote = { at: live.state.items.length, row }
     live.state = withItems(live.state, [...live.state.items, row])
     broadcast(id, { type: "snapshot", state: live.state })
@@ -4624,6 +4651,69 @@ export const createConversationHost = (options: {
   const governLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
     if (running.get(entry.sessionId) !== entry || governing.has(entry.sessionId)) return
     await moveOnLimit(agentPolicy, entry, limit, isTurnRefused, undefined)
+  }
+
+  const governRefusal = async (agentPolicy: ConversationPolicy, entry: Running, refusal: ProviderRefusal): Promise<void> => {
+    const id = entry.sessionId
+    if (running.get(id) !== entry || governing.has(id)) return
+    const found = requireConversation(id)
+    const fallback = fallbackOf()
+    const target = fallback?.onRefusal
+    if (found.session.run?.kind !== "conversation" || fallback === undefined || target === undefined || !isRungOffered(agentPolicy, found.stationId, target)) return
+    const run = found.session.run
+    const current = choiceOfRun(run)
+    const label = agentLabelOf(programLabelOf(run), current)
+    if (isSameChoice(current, target)) {
+      noteOn(id, refusedTooNoteOf(label))
+      writeSummaryReported(entry)
+      return
+    }
+    const reason = refusalReasonOf(label)
+    const failedPrompt = entry.lastPrompt ?? lastUserPromptOf(entry.state.items)
+    await handOffOnLimit(agentPolicy, entry, {
+      stationId: found.stationId,
+      run,
+      target,
+      limit: { window: refusal.reason, exhausted: false, detail: reason },
+      reason,
+      ...(failedPrompt === undefined ? {} : { failedPrompt }),
+      fallbackFrom: run.fallbackFrom ?? { choice: current, window: refusal.reason, resetsAt: new Date(now()).toISOString(), refusal },
+      isReturning: false,
+      refusal,
+      rules: fallback.rules,
+    })
+  }
+
+  const refusalHomeOf = (entry: Running): { readonly from: ConversationFallbackFrom & { readonly refusal: ProviderRefusal }; readonly rules: FallbackRules } | undefined => {
+    const id = entry.sessionId
+    const from = conversationRunOf(id)?.fallbackFrom
+    const fallback = fallbackOf()
+    if (from?.refusal === undefined || fallback === undefined || refusalReturnOf(fallback.rules) !== "on-next-prompt") return undefined
+    if (governing.has(id) || switching.has(id) || gateHeld.has(id) || !isSettledState(entry.state)) return undefined
+    return { from: { ...from, refusal: from.refusal }, rules: fallback.rules }
+  }
+
+  const returnAfterRefusal = (agentPolicy: ConversationPolicy, entry: Running, home: NonNullable<ReturnType<typeof refusalHomeOf>>, prompt: HandoffPrompt): void => {
+    const id = entry.sessionId
+    actBeforeHeld(entry, async () => {
+      const found = requireConversation(id)
+      const run = found.session.run
+      const homeProgram = agentPolicy.programOf(found.stationId, home.from.choice.program)
+      const hasStood = run?.kind === "conversation" && homeProgram !== undefined && await handOffOnLimit(agentPolicy, entry, {
+        stationId: found.stationId,
+        run,
+        target: home.from.choice,
+        limit: { window: home.from.window, exhausted: false, detail: home.from.refusal.reason },
+        reason: refusalBackReasonOf(homeProgram.label ?? homeProgram.id),
+        failedPrompt: prompt,
+        isReturning: true,
+        refusal: home.from.refusal,
+        rules: home.rules,
+      })
+      const live = running.get(id)
+      if (hasStood || live === undefined) return
+      await withGate(id, async () => { await promptLive(live, { ...prompt, delivery: "start", recall: null }, true, PERSON) })
+    }, `[tend] the conversation "${id}" could not go back to the agent whose provider refused:`)
   }
 
   const moveOnLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean, preferred: AgentChoice | undefined): Promise<void> => {
@@ -4776,7 +4866,7 @@ export const createConversationHost = (options: {
     const run = conversationRunOf(id)
     const from = run?.fallbackFrom
     const fallback = fallbackOf()
-    if (running.get(id) !== entry || run === undefined || from === undefined || fallback === undefined || !fallback.rules.returnOnReset) return
+    if (running.get(id) !== entry || run === undefined || from === undefined || from.refusal !== undefined || fallback === undefined || !fallback.rules.returnOnReset) return
     if (now() < returnDueAt(from, ledgerOf(agentPolicy.accounts))) {
       if (shouldRearm) armReturn(entry)
       return
@@ -4931,7 +5021,7 @@ export const createConversationHost = (options: {
   const armReleasedReturn = (id: string): void => {
     const from = conversationRunOf(id)?.fallbackFrom
     const fallback = fallbackOf()
-    if (policy === undefined || from === undefined || fallback === undefined || !fallback.rules.returnOnReset || !operations.accepting) return
+    if (policy === undefined || from === undefined || from.refusal !== undefined || fallback === undefined || !fallback.rules.returnOnReset || !operations.accepting) return
     const armed = `${id}\u0000${warnedPrefixOf(from.choice)}${from.resetsAt}`
     if (releasedReturns.has(armed)) return
     releasedReturns.add(armed)

@@ -288,6 +288,10 @@ export const movedUntilOf = (moved: MovedFor): string => utcClockOf(moved.until)
 export const movedLineOf = (moved: MovedFor, on: string): string =>
   `on ${on} until ${movedUntilOf(moved)}, then back to ${moved.from}`
 
+/** How a conversation a provider refusal moved reads at a glance. */
+export const refusedLineOf = (moved: MovedFor, on: string): string =>
+  `on ${on} after ${moved.from} refused (content filter)`
+
 /** Who stopped a turn while it ran: the person, or Tend on anyone else's
  *  behalf (a station, a watchdog, a checker, an idle rest). */
 export const TURN_STOPPERS = ["person", "tend"] as const

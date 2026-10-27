@@ -152,6 +152,25 @@ the state document, per hosting daemon.
      setup configuration written through `agents.configure` (Settings shows
      no row for them). A probe watches one `(program, account)`; core never
      names which model or provider it asks. See **Spent with no reset**.
+   - `returnAfterRefusal` (2026-10-27, optional): `on-next-prompt` (unwritten)
+     or `stay` — where a conversation a provider refusal moved goes next.
+
+   **On a refusal** (2026-10-27, UPK-178). `fallback.onRefusal` is one more
+   `AgentChoice`, chosen beside the ladder in the same editor. A program's
+   transport turns a turn its provider refused to finish (Pi's `stopReason
+   error` with `finish_reason: content_filter`, Claude Code's result
+   `stop_reason: refusal`) into one typed event, `refusal { reason:
+   "content_filter" }`; the policy never reads message text. When the turn
+   settles and `onRefusal` is set, offered by the station, and not the
+   choice the conversation runs on, the conversation moves through the same
+   handoff path a spent limit takes, with `HandoffInput.refusal` set:
+   carried conversation, a takeover line "<agent> refused (content filter);
+   continuing on <target>", compaction past the floor, then the refused
+   prompt once. A refusal on `onRefusal` itself stops there with one note.
+   The move records `fallbackFrom { …, refusal }`; the reset timers never
+   bring it back — by `returnAfterRefusal`, the person's next prompt does,
+   handed over as the return's prompt. Rung 29 → 30 seeds `onRefusal` once
+   into a ladder stored without one: Pi on litellm `modal/us/kimi-k3`.
 
    Rung 13 → 14 turns a ladder stored before rules existed into a fallback
    and writes into the document the rules it was walked by — stay on a

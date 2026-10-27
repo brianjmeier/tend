@@ -457,6 +457,33 @@ test("the fallback's rules read as their chosen words, and each is written whole
   expect(await within(view.getByRole("group", { name: "After the reset" })).findByText("Stay on the fallback")).toBeDefined()
 })
 
+test("the refusal fallback stands beside the ladder in the same chooser, keeps the ladder when changed, and its return rule is written whole", async () => {
+  const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
+  const refusing = { ...HERE, fallback: { ...HERE.fallback!, onRefusal: kimi } }
+  const { client, calls } = daemon({ hosts: [refusing], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const choice = await view.findByRole("group", { name: "On a refusal" })
+  expect(within(view.getByRole("group", { name: "After a refusal" })).getByText("Go back on the next message")).toBeDefined()
+
+  fireEvent.click(within(choice).getByRole("button", { name: /^Provider: / }))
+  fireEvent.click(view.getByRole("menuitemradio", { name: "Codex" }))
+  const { rungs, rules } = HERE.fallback!
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules, onRefusal: { program: "codex" } } }))
+
+  fireEvent.click(within(view.getByRole("group", { name: "After a refusal" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "Stay on the refusal fallback" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { ...rules, returnAfterRefusal: "stay" }, onRefusal: { program: "codex" } } }))
+
+  fireEvent.click(view.getByRole("button", { name: "Move fallback 2 up" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ fallback: { onRefusal: { program: "codex" } } }))
+
+  fireEvent.click(view.getByRole("button", { name: "Clear the refusal fallback" }))
+  await waitFor(() => expect(configured(calls).at(-1)).not.toHaveProperty("fallback.onRefusal"))
+  expect(await view.findByText("None — a refused turn stops")).toBeDefined()
+  fireEvent.click(view.getByRole("button", { name: "Set refusal fallback" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ fallback: { onRefusal: { program: "pi" } } }))
+})
+
 test("a rung's effort shows even when its program lists none", async () => {
   const { client } = daemon({ hosts: [{ ...HERE, fallback: { rungs: [{ program: "pi", effort: "xhigh" }], rules: STAYING } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)

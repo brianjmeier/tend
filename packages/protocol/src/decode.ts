@@ -25,7 +25,7 @@ import {
 } from "./wire-vocabulary"
 import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
-import { RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
+import { REFUSAL_RETURNS, RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
 import { PERMISSION_LIMIT_MAX, type AgentPermissions } from "../../tend/src/permissions"
 
 export type Refuse = (detail: string) => never
@@ -214,7 +214,8 @@ export const decodeFallbackProbe = (value: unknown, where: string, refuse: Refus
 }
 
 export const decodeFallbackRules = (value: unknown, where: string, refuse: Refuse): FallbackRules => {
-  const rules = expectExactRecord(value, ["onWarning", "compactFromPercent", "returnOnReset", "probes"], where, refuse)
+  const rules = expectRecord(value, where, refuse)
+  expectKeys(rules, ["onWarning", "compactFromPercent", "returnOnReset", "probes"], ["returnAfterRefusal"], where, refuse)
   const compactFromPercent = expectSafeInteger(rules.compactFromPercent, `${where}.compactFromPercent`, refuse)
   if (compactFromPercent < 0 || compactFromPercent > 100) refuse(`${where}.compactFromPercent must be a percent from 0 to 100`)
   if (!Array.isArray(rules.probes)) refuse(`${where}.probes must be an array of probes`)
@@ -223,15 +224,18 @@ export const decodeFallbackRules = (value: unknown, where: string, refuse: Refus
     compactFromPercent,
     returnOnReset: expectBoolean(rules.returnOnReset, `${where}.returnOnReset`, refuse),
     probes: (rules.probes as unknown[]).map((probe, index) => decodeFallbackProbe(probe, `${where}.probes[${index}]`, refuse)),
+    ...(Object.hasOwn(rules, "returnAfterRefusal") ? { returnAfterRefusal: expectOneOf(rules.returnAfterRefusal, REFUSAL_RETURNS, `${where}.returnAfterRefusal`, refuse) } : {}),
   }
 }
 
 export const decodeAgentFallback = (value: unknown, where: string, refuse: Refuse): AgentFallback => {
-  const fallback = expectExactRecord(value, ["rungs", "rules"], where, refuse)
+  const fallback = expectRecord(value, where, refuse)
+  expectKeys(fallback, ["rungs", "rules"], ["onRefusal"], where, refuse)
   if (!Array.isArray(fallback.rungs) || fallback.rungs.length === 0) refuse(`${where}.rungs must be a non-empty array of agent choices`)
   return {
     rungs: (fallback.rungs as unknown[]).map((rung, index) => decodeAgentChoice(rung, `${where}.rungs[${index}]`, refuse)),
     rules: decodeFallbackRules(fallback.rules, `${where}.rules`, refuse),
+    ...(Object.hasOwn(fallback, "onRefusal") ? { onRefusal: decodeAgentChoice(fallback.onRefusal, `${where}.onRefusal`, refuse) } : {}),
   }
 }
 

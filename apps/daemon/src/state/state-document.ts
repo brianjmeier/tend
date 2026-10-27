@@ -23,6 +23,7 @@ import {
   isProgramLabel,
   isRecord,
   movedLineOf,
+  refusedLineOf,
   PROGRAM_LABEL_MAX,
   type ConversationAsk,
   type ConversationInterruption,
@@ -31,7 +32,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ProviderRefusal } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -159,6 +160,7 @@ export type ConversationFallbackFrom = {
   choice: AgentChoice
   window: string
   resetsAt: string
+  refusal?: ProviderRefusal
 }
 
 export type ConversationRest =
@@ -436,7 +438,8 @@ export const glanceSummaryOf = (run: ConversationRunRecord): ConversationSummary
   const from = run.fallbackFrom
   if (from === undefined) return run.summary
   const movedFor = { from: programLabelOf({ program: from.choice.program }), until: from.resetsAt }
-  return { ...run.summary, movedFor, statusLine: movedLineOf(movedFor, programLabelOf(run)) }
+  const statusLine = from.refusal === undefined ? movedLineOf(movedFor, programLabelOf(run)) : refusedLineOf(movedFor, programLabelOf(run))
+  return { ...run.summary, movedFor, statusLine }
 }
 
 export const programFaceOf = (
@@ -1034,15 +1037,23 @@ const decodeRetired = (value: unknown, where: string): string[] => {
   })
 }
 
+const decodeProviderRefusal = (value: unknown, where: string): ProviderRefusal => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["reason"], where)
+  if (value.reason !== CONTENT_FILTERED.reason) refuse(`${where}.reason must be "${CONTENT_FILTERED.reason}"`)
+  return CONTENT_FILTERED
+}
+
 const decodeFallbackFrom = (value: unknown, where: string): ConversationFallbackFrom => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["choice", "window", "resetsAt"], where)
+  expectKeys(value, ["choice", "window", "resetsAt"], ["refusal"], where)
   const resetsAt = expectString(value.resetsAt, `${where}.resetsAt`)
   if (Number.isNaN(Date.parse(resetsAt))) refuse(`${where}.resetsAt must be a time`)
   return {
     choice: decodeAgentChoice(value.choice, `${where}.choice`, refuse),
     window: expectString(value.window, `${where}.window`),
     resetsAt,
+    ...(Object.hasOwn(value, "refusal") ? { refusal: decodeProviderRefusal(value.refusal, `${where}.refusal`) } : {}),
   }
 }
 

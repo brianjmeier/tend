@@ -15,7 +15,7 @@ import type {
   ProgramSetting,
   UsageLimit,
 } from "./index"
-import { SIGNED_OUT_WINDOW } from "./handle"
+import { CONTENT_FILTERED, SIGNED_OUT_WINDOW } from "./handle"
 import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
@@ -1032,7 +1032,7 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
     parts: {},
     facts: { ...memo.facts, windows, ...(cost === undefined ? {} : { cost }) },
   }
-  const events: ConversationEvent[] = []
+  const events: ConversationEvent[] = frame.stop_reason === "refusal" ? [{ kind: "refusal", refusal: CONTENT_FILTERED }] : []
   const reason = stringOf(frame.terminal_reason) ?? ""
   if (frame.is_error === true && frame.subtype !== "success" && !reason.startsWith("aborted")) {
     const errors = Array.isArray(frame.errors) ? frame.errors.filter((error): error is string => typeof error === "string") : []

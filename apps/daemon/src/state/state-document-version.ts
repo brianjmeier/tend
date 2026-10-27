@@ -290,6 +290,19 @@ const unlistedSessions = bumpOnly("sessions spawned unlisted stay off every list
 const sessionReveals = bumpOnly("a session remembers the last thing it revealed on its desk")
 const sessionMoves = bumpOnly("a session remembers the stations it moved away from")
 
+const KIMI_K3 = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
+
+const refusalFallback: StateDocumentRung = {
+  summary: "a ladder names who takes a turn its provider refused, seeded once with Kimi K3",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "agents", ifRecord((agents) => ({
+      ...agents,
+      ...mapped(agents, "fallback", ifRecord((fallback) => ({ onRefusal: KIMI_K3, ...fallback }))),
+    }))),
+  }),
+}
+
 const closedBoardRecency: StateDocumentRung = {
   summary: "closed boards record when they closed",
   apply: (raw, clock) => {
@@ -634,6 +647,7 @@ const LADDER: readonly StateDocumentRung[] = [
   conversationRest,
   sessionAsks,
   sessionMoves,
+  refusalFallback,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

@@ -58,6 +58,19 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
   })
 })
 
+test("a policy listing keeps the refusal fallback and its return rule", () => {
+  const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
+  const listing = decodeAgentPolicyListing({
+    hosts: [{
+      machine: "brian@dev-brian", local: true,
+      fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "on-next-prompt" }, onRefusal: { ...kimi, token: "leak" } },
+      handoff: "compact-on-target", stations: [], accounts: [],
+    }],
+    unreachable: [],
+  })
+  expect(listing.hosts[0]!.fallback).toEqual({ rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "on-next-prompt" }, onRefusal: kimi })
+})
+
 test("a policy listing that is not the shape is refused", () => {
   const host = { machine: "local", local: true, fallback: null, handoff: "compact-on-target", stations: [], accounts: [] }
   expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")

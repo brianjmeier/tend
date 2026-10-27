@@ -21,7 +21,7 @@ import type { AgentAccountRow, AgentLaunchPreview, AgentPolicyEdit, AgentPolicyH
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { AgentChoice, AgentModel, AgentOverride } from "../../../tend/src/index"
 import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
-import { WARNING_MOVES, type FallbackRules, type WarningMove } from "../../../tend/src/handoff"
+import { REFUSAL_RETURNS, WARNING_MOVES, refusalReturnOf, type FallbackRules, type RefusalReturn, type WarningMove } from "../../../tend/src/handoff"
 import { ModelMenu } from "../sessions/model-menu"
 import { modelsFromInfo } from "../sessions/use-chat"
 import { accountWordsOf } from "./AccountSettings"
@@ -41,6 +41,11 @@ const WARNING_WORDS: Readonly<Record<WarningMove, string>> = {
 const COMPACTION_FLOORS: readonly number[] = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
 const RETURN_WORDS = { back: "Go back when the limit resets", stay: "Stay on the fallback" } as const
+
+const REFUSAL_RETURN_WORDS: Readonly<Record<RefusalReturn, string>> = {
+  "on-next-prompt": "Go back on the next message",
+  stay: "Stay on the refusal fallback",
+}
 
 const UNCHOSEN = "Choose…"
 const MODEL_PLACEHOLDER = "Model"
@@ -285,7 +290,7 @@ export function AgentSettings({
     const fallback = held.fallback
     const rungs = fallback?.rungs ?? []
     const withRungs = (next: readonly AgentChoice[]): AgentPolicyEdit =>
-      fallback === null || next.length === 0 ? { fallback: null } : { fallback: { rungs: next, rules: fallback.rules } }
+      fallback === null || next.length === 0 ? { fallback: null } : { fallback: { ...fallback, rungs: next } }
     const withRung = (index: number, rung: AgentChoice) => withRungs(rungs.map((each, at) => (at === index ? rung : each)))
     const moved = (index: number, by: -1 | 1) => {
       const next = [...rungs]
@@ -302,7 +307,7 @@ export function AgentSettings({
       write(() => client.agents.configure({ machine: held.machine, fallback: { rungs: [next.rung], rules } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
     }
     const chooseRule = (change: Partial<FallbackRules>) => {
-      if (fallback !== null) configure({ fallback: { rungs: fallback.rungs, rules: { ...fallback.rules, ...change } } })
+      if (fallback !== null) configure({ fallback: { ...fallback, rules: { ...fallback.rules, ...change } } })
       else if (drafting !== null) redraft({ ...drafting, rules: { ...drafting.rules, ...change } })
     }
     return (
@@ -355,7 +360,23 @@ export function AgentSettings({
             <div className={cx(row, inset)}>
               <span className="w-[72px] flex-none" />
               <span className="min-w-0 flex-1" />
-              {offer("Add fallback", (program) => configure({ fallback: { rungs: [...rungs, { program }], rules: fallback.rules } }))}
+              {offer("Add fallback", (program) => configure({ fallback: { ...fallback, rungs: [...rungs, { program }] } }))}
+            </div>
+            <div className={cx(row, inset)} data-agent-refusal="">
+              <span className="w-[72px] flex-none text-muted">Refused</span>
+              {fallback.onRefusal === undefined ? (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-muted">None — a refused turn stops</span>
+                  {offer("Set refusal fallback", (program) => configure({ fallback: { ...fallback, onRefusal: { program } } }))}
+                </>
+              ) : (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <AgentChoiceEditor label="On a refusal" value={fallback.onRefusal} programs={programs} accounts={accounts} onChange={(next) => configure({ fallback: { ...fallback, onRefusal: { ...next, program: next.program ?? fallback.onRefusal!.program } } })} />
+                  </div>
+                  <IconButton name="x" label="Clear the refusal fallback" size={13} box={24} tone="faint" onClick={() => configure({ fallback: { rungs: fallback.rungs, rules: fallback.rules } })} />
+                </>
+              )}
             </div>
           </>
         )}
@@ -397,6 +418,22 @@ export function AgentSettings({
                 />
               </span>
             </div>
+            {fallback?.onRefusal === undefined ? null : (
+              <div className={cx(row, inset)} data-agent-rule="refusal-return">
+                <span className="w-[72px] flex-none text-muted">Back</span>
+                <span role="group" aria-label="After a refusal" className="min-w-0 flex-1">
+                  <IntakeChoice
+                    icon="refresh"
+                    value={REFUSAL_RETURN_WORDS[refusalReturnOf(fallback.rules)]}
+                    options={REFUSAL_RETURNS.map((move) => ({ label: REFUSAL_RETURN_WORDS[move], value: move }))}
+                    onChoose={(move) => {
+                      const chosen = REFUSAL_RETURNS.find((each) => each === move)
+                      if (chosen !== undefined) chooseRule({ returnAfterRefusal: chosen })
+                    }}
+                  />
+                </span>
+              </div>
+            )}
           </>
         )}
         <div className={cx(row, inset)} data-agent-release="">

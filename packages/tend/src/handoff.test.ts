@@ -153,6 +153,31 @@ describe("compactOnTarget", () => {
     expect(calls).toEqual([["handOverToTarget", returnMessageOf(inputOf(false, { isReturning: true }))], ["compactTarget"]])
   })
 
+  test("a refusal move hands the carried conversation over with who refused and who continues, compacts, then retries the refused prompt, never asking the source", async () => {
+    const { calls, operations } = recorded()
+    const failedPrompt = { message: "Audit the token broker", attachments: [] }
+    const rules = { onWarning: "write-handoff-and-move" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const input = inputOf(false, { refusal: { reason: "content_filter" }, failedPrompt, rules })
+    expect(await compactOnTarget.handOff(input, operations)).toBe("moved")
+    expect(calls).toEqual([
+      ["handOverToTarget", takeoverMessageOf(input)],
+      ["compactTarget"],
+      ["promptTarget", failedPrompt],
+    ])
+    expect(takeoverMessageOf(input)).toStartWith("Claude Code · Opus 5.5 refused (content filter); continuing on Codex · GPT-5.5.")
+    expect(takeoverMessageOf(input)).toContain("You own this work now")
+    expect(takeoverMessageOf(input)).not.toContain("limit")
+  })
+
+  test("going back after a refusal says the person's next message follows, and sends it", async () => {
+    const { calls, operations } = recorded()
+    const next = { message: "Now write the summary" }
+    const input = inputOf(false, { refusal: { reason: "content_filter" }, isReturning: true, failedPrompt: next, labels: { source: "Pi · Kimi K3", target: "Pi · Opus 5.5" } })
+    await compactOnTarget.handOff(input, operations)
+    expect(calls).toEqual([["handOverToTarget", returnMessageOf(input)], ["compactTarget"], ["promptTarget", next]])
+    expect(returnMessageOf(input)).toBe("The conversation moved back to you, Pi · Opus 5.5, from Pi · Kimi K3, which took it over when you refused (content filter). The person's next message follows.")
+  })
+
   test("is one frozen shared instance named by its id", () => {
     expect(compactOnTarget.id).toBe("compact-on-target")
     expect(Object.isFrozen(compactOnTarget)).toBe(true)

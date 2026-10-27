@@ -406,6 +406,7 @@ export const reduceConversationEvent = (
     case "accepted":
     case "refused":
     case "withdrawn":
+    case "refusal":
       return { state: bumped(state), coarse: false }
   }
 }

@@ -138,11 +138,12 @@ const decodeAgentOverride = (value: unknown): AgentOverride => decodeAgentOverri
 const decodeAgentChoice = (value: unknown): AgentChoice => decodeAgentChoiceOf(agentWordsOf(value), "agent", refuse)
 
 const fallbackOf = (value: unknown): AgentFallback => {
-  const fallback = knownOf(expectRecord(value, "fallback"), ["rungs", "rules"])
+  const fallback = knownOf(expectRecord(value, "fallback"), ["rungs", "rules", "onRefusal"])
   const rungs = Array.isArray(fallback.rungs) ? fallback.rungs.map(agentWordsOf) : fallback.rungs
-  const rules = knownOf(expectRecord(fallback.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset", "probes"])
+  const rules = knownOf(expectRecord(fallback.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset", "probes", "returnAfterRefusal"])
   const probes = Array.isArray(rules.probes) ? rules.probes.map(probeWordsOf) : rules.probes
-  return decodeAgentFallbackOf({ rungs, rules: { ...rules, probes } }, "fallback", refuse)
+  const onRefusal = fallback.onRefusal === undefined ? {} : { onRefusal: agentWordsOf(fallback.onRefusal) }
+  return decodeAgentFallbackOf({ rungs, rules: { ...rules, probes }, ...onRefusal }, "fallback", refuse)
 }
 
 const exhaustionOf = (value: unknown): AgentExhaustion => {

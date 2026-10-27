@@ -2,7 +2,7 @@
 import type { GatedAsk } from "./program-calls"
 import { validSkills, type LaunchSkills, type Skills } from "./skills"
 import { MESSAGE_DELIVERIES } from "./catalogue"
-import type { Launch, MessageDelivery, UsageLimit } from "./handle"
+import type { Launch, MessageDelivery, ProviderRefusal, UsageLimit } from "./handle"
 import {
   isProgramIcon,
   PROGRAM_ICON_MAX,
@@ -533,6 +533,7 @@ export type ConversationEvent =
   | { readonly kind: "refused"; readonly commandId: string; readonly message: string; readonly busy?: "compacting" }
   | { readonly kind: "withdrawn"; readonly commandId: string; readonly messages: readonly string[] }
   | { readonly kind: "limit"; readonly limit: UsageLimit; readonly isTurnRefused?: boolean }
+  | { readonly kind: "refusal"; readonly refusal: ProviderRefusal }
   | { readonly kind: "exited"; readonly code: number | null; readonly reason?: string }
 
 /** How a program took a prompt it accepted: something of its own consumed

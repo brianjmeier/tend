@@ -427,6 +427,17 @@ export const movedNoteOf = (moved: MovedFor, program: string, model: string | un
   return hadBackgroundWork ? `${said} ${BACKGROUND_ENDED}` : said
 }
 
+export const refusalReasonOf = (program: string): string => `${program} refused (content filter)`
+
+export const refusedTooNoteOf = (program: string): string => `${program}, the refusal fallback, refused too (content filter); the work stops here.`
+
+export const refusalMovedNoteOf = (program: string, model: string | undefined, hadBackgroundWork: boolean): string => {
+  const said = `Moved to ${program}${model === undefined ? "" : ` (${model})`} after a content-filter refusal; carrying on.`
+  return hadBackgroundWork ? `${said} ${BACKGROUND_ENDED}` : said
+}
+
+export const refusalBackReasonOf = (program: string): string => `${program} takes the conversation back after its refusal`
+
 export const returnWordsOf = (program: string): string => `The conversation moved to you, ${program}; carry on where it left off.`
 
 type ModelOption = { readonly value: string; readonly resolves?: string }
