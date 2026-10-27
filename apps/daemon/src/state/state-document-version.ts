@@ -288,6 +288,7 @@ const agentPolicy: StateDocumentRung = {
 }
 const unlistedSessions = bumpOnly("sessions spawned unlisted stay off every list until shown")
 const sessionReveals = bumpOnly("a session remembers the last thing it revealed on its desk")
+const sessionMoves = bumpOnly("a session remembers the stations it moved away from")
 
 const closedBoardRecency: StateDocumentRung = {
   summary: "closed boards record when they closed",
@@ -632,6 +633,7 @@ const LADDER: readonly StateDocumentRung[] = [
   mailWhen,
   conversationRest,
   sessionAsks,
+  sessionMoves,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

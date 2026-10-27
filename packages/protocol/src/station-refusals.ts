@@ -64,6 +64,9 @@ export const sessionInOtherStation = (sessionId: string, holder: string, issuer:
 const SESSION_IN_OTHER_STATION = /^The session ".+" is registered in station ".+", not ".+"\.$/
 const SESSION_NOT_RUNNING = /^The session ".+" is not running on this daemon \(its record says it stopped\); revive it\.$/
 
+export const isSessionInOtherStation = (error: unknown): boolean =>
+  error instanceof Error && SESSION_IN_OTHER_STATION.test(error.message)
+
 export const isCredentialRefusal = (error: unknown): boolean =>
   error instanceof Error && (error.message === CREDENTIAL_INVALID || error.message === CREDENTIAL_CANNOT_REACH ||
     SESSION_IN_OTHER_STATION.test(error.message) || SESSION_NOT_RUNNING.test(error.message))

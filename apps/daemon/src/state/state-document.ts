@@ -218,6 +218,7 @@ type SessionRecordCommon = {
   inputRevision?: number
   promptRequests?: PromptRequestRecord[]
   lifecycleOwner?: SessionLifecycleOwner
+  movedFrom?: string[]
   createdAt?: string
   lastActiveAt?: string
   lastPromptAt?: string
@@ -1226,6 +1227,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "inputRevision",
       "promptRequests",
       "lifecycleOwner",
+      "movedFrom",
       "run",
       "createdAt",
       "lastActiveAt",
@@ -1277,6 +1279,9 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
           ),
         }
       : {}),
+    ...(Object.hasOwn(record, "movedFrom")
+      ? { movedFrom: expectMovedFrom(record.movedFrom, `${where}.movedFrom`) }
+      : {}),
     ...(Object.hasOwn(record, "createdAt")
       ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) }
       : {}),
@@ -1310,6 +1315,23 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     return { ...common, launch, run: { ...run, stateDir } }
   }
   return { ...common, launch, ...(run === undefined ? {} : { run }) }
+}
+
+const expectMovedFrom = (value: unknown, where: string): string[] => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > SESSION_MOVED_FROM_MAX) {
+    refuse(`${where} must list between 1 and ${SESSION_MOVED_FROM_MAX} stations`)
+  }
+  const stations = value.map((station, index) => expectString(station, `${where}[${index}]`))
+  if (new Set(stations).size !== stations.length) refuse(`${where} names a station twice`)
+  return stations
+}
+
+export const SESSION_MOVED_FROM_MAX = 32
+
+export const movedAway = <Session extends SessionRecord>(session: Session, fromStationId: string, toStationId: string): Session => {
+  if (fromStationId === toStationId) return session
+  const kept = (session.movedFrom ?? []).filter((station) => station !== fromStationId && station !== toStationId)
+  return { ...session, movedFrom: [...kept, fromStationId].slice(-SESSION_MOVED_FROM_MAX) }
 }
 
 export const expectDesk = (value: unknown, where: string): string => {

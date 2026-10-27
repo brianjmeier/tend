@@ -7,7 +7,7 @@ import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
-import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
+import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
 import type { PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
@@ -145,7 +145,7 @@ import { startRestingModelCatalogRead } from "../conversations/resting-model-cat
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import { CapabilitiesUnsettled, CREDENTIAL_INVALID, sessionInOtherStation, sessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
+import { CapabilitiesUnsettled, CREDENTIAL_INVALID, isSessionInOtherStation, sessionInOtherStation, sessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus, TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StartedBy } from "../machines/memory-admission"
 
@@ -920,6 +920,14 @@ export const createSessionHost = (options: {
     return speakably(`The session "${id}" does not exist.`)
   }
 
+  const holderFor = (sessionId: string, issuer: string): string => {
+    for (const station of writer.current().stations) {
+      const session = station.sessions.find((candidate) => candidate.id === sessionId)
+      if (session !== undefined) return session.movedFrom?.includes(issuer) === true ? station.id : issuer
+    }
+    return issuer
+  }
+
   const requireOwnership = (
     id: string,
     ownerStationId: string,
@@ -1202,22 +1210,32 @@ export const createSessionHost = (options: {
     }))
   }
 
-  const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> => {
+  const declarationFailureLine = (sessionId: string, issuer: string, error: unknown): string => {
+    const holder = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))?.id
+    return holder !== undefined && holder !== issuer && isSessionInOtherStation(error)
+      ? `[tend] the session "${sessionId}" calls with a credential for "${issuer}", but it is registered in "${holder}" and never moved from "${issuer}"; its Tend tools stay refused until it is restarted from "${holder}":`
+      : `[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`
+  }
+
+  const ensureAgentCapabilities = async (sessionId: string, caller: string): Promise<SessionMailPolicy> => {
+    const issuer = holderFor(sessionId, caller)
+    const key = JSON.stringify([issuer, sessionId])
     try {
       await reobserveStopped(sessionId)
       const { policy } = await declareLatest(sessionId, issuer)
-      declarationFailures.delete(sessionId)
+      declarationFailures.delete(key)
       await compactGrantsIfDue()
       return policy
     } catch (error) {
-      const note = declarationFailures.get(sessionId) ?? reportOnChange(report)
-      declarationFailures.set(sessionId, note)
-      note.note(`[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`, error)
+      const note = declarationFailures.get(key) ?? reportOnChange(report)
+      declarationFailures.set(key, note)
+      note.note(declarationFailureLine(sessionId, issuer, error), error)
       throw error
     }
   }
 
-  const prepareAgentMail = async (sessionId: string, issuer: string): Promise<PreparedAgentMail> => {
+  const prepareAgentMail = async (sessionId: string, caller: string): Promise<PreparedAgentMail> => {
+    const issuer = holderFor(sessionId, caller)
     const current = requireSession(sessionId)
     const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
     const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
@@ -1450,9 +1468,10 @@ export const createSessionHost = (options: {
   }
 
   const admitGrantedCall = async <T>(
-    use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia },
+    called: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia },
     run: (checked: CheckedCall | null) => Promise<T>,
   ): Promise<T> => {
+    const use = { ...called, issuer: holderFor(called.sessionId, called.issuer) }
     await ensureAgentCapabilities(use.sessionId, use.issuer)
     const checked = await checkTendCall(use)
     const journalOr = (): GrantJournal => options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
@@ -1479,7 +1498,8 @@ export const createSessionHost = (options: {
     return finishing(journalOr(), call.id, () => run(checked))
   }
 
-  const checkGrantedCall = async (use: GrantUse & { for: "user" | "session" }): Promise<string | null> => {
+  const checkGrantedCall = async (called: GrantUse & { for: "user" | "session" }): Promise<string | null> => {
+    const use = { ...called, issuer: holderFor(called.sessionId, called.issuer) }
     await ensureAgentCapabilities(use.sessionId, use.issuer)
     const grant = await withGrantTransition(use.sessionId, () => resolveCurrentGrant(use))
     return grant === undefined ? "The Tend session credential has no current grant for that procedure." : null
@@ -3033,7 +3053,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                 ...station,
                 sessions: [
                   ...station.sessions,
-                  { ...arriving, card: { ...moving.card, station: null } },
+                  { ...movedAway(arriving, current.stationId, targetStationId), card: { ...moving.card, station: null } },
                 ],
               }
             : {
@@ -3072,7 +3092,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       )
       if (from === undefined || from.sessions.length === 0) return undefined
       const moved = from.sessions.map((session) => ({
-        ...withoutParent(session),
+        ...movedAway(withoutParent(session), fromStationId, toStationId),
         card: { ...session.card, station: null },
       }))
       const destinationExists = document.stations.some(
@@ -4125,7 +4145,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null, null),
     recordPersonCall,
     readStationCalls,
-    agentGrants: async (sessionId, issuer) => {
+    agentGrants: async (sessionId, caller) => {
+      const issuer = holderFor(sessionId, caller)
       const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
       if (owner?.id !== issuer) return []
       return (await options.grantStore?.list() ?? []).filter((grant) =>

@@ -1259,7 +1259,7 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
@@ -1342,7 +1342,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 9)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1369,7 +1369,7 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
@@ -1386,7 +1386,7 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
@@ -1425,7 +1425,7 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
@@ -1459,7 +1459,7 @@ describe("the mail-when rung", () => {
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
   test("comes just before the conversation-rest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
@@ -1492,7 +1492,7 @@ describe("the conversation-rest rung", () => {
   }
 
   test("is the newest rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
@@ -1583,7 +1583,28 @@ describe("the questions a session asked the person", () => {
 
   test("are none in a document written before sessions kept them", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
-    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 1, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
+    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 2, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
     expect(restoreStateDocument(older, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.asks).toEqual([])
+  })
+})
+
+describe("the session-moves rung", () => {
+  const movesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the stations it moved away from"))
+
+  test("is the newest rung, and a document from before it climbs with its sessions unmoved", () => {
+    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { schemaVersion: number }
+    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 1 }, { now: NOW, buildId: BUILD })
+    expect(restored.document.stations[0]!.sessions[0]!.movedFrom).toBeUndefined()
+  })
+
+  test("a session keeps the stations it moved away from across a write", () => {
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { movedFrom: ["workers"] })]), BUILD))
+    expect(restoreStateDocument(written, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.movedFrom).toEqual(["workers"])
+  })
+
+  test("a record that names a former station twice is refused", () => {
+    const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { movedFrom: ["workers", "workers"] })]), BUILD))
+    expect(() => restoreStateDocument(written, { now: NOW, buildId: BUILD })).toThrow("names a station twice")
   })
 })

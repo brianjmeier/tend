@@ -251,7 +251,7 @@ test("a paused admission serializes journal commit with revocation and move", as
   expect(ran).toBe(true)
   expect((await journal.list())).toHaveLength(1)
   expect(await grantStore!.authorize(use)).toBe(false)
-  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow(`The session "${session.id}" is registered in station "planner", not "workers".`)
+  await expect(host.admitGrantedCall(use, async () => {})).rejects.toThrow("The Tend session credential has no current grant for that procedure.")
   expect((await journal.list())).toHaveLength(1)
 })
 
@@ -716,7 +716,6 @@ test("session mail policy follows the current owner and is re-evaluated after re
   expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
   await host.userVerbs().move(session.id, "planner")
   expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
-  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow(`The session "${session.id}" is registered in station "planner", not "workers".`)
   await writer.write((document) => ({
     ...document,
     stations: document.stations.map((station) => ({
@@ -6815,6 +6814,53 @@ test("a session declared by a station that does not hold it is refused with the 
   host.wireHosting(capabilityHosting())
   await expect(host.ensureAgentCapabilities(session.id, "planner")).rejects.toThrow(
     `The session "${session.id}" is registered in station "workers", not "planner".`)
+})
+
+const movingHosting = (policies: string[] = []) => hostingPort({
+  declaredFacts: (stationId) => stationId === "workers" || stationId === "planner" ? { machine: "local", terminal: "fake" } : undefined,
+  sessionCapabilityGeneration: (stationId) => `${stationId}-activation`,
+  runSessionCapabilities: async () => [],
+  runSessionMailPolicy: async (stationId) => { policies.push(stationId); return stationId === "workers" ? "granted" : "base" },
+})
+
+test("a session moved to another station declares its capabilities with its new holder when it still calls with its old one", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Moved", launch: { executable: "sh" } })
+  const policies: string[] = []
+  host.wireHosting(movingHosting(policies))
+  await host.userVerbs().move(session.id, "planner")
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("base")
+  expect(policies).toEqual(["planner"])
+})
+
+test("a moved session's tool call with its old station resolves against the station holding it now", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Moved caller", launch: { executable: "sh" } })
+  host.wireHosting(movingHosting())
+  await host.userVerbs().move(session.id, "planner")
+  await host.verbsFor("planner").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "after-move" })
+  let ran = false
+  await host.admitGrantedCall({ issuer: "workers", sessionId: session.id, for: "user", policy: null,
+    operation: "sessions.send", resource: "recipient", input: { text: "hello" } }, async () => { ran = true })
+  expect(ran).toBe(true)
+  expect(await host.checkGrantedCall({ issuer: "workers", sessionId: session.id, for: "user",
+    operation: "sessions.send", resource: "recipient" })).toBeNull()
+  expect((await host.agentGrants(session.id, "workers")).map((grant) => grant.issuer)).toEqual(["planner"])
+})
+
+test("a station mismatch that does not resolve is logged once with what to do, even while the right station's calls succeed", async () => {
+  const { host, reports } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Foreign", launch: { executable: "sh" } })
+  host.wireHosting(movingHosting())
+  const mismatches = () => reports.lines.filter(([message]) => message.includes(`"${session.id}"`) && message.includes(`"planner"`))
+  for (let call = 0; call < 3; call++) {
+    await expect(host.ensureAgentCapabilities(session.id, "planner")).rejects.toThrow(
+      `The session "${session.id}" is registered in station "workers", not "planner".`)
+    expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("granted")
+  }
+  expect(mismatches()).toHaveLength(1)
+  expect(mismatches()[0]![0]).toContain("restart")
 })
 
 describe("a station's model price cap", () => {
