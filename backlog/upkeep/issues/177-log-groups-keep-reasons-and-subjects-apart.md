@@ -25,3 +25,4 @@ Size: install.
 ## Comments
 
 - Landed in the commit that adds this ticket.
+- Follow-up in the commit "docs(tend): logs.groups says a group is one message and reason, its count spanning subjects with their own counts". The catalogue now tells agents what the listing means, so they never read a group's count as one subject's count. Size: install.

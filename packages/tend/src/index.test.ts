@@ -139,6 +139,14 @@ test("updates.status is a catalogued read with no input that every agent reaches
   expect(isAgentBaseCall("updates.status", {}, "sess-1")).toBe(true)
 })
 
+test("logs.groups tells agents a group is one message and reason whose count spans its subjects, each with its own count", () => {
+  const { description } = TEND_TOOL_DEFINITIONS.find(entry => entry.name === "logs.groups")!
+  expect(description).toContain("one message and one reason")
+  expect(description).toContain("subjects: [{id, count, firstAt, lastAt}]")
+  expect(description).toContain("moreSubjects")
+  expect(description).toContain("never one subject's count")
+})
+
 test("an agent reads its station's models and mails any session without a grant, and opens requests only with one", () => {
   expect(isAgentBaseCall("stations.models", { stationId: "workers", program: "codex" }, "sess-1")).toBe(true)
   expect(isAgentBaseCall("sessions.send", { id: "sess-2", body: "hi", delivery: "queue" }, "sess-1")).toBe(true)

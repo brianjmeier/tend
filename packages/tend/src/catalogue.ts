@@ -1567,7 +1567,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "logs.groups",
     kind: "read",
-    description: "Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups of the same message with a count: {hosts: [{machine, local, groups}], unreachable}.",
+    description: "Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups: {hosts: [{machine, local, groups}], unreachable}. A group is one message and one reason (its detail's first line); its count spans every session, report, PR or machine its lines named, listed latest first as subjects: [{id, count, firstAt, lastAt}] with moreSubjects counting the rest, so the group's count is never one subject's count.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
   },
   {
