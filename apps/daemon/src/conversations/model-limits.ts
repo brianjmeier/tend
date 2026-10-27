@@ -1,10 +1,11 @@
-import type { AgentChoice, AgentModelCatalog, AgentModelCatalogRow } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentModelCatalog, AgentModelCatalogRow, ModelPrice } from "../../../../packages/tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../../packages/tend/src/agent-model"
 
 export type StationModelGate = {
   readonly title: string
   readonly maxInputPerMillion: number
   readonly defaults: readonly AgentChoice[]
+  readonly prices: Readonly<Record<string, ModelPrice>>
   readonly catalogOf: (program: string) => Pick<AgentModelCatalog, "rows"> | undefined
 }
 
@@ -23,13 +24,13 @@ export const catalogRowOf = (catalog: Pick<AgentModelCatalog, "rows"> | undefine
   catalog?.rows.find(candidate => candidate.value === model || candidate.resolves === model || candidate.value === undefined && `${candidate.provider}/${candidate.id}` === model)
 
 export const modelAllowedFor = (
-  station: Pick<StationModelGate, "title" | "maxInputPerMillion">,
+  station: Pick<StationModelGate, "title" | "maxInputPerMillion" | "prices">,
   model: string,
   row: PricedRow | undefined,
 ): ModelVerdict => {
   const name = row?.name ?? model
   const cap = dollars(station.maxInputPerMillion)
-  const input = row?.cost?.input
+  const input = row?.cost?.input ?? station.prices[model]?.input
   if (input === undefined) return { allowed: false, reason: `${name} reports no price per 1M input tokens; ${station.title} allows only priced models up to ${cap}.` }
   if (input > station.maxInputPerMillion) return { allowed: false, reason: `${name} costs ${dollars(input)} per 1M input tokens; ${station.title} allows at most ${cap}.` }
   return ALLOWED
@@ -61,7 +62,7 @@ export const switchModelWithin = (gate: StationModelGate, program: string, targe
 type WireModelRow = { readonly value?: string; readonly provider?: string; readonly id?: string; readonly name?: string; readonly label?: string; readonly cost?: { readonly input: number } }
 
 export const markRefusedModels = <Row extends WireModelRow>(
-  gate: Pick<StationModelGate, "title" | "maxInputPerMillion"> | undefined,
+  gate: Pick<StationModelGate, "title" | "maxInputPerMillion" | "prices"> | undefined,
   rows: readonly Row[],
 ): readonly (Row | Row & { readonly refusal: string })[] => {
   if (gate === undefined) return rows

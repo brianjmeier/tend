@@ -142,7 +142,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy } = policyOf([source, plainAgent("fake-b"), plainAgent("fake-c")])
     const rows = [{ value: "fake-1", name: "Pricey", cost: { input: 10, output: 50 } }, { value: "fake-2", name: "Cheap", cost: { input: 0.1, output: 0.3 } }]
-    const capped: ConversationPolicy = { ...policy, modelGate: () => ({ title: "Safety", maxInputPerMillion: 0.5, defaults: [], catalogOf: () => ({ rows }) }) }
+    const capped: ConversationPolicy = { ...policy, modelGate: () => ({ title: "Safety", maxInputPerMillion: 0.5, defaults: [], prices: {}, catalogOf: () => ({ rows }) }) }
     const { host, writer } = await world({ policy: capped, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b", model: { modelId: "fake-1" } }, { program: "fake-c", model: { modelId: "fake-2" } }])
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Limited", program: source }, "first attempt")

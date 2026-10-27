@@ -23,6 +23,7 @@ const gate = (over: Partial<StationModelGate> = {}): StationModelGate => ({
   title: "Safety",
   maxInputPerMillion: 0.5,
   defaults: [{ program: "pi", model: LUNA }, { program: "pi", model: DEEPSEEK }],
+  prices: {},
   catalogOf: (program) => (program === "pi" ? CATALOG : undefined),
   ...over,
 })
@@ -64,6 +65,33 @@ describe("modelAllowedFor", () => {
   })
 })
 
+describe("a station's pinned prices", () => {
+  const UNPRICED: Pick<AgentModelCatalog, "rows"> = {
+    rows: CATALOG.rows.map(({ cost: _cost, ...row }) => row),
+  }
+  const pinned = gate({
+    catalogOf: () => UNPRICED,
+    prices: { "litellm/fireworks/global/deepseek-v4-1-flash": { input: 0.22, output: 0.66 }, "litellm/anthropic/us/claude-fable-5": { input: 10, output: 50 } },
+  })
+
+  test("a declared model whose catalog row has no cost passes by its pinned price", () => {
+    expect(choiceRefusal(pinned, { program: "pi", model: DEEPSEEK })).toBeUndefined()
+  })
+
+  test("a pinned price over the cap is refused", () => {
+    expect(choiceRefusal(pinned, { program: "pi", model: FABLE })).toBe("Claude Fable 5 costs $10.00 per 1M input tokens; Safety allows at most $0.50.")
+  })
+
+  test("a model with neither a catalog price nor a pinned one is still refused", () => {
+    expect(choiceRefusal(pinned, { program: "pi", model: MYSTERY })).toBe("Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50.")
+  })
+
+  test("the catalog's price wins over the pinned one", () => {
+    const pricier = gate({ prices: { "litellm/openai/us/gpt-5.6-luna": { input: 9, output: 9 } } })
+    expect(choiceRefusal(pricier, { program: "pi", model: LUNA })).toBeUndefined()
+  })
+})
+
 describe("a capped station's launch", () => {
   const station = (models: StationModelGate | undefined) => stationAgentsOf("safety", { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], models)
 
@@ -101,6 +129,11 @@ describe("a capped station's launch", () => {
       .toThrow("Mystery reports no price per 1M input tokens; Safety allows only priced models up to $0.50.")
     expect(resolveStationChoice(documentWith(undefined), station(gate()), { program: "pi", model: DEEPSEEK, effort: "high" }))
       .toEqual({ program: "pi", model: DEEPSEEK, effort: "high" })
+  })
+
+  test("a stored choice that is the declared default it would fall to launches without saying it was replaced", () => {
+    const unlearned = gate({ catalogOf: () => undefined, defaults: [{ program: "pi", model: DEEPSEEK }] })
+    expect(resolveStationLaunch(documentWith({ program: "pi", model: DEEPSEEK }), station(unlearned), NO_AGENT_OVERRIDE)).toEqual({ choice: { program: "pi", model: DEEPSEEK } })
   })
 
   test("an uncapped station is unaffected", () => {

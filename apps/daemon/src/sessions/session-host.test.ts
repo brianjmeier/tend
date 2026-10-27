@@ -6837,7 +6837,7 @@ describe("a station's model price cap", () => {
     const pi: AgentProgram = { id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport(), modelCatalog: async () => CATALOG }
     const claude: AgentProgram = { id: "claude-code", effort: { kind: "none" }, command: () => ({ executable: "claude", args: [] as string[] }), transport: piTransport() }
     const generation = {}
-    const gate = { title: "Safety", maxInputPerMillion: 0.5, defaults: [{ program: "pi", model: LUNA }], catalogOf: () => CATALOG }
+    const gate = { title: "Safety", maxInputPerMillion: 0.5, defaults: [{ program: "pi", model: LUNA }], prices: {}, catalogOf: () => CATALOG }
     const spawns: unknown[] = []
     const configured: unknown[] = []
     const switched: unknown[] = []

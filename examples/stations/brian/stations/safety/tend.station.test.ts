@@ -8,7 +8,7 @@ import { zellij } from "tend/terminals";
 import { programCallOf } from "../../../../../packages/tend/src/program-calls";
 import { REVIEWER_REF, reviewsRef, type HeldChecks } from "./reviewer";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
-import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_STATION } from "./station";
+import { createSafetyStation, RESTART_WAIT_MS, REVIEW_GIVE_UP_MS, SAFETY_MODELS, SAFETY_STATION } from "./station";
 
 const HOME = "/Users/brian";
 const RULES = "/Users/brian/.pi/agent/permissions.json";
@@ -32,7 +32,7 @@ const callOf = (over: Partial<GatedCall>): GatedCall => ({
 	...over,
 });
 
-const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults"]) => {
+const world = (files: Record<string, string>, held: HeldChecks = new Map(), checkerHooks: readonly string[] = ["check", "gated"], stationModelsKeys: readonly string[] = ["maxInputPerMillion", "defaults", "prices"]) => {
 	const disk = new Map(Object.entries(files));
 	const prompts: string[] = [];
 	const spawned: string[] = [];
@@ -434,13 +434,31 @@ describe("a reviewer for each gated session", () => {
 
 	test("Safety caps its model at $0.50 per 1M input tokens and declares in-cap defaults: Luna, then DeepSeek Flash, on Pi", () => {
 		const { station } = world({ [RULES]: PI_FILE });
-		expect(station.models).toEqual({
+		expect(station.models).toMatchObject({
 			maxInputPerMillion: 0.5,
 			defaults: [
 				{ program: "pi", model: { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" } },
 				{ program: "pi", model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" } },
 			],
 		});
+	});
+
+	test("Safety pins a price for every model it declares, so each passes its own cap with no catalog price", () => {
+		const { station } = world({ [RULES]: PI_FILE });
+		const models = station.models!;
+		const prices = models.prices!;
+		for (const choice of models.defaults) {
+			const model = choice.model as { provider: string; modelId: string };
+			const price = prices[`${model.provider}/${model.modelId}`];
+			expect(price).toBeDefined();
+			expect(price!.input).toBeLessThanOrEqual(models.maxInputPerMillion);
+		}
+		expect(Object.keys(prices).sort()).toEqual(["litellm/fireworks/global/deepseek-v4-1-flash", "litellm/openai/us/gpt-5.6-luna"]);
+	});
+
+	test("on a Tend that cannot take pinned prices, Safety declares its cap and defaults without them", () => {
+		const { station } = world({ [RULES]: PI_FILE }, new Map(), ["check", "gated"], ["maxInputPerMillion", "defaults"]);
+		expect(station.models).toEqual(SAFETY_MODELS);
 	});
 
 	test("on a Tend that admits no models section, Safety declares none and still loads", () => {

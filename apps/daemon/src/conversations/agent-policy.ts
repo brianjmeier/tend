@@ -97,7 +97,8 @@ const launchWithin = (gate: StationModelGate, choice: AgentChoice | undefined, e
     speakably(refusal ?? `${gate.title} declares no default model within its price cap for the agent "${explicit.program}".`)
   }
   const launched = explicit.effort === undefined ? fallback : { ...fallback, effort: explicit.effort }
-  return refusal === undefined ? { choice: launched } : { choice: launched, replaced: refusal }
+  const isSameModel = choice?.model !== undefined && modelValueOf(choice.model) === modelValueOf(launched.model!)
+  return refusal === undefined || isSameModel ? { choice: launched } : { choice: launched, replaced: refusal }
 }
 
 export const resolveStationChoice = (

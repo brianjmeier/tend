@@ -275,6 +275,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-121 — One lock keeper per project, and restacks told bottom-up](upkeep/issues/121-one-lock-keeper-per-project.md) | bug | done |
 | [UPK-122 — Safety's cross-session check allows a step that serves an order Brian gave in the other session](upkeep/issues/122-brian-said-covers-steps-serving-his-order.md) | bug | done |
 | [UPK-123 — A station reloading under live work never kills the daemon](upkeep/issues/123-a-station-reload-never-kills-the-daemon.md) | bug | done |
+| [UPK-124 — Safety's own model passes its price rule even when the catalog has no price for it](upkeep/issues/124-safety-pins-declared-model-prices.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

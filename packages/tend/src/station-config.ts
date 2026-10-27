@@ -92,11 +92,16 @@ export type StationConfig<Region = unknown, Card = unknown> = {
  *  row's `cost.input`. A model above it, or whose catalog row reports no
  *  price, is refused on every path that picks a model for this station.
  *  `defaults` are the in-cap choices, in order, a launch falls to when the
- *  effective choice is refused. */
+ *  effective choice is refused. `prices` pins, by model value, the price of
+ *  a declared default for when its catalog row carries none. */
 export type StationModels = {
   readonly maxInputPerMillion: number
   readonly defaults: readonly AgentChoice[]
+  readonly prices?: Readonly<Record<string, ModelPrice>>
 }
+
+/** USD per 1M input and output tokens. */
+export type ModelPrice = { readonly input: number; readonly output: number }
 
 export { STATION_MODELS_KEYS } from "./station-admission"
 

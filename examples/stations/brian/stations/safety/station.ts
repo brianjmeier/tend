@@ -46,6 +46,17 @@ export const SAFETY_MODELS = {
 	],
 } as const;
 
+// USD per 1M tokens, from the litellm provider's rows in ~/.pi/agent/models.json (26 Oct 2026).
+export const SAFETY_PRICES = {
+	"litellm/openai/us/gpt-5.6-luna": { input: 0.2, output: 1.2 },
+	"litellm/fireworks/global/deepseek-v4-1-flash": { input: 0.22, output: 0.66 },
+} as const;
+
+const safetyModelsFor = (keys: readonly string[]) => {
+	if (!keys.includes("maxInputPerMillion") || !keys.includes("defaults")) return {};
+	return { models: keys.includes("prices") ? { ...SAFETY_MODELS, prices: SAFETY_PRICES } : SAFETY_MODELS };
+};
+
 type SafetyTend = Tend<SafetyDraw, unknown>;
 
 const KIND_NAMES = ["shell", "edit", "read", "mcp", "tend", "web", "other"] as const;
@@ -251,7 +262,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [...REVIEWER_ACTIONS] }] : []),
 		},
 		checker: seams.checkerHooks.includes("gated") ? hearing : { check },
-		...(seams.stationModelsKeys.includes("maxInputPerMillion") && seams.stationModelsKeys.includes("defaults") ? { models: SAFETY_MODELS } : {}),
+		...safetyModelsFor(seams.stationModelsKeys),
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {

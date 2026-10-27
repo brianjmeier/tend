@@ -1006,6 +1006,7 @@ export const startStationHosting = (options: {
       title: config.title,
       maxInputPerMillion: models.maxInputPerMillion,
       defaults: models.defaults,
+      prices: models.prices ?? {},
       catalogOf: (programId) => {
         const program = programs.find(candidate => candidate.id === programId)
         return program === undefined ? undefined : modelCatalogShelf.catalogOf(program)

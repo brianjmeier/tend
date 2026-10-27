@@ -26,7 +26,10 @@ refused wherever a model is picked for the station — its default, a
 session's model, a spawn, a fallback rung — and the picker shows it disabled
 with the reason. `defaults` lists the in-cap agent choices, each naming a
 model, that a launch falls to when the stored choice is refused; a capped
-station never falls through to the Tend-wide default. Station code that must
+station never falls through to the Tend-wide default. `prices` pins, keyed by
+model value, `{ input, output }` USD per 1M tokens for declared defaults only;
+the gate reads it when the catalog row carries no cost, and the catalog's
+price wins when it does. Station code that must
 load on an older Tend feature-detects the section with `STATION_MODELS_KEYS`.
 
 ```ts

@@ -35,6 +35,7 @@ import { isSettingsSchema } from "./settings"
 import { CHECKER_HOOKS } from "./permissions"
 import { compactOnTarget } from "./handoff"
 import { decodeAgentChoice } from "../../protocol/src/decode"
+import { modelValueOf } from "./agent-model"
 
 const CONFIG_KEYS = Object.keys({
   id: true,
@@ -387,7 +388,7 @@ export const admitStation = (config: unknown): void => {
 
 /** The `models` keys this SDK admits: station code feature-detects the
  *  section by this export before declaring it. */
-export const STATION_MODELS_KEYS = ["maxInputPerMillion", "defaults"] as const satisfies readonly (keyof StationModels)[]
+export const STATION_MODELS_KEYS = ["maxInputPerMillion", "defaults", "prices"] as const satisfies readonly (keyof StationModels)[]
 
 const MAX_MODEL_DEFAULTS = 8
 
@@ -402,10 +403,24 @@ const expectModels = (models: unknown): void => {
   if (!Array.isArray(defaults) || defaults.length === 0 || defaults.length > MAX_MODEL_DEFAULTS) {
     speakably(`models.defaults must list 1 to ${MAX_MODEL_DEFAULTS} agent choices within the cap, each naming a model.`)
   }
-  defaults.forEach((choice: unknown, index: number) => {
+  const declared = new Set(defaults.map((choice: unknown, index: number) => {
     const where = `models.defaults[${index}]`
-    if (decodeAgentChoice(choice, where, speakably).model === undefined) speakably(`${where} must name a model.`)
-  })
+    const model = decodeAgentChoice(choice, where, speakably).model
+    return model === undefined ? speakably(`${where} must name a model.`) : modelValueOf(model)
+  }))
+  if (models.prices !== undefined) expectPrices(models.prices, declared)
+}
+
+const isPrice = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value >= 0
+
+const expectPrices = (prices: unknown, declared: ReadonlySet<string>): void => {
+  if (!isNonNullObject(prices)) speakably("models.prices must be an object keyed by model value: { [model]: { input, output } }.")
+  for (const [model, price] of Object.entries(prices)) {
+    if (!declared.has(model)) speakably(`models.prices names ${JSON.stringify(model)}, which models.defaults does not declare.`)
+    if (!isNonNullObject(price) || !isPrice(price.input) || !isPrice(price.output) || Object.keys(price).length !== 2) {
+      speakably(`models.prices[${JSON.stringify(model)}] must be { input, output }: USD per 1M tokens, each a finite number, zero or more.`)
+    }
+  }
 }
 
 const expectOffers = (offers: unknown, actions: StationConfig["actions"]): void => {
