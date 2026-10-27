@@ -99,7 +99,7 @@ const openWorld = async () => {
   const tendOf = (stationId: string) =>
     makeTendHandle({ running: STATION_CLOSURE, stationId, writer, sessionVerbs: sessions.verbsFor(stationId) })
   const peers = async (sessionId: string, stationId: string, ref: { kind: string; id: string }) =>
-    (await procedures["sessions.peers"]!({ ref }, agent(sessionId, stationId))) as { sessions: Array<Record<string, unknown>> }
+    (await procedures["sessions.peers"]!({ ref }, agent(sessionId, stationId))) as { sessions: Array<Record<string, unknown>>; you: { sessionId: string; callsign: string | null } }
   return { writer, procedures, agent, tendOf, peers }
 }
 
@@ -121,6 +121,16 @@ test("two stations carrying one ref find each other, and the caller is not its o
     archived: false,
     glance: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, asks: { waiting: 0, open: 0 }, statusLine: "working on builder" },
   })
+})
+
+test("a session asking for its peers is told itself apart from them, and its own tool listing names it", async () => {
+  const { peers, procedures, agent } = await openWorld()
+  const answer = await peers("builder", "workers", { kind: "epic", id: "atlas" })
+  expect(answer.you).toEqual({ sessionId: "builder", callsign: "called-builder" })
+  expect(ids(answer)).not.toContain("builder")
+  const tools = (await procedures.tools!({}, agent("builder", "workers")) as { tools: Array<{ name: string; description: string }> }).tools
+  expect(tools.find((tool) => tool.name === "sessions.peers")!.description).toContain("You are session called-builder (builder).")
+  expect(tools.find((tool) => tool.name === "sessions.transcript")!.description).toContain("You are session called-builder (builder).")
 })
 
 test("archived peers are present and say so; unlisted ones are hidden", async () => {

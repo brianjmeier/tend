@@ -845,7 +845,10 @@ export const buildProcedures = (options: {
     "sessions.peers": async (input, execution) => {
       const caller = execution?.caller
       if (caller?.kind !== "agent") speakably("A session asks for the peers of a ref it carries; station code asks through tend.sessions.peers.")
-      return options.sessions.peers.list((input as { ref: SessionPeerRef }).ref, caller.sessionId)
+      return {
+        ...options.sessions.peers.list((input as { ref: SessionPeerRef }).ref, caller.sessionId),
+        you: { sessionId: caller.sessionId, callsign: options.sessions.callsignOf(caller.sessionId) ?? null },
+      }
     },
     "sessions.mailAmong": async (input, execution) => {
       const caller = execution?.caller
@@ -923,15 +926,21 @@ export const buildProcedures = (options: {
     return reviewedReachOf(await options.sessions.agentGrants(sessionId, issuer), target)
   }
 
+  const identityWordsFor = (name: TendToolName, sessionId: string): string => {
+    const callsign = options.sessions.callsignOf(sessionId)
+    if (callsign === undefined) return ""
+    if (name === "sessions.send") return ` You are session ${callsign} (${sessionId}): name that callsign when you ask to be mailed back.`
+    return ` You are session ${callsign} (${sessionId}).`
+  }
+
   const callerWordsFor = (name: TendToolName, sessionId: string): string => {
-    if (name === "sessions.peers" || name === "sessions.mailAmong") {
-      const refs = options.sessions.peers.refsOf(sessionId)
-      return refs.length === 0
-        ? " You carry no refs, so no session is your peer."
-        : ` You carry ${unique(refs.map(({ kind, id }) => JSON.stringify({ kind, id }))).join(", ")}: ask with one of them.`
-    }
-    const callsign = name === "sessions.send" ? options.sessions.callsignOf(sessionId) : undefined
-    return callsign === undefined ? "" : ` You are session ${callsign}: name that callsign when you ask to be mailed back.`
+    const identity = identityWordsFor(name, sessionId)
+    if (name !== "sessions.peers" && name !== "sessions.mailAmong") return identity
+    const refs = options.sessions.peers.refsOf(sessionId)
+    const carried = refs.length === 0
+      ? " You carry no refs, so no session is your peer."
+      : ` You carry ${unique(refs.map(({ kind, id }) => JSON.stringify({ kind, id }))).join(", ")}: ask with one of them.`
+    return `${identity}${carried}`
   }
 
   const procedures = Object.create(null) as Record<string, Procedure>

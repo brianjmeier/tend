@@ -1124,6 +1124,8 @@ test("a session is reached by its callsign as by its id, and an agent is told it
   expect(mailOf(sender)).toEqual(["from the app"])
   const tools = (await procedures.tools!({}, caller) as { tools: Array<{ name: string; description: string }> }).tools
   expect(tools.find((tool) => tool.name === "sessions.send")!.description).toContain(`You are session ${callsignOf(sender)}`)
+  expect(tools.find((tool) => tool.name === "sessions.send")!.description).toContain("name that callsign when you ask to be mailed back")
+  expect(tools.find((tool) => tool.name === "sessions.peers")!.description).toContain(`You are session ${callsignOf(sender)} (${sender}).`)
   await runtime.dispose(); await writer.close()
 })
 

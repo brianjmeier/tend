@@ -1066,7 +1066,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.peers",
     kind: "read",
     description:
-      "List the sessions on this daemon that carry a ref: the same kind and id. Ask with a ref you carry yourself; any other is refused. Answers every such session but you, wherever it stands — archived ones included, with archived: true — with its id, callsign, name, refs, station and glance (status, statusLine, question). Reach one with sessions.send by its callsign; read what it did with sessions.transcript.",
+      "List the sessions on this daemon that carry a ref: the same kind and id. Ask with a ref you carry yourself; any other is refused. Answers every such session but you, wherever it stands — archived ones included, with archived: true — with its id, callsign, name, refs, station and glance (status, statusLine, question). Answers you, too: your own sessionId and callsign, so you can tell a name you see from yourself. Reach one with sessions.send by its callsign; read what it did with sessions.transcript.",
     input: {
       type: "object",
       additionalProperties: false,
