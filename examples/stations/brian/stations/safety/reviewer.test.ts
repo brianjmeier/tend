@@ -85,12 +85,13 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	return { reviewer, sessions, tend, filed, mailed, settled, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
 };
 
+const running = new AbortController().signal;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("one reviewer per gated session", () => {
 	test("(a) the gated sessions each get a reviewer before any check, and a check goes to its own caller's with no new spawn", async () => {
 		const { reviewer, tend, spawned, prompts, board, review, answer } = world();
-		await reviewer.gated(tend, board, [A, B]);
+		await reviewer.gated(tend, board, [A, B], running);
 		expect(spawned.map((entry) => entry.refs)).toEqual([[REVIEWER_REF, reviewsRef(A)], [REVIEWER_REF, reviewsRef(B)]]);
 		expect(spawned[0]!.prompt).toStartWith("PREAMBLE\n\n");
 		expect(spawned[0]!.prompt).not.toContain("Check chk-");
@@ -133,14 +134,14 @@ describe("one reviewer per gated session", () => {
 
 	test("(c) a caller no longer gated loses its reviewer once it holds no check, and not before", async () => {
 		const { reviewer, tend, board, deleted, review, answer } = world();
-		await reviewer.gated(tend, board, [A, B]);
+		await reviewer.gated(tend, board, [A, B], running);
 		const owing = review(A);
 		await settle();
-		await reviewer.gated(tend, board, [B]);
+		await reviewer.gated(tend, board, [B], running);
 		expect(deleted).toEqual([]);
 		answer("reviewer-1", "chk-1");
 		await owing;
-		await reviewer.gated(tend, board, [B]);
+		await reviewer.gated(tend, board, [B], running);
 		expect(deleted).toEqual(["reviewer-1"]);
 		expect(board.map((session) => session.id)).toEqual(["reviewer-2"]);
 	});
@@ -175,7 +176,7 @@ describe("one reviewer per gated session", () => {
 
 	test("(e) a verdict from another caller's reviewer, from a session that is no reviewer, or for no check, is refused", async () => {
 		const { reviewer, tend, board, review, answer } = world();
-		await reviewer.gated(tend, board, [A, B]);
+		await reviewer.gated(tend, board, [A, B], running);
 		const pending = review(A);
 		await settle();
 		expect(() => answer("reviewer-2", "chk-1")).toThrow("Check chk-1 is not yours: another session's reviewer answers it.");
@@ -242,12 +243,71 @@ describe("one reviewer per gated session", () => {
 		let verdict: unknown = null;
 		held.set("chk-old", { resolve: (answer: unknown) => { verdict = answer; }, reject: () => {}, cancel: () => {} } as never);
 		const { reviewer, tend, board, deleted, answer } = world({}, { held, board: [reviewerOn("reviewer-old", null)] });
-		await reviewer.gated(tend, board, []);
+		await reviewer.gated(tend, board, [], running);
 		expect(deleted).toEqual([]);
 		answer("reviewer-old", "chk-old");
 		expect(verdict).toEqual({ allow: true, reason: "ok" });
-		await reviewer.gated(tend, board, []);
+		await reviewer.gated(tend, board, [], running);
 		expect(deleted).toEqual(["reviewer-old"]);
+	});
+});
+
+describe("a gated pass that is stopped", () => {
+	const pausing = () => {
+		const releases = new Map<string, () => void>();
+		const spawnedFor: string[] = [];
+		const made = world({
+			spawn: async (input) => {
+				const caller = input.refs!.find((ref) => ref.kind === reviewsRef("").kind)!.id;
+				spawnedFor.push(caller);
+				if (spawnedFor.length === 1) await new Promise<void>((resolve) => { releases.set(caller, resolve); });
+				const id = `reviewer-${caller}`;
+				made.board.push({ id, alive: true, refs: input.refs! });
+				return { id };
+			},
+		});
+		return { ...made, spawnedFor, release: (caller: string) => releases.get(caller)!() };
+	};
+
+	test("a pass stopped while a reviewer starts ends at once and starts no further reviewers", async () => {
+		const { reviewer, tend, board, spawnedFor, release } = pausing();
+		const stop = new AbortController();
+		const pass = reviewer.gated(tend, board, [A, B], stop.signal);
+		await settle();
+		expect(spawnedFor).toEqual([A]);
+		stop.abort();
+		await pass;
+		release(A);
+		await settle();
+		expect(spawnedFor).toEqual([A]);
+		expect(reviewer.isReviewer(`reviewer-${A}`)).toBe(true);
+	});
+
+	test("a pass already stopped does nothing", async () => {
+		const { reviewer, tend, board, spawned, asked, deleted } = world({}, { board: [reviewerOn("reviewer-old", A)] });
+		const stop = new AbortController();
+		stop.abort();
+		await reviewer.gated(tend, board, [B], stop.signal);
+		expect({ spawned, asked, deleted }).toEqual({ spawned: [], asked: [], deleted: [] });
+	});
+
+	test("after a stopped pass, the next pass starts the missing reviewers and leaves none starting", async () => {
+		const { reviewer, tend, board, spawnedFor, release, prompts, review, answer } = pausing();
+		const stop = new AbortController();
+		const pass = reviewer.gated(tend, board, [A, B], stop.signal);
+		await settle();
+		stop.abort();
+		await pass;
+		release(A);
+		await settle();
+		await reviewer.gated(tend, board, [A, B], running);
+		expect(spawnedFor).toEqual([A, B]);
+		const fromA = review(A);
+		await settle();
+		expect(spawnedFor).toEqual([A, B]);
+		expect(prompts.map((entry) => entry.id)).toEqual([`reviewer-${A}`]);
+		answer(`reviewer-${A}`, "chk-1");
+		expect(await fromA).toEqual({ allow: true, reason: "ok" });
 	});
 });
 
@@ -343,7 +403,7 @@ describe("a reviewer that cannot run", () => {
 		await answeredOnce(made);
 		made.fail("reviewer-1");
 		await made.reconcile();
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
 		const next = made.review(A);
 		await settle();
@@ -360,7 +420,7 @@ describe("a reviewer that cannot run", () => {
 		await made.reconcile();
 		await expect(first).rejects.toThrow(UNAVAILABLE);
 		await expect(made.review(A)).rejects.toThrow(UNAVAILABLE);
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		expect(made.spawned).toHaveLength(1);
 		made.advance(100);
 		const second = made.review(A);
@@ -372,7 +432,7 @@ describe("a reviewer that cannot run", () => {
 		made.advance(100);
 		await expect(made.review(A)).rejects.toThrow(UNAVAILABLE);
 		made.advance(100);
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		expect(made.spawned).toHaveLength(3);
 	});
 
@@ -394,7 +454,7 @@ describe("a reviewer that cannot run", () => {
 
 	test("(d) another caller's reviewer and its held check are untouched", async () => {
 		const made = world({}, { deadlineMs: 30 * 60_000 });
-		await made.reviewer.gated(made.tend, made.board, [A, B]);
+		await made.reviewer.gated(made.tend, made.board, [A, B], running);
 		const fromA = made.review(A);
 		const fromB = made.review(B);
 		fromA.catch(() => undefined);
@@ -423,8 +483,8 @@ describe("a reviewer that cannot run", () => {
 describe("a retired reviewer is deleted, never archived", () => {
 	test("(a) a reviewer whose caller is no longer gated and holds no check is deleted", async () => {
 		const made = world();
-		await made.reviewer.gated(made.tend, made.board, [A]);
-		await made.reviewer.gated(made.tend, made.board, []);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
+		await made.reviewer.gated(made.tend, made.board, [], running);
 		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.archived).toEqual([]);
 	});
@@ -449,7 +509,7 @@ describe("a retired reviewer is deleted, never archived", () => {
 
 	test("(c) a failed reviewer is deleted", async () => {
 		const made = world();
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		made.fail("reviewer-1");
 		await made.reconcile();
 		expect(made.deleted).toEqual(["reviewer-1"]);
@@ -458,14 +518,14 @@ describe("a retired reviewer is deleted, never archived", () => {
 
 	test("(d) a reviewer holding a check is not deleted until the check is answered", async () => {
 		const made = world();
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		const owing = made.review(A);
 		await settle();
-		await made.reviewer.gated(made.tend, made.board, []);
+		await made.reviewer.gated(made.tend, made.board, [], running);
 		expect(made.deleted).toEqual([]);
 		made.answer("reviewer-1", "chk-1");
 		await owing;
-		await made.reviewer.gated(made.tend, made.board, []);
+		await made.reviewer.gated(made.tend, made.board, [], running);
 		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.archived).toEqual([]);
 	});
@@ -503,7 +563,7 @@ describe("Brian's standing words", () => {
 	test("a fresh reviewer starts with them, and a check repeats them only when they changed", async () => {
 		const standing = new Map([[A, "STANDING one"]]);
 		const made = world({}, { maxReviews: 50, standing });
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nSTANDING one\n\n");
 		made.answer("reviewer-1", "ready-" + A);
 		const first = made.review(A);
@@ -769,7 +829,7 @@ describe("a reviewer whose turn ends without a verdict", () => {
 
 	test("(d) a reviewer started ahead of checks first answers a ready check, and one that cannot is replaced before it gets a check", async () => {
 		const made = world({}, { deadlineMs: 30 * 60_000, maxReviews: 50 });
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		expect(made.spawned[0]!.prompt).toContain('check: "ready-worker-a"');
 		await quietFor(made, "reviewer-1");
 		expect(made.deleted).toEqual(["reviewer-1"]);
@@ -787,10 +847,10 @@ describe("a reviewer whose turn ends without a verdict", () => {
 
 	test("(d) a reviewer that answers its ready check keeps it", async () => {
 		const made = world({}, { maxReviews: 50 });
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		made.answer("reviewer-1", "ready-worker-a", true, "Ready.");
 		await quietFor(made, "reviewer-1");
-		await made.reviewer.gated(made.tend, made.board, [A]);
+		await made.reviewer.gated(made.tend, made.board, [A], running);
 		expect(made.spawned).toHaveLength(1);
 		expect(made.deleted).toEqual([]);
 	});

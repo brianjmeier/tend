@@ -257,9 +257,15 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {
-		await loadPolicy();
-		brianSaid.gated(sessions);
-		await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId));
+		if (ctx.signal.aborted) return;
+		try {
+			await passSteps(ctx.signal)("the policy", loadPolicy());
+			brianSaid.gated(sessions);
+			await reviewer.gated(tend, ctx.sessions, sessions.map((session) => session.sessionId), ctx.signal);
+		} catch (error) {
+			if (error instanceof PassStopped) return;
+			throw error;
+		}
 	};
 	const hearing = { check, gated };
 

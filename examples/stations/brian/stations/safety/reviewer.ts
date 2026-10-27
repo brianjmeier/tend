@@ -2,6 +2,7 @@ import type { CallVerdict, GatedCall, SessionRef, Tend, TurnEnd } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, readyCheck } from "./brief";
+import { PassStopped, passSteps } from "./lib/pass-step";
 import { createOutage } from "./outage";
 
 export const REVIEWER_REF: SessionRef = { kind: "safety-reviewer", id: "reviewer" };
@@ -290,6 +291,16 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return (await start(sessions, caller, words, 1, standing?.id ?? null)).id;
 	};
 
+	const startReady = async (sessions: ReviewerSessions, caller: string): Promise<void> => {
+		try {
+			const fresh = await start(sessions, caller, ready(caller), 0, null);
+			const probe = pending.get(readyIdOf(caller));
+			if (probe !== undefined) probe.reviewer = fresh.id;
+		} catch (error) {
+			options.report(`The Safety reviewer for ${caller} could not be started: ${messageOf(error)}`);
+		}
+	};
+
 	const ready = (caller: string): string => {
 		const checkId = readyIdOf(caller);
 		const words = readyCheck(options.stationId, checkId);
@@ -328,19 +339,18 @@ export const createReviewer = (options: ReviewerOptions) => {
 		flushOutage: (tend: ReviewerTend): Promise<void> => outage.flush(tend),
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
-		gated: async (tend: ReviewerTend, onBoard: readonly Standing[], callers: readonly string[]): Promise<void> => {
+		gated: async (tend: ReviewerTend, onBoard: readonly Standing[], callers: readonly string[], signal: AbortSignal): Promise<void> => {
 			const { sessions } = tend;
-			await reconcile(tend, onBoard);
-			const missing = callers.filter((caller) => !starting.has(caller) && waitingToRestart(caller) === null && standingFor(caller, onBoard) === null);
-			const started = await Promise.allSettled(missing.map(async (caller) => {
-				const fresh = await start(sessions, caller, ready(caller), 0, null);
-				const probe = pending.get(readyIdOf(caller));
-				if (probe !== undefined) probe.reviewer = fresh.id;
-			}));
-			started.forEach((outcome, index) => {
-				if (outcome.status === "rejected") options.report(`The Safety reviewer for ${missing[index]!} could not be started: ${messageOf(outcome.reason)}`);
-			});
-			await deleteIdle(sessions, onBoard, new Set(callers));
+			const step = passSteps(signal);
+			try {
+				await step("reconcile", reconcile(tend, onBoard));
+				const missing = callers.filter((caller) => !starting.has(caller) && waitingToRestart(caller) === null && standingFor(caller, onBoard) === null);
+				for (const caller of missing) await step(`the reviewer for ${caller}`, startReady(sessions, caller));
+				await step("deleteIdle", deleteIdle(sessions, onBoard, new Set(callers)));
+			} catch (error) {
+				if (error instanceof PassStopped) return;
+				throw error;
+			}
 		},
 		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, signal: AbortSignal): Promise<CallVerdict> => {
 			const { sessions } = tend;

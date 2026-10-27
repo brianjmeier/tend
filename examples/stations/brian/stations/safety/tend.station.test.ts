@@ -467,6 +467,25 @@ describe("a reviewer for each gated session", () => {
 		expect(await pending).toEqual({ allow: true, reason: "Brian asked." });
 	});
 
+	test("a gated pass stopped while a reviewer starts ends at once and starts no further reviewers, and one already stopped does nothing", async () => {
+		const { station, tend, ctx } = world({ [RULES]: PI_FILE, [POLICY]: "Deny harm, not style." });
+		const spawned: string[] = [];
+		const base = tend as { sessions: object };
+		const pausing = { ...base, sessions: { ...base.sessions, spawn: (input: { conversation: { prompt: string } }) => { spawned.push(input.conversation.prompt); return new Promise<never>(() => {}); } } } as never;
+		const gatedTwo = [{ sessionId: "worker-1", callsign: "amber-otter", station: "workers" }, { sessionId: "worker-2", callsign: "teal-heron", station: "workers" }];
+		const already = new AbortController();
+		already.abort();
+		await station.checker!.gated!(pausing, gatedTwo, { ...ctx, signal: already.signal });
+		expect(spawned).toEqual([]);
+		const stop = new AbortController();
+		const pass = Promise.resolve(station.checker!.gated!(pausing, gatedTwo, { ...ctx, signal: stop.signal }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		stop.abort();
+		await pass;
+		expect(spawned).toHaveLength(1);
+	});
+
 	test("Safety caps its model at $0.50 per 1M input tokens and declares in-cap defaults: Luna, then DeepSeek Flash, on Pi", () => {
 		const { station } = world({ [RULES]: PI_FILE });
 		expect(station.models).toMatchObject({
