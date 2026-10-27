@@ -809,6 +809,14 @@ type Voice = PromptVoice | { readonly kind: "mail" }
 
 const MAIL: Voice = Object.freeze({ kind: "mail" })
 
+const senderOf = (voice: Voice): string => {
+  switch (voice.kind) {
+    case "person": return "from the person"
+    case "mail": return "mail"
+    case "spoken": return voice.by.kind === "station" ? `from station "${voice.by.stationId}"` : "from Tend"
+  }
+}
+
 const speakerKey = (by: TurnSpeaker): string => (by.kind === "station" ? `station:${by.stationId}` : by.kind)
 
 const heldMessageOf = (voice: Voice, message: string): HeldMessage => {
@@ -2562,7 +2570,7 @@ export const createConversationHost = (options: {
   const stopResting = async (id: string, entry: Running, cause: TurnStopper | "idle"): Promise<void> => {
     const isTurnCut = entry.state.status === "running"
     running.delete(id)
-    const dropped = takeHeld(id)
+    const { kept, dropped } = takeAtRest(id)
     try {
       entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
       await writeSummary(entry, AS_RECORDED)
@@ -2572,6 +2580,7 @@ export const createConversationHost = (options: {
       await writeSummary(entry, cause === "idle" ? RELEASED : NOT_RESTING)
       if (cause === "idle") armReleasedReturn(id)
     } finally {
+      keepAtRest(id, kept)
       letGo(id, dropped, { kind: "put-to-rest", why: "it was put to rest" })
     }
   }
@@ -3320,12 +3329,29 @@ export const createConversationHost = (options: {
     }
   }
 
+  const takeAtRest = (id: string): { readonly kept: readonly HeldPrompt[]; readonly dropped: readonly HeldPrompt[] } => {
+    const kept = (held.get(id) ?? []).filter(prompt => prompt.from.kind !== "mail")
+    const dropped = takeHeld(id).filter(prompt => !kept.includes(prompt))
+    if (kept.length > 0) held.set(id, kept)
+    return { kept, dropped }
+  }
+
+  const sendersOf = (prompts: readonly HeldPrompt[]): string => {
+    const counts = new Map<string, number>()
+    for (const prompt of prompts) counts.set(senderOf(prompt.from), (counts.get(senderOf(prompt.from)) ?? 0) + 1)
+    return [...counts].map(([sender, count]) => `${String(count)} ${sender}`).join(", ")
+  }
+
   const letGo = (id: string, dropped: readonly HeldPrompt[], dropping: Dropping): void => {
     const returning = dropping.kind === "put-to-rest" ? dropped.filter(prompt => prompt.from.kind === "mail") : []
     const discarded = dropped.filter(prompt => !returning.includes(prompt))
     if (returning.length > 0) note(`[tend] ${String(returning.length)} held message(s) for "${id}" went back to its mailbox because it was put to rest; they go when it is revived.`)
-    if (discarded.length > 0) diagnose(`[tend] ${String(discarded.length)} held message(s) for "${id}" were dropped because ${dropping.why}.`)
+    if (discarded.length > 0) diagnose(`[tend] ${String(discarded.length)} held message(s) for "${id}" were dropped because ${dropping.why} (${sendersOf(discarded)}).`)
     for (const prompt of dropped) prompt.told.dropped(dropping)
+  }
+
+  const keepAtRest = (id: string, kept: readonly HeldPrompt[]): void => {
+    if (kept.length > 0) note(`[tend] ${String(kept.length)} held message(s) for "${id}" stay queued because it was put to rest; they go when it is revived (${sendersOf(kept)}).`)
   }
 
   const isPersons = (prompt: HeldPrompt): boolean => prompt.from.kind === "person"

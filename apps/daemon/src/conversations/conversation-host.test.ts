@@ -43,13 +43,14 @@ import {
   createConversationHost,
   reportConversationDiagnostic,
   type AgentProgramSpawn,
+  type PromptVoice,
   type ConversationHost,
   type ConversationPolicy,
   type ConversationStreamLine,
   type TranscriptFileOps,
   type TranscriptFileStat,
 } from "./conversation-host"
-import { summarizeConversation, textOfItem, type ConversationRow } from "./conversation-state"
+import { summarizeConversation, textOfItem, type ConversationRow, type ConversationState } from "./conversation-state"
 import { captureTranscriptAccess, intendedTranscriptRoots } from "./transcript-access"
 import { ReplayRefusal } from "./fanout"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
@@ -720,7 +721,7 @@ describe("the second program through the same host", () => {
     await expect(host.steer(id, "first held")).rejects.toThrow(/no longer waiting/)
   })
 
-  test("prompts held for a turn that never ends go when the conversation rests", async () => {
+  test("prompts held for a turn that never ends wait through a rest and are sent once the conversation wakes", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Rested", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
@@ -729,9 +730,9 @@ describe("the second program through the same host", () => {
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "never heard" }])
     await host.rest(id, "person")
     await host.revive(id, { by: "person", then: "continue", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
-    await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the revived conversation")
+    await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("You said: never heard") ? true : undefined, "the held prompt after waking")
     expect(host.transcript(id)?.queue).toEqual([])
-    expect(said(host, id)).not.toContain("You said: never heard")
+    expect(userTexts(host, id).filter(text => text.includes("never heard"))).toHaveLength(1)
   })
 
   test("fork branches into a new session whose first prompt carries the prefix once", async () => {
@@ -5254,6 +5255,50 @@ describe("mail held behind a turn is never lost", () => {
     await host.rest(id, "person")
   })
 
+  const heldAtRest = async (voice: PromptVoice, words: string) => {
+    const reports: string[] = []
+    const notes: string[] = []
+    const { host } = await world({
+      report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) },
+      note: (...parts: unknown[]) => { notes.push(parts.map(String).join(" ")) },
+    })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Rested", program: fakeProgram })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
+    await host.prompt(id, { delivery: "queue", recall: null, message: words }, voice)
+    await until(() => host.transcript(id)?.queue.length === 1 ? true : undefined, "the held prompt")
+    const snapshots: ConversationState[] = []
+    const unsubscribe = host.subscribe(id, line => { if (line.type === "snapshot") snapshots.push(line.state) })
+    await host.rest(id, "person")
+    unsubscribe()
+    expect(snapshots.at(-1)?.status).toBe("exited")
+    expect(snapshots.at(-1)?.queue.map(row => row.message)).toEqual([words])
+    return { host, id, reports, notes }
+  }
+
+  const wokenTo = async (host: ConversationHost, id: string, words: string): Promise<void> => {
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
+    await until(() => userTexts(host, id).some(text => text.includes(words)) && host.transcript(id)?.status === "idle" ? true : undefined, "the held prompt spoken")
+    expect(userTexts(host, id).filter(text => text.includes(words))).toHaveLength(1)
+    expect(host.transcript(id)?.queue).toEqual([])
+  }
+
+  test("a person's message held behind a turn stays queued when the conversation is put to rest, and is sent after it wakes", async () => {
+    const { host, id, reports, notes } = await heldAtRest(PERSON, "my held words")
+    await wokenTo(host, id, "my held words")
+    expect([...reports, ...notes].filter(line => line.includes("dropped"))).toEqual([])
+    expect(notes).toContain(`[tend] 1 held message(s) for "${id}" stay queued because it was put to rest; they go when it is revived (1 from the person).`)
+    await host.rest(id, "person")
+  })
+
+  test("a station's prompt held behind a turn stays queued when the conversation is put to rest, and is sent after it wakes", async () => {
+    const { host, id, reports, notes } = await heldAtRest(spokenByStation("workers"), "station held words")
+    await wokenTo(host, id, "station held words")
+    expect([...reports, ...notes].filter(line => line.includes("dropped"))).toEqual([])
+    expect(notes).toContain(`[tend] 1 held message(s) for "${id}" stay queued because it was put to rest; they go when it is revived (1 from station "workers").`)
+    await host.rest(id, "person")
+  })
+
   test("held mail a dying program never read is still reported dropped", async () => {
     const reports: string[] = []
     const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
@@ -5268,7 +5313,7 @@ describe("mail held behind a turn is never lost", () => {
     })
     spawned[0]!.kill()
     await spokenOnce(host, id)
-    expect(reports).toContain(`[tend] 1 held message(s) for "${id}" were dropped because its agent program exited.`)
+    expect(reports).toContain(`[tend] 1 held message(s) for "${id}" were dropped because its agent program exited (1 mail).`)
     await host.rest(id, "person")
   })
 
