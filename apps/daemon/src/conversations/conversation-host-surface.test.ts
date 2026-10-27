@@ -22,7 +22,7 @@ import { fakeAgent, fakeSessionFileOf } from "../../../../packages/tend/src/test
 import { PERSON, spokenByStation, createConversationHost, type AgentProgramSpawn, type ConversationStreamLine } from "./conversation-host"
 import { contextPercentOf, summarizeConversation, textOfItem, type ConversationRow } from "./conversation-state"
 import { processGroupLedger } from "./process-groups"
-import { reviveRestedByDaemon } from "../bootstrap/boot-revive"
+import { reviveRestedByDaemon, standsIn } from "../bootstrap/boot-revive"
 import { alive, spawnDetachedGroup } from "./test-support/detached-group"
 import { realClock, realTimers } from "../runtime/timers"
 import { until } from "./test-support/waits"
@@ -128,7 +128,7 @@ describe("the conversation host", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     await reviveRestedByDaemon({
-      document: rebooted.writer.current(), machineId: "local",
+      document: rebooted.writer.current(), stands: standsIn(() => rebooted.writer.current(), "local"), machineId: "local",
       revive: id => rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
@@ -2166,7 +2166,7 @@ describe("the conversation host", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
-      document: rebooted.writer.current(), machineId: "local",
+      document: rebooted.writer.current(), stands: standsIn(() => rebooted.writer.current(), "local"), machineId: "local",
       revive: id => rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
@@ -2210,7 +2210,7 @@ describe("the conversation host", () => {
     const first = await rebootedWorld(directory)
     await first.host.bootReconcile()
     const cut = await reviveRestedByDaemon({
-      document: first.writer.current(), machineId: "local",
+      document: first.writer.current(), stands: standsIn(() => first.writer.current(), "local"), machineId: "local",
       revive: revived => first.host.revive(revived, { by: "person", then: "continue", program: unrunnable }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
       report: () => {},
@@ -2223,7 +2223,7 @@ describe("the conversation host", () => {
     const second = await rebootedWorld(directory)
     await second.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
-      document: second.writer.current(), machineId: "local",
+      document: second.writer.current(), stands: standsIn(() => second.writer.current(), "local"), machineId: "local",
       revive: revived => second.host.revive(revived, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })

@@ -59,7 +59,7 @@ import {
   isDaemonStartupInterrupted,
   type DaemonShutdown,
 } from "./daemon-sidecar-lifecycle"
-import { startBootRevive } from "./boot-revive"
+import { standsIn, startBootRevive } from "./boot-revive"
 import { createUpdateHolds, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-holds"
 import { startDaemonServer } from "../transport/daemon-server"
 import { writeOwnerFile } from "../state/owner-file"
@@ -1008,6 +1008,7 @@ const boot = bootDaemonWithRollback({
         clock: { now: realClock.now, ...realTimers },
         document: writer.current(),
         machineId,
+        stands: standsIn(() => writer.current(), machineId),
         revive: (id) => sessions.userVerbs().reviveForTend(id, { then: "continue" }),
       })
     })().catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))

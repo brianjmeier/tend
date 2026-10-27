@@ -55,7 +55,7 @@ import { ReplayRefusal } from "./fanout"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { decodeConversationItem } from "../../../../packages/protocol/src/conversation-wire"
 import { prepareLaunchFiles } from "./launch-files"
-import { reviveRestedByDaemon } from "../bootstrap/boot-revive"
+import { reviveRestedByDaemon, standsIn } from "../bootstrap/boot-revive"
 import type { ChildSpawn } from "./child"
 import { manualTimers } from "./test-support/manual-timers"
 import { realTimers } from "../runtime/timers"
@@ -5450,7 +5450,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
-      document: rebooted.writer.current(), machineId: "local",
+      document: rebooted.writer.current(), stands: standsIn(() => rebooted.writer.current(), "local"), machineId: "local",
       revive: revived => rebooted.host.revive(revived, { by: "automatic", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })

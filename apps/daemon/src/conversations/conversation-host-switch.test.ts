@@ -16,7 +16,7 @@ import { PERSON, TRANSCRIPT_MAX_ROWS, createConversationHost, type ConversationH
 import { textOfItem, type ConversationRow } from "./conversation-state"
 import { writeHandoffFiles } from "./handoff-file"
 import { HANDOFF_HISTORY_FILE, handoffNonce } from "./conversation-handoff"
-import { reviveRestedByDaemon } from "../bootstrap/boot-revive"
+import { reviveRestedByDaemon, standsIn } from "../bootstrap/boot-revive"
 import type { ChildSpawn } from "./child"
 import { realClock } from "../runtime/timers"
 import { until } from "./test-support/waits"
@@ -1122,7 +1122,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
-      document: rebooted.writer.current(),
+      document: rebooted.writer.current(), stands: standsIn(() => rebooted.writer.current(), "local"),
       machineId: "local",
       revive: (session) => rebooted.host.revive(session, { by: "person", then: "continue", program: b }),
       stopped: () => false,
