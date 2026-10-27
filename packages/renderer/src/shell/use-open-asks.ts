@@ -50,7 +50,44 @@ export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
           })),
       ),
     )
-    .sort((left, right) => left.ask.askedAt.localeCompare(right.ask.askedAt))
+    .sort(oldestFirst)
+
+export type AskSort = "oldest" | "newest" | "waiting" | "session"
+
+export type AskSession = { readonly sessionId: string; readonly sessionName: string }
+
+export type AskGroup = AskSession & { readonly rows: readonly OpenAskRow[] }
+
+function oldestFirst(left: OpenAskRow, right: OpenAskRow): number {
+  return left.ask.askedAt.localeCompare(right.ask.askedAt)
+}
+
+const ASK_ORDERS: Readonly<Record<AskSort, (left: OpenAskRow, right: OpenAskRow) => number>> = {
+  oldest: oldestFirst,
+  newest: (left, right) => oldestFirst(right, left),
+  waiting: (left, right) => Number(right.ask.wait.waits) - Number(left.ask.wait.waits) || oldestFirst(left, right),
+  session: (left, right) => left.sessionName.localeCompare(right.sessionName) || oldestFirst(left, right),
+}
+
+export const sortAsks = (rows: readonly OpenAskRow[], sort: AskSort): OpenAskRow[] => [...rows].sort(ASK_ORDERS[sort])
+
+export const filterAsks = (rows: readonly OpenAskRow[], sessionId: string | null): OpenAskRow[] =>
+  rows.filter((row) => sessionId === null || row.sessionId === sessionId)
+
+export const groupAsksBySession = (rows: readonly OpenAskRow[]): AskGroup[] => {
+  const groups = new Map<string, { sessionId: string; sessionName: string; rows: OpenAskRow[] }>()
+  for (const row of rows) {
+    const group = groups.get(row.sessionId) ?? { sessionId: row.sessionId, sessionName: row.sessionName, rows: [] }
+    group.rows.push(row)
+    groups.set(row.sessionId, group)
+  }
+  return [...groups.values()]
+}
+
+export const askSessionsOf = (rows: readonly OpenAskRow[]): AskSession[] =>
+  groupAsksBySession(rows)
+    .map(({ sessionId, sessionName }) => ({ sessionId, sessionName }))
+    .sort((left, right) => left.sessionName.localeCompare(right.sessionName))
 
 export const openAskCountsOf = (snapshot: TendBoardSnapshot | undefined): { readonly open: number; readonly waiting: number } =>
   (snapshot?.stations ?? []).reduce(

@@ -285,6 +285,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-131 — The log watcher says when each error last happened and files only errors that are still happening](upkeep/issues/131-log-watcher-files-only-current-errors.md) | bug | done |
 | [UPK-132 — The Questions page keeps its questions, and half-typed answers, through a dropped connection](upkeep/issues/132-questions-survive-a-dropped-connection.md) | bug | done |
 | [UPK-133 — Safety's gated-sessions pass stops when told, like its judge](upkeep/issues/133-safety-gated-pass-stops-when-told.md) | bug | done |
+| [UPK-134 — Questions page: open the asking agent and its board, group or filter by session, and sort](upkeep/issues/134-questions-page-opens-the-asker-groups-filters-and-sorts.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

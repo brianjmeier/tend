@@ -71,7 +71,7 @@ const sessionsWith = (overrides: Partial<TendSessionVerbsPort>): TendSessionVerb
   ...overrides,
 })
 
-function Harness({ port, opened }: { readonly port: TendSessionVerbsPort; readonly opened: string[] }) {
+function Harness({ port, opened, sessions = [] }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[] }) {
   const client = useMemo(
     () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port }),
     [port],
@@ -85,6 +85,8 @@ function Harness({ port, opened }: { readonly port: TendSessionVerbsPort; readon
       onRefuse={questions.refuse}
       onOpenPage={(row) => questions.openPage(row, (url) => opened.push(url))}
       onOpenText={questions.openText}
+      onOpenSession={(row) => sessions.push(row.sessionId)}
+      onOpenBoard={(row) => sessions.push(`board:${row.sessionId}`)}
       onRetry={() => void questions.read()}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
@@ -110,6 +112,8 @@ function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
         onRefuse={questions.refuse}
         onOpenPage={(row) => questions.openPage(row, () => {})}
         onOpenText={questions.openText}
+        onOpenSession={() => {}}
+        onOpenBoard={() => {}}
         onRetry={() => void questions.read()}
         draftOf={questions.draftOf}
         onDraft={questions.setDraft}
@@ -314,6 +318,8 @@ test("a stale surface renders its banner above the same cards", () => {
       onRefuse={() => {}}
       onOpenPage={() => {}}
       onOpenText={() => {}}
+      onOpenSession={() => {}}
+      onOpenBoard={() => {}}
       onRetry={() => {}}
       draftOf={(row) => blankDraftOf(row.ask)}
       onDraft={() => {}}
@@ -322,4 +328,48 @@ test("a stale surface renders its banner above the same cards", () => {
   expect(view.getByText(/^Can't reach Tend right now; these are the questions as of /)).toBeDefined()
   expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
   expect(view.getAllByRole("form")).toHaveLength(3)
+})
+
+const cardNames = (view: ReturnType<typeof render>) => view.getAllByRole("form").map((form) => form.getAttribute("aria-label"))
+
+test("pressing a card's session name opens that session's desk, and Open board opens it with the board in front", async () => {
+  const sessions: string[] = []
+  const view = render(<Harness port={sessionsWith({})} opened={[]} sessions={sessions} />)
+  const reviewer = await waitFor(() => view.getByRole("form", { name: "Reviewer: Merge now?" }))
+  fireEvent.click(within(reviewer).getByRole("button", { name: "Reviewer" }))
+  expect(sessions).toEqual(["sess-reviewer"])
+  fireEvent.click(within(reviewer).getByRole("button", { name: "Open board" }))
+  expect(sessions).toEqual(["sess-reviewer", "board:sess-reviewer"])
+})
+
+test("grouping by session heads each session with its count and its questions under it", async () => {
+  const view = render(<Harness port={sessionsWith({})} opened={[]} />)
+  await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  fireEvent.click(view.getByRole("switch", { name: "Group by session" }))
+  const headings = view.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)
+  expect(headings).toEqual(["Fixer · 1", "Reviewer · 2"])
+  const reviewerGroup = view.getByRole("group", { name: "Reviewer" })
+  expect(within(reviewerGroup).getAllByRole("form")).toHaveLength(2)
+})
+
+test("a session filter hides other sessions' questions, All brings them back, and the header keeps the full counts", async () => {
+  const view = render(<Harness port={sessionsWith({})} opened={[]} />)
+  await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  expect(view.getByText("3 open · 2 waiting")).toBeDefined()
+  const filter = view.getByRole("radiogroup", { name: "Session" })
+  fireEvent.click(within(filter).getByRole("radio", { name: "Reviewer" }))
+  await waitFor(() => expect(cardNames(view)).toEqual(["Reviewer: Merge now?", "Reviewer: Sign in to codex"]))
+  expect(view.getByText("3 open · 2 waiting")).toBeDefined()
+  fireEvent.click(within(filter).getByRole("radio", { name: "All" }))
+  await waitFor(() => expect(cardNames(view)).toHaveLength(3))
+})
+
+test("the sort choice reorders the list, oldest first by default", async () => {
+  const view = render(<Harness port={sessionsWith({})} opened={[]} />)
+  await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  expect(cardNames(view)).toEqual(["Fixer: Which branch?", "Reviewer: Merge now?", "Reviewer: Sign in to codex"])
+  fireEvent.click(within(view.getByRole("radiogroup", { name: "Sort" })).getByRole("radio", { name: "Newest first" }))
+  await waitFor(() => expect(cardNames(view)).toEqual(["Reviewer: Sign in to codex", "Reviewer: Merge now?", "Fixer: Which branch?"]))
+  fireEvent.click(within(view.getByRole("radiogroup", { name: "Sort" })).getByRole("radio", { name: "Waiting first" }))
+  await waitFor(() => expect(cardNames(view)).toEqual(["Fixer: Which branch?", "Reviewer: Sign in to codex", "Reviewer: Merge now?"]))
 })

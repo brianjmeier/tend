@@ -342,9 +342,13 @@ function QuestionsTab({
   client,
   state,
   bar,
+  onOpenSession,
+  onOpenBoard,
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
+  readonly onOpenSession: (sessionId: string) => void
+  readonly onOpenBoard: (sessionId: string) => void
   readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
 }) {
   const questions = useOpenAsks(client, state.snapshot)
@@ -356,6 +360,8 @@ function QuestionsTab({
       onRefuse={questions.refuse}
       onOpenPage={(row) => questions.openPage(row, openOutside)}
       onOpenText={questions.openText}
+      onOpenSession={(row) => onOpenSession(row.sessionId)}
+      onOpenBoard={(row) => onOpenBoard(row.sessionId)}
       onRetry={() => void questions.read()}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
@@ -1593,7 +1599,18 @@ export function Shell({
       case "archive":
         return <ArchiveTab client={client} state={state} stations={stations} bar={barOf(nav)} />
       case "questions":
-        return <QuestionsTab client={client} state={state} bar={barOf(nav)} />
+        return (
+          <QuestionsTab
+            client={client}
+            state={state}
+            bar={barOf(nav)}
+            onOpenSession={(id) => openSessionNow(id, "replace", path)}
+            onOpenBoard={(id) => {
+              openSessionNow(id, "replace", path)
+              requestBoard(id)
+            }}
+          />
+        )
       case "settings": {
         const openingSection = settingsSection ?? (isSettingsSection(tabRef.section) ? tabRef.section : undefined)
         return (
