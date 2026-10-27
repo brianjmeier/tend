@@ -14,6 +14,7 @@ R-272 (report 157). tidy-gecko, a PRs worker on the devbox, sent its replies to 
 
 - `apps/daemon/src/machines/home-mail.ts`. On a remote daemon, `routeMailHome` sends an agent's mail to a name this machine does not hold (live or archived) through `remoteAgentMailAdmission`, then into an outbox. The Mac's `startHomeMailCourier` long-polls `machines.homeMail.next` over the link it already keeps to each machine. It delivers each letter through its own routed `sessions.send` as the forwarded sender (the R-264 rule, in the other direction) and answers `machines.homeMail.answer`. There is still one sealed connection, and the devbox never dials the Mac.
 - Only the person's own socket caller collects or answers mail. An agent or a phone is refused.
+- The Mac delivers a letter only when the merged view says the handing machine holds its sender (`senderOn`). A remote daemon cannot sign mail as a Mac session or another machine's session.
 - If a name matches no session on any machine: 'No session called "X" on this Mac or <machine>. Live peers: …'. It names up to eight board callsigns, closest words first, and leaves out the sender.
 - If the Mac has not polled in the last 5 s, or does not collect the letter within 10 s, the refusal says the Mac is out of reach and that sending again before it reconnects will not help. If the Mac took a letter but gave no answer within a minute: "it may have arrived".
 - `docs/architecture.md` §6 has a paragraph on the path.

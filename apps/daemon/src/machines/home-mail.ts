@@ -181,12 +181,17 @@ const nearest = (reference: string, callsigns: readonly string[]): string[] => {
 }
 
 /** The Mac's side: a letter from a remote machine is delivered as its sender,
- *  or refused naming the live sessions the sender may have meant. */
+ *  when that machine holds the sender, or refused naming the live sessions the
+ *  sender may have meant. */
 export const homeMailDelivery = (options: {
   readonly holds: (reference: string) => boolean
   readonly livePeers: () => readonly string[]
+  readonly senderOn: (sessionId: string, machineId: string) => boolean
   readonly send: Procedure
 }) => async (machineId: string, letter: HomeLetter): Promise<unknown> => {
+  if (!options.senderOn(letter.sender.sessionId, machineId)) {
+    speakably(`${machineId} handed up mail from "${letter.sender.callsign}", which is not one of its sessions.`)
+  }
   const reference = referenceOf(letter.input) ?? ""
   if (!options.holds(reference)) {
     const peers = nearest(reference, options.livePeers().filter((callsign) => callsign !== letter.sender.callsign))

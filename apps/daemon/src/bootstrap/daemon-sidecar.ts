@@ -910,6 +910,10 @@ const boot = bootDaemonWithRollback({
         deliver: homeMailDelivery({
           holds: (reference) => holdsSession(writer.current(), reference) || rosterHolds(mergedSnapshots.current(), reference),
           livePeers: () => rosterCallsigns(mergedSnapshots.current()),
+          senderOn: (sessionId, machineId) => {
+            const owner = mergedSnapshots.sessionOwner(sessionId)
+            return owner.kind === "machine" && owner.machineId === machineId
+          },
           send: routedProcedures.procedures["sessions.send"]!,
         }),
         report: daemonReport,

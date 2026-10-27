@@ -63,7 +63,7 @@ const twoMachines = async (options: { readonly macLive: readonly string[]; reado
     scope: courier,
     timers: realTimers,
     machines: { machineIds: () => [DEVBOX], clientForMachine: () => client },
-    deliver: homeMailDelivery({ holds: (reference: string) => options.macLive.includes(reference), livePeers: () => options.macLive, send }),
+    deliver: homeMailDelivery({ holds: (reference: string) => options.macLive.includes(reference), livePeers: () => options.macLive, senderOn: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId, send }),
     report: () => {},
   })
   const unixFetch = fetch as typeof fetch & { (url: string, init: RequestInit & { readonly unix: string }): Promise<Response> }
@@ -150,4 +150,18 @@ test("only the Mac's own link collects mail handed up", async () => {
 
   await expect(outbox.procedures[HOME_MAIL_NEXT]!({ waitMs: 0 }, { caller: { kind: "agent", ...TIDY_GECKO, token: TOKEN } }))
     .rejects.toThrow("Only the Mac's link collects mail handed up from this machine.")
+})
+
+test("the Mac refuses a letter whose sender is not a session the handing machine holds", async () => {
+  const delivered: unknown[] = []
+  const deliver = homeMailDelivery({
+    holds: () => true,
+    livePeers: () => [],
+    senderOn: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId,
+    send: async (input) => { delivered.push(input); return {} },
+  })
+  const forged = { ticket: "t-1", sender: { sessionId: "session-local", stationId: "upkeep", callsign: "steady-whale" }, input: { id: "calm-otter", ...SEND } }
+
+  await expect(deliver(DEVBOX, forged)).rejects.toThrow(`${DEVBOX} handed up mail from "steady-whale", which is not one of its sessions.`)
+  expect(delivered).toEqual([])
 })
