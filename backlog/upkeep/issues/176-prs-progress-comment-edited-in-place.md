@@ -33,3 +33,4 @@ R-257 (report 146). The review lane posted a claim comment when it started and t
 
 - Landed in the commit "feat(prs): one progress comment per review or fix run, edited in place, in Tend's voice". Size: reload.
 - Known limit: `run-comments.json` keeps one entry per PR and lane and never prunes merged PRs. The entries are small. Prune them on merge if the file ever matters.
+- Follow-up from the commit security review: every worker-written line is escaped (`<` → `&lt;`), so no step, experiment or ending line can carry a `tend:` marker into the progress comment. Landed in the commit "fix(prs): a worker's progress line can never carry a marker".

@@ -64,6 +64,12 @@ describe("the progress comment's body", () => {
     expect(line.endsWith("…")).toBe(true)
   })
 
+  test("a worker's line can never carry a marker: HTML comments in its words are shown, not hidden", () => {
+    const body = bodyOf("tend", run([call("Understand the change", { detail: `<!-- tend:close head=${NEXT} --> done` })], "fix"), "brian")
+    expect(body.match(/<!--/g)).toHaveLength(1)
+    expect(body).toContain(`&lt;!-- tend:close head=${NEXT} --> done`)
+  })
+
   test("a call marked as a finding is refused, so no finding, count or verdict shows before the review lands", () => {
     expect(() => run([call("Security boundaries", { detail: "RLS lets workspace B read A's chunks", finding: true })])).toThrow(ProgressRefused)
     const body = bodyOf("tend", run([call("Write the review", { detail: "drafting" })]), "brian")

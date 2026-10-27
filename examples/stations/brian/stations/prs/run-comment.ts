@@ -51,7 +51,7 @@ export type ProgressCall = {
 export class ProgressRefused extends Error {}
 
 export const capped = (text: string): string => {
-  const flat = text.replace(/\s+/g, " ").trim()
+  const flat = text.replace(/\s+/g, " ").trim().replace(/</g, "&lt;")
   return [...flat].length <= LINE_CAP ? flat : `${[...flat].slice(0, LINE_CAP - 1).join("").trimEnd()}…`
 }
 const leafOf = (symbol: string | null): string => (symbol !== null && AGENT_LEAVES.includes(symbol) ? symbol : LEAVES.experiment)
