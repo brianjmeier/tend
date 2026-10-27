@@ -165,11 +165,16 @@ type Roster = { readonly stations: readonly { readonly sessions: readonly { read
 export const rosterHolds = (roster: Roster, reference: string): boolean =>
   roster.stations.some((station) => station.sessions.some((session) => session.id === reference || session.callsign === reference))
 
-type MachineRoster = { readonly stations: readonly { readonly id: string; readonly sessions: readonly { readonly id: string; readonly callsign: string; readonly machine: string }[] }[] }
+type OwnedRoster = {
+  current(): Roster & { readonly stations: readonly { readonly id: string }[] }
+  sessionOwner(sessionId: string): { readonly kind: "machine"; readonly machineId: string } | { readonly kind: "ambiguous" | "unknown" }
+}
 
-export const rosterSender = (roster: MachineRoster, sessionId: string, machineId: string): Sender | undefined => {
-  for (const station of roster.stations) {
-    const session = station.sessions.find((candidate) => candidate.id === sessionId && candidate.machine === machineId)
+export const rosterSender = (view: OwnedRoster, sessionId: string, machineId: string): Sender | undefined => {
+  const owner = view.sessionOwner(sessionId)
+  if (owner.kind !== "machine" || owner.machineId !== machineId) return undefined
+  for (const station of view.current().stations) {
+    const session = station.sessions.find((candidate) => candidate.id === sessionId)
     if (session !== undefined) return { sessionId, stationId: station.id, callsign: session.callsign }
   }
   return undefined

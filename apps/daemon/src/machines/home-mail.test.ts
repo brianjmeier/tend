@@ -10,11 +10,14 @@ import { realTimers } from "../../../../packages/protocol/src/timers"
 import { NO_ATTACHMENTS } from "../test-support/launch-environment"
 import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
+import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import {
   createHomeMailOutbox,
   HOME_MAIL_NEXT,
   HOME_MAIL_PICKUP_MS,
   homeMailDelivery,
+  rosterSender,
   routeMailHome,
   startHomeMailCourier,
 } from "./home-mail"
@@ -167,4 +170,30 @@ test("the Mac refuses a letter whose sender is not a session the handing machine
 
   await deliver(DEVBOX, { ...forged, sender: { ...TIDY_GECKO, stationId: "upkeep", callsign: "steady-whale" } })
   expect(delivered).toEqual([{ input: forged.input, caller: { kind: "agent", forwarded: true, ...TIDY_GECKO } }])
+})
+
+const sessionOn = (id: string, callsign: string, machine: string) => ({
+  id, callsign, identityRevision: 0, displayName: callsign, alive: true, machine, terminal: "zellij",
+  mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+})
+
+test("a sender is the handing machine's only when the Mac's own view of that link owns it, not when its snapshot says so", () => {
+  const mac: SnapshotSource = {
+    current: () => ({ revision: 1, stations: [{ id: "upkeep", title: "Upkeep", updatedRevision: 1, draw: null, view: null, frame: null,
+      sessions: [sessionOn("session-local", "steady-whale", "local")] }] }),
+    subscribe: () => () => {},
+  }
+  const view = createInstallationView({ local: mac })
+  const devbox = view.machine(DEVBOX, "dev-brian")
+  devbox.registerStation("prs", "PRs")
+  devbox.beginStream("daemon", "stream").publish({ revision: 1, stations: [{ id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, frame: null,
+    sessions: [sessionOn(TIDY_GECKO.sessionId, "tidy-gecko", DEVBOX), sessionOn("session-local", "steady-whale", DEVBOX), sessionOn("sess-claims-other", "calm-otter", "local")] }] })
+  try {
+    expect(rosterSender(view, TIDY_GECKO.sessionId, DEVBOX)).toEqual(TIDY_GECKO)
+    expect(rosterSender(view, "session-local", DEVBOX)).toBeUndefined()
+    expect(rosterSender(view, "sess-claims-other", "local")).toBeUndefined()
+    expect(rosterSender(view, "sess-claims-other", "elsewhere")).toBeUndefined()
+  } finally {
+    view.stop()
+  }
 })
