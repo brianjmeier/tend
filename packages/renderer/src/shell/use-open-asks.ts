@@ -10,6 +10,7 @@ import { useTimers } from "../../../kit/src/index"
 export type OpenAskRow = {
   readonly key: string
   readonly machine: string
+  readonly machineName: string
   readonly sessionId: string
   readonly sessionName: string
   readonly stationTitle: string
@@ -34,6 +35,8 @@ export type AskDraft = { readonly chosen: readonly string[]; readonly own: reado
 
 export const blankDraftOf = (ask: SessionAsk): AskDraft => ({ chosen: ask.questions.map(() => ""), own: ask.questions.map(() => "") })
 
+export const THIS_MACHINE = "this machine"
+
 export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
   listing.hosts
     .flatMap((host) =>
@@ -43,6 +46,7 @@ export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
           .map((ask) => ({
             key: `${session.id}\u0000${ask.id}`,
             machine: host.machine,
+            machineName: host.local ? THIS_MACHINE : host.machine,
             sessionId: session.id,
             sessionName: session.displayName.length > 0 ? session.displayName : session.id,
             stationTitle: session.stationTitle.length > 0 ? session.stationTitle : session.stationId,
@@ -54,9 +58,9 @@ export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
 
 export type AskSort = "oldest" | "newest" | "waiting" | "session"
 
-export type AskSession = { readonly sessionId: string; readonly sessionName: string }
+export type AskSession = { readonly sessionId: string; readonly sessionName: string; readonly stationTitle: string; readonly machineName: string }
 
-export type AskGroup = AskSession & { readonly rows: readonly OpenAskRow[] }
+export type AskGroup = { readonly sessionId: string; readonly sessionName: string; readonly rows: readonly OpenAskRow[] }
 
 function oldestFirst(left: OpenAskRow, right: OpenAskRow): number {
   return left.ask.askedAt.localeCompare(right.ask.askedAt)
@@ -86,8 +90,8 @@ export const groupAsksBySession = (rows: readonly OpenAskRow[]): AskGroup[] => {
 
 export const askSessionsOf = (rows: readonly OpenAskRow[]): AskSession[] =>
   groupAsksBySession(rows)
-    .map(({ sessionId, sessionName }) => ({ sessionId, sessionName }))
-    .sort((left, right) => left.sessionName.localeCompare(right.sessionName))
+    .map(({ sessionId, sessionName, rows: [first] }) => ({ sessionId, sessionName, stationTitle: first!.stationTitle, machineName: first!.machineName }))
+    .sort((left, right) => left.sessionName.localeCompare(right.sessionName) || left.machineName.localeCompare(right.machineName))
 
 export const openAskCountsOf = (snapshot: TendBoardSnapshot | undefined): { readonly open: number; readonly waiting: number } =>
   (snapshot?.stations ?? []).reduce(

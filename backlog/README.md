@@ -296,6 +296,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-142 — The usage-limit handoff tells the new agent it owns the work, not that it fills in until the old one returns](upkeep/issues/142-handoff-tells-the-new-agent-it-owns-the-work.md) | bug | done |
 | [UPK-143 — A PRs press that worked on GitHub reports success when its follow-up mail fails](upkeep/issues/143-a-press-that-worked-reports-success-when-its-follow-up-mail-fails.md) | bug | done |
 | [UPK-144 — The Backlog loop stops when told](upkeep/issues/144-backlog-loop-stops-when-told.md) | bug | done |
+| [UPK-145 — Questions page filters live in ⌘K like every other page, with sessions you can tell apart](upkeep/issues/145-questions-filters-live-in-cmd-k.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import type { SessionAsk } from "../../../protocol/src/session-ask"
 import { askSessionsOf, filterAsks, groupAsksBySession, sortAsks, type OpenAskRow } from "./use-open-asks"
 
-const row = (id: string, sessionId: string, sessionName: string, askedAt: string, waits: boolean): OpenAskRow => {
+const row = (id: string, sessionId: string, sessionName: string, askedAt: string, waits: boolean, machineName = "this machine"): OpenAskRow => {
   const ask: SessionAsk = {
     id,
     askedAt,
@@ -13,7 +13,7 @@ const row = (id: string, sessionId: string, sessionName: string, askedAt: string
     wait: waits ? { waits: true } : { waits: false, assumption: "it goes on" },
     answer: null,
   }
-  return { key: `${sessionId}\u0000${id}`, machine: "local", sessionId, sessionName, stationTitle: "Workers", ask }
+  return { key: `${sessionId}\u0000${id}`, machine: "local", machineName, sessionId, sessionName, stationTitle: "Workers", ask }
 }
 
 const rows: readonly OpenAskRow[] = [
@@ -46,8 +46,16 @@ test("a session filter keeps only that session's questions, and no filter keeps 
   expect(ids(filterAsks(rows, null))).toEqual(["a", "b", "c", "d"])
 })
 
-test("the sessions with open questions are listed once each, by name", () => {
-  expect(askSessionsOf(rows)).toEqual([{ sessionId: "sess-a", sessionName: "Apple" }, { sessionId: "sess-z", sessionName: "Zebra" }])
+test("the sessions with open questions are listed once each, by name, with their station and machine", () => {
+  expect(askSessionsOf(rows)).toEqual([
+    { sessionId: "sess-a", sessionName: "Apple", stationTitle: "Workers", machineName: "this machine" },
+    { sessionId: "sess-z", sessionName: "Zebra", stationTitle: "Workers", machineName: "this machine" },
+  ])
+})
+
+test("two sessions sharing a name on different machines are two sessions, told apart by machine", () => {
+  const twins = [row("a", "sess-mac", "backlog lead", "2026-10-26T09:00:00.000Z", true), row("b", "sess-devbox", "backlog lead", "2026-10-26T09:05:00.000Z", true, "devbox")]
+  expect(askSessionsOf(twins).map((held) => [held.sessionId, held.machineName])).toEqual([["sess-devbox", "devbox"], ["sess-mac", "this machine"]])
 })
 
 test("grouping by session keeps each group in the given order, groups in first-seen order", () => {

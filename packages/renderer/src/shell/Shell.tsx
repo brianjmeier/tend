@@ -109,7 +109,7 @@ import {
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { ArchivePage } from "./ArchivePage"
-import { QuestionsPage } from "./QuestionsPage"
+import { QuestionsPage, type QuestionsCommandCenter } from "./QuestionsPage"
 import { HomePage } from "./HomePage"
 import { CommandPalette } from "./CommandPalette"
 import { StationCommandCenter } from "./StationCommandCenter"
@@ -342,11 +342,13 @@ function QuestionsTab({
   client,
   state,
   bar,
+  commandCenter,
   onOpenSession,
   onOpenBoard,
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
+  readonly commandCenter: QuestionsCommandCenter
   readonly onOpenSession: (sessionId: string) => void
   readonly onOpenBoard: (sessionId: string) => void
   readonly bar: { readonly phone?: boolean; readonly nav?: PaneNav; readonly inset?: boolean }
@@ -365,6 +367,7 @@ function QuestionsTab({
       onRetry={() => void questions.read()}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
+      commandCenter={commandCenter}
       {...bar}
     />
   )
@@ -562,6 +565,20 @@ export function Shell({
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
+  const openCommandCenter = useCallback((mode: CommandCenterMode) => {
+    const opening = ++commandCenterOpening.current
+    setPalette({ query: "", mode, opening })
+    return () => setPalette((held) => held?.opening === opening ? null : held)
+  }, [])
+  const questionsCommandCenter = useMemo(() => ({
+    register: (mode: () => CommandCenterMode) => {
+      stationCommandModes.current.set(QUESTIONS_TAB, mode)
+      return () => {
+        if (stationCommandModes.current.get(QUESTIONS_TAB) === mode) stationCommandModes.current.delete(QUESTIONS_TAB)
+      }
+    },
+    open: openCommandCenter,
+  }), [openCommandCenter])
   const [sectionMenu, setSectionMenu] = useState<{
     readonly stationId: string
     readonly at: { readonly x: number; readonly y: number }
@@ -1062,11 +1079,7 @@ export function Shell({
     return {
       key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
       open: (key, how) => openTab(deskTab(stationId, key), how),
-      openCommandCenter: (mode) => {
-        const opening = ++commandCenterOpening.current
-        setPalette({ query: "", mode, opening })
-        return () => setPalette((held) => held?.opening === opening ? null : held)
-      },
+      openCommandCenter,
       registerCommandCenter: (mode) => {
         stationCommandModes.current.set(stationId, mode)
         return () => {
@@ -1236,7 +1249,7 @@ export function Shell({
       case "palette": {
         const active = focusedTile?.active
         const ref = active === undefined ? null : decodeTab(active)
-        const stationMode = ref?.kind === "page" ? stationCommandModes.current.get(ref.stationId) : undefined
+        const stationMode = ref?.kind === "page" || ref?.kind === "questions" ? stationCommandModes.current.get(active!) : undefined
         if (stationMode !== undefined) {
           if (palette !== null) setPalette(null)
           else {
@@ -1604,6 +1617,7 @@ export function Shell({
             client={client}
             state={state}
             bar={barOf(nav)}
+            commandCenter={questionsCommandCenter}
             onOpenSession={(id) => openSessionNow(id, "replace", path)}
             onOpenBoard={(id) => {
               openSessionNow(id, "replace", path)

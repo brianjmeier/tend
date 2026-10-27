@@ -2,9 +2,13 @@ import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
 import { useMemo } from "react"
-import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
-import { createFakeTendClient, type TendSessionVerbsPort } from "../../../protocol/src/client"
+import type { CommandCenterItem, CommandCenterMode } from "../../../kit/src/index"
+
+import { TendApp } from "../app/App"
+import { reloadBoardPreferences } from "../boards/board-preferences"
+import { createFakeTendClient, type TendClientState, type TendSessionVerbsPort } from "../../../protocol/src/client"
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import type { SessionAsk } from "../../../protocol/src/session-ask"
 import type { SessionAnswerAskInput } from "../../../tend/src/index"
@@ -12,7 +16,11 @@ import { QuestionsPage } from "./QuestionsPage"
 import { blankDraftOf, openAskRowsOf, useOpenAsks } from "./use-open-asks"
 import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+  reloadBoardPreferences()
+})
 
 const ask = (id: string, overrides: Partial<SessionAsk> = {}): SessionAsk => ({
   id,
@@ -71,7 +79,13 @@ const sessionsWith = (overrides: Partial<TendSessionVerbsPort>): TendSessionVerb
   ...overrides,
 })
 
-function Harness({ port, opened, sessions = [] }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[] }) {
+type CommandCenterProbe = { registered: (() => CommandCenterMode) | null; opened: CommandCenterMode[] }
+
+const ignoredCommandCenter = { register: () => () => {}, open: () => () => {} }
+
+const probeOf = (): CommandCenterProbe => ({ registered: null, opened: [] })
+
+function Harness({ port, opened, sessions = [], probe = probeOf() }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[]; readonly probe?: CommandCenterProbe }) {
   const client = useMemo(
     () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port }),
     [port],
@@ -90,6 +104,18 @@ function Harness({ port, opened, sessions = [] }: { readonly port: TendSessionVe
       onRetry={() => void questions.read()}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
+      commandCenter={{
+        register: (mode) => {
+          probe.registered = mode
+          return () => {
+            if (probe.registered === mode) probe.registered = null
+          }
+        },
+        open: (mode) => {
+          probe.opened.push(mode)
+          return () => {}
+        },
+      }}
     />
   )
 }
@@ -117,6 +143,7 @@ function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
         onRetry={() => void questions.read()}
         draftOf={questions.draftOf}
         onDraft={questions.setDraft}
+        commandCenter={ignoredCommandCenter}
       />
     </>
   )
@@ -323,6 +350,7 @@ test("a stale surface renders its banner above the same cards", () => {
       onRetry={() => {}}
       draftOf={(row) => blankDraftOf(row.ask)}
       onDraft={() => {}}
+      commandCenter={ignoredCommandCenter}
     />,
   )
   expect(view.getByText(/^Can't reach Tend right now; these are the questions as of /)).toBeDefined()
@@ -342,34 +370,118 @@ test("pressing a card's session name opens that session's desk, and Open board o
   expect(sessions).toEqual(["sess-reviewer", "board:sess-reviewer"])
 })
 
-test("grouping by session heads each session with its count and its questions under it", async () => {
+const rowsOf = (mode: CommandCenterMode, query = ""): CommandCenterItem[] => mode.search(query).flatMap((section) => section.rows)
+
+const pick = (mode: CommandCenterMode, title: string, subtitle?: string): CommandCenterMode | void => {
+  const row = rowsOf(mode).find((held) => held.title === title && (subtitle === undefined || held.subtitle === subtitle))
+  if (row === undefined) throw new Error(`No row "${title}" in ${mode.title}`)
+  let next: CommandCenterMode | void = undefined
+  act(() => {
+    next = row.onSelect()
+  })
+  return next
+}
+
+const commandModeOf = async (probe: CommandCenterProbe): Promise<CommandCenterMode> => waitFor(() => {
+  if (probe.registered === null) throw new Error("The Questions page has not registered its command mode yet.")
+  return probe.registered()
+})
+
+test("the page draws no switch or segmented controls; its filters live in its command mode", async () => {
   const view = render(<Harness port={sessionsWith({})} opened={[]} />)
   await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
-  fireEvent.click(view.getByRole("switch", { name: "Group by session" }))
+  expect(view.queryByRole("switch")).toBeNull()
+  expect(view.queryByRole("radiogroup", { name: "Sort" })).toBeNull()
+  expect(view.queryByRole("radiogroup", { name: "Session" })).toBeNull()
+})
+
+test("grouping by session from the command mode heads each session with its count and its questions under it", async () => {
+  const probe = probeOf()
+  const view = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} />)
+  await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  const mode = await commandModeOf(probe)
+  expect(mode.search("").map((section) => section.label)).toContain("Filters")
+  pick(mode, "Group by session")
   const headings = view.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)
   expect(headings).toEqual(["Fixer · 1", "Reviewer · 2"])
   const reviewerGroup = view.getByRole("group", { name: "Reviewer" })
   expect(within(reviewerGroup).getAllByRole("form")).toHaveLength(2)
+  pick(await commandModeOf(probe), "Ungroup")
+  expect(view.queryAllByRole("heading", { level: 3 })).toHaveLength(0)
 })
 
-test("a session filter hides other sessions' questions, All brings them back, and the header keeps the full counts", async () => {
-  const view = render(<Harness port={sessionsWith({})} opened={[]} />)
+test("a session chosen in the command mode hides other sessions' questions, All sessions brings them back, and the header keeps the full counts", async () => {
+  const probe = probeOf()
+  const view = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} />)
   await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
   expect(view.getByText("3 open · 2 waiting")).toBeDefined()
-  const filter = view.getByRole("radiogroup", { name: "Session" })
-  fireEvent.click(within(filter).getByRole("radio", { name: "Reviewer" }))
+  const sessions = pick(await commandModeOf(probe), "Filter by session") as CommandCenterMode
+  pick(sessions, "Reviewer", "Pull requests · brian@dev.internal")
   await waitFor(() => expect(cardNames(view)).toEqual(["Reviewer: Merge now?", "Reviewer: Sign in to codex"]))
   expect(view.getByText("3 open · 2 waiting")).toBeDefined()
-  fireEvent.click(within(filter).getByRole("radio", { name: "All" }))
+  expect(view.getByRole("button", { name: "Showing Reviewer (brian@dev.internal) · oldest first" })).toBeDefined()
+  const sessionsAgain = pick(await commandModeOf(probe), "Filter by session") as CommandCenterMode
+  pick(sessionsAgain, "All sessions")
   await waitFor(() => expect(cardNames(view)).toHaveLength(3))
 })
 
-test("the sort choice reorders the list, oldest first by default", async () => {
-  const view = render(<Harness port={sessionsWith({})} opened={[]} />)
+test("the sort chosen in the command mode reorders the list, oldest first by default, and Clear filters goes back", async () => {
+  const probe = probeOf()
+  const view = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} />)
   await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
   expect(cardNames(view)).toEqual(["Fixer: Which branch?", "Reviewer: Merge now?", "Reviewer: Sign in to codex"])
-  fireEvent.click(within(view.getByRole("radiogroup", { name: "Sort" })).getByRole("radio", { name: "Newest first" }))
+  pick(pick(await commandModeOf(probe), "Sort") as CommandCenterMode, "Newest first")
   await waitFor(() => expect(cardNames(view)).toEqual(["Reviewer: Sign in to codex", "Reviewer: Merge now?", "Fixer: Which branch?"]))
-  fireEvent.click(within(view.getByRole("radiogroup", { name: "Sort" })).getByRole("radio", { name: "Waiting first" }))
+  pick(pick(await commandModeOf(probe), "Sort") as CommandCenterMode, "Waiting first")
   await waitFor(() => expect(cardNames(view)).toEqual(["Fixer: Which branch?", "Reviewer: Sign in to codex", "Reviewer: Merge now?"]))
+  pick(await commandModeOf(probe), "Clear filters")
+  await waitFor(() => expect(cardNames(view)).toEqual(["Fixer: Which branch?", "Reviewer: Merge now?", "Reviewer: Sign in to codex"]))
+})
+
+const twinLeads = (): OpenAsksListing => ({
+  hosts: [
+    { machine: "local", local: true, sessions: [{ id: "sess-mac-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:mac", { questions: [{ question: "Spec on the Mac?", options: [], answer: { kind: "words" } }] })] }] },
+    { machine: "devbox", local: false, sessions: [{ id: "sess-devbox-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:devbox", { questions: [{ question: "Spec on the devbox?", options: [], answer: { kind: "words" } }] })] }] },
+  ],
+  unreachable: [],
+})
+
+test("two sessions named alike on different machines are two choices with their station and machine, and choosing one shows only its questions", async () => {
+  const probe = probeOf()
+  const view = render(<Harness port={sessionsWith({ openAsks: async () => twinLeads() })} opened={[]} probe={probe} />)
+  await waitFor(() => expect(cardNames(view)).toHaveLength(2))
+  const sessions = pick(await commandModeOf(probe), "Filter by session") as CommandCenterMode
+  const leads = rowsOf(sessions).filter((row) => row.title === "backlog lead")
+  expect(leads.map((row) => row.subtitle).sort()).toEqual(["Backlog · devbox", "Backlog · this machine"])
+  pick(sessions, "backlog lead", "Backlog · devbox")
+  await waitFor(() => expect(cardNames(view)).toEqual(["backlog lead: Spec on the devbox?"]))
+})
+
+test("pressing the filter line opens the command mode on its filters", async () => {
+  const probe = probeOf()
+  const view = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} />)
+  await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  fireEvent.click(view.getByRole("button", { name: "Showing all sessions · oldest first" }))
+  expect(probe.opened).toHaveLength(1)
+  expect(probe.opened[0]!.search("")[0]!.label).toBe("Filters")
+})
+
+test("Cmd K on the Questions tab opens its filters, and a session chosen there filters the list", async () => {
+  const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [], machinePins: [] } }
+  const client = createFakeTendClient(state, { sessions: sessionsWith({ openAsks: async () => twinLeads() }) })
+  window.localStorage.setItem("tend.board", JSON.stringify({ workspace: { active: "p:questions", tree: { kind: "tile", tabs: ["p:questions"], active: "p:questions" } } }))
+  reloadBoardPreferences()
+  const view = render(<TendApp client={client} />)
+  await view.findByRole("form", { name: "backlog lead: Spec on the devbox?" })
+  fireEvent.keyDown(window, { key: "k", metaKey: true })
+  const center = view.getByRole("combobox", { name: "Questions" })
+  expect(view.getByText("Filters")).toBeDefined()
+  fireEvent.input(center, { target: { value: "session" } })
+  fireEvent.keyDown(center, { key: "Enter" })
+  view.getByRole("combobox", { name: "Filter by session" })
+  const leads = view.getAllByRole("option").filter((option) => option.textContent?.startsWith("backlog lead"))
+  expect(leads.map((option) => option.textContent)).toEqual(["backlog leadBacklog · devbox", "backlog leadBacklog · this machine"])
+  fireEvent.click(leads[0]!)
+  await waitFor(() => expect(view.queryByRole("form", { name: "backlog lead: Spec on the Mac?" })).toBeNull())
+  expect(view.getByRole("form", { name: "backlog lead: Spec on the devbox?" })).toBeDefined()
 })
