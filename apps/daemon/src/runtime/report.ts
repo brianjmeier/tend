@@ -5,6 +5,8 @@ export type Report = (message: string, detail?: unknown) => void
 
 export const report: Report = (message, detail) => daemonLog.error(message, detail)
 
+export const inform: Report = (message, detail) => daemonLog.info(message, detail)
+
 export const reporterOf = (own: Report | undefined): Report => own ?? report
 
 export const reportFailure = (message: string, to: Report = report) =>

@@ -804,6 +804,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       machineId: sessionRecord(world, id)!.machine,
       timers: fakeTimers().timers,
       now: () => MAIL_CLOCK_AT,
+      note: () => {},
       port: {
         readinessOf: () => MAIL_READY,
         revive: async () => {},
@@ -838,6 +839,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       machineId: sessionRecord(world, id)!.machine,
       timers: fakeTimers().timers,
       now: () => MAIL_CLOCK_AT,
+      note: () => {},
       port: {
         readinessOf: () => MAIL_READY,
         revive: async () => {},
@@ -2710,7 +2712,7 @@ removeTemporaryDirectoriesAfterAll(async () => {
 describe("mail to a session whose checkout is gone", () => {
   const GONE_REASON = "Its checkout \"/clones/gone/checkout\" is gone."
 
-  const deliveryWith = (world: World, readinessOf: (session: { id: string }) => MailReadiness, reported: string[]) => {
+  const deliveryWith = (world: World, readinessOf: (session: { id: string }) => MailReadiness, reported: string[], noted: string[] = []) => {
     const fake = fakeTimers()
     const delivered: { id: string; message: string }[] = []
     const revived: string[] = []
@@ -2721,6 +2723,7 @@ describe("mail to a session whose checkout is gone", () => {
       timers: fake.timers,
       now: () => MAIL_CLOCK_AT,
       report: (message) => { reported.push(message) },
+      note: (message) => { noted.push(message) },
       port: {
         readinessOf: (_stationId, session) => readinessOf(session),
         revive: async (id) => { revived.push(id) },
@@ -2810,6 +2813,69 @@ describe("mail to a session whose checkout is gone", () => {
     expect(toRecipient).toHaveLength(1)
     expect(toRecipient[0]!.message).toContain("after it came back")
     expect(toRecipient[0]!.message).not.toContain("while gone")
+  })
+
+  const archiveFinishes = async (world: World, id: string) => {
+    await world.writer.write((document) => {
+      const station = document.stations.find((candidate) => candidate.sessions.some((session) => session.id === id))!
+      const session = station.sessions.find((candidate) => candidate.id === id)!
+      return {
+        ...document,
+        stations: document.stations.map((candidate) => ({ ...candidate, sessions: candidate.sessions.filter((kept) => kept.id !== id) })),
+        archived: [...document.archived, { stationId: station.id, session }],
+      }
+    })
+  }
+
+  test("a session being archived holds its mail with one info line and no error, and is not woken", async () => {
+    const { world, sender, recipient } = await twoSessions()
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "review PR 12" }, { kind: "agent", sessionId: sender })
+    const reported: string[] = []
+    const noted: string[] = []
+    const { delivery, delivered, revived, scheduled } = deliveryWith(world, (session) =>
+      session.id === recipient ? { kind: "archiving" } : MAIL_READY, reported, noted)
+
+    delivery.start()
+    await delivery.settled()
+    for (const title of ["one", "two", "three"]) {
+      await nudge(world, title)
+      await delivery.settled()
+    }
+
+    expect(reported).toEqual([])
+    expect(noted).toEqual([`[tend] mail for "${recipient}" waits while it is archived.`])
+    expect(revived).toEqual([])
+    expect(delivered.filter((entry) => entry.id === recipient)).toEqual([])
+    expect(scheduled.filter((entry) => !entry.cleared)).toEqual([])
+    expect(noticesTo(world, sender)).toEqual([])
+  })
+
+  test("once the archive finishes, each agent sender is told once that the mail was not delivered, and nothing is tried again", async () => {
+    const { world, sender, recipient } = await twoSessions()
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "review PR 12" }, { kind: "agent", sessionId: sender })
+    const reported: string[] = []
+    const { delivery, delivered, revived, scheduled } = deliveryWith(world, (session) =>
+      session.id === recipient ? { kind: "archiving" } : MAIL_READY, reported)
+    delivery.start()
+    await delivery.settled()
+    const callsign = sessionRecord(world, recipient)!.callsign
+
+    await archiveFinishes(world, recipient)
+    await delivery.settled()
+    for (const title of ["one", "two"]) {
+      await nudge(world, title)
+      await delivery.settled()
+    }
+
+    expect(reported).toEqual([])
+    expect(revived).toEqual([])
+    expect(delivered.filter((entry) => entry.id === recipient)).toEqual([])
+    expect(scheduled.filter((entry) => !entry.cleared)).toEqual([])
+    const notices = noticesTo(world, sender)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]!.body).toContain(callsign)
+    expect(notices[0]!.body).toContain("review PR 12")
+    expect(notices[0]!.body).toContain("archived")
   })
 
   test("a booting session still waits quietly, then gets its mail", async () => {

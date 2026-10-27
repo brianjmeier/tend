@@ -4955,6 +4955,7 @@ describe("releasing idle conversations", () => {
       machineId: recordOf(writer, id)!.machine,
       timers: clock.timers,
       now: clock.now,
+      note: () => {},
       port: {
         readinessOf: () => MAIL_READY,
         revive: (recipient) => host.revive(recipient, { by: "automatic", then: "continue", program: target }),
@@ -5188,13 +5189,17 @@ describe("releasing idle conversations", () => {
 })
 
 describe("mail held behind a turn is never lost", () => {
-  const mailed = async (options: { spawnProcess?: NonNullable<Parameters<typeof world>[0]>["spawnProcess"]; program?: AgentProgramSpawn; report?: Report } = {}) => {
+  const mailed = async (options: { spawnProcess?: NonNullable<Parameters<typeof world>[0]>["spawnProcess"]; program?: AgentProgramSpawn; report?: Report; note?: Report } = {}) => {
     const program = options.program ?? fakeProgram
     const { host, writer, runtime, directory } = await world({
       ...(options.spawnProcess === undefined ? {} : { spawnProcess: options.spawnProcess }),
       ...(options.report === undefined ? {} : { report: options.report }),
+      ...(options.note === undefined ? {} : { note: options.note }),
     })
-    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"),
+      ...(options.report === undefined ? {} : { report: options.report }),
+      ...(options.note === undefined ? {} : { note: options.note }),
+    })
     sessions.wireConversations(host)
     sessions.wireHosting({
       declaredFacts: () => ({ machine: "local", terminal: "unused", agent: program.id }),
@@ -5227,6 +5232,41 @@ describe("mail held behind a turn is never lost", () => {
     await spokenOnce(host, id)
     await sessions.mailDelivery.settled()
     expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
+    await host.rest(id, "person")
+  })
+
+  test("mail held when a conversation is put to rest goes back to its mailbox with an info line, no error and no \"dropped\", and is spoken after it wakes", async () => {
+    const reports: string[] = []
+    const notes: string[] = []
+    const { host, writer, sessions, id } = await mailed({
+      report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) },
+      note: (...parts: unknown[]) => { notes.push(parts.map(String).join(" ")) },
+    })
+    await host.rest(id, "person")
+    await spokenOnce(host, id)
+    await sessions.mailDelivery.settled()
+    expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
+    expect(reports.filter(line => line.includes(id))).toEqual([])
+    expect([...reports, ...notes].filter(line => line.includes("dropped"))).toEqual([])
+    expect(notes).toContain(`[tend] 1 held message(s) for "${id}" went back to its mailbox because it was put to rest; they go when it is revived.`)
+    await host.rest(id, "person")
+  })
+
+  test("held mail a dying program never read is still reported dropped", async () => {
+    const reports: string[] = []
+    const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const { host, id } = await mailed({
+      report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) },
+      note: () => {},
+      spawnProcess: input => {
+        const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+        spawned.push(child)
+        return child
+      },
+    })
+    spawned[0]!.kill()
+    await spokenOnce(host, id)
+    expect(reports).toContain(`[tend] 1 held message(s) for "${id}" were dropped because its agent program exited.`)
     await host.rest(id, "person")
   })
 

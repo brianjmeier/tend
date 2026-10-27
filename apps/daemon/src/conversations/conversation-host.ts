@@ -185,7 +185,7 @@ import {
   verifyGrantedFile,
   type GrantedExternalRoot,
 } from "./transcript-access"
-import { report as defaultReport, type Report } from "../runtime/report"
+import { inform, report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
 import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "../machines/memory-admission"
 import type { Clock, Timers } from "../runtime/timers"
@@ -1234,6 +1234,7 @@ export const createConversationHost = (options: {
   statusRun?: ProgramStatusRun
   transcriptFileOps?: TranscriptFileOps
   report?: Report
+  note?: Report
   launchEnvironment: LaunchEnvironment
   randomId: () => string
   cwd?: () => string
@@ -1258,6 +1259,7 @@ export const createConversationHost = (options: {
   const startingAgentLifecycle = options.startingAgentLifecycle
   const timers = options.timers
   const diagnose: Report = options.report ?? defaultReport
+  const note: Report = options.note ?? inform
   const daemonCwd = options.cwd ?? (() => process.cwd())
   const now = (): number => options.clock.now()
   const programStatus = createProgramStatusReader({ run: options.statusRun ?? boundedStatusRun(options.timers), now })
@@ -3280,7 +3282,10 @@ export const createConversationHost = (options: {
   }
 
   const letGo = (id: string, dropped: readonly HeldPrompt[], dropping: Dropping): void => {
-    if (dropped.length > 0) diagnose(`[tend] ${String(dropped.length)} held message(s) for "${id}" were dropped because ${dropping.why}.`)
+    const returning = dropping.kind === "put-to-rest" ? dropped.filter(prompt => prompt.from.kind === "mail") : []
+    const discarded = dropped.filter(prompt => !returning.includes(prompt))
+    if (returning.length > 0) note(`[tend] ${String(returning.length)} held message(s) for "${id}" went back to its mailbox because it was put to rest; they go when it is revived.`)
+    if (discarded.length > 0) diagnose(`[tend] ${String(discarded.length)} held message(s) for "${id}" were dropped because ${dropping.why}.`)
     for (const prompt of dropped) prompt.told.dropped(dropping)
   }
 

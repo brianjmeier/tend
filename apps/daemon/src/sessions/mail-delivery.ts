@@ -29,6 +29,7 @@ export type HandedMail = { readonly spoken: Promise<void> }
 export type MailReadiness =
   | { readonly kind: "ready" }
   | { readonly kind: "booting" }
+  | { readonly kind: "archiving" }
   | { readonly kind: "waits"; readonly reason: string }
   | { readonly kind: "gone"; readonly reason: string }
 
@@ -61,6 +62,10 @@ export class MailPutToRest extends Error {
 
 export const MAIL_DELIVERY_CLOSED_MESSAGE =
   "The Tend daemon is stopping; this message stays in its mailbox."
+
+const ARCHIVING = "archiving"
+
+const ARCHIVED_REASON = "it was archived before it read it."
 
 type CallsignOf = (sessionId: string) => string
 
@@ -178,9 +183,11 @@ export const createMailDelivery = (options: {
   timers: Timers
   now: () => number
   report?: Report
+  note: Report
 }): MailDelivery => {
   const { writer, port, machineId, timers, now } = options
   const report = reporterOf(options.report)
+  const note = options.note
   const scope = options.scope.child()
   const handed = new Map<string, number>()
   const spokenThrough = new Map<string, number>()
@@ -192,6 +199,7 @@ export const createMailDelivery = (options: {
   const wakeTimers = new Map<string, unknown>()
   const wakeDue = new Set<string>()
   const waitsSaid = new Map<string, string>()
+  const archiving = new Map<string, SessionRecord>()
   scope.own(() => {
     for (const timer of wakeTimers.values()) timers.clearTimeout(timer)
     wakeTimers.clear()
@@ -217,11 +225,20 @@ export const createMailDelivery = (options: {
     const readiness = port.readinessOf(stationId, session)
     if (readiness.kind === "ready") {
       waitsSaid.delete(session.id)
+      archiving.delete(session.id)
       return mayWake(session)
     }
     if (readiness.kind === "booting") return false
     if (readiness.kind === "gone") {
-      markUndeliverable(session, readiness.reason)
+      markUndeliverable(session, readiness.reason, report)
+      return false
+    }
+    if (readiness.kind === "archiving") {
+      archiving.set(session.id, session)
+      if (waitsSaid.get(session.id) !== ARCHIVING) {
+        waitsSaid.set(session.id, ARCHIVING)
+        note(`[tend] mail for "${session.id}" waits while it is archived.`)
+      }
       return false
     }
     if (waitsSaid.get(session.id) !== readiness.reason) {
@@ -231,7 +248,7 @@ export const createMailDelivery = (options: {
     return false
   }
 
-  const markUndeliverable = (session: SessionRecord, reason: string): void => {
+  const markUndeliverable = (session: SessionRecord, reason: string, say: Report): void => {
     const mailbox = session.mail
     if (mailbox === undefined) return
     const watermark = handed.get(session.id) ?? mailbox.spoken
@@ -241,7 +258,7 @@ export const createMailDelivery = (options: {
     handed.set(session.id, mailbox.revision)
     if (waitsSaid.get(session.id) !== reason) {
       waitsSaid.set(session.id, reason)
-      report(`[tend] mail to "${session.id}" will not be delivered; its queued mail is undeliverable and its senders are told: ${reason}`)
+      say(`[tend] mail to "${session.id}" will not be delivered; its queued mail is undeliverable and its senders are told: ${reason}`)
     }
     const owed = undelivered(session, watermark)
     if (owed.length === 0) return
@@ -314,7 +331,7 @@ export const createMailDelivery = (options: {
       },
       (error: unknown) => {
         if (!(unspoken.get(id) ?? []).includes(batch)) return
-        report(`[tend] mail held for "${id}" was not spoken; it goes again:`, messageOf(error))
+        if (!(error instanceof MailPutToRest)) report(`[tend] mail held for "${id}" was not spoken; it goes again:`, messageOf(error))
         unspoken.delete(id)
         refused.delete(id)
         const document = writer.current()
@@ -412,6 +429,11 @@ export const createMailDelivery = (options: {
         if (stoodSinceFailing(session)) forgetWakes(session.id)
         if (isOwed(station.id, session)) schedule(session.id)
       }
+    }
+    for (const [id, session] of archiving) {
+      if (onTheBoard.has(id)) continue
+      archiving.delete(id)
+      markUndeliverable(session, ARCHIVED_REASON, note)
     }
     const known = new Set([
       ...handed.keys(), ...refused.keys(), ...spokenThrough.keys(), ...unspoken.keys(),

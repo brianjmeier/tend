@@ -143,7 +143,7 @@ import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, Convers
 import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
-import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
+import { inform, reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import { CapabilitiesUnsettled, CREDENTIAL_INVALID, isSessionInOtherStation, sessionInOtherStation, sessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus, TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -660,6 +660,7 @@ export const createSessionHost = (options: {
   launchEnvironment: LaunchEnvironment
   conversationPager?: ReturnType<typeof createConversationPager>
   report?: Report
+  note?: Report
   directoryStands?: (path: string) => boolean
 }): SessionHost => {
   const { writer, socketPath, randomId } = options
@@ -791,6 +792,7 @@ export const createSessionHost = (options: {
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
+    if (heldForRemoval.get(session.id) === "archive") return { kind: "archiving" }
     if (session.run?.kind !== "conversation") return MAIL_READY
     if (conversationCustody === undefined) return { kind: "booting" }
     const gone = checkoutGoneOf(session)
@@ -805,6 +807,7 @@ export const createSessionHost = (options: {
     timers,
     now: options.clock.now,
     report,
+    note: options.note ?? inform,
     port: {
       readinessOf: (stationId, session) => mailReadinessOf(stationId, session),
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
@@ -2690,7 +2693,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ): (() => void) => {
     heldForRemoval.set(id, reason)
     return () => {
-      if (heldForRemoval.get(id) === reason) heldForRemoval.delete(id)
+      if (heldForRemoval.get(id) !== reason) return
+      heldForRemoval.delete(id)
+      mailDelivery.recheck()
     }
   }
 

@@ -246,6 +246,7 @@ export const world = async (fileOptions: {
   adapterBin?: boolean
   launchPath?: string
   report?: Report
+  note?: Report
   cwd?: () => string
   policy?: ConversationPolicy
   memory?: Parameters<typeof createConversationHost>[0]["memory"]
@@ -302,6 +303,7 @@ export const world = async (fileOptions: {
     replayBudget: fileOptions.replayBudget,
     startingAgentLifecycle: fileOptions.startingAgentLifecycle,
     ...(fileOptions.report === undefined ? {} : { report: fileOptions.report }),
+    ...(fileOptions.note === undefined ? {} : { note: fileOptions.note }),
     ...(fileOptions.cwd === undefined ? {} : { cwd: fileOptions.cwd }),
     ...(fileOptions.policy === undefined ? {} : { policy: fileOptions.policy }),
     timers: fileOptions.hostTimers ?? realTimers,

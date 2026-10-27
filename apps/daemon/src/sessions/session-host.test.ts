@@ -6373,6 +6373,38 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
+  test("mail sent while a session is being archived waits, and once the archive finishes its sender is told once that it was not delivered", async () => {
+    const world = await lifecycleWorld()
+    const sender = await spawnOwned(world, "Sender")
+    const id = await spawnOwned(world, "Archiving")
+    const callsign = world.writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+    let entered!: () => void
+    const running = new Promise<void>((resolve) => { entered = resolve })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    world.hooks.onRemove = async () => {
+      entered()
+      await held
+    }
+    const reports = fromHere(world.reports)
+
+    const archive = world.host.verbsFor("workers").archive(id)
+    await running
+    await world.host.mail.send({ requestId: nextKey(), id, body: "review PR 12", delivery: "queue", when: "now" }, { kind: "agent", sessionId: sender })
+    await world.host.mailDelivery.settled()
+    release()
+    await archive
+    await world.host.mailDelivery.settled()
+
+    const notices = (sessionsOf(world.writer, "workers").find((session) => session.id === sender)!.mail?.messages ?? [])
+      .filter((message) => message.from.kind === "station" && message.from.stationId === "tend")
+    expect(notices).toHaveLength(1)
+    expect(notices[0]!.body).toContain(callsign)
+    expect(notices[0]!.body).toContain("review PR 12")
+    expect(reports.lines.filter(([message]) => message.includes("mail"))).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
   test("a move already queued when the archive begins refuses at its commit", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Overtaken")

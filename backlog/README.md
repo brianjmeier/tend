@@ -313,6 +313,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-159 — PRs ladder asks once per reason, offers "Request review from …", and shows why a PR is stalled](upkeep/issues/159-prs-ladder-asks-once-per-reason.md) | bug | done |
 | [UPK-160 — PRs reviewer rule: Brian sets "request @login on my ready, green PRs", shown on the PRs page until he clears it](upkeep/issues/160-prs-reviewer-rule.md) | bug | done |
 | [UPK-161 — Filters part 2: Backlog and PRs use only the filtering library; their own filter code is deleted](upkeep/issues/161-backlog-and-prs-use-only-the-filtering-library.md) | bug | done |
+| [UPK-162 — Mail to a session that is archiving or put to rest says plainly what happens, and senders hear once the archive finishes](upkeep/issues/162-mail-to-archiving-or-rested-session.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
