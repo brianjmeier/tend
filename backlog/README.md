@@ -333,6 +333,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-179 — A builder start stopped or reloaded between spawn and lease never leaves a second builder on the case](upkeep/issues/179-one-builder-per-case-even-when-a-start-is-stopped.md) | bug | done |
 | [UPK-180 — A fix lane whose worker went quiet without reporting settles as pushed, or asks Brian once](upkeep/issues/180-a-fix-lane-whose-worker-went-quiet-settles-or-asks.md) | bug | done |
 | [UPK-181 — Workers and workflow sub-Workers can ask for a PR's lease, so a lease hand-off no longer waits on Brian](upkeep/issues/181-workers-and-workflow-sub-workers-ask-for-pr-leases.md) | bug | done |
+| [UPK-182 — Mail from an agent on a remote machine reaches a session on the Mac, and a refusal says unreachable instead of "does not exist"](upkeep/issues/182-agent-mail-from-a-remote-machine-reaches-the-mac.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

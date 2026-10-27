@@ -70,3 +70,12 @@ export const sessionIdOfReference = (
     ...document.stations.flatMap((station) => station.sessions),
     ...document.archived.map((entry) => entry.session),
   ].find((session) => session.callsign === reference)?.id ?? reference
+
+export const holdsSession = (
+  document: Parameters<typeof takenCallsigns>[0],
+  reference: string,
+): boolean =>
+  [
+    ...document.stations.flatMap((station) => station.sessions),
+    ...document.archived.map((entry) => entry.session),
+  ].some((session) => session.id === reference || session.callsign === reference)

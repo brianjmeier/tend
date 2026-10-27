@@ -1247,6 +1247,17 @@ mail meets the ordinary refusals for an archived or missing session. That mail
 is signed with the sender's callsign and the station it came through. The
 identity names no machine.
 
+A remote daemon has no link back to the Mac, so mail travels up the link the
+Mac already keeps (`machines/home-mail.ts`). An agent's `sessions.send` to a
+name the remote daemon does not hold is admitted there and held in its outbox.
+The Mac's courier long-polls `machines.homeMail.next` on each remote and
+delivers the letter as that forwarded sender. It then answers
+`machines.homeMail.answer` with the delivery or the refusal. Only the person's
+socket caller collects. A name no machine holds is refused with the live
+callsigns the sender may mean. When the Mac has not polled lately, or does not
+collect the letter within the pickup bound, the refusal says the Mac is out of
+reach rather than that the session does not exist.
+
 **Carried artifacts and deployment identity.** The build emits three bounded
 Linux resources through
 [`tooling/build/sidecar-artifacts.ts`](../tooling/build/sidecar-artifacts.ts): a gzip Bun

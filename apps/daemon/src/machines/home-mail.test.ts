@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, expect, test } from "bun:test"
+import { join } from "node:path"
+
+import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { createDaemonChannelClient } from "../transport/daemon-channel-client"
+import { startDaemonServer, type Procedure, type ProcedureExecutionContext } from "../transport/daemon-server"
+import { openStateWriter } from "../state/state-writer"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { realTimers } from "../../../../packages/protocol/src/timers"
+import { NO_ATTACHMENTS } from "../test-support/launch-environment"
+import { testIds } from "../test-support/ids"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+import {
+  createHomeMailOutbox,
+  HOME_MAIL_NEXT,
+  HOME_MAIL_PICKUP_MS,
+  homeMailDelivery,
+  routeMailHome,
+  startHomeMailCourier,
+} from "./home-mail"
+
+let runtime: DaemonRuntime
+beforeEach(() => { runtime = createDaemonRuntime() })
+afterEach(() => runtime.dispose())
+
+const temporary = temporaryDirectories()
+const DEVBOX = "brian@dev.internal"
+const TOKEN = "c".repeat(32)
+const TIDY_GECKO = { sessionId: "sess-4325307d-3199", stationId: "prs", callsign: "tidy-gecko" }
+const SEND = { body: "the reply", requestId: "r-1", delivery: "steer", when: "now" }
+
+type Delivered = { readonly input: unknown; readonly caller: unknown }
+
+const twoMachines = async (options: { readonly macLive: readonly string[]; readonly devboxHolds: readonly string[] }) => {
+  const root = await temporary.create("tend-home-mail-")
+  const socket = join(root, "devbox.sock")
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "devbox") })
+  const devboxLocal: { input: unknown }[] = []
+  let collected = () => {}
+  const linkedOnce = new Promise<void>((resolve) => { collected = resolve })
+  const outbox = createHomeMailOutbox({ machine: DEVBOX, timers: realTimers, randomId: testIds(0) })
+  const local: Procedure = async (input) => { devboxLocal.push({ input }); return { delivery: "steer" } }
+  const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: testIds(1), clock: testClock({ startsAt: 0 }),
+    scope: runtime.scope("services"), socketPath: socket, writer,
+    procedures: {
+      ...outbox.procedures,
+      [HOME_MAIL_NEXT]: (input, execution) => {
+        const collecting = outbox.procedures[HOME_MAIL_NEXT]!(input, execution)
+        collected()
+        return collecting
+      },
+      "sessions.send": routeMailHome({ local, holds: (reference: string) => options.devboxHolds.includes(reference), admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox }),
+    },
+    resolveAgent: (candidate) => candidate === TOKEN ? TIDY_GECKO : undefined })
+  const client = createDaemonChannelClient({ now: Date.now, timers: realTimers, socketPath: socket, machineId: DEVBOX })
+  const delivered: Delivered[] = []
+  const send: Procedure = async (input, execution?: ProcedureExecutionContext) => {
+    delivered.push({ input, caller: execution?.caller })
+    return { delivery: "steer" }
+  }
+  const courier = runtime.scope("services").child()
+  startHomeMailCourier({
+    scope: courier,
+    timers: realTimers,
+    machines: { machineIds: () => [DEVBOX], clientForMachine: () => client },
+    deliver: homeMailDelivery({ holds: (reference: string) => options.macLive.includes(reference), livePeers: () => options.macLive, send }),
+    report: () => {},
+  })
+  const unixFetch = fetch as typeof fetch & { (url: string, init: RequestInit & { readonly unix: string }): Promise<Response> }
+  const agentSends = async (id: string) => {
+    await linkedOnce
+    const response = await unixFetch(`http://tend.local/v1/rpc/sessions.send`, {
+      unix: socket, method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ id, ...SEND }) })
+    return { status: response.status, body: await response.json() as unknown }
+  }
+  return { agentSends, delivered, devboxLocal, stop: async () => { await courier.close(); await server.stop() } }
+}
+
+test("an agent on the devbox mails a Mac session by callsign, and the Mac delivers it as that agent", async () => {
+  const machines = await twoMachines({ macLive: ["steady-whale"], devboxHolds: ["tidy-gecko"] })
+  try {
+    const sent = await machines.agentSends("steady-whale")
+
+    expect(sent).toEqual({ status: 200, body: { delivery: "steer" } })
+    expect(machines.delivered).toEqual([{
+      input: { id: "steady-whale", ...SEND },
+      caller: { kind: "agent", forwarded: true, ...TIDY_GECKO },
+    }])
+    expect(machines.devboxLocal).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("mail to a session the devbox holds stays on the devbox", async () => {
+  const machines = await twoMachines({ macLive: ["steady-whale"], devboxHolds: ["sage-yak"] })
+  try {
+    expect(await machines.agentSends("sage-yak")).toEqual({ status: 200, body: { delivery: "steer" } })
+    expect(machines.devboxLocal).toEqual([{ input: { id: "sage-yak", ...SEND } }])
+    expect(machines.delivered).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("mail to a name no machine knows is refused plainly, naming the live peers the sender may mean", async () => {
+  const machines = await twoMachines({ macLive: ["calm-otter", "steady-whale", "tidy-gecko"], devboxHolds: ["tidy-gecko"] })
+  try {
+    const sent = await machines.agentSends("steady-walrus")
+
+    expect(sent.status).not.toBe(200)
+    expect(sent.body).toEqual({ error: { message:
+      `No session called "steady-walrus" on this Mac or ${DEVBOX}. Live peers: steady-whale, calm-otter.` } })
+    expect(machines.delivered).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("with the Mac out of reach, the refusal says the Mac is unreachable instead of that the session does not exist", async () => {
+  const outbox = createHomeMailOutbox({ machine: DEVBOX, timers: realTimers, randomId: testIds(0) })
+  const send = routeMailHome({ local: async () => ({}), holds: () => false, admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox })
+
+  const refused = send({ id: "steady-whale", ...SEND }, { caller: { kind: "agent", ...TIDY_GECKO, token: TOKEN } })
+
+  await expect(refused).rejects.toThrow(
+    `No session called "steady-whale" on ${DEVBOX}, and the Mac is out of reach, so its sessions cannot be checked. Tend cannot deliver this until the Mac reconnects; sending it again before then will not help.`,
+  )
+  await expect(refused).rejects.not.toThrow("does not exist")
+})
+
+test("mail handed up while the Mac was linked, but never collected, is refused as unreachable once the pickup bound passes", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const outbox = createHomeMailOutbox({ machine: DEVBOX, timers: clock.timers, randomId: testIds(0) })
+  const next = outbox.procedures[HOME_MAIL_NEXT]!
+  const polled = next({ waitMs: 0 })
+  await clock.advance(0)
+  expect(await polled).toEqual({ letter: null })
+
+  const handed = routeMailHome({ local: async () => ({}), holds: () => false, admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox })(
+    { id: "steady-whale", ...SEND }, { caller: { kind: "agent", ...TIDY_GECKO, token: TOKEN } })
+  const settled = handed.then(() => "delivered", (error: Error) => error.message)
+  await clock.advance(HOME_MAIL_PICKUP_MS)
+
+  expect(await settled).toContain("the Mac is out of reach")
+})
+
+test("only the Mac's own link collects mail handed up", async () => {
+  const outbox = createHomeMailOutbox({ machine: DEVBOX, timers: realTimers, randomId: testIds(0) })
+
+  await expect(outbox.procedures[HOME_MAIL_NEXT]!({ waitMs: 0 }, { caller: { kind: "agent", ...TIDY_GECKO, token: TOKEN } }))
+    .rejects.toThrow("Only the Mac's link collects mail handed up from this machine.")
+})

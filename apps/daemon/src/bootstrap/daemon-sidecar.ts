@@ -119,6 +119,8 @@ import { createMachineMemory } from "../machines/machine-memory"
 import { realMemoryProbe } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
 import { report as daemonReport } from "../runtime/report"
+import { createHomeMailOutbox, homeMailDelivery, rosterCallsigns, rosterHolds, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
+import { holdsSession } from "../state/callsign"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
@@ -887,7 +889,33 @@ const boot = bootDaemonWithRollback({
             agentDiscovery: { project: agentActionProjection(sessions), clock: realClock },
           })
         : undefined
-    proceduresServed.resolve(routedProcedures?.procedures ?? localProcedures)
+    const homeMail = machineId === "local"
+      ? undefined
+      : createHomeMailOutbox({ machine: machineId, timers: realTimers, randomId: () => crypto.randomUUID() })
+    const servedProcedures = routedProcedures?.procedures ?? (homeMail === undefined ? localProcedures : {
+      ...localProcedures,
+      ...homeMail.procedures,
+      "sessions.send": routeMailHome({
+        local: localProcedures["sessions.send"]!,
+        holds: (reference) => holdsSession(writer.current(), reference),
+        admitAgentMail: remoteAgentMailAdmission(sessions),
+        outbox: homeMail,
+      }),
+    })
+    if (routedProcedures !== undefined && remoteStations !== undefined && mergedSnapshots !== undefined) {
+      startHomeMailCourier({
+        scope: runtime.scope("services"),
+        timers: realTimers,
+        machines: remoteStations,
+        deliver: homeMailDelivery({
+          holds: (reference) => holdsSession(writer.current(), reference) || rosterHolds(mergedSnapshots.current(), reference),
+          livePeers: () => rosterCallsigns(mergedSnapshots.current()),
+          send: routedProcedures.procedures["sessions.send"]!,
+        }),
+        report: daemonReport,
+      })
+    }
+    proceduresServed.resolve(servedProcedures)
 
     const updates = createUpdateHolds({
       conversations,
@@ -927,7 +955,7 @@ const boot = bootDaemonWithRollback({
         actionToolsRevision: hosting.actionToolsRevision,
         snapshots: snapshotProjections.desktop,
       }),
-      procedures: routedProcedures?.procedures ?? localProcedures,
+      procedures: servedProcedures,
       views: {
         get: (stationId, fingerprint) => {
           if (mergedSnapshots?.stationIsAmbiguous(stationId)) return undefined
