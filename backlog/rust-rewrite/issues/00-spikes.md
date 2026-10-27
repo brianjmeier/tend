@@ -47,6 +47,19 @@ Three runs agree. One earlier run showed ~8 ms for every path that took a JS str
 reads stream chunks as bytes (`&[u8]`) anyway, which skips the glue's string copy.
 Not measured: an iPhone. A full 1 MiB board should scale to a few ms.
 
+### 4. Terminal — yes, with frame-sized writes (2026-10-27)
+`poc/term-spike/`: dxterm at rev `b38310b6` (one day old, one star).
+- Native `dxterm_core` (`cargo test --release`): 39 MB/s of coloured log, 55 MB/s
+  of alternate-screen redraws, snapshot every 16 KB; keeps the tail, restores the
+  screen after the alternate buffer, word selection by cell.
+- WebKit `TerminalView` (`bun test ./term.e2e.ts`, 4/4): each awaited write costs
+  one frame, so 16 KB writes give 0.94 MB/s and 256 KB writes 15 MB/s. **Rule: the
+  client merges every byte that arrived since the last frame into one write.**
+  Grid sizes from its container, DOM holds only visible rows, double-click picks a
+  word, drag picks a span.
+- Not tested: IME, paste, mouse-reporting apps, iOS. dxutil also carries its own
+  primitives fork (`dxcomp-primitives`), worth comparing with DioxusLabs' later.
+
 ### 5. Diagrams — yes, rendered in the daemon (2026-10-27)
 `poc/mermaid-spike/`: merman 0.9.2 with `default-features = false` (no EPL ELK, no
 math), five diagram kinds. `cargo test`: flowchart, sequence, state, class and gantt
