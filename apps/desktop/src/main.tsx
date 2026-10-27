@@ -31,6 +31,8 @@ import { installPageCapturePort } from "../../../packages/renderer/src/boards/pa
 import { installUpdatesPort } from "../../../packages/renderer/src/platform/updates"
 import { createTauriUpdatesPort, tauriUpdateDependencies } from "./adapters/updates"
 import { invoke } from "@tauri-apps/api/core"
+import { installAskNotifierPort } from "../../../packages/renderer/src/platform/ask-notifier"
+import { createTauriAskNotifierPort } from "./adapters/ask-notifier"
 import { callProcedure, createTauriTendClient } from "./tauri-client"
 
 const rootElement = document.querySelector("#root")
@@ -60,6 +62,7 @@ installUpdatesPort(createTauriUpdatesPort(tauriUpdateDependencies(async line => 
   await callProcedure(invoke, "updates.report", { line }, realTimers)
 })))
 
+installAskNotifierPort(createTauriAskNotifierPort(invoke))
 installBoardZoomPort(createTauriBoardZoomPort())
 installPageCapturePort(createTauriPageCapturePort())
 

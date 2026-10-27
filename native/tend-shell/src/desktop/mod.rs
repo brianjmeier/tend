@@ -921,6 +921,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(crate::connection::Held::default())
         .manage(google_cloud_authentication::GoogleCloudAuthentication::default())
         .invoke_handler(tauri::generate_handler![

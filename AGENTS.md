@@ -52,7 +52,7 @@ cross-feature scenarios. The implementation ledger is
 - Rust and generated outputs live under ignored `.cache/` or native generated
   directories. Never restore a root `target/` tree: Bun discovery can exhaust
   directory descriptors while traversing native outputs.
-- Tauri is limited to window, attachment, settings, and daemon lifecycle.
+- Tauri is limited to window, attachment, settings, daemon lifecycle, and notifications.
 - Zellij is the first session transport.
 - Station-specific behavior belongs in trusted station code, never Tend core.
 - Agents do the work; stations make the flow work. If code can decide it,

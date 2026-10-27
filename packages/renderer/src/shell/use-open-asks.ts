@@ -51,7 +51,7 @@ export const openAskCountsOf = (snapshot: TendBoardSnapshot | undefined): { read
     { open: 0, waiting: 0 },
   )
 
-const asksKeyOf = (snapshot: TendBoardSnapshot | undefined): string =>
+export const asksKeyOf = (snapshot: TendBoardSnapshot | undefined): string =>
   (snapshot?.stations ?? [])
     .flatMap((station) => station.sessions.map((session) => `${session.id}:${session.conversation?.asks.open ?? 0}`))
     .join(" ")

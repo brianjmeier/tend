@@ -191,7 +191,9 @@ import {
 } from "./tab-id"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
-import { openAskCountsOf, useOpenAsks } from "./use-open-asks"
+import { asksKeyOf, openAskCountsOf, useOpenAsks } from "./use-open-asks"
+import { AskNotices } from "./AskNotices"
+import { browserWindowFocus, getAskNotifierPort } from "../platform/ask-notifier"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
 import { renameAsPerson } from "../client/person-rename"
@@ -770,6 +772,11 @@ export function Shell({
       return shown === undefined ? [] : [shown]
     })
   }
+  const readAsks = useCallback(() => client.sessions.openAsks(), [client])
+  const asksInView = new Set([
+    ...visibleTabs().flatMap((tabId) => sessionOfTab(tabId) ?? []),
+    ...[...sessionsById.keys()].filter(sessionInWindow),
+  ])
   const [noticeState, setNoticeState] = useState<NoticeState>(() => ({ memory: readNoticeMemory(), raised: [] }))
   useEffect(() => {
     if (fixed !== undefined) return
@@ -2240,8 +2247,18 @@ export function Shell({
       {toasts.map((entry) => (
         <Toast key={entry.id} standsMs={TOAST_MS}>{entry.text}</Toast>
       ))}
-      {noticeState.raised.length === 0 ? null : (
+      {fixed !== undefined ? null : (
         <div className="fixed bottom-4 right-4 z-[var(--z-drag)] flex max-w-[min(480px,calc(100vw-32px))] flex-col items-end gap-2 phone:bottom-[calc(16px+env(safe-area-inset-bottom))]">
+          <AskNotices
+            readAsks={readAsks}
+            refreshKey={asksKeyOf(snapshot)}
+            connected={state.status === "ready"}
+            inView={asksInView}
+            notifier={getAskNotifierPort()}
+            focus={browserWindowFocus}
+            onOpenSession={(id) => openSessionNow(id, "replace", undefined)}
+            onOpenQuestions={() => openTab(QUESTIONS_TAB)}
+          />
           {noticeState.raised.map(({ stationId, notice }) => (
             <div key={`${stationId}\n${notice.id}`} data-station-notice={notice.severity} className="max-w-full">
               <Suggestion
