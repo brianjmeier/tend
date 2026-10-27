@@ -17,9 +17,9 @@ function PicksSubmenu({ item, picks }: { readonly item: MenuItem; readonly picks
   const { picked, toggle, values, word } = usePicks(picks)
   return (
     <BaseMenu.SubmenuRoot>
-      <BaseMenu.SubmenuTrigger disabled={item.disabled} title={item.title} className={cx(ITEM, "text-ink")}>
-        <span>{item.label}</span>
-        <span className="font-mono text-fact text-faint">{word}</span>
+      <BaseMenu.SubmenuTrigger disabled={item.disabled} title={item.title ?? item.label} className={cx(ITEM, "text-ink")}>
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="flex-none font-mono text-fact text-faint">{word}</span>
         <Icon name="chevron_r" size={12} />
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Positioner side="right" align="start" sideOffset={4} className="z-[var(--z-menu)]">
@@ -27,15 +27,15 @@ function PicksSubmenu({ item, picks }: { readonly item: MenuItem; readonly picks
           {picks.options.map((option) => {
             const isPicked = picked.has(option.value)
             return (
-              <BaseMenu.CheckboxItem key={option.value} checked={isPicked} onCheckedChange={() => toggle(option.value)} closeOnClick={false} className={cx(ITEM, "text-ink", isPicked ? "bg-hover" : "bg-transparent")}>
-                <span>{option.label}</span>
+              <BaseMenu.CheckboxItem key={option.value} checked={isPicked} onCheckedChange={() => toggle(option.value)} title={option.label} closeOnClick={false} className={cx(ITEM, "text-ink", isPicked ? "bg-hover" : "bg-transparent")}>
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 {isPicked ? <Icon name="check" size={13} stroke={2.2} /> : null}
               </BaseMenu.CheckboxItem>
             )
           })}
           <BaseMenu.Separator className="mx-[6px] my-1 h-px bg-line" />
-          <BaseMenu.Item disabled={values.length === 0} title={values.length === 0 ? "Pick at least one." : undefined} onClick={() => picks.onPick(values)} className={cx(ITEM, "text-ink")}>
-            <span>{picks.verb}</span>
+          <BaseMenu.Item disabled={values.length === 0} title={values.length === 0 ? "Pick at least one." : picks.verb} onClick={() => picks.onPick(values)} className={cx(ITEM, "text-ink")}>
+            <span className="min-w-0 flex-1 truncate">{picks.verb}</span>
             <Icon name="check" size={13} />
           </BaseMenu.Item>
         </BaseMenu.Popup>
@@ -59,10 +59,10 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
               onCheckedChange={item.switch.onToggle}
               closeOnClick={false}
               disabled={item.disabled}
-              title={item.title}
+              title={item.title ?? item.label}
               className={cx(ITEM, "text-ink")}
             >
-              <span>{item.label}</span>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
               <MenuSwitch on={item.switch.on} />
             </BaseMenu.CheckboxItem>
           )
@@ -74,9 +74,9 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
           const currentLabel = current === undefined ? choice.value : current.label
           return (
             <BaseMenu.SubmenuRoot key={index}>
-              <BaseMenu.SubmenuTrigger disabled={item.disabled} title={item.title} className={cx(ITEM, "text-ink")}>
-                <span>{item.label}</span>
-                <span className="font-mono text-fact text-faint">{currentLabel}</span>
+              <BaseMenu.SubmenuTrigger disabled={item.disabled} title={item.title ?? item.label} className={cx(ITEM, "text-ink")}>
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                <span className="flex-none font-mono text-fact text-faint">{currentLabel}</span>
                 <Icon name="chevron_r" size={12} />
               </BaseMenu.SubmenuTrigger>
               <BaseMenu.Positioner side="right" align="start" sideOffset={4} className="z-[var(--z-menu)]">
@@ -94,9 +94,10 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
                           key={option.value}
                           value={option.value}
                           closeOnClick={false}
+                          title={option.label}
                           className={cx(ITEM, "text-ink", chosen ? "bg-hover" : "bg-transparent")}
                         >
-                          <span>{option.label}</span>
+                          <span className="min-w-0 flex-1 truncate">{option.label}</span>
                           {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
                         </BaseMenu.RadioItem>
                       )
@@ -111,11 +112,11 @@ function MenuRows({ items }: { readonly items: readonly MenuEntry[] }) {
           <BaseMenu.Item
             key={index}
             disabled={item.disabled}
-            title={item.title}
+            title={item.title ?? item.label}
             onClick={item.onSelect}
             className={cx(ITEM, item.danger ? "text-red" : "text-ink")}
           >
-            <span>{item.label}</span>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
             {item.fact === undefined ? null : <span className="font-mono text-fact text-faint">{item.fact}</span>}
           </BaseMenu.Item>

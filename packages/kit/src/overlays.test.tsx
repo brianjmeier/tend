@@ -246,6 +246,24 @@ describe("a menu button", () => {
     expect(ran).toBe(0)
   })
 
+  test("a long label stays on one truncated line inside its h-7 row, with the full text on hover", async () => {
+    const long = `Rebase onto ${"x".repeat(108)}`
+    expect(long.length).toBe(120)
+    const items: MenuEntry[] = [{ label: "Turn auto-merge on" }, { label: long }, { label: "Squash to one commit" }]
+    const view = render(<MenuButton items={items} label="More on #3473" menuLabel="Pull request actions" />)
+    await openFrom(view.getByRole("button", { name: "More on #3473" }))
+    const rows = within(view.getByRole("menu", { name: "Pull request actions" })).getAllByRole("menuitem")
+    const row = rows[1]!
+    expect(row.getAttribute("title")).toBe(long)
+    const words = within(row).getByText(long)
+    expect(words.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "truncate"]))
+    for (const each of rows) expect(each.className.split(" ")).toContain("h-7")
+    const [above, below] = [rows[0]!.getBoundingClientRect(), rows[2]!.getBoundingClientRect()]
+    const box = row.getBoundingClientRect()
+    expect(above.bottom <= box.top || box.bottom <= above.top || box.height === 0).toBe(true)
+    expect(box.bottom <= below.top || below.bottom <= box.top || box.height === 0).toBe(true)
+  })
+
   test("a switch row toggles in place and the menu stands", async () => {
     let toggles = 0
     const items: MenuEntry[] = [{ label: "Mute", switch: { on: false, onToggle: () => { toggles += 1 } } }]

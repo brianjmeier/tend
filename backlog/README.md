@@ -314,6 +314,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-160 — PRs reviewer rule: Brian sets "request @login on my ready, green PRs", shown on the PRs page until he clears it](upkeep/issues/160-prs-reviewer-rule.md) | bug | done |
 | [UPK-161 — Filters part 2: Backlog and PRs use only the filtering library; their own filter code is deleted](upkeep/issues/161-backlog-and-prs-use-only-the-filtering-library.md) | bug | done |
 | [UPK-162 — Mail to a session that is archiving or put to rest says plainly what happens, and senders hear once the archive finishes](upkeep/issues/162-mail-to-archiving-or-rested-session.md) | bug | done |
+| [UPK-163 — Menu items never overlap: long labels truncate with a tooltip; PR rebase says "Rebase onto #<parent>"](upkeep/issues/163-menu-items-never-overlap.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -172,10 +172,11 @@ function Submenu({
             type="button"
             role="menuitemradio"
             aria-checked={chosen}
+            title={option.label}
             className={cx(MENU_ROW, "text-ink", chosen ? "bg-hover" : "bg-transparent", FOCUS_RING)}
             onClick={() => onChoose(option.value)}
           >
-            <span>{option.label}</span>
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
             {chosen ? <Icon name="check" size={13} stroke={2.2} /> : null}
           </button>
         )
@@ -188,9 +189,9 @@ function PicksRow({ item, picks, highlighted, open, onOpen }: { readonly item: M
   const { picked, toggle, values, word } = usePicks(picks)
   return (
     <div className="relative">
-      <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} disabled={item.disabled} title={item.title} className={cx(MENU_ROW, "text-ink", highlighted || open ? "bg-hover" : "bg-transparent", FOCUS_RING)} onClick={() => onOpen(!open)}>
-        <span>{item.label}</span>
-        <span className="inline-flex items-center gap-[6px]">
+      <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={open} disabled={item.disabled} title={item.title ?? item.label} className={cx(MENU_ROW, "text-ink", highlighted || open ? "bg-hover" : "bg-transparent", FOCUS_RING)} onClick={() => onOpen(!open)}>
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="inline-flex flex-none items-center gap-[6px]">
           <span className="font-mono text-fact text-faint">{word}</span>
           <span className="text-faint">
             <Icon name="chevron_r" size={12} />
@@ -202,15 +203,15 @@ function PicksRow({ item, picks, highlighted, open, onOpen }: { readonly item: M
           {picks.options.map((option) => {
             const isPicked = picked.has(option.value)
             return (
-              <button key={option.value} type="button" role="menuitemcheckbox" aria-checked={isPicked} className={cx(MENU_ROW, "text-ink", isPicked ? "bg-hover" : "bg-transparent", FOCUS_RING)} onClick={() => toggle(option.value)}>
-                <span>{option.label}</span>
+              <button key={option.value} type="button" role="menuitemcheckbox" aria-checked={isPicked} title={option.label} className={cx(MENU_ROW, "text-ink", isPicked ? "bg-hover" : "bg-transparent", FOCUS_RING)} onClick={() => toggle(option.value)}>
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 {isPicked ? <Icon name="check" size={13} stroke={2.2} /> : null}
               </button>
             )
           })}
           <MenuRule className="mx-[6px]" />
-          <button type="button" role="menuitem" disabled={values.length === 0} className={cx(MENU_ROW, "text-ink", FOCUS_RING)} onClick={() => picks.onPick(values)}>
-            <span>{picks.verb}</span>
+          <button type="button" role="menuitem" disabled={values.length === 0} title={picks.verb} className={cx(MENU_ROW, "text-ink", FOCUS_RING)} onClick={() => picks.onPick(values)}>
+            <span className="min-w-0 flex-1 truncate">{picks.verb}</span>
             <Icon name="check" size={13} />
           </button>
         </div>
@@ -254,12 +255,12 @@ function ChoiceRow({
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={item.disabled}
-        title={item.title}
+        title={item.title ?? item.label}
         className={cx(MENU_ROW, "text-ink", highlighted || open ? "bg-hover" : "bg-transparent", FOCUS_RING)}
         onClick={toggle}
       >
-        <span>{item.label}</span>
-        <span className="inline-flex items-center gap-[6px]">
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="inline-flex flex-none items-center gap-[6px]">
           <span className="font-mono text-fact text-faint">{current?.label ?? value}</span>
           <span className="text-faint">
             <Icon name="chevron_r" size={12} />
@@ -333,14 +334,14 @@ function SheetPicks({ label, picks, onDone }: { readonly label: string; readonly
       {picks.options.map((option) => {
         const isPicked = picked.has(option.value)
         return (
-          <button key={option.value} type="button" role="menuitemcheckbox" aria-checked={isPicked} className={cx(SHEET_ROW, "text-ink", isPicked && "bg-hover")} onClick={() => toggle(option.value)}>
-            <span className="flex-1">{option.label}</span>
+          <button key={option.value} type="button" role="menuitemcheckbox" aria-checked={isPicked} title={option.label} className={cx(SHEET_ROW, "text-ink", isPicked && "bg-hover")} onClick={() => toggle(option.value)}>
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
             {isPicked ? <Icon name="check" size={16} stroke={2.2} /> : null}
           </button>
         )
       })}
-      <button type="button" role="menuitem" disabled={values.length === 0} className={cx(SHEET_ROW, "text-ink")} onClick={() => { picks.onPick(values); onDone() }}>
-        <span className="flex-1">{picks.verb}</span>
+      <button type="button" role="menuitem" disabled={values.length === 0} title={picks.verb} className={cx(SHEET_ROW, "text-ink")} onClick={() => { picks.onPick(values); onDone() }}>
+        <span className="min-w-0 flex-1 truncate">{picks.verb}</span>
         <Icon name="check" size={16} />
       </button>
     </>
@@ -368,13 +369,14 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
                   type="button"
                   role="menuitemradio"
                   aria-checked={chosen}
+                  title={option.label}
                   className={cx(SHEET_ROW, "text-ink", chosen && "bg-hover")}
                   onClick={() => {
                     chooser.choice.onChoose(option.value)
                     setChoosing(null)
                   }}
                 >
-                  <span className="flex-1">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
                   {chosen ? <Icon name="check" size={16} stroke={2.2} /> : null}
                 </button>
               )
@@ -393,16 +395,16 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
               if (isMenuSeparator(item)) return <MenuRule key={index} className="mx-5" />
               if (item.switch !== undefined) {
                 return (
-                  <button key={index} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
-                    <span className="flex-1">{item.label}</span>
+                  <button key={index} type="button" role="menuitemcheckbox" aria-checked={item.switch.on} disabled={item.disabled} title={item.title ?? item.label} className={cx(SHEET_ROW, "text-ink")} onClick={item.switch.onToggle}>
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     <SheetSwitch on={item.switch.on} />
                   </button>
                 )
               }
               if (item.picks !== undefined) {
                 return (
-                  <button key={index} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
-                    <span className="flex-1">{item.label}</span>
+                  <button key={index} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title ?? item.label} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     <span className="text-faint">
                       <Icon name="chevron_r" size={14} />
                     </span>
@@ -413,8 +415,8 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
               if (choice !== undefined) {
                 const current = choice.options.find((option) => option.value === choice.value)
                 return (
-                  <button key={index} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
-                    <span className="flex-1">{item.label}</span>
+                  <button key={index} type="button" role="menuitem" aria-haspopup="menu" disabled={item.disabled} title={item.title ?? item.label} className={cx(SHEET_ROW, "text-ink")} onClick={() => setChoosing(item)}>
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     <span className="font-mono text-[12px] text-faint">{current?.label ?? choice.value}</span>
                     <span className="text-faint">
                       <Icon name="chevron_r" size={14} />
@@ -423,8 +425,8 @@ export function MenuSheet({ items, title, label, autoFocus }: { readonly items: 
                 )
               }
               return (
-                <button key={index} type="button" role="menuitem" disabled={item.disabled} title={item.title} className={cx(SHEET_ROW, item.danger ? "text-red" : "text-ink")} onClick={item.onSelect}>
-                  <span className="flex-1">{item.label}</span>
+                <button key={index} type="button" role="menuitem" disabled={item.disabled} title={item.title ?? item.label} className={cx(SHEET_ROW, item.danger ? "text-red" : "text-ink")} onClick={item.onSelect}>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.fact === undefined ? null : <span className="font-mono text-[12px] text-faint">{item.fact}</span>}
                 </button>
               )
@@ -485,11 +487,11 @@ export function Menu({
               role="menuitemcheckbox"
               aria-checked={on}
               disabled={item.disabled}
-              title={item.title}
+              title={item.title ?? item.label}
               className={cx(MENU_ROW, "text-ink", index === active ? "bg-hover" : "bg-transparent", FOCUS_RING)}
               onClick={onToggle}
             >
-              <span>{item.label}</span>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
               <MenuSwitch on={on} />
             </button>
           )
@@ -524,11 +526,11 @@ export function Menu({
             type="button"
             role="menuitem"
             disabled={item.disabled}
-            title={item.title}
+            title={item.title ?? item.label}
             className={cx(MENU_ROW, item.danger ? "text-red" : "text-ink", index === active ? "bg-hover" : "bg-transparent", FOCUS_RING)}
             onClick={item.onSelect}
           >
-            <span>{item.label}</span>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.kbd === undefined ? null : <Kbd>{item.kbd}</Kbd>}
             {item.fact === undefined ? null : <span className="font-mono text-fact text-faint">{item.fact}</span>}
           </button>
