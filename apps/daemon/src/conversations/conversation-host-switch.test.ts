@@ -616,6 +616,151 @@ test("a program switch starts the new program on a credential its Tend MCP can u
   }
 })
 
+const STATION_GRANTS: Record<string, readonly string[]> = {
+  workers: ["actions.workers.delegate"],
+  prs: ["actions.prs.report", "actions.prs.view"],
+}
+
+const declaredGrantsWorld = async () => {
+  let sessions: ReturnType<typeof createSessionHost> | undefined
+  const startingAgentLifecycle: NonNullable<Parameters<typeof createConversationHost>[0]["startingAgentLifecycle"]> = {
+    begin: (token, identity) => sessions!.conversationStartingAgentLifecycle.begin(token, identity),
+    beginCommit: (token) => sessions!.conversationStartingAgentLifecycle.beginCommit(token),
+    settle: (token) => sessions!.conversationStartingAgentLifecycle.settle(token),
+  }
+  const opened = await world({ startingAgentLifecycle })
+  const { host, writer, runtime, directory } = opened
+  await writer.write((document) => ({ ...document, stations: [...document.stations, { ...document.stations[0]!, id: "prs", title: "Pull Requests", sessions: [] }] }))
+  const grantStore = await openSessionGrantStore({ path: join(directory, "declared-grants.json"), id: TEST_IDS })
+  const created = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
+  sessions = created
+  created.wireConversations(host)
+  const offered = [namedFakeAgent("claude-code"), { ...fakeProgram, id: "pi" }]
+  const hooks = {
+    runSessionCapabilities: async (stationId: string): Promise<readonly { resources: string[]; operations: string[] }[]> =>
+      [{ resources: ["@action"], operations: [...STATION_GRANTS[stationId]!] }],
+  }
+  created.wireHosting({
+    declaredFacts: () => ({ machine: "local", terminal: "conversation" }),
+    sessionCapabilityGeneration: (stationId) => `${stationId}-generation`,
+    runSessionCapabilities: (stationId) => hooks.runSessionCapabilities(stationId),
+    runSessionMailPolicy: async () => "base",
+    agentProgram: () => undefined,
+    agentPrograms: () => offered,
+    runArrival: async () => {},
+    runPrompted: async () => {},
+    declaresSessionLifecycle: () => false,
+    runSessionRemoval: async () => {},
+    runSessionRestore: async () => {},
+    mailRelations: () => [],
+  })
+  const action = (name: string) => ({ name, description: `${name}.`, grantFor: "session" as const, input: { type: "object" as const, properties: {} } })
+  const procedures = buildProcedures({
+    sessions: created,
+    sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(created, process.cwd()) }),
+    drawStation: async () => {},
+    actionTools: (audience) => (audience.kind === "agent" ? STATION_GRANTS[audience.stationId] ?? [] : []).map(action),
+    releaseMachinePin: async () => {}, restartStation: async () => {},
+    reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
+  })
+  const actionsListedFor = async (token: string) => {
+    const identity = created.resolveAgent(token)!
+    const { tools } = await procedures.tools!({}, { caller: { kind: "agent", token, ...identity } }) as { tools: { name: string }[] }
+    return tools.map(({ name }) => name).filter((name) => name.startsWith("actions."))
+  }
+  return { ...opened, sessions: created, hooks, actionsListedFor }
+}
+
+const holdNextDeclaration = (hooks: Awaited<ReturnType<typeof declaredGrantsWorld>>["hooks"]) => {
+  const declare = hooks.runSessionCapabilities
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  hooks.runSessionCapabilities = async (stationId) => {
+    hooks.runSessionCapabilities = declare
+    entered.resolve()
+    await release.promise
+    return declare(stationId)
+  }
+  return { entered: entered.promise, release: () => release.resolve() }
+}
+
+test("a worker switched to Pi lists the same station actions its station declared before the switch", async () => {
+  const { host, writer, actionsListedFor } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    const before = await actionsListedFor(recordOf(writer, id)!.token)
+    expect(before).toEqual(["actions.workers.delegate"])
+    await host.switchProgram(id, { ...fakeProgram, id: "pi" })
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(before)
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a worker moved from Workers into PRs and then switched to Pi lists the PRs station's actions", async () => {
+  const { host, writer, sessions, actionsListedFor } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.workers.delegate"])
+    await sessions.userVerbs().move(id, "prs")
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.prs.report", "actions.prs.view"])
+    await host.switchProgram(id, { ...fakeProgram, id: "pi" })
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.prs.report", "actions.prs.view"])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a declaration that loses its owner to a move mid-flight is retried against the new station, and the listing has its grants", async () => {
+  const { host, writer, sessions, hooks, actionsListedFor } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    const held = holdNextDeclaration(hooks)
+    const listing = actionsListedFor(recordOf(writer, id)!.token)
+    await held.entered
+    const moving = sessions.userVerbs().move(id, "prs")
+    held.release()
+    await moving
+    expect(await listing).toEqual(["actions.prs.report", "actions.prs.view"])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a declaration whose owner changes when a switch to Pi commits mid-flight is retried, and the listing has the station's grants", async () => {
+  const { host, writer, actionsListedFor, hooks } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    const held = holdNextDeclaration(hooks)
+    const listing = actionsListedFor(recordOf(writer, id)!.token)
+    await held.entered
+    const switching = host.switchProgram(id, { ...fakeProgram, id: "pi" })
+    await until(() => recordOf(writer, id)!.run?.kind === "conversation" && runOf(writer, id).program === "pi" ? true : undefined, "the switch to commit")
+    held.release()
+    await switching
+    expect(await listing).toEqual(["actions.workers.delegate"])
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.workers.delegate"])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a listing made while another declaration is pending gets the station's grants", async () => {
+  const { host, writer, actionsListedFor, hooks } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    const token = recordOf(writer, id)!.token
+    const held = holdNextDeclaration(hooks)
+    const first = actionsListedFor(token)
+    await held.entered
+    const second = actionsListedFor(token)
+    held.release()
+    expect(await Promise.all([first, second])).toEqual([["actions.workers.delegate"], ["actions.workers.delegate"]])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
 test("a failed target publication settles its token after cleanup and preserves the old live conversation", async () => {
   const events: string[] = []
   let pending: { readonly token: string; readonly sessionId: string; readonly stationId: string } | undefined

@@ -1563,6 +1563,24 @@ test("agent discovery keeps message reads own-only while await includes granted 
   await runtime.dispose(); await writer.close()
 })
 
+const wireDeclaringStation = (sessions: ReturnType<typeof createSessionHost>, declared: () => void): void => sessions.wireHosting({
+  declaredFacts: () => ({ machine: "local", terminal: "quiet" }),
+  sessionCapabilityGeneration: () => "workers-generation",
+  runSessionCapabilities: async () => {
+    declared()
+    return [{ resources: ["@action"], operations: ["actions.workers.delegate"] }]
+  },
+  runSessionMailPolicy: async () => "base",
+  agentProgram: () => undefined,
+  agentPrograms: () => [],
+  runArrival: async () => {},
+  runPrompted: async () => {},
+  declaresSessionLifecycle: () => false,
+  runSessionRemoval: async () => {},
+  runSessionRestore: async () => {},
+  mailRelations: () => [],
+})
+
 test("agent discovery refreshes station capabilities before projecting action tools", async () => {
   const tools = [
     { name: "actions.workers.delegate", description: "Start work.", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const },
@@ -1570,11 +1588,7 @@ test("agent discovery refreshes station capabilities before projecting action to
   const { writer, procedures, sessions } = await openWorld({ actionTools: () => tools as never }, true)
   const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
   let refreshes = 0
-  sessions.ensureAgentCapabilities = async (refreshedSessionId, issuer) => {
-    refreshes += 1
-    await sessions.verbsFor(issuer).mintGrant!({ sessionId: refreshedSessionId, for: "session", resources: ["@action"], operations: ["actions.workers.delegate"], epoch: `refreshed-${refreshes}` })
-    return "base"
-  }
+  wireDeclaringStation(sessions, () => { refreshes += 1 })
   const listed = (await procedures.tools!({}, { caller: {
     kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
   } }) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
@@ -1590,11 +1604,7 @@ test("a tools read routed across machines declares the session's capabilities on
   const { writer, procedures, sessions } = await openWorld({ actionTools: () => [] as never }, true)
   const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
   let declarations = 0
-  sessions.ensureAgentCapabilities = async (declaredSessionId, issuer) => {
-    declarations += 1
-    await sessions.verbsFor(issuer).mintGrant!({ sessionId: declaredSessionId, for: "session", resources: ["@action"], operations: ["actions.workers.delegate"], epoch: `declared-${declarations}` })
-    return "base"
-  }
+  wireDeclaringStation(sessions, () => { declarations += 1 })
   const caller = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   await procedures.tools!({}, caller)
   const projected = await agentActionProjection(sessions)(tools as never, caller)

@@ -435,6 +435,10 @@ export type AgentSessionVerbs = {
   ask(input: Record<string, unknown>): Promise<SessionAskAnswer>
 }
 
+export type AgentReach = Readonly<{ stationId: string; policy: SessionMailPolicy; grants: SessionGrant[] }>
+
+const CAPABILITY_OWNER_CHANGED = "The session capability owner changed during declaration."
+
 export type HostingPort = {
   sessionCapabilityGeneration?(stationId: string): string | undefined
   runSessionCapabilities?(stationId: string, session: {
@@ -616,6 +620,9 @@ export type SessionHost = {
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
+  /** Declares and reads a session's grants for the one station that holds it
+   *  throughout, retrying when a move or a relaunch overtakes the declaration. */
+  agentReach(sessionId: string, issuer: string): Promise<AgentReach>
   toolSurfaceOf(sessionId: string): string | undefined
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
@@ -1069,7 +1076,7 @@ export const createSessionHost = (options: {
     if (!current.session.alive) throw sessionNotRunning(sessionId)
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
-    const changed = (): never => speakably("The session capability owner changed during declaration.")
+    const changed = (): never => speakably(CAPABILITY_OWNER_CHANGED)
     const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
     const ownSummaryNow = () => JSON.stringify(capabilitySummary(sessionId, ownRecord()!))
     const assertOwnerLive = (): void => {
@@ -1260,6 +1267,37 @@ export const createSessionHost = (options: {
       note.note(line, error)
       throw error
     }
+  }
+
+  const agentGrants = async (sessionId: string, caller: string): Promise<SessionGrant[]> => {
+    const issuer = holderFor(sessionId, caller)
+    const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
+    if (owner?.id !== issuer) return []
+    return (await options.grantStore?.list() ?? []).filter((grant) =>
+      grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
+  }
+
+  const agentReach = async (sessionId: string, caller: string): Promise<AgentReach> => {
+    const takeRound = declarationBudget()
+    let overtaken: string | undefined
+    while (takeRound()) {
+      const stationId = holderFor(sessionId, caller)
+      try {
+        const policy = await ensureAgentCapabilities(sessionId, caller)
+        const { grants, settled } = await afterStationMove(stationId, () => withGrantTransition(sessionId, async () =>
+          ({ grants: await agentGrants(sessionId, caller), settled: holderFor(sessionId, caller) })))
+        if (settled === stationId) {
+          if (overtaken !== undefined) report(`[tend] the capabilities of session "${sessionId}" were declared again in "${stationId}" after ${overtaken}; the retry settled.`)
+          return { stationId, policy, grants }
+        }
+        overtaken = `it moved from "${stationId}" to "${settled}" during declaration`
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== CAPABILITY_OWNER_CHANGED) throw error
+        overtaken = `its owner changed during declaration in "${stationId}"`
+      }
+    }
+    report(`[tend] the capabilities of session "${sessionId}" could not settle in "${holderFor(sessionId, caller)}" after ${overtaken ?? "repeated changes"}; the retry failed.`)
+    throw new CapabilitiesUnsettled()
   }
 
   const prepareAgentMail = async (sessionId: string, caller: string): Promise<PreparedAgentMail> => {
@@ -4192,13 +4230,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null, null, null),
     recordPersonCall,
     readStationCalls,
-    agentGrants: async (sessionId, caller) => {
-      const issuer = holderFor(sessionId, caller)
-      const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))
-      if (owner?.id !== issuer) return []
-      return (await options.grantStore?.list() ?? []).filter((grant) =>
-        grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
-    },
+    agentGrants,
+    agentReach,
     resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
     subscribeToolChanges: (listener) => {
       if (!scope.accepting) return () => {}

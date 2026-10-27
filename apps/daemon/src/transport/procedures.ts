@@ -1153,8 +1153,7 @@ export const buildProcedures = (options: {
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
-      const mailPolicy = await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
-      const grants = await options.sessions.agentGrants(caller.sessionId, caller.stationId)
+      const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId)
       const discoveredAgentTools = agentTools.flatMap((tool) => {
         const name = tool.name as TendToolName
         const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
@@ -1261,7 +1260,7 @@ export const buildProcedures = (options: {
         }
         return [{ ...tool, description: `${description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
       })
-      const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
+      const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: holder }), grants)
       options.sessions.noteToolsListed(caller.sessionId)
       return {
         tools: [

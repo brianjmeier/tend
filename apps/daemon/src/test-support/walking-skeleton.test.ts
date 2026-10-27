@@ -1504,6 +1504,77 @@ describe("an action over the wire — §7's complete integration", () => {
       await serverExited
     }
   })
+
+  test("a station reload that adds an action tells a running Pi's MCP client, whose next listing has it", async () => {
+    const world = await openWorld()
+    const directory = join(world.stationsRoot, "prs")
+    await mkdir(directory, { recursive: true })
+    const prsStation = (actions: readonly string[]) => `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("terminal-session"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "prs",
+        title: "Pull Requests",
+        machine: local({ terminal }),
+        sessionCapabilities: { forSession() { return [{ resources: ["@action"], operations: ["actions.prs.view", "actions.prs.report"] }] } },
+        actions: { ${actions.map((action) => `${action}: { description: "${action} a PR.", input: {}, async run() { return { ${action}: true } } }`).join(", ")} },
+      })
+    `
+    await writeFile(join(directory, "tend.station.ts"), prsStation(["view"]))
+    await world.host.tick()
+    const { token } = await spawnAgent(world, "tidy-gecko", "prs")
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const io: McpIo = {
+      env: { TEND_SOCKET: world.socketPath, TEND_SESSION_TOKEN: token },
+      socketPath: world.socketPath,
+      fetch: fetch as McpIo["fetch"],
+      stderr: () => {},
+      transport: serverTransport,
+      startTimer: (ms, onDue) => {
+        const timer = setTimeout(onDue, ms)
+        return () => clearTimeout(timer)
+      },
+      invocationId: () => crypto.randomUUID(),
+      now: () => Date.now(),
+    }
+    const serverExited = runTendMcp(io)
+    let nextId = 0
+    let listChanged = 0
+    const pending = new Map<number, (message: { result?: any; error?: any }) => void>()
+    clientTransport.onmessage = (message) => {
+      if ("id" in message && typeof message.id === "number") pending.get(message.id)?.(message as never)
+      else if ("method" in message && message.method === "notifications/tools/list_changed") listChanged += 1
+    }
+    const request = async (method: string, params: Record<string, unknown>) => {
+      const id = ++nextId
+      const response = new Promise<{ result?: any; error?: any }>((resolve) => pending.set(id, resolve))
+      await clientTransport.send({ jsonrpc: "2.0", id, method, params })
+      const message = await response
+      pending.delete(id)
+      if (message.error) throw new Error(message.error.message)
+      return message.result
+    }
+    try {
+      await request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "pi", version: "1" } })
+      await clientTransport.send({ jsonrpc: "2.0", method: "notifications/initialized", params: {} })
+      const actionsListed = async () => (await request("tools/list", {})).tools.map((tool: { name: string }) => tool.name).filter((name: string) => name.startsWith("actions."))
+      expect(await actionsListed()).toEqual(["actions.prs.view"])
+      await writeFile(join(directory, "tend.station.ts"), prsStation(["view", "report"]))
+      await world.host.reload("prs")
+      for (let attempt = 0; attempt < 200 && listChanged === 0; attempt += 1) await Bun.sleep(10)
+      expect(listChanged).toBeGreaterThan(0)
+      expect(await actionsListed()).toEqual(["actions.prs.view", "actions.prs.report"])
+    } finally {
+      await clientTransport.close()
+      await serverExited
+    }
+  })
 })
 
 describe("views over the wire — §8", () => {
