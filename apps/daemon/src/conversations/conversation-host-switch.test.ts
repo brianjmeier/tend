@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join, resolve } from "node:path"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import { mapConversationRun } from "../state/state-document"
-import { type AgentProgram, type ChildTransport, type ConversationItem } from "../../../../packages/tend/src/index"
+import { isProgramBusy, type AgentProgram, type ChildTransport, type ConversationItem } from "../../../../packages/tend/src/index"
 import { fakeAgent, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import { PERSON, TRANSCRIPT_MAX_ROWS, createConversationHost, type ConversationHost } from "./conversation-host"
 import { textOfItem, type ConversationRow } from "./conversation-state"
@@ -966,6 +966,23 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect((await carriedText(writer, id))).toContain("second attempt")
     expect(said(host, id)).toContain("You said: first attempt")
     expect(said(host, id)).toContain("second attempt")
+    await host.rest(id, "person")
+  })
+
+  test("mail sent while the program is being switched is refused as a busy program switching, not an untyped error (R-263)", async () => {
+    const { host, writer } = await world()
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Switching mail", program: namedFakeAgent("fake-a") }, "first attempt")
+    const base = namedFakeAgent("fake-b")
+    let refusal: Promise<unknown> | undefined
+    const target: AgentProgram = { ...base, command: input => {
+      refusal ??= host.deliverMail(id, "mail mid-switch", "queue", "now").then(() => undefined, (error: unknown) => error)
+      return base.command(input)
+    } }
+    await host.switchProgram(id, target)
+
+    const refused = await refusal
+    expect(isProgramBusy(refused)).toBe(true)
+    expect(refused).toMatchObject({ sessionId: id, reason: "switching-program" })
     await host.rest(id, "person")
   })
 

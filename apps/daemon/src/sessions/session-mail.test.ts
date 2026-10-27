@@ -22,7 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
-import { createMailDelivery, MAIL_READY, MAIL_WAKE_SLOW_MS, MailPutToRest, type MailReadiness } from "./mail-delivery"
+import { createMailDelivery, MAIL_BUSY_STUCK_MS, MAIL_READY, MAIL_WAKE_SLOW_MS, MailPutToRest, type MailReadiness } from "./mail-delivery"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -38,7 +38,7 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
-import { isRunningNeedsSteer, isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
+import { ProgramBusy, isRunningNeedsSteer, isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -805,7 +805,9 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       timers: fakeTimers().timers,
       now: () => MAIL_CLOCK_AT,
       note: () => {},
+      warn: () => {},
       port: {
+        markBusyStuck: () => {},
         readinessOf: () => MAIL_READY,
         revive: async () => {},
         deliverMail: async (_id, message) => {
@@ -840,7 +842,9 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       timers: fakeTimers().timers,
       now: () => MAIL_CLOCK_AT,
       note: () => {},
+      warn: () => {},
       port: {
+        markBusyStuck: () => {},
         readinessOf: () => MAIL_READY,
         revive: async () => {},
         deliverMail: async (_id, message) => {
@@ -2735,7 +2739,9 @@ describe("mail to a session whose checkout is gone", () => {
       now: () => MAIL_CLOCK_AT,
       report: (message) => { reported.push(message) },
       note: (message) => { noted.push(message) },
+      warn: () => {},
       port: {
+        markBusyStuck: () => {},
         readinessOf: (_stationId, session) => readinessOf(session),
         revive: async (id) => { revived.push(id) },
         deliverMail: async (id, message) => {
@@ -2957,5 +2963,177 @@ describe("mail to a session whose checkout is gone", () => {
     await expect(host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "too late" }, asUser))
       .rejects.toThrow(goneCwd)
     expect(sessionRecord(world, recipient)!.mail!.messages.map((message) => message.body)).toEqual(["queued before it went"])
+  })
+})
+
+describe("mail to a session that is compacting or switching its program (R-260, R-263)", () => {
+  const PI_SAID = "Cannot submit a prompt while compaction is in progress. Wait for compaction to finish and retry."
+
+  const SWITCH_SAID = "The conversation's program is being switched; wait for it to settle before sending mail."
+
+  const compactingRecipient = async (refusal: "compacting" | "switching-program" | "fails" = "compacting") => {
+    const world = await openWorld()
+    const recipient = await spawn(world, "Recipient")
+    await becomeConversation(world, recipient, { status: refusal === "compacting" ? "compacting" : "idle", revision: 1 })
+    const fake = fakeTimers()
+    let clock = MAIL_CLOCK_AT
+    const reported: string[] = []
+    const warned: string[] = []
+    const noted: string[] = []
+    const attempts: string[] = []
+    const delivered: string[] = []
+    const stuck: string[] = []
+    const program = { isBusy: refusal !== "fails" }
+    const delivery = createMailDelivery({
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      machineId: sessionRecord(world, recipient)!.machine,
+      timers: fake.timers,
+      now: () => clock,
+      report: (message) => { reported.push(message) },
+      warn: (message) => { warned.push(message) },
+      note: (message) => { noted.push(message) },
+      port: {
+        readinessOf: () => MAIL_READY,
+        revive: async () => {},
+        deliverMail: async (id, message) => {
+          attempts.push(id)
+          if (refusal === "fails") throw new Error("model overloaded")
+          if (program.isBusy && refusal === "compacting") throw new ProgramBusy(id, "compacting", PI_SAID)
+          if (program.isBusy && refusal === "switching-program") throw new ProgramBusy(id, "switching-program", SWITCH_SAID)
+          delivered.push(message)
+          return { spoken: Promise.resolve() }
+        },
+        markBusyStuck: (id, reason) => { stuck.push(`${id} ${reason}`) },
+      },
+    })
+    const setStatus = async (status: ConversationStatus) => {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === recipient ? mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, status } })) : session),
+        })),
+      }))
+      await delivery.settled()
+    }
+    const endCompaction = async () => {
+      program.isBusy = false
+      await setStatus("idle")
+    }
+    const settleSwitch = async () => {
+      program.isBusy = false
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === recipient ? mapConversationRun(session, (run) => ({ ...run, program: "pi-next", summary: { ...run.summary, revision: run.summary.revision + 1 } })) : session),
+        })),
+      }))
+      await delivery.settled()
+    }
+    const nudge = async (subtitle: string) => {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === recipient ? { ...session, subtitle } : session),
+        })),
+      }))
+      await delivery.settled()
+    }
+    const live = () => fake.scheduled.filter((entry) => !entry.cleared)
+    const advance = (ms: number) => { clock += ms }
+    const fireStuck = async () => {
+      const entry = live().find((scheduled) => scheduled.delayMs === MAIL_BUSY_STUCK_MS)
+      entry!.cleared = true
+      entry!.callback()
+      await delivery.settled()
+    }
+    const send = async (body: string) => {
+      await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body }, asUser)
+      delivery.start()
+      await delivery.settled()
+    }
+    return { world, recipient, delivery, reported, warned, noted, attempts, delivered, stuck, live, advance, fireStuck, send, endCompaction, settleSwitch, nudge }
+  }
+
+  test("logs no error, keeps the mail queued without the ladder, and delivers it once compaction ends", async () => {
+    const lane = await compactingRecipient()
+    await lane.send("read this after compacting")
+    await lane.nudge("one")
+    await lane.nudge("two")
+
+    expect(lane.attempts.length).toBeGreaterThan(0)
+    expect(lane.delivered).toEqual([])
+    expect(lane.reported).toEqual([])
+    expect(lane.warned).toEqual([])
+    expect(lane.live().filter((entry) => RIDE_OUT_LADDER_MS.includes(entry.delayMs) || entry.delayMs === MAIL_WAKE_SLOW_MS)).toEqual([])
+    const mailbox = sessionRecord(lane.world, lane.recipient)!.mail!
+    expect(mailbox.spoken).toBeLessThan(mailbox.revision)
+
+    await lane.endCompaction()
+
+    expect(lane.delivered).toHaveLength(1)
+    expect(lane.delivered[0]).toContain("read this after compacting")
+    expect(lane.reported).toEqual([])
+    expect(lane.live()).toEqual([])
+  })
+
+  test("a compaction lasting past the bound is warned of once and shown on the session, then the mail is delivered when it ends", async () => {
+    const lane = await compactingRecipient()
+    await lane.send("still owed")
+
+    lane.advance(MAIL_BUSY_STUCK_MS)
+    await lane.fireStuck()
+    await lane.nudge("one")
+    await lane.nudge("two")
+
+    expect(lane.warned).toHaveLength(1)
+    expect(lane.warned[0]).toContain(lane.recipient)
+    expect(lane.warned[0]).toContain(`${String(MAIL_BUSY_STUCK_MS / 60_000)} minutes`)
+    expect(lane.stuck).toEqual([`${lane.recipient} compacting`])
+    expect(lane.reported).toEqual([])
+    expect(lane.delivered).toEqual([])
+
+    await lane.endCompaction()
+
+    expect(lane.delivered).toHaveLength(1)
+    expect(lane.warned).toHaveLength(1)
+    expect(lane.reported).toEqual([])
+  })
+
+  test("mail to a session whose program is being switched logs no error, stays queued, and is delivered when the switch settles (R-263)", async () => {
+    const lane = await compactingRecipient("switching-program")
+    await lane.send("read this after the switch")
+    await lane.nudge("one")
+
+    expect(lane.attempts.length).toBeGreaterThan(0)
+    expect(lane.delivered).toEqual([])
+    expect(lane.reported).toEqual([])
+    expect(lane.live().filter((entry) => RIDE_OUT_LADDER_MS.includes(entry.delayMs) || entry.delayMs === MAIL_WAKE_SLOW_MS)).toEqual([])
+
+    lane.advance(MAIL_BUSY_STUCK_MS)
+    await lane.fireStuck()
+    expect(lane.warned).toHaveLength(1)
+    expect(lane.warned[0]).toContain("switching its program")
+    expect(lane.stuck).toEqual([`${lane.recipient} switching-program`])
+
+    await lane.settleSwitch()
+
+    expect(lane.delivered).toHaveLength(1)
+    expect(lane.delivered[0]).toContain("read this after the switch")
+    expect(lane.reported).toEqual([])
+    expect(lane.warned).toHaveLength(1)
+    expect(lane.live()).toEqual([])
+  })
+
+  test("other delivery failures still log as errors and ride out the ladder", async () => {
+    const lane = await compactingRecipient("fails")
+    await lane.send("read this")
+
+    expect(lane.reported.filter((line) => line.includes(`mail could not be delivered to "${lane.recipient}"`))).toHaveLength(1)
+    expect(lane.live().map((entry) => entry.delayMs)).toEqual([RIDE_OUT_LADDER_MS[0]!])
+    expect(lane.warned).toEqual([])
   })
 })

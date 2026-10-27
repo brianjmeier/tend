@@ -2305,6 +2305,35 @@ describe("the conversation host", () => {
     expect(summarizeConversation(host.transcript(id)!).model).toBe("later")
   })
 
+  test("a compaction marked stuck shows on the session's glance line until it ends (R-260)", async () => {
+    const { host, writer } = await world()
+    const release = join(fixtureDirectory("tend-compact-stuck-"), "release")
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person",
+      displayName: "Stuck compaction",
+      program: heldCompactProgram(release),
+      prompt: { message: "hello", voice: PERSON },
+    })
+    await until(() => (host.transcript(id)?.status === "idle" ? true : undefined), "the initial settle")
+    const glanceOf = (): string | undefined => {
+      const run = recordOf(writer, id)?.run
+      return run?.kind === "conversation" ? run.summary.statusLine : undefined
+    }
+    host.markBusyStuck(id, "compacting")
+    expect(glanceOf()).toBeUndefined()
+
+    const compact = host.configure(id, { setting: "compact", value: null })
+    void compact.catch(() => undefined)
+    try {
+      await until(() => (host.transcript(id)?.busy === "compacting" ? true : undefined), "the compacting state")
+      host.markBusyStuck(id, "compacting")
+      await until(() => glanceOf()?.includes("Compaction has run over 10 minutes") === true ? true : undefined, "the stuck glance line")
+    } finally {
+      await writeFile(release, "")
+    }
+    await compact
+    await until(() => host.transcript(id)?.busy === null && glanceOf() === undefined ? true : undefined, "the glance line cleared")
+  })
+
   test("compaction is the program's own busy word until the program finishes it", async () => {
     const { host, writer } = await world()
     const release = join(fixtureDirectory("tend-compact-release-"), "release")

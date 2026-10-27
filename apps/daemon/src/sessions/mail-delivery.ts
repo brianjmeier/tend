@@ -21,7 +21,7 @@ import { ladderDelay } from "../../../../packages/protocol/src/backoff"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
-import { isTurnNotRunning } from "../../../../packages/tend/src/turn-running"
+import { isProgramBusy, isTurnNotRunning, type ProgramBusyReason } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
@@ -39,6 +39,7 @@ export type MailDeliveryPort = {
   readinessOf(stationId: string, session: SessionRecord): MailReadiness
   revive(id: string): Promise<void>
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
+  markBusyStuck(id: string, reason: ProgramBusyReason): void
 }
 
 export type MailDelivery = {
@@ -49,6 +50,13 @@ export type MailDelivery = {
 }
 
 export const MAIL_WAKE_SLOW_MS = 5 * 60_000
+
+export const MAIL_BUSY_STUCK_MS = 10 * 60_000
+
+const BUSY_WORDS: Readonly<Record<ProgramBusyReason, string>> = {
+  compacting: "compacting",
+  "switching-program": "switching its program",
+}
 
 const wakeDelayAfter = (tries: number): number =>
   tries <= RIDE_OUT_LADDER_MS.length ? ladderDelay(RIDE_OUT_LADDER_MS, tries - 1) : MAIL_WAKE_SLOW_MS
@@ -186,11 +194,13 @@ export const createMailDelivery = (options: {
   timers: Timers
   now: () => number
   report?: Report
+  warn: Report
   note: Report
 }): MailDelivery => {
   const { writer, port, machineId, timers, now } = options
   const report = reporterOf(options.report)
   const note = options.note
+  const warn = options.warn
   const scope = options.scope.child()
   const handed = new Map<string, number>()
   const spokenThrough = new Map<string, number>()
@@ -203,9 +213,12 @@ export const createMailDelivery = (options: {
   const wakeDue = new Set<string>()
   const waitsSaid = new Map<string, string>()
   const archiving = new Map<string, SessionRecord>()
+  const busySince = new Map<string, { readonly at: number; readonly timer: unknown }>()
   scope.own(() => {
     for (const timer of wakeTimers.values()) timers.clearTimeout(timer)
     wakeTimers.clear()
+    for (const { timer } of busySince.values()) timers.clearTimeout(timer)
+    busySince.clear()
   })
 
   const mine = (session: SessionRecord): boolean =>
@@ -281,6 +294,27 @@ export const createMailDelivery = (options: {
     failedWakes.delete(id)
   }
 
+  const waitOutBusy = (id: string, reason: ProgramBusyReason): void => {
+    const current = findLive(writer.current(), id)
+    if (current !== undefined) refused.set(id, current)
+    if (busySince.has(id) || !scope.accepting) return
+    const at = now()
+    busySince.set(id, {
+      at,
+      timer: timers.setTimeout(() => {
+        if (busySince.get(id)?.at !== at) return
+        warn(`[tend] "${id}" has been ${BUSY_WORDS[reason]} for ${String(Math.round((now() - at) / 60_000))} minutes; its mail waits until that ends.`)
+        port.markBusyStuck(id, reason)
+      }, MAIL_BUSY_STUCK_MS),
+    })
+  }
+
+  const forgetBusy = (id: string): void => {
+    const waiting = busySince.get(id)
+    if (waiting !== undefined) timers.clearTimeout(waiting.timer)
+    busySince.delete(id)
+  }
+
   const wakeFailed = (id: string, error: unknown): void => {
     const failures = (failedWakes.get(id)?.tries ?? 0) + 1
     failedWakes.set(id, { tries: failures, epoch: standEpochOf(findLive(writer.current(), id)) })
@@ -329,6 +363,7 @@ export const createMailDelivery = (options: {
       () => {
         batch.isSpoken = true
         forgetWakes(id)
+        forgetBusy(id)
         settleSpoken(id)
         schedule(id)
       },
@@ -396,6 +431,11 @@ export const createMailDelivery = (options: {
     } catch (error) {
       refused.set(id, session)
       if (when === "running" && isTurnNotRunning(error)) return false
+      if (isProgramBusy(error)) {
+        waitOutBusy(id, error.reason)
+        return false
+      }
+      forgetBusy(id)
       wakeFailed(id, error)
       throw error
     }
@@ -440,7 +480,7 @@ export const createMailDelivery = (options: {
     }
     const known = new Set([
       ...handed.keys(), ...refused.keys(), ...spokenThrough.keys(), ...unspoken.keys(),
-      ...waitsSaid.keys(), ...failedWakes.keys(), ...wakeTimers.keys(), ...wakeDue,
+      ...waitsSaid.keys(), ...failedWakes.keys(), ...wakeTimers.keys(), ...wakeDue, ...busySince.keys(),
     ])
     const departed = [...known].filter((id) => !onTheBoard.has(id) && !running.has(id))
     if (departed.length === 0) return
@@ -453,6 +493,7 @@ export const createMailDelivery = (options: {
       unspoken.delete(id)
       waitsSaid.delete(id)
       forgetWakes(id)
+      forgetBusy(id)
     }
   }
   let isStarted = false

@@ -324,6 +324,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-170 — A session's tool list keeps its station's grants when a move or a program switch overtakes the declaration](upkeep/issues/170-tools-listing-survives-a-declaration-overtaken-by-a-move-or-switch.md) | bug | done |
 | [UPK-171 — A Worker whose idle clone was freed is a Worker again when its session works again, grants included](upkeep/issues/171-a-revived-worker-whose-idle-clone-was-freed-gets-its-grants-back.md) | bug | done |
 | [UPK-172 — A peer daemon's admission of a forwarded agent call is final, for station actions and sessions.send alike](upkeep/issues/172-a-peer-daemons-admission-of-forwarded-agent-calls-is-final.md) | bug | done |
+| [UPK-173 — Mail to a session that is compacting or switching its program waits quietly, and surfaces once only if that sticks](upkeep/issues/173-mail-waits-out-a-busy-program-quietly.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -702,6 +702,16 @@ describe("encode turns every verb the host issues today into pi's commands", () 
       .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "no" }])
   })
 
+  test("a prompt refused because pi is compacting is refused as busy compacting; other refusals pass through unchanged (R-260)", () => {
+    const compacting = "Cannot submit a prompt while compaction is in progress. Wait for compaction to finish and retry."
+    for (const command of ["prompt", "steer", "follow_up"]) {
+      expect(fold([{ type: "response", id: "tend-cmd-1", command, success: false, error: compacting }]).events)
+        .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: compacting, busy: "compacting" }])
+    }
+    expect(fold([{ type: "response", id: "tend-cmd-1", command: "prompt", success: false, error: "model overloaded" }]).events)
+      .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "model overloaded" }])
+  })
+
   test("abort, configure, describe, history and the probe", () => {
     expect(transport.encode({ kind: "abort" }, context)).toEqual([{ type: "abort", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "configure", setting: "model", value: { provider: "fake", modelId: "fake-pi" } }, context)).toEqual([

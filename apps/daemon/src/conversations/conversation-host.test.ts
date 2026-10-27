@@ -4956,7 +4956,9 @@ describe("releasing idle conversations", () => {
       timers: clock.timers,
       now: clock.now,
       note: () => {},
+      warn: () => {},
       port: {
+        markBusyStuck: () => {},
         readinessOf: () => MAIL_READY,
         revive: (recipient) => host.revive(recipient, { by: "automatic", then: "continue", program: target }),
         deliverMail: (recipient, message, how, when) => host.deliverMail(recipient, message, how, when),

@@ -18,14 +18,15 @@ export type CommandOutcome =
   | { readonly kind: "accepted" }
   | { readonly kind: "accepted"; readonly disposition: PromptDisposition }
   | { readonly kind: "withdrawn"; readonly messages: readonly string[] }
-  | { readonly kind: "refused"; readonly message: string; readonly untaken?: true; readonly understood?: true }
+  | { readonly kind: "refused"; readonly message: string; readonly untaken?: true; readonly understood?: true; readonly busy?: "compacting" }
 
 const untaken = (message: string): CommandOutcome => ({ kind: "refused", message, untaken: true })
 
 const outcomeOf = (event: Extract<ConversationEvent, { kind: "accepted" | "refused" }>, isDescribed: boolean): CommandOutcome => {
   if (event.kind === "accepted") return "disposition" in event ? { kind: "accepted", disposition: event.disposition } : { kind: "accepted" }
-  if (isDescribed) return { kind: "refused", message: event.message, untaken: true, understood: true }
-  return untaken(event.message)
+  const busy = event.busy === undefined ? {} : { busy: event.busy }
+  if (isDescribed) return { kind: "refused", message: event.message, untaken: true, understood: true, ...busy }
+  return { ...untaken(event.message), ...busy }
 }
 
 export type DecodedFrame = {

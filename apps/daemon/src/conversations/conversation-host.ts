@@ -6,7 +6,7 @@ import { keptTurn } from "../state/session-files"
 import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import { advancedInputRevisionOf, requireExpectedRevision } from "../sessions/input-revision"
-import { MailPutToRest, type HandedMail } from "../sessions/mail-delivery"
+import { MAIL_BUSY_STUCK_MS, MailPutToRest, type HandedMail } from "../sessions/mail-delivery"
 import {
   compactOnTarget,
   modelOfValue,
@@ -50,6 +50,8 @@ import {
   type UploadedFile,
   type UsageLimit,
   TurnNotRunning,
+  ProgramBusy,
+  type ProgramBusyReason,
   modelNameOf,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -1048,6 +1050,7 @@ export type ConversationHost = {
     voice: PromptVoice,
   ): Promise<ConversationPromptAnswer>
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
+  markBusyStuck(id: string, reason: ProgramBusyReason): void
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
@@ -1628,12 +1631,34 @@ export const createConversationHost = (options: {
     }
   }
 
+  const busyStuck = new WeakMap<Running, ProgramBusyReason>()
+
+  const STUCK_MINUTES = String(MAIL_BUSY_STUCK_MS / 60_000)
+
+  const STUCK_LINES: Readonly<Record<ProgramBusyReason, string>> = {
+    compacting: clipGlanceLine(`Compaction has run over ${STUCK_MINUTES} minutes; mail to it waits until it ends.`),
+    "switching-program": clipGlanceLine(`The program switch has run over ${STUCK_MINUTES} minutes; mail to it waits until it settles.`),
+  }
+
+  const isStillBusy = (entry: Running, reason: ProgramBusyReason): boolean =>
+    reason === "compacting" ? entry.state.busy !== null : switching.has(entry.sessionId)
+
+  const stuckOver = (entry: Running, summary: ConversationSummary): ConversationSummary => {
+    const reason = busyStuck.get(entry)
+    if (reason === undefined) return summary
+    if (!isStillBusy(entry, reason)) {
+      busyStuck.delete(entry)
+      return summary
+    }
+    return { ...summary, statusLine: STUCK_LINES[reason] }
+  }
+
   const writeSummary = async (
     entry: Running,
     standing: SummaryStanding,
   ): Promise<void> => {
     const held = entry.heldForAgent
-    const summarized = withStop(summarizeConversation(entry.state, entry.kept), entry.stop)
+    const summarized = stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop))
     const summary: ConversationSummary = held === undefined ? summarized : { ...summarized, waitingForAgent: { until: held.until } }
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
@@ -3547,6 +3572,7 @@ export const createConversationHost = (options: {
       ...(attachments === undefined ? {} : { attachments }),
       delivery: input.delivery,
     }, voice)
+    if (outcome.kind === "refused" && outcome.busy === "compacting") throw new ProgramBusy(id, "compacting", outcome.message)
     if (outcome.kind === "refused") speakably(outcome.message)
     return outcome
   }
@@ -3707,7 +3733,7 @@ export const createConversationHost = (options: {
       const entry = requireRunning(id)
       if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
       if (switching.has(id)) {
-        speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
+        throw new ProgramBusy(id, "switching-program", "The conversation's program is being switched; wait for it to settle before sending mail.")
       }
       if (when === "running" && (wireStatus(entry.state) !== "running" || entry.isStopLatched)) throw new TurnNotRunning(id)
       return entry
@@ -3741,6 +3767,13 @@ export const createConversationHost = (options: {
     const run = findLive(writer.current(), id)?.run
     if (run?.kind !== "conversation") return undefined
     return transportsById.get(run.program)
+  }
+
+  const markBusyStuck = (id: string, reason: ProgramBusyReason): void => {
+    const entry = running.get(id)
+    if (entry === undefined || !isStillBusy(entry, reason)) return
+    busyStuck.set(entry, reason)
+    writeSummaryReported(entry)
   }
 
   const canSteer = (id: string): boolean => {
@@ -5455,6 +5488,7 @@ export const createConversationHost = (options: {
     deleteArchived: admitted(deleteArchived),
     prompt: admittedStart(prompt),
     deliverMail: admittedStart(deliverMail),
+    markBusyStuck,
     canSteer,
     draft: admitted(draft),
     keepAlive: admitted(setKeepAlive),

@@ -849,6 +849,8 @@ const PROMPTING_COMMANDS: readonly string[] = ["prompt", "steer", "follow_up"]
 
 const UNLISTED_MODEL = /^Model not found: ([^/]+)\/(.+)$/
 
+const COMPACTING_REFUSAL = /^Cannot submit a prompt while compaction is in progress\b/
+
 const refusalOf = (command: string, error: string | undefined): string => {
   if (error === undefined) return `pi refused the ${command || "command"}`
   const unlisted = command === "set_model" ? UNLISTED_MODEL.exec(error) : null
@@ -893,7 +895,9 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
     return { events: [...events, { kind: "withdrawn", commandId, messages }], memo: { ...next, commands: withoutKey(next.commands, commandId) } }
   }
   if (!success && !standing.refused) {
-    events.push({ kind: "refused", commandId, message: vetoed ? "An extension cancelled the fork." : refusalOf(command, stringOf(frame.error)) })
+    const message = vetoed ? "An extension cancelled the fork." : refusalOf(command, stringOf(frame.error))
+    const isCompacting = PROMPTING_COMMANDS.includes(command) && COMPACTING_REFUSAL.test(message)
+    events.push({ kind: "refused", commandId, message, ...(isCompacting ? { busy: "compacting" as const } : {}) })
   } else if (answered >= total && !refused) {
     const disposition = dispositionOf(command, frame.data)
     events.push(disposition === undefined ? { kind: "accepted", commandId } : { kind: "accepted", commandId, disposition })

@@ -123,7 +123,7 @@ import type {
 import type { ActionPolicy, SessionMailPolicy } from "../../../../packages/tend/src/station-config"
 import { validSkills } from "../../../../packages/tend/src/skills"
 import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
-import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, modelValueOf, type AgentModel, type ProgramBusyReason, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
 import { modelOfValue } from "../../../../packages/tend/src/agent-model"
 import {
   summarizeConversation,
@@ -143,7 +143,7 @@ import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, Convers
 import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
-import { inform, reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
+import { caution, inform, reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import { CapabilitiesUnsettled, CREDENTIAL_INVALID, isSessionInOtherStation, sessionInOtherStation, sessionNotRunning } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus, TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -516,6 +516,7 @@ export type ConversationCustody = {
     voice: PromptVoice,
   ): Promise<ConversationPromptAnswer>
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
+  markBusyStuck(id: string, reason: ProgramBusyReason): void
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -668,6 +669,7 @@ export const createSessionHost = (options: {
   conversationPager?: ReturnType<typeof createConversationPager>
   report?: Report
   note?: Report
+  warn?: Report
   directoryStands?: (path: string) => boolean
 }): SessionHost => {
   const { writer, socketPath, randomId } = options
@@ -815,10 +817,12 @@ export const createSessionHost = (options: {
     now: options.clock.now,
     report,
     note: options.note ?? inform,
+    warn: options.warn ?? caution,
     port: {
       readinessOf: (stationId, session) => mailReadinessOf(stationId, session),
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
       deliverMail: (id, message, delivery, when) => conversationsOr().deliverMail(id, message, delivery, when),
+      markBusyStuck: (id, reason) => conversationCustody?.markBusyStuck(id, reason),
     },
   })
   drainMail = () => mail.drain()

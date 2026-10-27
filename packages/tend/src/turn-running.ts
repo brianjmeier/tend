@@ -14,6 +14,23 @@ export class TurnNotRunning extends Error {
 
 export const isTurnNotRunning = (error: unknown): error is TurnNotRunning => carriesCode(error, TURN_NOT_RUNNING)
 
+export const PROGRAM_BUSY = "program-busy" as const
+
+export type ProgramBusyReason = "compacting" | "switching-program"
+
+/** The recipient could not take a prompt for a while: its program is
+ *  compacting, or Tend is switching its program. The state ends by itself,
+ *  and nothing was written. The message is the refusal's own words. */
+export class ProgramBusy extends Error {
+  readonly code = PROGRAM_BUSY
+  constructor(readonly sessionId: string, readonly reason: ProgramBusyReason, said: string) {
+    super(said)
+    this.name = "ProgramBusy"
+  }
+}
+
+export const isProgramBusy = (error: unknown): error is ProgramBusy => carriesCode(error, PROGRAM_BUSY)
+
 export const RUNNING_NEEDS_STEER = "running-needs-steer" as const
 
 export type RunningUnsteered = "queued" | "unsteerable"
