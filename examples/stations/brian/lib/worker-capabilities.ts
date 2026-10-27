@@ -28,7 +28,7 @@ export type WorkerActionStationIds = { backlog: string; prs: string; retrospecti
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
 	backlog: ["update", "read", "search", "comment", "create", "split", "report", "explain"],
-	prs: ["fix", "report", "babysit", "to-workers", "explain"],
+	prs: ["fix", "report", "progress", "babysit", "to-workers", "explain"],
 	retrospective: ["report"],
 	upkeep: ["merge", "ask", "askReporter", "writeSpec", "notTend", "hold", "landed"],
 };

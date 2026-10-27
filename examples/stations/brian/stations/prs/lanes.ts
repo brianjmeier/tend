@@ -4,7 +4,7 @@ import { LeaseRefusal, type LeaseIo } from "./leases"
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
 import { lines, fixBrief, followupsBrief, rereviewBrief, reviewBrief, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs"
-import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
+import { closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Approval, Head, MergeMethod } from "./facts"
 import type { ScopeVerb } from "./workflow-scope"
 import type { Items } from "./lib/published-items"
@@ -23,6 +23,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
+import { LEAVES, SIGN_OFF, stepLinesOf, voiceOf, type Opening, type RunComments } from "./run-comment"
 import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
@@ -65,6 +66,10 @@ export type Io = LaneIo<Report> & {
     body?: { read: (number: number) => Promise<string>; set: (number: number, body: string) => Promise<void> }
     close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
+    /** Posts an issue comment and answers its id. */
+    postComment: (number: number, body: string) => Promise<number>
+    /** Replaces an issue comment's body; `gone` when GitHub no longer has it. */
+    editComment: (id: number, body: string) => Promise<"edited" | "gone">
     /** Whether a comment of the PR's carries `marker`, read from GitHub now. */
     hasComment: (number: number, marker: string) => Promise<boolean>
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
@@ -102,6 +107,8 @@ export type LaneWorld = Io & {
   handBack: (pr: PullRequest, handed: HandedFindings, requestId: string) => Promise<void>
   droppedAutoMerge: { restored: (number: number) => Promise<void>; refused: (number: number, refusal: string) => Promise<void> }
   workflowScope: { refused: (number: number, verb: ScopeVerb, error: unknown) => Promise<boolean> }
+  /** The one progress comment each review or fix run keeps on its PR (`./run-comment`). */
+  progress: RunComments
 }
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
@@ -128,38 +135,54 @@ export const startWorker = (pr: PullRequest, lane: LaneName, io: LaneWorld, brie
 
 export const AGENT = "tend"
 const NAME = "Tend"
-const claimComment = (pr: PullRequest, me: string) => lines([
-  claimMarker(AGENT, pr.gh.head),
-  `🤖 Automated review by ${NAME} (running as @${me}) started at head ${short(pr.gh.head)} — the verdict lands as a review; this claim expires after 24h.`,
-])
-const closeComment = (head: Head, why: string) => lines([closeMarker(AGENT, head), `🤖 ${NAME}'s review of head ${short(head)} ${why}.`])
+export const closeComment = (head: Head, why: string) => lines([closeMarker(AGENT, head), `${LEAVES.stopped} ${NAME}'s review of head ${short(head)} ${why}.`])
 const commentBestEffort = async (pr: PullRequest, io: Io, body: string) => {
   try { await io.github.comment(pr.gh.number, body) } catch {  }
 }
 const withdrawClaim = (pr: PullRequest, io: Io, head: Head, why: string) => commentBestEffort(pr, io, closeComment(head, why))
-const underClaim = async (pr: PullRequest, io: Io, start: () => Promise<Outcome>): Promise<Outcome> => {
-  const isClaimedNow = !isClaimedByUs(pr, io.settings.me)
-  if (isClaimedNow) await io.github.comment(pr.gh.number, claimComment(pr, io.settings.me))
+/** A claim is posted afresh whenever ours does not stand at this head; a standing one is edited when its comment is kept, and left alone when it predates kept comments. */
+const claimOpeningOf = (pr: PullRequest, io: LaneWorld): Opening => {
+  if (!isClaimedByUs(pr, io.settings.me)) return "post"
+  const kept = io.progress.standing(pr.gh.number, "review")
+  return kept !== null && kept.id !== null && kept.head === pr.gh.head ? "reuse" : "quiet"
+}
+const underClaim = async (pr: PullRequest, io: LaneWorld, start: () => Promise<Outcome>): Promise<Outcome> => {
+  const opening = claimOpeningOf(pr, io)
+  await io.progress.begin(pr.gh, "review", opening)
   try { return await start() }
   catch (error) {
-    if (isClaimedNow) await withdrawClaim(pr, io, pr.gh.head, "did not start")
+    if (opening === "post") await withdrawClaim(pr, io, pr.gh.head, "did not start")
+    await quietly(io.progress.finish(pr.gh.number, "review", { kind: "stopped", why: "the review did not start" }))
     throw error
   }
 }
 export const reviewEffectOf = (report: Report & { kind: "reviewed" }): string => `assignment:${report.assignmentId}`
-export const reviewBodyOf = (review: Review, effectId: string): string => [
-  lines([closeMarker(AGENT, review.head), review.summary, `<!-- ${AGENT}:review-effect id=${encodeURIComponent(effectId)} -->`]),
+const FINDINGS_BELOW: Readonly<Record<number, string>> = { 0: ".", 1: ": 1 finding below." }
+const findingsBelow = (count: number) => FINDINGS_BELOW[count] ?? `: ${count} findings below.`
+const REVIEW_HEADERS: Readonly<Record<Verdict, (review: Review, me: string) => string>> = {
+  APPROVE: (review, me) => `${LEAVES.done} ${voiceOf(me)} approves head ${short(review.head)}.`,
+  REQUEST_CHANGES: (review, me) => `${LEAVES.stopped} ${voiceOf(me)} asks for changes at head ${short(review.head)}${findingsBelow(review.findings.length)}`,
+}
+const checkedOf = (review: Review): string[] => {
+  const worked = stepLinesOf(review.checked ?? [], true)
+  return worked.length === 0 ? [] : [lines(["What we checked:", ...worked])]
+}
+export const reviewBodyOf = (review: Review, effectId: string, me: string): string => [
+  lines([closeMarker(AGENT, review.head), REVIEW_HEADERS[review.verdict](review, me)]),
+  ...checkedOf(review),
+  review.summary,
   ...review.findings.map((finding) => `- ${finding}`),
+  lines([SIGN_OFF, `<!-- ${AGENT}:review-effect id=${encodeURIComponent(effectId)} -->`]),
 ].join("\n\n")
-const closing = (review: Review, effectId: string): Review => ({ ...review, summary: reviewBodyOf(review, effectId), findings: [] })
+const closing = (review: Review, effectId: string, me: string): Review => ({ ...review, summary: reviewBodyOf(review, effectId, me), findings: [] })
 export const postReview = async (pr: PullRequest, review: Review, io: Io, effectId: string): Promise<void> => {
-  await io.github.post(pr.gh.number, closing(review, effectId), review.head, review.verdict)
+  await io.github.post(pr.gh.number, closing(review, effectId, io.settings.me), review.head, review.verdict)
 }
 export const heldComment = (review: Review, me: string, since: Head | null) => lines([
   heldMarker(AGENT, review.head),
   since === null
-    ? `🤖 ${NAME} (running as @${me}) has reviewed head ${short(review.head)}, but the review is not posted automatically — @${me} reads it first: ${review.why}`
-    : `🤖 ${NAME} (running as @${me}) has reviewed the new commits since ${short(since)} up to head ${short(review.head)}, and the review is still held for @${me} to read first: ${review.why}`,
+    ? `${LEAVES.informing} ${NAME} (running as @${me}) has reviewed head ${short(review.head)}, but the review is not posted automatically — @${me} reads it first: ${review.why}`
+    : `${LEAVES.informing} ${NAME} (running as @${me}) has reviewed the new commits since ${short(since)} up to head ${short(review.head)}, and the review is still held for @${me} to read first: ${review.why}`,
   `Nothing is needed from you yet. If it is blocking you, ping @${me}.`,
 ])
 const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
@@ -272,7 +295,10 @@ export const fixLane: Lane = {
   needsWorker: true,
   rebrief: rebriefOf,
   rules: [isCaughtUp, isMine, isFixable, isLeasedHere, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotParked("fix"), isNotGivenUp, isFixAllowed],
-  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution),
+  work: async (pr, io, handoff, execution) => {
+    await quietly(io.progress.begin(pr.gh, "fix", io.progress.standing(pr.gh.number, "fix") === null ? "post" : "reuse"))
+    return startWorker(pr, "fix", io, onProject(fixBrief(pr, io.settings.me), pr, io), pr.memory.instruction, handoff, execution)
+  },
 }
 
 export const handFindingsBack = async (pr: PullRequest, handBack: LaneWorld["handBack"], requestId: string): Promise<void> => {
@@ -425,9 +451,9 @@ export const nudgeLane: Lane = {
   },
 }
 
-const heldReplyComment = (head: Head, me: string) => lines([
+export const heldReplyComment = (head: Head, me: string) => lines([
   heldMarker(AGENT, head),
-  `🤖 ${NAME} (running as @${me}) won't re-review yet: its review of head ${short(head)} is still waiting for @${me} to read it, and nothing more is posted until then.`,
+  `${LEAVES.informing} ${NAME} (running as @${me}) won't re-review yet: its review of head ${short(head)} is still waiting for @${me} to read it, and nothing more is posted until then.`,
 ])
 
 export const heldReplyLane: Lane = {
@@ -442,7 +468,7 @@ export const heldReplyLane: Lane = {
   },
 }
 
-const OFF_HOURS_DISMISSAL = (head: string) => `Fixed in ${head}. Outside working hours only the allowed review bots review here, so this review is dismissed; ask again in working hours if it still stands.`
+export const OFF_HOURS_DISMISSAL = (head: string) => `${LEAVES.stopped} Fixed in ${head}. Outside working hours only the allowed review bots review here, so this review is dismissed; ask again in working hours if it still stands.`
 
 export const rerequestLane: Lane = {
   name: "rerequest",

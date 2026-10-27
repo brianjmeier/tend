@@ -364,7 +364,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
   ```
   <!-- tend:claim head=<40-hex sha> -->    ← issue comment, before the worker starts
-  🤖 Automated review by Tend (running as @brian) started at head 1234567 — …
+  ☘️ Tend (running as @brian) is reviewing head 1234567: 0 of 8 steps done.
 
   <!-- tend:close head=<40-hex sha> -->    ← first line of the posted review
   ```
@@ -381,6 +381,61 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   cannot fix — closes its own claim on the PR with the count and the last
   reason, so a bricked review never holds a PR for the day the marker
   would decay in. Brian's press outranks a claim.
+
+  **Progress comments** (`run-comment.ts`): the claim *is* the review's
+  progress comment. Its marker stays the first line, byte for byte, and the
+  station edits only what follows it (`PATCH issues/comments/<id>`), keeping
+  the comment's id in `prs.json.run-comments.json`. A fix run on Brian's PR
+  posts one comment of its own, marked `<!-- tend:progress lane=fix
+  head=<sha> -->`, when its fixer starts, and every later fix run on the PR
+  edits that same comment, rewriting the marker's head. A review follows the
+  claim rules: a new head, or a claim of ours that a review or a close
+  ended, posts a fresh claim (a claim's age is its comment's); a run whose
+  claim stands at this head edits the comment kept for it. A self-review
+  keeps none. Workers report with `actions.prs.progress`; the station edits
+  at most once every 30 seconds per comment, the latest state winning (a
+  pending edit goes out on the next pass), and flushes at once when the run
+  ends. A comment deleted on GitHub is posted afresh and kept. The review's
+  steps are the backbone of the review-pr skill's Tend mode (`REVIEW_STEPS`,
+  pinned to `report-progress.md`, the section `tend-mode.md` carries); the
+  worker may add its own and report any experiment under a step in its own
+  words. A fixer reports one step per plan item and one for its tests.
+
+  ```
+  <!-- tend:claim head=… -->
+  ☘️ Tend (running as @brian) is reviewing head 1234567: 4 of 8 steps done, now on Security boundaries.
+
+  🌿 Understand the change: PDF chunks and splits are registered with their page ranges at graph commit
+  🌿 Exercise the changed behavior: committed a 3-chunk PDF; the ranges were recorded as expected
+   🍃 shifted a split's page range by one: did the author's tests notice? yes, 2 failed
+  🌿 Mutation testing: would the author's tests notice if the code were wrong?
+   🍁 graph-commit.ts:40-88: an off-by-one in the split's end page goes unnoticed (11 of 12 caught)
+  🌱 Security boundaries: can another workspace read pdf_chunks through RLS?
+    Independent security review
+    Leanness review
+    Architecture and project fit
+    Write the review
+
+  ༄🍃🍂
+  ```
+
+  🌿 a step done, 🌱 the step underway, no symbol a step to come; 🍃 an
+  experiment and 🍁 a mutation run under its step. The comment never names a
+  finding, their count or the verdict before the review lands: a call marked
+  `finding: true` is refused, and the header says the review is posted (with
+  its verdict) only once it is, or that it waits for @brian to read it. A
+  fix ends with what it pushed; a run that stops, with 🍂 and why. Lines are
+  cut at 200 characters.
+
+  **Tend's voice** on GitHub is plain sentences and one leaf set, kept in
+  `LEAVES`: 🌿 🌱 🍃 🍂 🍁 ☘️ (with U+FE0F), and ༄ only in the `༄🍃🍂`
+  sign-off. A posted review opens after its close marker with a header —
+  `🌿 … approves head …` or `🍂 … asks for changes at head …: N findings
+  below.` — then "What we checked" (the worked steps and experiments, the
+  same lines as the progress comment), the summary, the findings and the
+  sign-off before the review-effect marker. The held, won't-re-review,
+  close, give-up and off-hours dismissal comments take ☘️ to inform and 🍂
+  to stop or dismiss. `voice.test.ts` checks every one of them.
 
   **Re-review asks**: the author's comment mentioning `@me` with `re-review`,
   `rereview`, `another round` or `review again` (the words pr-review-agent
@@ -757,6 +812,9 @@ back or the PR merges, and a move that refuses is retried on the next pass with
 the reason on the desk.
 The desk's Send to Workers turns its tab into the Worker's conversation) ·
 `mute` · `unmute` ·
+`progress` (a review or fix worker's step or experiment, kept in the PR's
+progress comment; refused for a self-review and for any session not holding
+the PR's review or fix) ·
 `push` (the fixer that held its commit is told to push) ·
 `post` (a draft of a head that moved is not posted: the reviewer is woken to
 review the diff since, and the draft waits for its replacement) · `discard` ·
@@ -828,7 +886,10 @@ Every write goes through Safety as the caller's own tool call.
 
 - `edit` changes title, body, base or draft, only on the gh user's own PRs.
 - `reply` posts a batch of thread replies by `threadId` or `commentId`, one
-  result each; `resolve` resolves or unresolves threads. While the gh user has
+  result each. A fixer on the PR names each reply's `outcome` and the station
+  writes its opening: `🌿 Fixed in abc1234:` (with `commit`), `🍃 No
+  change:` or `🍁 Asked @brian:`; a fixer's reply without one is refused, and
+  anyone else's is posted as written; `resolve` resolves or unresolves threads. While the gh user has
   a pending review on the PR, GitHub takes no single reply, so `reply` says so
   and names `reviewPr` with `pending: "submit"` or `"discard"`.
 - `reviewPr` posts a review (approve, comment, request-changes, line comments)

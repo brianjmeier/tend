@@ -16,6 +16,7 @@ import { reportInput, type OptionInput } from "../report"
 import { reportAction, type ReportCalled, type ReportTend } from "../report-action"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
 import { GitHubRateLimited, makeStore, type Handback, type Sender, type Store } from "../store"
+import type { ProgressInput } from "../run-comment"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
 import type { CheapModel } from "../lib/cheap-model"
@@ -343,6 +344,13 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const warnings: string[] = []
   const said = new Map<number, { id: string; body: string; at: string }[]>()
   let commentSequence = 0
+  const commentOn = async (number: number, body: string): Promise<number> => {
+    if (commentRefusal !== null) throw new Error(commentRefusal)
+    const id = ++commentSequence
+    happened.push({ kind: "commented", pr: number, body, id })
+    if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|progress|findings-left|to-workers|revision|handback)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${id}`, body, at: iso(nowMs) }])
+    return id
+  }
   const githubQueries: { query: string; variables: Record<string, unknown> }[] = []
 
   let engine = emptyLedger()
@@ -659,10 +667,14 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         },
       },
       hasComment: async (number, marker) => (said.get(number) ?? []).some((comment) => comment.body.includes(marker)),
-      comment: async (number, body) => {
-        if (commentRefusal !== null) throw new Error(commentRefusal)
-        happened.push({ kind: "commented", pr: number, body })
-        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|findings-left|to-workers|revision|handback)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
+      comment: async (number, body) => { await commentOn(number, body) },
+      postComment: (number, body) => commentOn(number, body),
+      editComment: async (id, body) => {
+        const pr = [...said].find(([, comments]) => comments.some((comment) => comment.id === `said-${id}`))?.[0]
+        if (pr === undefined) return "gone"
+        happened.push({ kind: "commentEdited", pr, id, body })
+        said.set(pr, said.get(pr)!.map((comment) => (comment.id === `said-${id}` ? { ...comment, body } : comment)))
+        return "edited"
       },
     },
     roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id) && !unlisted.has(session.id)),
@@ -914,6 +926,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesCompare: (reason: string | null) => { compareRefusal = reason },
     githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },
+    githubDeletesComment: (id: number) => { for (const [pr, comments] of said) said.set(pr, comments.filter((comment) => comment.id !== `said-${id}`)) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
     githubHoldsNextPost: () => {
       let release!: (lost: string | null) => void
@@ -1038,6 +1051,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       blocked: async (session: string, report: { pr: number; reason: string; waitsOn: { kind: "pr-merged"; pr: number } | { kind: "lease-ready"; requestId: string } }) => { await file(session, { kind: "blocked", reason: report.reason, waitsOn: report.waitsOn }) },
       ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }) },
       followups: async (session: string, report: { pr: number; followups: Followup[] }) => { await file(session, { kind: "followups", followups: report.followups }) },
+      progress: (session: string, input: ProgressInput) => store.progress(session, input),
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
       unadmitted: (session: string, report: Report) => { hold(session, report) },
     },

@@ -1,5 +1,6 @@
 
 import type { GitHubFacts, Head } from "./facts"
+import type { Step } from "./run-comment"
 import type { DroppedAutoMerge } from "./auto-merge-drops"
 import type { ScopeBlock } from "./workflow-scope"
 import type { Filing } from "./filings"
@@ -13,7 +14,7 @@ export { currentSession, hasLandedAt, heldWordOf, isHeldAt, isReleasedAt, presse
 export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"
-export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string; round?: number; workerReply?: { id: string; text: string } }
+export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string; round?: number; workerReply?: { id: string; text: string }; checked?: Step[] }
 export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
 export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const

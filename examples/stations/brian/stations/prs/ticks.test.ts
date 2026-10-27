@@ -1844,7 +1844,7 @@ describe("Reviewing on", () => {
 		expect(told.map((event) => event.pr)).toEqual([7]);
 		expect(told[0]!.body).toBe([
 			`<!-- tend:held head=${headOf(7)} -->`,
-			`🤖 Tend (running as @brian) has reviewed head ${headOf(7).slice(0, 7)}, but the review is not posted automatically — @brian reads it first: it changes the billing retry policy`,
+			`☘️ Tend (running as @brian) has reviewed head ${headOf(7).slice(0, 7)}, but the review is not posted automatically — @brian reads it first: it changes the billing retry policy`,
 			"Nothing is needed from you yet. If it is blocking you, ping @brian.",
 		].join("\n"));
 		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", press: "Post" });
@@ -1870,7 +1870,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(heldNotices(tend, 7).map((event) => event.body.split("\n")[1])).toEqual([
 				expect.stringContaining("the review is not posted automatically"),
-				`🤖 Tend (running as @brian) won't re-review yet: its review of head ${headOf(7).slice(0, 7)} is still waiting for @brian to read it, and nothing more is posted until then.`,
+				`☘️ Tend (running as @brian) won't re-review yet: its review of head ${headOf(7).slice(0, 7)} is still waiting for @brian to read it, and nothing more is posted until then.`,
 			]);
 			expect(started(tend)).toHaveLength(1);
 			expect(posted(tend)).toEqual([]);
@@ -1888,7 +1888,7 @@ describe("Reviewing on", () => {
 			const notices = commented(tend).filter((event) => event.body.includes(":held head="));
 			expect(notices.map((event) => event.body.split("\n")[1])).toEqual([
 				expect.stringContaining("the review is not posted automatically"),
-				`🤖 Tend (running as @brian) has reviewed the new commits since ${headOf(7).slice(0, 7)} up to head bbbbbbb, and the review is still held for @brian to read first: the retry policy moved again`,
+				`☘️ Tend (running as @brian) has reviewed the new commits since ${headOf(7).slice(0, 7)} up to head bbbbbbb, and the review is still held for @brian to read first: the retry policy moved again`,
 			]);
 			expect(posted(tend)).toEqual([]);
 		});
@@ -2014,7 +2014,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
 			expect(commented(tend)[0]!.body).toContain(`<!-- tend:claim head=${headOf(7)} -->`);
-			expect(commented(tend)[0]!.body).toContain(`Automated review by Tend (running as @brian) started at head ${headOf(7).slice(0, 7)}`);
+			expect(commented(tend)[0]!.body).toContain(`☘️ Tend (running as @brian) is reviewing head ${headOf(7).slice(0, 7)}`);
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 			tend.worker("sess-1", "resting");
@@ -3032,7 +3032,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 	test("half an hour after Brian's push, with the bot's review on an older head: one comment asking it to look again, and none more while GitHub has not yet shown it", async () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed()] });
 		await tend.tick();
-		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai I pushed, please rereview" }]);
+		expect(commented(tend)).toMatchObject([{ kind: "commented", pr: 3260, body: "@coderabbitai I pushed, please rereview" }]);
 		await tend.tick();
 		await tend.tick();
 		expect(commented(tend)).toHaveLength(1);
@@ -3050,7 +3050,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 	test("half an hour after the push with no review from the bot at all: one comment asking it to review", async () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ reviewBot: "pending" })] });
 		await tend.tick();
-		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai please review" }]);
+		expect(commented(tend)).toMatchObject([{ kind: "commented", pr: 3260, body: "@coderabbitai please review" }]);
 	});
 
 	const MINUTE = 60_000;
@@ -3080,7 +3080,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		await tend.tick();
 		expect(commented(tend)).toEqual([]);
 		await tend.tick();
-		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai I pushed, please rereview" }]);
+		expect(commented(tend)).toMatchObject([{ kind: "commented", pr: 3260, body: "@coderabbitai I pushed, please rereview" }]);
 		await tend.tick();
 		expect(commented(tend)).toHaveLength(1);
 	});
@@ -3096,7 +3096,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		await tend.tick();
 		tend.wait(30);
 		await tend.tick();
-		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai resolve" }]);
+		expect(commented(tend)).toMatchObject([{ kind: "commented", pr: 3260, body: "@coderabbitai resolve" }]);
 	});
 
 	test("a rate-limited answer is resolved at once, once", async () => {
@@ -3104,7 +3104,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed({ comments: [nudgeAt("nudge-1", now - 2 * MINUTE), botSays("limited", now - MINUTE, RATE_LIMITED)] })] });
 		await tend.tick();
 		await tend.tick();
-		expect(commented(tend)).toEqual([{ kind: "commented", pr: 3260, body: "@coderabbitai resolve" }]);
+		expect(commented(tend)).toMatchObject([{ kind: "commented", pr: 3260, body: "@coderabbitai resolve" }]);
 	});
 
 	test("a resolve already on GitHub at this head is not posted again", async () => {

@@ -138,7 +138,8 @@ export const fixBrief = (pr: PullRequest, me: string) => {
       : `- @${comment.by} commented on the PR: ${comment.triage.why.replace(/[.\s]+$/, "")}. Address it.`),
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     standalone.length > 0 && `- ${standalone.length} standalone PR comment since this head (by ${[...new Set(standalone.map((comment) => `@${comment.by}`))].join(", ")}): read it; if it asks for no change, reply if useful and file \`nothing\`, leaving the head untouched.`,
-    `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
+    `- Reply in every review thread you address with actions.prs.reply, giving each reply its outcome: \`fixed\` with the commit, \`no-change\` or \`asked\`. The station writes the opening ("Fixed in abc1234:", "No change:", "Asked @${me}:"), so your body says only what changed, why nothing did, or what you asked. Do not resolve human threads (resolve bot threads you fully addressed).`,
+    `- Report your plan as you go with actions.prs.progress({ pr: ${pr.gh.number}, step, detail }): one step per plan item, plus one for the tests you ran, each when it starts and again with done: true and its outcome when it ends. The station keeps one comment on the PR current with them.`,
     NEVER_REQUEST_REVIEWERS,
     pr.gh.isAdr ? "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve." : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
     pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
@@ -184,9 +185,11 @@ export const CLOSER_REVIEW = [
   "Nothing you file says this review is closer or names its author: `summary`, `findings` and `why` read as an ordinary review.",
 ].join("\n")
 
+export const REVIEW_PROGRESS = `Report each step as you go with actions.prs.progress, as the skill's Tend mode says under "Report progress": the station keeps the PR's claim comment current with what you are checking.`
 export const reviewBrief = (pr: PullRequest, me: string, closer = false) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. Do not post to GitHub yourself; the PRs station posts.",
+  REVIEW_PROGRESS,
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
   closer && CLOSER_REVIEW,
   LANDING_JUDGMENT,
@@ -199,6 +202,7 @@ export const reviewBrief = (pr: PullRequest, me: string, closer = false) => line
 export const rereviewBrief = (pr: PullRequest, draft: Review, closer: boolean) => lines([
   `Your review of PR #${pr.gh.number} covers head ${short(draft.head)}. The head moved from ${short(draft.head)} to ${short(pr.gh.head)}.`,
   `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself.`,
+  REVIEW_PROGRESS,
   closer && CLOSER_REVIEW,
   LANDING_JUDGMENT,
   REVIEW_LANDING,

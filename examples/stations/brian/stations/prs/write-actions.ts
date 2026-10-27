@@ -1,5 +1,6 @@
 import type { ActionProps, Tend } from "tend";
 
+import { REPLY_OUTCOMES } from "./reply-outcome";
 import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type PrWrites, type RequestReviewInput } from "./writes";
 
 type Run<Region, Card> = <I,>(act: (input: I) => Promise<unknown>) => (tend: Tend<Region, Card>, input: I, ctx: ActionProps) => Promise<unknown>;
@@ -29,6 +30,8 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 			commentId: { type: "number", optional: true, description: "Any review comment's commentId in the thread, as view lists it; used when threadId is left out." },
 			body: { type: "string", description: "The reply, as plain text." },
 			resolve: { type: "boolean", optional: true, description: "true also resolves the thread once the reply is posted. Default false." },
+			outcome: { type: "string", enum: [...REPLY_OUTCOMES], optional: true, description: "Required from a fixer: fixed, no-change or asked. The station opens the reply with it (\"Fixed in abc1234:\", \"No change:\", \"Asked @you:\"), so body holds only what follows." },
+			commit: { type: "string", optional: true, description: "With outcome fixed: the commit that fixed it." },
 		} } },
 	} as const;
 	const resolveInput = {
@@ -73,7 +76,7 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 			input: editInput, access: "all", run: run(writes.edit),
 		},
 		reply: {
-			description: `Reply to review threads on a pull request, several at once. Inputs: pr, ${repoLine}, replies: each { threadId or commentId, body, resolve (optional, default false) }; a commentId reaches its thread. Answers results, one per reply with ok and posted or why, so one bad id never hides the others. While you have a pending review on the PR, GitHub takes no single reply: the answer says so; finish it with actions.prs.reviewPr({ pr, pending: "submit" }) or drop it with pending: "discard". ${SAFETY} Example: actions.prs.reply({ pr: 123, replies: [{ commentId: 2468013579, body: "Fixed in abc123.", resolve: true }] }).`,
+			description: `Reply to review threads on a pull request, several at once. Inputs: pr, ${repoLine}, replies: each { threadId or commentId, body, resolve (optional, default false), outcome and commit (a fixer's reply needs outcome: fixed with its commit, no-change or asked; the station writes the opening) }; a commentId reaches its thread. Answers results, one per reply with ok and posted or why, so one bad id never hides the others. While you have a pending review on the PR, GitHub takes no single reply: the answer says so; finish it with actions.prs.reviewPr({ pr, pending: "submit" }) or drop it with pending: "discard". ${SAFETY} Example: actions.prs.reply({ pr: 123, replies: [{ commentId: 2468013579, body: "Fixed in abc123.", resolve: true }] }).`,
 			input: replyInput, access: "all", run: run(writes.reply),
 		},
 		resolve: {

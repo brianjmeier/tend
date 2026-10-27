@@ -210,6 +210,19 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			close: async (number) => { await gh(current(), ["pr", "close", String(number), "--repo", repository]); },
 			comment: async (number, body) => { await gh(current(), ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+			postComment: async (number, body) => {
+				const id = Number((await gh(current(), ["api", "-X", "POST", `repos/${repository}/issues/${number}/comments`, "-f", `body=${body}`, "--jq", ".id"])).trim());
+				if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`GitHub answered no id for the comment posted on #${number}.`);
+				return id;
+			},
+			editComment: async (id, body) => {
+				try { await gh(current(), ["api", "-X", "PATCH", `repos/${repository}/issues/comments/${id}`, "-f", `body=${body}`]); }
+				catch (error) {
+					if (/\b404\b|Not Found/i.test(messageOf(error))) return "gone";
+					throw error;
+				}
+				return "edited";
+			},
 			dismissReview: async (_number, reviewId, message) => {
 				await gh(current(), ["api", "graphql", "-f", "query=mutation($id: ID!, $message: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $id, message: $message }) { pullRequestReview { id } } }", "-f", `id=${reviewId}`, "-f", `message=${message}`]);
 			},

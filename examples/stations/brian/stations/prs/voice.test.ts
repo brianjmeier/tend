@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
+import { closeComment, giveUpComment, heldComment, heldReplyComment, OFF_HOURS_DISMISSAL, reviewBodyOf } from "./lanes"
+import type { PullRequest, Review } from "./memory"
+import { repliesAs } from "./reply-outcome"
+import { applied, bodyOf, freshRun, LEAVES, REFUSED_SYMBOLS, SIGN_OFF, type ProgressCall } from "./run-comment"
+
+const HEAD = "1234567".padEnd(40, "a")
+const call = (step: string, fields: Partial<ProgressCall> = {}): ProgressCall => ({ step, detail: null, outcome: null, after: null, experiment: null, done: false, finding: false, ...fields })
+const checked = [
+  call("Understand the change", { done: true, outcome: "PDF chunks are registered with their page ranges" }),
+  call("Mutation testing", { experiment: { kind: "mutation testing", line: "graph-commit.ts:40-88: an off-by-one goes unnoticed", symbol: "🍁", counts: { caught: 11, missed: 1, runs: null } } }),
+].reduce(applied, freshRun("review", HEAD)).steps
+const review = (over: Partial<Review> = {}): Review => ({ kind: "reviewed", head: HEAD, summary: "The ranges are recorded at commit.", verdict: "APPROVE", findings: [], land: true, heldFor: [], why: "covered", checked, ...over })
+
+describe("a posted review speaks in Tend's voice", () => {
+  test("each verdict has its header line, right after the close marker", () => {
+    expect(reviewBodyOf(review(), "e1", "brian").split("\n").slice(0, 2)).toEqual([`<!-- tend:close head=${HEAD} -->`, "🌿 Tend (running as @brian) approves head 1234567."])
+    expect(reviewBodyOf(review({ verdict: "REQUEST_CHANGES", findings: ["a.ts:1 — leak", "b.ts:2 — race"] }), "e1", "brian").split("\n")[1]).toBe("🍂 Tend (running as @brian) asks for changes at head 1234567: 2 findings below.")
+    expect(reviewBodyOf(review({ verdict: "REQUEST_CHANGES", findings: ["a.ts:1 — leak"] }), "e1", "brian").split("\n")[1]).toBe("🍂 Tend (running as @brian) asks for changes at head 1234567: 1 finding below.")
+  })
+
+  test("what we checked shows the worked steps and experiments, never the steps still to come, then the summary, the findings and the sign-off before the effect marker", () => {
+    const body = reviewBodyOf(review({ verdict: "REQUEST_CHANGES", findings: ["a.ts:1 — leak"] }), "e1", "brian")
+    expect(body).toContain("What we checked:\n🌿 Understand the change: PDF chunks are registered with their page ranges\n🌱 Mutation testing\n 🍁 graph-commit.ts:40-88: an off-by-one goes unnoticed (11 of 12 caught)")
+    expect(body).not.toContain("Security boundaries")
+    expect(body.indexOf("The ranges are recorded")).toBeLessThan(body.indexOf("- a.ts:1 — leak"))
+    expect(body.endsWith(`${SIGN_OFF}\n<!-- tend:review-effect id=e1 -->`)).toBe(true)
+  })
+
+  test("the body is the same each time it is rendered, so a re-post matches what GitHub holds", () => {
+    expect(reviewBodyOf(review(), "e1", "brian")).toBe(reviewBodyOf(JSON.parse(JSON.stringify(review())) as Review, "e1", "brian"))
+    expect(reviewBodyOf(review({ checked: undefined }), "e1", "brian")).not.toContain("What we checked")
+  })
+
+  test("the off-hours dismissal says it in the station's voice", () => {
+    expect(OFF_HOURS_DISMISSAL("abc1234")).toBe("🍂 Fixed in abc1234. Outside working hours only the allowed review bots review here, so this review is dismissed; ask again in working hours if it still stands.")
+  })
+})
+
+const LEAF_SET: readonly string[] = Object.values(LEAVES)
+const symbolsIn = (text: string) => [...text.matchAll(/\p{Extended_Pictographic}️?|[☀-➿ༀ-࿿⸀-⹿\u{16900}-\u{16AFF}]️?/gu)].map((match) => match[0])
+const refusesNone = (text: string) => {
+  expect(REFUSED_SYMBOLS.filter((symbol) => text.includes(symbol))).toEqual([])
+  expect(text.replaceAll("☘️", "")).not.toContain("☘")
+  expect(text.replaceAll(SIGN_OFF, "")).not.toContain(LEAVES.wind)
+}
+const isInVoice = (text: string) => {
+  refusesNone(text)
+  expect(symbolsIn(text).filter((symbol) => !LEAF_SET.includes(symbol))).toEqual([])
+}
+
+describe("everything the station writes on GitHub uses only the leaf set", () => {
+  const pr = { gh: { head: HEAD } } as PullRequest
+  test("every text builder's output", () => {
+    const run = [call("Understand the change", { done: true, outcome: "read it" }), call("Exercise the changed behavior", { experiment: { kind: "race", line: "raced two writers", symbol: "🔥", counts: { caught: null, missed: null, runs: 3 } } })].reduce(applied, freshRun("review", HEAD))
+    const texts = [
+      bodyOf("tend", run, "brian"),
+      bodyOf("tend", { ...run, ending: { kind: "posted", verdict: "APPROVE" } }, "brian"),
+      bodyOf("tend", { ...run, ending: { kind: "held" } }, "brian"),
+      bodyOf("tend", { ...freshRun("fix", HEAD), ending: { kind: "pushed", commit: HEAD, line: "done" } }, "brian"),
+      bodyOf("tend", { ...freshRun("fix", HEAD), ending: { kind: "prepared", line: "done" } }, "brian"),
+      bodyOf("tend", { ...freshRun("fix", HEAD), ending: { kind: "stopped", why: "gone" } }, "brian"),
+      reviewBodyOf(review(), "e1", "brian"),
+      reviewBodyOf(review({ verdict: "REQUEST_CHANGES", findings: ["x"] }), "e1", "brian"),
+      closeComment(HEAD, "did not start"),
+      giveUpComment(pr, { count: 4, why: "crashed", retryable: true } as Parameters<typeof giveUpComment>[1]),
+      heldComment(review({ land: false }), "brian", null),
+      heldComment(review({ land: false }), "brian", "b".repeat(40)),
+      heldReplyComment(HEAD, "brian"),
+      OFF_HOURS_DISMISSAL("abc1234"),
+      ...repliesAs([{ threadId: "T", body: "a", outcome: "fixed", commit: HEAD }, { threadId: "T", body: "b", outcome: "no-change" }, { threadId: "T", body: "c", outcome: "asked" }], { isFixer: true, me: "brian" }).map((reply) => reply.body),
+    ]
+    for (const text of texts) isInVoice(text)
+  })
+
+  test("no station source writes a refused symbol, a text-form ☘, or ༄ outside the sign-off", () => {
+    const sources = readdirSync(import.meta.dir).filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) && name !== "run-comment.ts")
+    for (const name of sources) refusesNone(readFileSync(join(import.meta.dir, name), "utf8"))
+  })
+})

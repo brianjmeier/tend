@@ -173,7 +173,8 @@ export type Happened =
 	| { kind: "retired"; session: string }
 	| { kind: "movedToWorkers"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
-	| { kind: "commented"; pr: number; body: string }
+	| { kind: "commented"; pr: number; body: string; id: number }
+	| { kind: "commentEdited"; pr: number; id: number; body: string }
 	| { kind: "bodySet"; pr: number; body: string }
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
 	| { kind: "reviewDismissed"; pr: number; review: string; message: string }

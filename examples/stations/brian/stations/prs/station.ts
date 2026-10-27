@@ -50,6 +50,8 @@ import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./re
 import { prWrites, WRITE_ACTIONS, type GateOf, type ReviewerSourcesOf } from "./writes";
 import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { writeActionsOf } from "./write-actions";
+import { repliesAs } from "./reply-outcome";
+import { progressInput, REVIEW_STEPS } from "./run-comment";
 
 const GITHUB_ORIGIN = /^git@github\.com:[^/]+\/[^/]+\.git$/;
 
@@ -309,6 +311,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		page: { type: "number", optional: true, description: "Page 1 is the end of the log; page 2 the lines before it, and so on. Default 1." },
 	} as const;
 	const reading = <I,>(read: (input: I) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), () => read(input));
+	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller.kind)));
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
 		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));
@@ -678,8 +681,25 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: logsInput, access: "all",
 				run: reading(reads.logs),
 			},
-			...writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller.kind))),
+			...writeActions,
+			reply: {
+				...writeActions.reply,
+				run: (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof writeActions.reply.input>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					const caller = callerOf(ctx.caller);
+					const isFixer = caller.kind === "agent" && (input.repo ?? repository) === repository && (await storeOf()).subjectOfSession(caller.sessionId)?.lane === "fix";
+					return writes.reply({ ...input, replies: repliesAs(input.replies, { isFixer, me: settings.me }) });
+				}),
+			},
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
+			progress: {
+				description: `Tell the PRs station where your review or fix stands; it keeps one comment on the pull request up to date for everyone watching, edited at most every 30 seconds. Call it when each step starts and when it ends: step names it (a review's steps, in order: ${REVIEW_STEPS.join(" · ")}; name a new one to add your own, placed after the step in after), detail is your own plain line on what you are checking, done: true with outcome ends it. For an experiment or check, add experiment { kind, line, symbol, counts }: your own label and sentence on what you tried and what happened. Findings, their count and the verdict stay in your report until the review is posted; a call marked finding: true is refused. Only the worker holding the PR's review or fix may call it; a self-review keeps no progress comment. Example: actions.prs.progress({ pr: 123, step: "Security boundaries", detail: "can another workspace read pdf_chunks through RLS?" }).`,
+				input: progressInput,
+				run: (tend: Tend<PrsDraw, WorkerCard>, input: InferActionInput<typeof progressInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					const caller = callerOf(ctx.caller);
+					if (caller.kind !== "agent") throw new Error("Only the worker on a pull request's review or fix reports its progress.");
+					return (await storeOf()).progress(caller.sessionId, input);
+				}),
+			},
 			babysit: {
 				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",
 				input: prInput, access: "station",
