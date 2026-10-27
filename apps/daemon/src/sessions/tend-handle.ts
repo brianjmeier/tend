@@ -182,10 +182,16 @@ export type MutationLease = {
   assertLive(): void
 }
 
-export const retiredActivationError = (stationId: string): Error =>
-  new Error(
-    `The station "${stationId}" was reloaded; this handle belongs to a retired activation.`,
-  )
+export class RetiredActivationError extends Error {
+  readonly stationId: string
+  constructor(stationId: string) {
+    super(`The station "${stationId}" was reloaded; this handle belongs to a retired activation.`)
+    this.stationId = stationId
+  }
+}
+
+export const retiredActivationError = (stationId: string): RetiredActivationError =>
+  new RetiredActivationError(stationId)
 
 const notBuilt = (verb: string): Promise<never> =>
   Promise.reject(new Error(`The verb sessions.${verb} is not built yet.`))

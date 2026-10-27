@@ -187,7 +187,6 @@ export const createDatabases = (deps: {
 
 	const seedInBackground = (tend: WorkerTend, request: StationRequest, sessionId: string, seed: Seed, cwd: string, before: Snapshot, configured: Configured): void => {
 		const key = answerKey(request);
-		seeding.set(key, sessionId);
 		const seededThenAnswered = async (): Promise<void> => {
 			let answer: { result: Configured } | { refusal: string };
 			try {
@@ -199,8 +198,11 @@ export const createDatabases = (deps: {
 			}
 			await settleOnce(tend.requests, request.id, answer);
 		};
-		const work = seededThenAnswered().finally(() => seeding.delete(key));
-		void tend.manage(() => ({ result: work, teardown: () => {} })).catch((error) => report(`could not finish seeding ${cwd} for ${request.id}: ${messageOf(error)}`));
+		const start = () => {
+			seeding.set(key, sessionId);
+			return { result: seededThenAnswered().finally(() => seeding.delete(key)), teardown: () => {} };
+		};
+		void tend.manage(start).catch((error) => report(`could not finish seeding ${cwd} for ${request.id}: ${messageOf(error)}`));
 	};
 
 	const configureOne = async (tend: WorkerTend, request: StationRequest): Promise<void> => {

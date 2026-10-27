@@ -8833,3 +8833,66 @@ export default defineStation({
     })
   })
 })
+
+describe("work a retired activation left running", () => {
+  const SEAM = "tend.test.retired-work"
+  const lingeringStation = (title: string) => `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+const seam = (globalThis as any)[Symbol.for(${JSON.stringify(SEAM)})]
+export default defineStation({
+  id: "lingering",
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+  actions: {
+    linger: {
+      description: "Starts work it does not await",
+      input: {},
+      async run(tend) {
+        void (async () => { await seam.gate; await tend.draw({ late: true }) })().catch((error) => { seam.heard(seam.contain(error)) })
+        return {}
+      },
+    },
+  },
+})
+`
+
+  test("a rejection from a retired activation's handle is logged once against its station and the daemon keeps running", async () => {
+    let release = () => {}
+    let heard = (_contained: boolean) => {}
+    const contained = new Promise<boolean>((resolve) => { heard = resolve })
+    const seam = { gate: new Promise<void>((resolve) => { release = resolve }), heard: (answer: boolean) => { heard(answer) }, contain: (_reason: unknown) => false }
+    const slots = globalThis as unknown as Record<symbol, unknown>
+    slots[Symbol.for(SEAM)] = seam
+    restores.push(() => { delete slots[Symbol.for(SEAM)] })
+    const lines: { level: string; message: string }[] = []
+    const world = await openWorld({ logLine: (level, message) => { lines.push({ level, message }) } })
+    seam.contain = (reason) => world.host.containFailure(reason)
+    const directory = await writeStationDirectory(world.stationsRoot, "lingering", lingeringStation("Lingering"))
+    await world.host.tick()
+    await world.host.invokeAction("lingering", "linger", {})
+    await writeFile(join(directory, "tend.station.ts"), lingeringStation("Lingering two"))
+    await world.host.tick()
+    await quietly(world.host, STATION_QUIET_WINDOW_MS)
+    await eventually(() => { expect(stationsOf(world.writer).find((station) => station.id === "lingering")?.title).toBe("Lingering two") })
+    release()
+    expect(await contained).toBe(true)
+    expect(lines.filter(({ message }) => message.includes("lingering"))).toEqual([
+      { level: "warn", message: `[tend] "lingering" work from a retired activation stopped:` },
+    ])
+    expect(stationsOf(world.writer).find((station) => station.id === "lingering")?.conditions).toEqual([])
+  })
+
+  test("a rejection from daemon code that no station owns is not contained, so it stays fatal", async () => {
+    const world = await openWorld()
+    await writeStationDirectory(world.stationsRoot, "alpha", stationSource("alpha", "Alpha", "a"))
+    await world.host.tick()
+    expect(world.host.containFailure(new Error("A daemon defect."))).toBe(false)
+  })
+})

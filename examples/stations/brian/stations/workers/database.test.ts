@@ -558,6 +558,19 @@ describe("configuring a clone", () => {
 		expect(s.ran[0]!.env).toContain(`SUPABASE_DB_URL=${CONNECT.dbUrl}`);
 	});
 
+	test("a fresh configure seeds only inside the managed work its pass hands Tend, so a pass a retired activation refuses starts no seed and the next pass asks again", async () => {
+		const s = await setup();
+		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
+		await s.kit.handle("pantry").open({ id: "configure-retired", to: "workers", kind: "configure", input: { lease: "l-1", mode: "isolated", holder: { station: "workers", sessionId: "worker-a" }, connect: CONNECT } });
+		const retired = { ...s.tend, manage: () => Promise.reject(new Error("The station \"workers\" was reloaded; this handle belongs to a retired activation.")) } as typeof s.tend;
+		await s.databases.configure(retired, s.kit.props("workers").requests);
+		await s.databases.configure(retired, s.kit.props("workers").requests);
+		expect(s.reported).toEqual([
+			expect.stringContaining("was reloaded; this handle belongs to a retired activation"),
+			expect.stringContaining("was reloaded; this handle belongs to a retired activation"),
+		]);
+	});
+
 	test("a configure that is not fresh seeds nothing, and a seed that fails is the refusal Pantry hears", async () => {
 		const s = await setup();
 		expect(await s.configured("l-1")).toMatchObject({ state: "settled" });

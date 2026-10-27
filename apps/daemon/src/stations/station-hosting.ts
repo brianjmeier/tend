@@ -103,7 +103,7 @@ import {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
-import { makeTendHandle } from "../sessions/tend-handle"
+import { makeTendHandle, RetiredActivationError } from "../sessions/tend-handle"
 import { parseActionOperation } from "../sessions/grant-journal"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { pendingRequestsFor, requestsAskedBy } from "./station-requests"
@@ -2483,6 +2483,10 @@ export const startStationHosting = (options: {
   })
 
   const containFailure = (reason: unknown): boolean => {
+    if (reason instanceof RetiredActivationError) {
+      logLine("warn", `[tend] "${reason.stationId}" work from a retired activation stopped:`, reason)
+      return true
+    }
     const live = [...directories.values()].flatMap((state) => state.activation === undefined ? [] : [{ state, activation: state.activation }])
     const owningId = stationOwningFailure(reason, live.map(({ activation }) => activation.config))
     const owner = live.find(({ activation }) => activation.config.id === owningId)
