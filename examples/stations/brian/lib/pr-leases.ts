@@ -1,5 +1,6 @@
 import { isRecord } from "./decode";
 import { restacksOf, restackTold } from "./pr-restacks";
+import { requestIdFrom } from "./request-id";
 
 export type SessionHolder = { kind: "session"; id: string; name: string };
 export type StationHolder = { kind: "station"; id: string };
@@ -123,12 +124,12 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const moved = lease !== null && lease.head !== pr.head;
 		if (moved && pending !== null) {
 			fed.push({ pr: pr.number, at: facts.now, by: pending.by, what: pending.what, fromHead: lease.head, toHead: pr.head, newWork: false });
-			if (pending.tell !== null) told.push({ to: pending.tell, requestId: `lease-wrote-${pr.number}-${pr.head}`, body: `Pull Requests ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, ${BECAUSE[pending.because]}. Fetch origin/${pr.branch} before you push again.` });
+			if (pending.tell !== null) told.push({ to: pending.tell, requestId: requestIdFrom("lease-wrote", pr.number, pr.head), body: `Pull Requests ${STATION_DID[pending.what](pr)} at ${clockOf(pending.at)}, ${BECAUSE[pending.because]}. Fetch origin/${pr.branch} before you push again.` });
 		}
 		if (moved && pending === null) {
 			const by = push?.sessionId ?? UNATTRIBUTED;
 			fed.push({ pr: pr.number, at: facts.now, by, what: "push", fromHead: lease.head, toHead: pr.head, newWork: true });
-			if (holding?.kind === "session" && holding.id !== by) told.push({ to: holding.id, requestId: `lease-moved-${pr.number}-${pr.head}`, body: movedWords(pr, lease.head, by, facts.now, facts.alive) });
+			if (holding?.kind === "session" && holding.id !== by) told.push({ to: holding.id, requestId: requestIdFrom("lease-moved", pr.number, pr.head), body: movedWords(pr, lease.head, by, facts.now, facts.alive) });
 		}
 		const isSame = lease !== null && sameHolder(lease.holder, holder);
 		return {

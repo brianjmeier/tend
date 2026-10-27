@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { REQUEST_ID_PATTERN } from "tend";
 
 import { memoryLeases } from "./testing/leases";
 import { REBASED_HEAD, tendOf, type Tend } from "./testing/tend";
@@ -86,6 +87,33 @@ describe("a PR a Worker holds", () => {
 });
 
 describe("a write someone asks Pull Requests for", () => {
+	test("Brian's ready press on a PR a Worker holds tells the holder with a valid request id", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		await tend.press.setDraft(4058, false);
+		expect(tend.happened).toContainEqual({ kind: "setDraft", pr: 4058, draft: false });
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, requestId: expect.stringMatching(REQUEST_ID_PATTERN), body: expect.stringContaining("because Brian pressed it") })]);
+	});
+
+	test("a ready press whose holder tell is refused still succeeds, and the refusal is warned", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		tend.leases.refuseTells("sessions.send refused");
+		const warn = spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			await tend.press.setDraft(4058, false);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining("sessions.send refused"));
+		} finally { warn.mockRestore(); }
+		expect(tend.happened).toContainEqual({ kind: "setDraft", pr: 4058, draft: false });
+	});
+
+	test("Brian's auto-merge press on a PR a Worker holds resolves and tells the holder", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined })] });
+		await tend.tick();
+		await tend.press.autoMerge(4058, true);
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, requestId: expect.stringMatching(REQUEST_ID_PATTERN) })]);
+	});
+
 	test("the holder's own rebase press runs, fed under its name, and tells nobody", async () => {
 		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined })] });
 		await tend.tick();

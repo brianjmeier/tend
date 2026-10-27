@@ -1,4 +1,5 @@
 
+import { REQUEST_ID_PATTERN } from "tend"
 import { agentCaller } from "tend/testing"
 import { leaseIoOf } from "../lease-io"
 import { decodePushLog, withPush, type Actor, type LeaseVerb, type Told } from "../lib/pr-leases"
@@ -448,6 +449,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
   for (const worker of options.workers ?? []) onBranch(worker.sessionId, worker.slot, worker.branch)
   const told: Told[] = []
+  let tellRefusal: string | null = null
   const keeperWakes: { project: string; body: string }[] = []
   const leases = leaseIoOf({
     station: "prs",
@@ -460,8 +462,13 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     workers: async () => [...workerEntries.values()],
     own: () => [...roster.values()].map((session) => ({ id: session.id, callsign: session.id })),
-    send: async (to, body, requestId) => { if (!told.some((each) => each.requestId === requestId)) told.push({ to, body, requestId }) },
-    wakeKeeper: async (project, body, _requestId, standing) => {
+    send: async (to, body, requestId) => {
+      if (!REQUEST_ID_PATTERN.test(requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
+      if (tellRefusal !== null) throw new Error(tellRefusal)
+      if (!told.some((each) => each.requestId === requestId)) told.push({ to, body, requestId })
+    },
+    wakeKeeper: async (project, body, requestId, standing) => {
+      if (!REQUEST_ID_PATTERN.test(requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
       keeperWakes.push({ project, body })
       return standing ?? `sess-keeper-${project}`
     },
@@ -826,6 +833,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       book: () => leases.book(),
       feed: (project = "unfiled") => leases.feedOf(project),
       told: () => [...told],
+      refuseTells: (reason: string) => { tellRefusal = reason },
       keeperWakes: () => [...keeperWakes],
       keeperOf: async (project: string) => keeperOf(await leases.keepers(), project),
       worker: onBranch,
@@ -981,6 +989,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean, by: Actor = BRIAN) => store.leases.acting(by, () => store.actions.autoMerge(pr, on)),
+      setDraft: (pr: number, draft: boolean, by: Actor = BRIAN) => store.leases.acting(by, () => store.actions.setDraft(pr, draft)),
       close: (pr: number) => store.actions.close(pr),
       rebase: (pr: number, caller: "user" | "agent" = "user", by: Actor = BRIAN) => store.leases.acting(by, () => store.actions.rebase(pr, caller)),
       squash: (pr: number, caller: "user" | "agent" = "user", by: Actor = BRIAN) => store.leases.acting(by, () => store.actions.squash(pr, caller)),

@@ -2,6 +2,7 @@ import type { ActionCaller } from "tend";
 
 import { exactKeys, isRecord, isStringArray, isTimestamp } from "./decode";
 import { messageOf } from "./errors";
+import { requestIdFrom } from "./request-id";
 import { keepAll, shelveNothing, listShapeOf, privateListOf } from "./private-list";
 
 /** One fact a station lets its lead watch, the values it takes, and what it
@@ -192,7 +193,7 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 			const failures: WatchFailure[] = [];
 			for (const due of (await list.read()).filter((each): each is LeadWatchRecord & { met: { body: string } } => each.met !== undefined)) {
 				try {
-					await send({ id: due.lead, body: due.met.body, delivery: "steer", when: "now", requestId: `watch-${due.id}`, tags: [WATCH_TAG] });
+					await send({ id: due.lead, body: due.met.body, delivery: "steer", when: "now", requestId: requestIdFrom("watch", due.id), tags: [WATCH_TAG] });
 					await sent(due.id);
 				} catch (error) {
 					failures.push({ id: due.id, message: messageOf(error) });

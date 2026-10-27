@@ -1,4 +1,5 @@
 import type { FeedEntry, Lease, LeaseBook, LeasePr, SessionHolder, Told } from "./pr-leases";
+import { requestIdFrom } from "./request-id";
 
 export type Restack = { holder: SessionHolder; pr: number; onto: LeasePr };
 
@@ -20,6 +21,6 @@ export const restacksOf = (book: LeaseBook, prs: readonly LeasePr[], fed: readon
 
 export const restackTold = (restack: Restack): Told => ({
 	to: restack.holder.id,
-	requestId: `lease-restack-${restack.pr}-${restack.onto.head}`,
+	requestId: requestIdFrom("lease-restack", restack.pr, restack.onto.head),
 	body: `#${restack.onto.number} moved to ${restack.onto.head.slice(0, 8)}, and #${restack.pr} sits on it. You hold #${restack.pr}: rebase it onto origin/${restack.onto.branch} and push it yourself. The PRs above #${restack.pr} hear once yours moves.`,
 });

@@ -1,6 +1,7 @@
 import { isRecord } from "./decode";
 import { clip } from "./text";
 import { holderName, leaseOf, type FeedEntry, type Holder, type Lease, type LeaseBook, type SessionHolder, type Told } from "./pr-leases";
+import { requestIdFrom } from "./request-id";
 
 export type LeaseAsk = { pr: number; by: SessionHolder; why: string; at: string };
 export type Keeper = { project: string; session: string };
@@ -73,7 +74,7 @@ export const settledOf = (lease: Lease, asks: readonly LeaseAsk[], alive: readon
 	const moved = holder.id !== lease.holder.id;
 	const words = moved ? `#${lease.pr}'s lease went to ${holderName(holder)}` : `#${lease.pr}'s lease stays with ${holderName(lease.holder)}`;
 	const to = [...asks.map((ask) => ask.by), ...(lease.holder.kind === "session" ? [lease.holder] : []), ...(holder.kind === "session" ? [holder] : [])];
-	const told = [...new Map(to.map((session) => [session.id, session])).values()].map((session): Told => ({ to: session.id, requestId: `lease-decided-${lease.pr}-${at}-${session.id}`, body: `${words}: ${decision.reason}` }));
+	const told = [...new Map(to.map((session) => [session.id, session])).values()].map((session): Told => ({ to: session.id, requestId: requestIdFrom("lease-decided", lease.pr, at, session.id), body: `${words}: ${decision.reason}` }));
 	return { holder, told, fed: { pr: lease.pr, at, by, what: moved ? `lease to ${holderName(holder)} (${decision.verdict})` : "lease kept (deny)", fromHead: lease.head, toHead: lease.head, newWork: false } };
 };
 export const withoutAsks = withoutAsksOn;

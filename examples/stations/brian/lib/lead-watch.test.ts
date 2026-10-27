@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { REQUEST_ID_PATTERN } from "tend"
 import { agentCaller } from "tend/testing"
 
 import { createLeadWatches, WATCH_TAG, type LeadFacts } from "./lead-watch"
@@ -33,6 +34,7 @@ const world = (root = realpathSync(mkdtempSync(join(tmpdir(), "tend-lead-watch-"
   let refusing = false
   const send = async (input: { id: string; body: string; requestId: string; tags: string[] }) => {
     if (refusing) throw new Error("The daemon is busy.")
+    if (!REQUEST_ID_PATTERN.test(input.requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
     sent.push(input)
   }
   const ctx = (caller: Parameters<typeof agentCaller>[0] | "user") => ({
