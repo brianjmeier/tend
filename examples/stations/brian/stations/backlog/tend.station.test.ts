@@ -286,7 +286,7 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
-  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer", "buildOnceSpecced", "retrySpec", "retry"])).toEqual(Array(18).fill("user"))
+  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "refresh", "answer", "buildOnceSpecced", "retrySpec", "retry"])).toEqual(Array(16).fill("user"))
   expect([actions.start?.delegable, actions.buildOnceSpecced?.delegable]).toEqual([true, true])
   expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask", "ticketNote"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all", ticketNote: "all" })
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
@@ -383,8 +383,6 @@ test("the loop reads the source and draws the page: rows on their plates, the sw
   expect(drawn.sources).toEqual(["Linear · THE"])
   expect(drawn.filter).toEqual({
     current: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
-    saved: [{ assignee: "me", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }, { cycle: "current", status: ["triage", "backlog", "prioritized", "inProgress", "inReview"] }],
-    isDefault: true,
     choices: { assignees: [{ id: "u-alan", name: "Alan" }], cycles: [{ number: 42, starts: "2026-09-08", ends: "2026-09-21", relative: "current" }], projects: [{ id: "p1", name: "Deadlines" }] },
     listed: 2,
     cost: null,
@@ -448,23 +446,40 @@ test("a loop pass and an action running at once each read the ticket source thro
   expect(indexedBy).toEqual(["pass"])
 })
 
-test("the saved filter is a file of its own beside the memories: a selection reads back edited, Save makes it the default, Reset returns to it", async () => {
+const reloadedListing = async (state: string): Promise<{ readonly listed: Filter[]; readonly actions: readonly string[] }> => {
+  const listed: Filter[] = []
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }, { environment: { XDG_STATE_HOME: state }, checkoutExists: async () => true, now: () => NOW, tickets: () => ({ name: "L", list: async (filter: Filter) => { listed.push(filter); return [] }, read: async () => { throw new Error("none") }, search: async () => [], projectTickets: async () => [], dueDates: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), sessions: conversationTestKit().sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
+  return { listed, actions: Object.keys(again.actions ?? {}) }
+}
+
+const scopePath = (state: string): string => join(state, "tend", "backlog", "backlog.filters.json")
+
+test("the view's filters press is the ticket scope's only writer: the scope is kept on disk, and a reloaded station with no page open lists tickets with it", async () => {
   const f = await fixture()
   await f.loop()
-  await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
-  expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
-  expect(f.lastDraw().filter.saved).toHaveLength(2)
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }, { environment: { XDG_STATE_HOME: f.state }, checkoutExists: async () => true, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], projectTickets: async () => [], dueDates: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
-  const draws: BacklogDraw[] = []
-  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
-  expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
+  await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"] }] })
+  expect(f.lastDraw().filter.current).toEqual([{ assignee: "u-alan", cycle: "42", status: ["inProgress"] }])
+  const scope: Filter = { clauses: [{ assignee: { id: "u-alan" }, cycle: { number: 42 }, status: ["inProgress"], project: [] }] }
+  expect(JSON.parse(readFileSync(scopePath(f.state), "utf8"))).toEqual({ version: 2, scope })
+  const { listed, actions } = await reloadedListing(f.state)
+  expect(listed.at(-1)).toEqual(scope)
+  expect(listed).not.toContainEqual(DEFAULT_FILTER)
+  expect(actions).toContain("filters")
+  expect(actions).not.toContain("saveFilters")
+  expect(actions).not.toContain("resetFilters")
+  expect(f.lastDraw().filter).not.toHaveProperty("saved")
+  expect(f.lastDraw().filter).not.toHaveProperty("isDefault")
+})
 
-  await f.invoke("saveFilters", {})
-  expect(f.lastDraw().filter).toMatchObject({ isDefault: true, saved: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
-  await f.invoke("filters", { clauses: DEFAULT_FILTER.clauses.map((clause) => ({ assignee: clause.assignee as string, cycle: clause.cycle as string, status: [...clause.status] })) })
-  expect(f.lastDraw().filter.isDefault).toBe(false)
-  await f.invoke("resetFilters", {})
-  expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: true })
+test("a scope file from before keeps its selection as the scope, reshaped in place; its saved default is left to the filter library", async () => {
+  const state = temp("tend-backlog-scope-")
+  const selected: Filter = { clauses: [{ assignee: "unassigned", cycle: "next", status: ["backlog"], project: [{ id: "p1" }] }] }
+  mkdirSync(dirname(scopePath(state)), { recursive: true, mode: 0o700 })
+  writeFileSync(scopePath(state), JSON.stringify({ version: 1, selected, saved: DEFAULT_FILTER }))
+  const { listed } = await reloadedListing(state)
+  expect(listed.at(-1)).toEqual(selected)
+  expect(JSON.parse(readFileSync(scopePath(state), "utf8"))).toEqual({ version: 2, scope: selected })
 })
 
 test("a worker's report waits on disk until the tick that takes it: a station built again over the same state root settles it, and the worker is not counted as quit", async () => {

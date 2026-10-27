@@ -1,6 +1,6 @@
 
 import { waitOnTicket } from "./asks"
-import { choicesOf, clauseDrawn, type Filters } from "./filters"
+import { choicesOf, clauseDrawn, type TicketScope } from "./filters"
 import { wordsOf, type Ask } from "./lib/asks"
 import { isSameRef } from "./lib/same-ref"
 import type { WornRef } from "./memory"
@@ -18,7 +18,7 @@ const rowWaitOf = (asks: readonly Ask[], row: Row): string | null => {
 const wornOnce = (refs: readonly WornRef[]): WornRef[] => refs.filter((ref, index) => refs.findIndex((other) => isSameRef(ref, other)) === index)
 
 export type DrawWorld = {
-  filters: Filters
+  filters: TicketScope
   refsOf: (sessionId: string | null) => WornRef[]
   facets: Facets | null
   asks: readonly Ask[]
@@ -36,17 +36,14 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
     const refs = wornOnce([...row.refs, ...world.refsOf(row.sessions.start?.id ?? null)])
     return { ...row, refs, project: row.project ?? projectFiled(index, { refs, ticket: null }) }
   })
-  const selected = filters.selected()
-  const saved = filters.saved()
+  const scope = filters.scope()
   return {
     rows: rows.map((row) => ({ ...row, wait: rowWaitOf(world.asks, row) })),
     projects: projectsNamed(known, rows),
     switches: state.switches,
     sources: [standing.io.tickets.name],
     filter: {
-      current: selected.clauses.map(clauseDrawn),
-      saved: saved.clauses.map(clauseDrawn),
-      isDefault: filters.isDefault(),
+      current: scope.clauses.map(clauseDrawn),
       ...(facets === null ? {} : { choices: choicesOf(facets) }),
       listed: rows.length,
       cost: null,

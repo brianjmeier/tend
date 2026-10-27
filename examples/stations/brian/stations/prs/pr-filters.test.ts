@@ -1,7 +1,10 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, prSearchCatalog, type PrSearchRecord } from "./pr-filters";
+import { EMPTY_FILTER, type Filter, matchFilter } from "tend/kit";
+
+import { prFilterKey, prFiltersFromKey, prSearchCatalog, type PrFilters, type PrSearchRecord } from "./pr-filters";
+import { filterOfPrFilters, prsFilter } from "./pr-filter-adapter";
 import { prAge, prSearchRecords, prStateWord } from "./presentation";
 import { rowsOf as worldRowsOf } from "./testing/board";
 import { ME, type World } from "./testing/world";
@@ -146,6 +149,33 @@ describe("prSearchRecords", () => {
 	});
 });
 
+const NO_FILTERS: PrFilters = { authors: [], statuses: [] };
+
+const keptBy = (rows: readonly PrSearchRecord[], filters: PrFilters, text = ""): number[] => {
+	const filter: Filter = { ...(filterOfPrFilters(filters) ?? EMPTY_FILTER), text };
+	return rows.filter((row) => matchFilter(prsFilter(rows), filter, row)).map((row) => row.number);
+};
+
+describe("PR matching through the library adapter", () => {
+	test("an author matches whatever its case, a status and a PR number exactly, and facets narrow together", () => {
+		expect(keptBy(records, { authors: ["redditarun"], statuses: [] })).toEqual([3401]);
+		expect(keptBy(records, { authors: ["alan"], statuses: [] })).toEqual([3394, 3402]);
+		expect(keptBy(records, { authors: [], statuses: ["Review"] })).toEqual([3394, 3402]);
+		expect(keptBy(records, { authors: ["alan"], statuses: ["Fixing"] })).toEqual([]);
+		expect(keptBy(records, { authors: [], statuses: [], prs: [3401, 3402] })).toEqual([3401, 3402]);
+		expect(keptBy(records, NO_FILTERS)).toEqual([3394, 3401, 3402]);
+	});
+
+	test("the text query searches every PR field, folding case, accents, @ and #", () => {
+		expect(keptBy(records, NO_FILTERS, "feat/review-bot")).toEqual([3394]);
+		expect(keptBy(records, NO_FILTERS, "#3401")).toEqual([3401]);
+		expect(keptBy(records, NO_FILTERS, "@Alan bump")).toEqual([3402]);
+		expect(keptBy(records, NO_FILTERS, "QUIËT badge")).toEqual([3401]);
+		expect(keptBy(records, { authors: ["alan"], statuses: [] }, "review")).toEqual([3394, 3402]);
+		expect(keptBy(records, NO_FILTERS, "nowhere")).toEqual([]);
+	});
+});
+
 describe("the project facet", () => {
 	const inProjects: readonly PrSearchRecord[] = [
 		{ number: 1, title: "Namer finds the ticket", author: "alan", status: "Needs you", project: "Worker namer" },
@@ -162,11 +192,11 @@ describe("the project facet", () => {
 	});
 
 	test("it keeps only the PRs in the chosen projects; a PR with no project never matches one", () => {
-		const kept = (projects: string[]) => inProjects.filter((row) => matchesPrFilters(row, { authors: [], statuses: [], projects })).map((row) => row.number);
+		const kept = (projects: string[]) => keptBy(inProjects, { authors: [], statuses: [], projects });
 		expect(kept(["Worker namer"])).toEqual([1, 2]);
 		expect(kept(["Worker namer", "Inbox"])).toEqual([1, 2, 3]);
 		expect(kept([])).toEqual([1, 2, 3, 4]);
-		expect(inProjects.filter((row) => matchesPrFilters(row, NO_PR_FILTERS, "inbox")).map((row) => row.number)).toEqual([3]);
+		expect(keptBy(inProjects, NO_FILTERS, "inbox")).toEqual([3]);
 	});
 
 	test("⌘K offers each project as a filter, and finds a PR by its project", () => {

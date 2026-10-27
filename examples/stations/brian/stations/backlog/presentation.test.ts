@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { backlogMenu, backlogNavigationOf, backlogSearchCatalog, backlogSearchRecords, detailOf, filterChipsOf, presentBacklog, stateFactOf, subtitleOf, verbOf, type FilterState } from "./presentation"
+import { backlogMenu, backlogNavigationOf, backlogSearchCatalog, backlogSearchRecords, detailOf, listedWordOf, presentBacklog, stateFactOf, subtitleOf, verbOf, type FilterState } from "./presentation"
 import { nodesOf, pageOf } from "./page"
 import { PRESS_LABEL } from "./view-presentation"
 import { drawOf, projectsKnown, rowsOf, seen, seenTicket } from "./testing/board"
@@ -159,36 +159,13 @@ describe("what the shell reads", () => {
   })
 })
 
-describe("the filter as chips", () => {
+describe("what the filter listed", () => {
   const filter = (over: Partial<FilterState>): FilterState => ({ ...drawOf(world).filter, ...over })
 
-  test("the default: Me and Not done, or Cycle · Current with its number faint, marked ✓ default", () => {
-    const readout = filterChipsOf(filter({}))
-    expect(readout.groups.map((group) => group.map((chip) => chip.text))).toEqual([["Me", "Status · Not done"], ["Cycle · Current", "Status · Not done"]])
-    expect(readout.groups[1]?.[0]).toEqual({ facet: "cycle", text: "Cycle · Current", faint: "42" })
-    expect(readout.groups[0]?.[0]?.facet).toBe("assignee")
-    expect(readout.hidden).toBe(0)
-    expect(readout.standing).toBe("✓ default")
-    expect(readout.listed).toBe("10 listed")
-  })
-
-  test("values are capitalized words — Anyone, Unassigned, a name — and a literal cycle number is faint", () => {
-    const readout = filterChipsOf(filter({ current: [{ assignee: "anyone", cycle: "41" }, { assignee: "unassigned", project: "Tend" }], isDefault: false }))
-    expect(readout.groups.map((group) => group.map((chip) => chip.text))).toEqual([["Anyone", "Cycle ·"], ["Unassigned", "Project · Tend"]])
-    const named = filter({ current: [{ assignee: "75288669-fad6" }], choices: { assignees: [{ id: "75288669-fad6", name: "Dani" }] } })
-    expect(filterChipsOf(named).groups).toEqual([[{ facet: "assignee", text: "Dani" }]])
-    const project = filter({ current: [{ project: "8f2c-tend" }], choices: { projects: [{ id: "8f2c-tend", name: "Tend" }] } })
-    expect(filterChipsOf(project).groups).toEqual([[{ facet: "project", text: "Project · Tend" }]])
-    expect(filterChipsOf(filter({ current: [{ status: ["inProgress", "inReview"] }] })).groups).toEqual([[{ facet: "status", text: "Status · In progress, In review" }]])
-    expect(readout.groups[0]?.[1]).toEqual({ facet: "cycle", text: "Cycle ·", faint: "41" })
-    expect(readout.standing).toBe("edited")
-  })
-
-  test("past four chips the rest fold to +N, and widening prints the cost", () => {
-    const readout = filterChipsOf(filter({ current: [{ assignee: "me", cycle: "current", status: ["inProgress"], project: "Tend" }, { assignee: "alan", cycle: "next" }], listed: 947, cost: "slow", isDefault: false }))
-    expect(readout.groups.flat()).toHaveLength(4)
-    expect(readout.hidden).toBe(2)
-    expect(readout.listed).toBe("947 listed · slow")
+  test("the readout prints how many tickets the scope listed, and says when widening made the read slow", () => {
+    expect(listedWordOf(filter({}))).toBe("10 listed")
+    expect(listedWordOf(filter({ listed: 947, cost: "slow" }))).toBe("947 listed · slow")
+    expect(listedWordOf({ current: [] })).toBeNull()
   })
 })
 

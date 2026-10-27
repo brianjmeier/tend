@@ -19,7 +19,7 @@ export const fixtureDraws = {
   backlog: {
     rows: [row("TEND-425", "Keep the next request readable in a narrow pane"), row("TEND-426", "Retain the filter facet when navigating back", { state: "resting", ask: null, question: null, press: "spec", headline: "No spec" })],
     switches: { speccing: "off", starting: "off" }, sources: ["Fixture tracker"], readAge: 0,
-    filter: { current: [{ assignee: "me" }], saved: [{ assignee: "me" }], isDefault: true, listed: 2, cost: "fast", choices: { assignees: [{ id: "qa-person", name: "Fixture colleague" }], projects: ["Tend", "Navigation"], cycles: [{ number: 18, relative: "current" }, { number: 19, relative: "next" }] } },
+    filter: { current: [{ assignee: "me" }], listed: 2, cost: "fast", choices: { assignees: [{ id: "qa-person", name: "Fixture colleague" }], projects: ["Tend", "Navigation"], cycles: [{ number: 18, relative: "current" }, { number: 19, relative: "next" }] } },
   },
   retrospective: {
     window: { from: "2026-09-27T12:00:00.000Z", to: fixtureStamp },

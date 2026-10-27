@@ -142,8 +142,6 @@ export const drawOf = (world: World): BacklogDrawLike => {
     sources: world.sources ?? ["Linear · THE"],
     filter: {
       current: filter.clauses === undefined ? DEFAULT_CLAUSES : filter.clauses.map(clauseOf),
-      saved: DEFAULT_CLAUSES,
-      isDefault: filter.isDefault ?? filter.clauses === undefined,
       choices: {
         cycles: filter.cycles ?? [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }],
         assignees: (filter.assignees ?? ["alan", "mariana"]).map((member) => (typeof member === "string" ? { id: member, name: member } : member)),

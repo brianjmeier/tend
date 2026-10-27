@@ -1,10 +1,9 @@
 import type { StationSearchSection, StationSearchVerb, LifeState } from "tend/kit";
-import { matchSearchFields, type SearchField } from "./lib/search-fields";
-import { searchText as prSearchText } from "./lib/search-fields";
 import { countWord } from "./lib/text";
 
+export type SearchField = { readonly label: string; readonly value: string };
+
 export type PrFilters = { readonly authors: readonly string[]; readonly statuses: readonly string[]; readonly prs?: readonly number[]; readonly projects?: readonly string[] };
-export const NO_PR_FILTERS: PrFilters = { authors: [], statuses: [] };
 
 export type PrSearchRecord = {
 	readonly number: number;
@@ -49,14 +48,6 @@ export const prFiltersFromKey = (key: string): PrFilters | null => {
 	const prs = [...new Set(params.getAll("pr").filter(value => /^[1-9]\d*$/.test(value)).map(Number).filter(Number.isSafeInteger))].sort((a, b) => a - b);
 	const projects = unique(params.getAll("project").filter(Boolean));
 	return { ...(prs.length ? { prs } : {}), ...(projects.length ? { projects } : {}), authors: unique(params.getAll("author").filter(Boolean)), statuses: unique(params.getAll("status").filter(Boolean)) };
-};
-
-export const matchesPrFilters = (row: PrSearchRecord, filters: PrFilters, query = ""): boolean => {
-	if (filters.prs?.length && !filters.prs.includes(row.number)) return false;
-	if (filters.authors.length > 0 && !filters.authors.some((author) => prSearchText(author) === prSearchText(row.author))) return false;
-	if (filters.statuses.length > 0 && !filters.statuses.includes(row.status)) return false;
-	if (filters.projects?.length && (row.project === undefined || !filters.projects.includes(row.project))) return false;
-	return matchSearchFields(prSearchFields(row), query) !== null;
 };
 
 export const prSearchCatalog = (records: readonly PrSearchRecord[], repository?: string): readonly StationSearchSection[] => {

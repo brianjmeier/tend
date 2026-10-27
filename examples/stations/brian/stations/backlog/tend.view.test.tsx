@@ -2,7 +2,7 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, within } from "../../../../../packages/renderer/test-support/render";
+import { cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render";
 
 import { sessionKey, TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit";
 
@@ -10,7 +10,7 @@ import BacklogView from "./region";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
 import { NOW, type World, type WorldTicket } from "./testing/world";
-import { NOT_DONE, type BacklogDrawLike, type DrawnRow } from "./presentation";
+import { type BacklogDrawLike, type DrawnRow } from "./presentation";
 import { hoverVerbsOf } from "./verbs";
 
 afterEach(() => { cleanup(); setScreenWidth(1440); window.localStorage.clear(); });
@@ -268,12 +268,13 @@ describe("the Backlog page", () => {
 		expect(dispatched(happened)).toEqual([{ action: "setSwitch", input: { name: "starting", mode: "on" } }, { action: "setSwitch", input: { name: "speccing", mode: "off" } }]);
 	});
 
-	test("the page reads the filter as chips under the header — Me with the users glyph, Cycle · Current with its number faint — the standing and the cost, leaving the header's row to the title and the verbs; Refresh dispatches", () => {
+	test("the page reads the filter through the library's readout under the header, then what it listed; the header's row keeps the title and the verbs; Refresh dispatches", async () => {
 		const { view, slot, happened } = mount(drawOf({ ...world, filter: { listed: 947, cost: "slow" } }));
+		await waitFor(() => expect(view.container.querySelector("[data-filter-readout]")).not.toBeNull());
 		expect(slot.querySelector("[data-filter-readout]")).toBeNull();
 		const readout = view.container.querySelector("[data-filter-readout]") as HTMLElement;
-		expect(readout.textContent).toBe("MeStatus · Not doneorCycle · Current42Status · Not done✓ default947 listed · slow");
-		expect(readout.querySelector("svg")).not.toBeNull();
+		expect([...readout.querySelectorAll("[data-chip], span")].map((chip) => chip.textContent)).toEqual(expect.arrayContaining(["Assignee · Me", "or", "Cycle · Current"]));
+		expect(view.container.querySelector("[data-filter-cost]")?.textContent).toBe("947 listed · slow");
 		fireEvent.click(within(slot).getByLabelText("Refresh"));
 		expect(dispatched(happened)).toEqual([{ action: "refresh", input: {} }]);
 	});
@@ -496,33 +497,25 @@ describe("the keys", () => {
 
 
 describe("the Backlog's ⌘K", () => {
-	test("the Filters press opens the authored mode with the ruled sections, a Filters section per clause; a choice narrows its one clause and dispatches every clause as it stood", () => {
+	test("the Filters press opens the library's mode once the page's filter is read; a choice dispatches every clause to the station", async () => {
 		const { view, happened, center } = mount(drawOf(world));
+		await waitFor(() => expect((view.getByLabelText("Filters") as HTMLButtonElement).textContent).toContain("·"));
 		fireEvent.click(view.getByLabelText("Filters"));
 		expect(happened).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
-		const sections = center()!.search("");
-		expect(sections.map((section) => section.label)).toEqual(["Filters", "or", "Filter settings"]);
-		center()!.search("assignee anyone").find((section) => section.label === "Filters")!.rows[0]!.onSelect();
-		expect(dispatched(happened)).toEqual([{ action: "filters", input: { clauses: [{ status: expect.any(Array) }, { cycle: "current", status: expect.any(Array) }] } }]);
+		center()!.search("").flatMap((section) => section.rows).find((row) => row.title === "Clear filters")!.onSelect();
+		await waitFor(() => expect(dispatched(happened)).toEqual([{ action: "filters", input: { clauses: [] } }]));
 	});
 
-	test("removing In review on the second clause leaves its assignee Anyone and the first clause untouched", () => {
-		const { view, happened, center } = mount(drawOf(world));
-		fireEvent.click(view.getByLabelText("Filters"));
-		center()!.search("status").find((section) => section.label === "or")!.rows.find((row) => row.title === "In review")!.onSelect();
-		expect(dispatched(happened)).toEqual([{ action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE.filter((status) => status !== "inReview") }] } }]);
-	});
-
-	test("`/` on the page opens it, and This ticket stands over the focused row", () => {
+	test("`/` on the page opens the page's own mode, with no filter rows, and This ticket stands over the focused row", () => {
 		const { view, happened, center } = mount(drawOf(world));
 		const line = lineOf(view, "THE-1");
 		fireEvent.focus(line);
 		fireEvent.keyDown(line, { key: "/" });
 		expect(happened).toEqual([{ kind: "centerOpened", title: "Backlog" }]);
-		expect(center()!.search("").map((section) => section.label)).toContain("This ticket");
+		expect(center()!.search("").map((section) => section.label)).toEqual(["Needs you", "This ticket", "Page", "Jump to"]);
 	});
 
-	test("the catalog's Filter… row (`stage.key === \"filters\"`) opens it at mount", () => {
+	test("the catalog's Filter… row (`stage.key === \"filters\"`) opens the library's mode once the filter is read", async () => {
 		const { happened } = mount(drawOf(world), [], "filters");
 		expect(happened).toEqual([]);
 		const filtered: Happened[] = [];
@@ -532,24 +525,19 @@ describe("the Backlog's ⌘K", () => {
 				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} staged="filters" Conversation={FakeConversation} />
 			</TendViewProvider>,
 		);
-		expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
+		await waitFor(() => expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]));
 	});
 
-	test("the filters desk asked for one project by its id (`filters?project=project-Tend`, the project desk's filter press) opens the filters on the project facet, the project named at the top, and choosing it filters by that id", () => {
+	test("the filters desk asked for one project by its id (`filters?project=project-Tend`, the project desk's filter press) opens the library's mode searching for the project by name", async () => {
 		const filtered: Happened[] = [];
-		const dispatched: { action: string; input: unknown }[] = [];
 		const { stage, center } = stageOf(filtered, "filters?project=project-Tend");
 		render(
 			<TendViewProvider runtime={runtimeOf(drawOf(world))}>
-				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async (action, input) => { dispatched.push({ action, input }); return {}; }} stage={stage} staged="filters?project=project-Tend" Conversation={FakeConversation} />
+				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} staged="filters?project=project-Tend" Conversation={FakeConversation} />
 			</TendViewProvider>,
 		);
-		expect(filtered).toEqual([{ kind: "centerOpened", title: "Filter by project · clause 1" }]);
+		await waitFor(() => expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]));
 		expect(center()!.query).toBe("Tend");
-		const rows = center()!.search("Tend").find((section) => section.label === "Project")!.rows;
-		expect(rows.map((row) => row.title)).toEqual(["Tend"]);
-		rows[0]!.onSelect?.();
-		expect(dispatched).toEqual([{ action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE, project: "project-Tend" }, { cycle: "current", status: NOT_DONE }] } }]);
 	});
 });
 

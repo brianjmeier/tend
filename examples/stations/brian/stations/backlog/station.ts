@@ -10,7 +10,7 @@ import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
 import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, wearingTicket, withConversations, type ConversationTicket, type Seed } from "./conversation"
 import { backlogDrawOf } from "./draw"
-import { filterChosen, filtersFile, type Filters } from "./filters"
+import { filterChosen, ticketScopeFile, type TicketScope } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { answerIn, askActions } from "./lib/asks-actions"
 import { moveOpenAsks } from "./lib/asks-move"
@@ -93,8 +93,6 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   retry: "Retry archiving all spec workers that could not leave",
   setSwitch: "Set a lane switch",
   filters: "Filter the tickets",
-  saveFilters: "Save the filters",
-  resetFilters: "Reset the filters",
   update: "Update a ticket",
   read: "Read a ticket",
   explain: "Explain ticket work",
@@ -123,7 +121,7 @@ export type BacklogSeams = {
   tickets?: (tend: BacklogTend) => TicketSource
   entries?: () => Promise<readonly RosterEntry[]>
   asks?: AsksRecord
-  filters?: Filters
+  filters?: TicketScope
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   checkouts?: SharedCheckouts
   now: () => number
@@ -159,7 +157,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const stamp = () => new Date(now()).toISOString()
   const asks = seams.asks ?? asksRecord({ path: asksPath(environment), now: stamp })
   let hasMovedAsks = false
-  const filters = seams.filters ?? filtersFile(join(dirname(settings.statePath), FILTERS_FILE))
+  const filters = seams.filters ?? ticketScopeFile(join(dirname(settings.statePath), FILTERS_FILE))
   const workersRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
   const builders = buildersOf({
     pass: () => current(),
@@ -213,7 +211,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (standing.kind === "unreadable") throw new Error(standing.why)
     return store
   }
-  const unreadableDraw = (why: string): BacklogDraw => ({ rows: [], projects: [], switches: { speccing: "off", starting: "off" }, sources: [], filter: { current: [], isDefault: true }, readAge: null, unreadable: why })
+  const unreadableDraw = (why: string): BacklogDraw => ({ rows: [], projects: [], switches: { speccing: "off", starting: "off" }, sources: [], filter: { current: [] }, readAge: null, unreadable: why })
   const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
 
   const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot(environment)), [DELEGATE])
@@ -770,17 +768,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       filters: {
         description: "Select what the page lists: clauses OR-ed, each an AND of assignee · cycle · status · project. The selection drives the source's read.",
         input: filtersInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof filtersInput>>(async (standing, input) => { filters.select(filterChosen(input.clauses as FilterClause[], projects())); standing.quicken(); await standing.tick() }),
-      },
-      saveFilters: {
-        description: "Save the selection as the default.",
-        input: {}, access: "user", delegable: true,
-        run: press(async () => { filters.save() }),
-      },
-      resetFilters: {
-        description: "Back to the saved default.",
-        input: {}, access: "user", delegable: true,
-        run: press(async (standing) => { filters.reset(); standing.quicken(); await standing.tick() }),
+        run: press<InferActionInput<typeof filtersInput>>(async (standing, input) => { filters.choose(filterChosen(input.clauses as FilterClause[], projects())); standing.quicken(); await standing.tick() }),
       },
       refresh: {
         description: "Read the source again now.",

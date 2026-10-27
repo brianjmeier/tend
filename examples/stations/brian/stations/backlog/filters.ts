@@ -5,9 +5,9 @@ import { engineFor } from "./lib/rules-engine/table"
 import type { FilterClause, FilterChoices } from "./presentation"
 import { DEFAULT_FILTER, STATUSES, type AssigneeChoice, type Clause, type CycleChoice, type Facets, type Filter, type ProjectChoice, type Status } from "./sources/contract"
 
-const VERSION = 1
+const VERSION = 2
 
-type File = { version: number; selected: Filter; saved: Filter | null }
+type File = { version: typeof VERSION; scope: Filter }
 
 const RELATIVE_CYCLES = ["current", "next", "previous", "any"] as const
 const NAMED_ASSIGNEES = ["me", "anyone", "unassigned"] as const
@@ -43,30 +43,25 @@ const filterOf = (value: unknown, path: string): Filter => {
 }
 
 const decode = (path: string) => (raw: unknown): File => {
-  if (!isRecord(raw) || raw.version !== VERSION) return invalid(path)
-  return { version: VERSION, selected: filterOf(raw.selected, path), saved: raw.saved === null ? null : filterOf(raw.saved, path) }
+  if (isRecord(raw) && raw.version === VERSION) return { version: VERSION, scope: filterOf(raw.scope, path) }
+  if (isRecord(raw) && raw.version === 1) return { version: VERSION, scope: filterOf(raw.selected, path) }
+  return invalid(path)
 }
 
-const isSameFilter = (a: Filter, b: Filter) => JSON.stringify(a) === JSON.stringify(b)
+export type TicketScope = ReturnType<typeof ticketScopeFile>
 
-export type Filters = ReturnType<typeof filtersFile>
-
-export const filtersFile = (path: string) => {
-  const read = (): File => {
-    const loaded = loadDurableFileSync<File>(path, { decode: decode(path), missing: () => ({ version: VERSION, selected: DEFAULT_FILTER, saved: null }) })
+export const ticketScopeFile = (path: string) => {
+  const write = (scope: Filter) => { saveDurableFileSync(path, { version: VERSION, scope }) }
+  const read = (): Filter => {
+    const loaded = loadDurableFileSync<File & { reshaped: boolean }>(path, {
+      decode: (raw) => ({ ...decode(path)(raw), reshaped: !isRecord(raw) || raw.version !== VERSION }),
+      missing: () => ({ version: VERSION, scope: DEFAULT_FILTER, reshaped: false }),
+    })
     if (!loaded.ok) throw loaded.cause
-    return loaded.value
+    if (loaded.value.reshaped) write(loaded.value.scope)
+    return loaded.value.scope
   }
-  const write = (file: File) => { saveDurableFileSync(path, file) }
-  return {
-    path,
-    selected: (): Filter => read().selected,
-    saved: (): Filter => read().saved ?? DEFAULT_FILTER,
-    isDefault: (): boolean => { const file = read(); return isSameFilter(file.selected, file.saved ?? DEFAULT_FILTER) },
-    select: (filter: Filter): void => { write({ ...read(), selected: filter }) },
-    save: (): void => { const file = read(); write({ ...file, saved: file.selected }) },
-    reset: (): void => { const file = read(); write({ ...file, selected: file.saved ?? DEFAULT_FILTER }) },
-  }
+  return { path, scope: read, choose: write }
 }
 
 

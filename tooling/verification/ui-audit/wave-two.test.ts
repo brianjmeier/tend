@@ -19,9 +19,6 @@ test("wave-two fixture filter writes persist and the promised tunnel refusal has
     const clauses = [{ project: "Navigation", status: ["prioritized"] }]
     await expectOk(world, "actions.backlog.filters", { clauses })
     expect(region(world, "backlog").filter.current).toEqual(clauses)
-    await expectOk(world, "actions.backlog.saveFilters", {})
-    await expectOk(world, "actions.backlog.filters", { clauses: [{ assignee: "anyone" }] })
-    await expectOk(world, "actions.backlog.resetFilters", {})
     const disk = await readJoinedStateDocument(world.stateDirectory, 0) as any
     expect(disk.stations.find((station: any) => station.id === "backlog").draw.filter.current).toEqual(clauses)
     const before = region(world, "tunnels")

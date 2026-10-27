@@ -27,8 +27,6 @@ export type FilterChoices = { readonly assignees?: readonly { readonly id: strin
 
 export type FilterState = {
   readonly current: readonly FilterClause[]
-  readonly saved?: readonly FilterClause[]
-  readonly isDefault: boolean
   readonly choices?: FilterChoices
   readonly listed?: number
   readonly cost?: "fast" | "slow" | null
@@ -103,16 +101,6 @@ const rowsInOrder = <R extends Row>(rows: readonly R[], projects?: readonly Proj
 }
 
 
-export type FilterChip = { readonly facet: Facet; readonly text: string; readonly faint?: string }
-export type FilterReadout = {
-  readonly groups: readonly (readonly FilterChip[])[]
-  readonly hidden: number
-  readonly standing: "✓ default" | "edited"
-  readonly listed: string | null
-}
-
-const CHIPS_AT_MOST = 4
-
 export const capitalized = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
 const ASSIGNEE_WORD: Readonly<Record<string, string>> = { me: "Me", anyone: "Anyone", unassigned: "Unassigned" }
 export const assigneeWord = (assignee: string, choices?: FilterChoices): string =>
@@ -121,41 +109,12 @@ export const assigneeWord = (assignee: string, choices?: FilterChoices): string 
 export const projectWord = (project: string, choices?: FilterChoices): string =>
   choices?.projects?.find((known) => known.id === project)?.name ?? project
 
-const isRelative = (cycle: string): cycle is Relative => cycle === "current" || cycle === "next" || cycle === "previous"
-const cycleNumberOf = (relative: Relative, choices: FilterChoices | undefined): string | undefined => {
-  const found = choices?.cycles?.find((cycle) => cycle.relative === relative)
-  return found === undefined ? undefined : String(found.number)
-}
-
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((value) => b.includes(value))
 export const statusWordsOf = (statuses: readonly Status[]): string => (sameSet(statuses, NOT_DONE) ? "Not done" : statuses.map((status) => STATUS_WORD[status]).join(", "))
 
-const cycleChipOf = (cycle: string, choices: FilterChoices | undefined): FilterChip => {
-  if (!isRelative(cycle)) return { facet: "cycle", text: "Cycle ·", faint: cycle }
-  const number = cycleNumberOf(cycle, choices)
-  return { facet: "cycle", text: `Cycle · ${capitalized(cycle)}`, ...(number === undefined ? {} : { faint: number }) }
-}
-
-const chipsOfClause = (clause: FilterClause, choices: FilterChoices | undefined): FilterChip[] => [
-  ...(clause.assignee === undefined ? [] : [{ facet: "assignee" as const, text: assigneeWord(clause.assignee, choices) }]),
-  ...(clause.cycle === undefined ? [] : [cycleChipOf(clause.cycle, choices)]),
-  ...(clause.status === undefined || clause.status.length === 0 ? [] : [{ facet: "status" as const, text: `Status · ${statusWordsOf(clause.status)}` }]),
-  ...(clause.project === undefined ? [] : [{ facet: "project" as const, text: `Project · ${projectWord(clause.project, choices)}` }]),
-]
-
-const costWord = (filter: FilterState): string | null => {
+export const listedWordOf = (filter: FilterState): string | null => {
   if (filter.listed === undefined) return null
   return filter.cost === "slow" ? `${filter.listed} listed · slow` : `${filter.listed} listed`
-}
-
-export const filterChipsOf = (filter: FilterState): FilterReadout => {
-  const groups = filter.current.map((clause) => chipsOfClause(clause, filter.choices)).filter((group) => group.length > 0)
-  const total = groups.reduce((sum, group) => sum + group.length, 0)
-  const kept = groups.reduce<{ groups: FilterChip[][]; left: number }>((held, group) => {
-    const taken = group.slice(0, held.left)
-    return { groups: taken.length === 0 ? held.groups : [...held.groups, taken], left: held.left - taken.length }
-  }, { groups: [], left: CHIPS_AT_MOST })
-  return { groups: kept.groups, hidden: total - (CHIPS_AT_MOST - kept.left), standing: filter.isDefault ? "✓ default" : "edited", listed: costWord(filter) }
 }
 
 

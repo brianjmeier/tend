@@ -3,13 +3,12 @@ import "../../testing/test-dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render";
 
-import { TendViewProvider, type CommandCenterItem, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { TendViewProvider, type CommandCenterItem, type CommandCenterMode, type PageFilterStore, type RegionStage, type StoredFilter, type TendViewRuntime } from "tend/kit";
 
 import PrsView from "./region";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
 import { ME, NOW, type World } from "./testing/world";
-import type { PageFilterStore, StoredFilter } from "./lib/filter-kit";
 
 afterEach(() => { cleanup(); window.localStorage.clear(); });
 
@@ -91,19 +90,5 @@ describe("PRs filters on a Tend that has the filter library and the daemon's sto
 		);
 		await waitFor(() => expect(shown(view)).toEqual([10]));
 		await waitFor(() => expect(pages.get("prs")?.current.clauses).toEqual([{ author: ["reviewer-beta"], status: [], project: [], pr: [] }]));
-	});
-});
-
-describe("PRs filters on a Tend before the filter library", () => {
-	test("the page keeps its own filters: no Cmd K mode is registered and the Filters button opens its own mode", async () => {
-		const probe: Probe = { registered: null, opened: [] };
-		const view = page(stageOf(probe, undefined));
-		fireEvent.click(view.bar.getByRole("button", { name: "Filters" }));
-		expect(probe.registered).toBeNull();
-		expect(probe.opened[0]!.title).toBe("Filter pull requests");
-		expect(probe.opened[0]!.search("").map((section) => section.label)).not.toContain("Filter settings");
-		const narrowed = rowsOf(probe.opened[0]!, "reviewer").find((row) => row.title === "@reviewer-beta")!;
-		narrowed.onSelect();
-		await waitFor(() => expect(shown(view)).toEqual([10]));
 	});
 });

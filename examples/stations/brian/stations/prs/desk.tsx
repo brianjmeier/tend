@@ -10,7 +10,7 @@ import { ageOf, dotClassOf, headlineFactsOf, Why } from "./line";
 import type { LaneName } from "./memory";
 import { asDrawn, controlOf, isAutoMergeOn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
-import { PrAuthor } from "./PrFilters";
+import { PrAuthor } from "./chips";
 import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, PrsDraw, Row } from "./view";

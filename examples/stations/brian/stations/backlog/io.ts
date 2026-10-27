@@ -7,7 +7,7 @@ import type { StationProps, Tend } from "tend"
 import { ticketAnswers } from "./asks"
 import { conversationsOf } from "./conversation"
 import { buildersOf } from "./builders"
-import type { Filters } from "./filters"
+import type { TicketScope } from "./filters"
 import type { Io, RosterRead } from "./lanes"
 import type { Ask } from "./lib/asks"
 import { settleAndDeliver } from "./lib/asks-actions"
@@ -58,7 +58,7 @@ export type IoWorld = {
   stationId: string
   current: () => Activation
   tickets: (tend: BacklogTend) => TicketSource
-  filters: Filters
+  filters: TicketScope
   asks: AsksRecord
   builders: ReturnType<typeof buildersOf>
   delegation: WorkerDelegation
@@ -151,7 +151,7 @@ export const backlogIo = (world: IoWorld): Io => {
         return isLeaseAnswered(current().tend.requests, waitsOn.requestId)
       },
     },
-    filter: () => ({ clauses: filters.selected().clauses }),
+    filter: () => filters.scope(),
     asks: () => openAsksOf(asks),
     sessionAsks: () => new Map(current().ctx.sessions.map((session) => [session.id, session.asks] as const)),
     conversations: () => conversationsOf(current().ctx.sessions),

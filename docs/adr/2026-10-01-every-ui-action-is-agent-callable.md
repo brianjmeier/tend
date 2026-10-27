@@ -82,7 +82,7 @@ Resource `@action` means operation-only.
 | notNow | Mute a ticket off the page | user → user + delegable | @action | — |
 | unmute | Bring it back | user → user + delegable | @action | — |
 | setSwitch | Lane autonomy switch off/on | user → user + delegable | @action | — |
-| filters / saveFilters / resetFilters | Select, save, reset the page's selection | user → user + delegable | @action | — |
+| filters | Set the ticket scope the page's filter chose | user → user + delegable | @action | — |
 | refresh | Read the source again | user → user + delegable | @action | — |
 | update, read, search, comment, create, split | Ticket writes and reads | all (unchanged) | @action | — |
 | answer | Answer an ask or dialog on a row | user + delegable (unchanged) | sessionId | — |

@@ -6,7 +6,7 @@ import { countOf as countOfTree } from "./lib/lanes/tree";
 import { isAutoMergeOn } from "./intents";
 import { attentionOf, type Node } from "./page";
 import { prFilterKey } from "./pr-filters";
-import { PrAuthor, ProjectChip } from "./PrFilters";
+import { PrAuthor, ProjectChip } from "./chips";
 import type { Project } from "./lib/projects";
 import { plateFactOf, prAge } from "./presentation";
 import { GATE_LABEL, gateStatusOf, leadOf, type Status, statusOf, type StatusTone } from "./view-presentation";

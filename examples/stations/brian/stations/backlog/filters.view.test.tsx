@@ -3,13 +3,12 @@ import "../../testing/test-dom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render";
 
-import { TendViewProvider, type CommandCenterItem, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { TendViewProvider, type CommandCenterItem, type CommandCenterMode, type PageFilterStore, type RegionStage, type StoredFilter, type TendViewRuntime } from "tend/kit";
 
 import BacklogView from "./region";
 import { drawOf } from "./testing/board";
 import { NOW, type World } from "./testing/world";
 import type { BacklogDrawLike } from "./presentation";
-import type { PageFilterStore, StoredFilter } from "./lib/filter-kit";
 
 afterEach(() => { cleanup(); for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove(); window.localStorage.clear(); });
 
@@ -80,16 +79,5 @@ describe("Backlog filters on a Tend that has the filter library and the daemon's
 		pick(pick(probe.registered!(), "Cycle") as CommandCenterMode, "Current");
 		await waitFor(() => expect(pages.get("backlog")?.current.clauses).toEqual([{ assignee: ["me"], cycle: ["current"] }]));
 		await waitFor(() => expect(probe.dispatched).toContainEqual({ action: "filters", input: { clauses: [{ assignee: "me", cycle: "current", status: [] }] } }));
-	});
-});
-
-describe("Backlog filters on a Tend before the filter library", () => {
-	test("the page keeps its own filters: no Cmd K mode is registered and the Filters button opens its own mode", () => {
-		const probe = probeOf();
-		const { bar } = mount(drawOf(world), probe, undefined);
-		fireEvent.click(bar.getByRole("button", { name: "Filters" }));
-		expect(probe.registered).toBeNull();
-		expect(probe.opened[0]!.title).toBe("Backlog filters");
-		expect(probe.opened[0]!.search("").map((section) => section.label)).toEqual(["Filters", "or", "Filter settings"]);
 	});
 });

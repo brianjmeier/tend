@@ -1,9 +1,39 @@
-import type { Filter, FilterAdapter, FilterClause as KitClause, StoredFilter } from "./lib/filter-kit"
-import { CHOICES, FACET_ICON, FACET_LABEL, FACET_WORD } from "./command-center"
-import { FACETS, type Facet, type FilterClause, type FilterState } from "./presentation"
-import type { Status } from "./sources/contract"
+import type { Filter, FilterAdapter, FilterChoice, FilterClause as KitClause, IconName, StoredFilter } from "tend/kit"
 
-const UNCHOSEN = new Set(["anyone", "any"])
+import { assigneeWord, capitalized, FACETS, projectWord, statusWordsOf, STATUS_WORD, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
+import { STATUSES, type Status } from "./sources/contract"
+
+const RELATIVES = ["current", "next", "previous"] as const
+
+const FACET_WORD: Readonly<Record<Facet, (value: string | readonly Status[], choices: FilterChoices | undefined) => string>> = {
+  assignee: (value, choices) => assigneeWord(String(value), choices),
+  cycle: (value) => capitalized(String(value)),
+  status: (value) => statusWordsOf(value as readonly Status[]),
+  project: (value, choices) => projectWord(String(value), choices),
+}
+
+const cycleChoices = (filter: FilterState): FilterChoice[] => {
+  const cycles = filter.choices?.cycles ?? []
+  const numberOf = (relative: string) => cycles.find((cycle) => cycle.relative === relative)?.number
+  return [
+    ...RELATIVES.map((relative) => ({ value: relative, title: capitalized(relative), ...(numberOf(relative) === undefined ? {} : { subtitle: `Cycle ${numberOf(relative)}` }) })),
+    ...cycles.map((cycle) => ({ value: String(cycle.number), title: String(cycle.number), subtitle: [cycle.starts, cycle.ends].filter((date) => date !== undefined).join(" → ") || "a cycle by number" })),
+  ]
+}
+
+const CHOICES: Readonly<Record<Facet, (filter: FilterState) => FilterChoice[]>> = {
+  assignee: (filter) => [
+    { value: "me", title: "Me" },
+    ...(filter.choices?.assignees ?? []).map((assignee) => ({ value: assignee.id, title: assigneeWord(assignee.name) })),
+    { value: "unassigned", title: "Unassigned" },
+  ],
+  cycle: cycleChoices,
+  status: () => STATUSES.map((status) => ({ value: status, title: STATUS_WORD[status] })),
+  project: (filter) => (filter.choices?.projects ?? []).map((project) => ({ value: project.id, title: project.name })),
+}
+
+const FACET_ICON: Readonly<Record<Facet, IconName>> = { assignee: "users", cycle: "clock", status: "list", project: "package" }
+const FACET_LABEL: Readonly<Record<Facet, string>> = { assignee: "Assignee", cycle: "Cycle", status: "Status", project: "Project" }
 
 const ANY_WORD: Readonly<Record<Facet, string>> = { assignee: "Anyone", cycle: "Any", status: "Any", project: "Any" }
 
@@ -11,7 +41,7 @@ export const backlogFilter = (state: FilterState): FilterAdapter<never> => ({
   title: "Backlog filters",
   placeholder: "Choose a filter…",
   facets: FACETS.map((facet) => ({ id: facet, label: FACET_LABEL[facet], icon: FACET_ICON[facet], multi: facet === "status", any: ANY_WORD[facet] })),
-  choices: (facet) => CHOICES[facet as Facet](state).filter((choice) => !UNCHOSEN.has(choice.value)),
+  choices: (facet) => CHOICES[facet as Facet](state),
   word: (facet, value) => FACET_WORD[facet as Facet](facet === "status" ? [value as Status] : value, state.choices),
   options: [],
   clauses: "many",
@@ -29,7 +59,7 @@ const filterOfClauses = (clauses: readonly FilterClause[]): Filter => ({ clauses
 
 export const storedOfDraw = (state: FilterState): StoredFilter => ({
   current: filterOfClauses(state.current),
-  saved: state.saved === undefined ? null : filterOfClauses(state.saved),
+  saved: null,
 })
 
 const single = (clause: KitClause, facet: Facet): string | undefined => clause[facet]?.[0]

@@ -1,4 +1,4 @@
-import type { FilterAdapter, Filter } from "./lib/filter-kit";
+import type { Filter, FilterAdapter } from "tend/kit";
 import { prSearchFields, type PrFilters, type PrSearchRecord } from "./pr-filters";
 
 const choicesOf = (values: readonly string[], title: (value: string) => string) =>

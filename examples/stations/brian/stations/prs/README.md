@@ -909,5 +909,7 @@ the desk.
 Cmd K searches all PRs on the current board (`presentation.ts`,
 `pr-filters.ts`): each PR is listed once, rows match on their own words —
 author, repository, title, headline, project — never on category words, and
-**Filters** combines authors, plates and projects (`project=` on the filter
+**Filters** is kit's filter library through `pr-filter-adapter.ts`: it
+combines authors, plates, projects and PR numbers with a text query over each
+PR's fields, kept in the daemon's filter store (`project=` on the filter
 desk's key).

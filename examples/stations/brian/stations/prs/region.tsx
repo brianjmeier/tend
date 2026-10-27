@@ -1,15 +1,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, FOCUS_RING, Icon, IconButton, type LifeState, RegionActions, type RegionProps, StateDot, Suggestion, Switch, useIntents, useStationView } from "tend/kit";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EMPTY_FILTER, EMPTY_STORED_FILTER, EmptyState, filterCommandCenter, FilterReadout, FiltersButton, FOCUS_RING, Icon, IconButton, type LifeState, matchFilter, narrowsItems, RegionActions, type RegionProps, StateDot, Suggestion, Switch, useIntents, usePageFilter, useStationView } from "tend/kit";
 import { projectCellKey } from "./lib/projects";
 
 import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL, type Attention, LIFE_OF_ATTENTION } from "./lib/inbox";
 import { isProjectCellOpen, projectFoldOf } from "./lib/projects/group";
 import { pageOf } from "./page";
-import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue, type PrSearchRecord } from "./pr-filters";
-import { PrFilters } from "./PrFilters";
+import { prFiltersFromKey, type PrFilters as FilterValue, type PrSearchRecord } from "./pr-filters";
 import { filterOfPrFilters, prsFilter } from "./pr-filter-adapter";
-import { filterKitOf, type FilterKit } from "./lib/filter-kit";
+import { usePageFilterStore } from "./lib/filter-kit";
 import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
 import { prSearchRecords, readAgeWord } from "./presentation";
@@ -32,13 +31,13 @@ const recordOf = (row: Row): PrSearchRecord => ({
 	fields: [{ label: "URL", value: row.url }, { label: "Branch", value: row.branch }],
 });
 
-const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
-	rows.filter((row) => matchesPrFilters(recordOf(row), filters, query));
+const MATCHING = prsFilter([]);
 
 type PrFiltering = { readonly keep: (rows: readonly Row[]) => Row[]; readonly active: boolean; readonly controls: ReactNode };
 type PrsProps = RegionProps<PrsDraw, WorkerCard> & { readonly filters?: FilterValue };
 
-export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query), draw.projects);
+export const screenOf = (draw: PrsDraw, text: string) =>
+	pageOf(draw.rows.filter((row) => matchFilter(MATCHING, { ...EMPTY_FILTER, text }, recordOf(row))), draw.projects);
 
 const RAIL: Readonly<Record<"reviewing" | "fixing", string>> = { reviewing: "Auto-review", fixing: "Auto-fix" };
 function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly name: "reviewing" | "fixing"; readonly controls: Controls }) {
@@ -97,26 +96,16 @@ const stackedWord = (count: number): string => (count === 1 ? "the PR" : `the ${
 
 const readWord = (ms: number | null): string => (ms === null ? "not read yet" : `read ${readAgeWord(ms)}`);
 
-function OwnFilteredPrs(props: PrsProps) {
-	const { draw, stage, filters: initialFilters = NO_PR_FILTERS } = props;
-	const [filters, setFilters] = useState(initialFilters);
-	const [query, setQuery] = useState("");
-	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
-	const kept = useCallback((rows: readonly Row[]) => keep(rows, filters, query), [filters, query]);
-	const active = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0 || (filters.projects?.length ?? 0) > 0;
-	const controls = <PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />;
-	return <PrsPage {...props} filtering={{ keep: kept, active, controls }} />;
-}
-
-function LibraryFilteredPrs({ filterKit, ...props }: PrsProps & { readonly filterKit: FilterKit }) {
+export default function PrsView(props: PrsProps) {
 	const { draw, stage } = props;
+	const store = usePageFilterStore(stage);
 	const override = props.filters === undefined ? null : filterOfPrFilters(props.filters);
-	const filter = filterKit.usePageFilter(filterKit.store, "prs", { seed: filterKit.EMPTY_STORED_FILTER, override });
+	const filter = usePageFilter(store, "prs", { seed: EMPTY_STORED_FILTER, override });
 	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
 	const adapter = useMemo(() => prsFilter(records), [records]);
 	const current = filter.stored.current;
-	const kept = useCallback((rows: readonly Row[]) => rows.filter((row) => filterKit.matchFilter(adapter, current, recordOf(row))), [filterKit, adapter, current]);
-	const modeOf = () => filterKit.filterCommandCenter(adapter, filter.stored, filter.change);
+	const kept = useCallback((rows: readonly Row[]) => rows.filter((row) => matchFilter(adapter, current, recordOf(row))), [adapter, current]);
+	const modeOf = () => filterCommandCenter(adapter, filter.stored, filter.change);
 	const latestMode = useRef(modeOf);
 	latestMode.current = modeOf;
 	const dispose = useRef<(() => void) | undefined>(undefined);
@@ -131,15 +120,10 @@ function LibraryFilteredPrs({ filterKit, ...props }: PrsProps & { readonly filte
 	}, [filter.ready]);
 	useEffect(() => () => dispose.current?.(), []);
 	const controls = <span className="flex min-w-0 flex-wrap items-center gap-2">
-		<filterKit.FiltersButton adapter={adapter} stored={filter.stored} onOpen={open} disabled={stage.openCommandCenter === undefined} />
-		<filterKit.FilterReadout adapter={adapter} filter={filter} />
+		<FiltersButton adapter={adapter} stored={filter.stored} onOpen={open} disabled={stage.openCommandCenter === undefined} />
+		<FilterReadout adapter={adapter} filter={filter} />
 	</span>;
-	return <PrsPage {...props} filtering={{ keep: kept, active: filterKit.narrowsItems(current), controls }} />;
-}
-
-export default function PrsView(props: PrsProps) {
-	const filterKit = filterKitOf(props.stage);
-	return filterKit === null ? <OwnFilteredPrs {...props} /> : <LibraryFilteredPrs {...props} filterKit={filterKit} />;
+	return <PrsPage {...props} filtering={{ keep: kept, active: narrowsItems(current), controls }} />;
 }
 
 function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { readonly filtering: PrFiltering }) {

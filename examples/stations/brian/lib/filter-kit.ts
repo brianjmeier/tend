@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import * as kit from "tend/kit";
 import type { CommandCenterMode, IconName, RegionStage } from "tend/kit";
 
@@ -45,4 +45,14 @@ export const filterKitOf = (stage: RegionStage): FilterKit | null => {
 	const found = kit as unknown as Partial<Record<(typeof LIBRARY)[number], unknown>>;
 	if (store === undefined || LIBRARY.some((name) => found[name] === undefined)) return null;
 	return { ...(found as Omit<FilterKit, "store">), store };
+};
+
+const memoryFilterStore = (): PageFilterStore => {
+	const pages = new Map<string, StoredFilter>();
+	return { read: async (page) => pages.get(page) ?? null, write: async (page, stored) => { pages.set(page, stored); } };
+};
+
+export const usePageFilterStore = (stage: RegionStage): PageFilterStore => {
+	const [unkept] = useState(memoryFilterStore);
+	return stage.filters ?? unkept;
 };

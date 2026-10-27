@@ -3,13 +3,14 @@ import {
 	Banner,
 	CarryGhost,
 	type CarryZone,
-	Chip,
 	controlKey,
 	type Controls,
-	cx,
 	type DeskProps,
 	DropLine,
 	EmptyState,
+	filterCommandCenter,
+	FilterReadout,
+	FiltersButton,
 	Icon,
 	IconButton,
 	Plate,
@@ -21,6 +22,7 @@ import {
 	useCarry,
 	useStationView,
 	useControls,
+	usePageFilter,
 	useScreen,
 } from "tend/kit";
 
@@ -32,7 +34,7 @@ import { ProjectCellRows } from "./lib/projects/group";
 import { ProjectDesk } from "./project-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
 import { countOf, flatten, nodesOf, pageOf } from "./page";
-import { filterChipsOf, MODES, projectOfFilterKey, projectWord, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { listedWordOf, MODES, projectOfFilterKey, projectWord, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow } from "./presentation";
 import { PLATE_LABEL, PLATES } from "./view-presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
@@ -41,35 +43,11 @@ import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import type { Plate as PlateId } from "./view";
 import { backlogFilter, drawnClausesOf, storedOfDraw } from "./filter-adapter";
-import { filterKitOf, type FilterKit } from "./lib/filter-kit";
+import { usePageFilterStore } from "./lib/filter-kit";
 
 
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
 
-
-function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
-	const readout = filterChipsOf(draw.filter);
-	const chip = (entry: FilterChip, index: number) => (
-		<Chip key={`${entry.facet}:${index}`} mono={false} className="gap-1" data-facet={entry.facet}>
-			{entry.facet === "assignee" ? <Icon name="users" size={11} /> : null}
-			{entry.text}
-			{entry.faint === undefined ? null : <span className="text-faint">{entry.faint}</span>}
-		</Chip>
-	);
-	return (
-		<span aria-label="Applied filters" data-filter-readout="" className="flex flex-wrap items-center gap-1 px-[18px] pt-2 text-note text-muted phone:px-4">
-			{readout.groups.map((group, index) => (
-				<span key={index} className="inline-flex items-center gap-1">
-					{index > 0 ? <span className="text-faint">or</span> : null}
-					{group.map(chip)}
-				</span>
-			))}
-			{readout.hidden > 0 ? <Chip mono={false}>+{readout.hidden}</Chip> : null}
-			<span data-filter-standing="" className={cx("font-mono text-fact", readout.standing === "edited" ? "text-amber" : "text-faint")}>{readout.standing}</span>
-			{readout.listed === null ? null : <span data-filter-cost="" className="font-mono text-fact text-faint">{readout.listed}</span>}
-		</span>
-	);
-}
 
 function ModeRail({ draw, name, controls }: { readonly draw: BacklogDrawLike; readonly name: "speccing" | "starting"; readonly controls: Controls }) {
 	const key = `switch:${name}`;
@@ -104,13 +82,14 @@ const readStandingOf = (ms: number | null): string => (ms === null ? "not read y
 const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
 
 type BacklogProps = RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null };
-type KitFiltering = { readonly button: ReactNode; readonly readout: ReactNode };
+type Filtering = { readonly button: ReactNode; readonly readout: ReactNode };
 
-function KitFilteredBacklog({ filterKit, ...props }: BacklogProps & { readonly filterKit: FilterKit }) {
+export default function BacklogView(props: BacklogProps) {
 	const { draw, dispatch, stage, filtersOpen = false, project = null } = props;
-	const filter = filterKit.usePageFilter(filterKit.store, "backlog", { seed: draw === null ? null : storedOfDraw(draw.filter), override: null });
-	const adapter = useMemo(() => backlogFilter(draw?.filter ?? { current: [], isDefault: true }), [draw?.filter]);
-	const modeOf = (query?: string) => filterKit.filterCommandCenter(adapter, filter.stored, filter.change, query);
+	const store = usePageFilterStore(stage);
+	const filter = usePageFilter(store, "backlog", { seed: draw === null ? null : storedOfDraw(draw.filter), override: null });
+	const adapter = useMemo(() => backlogFilter(draw?.filter ?? { current: [] }), [draw?.filter]);
+	const modeOf = (query?: string) => filterCommandCenter(adapter, filter.stored, filter.change, query);
 	const latestMode = useRef(modeOf);
 	latestMode.current = modeOf;
 	const dispose = useRef<(() => void) | undefined>(undefined);
@@ -132,24 +111,20 @@ function KitFilteredBacklog({ filterKit, ...props }: BacklogProps & { readonly f
 		sent.current = wanted;
 		void dispatch("filters", { clauses: drawnClausesOf(filter.stored.current) }).catch(() => { sent.current = null; });
 	}, [filter.ready, wanted, drawnNow]);
-	const filtering: KitFiltering = {
-		button: <filterKit.FiltersButton adapter={adapter} stored={filter.stored} onOpen={() => open()} disabled={stage.openCommandCenter === undefined} />,
+	const listed = draw === null ? null : listedWordOf(draw.filter);
+	const filtering: Filtering = {
+		button: <FiltersButton adapter={adapter} stored={filter.stored} onOpen={() => open()} disabled={stage.openCommandCenter === undefined} />,
 		readout: (
 			<span className="flex flex-wrap items-center gap-1 px-[18px] pt-2 text-note text-muted phone:px-4">
-				<filterKit.FilterReadout adapter={adapter} filter={filter} />
-				{draw?.filter.listed === undefined ? null : <span data-filter-cost="" className="font-mono text-fact text-faint">{filterChipsOf(draw.filter).listed}</span>}
+				<FilterReadout adapter={adapter} filter={filter} />
+				{listed === null ? null : <span data-filter-cost="" className="font-mono text-fact text-faint">{listed}</span>}
 			</span>
 		),
 	};
-	return <BacklogPage {...props} kitFiltering={filtering} />;
+	return <BacklogPage {...props} filtering={filtering} />;
 }
 
-export default function BacklogView(props: BacklogProps) {
-	const filterKit = filterKitOf(props.stage);
-	return filterKit === null ? <BacklogPage {...props} kitFiltering={null} /> : <KitFilteredBacklog {...props} filterKit={filterKit} />;
-}
-
-function BacklogPage({ draw, sessions, dispatch, stage, filtersOpen = false, project = null, kitFiltering }: BacklogProps & { readonly kitFiltering: KitFiltering | null }) {
+function BacklogPage({ draw, sessions, dispatch, stage, filtering }: BacklogProps & { readonly filtering: Filtering }) {
 	const station = useStationView();
 	const screen = useScreen();
 	const controls = useControls(dispatch);
@@ -234,32 +209,25 @@ function BacklogPage({ draw, sessions, dispatch, stage, filtersOpen = false, pro
 
 	const dispose = useRef<(() => void) | undefined>(undefined);
 	const folds: Folds = { later: folded.has("later"), notNow: folded.has("notNow") };
-	const openCenter = (scope?: "filters") => {
+	const openCenter = () => {
 		if (draw === null) return;
 		dispose.current?.();
 		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
-			draw, ...(scope === undefined ? {} : { scope }), ...(scope === "filters" && project !== null ? { facet: "project" as const, query: projectWord(project, draw.filter.choices) } : {}), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+			draw, highlighted: focused === null ? null : rowById(focused) ?? null, folds,
 			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
 			open: (id, how) => stage.open(id, how),
 			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,
 			fold: togglePlate,
 		}));
 	};
-	useEffect(() => {
-		if (filtersOpen && kitFiltering === null) openCenter("filters");
-		return () => dispose.current?.();
-	}, []);
+	useEffect(() => () => dispose.current?.(), []);
 
 	if (draw !== null && draw.unreadable !== null) return <EmptyState icon="list">{draw.unreadable}</EmptyState>;
 	return (
 		<>
 			{draw === null ? null : (
 				<RegionActions>
-					{kitFiltering === null ? (
-						<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
-							className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
-							onClick={() => openCenter("filters")}><Icon name="search" size={13} /> Filters</button>
-					) : kitFiltering.button}
+					{filtering.button}
 					<NewTicket controls={controls} hands={hands} />
 					<ModeRail draw={draw} name="speccing" controls={controls} />
 					<ModeRail draw={draw} name="starting" controls={controls} />
@@ -274,7 +242,7 @@ function BacklogPage({ draw, sessions, dispatch, stage, filtersOpen = false, pro
 					/>
 				</RegionActions>
 			)}
-			{draw === null ? null : kitFiltering === null ? <FilterReadout draw={draw} /> : kitFiltering.readout}
+			{draw === null ? null : filtering.readout}
 			{screenOf === null ? (
 				<div aria-busy="true" className="flex flex-col gap-1 px-2 pt-3">
 					{[260, 340, 300].map((width) => (

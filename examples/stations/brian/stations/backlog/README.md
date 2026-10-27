@@ -192,10 +192,15 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   lanes may `hold` one (its one-sentence why), and it waits on the caller's
   ticket as its proposal; Brian, PRs' babysitter and a Workers session on
   the ticket have no ticket of ours to hold on and write straight through.
-- **filters.ts** — the saved ⌘K selection in its own file beside the
-  memories (`backlog.filters.json`): the selection `io.tickets.list` reads,
-  and the default Brian saved (the contract's until he does); the page's
-  clause shape ↔ the contract's, and the source's facets as ⌘K's choices.
+- **filters.ts** — the ticket scope in its own file beside the memories
+  (`backlog.filters.json`): the clauses `io.tickets.list` reads, so the lanes
+  keep acting on the scope Brian chose with no page open. The page's
+  `filters` dispatch is its only writer; the filter library owns the saved
+  default and Reset. Also the page's clause shape ↔ the contract's, and the
+  source's facets as the filter's choices.
+- **filter-adapter.ts** — the page's adapter to kit's filter library: the
+  four facets, their choices and words; the library's store holds the page's
+  filter, and the page dispatches its clauses as the scope.
 - **builders.ts** — how a builder is asked of Workers: a `delegate` request
   in Workers' inbox (`lib/delegate-requests`) carrying the brief, Brian's own
   words for the builder when he gave any (`instruction`), the ticket
@@ -461,16 +466,10 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
 - **priority.ts** — `bandOfDrop` (the band of the row above the insertion
   point, the top band at index 0, the row's own band and an empty plate →
   null) and `stepOf`, shared by a drop and ⌘↑ ⌘↓.
-- **command-center.ts** — the Backlog's own ⌘K, opened by the Filters press,
-  `/` and the catalog's `Filter…` row: Needs you (while non-empty) · Filters,
-  one section per clause with `or` between them (a facet word opens its
-  values inline under each; cycle relative by default, a literal number after
-  with its dates) · This ticket (the highlighted row's verbs) · Page (the
-  lanes' modes, Refresh, the folds, Save as default / Reset) · Jump to. Every
-  filter choice narrows its one clause and dispatches `filters {clauses}`
-  with the others as they stood, so the daemon saves it and the next read is
-  narrower; the center stays open on the selection it dispatched, so the
-  next choice composes on it.
+- **command-center.ts** — the page's own mode, opened by `/`: Needs you
+  (while non-empty) · Builds once specced · This ticket (the highlighted
+  row's verbs) · Page (the lanes' modes, Refresh, the folds) · Jump to.
+  Filtering is the library's mode, on ⌘K and the Filters press.
 - **region.tsx** — the page: Now · Next · Later · Not now (the last two
   folded with `specced N · no spec M` inline), column headers on every open
   plate, the rails SPEC · START (`setSwitch {name, mode}`), the chips

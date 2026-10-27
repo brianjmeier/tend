@@ -16,8 +16,6 @@ export async function prepareWaveTwoSources(scratch: string, stations: string) {
   data.rows[0].body = "## Expected result\n\nKeep the request readable, and show the evidence beside it.\n\n- Preserve normal prose.\n- Keep a long token inside its reading column.\n\n### Example\n\nUse `queueNotifications` for the local fixture.\n\n```ts\nexport const ready = true;\n```\n\nLong reference: https://fixture.invalid/" + "x".repeat(350)
   data.filter.choices = { assignees: [{ id: "qa-person", name: "Fixture colleague" }, { id: "qa-reviewer", name: "Fixture reviewer" }], projects: ["Tend", "Navigation", "Notification rollout"], cycles: [{ number: 17, relative: "previous" }, { number: 18, relative: "current" }, { number: 19, relative: "next" }] }
   data.filter.current = [{ assignee: "me" }]
-  data.filter.saved = [{ assignee: "me" }]
-  data.filter.isDefault = true
   await writeFile(join(backlog, "seed.json"), JSON.stringify(data, null, 2))
   const terminal = `const terminal = { id: "ui-audit-no-terminal", spawn() { throw new Error("No terminal or provider in this fixture") }, async alive() { return false }, async kill() {}, attach() { throw new Error("No native attachment") } };`
   await writeFile(join(backlog, "tend.station.ts"), `import { defineStation, local } from "tend";
@@ -25,13 +23,10 @@ import { filtersInput, modeInput, idInput, patchInput } from "./action-inputs";
 import initial from "./seed.json";
 ${terminal}
 let draw = initial;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const publish = async tend => { await tend.draw(draw); return {}; };
 export default defineStation({ id: "backlog", title: "Backlog", machine: local({ terminal }), loop: { every: "60s", run: publish }, actions: {
   refresh: { description: "Restate the deterministic local fixture.", access: "all", input: {}, run: publish },
-  filters: { description: "Select fixture filter clauses; no tracker is contacted.", access: "user", delegable: true, input: filtersInput, async run(tend, input) { draw = { ...draw, filter: { ...draw.filter, current: input.clauses, isDefault: same(input.clauses, draw.filter.saved) } }; return publish(tend); } },
-  saveFilters: { description: "Save the fixture filter default.", access: "user", delegable: true, input: {}, async run(tend) { draw = { ...draw, filter: { ...draw.filter, saved: draw.filter.current, isDefault: true } }; return publish(tend); } },
-  resetFilters: { description: "Restore the fixture's saved filter.", access: "user", delegable: true, input: {}, async run(tend) { draw = { ...draw, filter: { ...draw.filter, current: draw.filter.saved, isDefault: true } }; return publish(tend); } },
+  filters: { description: "Select fixture filter clauses; no tracker is contacted.", access: "user", delegable: true, input: filtersInput, async run(tend, input) { draw = { ...draw, filter: { ...draw.filter, current: input.clauses } }; return publish(tend); } },
   setSwitch: { description: "Set a fixture lane word; starts no program.", access: "user", delegable: true, input: modeInput, async run(tend, input) { draw = { ...draw, switches: { ...draw.switches, [input.name]: input.mode } }; return publish(tend); } },
   update: { description: "Update only the fixture row draw.", access: "user", delegable: true, input: patchInput, async run(tend, input) { draw = { ...draw, rows: draw.rows.map(row => row.id === input.id ? { ...row, ...input.patch } : row) }; return publish(tend); } },
   notNow: { description: "Mute only a fixture row.", access: "user", delegable: true, input: idInput, async run(tend, input) { draw = { ...draw, rows: draw.rows.map(row => row.id === input.id ? { ...row, isMuted: true, plate: "notNow" } : row) }; return publish(tend); } },
