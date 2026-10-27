@@ -44,6 +44,7 @@ import { decodeSessionRefusal } from "../../../../packages/protocol/src/session-
 import { decodeIdentityRevisionMoved } from "../../../../packages/protocol/src/identity-revision-wire"
 import {
   encodeForwardedAgent,
+  isForwardedAgentProcedure,
   type ForwardedAgent,
 } from "./daemon-forwarded-agent"
 import { reporterOf, type Report } from "../runtime/report"
@@ -813,7 +814,7 @@ export const createDaemonChannelClient = (options: {
       }
       if (
         callOptions?.forwardedAgent !== undefined &&
-        !/^actions\.[^.]+\.[^.]+$/.test(name)
+        !isForwardedAgentProcedure(name)
       ) {
         throw unavailable()
       }

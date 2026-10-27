@@ -56,7 +56,7 @@ import { STATION_VIEW_ROUTE_PATTERN } from "../../../../packages/protocol/src/st
 import type { ViewStore } from "../stations/station-view-store"
 import type { PairedPhone } from "./caller"
 import type { ArmRoutes } from "../phone/phone-gateway"
-import { decodeForwardedAgent } from "./daemon-forwarded-agent"
+import { decodeForwardedAgent, isForwardedAgentProcedure } from "./daemon-forwarded-agent"
 import { stationToolNameFor, TEND_TOOL_DEFINITIONS } from "../../../../packages/tend/src/index"
 import {
   isRecord,
@@ -81,7 +81,6 @@ const globallyOpenReadProcedures = new Set([
   "sessions.archived",
   "sessions.attach",
 ])
-const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
 
 export type ProcedureExecutionContext = {
   readonly diagnostics?: DiagnosticContextV1
@@ -359,7 +358,7 @@ export const startDaemonServer = async (options: {
       const caller = decodeForwardedAgent(authorization)
       if (
         caller === undefined ||
-        !ACTION_PROCEDURE.test(name) ||
+        !isForwardedAgentProcedure(name) ||
         (caller.credentialEpoch !== undefined) !== needsCredentialEpoch
       ) {
         throw new Error("The forwarded agent identity is invalid.")
@@ -427,7 +426,7 @@ export const startDaemonServer = async (options: {
 
   const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
     if (caller.kind !== "agent") return true
-    if ("forwarded" in caller) return ACTION_PROCEDURE.test(name)
+    if ("forwarded" in caller) return isForwardedAgentProcedure(name)
     if (name === "tools" || name === "permissions.judge" || agentDirectProcedures.has(name)) {
       return true
     }

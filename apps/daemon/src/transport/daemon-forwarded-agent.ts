@@ -55,3 +55,8 @@ export const decodeForwardedAgent = (
   }
   return valid(value) ? value : undefined
 }
+
+const ACTION_PROCEDURE = /^actions\.[^.]+\.[^.]+$/
+
+export const isForwardedAgentProcedure = (name: string): boolean =>
+  ACTION_PROCEDURE.test(name) || name === "sessions.send"

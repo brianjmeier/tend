@@ -66,6 +66,14 @@ describe("mailDeliveryMessage", () => {
     expect(text).toContain("from station workers · message 2")
   })
 
+  test("mail from a session on another machine is signed with the callsign it was sent under and the station it came through", () => {
+    const text = mailDeliveryMessage([
+      stamped(1, { kind: "agent", sessionId: "sess-on-the-mac", callsign: "steady-whale" }, "correction", { delivery: "steer", via: { stationId: "upkeep" } }),
+    ], callsignOf)
+
+    expect(text).toContain("from session steady-whale · via upkeep · message 1")
+  })
+
   test("mail committed together arrives as one turn, in revision order", () => {
     const text = mailDeliveryMessage([
       message(1, { kind: "user" }, "first"),

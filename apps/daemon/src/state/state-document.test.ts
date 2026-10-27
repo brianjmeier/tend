@@ -460,7 +460,7 @@ describe("decodeStateDocument", () => {
         sessions: station.sessions.map((session) => ({
           ...session,
           mail: {
-            revision: 2,
+            revision: 3,
             bytes: 9,
             spoken: 2,
             messages: [
@@ -481,6 +481,14 @@ describe("decodeStateDocument", () => {
                 requestId: "reply-7",
                 when: "now", meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent" as const, sessionId: "sess-b2" } }, tags: ["answer"] },
               },
+              {
+                id: "msg-3",
+                revision: 3,
+                from: { kind: "agent" as const, sessionId: "sess-on-the-mac", callsign: "steady-whale" },
+                body: "correction",
+                createdAt: "2026-08-12T09:02:00.000Z",
+                when: "now", meta: { delivery: "queue" as const, via: { stationId: "upkeep" } },
+              },
             ],
           },
         })),
@@ -498,8 +506,8 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(withMeta({ delivery: "later" }))).toThrow(/delivery must be one of/)
     expect(() => decodeStateDocument(withMeta({ delivery: "queue", from: "forged" }))).toThrow(/from/)
     expect(projectSnapshot(withMail).stations[0]?.sessions[0]?.mail).toEqual({
-      revision: 2,
-      count: 2,
+      revision: 3,
+      count: 3,
     })
   })
 

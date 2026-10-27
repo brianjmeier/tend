@@ -72,8 +72,11 @@ type CallsignOf = (sessionId: string) => string
 const presserOf = (party: MessageParty, callsignOf: CallsignOf): Presser =>
   party.kind === "agent" ? { kind: "session", name: callsignOf(party.sessionId) } : party
 
-const senderOf = (from: MessageAuthor, callsignOf: CallsignOf): HeaderSender =>
-  from.kind === "station" ? from : presserOf(from, callsignOf)
+const senderOf = (from: MessageAuthor, callsignOf: CallsignOf): HeaderSender => {
+  if (from.kind === "station") return from
+  if (from.kind === "agent" && "callsign" in from) return { kind: "session", name: from.callsign }
+  return presserOf(from, callsignOf)
+}
 
 const viaOf = (via: MessageVia, callsignOf: CallsignOf): MailVia =>
   via.action === undefined

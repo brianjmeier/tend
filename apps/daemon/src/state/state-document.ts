@@ -664,6 +664,14 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
     expectExactKeys(record, ["kind"], where)
     return { kind: "user" }
   }
+  if (record.kind === "agent" && Object.hasOwn(record, "callsign")) {
+    expectExactKeys(record, ["kind", "sessionId", "callsign"], where)
+    return {
+      kind: "agent",
+      sessionId: expectString(record.sessionId, `${where}.sessionId`),
+      callsign: expectString(record.callsign, `${where}.callsign`),
+    }
+  }
   if (record.kind === "agent") {
     expectExactKeys(record, ["kind", "sessionId"], where)
     return {
@@ -684,6 +692,7 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
 const decodeParty = (value: unknown, where: string): MessageParty => {
   const author = decodeAuthor(value, where)
   if (author.kind === "station") refuse(`${where}.kind must be "user" or "agent"`)
+  if ("callsign" in author) refuse(`${where} names no callsign`)
   return author
 }
 

@@ -35,6 +35,7 @@ import type {
   RemoteHostingController,
 } from "../machines/remote-hosting"
 import { isRecord, TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { MailSender } from "../sessions/session-mail"
 import type { TraceCaptureView } from "../runtime/trace-capture"
 import { spokenList } from "../runtime/daemon-runtime"
 import {
@@ -248,6 +249,45 @@ const blockedReviewedMailTargets = (grants: readonly GrantScope[]): string[] => 
 const grantedResourcesFor = (grants: readonly GrantScope[], operation: string, principal: "session" | "user"): string[] =>
   unique(grants.filter((grant) => grant.for === principal && grant.operations.includes(operation))
     .flatMap((grant) => grant.resources))
+
+type AgentMailDelivery = (assertLive: () => void, onCommitted?: () => void) => Promise<unknown>
+
+export type AdmitRemoteAgentMail = (
+  call: { readonly sessionId: string; readonly stationId: string; readonly id: string; readonly input: unknown },
+  forward: () => Promise<unknown>,
+) => Promise<unknown>
+
+const admitAgentMail = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentGrants" | "admitGrantedCall">) =>
+  async (caller: { readonly sessionId: string; readonly stationId: string }, input: unknown, deliver: AgentMailDelivery): Promise<unknown> => {
+    const resource = agentToolResource("sessions.send", isRecord(input) ? input : {})
+    let admission = await sessions.prepareAgentMail(caller.sessionId, caller.stationId)
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const current = admission
+      const run = () => deliver(current.assertIdentityLive)
+      const use = { sessionId: caller.sessionId, issuer: caller.stationId, operation: "sessions.send", resource, input, policy: null }
+      const reviewed = reviewedReachOf(await sessions.agentGrants(caller.sessionId, caller.stationId), resource)
+      if (reviewed.kind === "covers") return sessions.admitGrantedCall({ ...use, for: reviewed.for }, run)
+      if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
+      if (current.policy !== "base") return sessions.admitGrantedCall({ ...use, for: "session" }, run)
+      let committed = false
+      try {
+        return await deliver(current.assertBaseLive, () => { committed = true })
+      } catch (error) {
+        if (committed || !current.isSnapshotStale(error) || attempt === 3) throw error
+        admission = await current.refresh()
+      }
+    }
+    return speakably("The session mail snapshot kept changing before admission. Retry the send.")
+  }
+
+export const remoteAgentMailAdmission = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentGrants" | "admitGrantedCall">): AdmitRemoteAgentMail => {
+  const admit = admitAgentMail(sessions)
+  return (call, forward) => admit(call, call.input, async (assertLive, onCommitted) => {
+    assertLive()
+    onCommitted?.()
+    return forward()
+  })
+}
 
 export const agentActionProjection = (sessions: Pick<SessionHost, "agentGrants">) =>
   async (tools: readonly ActionTool[], execution: ProcedureExecutionContext): Promise<ActionTool[]> => {
@@ -541,6 +581,14 @@ export const buildProcedures = (options: {
     }
     return agents.accounts
   }
+  const mailSenderOf = (execution: Parameters<Procedure>[1]): MailSender => {
+    const caller = execution?.caller
+    if (caller?.kind !== "agent") return { kind: "user" }
+    return "forwarded" in caller
+      ? { kind: "forwarded", sessionId: caller.sessionId, stationId: caller.stationId, callsign: caller.callsign }
+      : { kind: "agent", sessionId: caller.sessionId }
+  }
+  const admitMail = admitAgentMail(options.sessions)
   const sendMail = (input: unknown, execution: Parameters<Procedure>[1], assertLive?: () => void, onCommitted?: () => void) => {
     const body = input as Record<string, unknown>
     return options.sessions.mail.send(
@@ -555,9 +603,7 @@ export const buildProcedures = (options: {
         when: body.when as SendWhen,
         ...(body.tags === undefined ? {} : { tags: body.tags as string[] }),
       },
-      execution?.caller?.kind === "agent"
-        ? { kind: "agent", sessionId: execution.caller.sessionId }
-        : { kind: "user" },
+      mailSenderOf(execution),
       assertLive === undefined ? undefined : { assertLive, ...(onCommitted === undefined ? {} : { onCommitted }) },
     )
   }
@@ -925,10 +971,6 @@ export const buildProcedures = (options: {
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }
 
-  const reviewedGrantOver = async (sessionId: string, issuer: string, target: string): Promise<ReviewedReach> => {
-    return reviewedReachOf(await options.sessions.agentGrants(sessionId, issuer), target)
-  }
-
   const identityWordsFor = (name: TendToolName, sessionId: string): string => {
     const callsign = options.sessions.callsignOf(sessionId)
     if (callsign === undefined) return ""
@@ -959,42 +1001,21 @@ export const buildProcedures = (options: {
       ), options.sessions.sessionIdOf)
       const caller = execution?.caller
       if (caller?.kind !== "agent") return implementation(decoded, execution)
-      if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
-      if (!("agent" in definition)) speakably(CREDENTIAL_CANNOT_REACH)
-      const resource = agentToolResource(definition.name, decoded)
-      let mailAdmission = definition.name === "sessions.send"
-        ? await options.sessions.prepareAgentMail(caller.sessionId, caller.stationId)
-        : undefined
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const admission = mailAdmission
-        const run = () => admission === undefined
-          ? implementation(decoded, execution)
-          : sendMail(decoded, execution, admission.assertIdentityLive)
-        const reviewed = definition.name === "sessions.send"
-          ? await reviewedGrantOver(caller.sessionId, caller.stationId, resource)
-          : NO_REVIEWED_GRANT
-        if (reviewed.kind === "covers") {
-          return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
-            for: reviewed.for, operation: definition.name, resource, input: decoded, policy: null }, run)
-        }
-        if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
-        if (isAgentBaseCall(definition.name, decoded, caller.sessionId) &&
-            (definition.name !== "sessions.send" || admission?.policy === "base")) {
-          if (definition.name !== "sessions.send") await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
-          if (admission === undefined) return run()
-          let committed = false
-          try {
-            return await sendMail(decoded, execution, admission.assertBaseLive, () => { committed = true })
-          } catch (error) {
-            if (committed || !admission.isSnapshotStale(error) || attempt === 3) throw error
-            mailAdmission = await admission.refresh()
-            continue
-          }
-        }
-        return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
-          for: "session", operation: definition.name, resource, input: decoded, policy: null }, run)
+      if ("forwarded" in caller) {
+        if (definition.name !== "sessions.send") speakably(CREDENTIAL_CANNOT_REACH)
+        return sendMail(decoded, execution)
       }
-      return speakably("The session mail snapshot kept changing before admission. Retry the send.")
+      if (!("agent" in definition)) speakably(CREDENTIAL_CANNOT_REACH)
+      if (definition.name === "sessions.send") {
+        return admitMail(caller, decoded, (assertLive, onCommitted) => sendMail(decoded, execution, assertLive, onCommitted))
+      }
+      const resource = agentToolResource(definition.name, decoded)
+      if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
+        await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
+        return implementation(decoded, execution)
+      }
+      return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
+        for: "session", operation: definition.name, resource, input: decoded, policy: null }, () => implementation(decoded, execution))
     }
     if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }

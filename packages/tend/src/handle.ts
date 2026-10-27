@@ -60,6 +60,7 @@ export type ManagedWork<T> = {
 export type MessageAuthor =
   | { kind: "user" }
   | { kind: "agent"; sessionId: string }
+  | { kind: "agent"; sessionId: string; callsign: string }
   | { kind: "station"; stationId: string }
 
 /** One coordination message in a session's mailbox — durable, ordered,

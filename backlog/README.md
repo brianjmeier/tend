@@ -318,6 +318,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-164 — A secret ask with a sign-in address shows an "Open sign-in page" link, and a failed auto-open is not final](upkeep/issues/164-secret-asks-show-a-sign-in-link.md) | bug | done |
 | [UPK-165 — A PR's settled lane hands its lease back, and Push names why it refuses](upkeep/issues/165-a-prs-settled-lane-hands-its-lease-back-and-push-names-its-refusal.md) | bug | done |
 | [UPK-166 — Only Brian names reviewers: the PRs station and its workers refuse reviewer requests he didn't make](upkeep/issues/166-only-brian-names-reviewers.md) | bug | done |
+| [UPK-167 — An agent's sessions.send reaches a session on another machine, signed with the sender's callsign](upkeep/issues/167-agent-mail-reaches-a-session-on-another-machine.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

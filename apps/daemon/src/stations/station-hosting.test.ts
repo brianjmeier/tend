@@ -4629,6 +4629,7 @@ export default defineStation({
       },
       localAction: (name) => localProcedure(name, { local: name }),
       admitAgentAction: (_call, forward) => forward(),
+      admitAgentMail: (_call, forward) => forward(),
       view: merger,
       remote: {
         activate: async (_stationId, fingerprint) => ({

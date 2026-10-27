@@ -12,6 +12,7 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import {
   ProcedureInfrastructureFailure,
   type Procedure,
+  type ProcedureCaller,
   type ProcedureExecutionContext,
 } from "../transport/daemon-server"
 import {
@@ -34,6 +35,8 @@ import {
 } from "../sessions/session-mail"
 import { INSTALLATION_PROCEDURE_TARGETS, INSTALLATION_READS_WHILE_UPDATING, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
+import type { AdmitRemoteAgentMail } from "../transport/procedures"
+import { isForwardedAgentProcedure } from "../transport/daemon-forwarded-agent"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
@@ -278,6 +281,7 @@ export const createRemoteProcedureRouter = (options: {
     stationId: string,
   ) => { machine: string; terminal: string } | undefined
   readonly admitAgentAction: AdmitRemoteAgentAction
+  readonly admitAgentMail: AdmitRemoteAgentMail
   readonly agentDiscovery?: {
     readonly project: (tools: readonly ActionTool[], execution: ProcedureExecutionContext) => Promise<readonly ActionTool[]>
     readonly clock: Clock
@@ -381,7 +385,7 @@ export const createRemoteProcedureRouter = (options: {
       return await client.rpc(name, remoteInput(input, execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
         ...(execution?.caller?.kind === "agent" &&
-        /^actions\.[^.]+\.[^.]+$/.test(name)
+        isForwardedAgentProcedure(name)
           ? {
               forwardedAgent: {
                 sessionId: execution.caller.sessionId,
@@ -441,8 +445,36 @@ export const createRemoteProcedureRouter = (options: {
       })
     }
 
+  const remoteSessionIdOf = (reference: string): string => {
+    const sessions = options.view.current().stations.flatMap((station) => station.sessions)
+    if (sessions.some((session) => session.id === reference)) return reference
+    const called = sessions.filter((session) => session.callsign === reference)
+    return called.length === 1 ? called[0]!.id : reference
+  }
+
+  const forwardAgentMail = async (
+    local: Procedure,
+    input: unknown,
+    execution: ProcedureExecutionContext & { readonly caller: Extract<ProcedureCaller, { readonly kind: "agent" }> },
+  ): Promise<unknown> => {
+    const reference = sessionIdOf(input)
+    if (reference === undefined || "forwarded" in execution.caller) return local(input, execution)
+    const id = remoteSessionIdOf(reference)
+    const target = await clientForSession({ id })
+    if (target === undefined) return local(input, execution)
+    const addressed = { ...(input as Record<string, unknown>), id }
+    const { caller } = execution
+    return options.admitAgentMail(
+      { sessionId: caller.sessionId, stationId: caller.stationId, id, input: addressed },
+      () => callRemote(target, "sessions.send", addressed, execution),
+    )
+  }
+
   const forwardSession = (name: string, local: Procedure): Procedure =>
     async (input, execution) => {
+      if (execution?.caller?.kind === "agent" && name === "sessions.send") {
+        return forwardAgentMail(local, input, { ...execution, caller: execution.caller })
+      }
       const target =
         execution?.caller?.kind === "agent"
           ? undefined

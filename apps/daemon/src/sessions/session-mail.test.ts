@@ -1953,6 +1953,17 @@ describe("metadata is stamped from the send's path, never its input", () => {
     expect(sessionRecord(world, id)!.mail!.messages[0]!.meta).toEqual({ delivery: "queue" })
   })
 
+  test("mail an agent on another machine sent is signed with its callsign and the station it came through", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "correction" }, { kind: "forwarded", sessionId: "sess-on-the-mac", stationId: "upkeep", callsign: "steady-whale" })
+
+    const message = sessionRecord(world, id)!.mail!.messages[0]!
+    expect(message.from).toEqual({ kind: "agent", sessionId: "sess-on-the-mac", callsign: "steady-whale" })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "upkeep" } })
+  })
+
   test("a station closure's mail is the station's, with its inline tags and the station as via", async () => {
     const world = await openWorld()
     const id = await spawn(world)

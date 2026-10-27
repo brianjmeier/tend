@@ -57,7 +57,10 @@ export type MailCaller = Caller
 export type MailSender =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly sessionId: string }
+  | ForwardedMailSender
   | StationMailSender
+
+export type ForwardedMailSender = { readonly kind: "forwarded"; readonly sessionId: string; readonly stationId: string; readonly callsign: string }
 
 export type StationMailSender = { readonly kind: "station"; readonly stationId: string; readonly running: StationMailRun }
 
@@ -137,8 +140,11 @@ const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
 const partyOf = (party: MessageParty | ActionCaller): MessageParty =>
   party.kind === "agent" ? { kind: "agent", sessionId: party.sessionId } : { kind: "user" }
 
-const copyAuthor = (from: MessageAuthor): MessageAuthor =>
-  from.kind === "station" ? { kind: "station", stationId: from.stationId } : partyOf(from)
+const copyAuthor = (from: MessageAuthor): MessageAuthor => {
+  if (from.kind === "station") return { kind: "station", stationId: from.stationId }
+  if (from.kind === "agent" && "callsign" in from) return { kind: "agent", sessionId: from.sessionId, callsign: from.callsign }
+  return partyOf(from)
+}
 
 const copyVia = (via: MessageVia): MessageVia =>
   via.action === undefined
@@ -165,8 +171,11 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
 
 /** Station code signs what it sends, whoever pressed the action it ran
  *  in; only a relay signs somebody else's words as theirs. */
-const authorOf = (sender: MailSender): MessageAuthor =>
-  sender.kind === "station" ? { kind: "station", stationId: sender.stationId } : sender
+const authorOf = (sender: MailSender): MessageAuthor => {
+  if (sender.kind === "station") return { kind: "station", stationId: sender.stationId }
+  if (sender.kind === "forwarded") return { kind: "agent", sessionId: sender.sessionId, callsign: sender.callsign }
+  return sender
+}
 
 const sameParty = (left: MessageParty | undefined, right: MessageParty | undefined): boolean =>
   left?.kind === right?.kind &&
@@ -307,6 +316,7 @@ export const createSessionMail = (options: {
     inline: readonly unknown[],
   ): { readonly via?: MessageVia; readonly tags: MessageTag[] } => {
     if (sender.kind === "user") return { tags: [] }
+    if (sender.kind === "forwarded") return { via: { stationId: sender.stationId }, tags: [] }
     if (sender.kind === "agent") {
       const home = writer.current().stations.find((station) =>
         station.sessions.some((session) => session.id === sender.sessionId))
