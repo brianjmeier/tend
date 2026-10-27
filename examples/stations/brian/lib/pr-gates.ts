@@ -40,8 +40,8 @@ export const gateFixesOf = (book: LeaseBook, prs: readonly GatedPr[]): GateFix[]
 		return gate === null ? [] : DRIFT_ROWS.filter((row) => row.holds(pr)).map((row) => ({ pr: pr.number, write: row.write, gate }));
 	});
 
-export const gateKey = (pr: number, name: string): string => `${pr}:${name}`;
+export const gateKey = (pr: number, gate: Gate): string => JSON.stringify([pr, gate.name, gate.at, gate.until]);
 export const liftedOf = (book: LeaseBook, met: ReadonlySet<string>, at: string, by: string): { book: LeaseBook; fed: FeedEntry[] } => {
-	const fed = book.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate.name))).map((gate): FeedEntry => ({ pr: lease.pr, at, by, what: `gate ${gate.name} lifted`, fromHead: lease.head, toHead: lease.head, newWork: false })));
-	return { book: { version: 1, leases: book.leases.map((lease) => ({ ...lease, gates: lease.gates.filter((gate) => !met.has(gateKey(lease.pr, gate.name))) })) }, fed };
+	const fed = book.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate))).map((gate): FeedEntry => ({ pr: lease.pr, at, by, what: `gate ${gate.name} lifted`, fromHead: lease.head, toHead: lease.head, newWork: false })));
+	return { book: { version: 1, leases: book.leases.map((lease) => ({ ...lease, gates: lease.gates.filter((gate) => !met.has(gateKey(lease.pr, gate))) })) }, fed };
 };

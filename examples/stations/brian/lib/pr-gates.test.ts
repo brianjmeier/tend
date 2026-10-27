@@ -33,11 +33,13 @@ describe("setting and lifting gates", () => {
 		expect(withoutGate(replaced, 4058, "attack").leases[0]!.gates).toEqual([]);
 	});
 
-	test("a met gate lifts and is fed as no new work", () => {
-		const { book: after, fed } = liftedOf(book([ATTACK]), new Set([gateKey(4058, "attack")]), AT, "prs");
+	test("a met gate lifts and is fed as no new work; a gate replaced since it was met stays", () => {
+		const { book: after, fed } = liftedOf(book([ATTACK]), new Set([gateKey(4058, ATTACK)]), AT, "prs");
 		expect(after.leases[0]!.gates).toEqual([]);
 		expect(fed).toEqual([{ pr: 4058, at: AT, by: "prs", what: "gate attack lifted", fromHead: HEAD, toHead: HEAD, newWork: false }]);
 		expect(liftedOf(book([ATTACK]), new Set(), AT, "prs").fed).toEqual([]);
+		const replaced: Gate = { ...ATTACK, until: { kind: "check", name: "e2e" }, at: "2026-10-23T11:10:00.000Z" };
+		expect(liftedOf(book([replaced]), new Set([gateKey(4058, ATTACK)]), AT, "prs").book.leases[0]!.gates).toEqual([replaced]);
 	});
 
 	test("a file gate names a plain path under the Workers state directory", () => {

@@ -141,12 +141,12 @@ const liftMet = async (io: Io, book: LeaseBook, prs: readonly LeasedPr[], now: s
 	const met = new Set<string>();
 	for (const lease of book.leases) {
 		const isMet = isMetOf(leases, prs.find((pr) => pr.number === lease.pr));
-		for (const gate of lease.gates) if (await isMet(gate.until)) met.add(gateKey(lease.pr, gate.name));
+		for (const gate of lease.gates) if (await isMet(gate.until)) met.add(gateKey(lease.pr, gate));
 	}
 	if (met.size === 0) return book;
 	const lifted = await leases.mutate((current) => {
 		const { book: after, fed } = liftedOf(current, met, now, leases.station);
-		return { book: after, result: { after, fed, gates: current.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate.name))).map((gate) => ({ lease, gate }))) } };
+		return { book: after, result: { after, fed, gates: current.leases.flatMap((lease) => lease.gates.filter((gate) => met.has(gateKey(lease.pr, gate))).map((gate) => ({ lease, gate }))) } };
 	});
 	for (const [project, entries] of groupBy(lifted.fed, (entry) => leaseOf(book, entry.pr)!.project)) await leases.feed(project, entries);
 	for (const { lease, gate } of lifted.gates) await tellHolder(leases, lease.holder, `gate-lifted-${lease.pr}-${gate.name}-${gate.at}`, liftedWords(lease.pr, gate));

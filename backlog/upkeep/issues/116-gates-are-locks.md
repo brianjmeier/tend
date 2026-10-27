@@ -48,3 +48,6 @@ Report R-159 (report 89), slice 2 of 4, on top of the PR lease (UPK-103). A gate
   - `check-station-rules.test.ts` passes 46/46 with `--timeout 120000`. Bun's 5s default times out at this load.
   - `tooling/station-rules/prs-soundness.test.ts` and `prs-trace.test.ts` time out at its own 120s limit at load ~50, on the clean baseline too: 44s CPU on the baseline against 47s here, at 16–25% CPU share.
 - No daemon or protocol change: reload.
+- Follow-up commit `fix(prs): a gate replaced while it was checked is not lifted`. The push's security review found two problems:
+  - A gate met and then replaced under the same name before the lift was written dropped the new gate. A met gate is now matched by name, time set and condition.
+  - A check gate trusts a check by its name, so a PR's own workflow can post a passing check with that name. A file gate trusts any agent able to write under the Workers state directory in the same way. Both are left as they are: gates stop drift like #4058's undrafting, not a holder forging its own evidence. A gate that must resist that is Brian's to lift (`liftGate`), or needs a check tied to the base branch's required checks; that is a later ticket if one is wanted.
