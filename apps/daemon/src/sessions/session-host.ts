@@ -1217,12 +1217,22 @@ export const createSessionHost = (options: {
       : `[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`
   }
 
+  const declareAfterMoves = async (sessionId: string, caller: string, issuer: string): Promise<EvaluatedAgentCapabilities> => {
+    try {
+      return await declareLatest(sessionId, issuer)
+    } catch (error) {
+      const settled = holderFor(sessionId, caller)
+      if (settled === issuer || !isSessionInOtherStation(error)) throw error
+      return declareLatest(sessionId, settled)
+    }
+  }
+
   const ensureAgentCapabilities = async (sessionId: string, caller: string): Promise<SessionMailPolicy> => {
     const issuer = holderFor(sessionId, caller)
     const key = JSON.stringify([issuer, sessionId])
     try {
       await reobserveStopped(sessionId)
-      const { policy } = await declareLatest(sessionId, issuer)
+      const { policy } = await declareAfterMoves(sessionId, caller, issuer)
       declarationFailures.delete(key)
       await compactGrantsIfDue()
       return policy
@@ -1471,8 +1481,8 @@ export const createSessionHost = (options: {
     called: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia },
     run: (checked: CheckedCall | null) => Promise<T>,
   ): Promise<T> => {
+    await ensureAgentCapabilities(called.sessionId, called.issuer)
     const use = { ...called, issuer: holderFor(called.sessionId, called.issuer) }
-    await ensureAgentCapabilities(use.sessionId, use.issuer)
     const checked = await checkTendCall(use)
     const journalOr = (): GrantJournal => options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
     const admission = (grant: SessionGrant) => ({ grantId: grant.id, sessionId: use.sessionId,
@@ -1499,8 +1509,8 @@ export const createSessionHost = (options: {
   }
 
   const checkGrantedCall = async (called: GrantUse & { for: "user" | "session" }): Promise<string | null> => {
+    await ensureAgentCapabilities(called.sessionId, called.issuer)
     const use = { ...called, issuer: holderFor(called.sessionId, called.issuer) }
-    await ensureAgentCapabilities(use.sessionId, use.issuer)
     const grant = await withGrantTransition(use.sessionId, () => resolveCurrentGrant(use))
     return grant === undefined ? "The Tend session credential has no current grant for that procedure." : null
   }

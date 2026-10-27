@@ -6849,6 +6849,39 @@ test("a moved session's tool call with its old station resolves against the stat
   expect((await host.agentGrants(session.id, "workers")).map((grant) => grant.issuer)).toEqual(["planner"])
 })
 
+test("a call that arrives while its session is moving declares with the station the move lands in", async () => {
+  const { host, reports } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Mid-move", launch: { executable: "sh" } })
+  const policies: string[] = []
+  host.wireHosting(movingHosting(policies))
+  const moving = host.userVerbs().move(session.id, "planner")
+  const declared = host.ensureAgentCapabilities(session.id, "workers")
+  await moving
+  expect(await declared).toBe("base")
+  expect(policies).toEqual(["planner"])
+  const back = host.userVerbs().move(session.id, "workers")
+  const declaredBack = host.ensureAgentCapabilities(session.id, "planner")
+  await back
+  expect(await declaredBack).toBe("granted")
+  expect(reports.lines.filter(([message]) => message.includes(`"${session.id}"`))).toEqual([])
+})
+
+test("a granted call checked while its session is moving resolves against the station the move lands in", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Mid-move caller", launch: { executable: "sh" } })
+  host.wireHosting(movingHosting())
+  await host.userVerbs().move(session.id, "planner")
+  await host.verbsFor("planner").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "before-return" })
+  const back = host.userVerbs().move(session.id, "workers")
+  const checked = host.checkGrantedCall({ issuer: "planner", sessionId: session.id, for: "user",
+    operation: "sessions.send", resource: "recipient" })
+  await back
+  await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
+    operations: ["sessions.send"], epoch: "after-return" })
+  expect(await checked).toBeNull()
+})
+
 test("a station mismatch that does not resolve is logged once with what to do, even while the right station's calls succeed", async () => {
   const { host, reports } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Foreign", launch: { executable: "sh" } })

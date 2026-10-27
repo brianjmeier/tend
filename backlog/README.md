@@ -291,6 +291,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-137 — Mail to a session whose checkout is gone stops retrying, and its sender hears why](upkeep/issues/137-mail-to-a-gone-checkout-stops-retrying.md) | bug | done |
 | [UPK-138 — A session moved to another station keeps its Tend tools](upkeep/issues/138-moved-session-keeps-its-tend-tools.md) | bug | done |
 | [UPK-139 — permissions.judge stops waiting for the checker when its call is cancelled](upkeep/issues/139-permissions-judge-stops-waiting-when-its-call-is-cancelled.md) | bug | done |
+| [UPK-140 — A tool call that arrives while its session is moving keeps its Tend tools](upkeep/issues/140-call-during-a-move-keeps-its-tend-tools.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
