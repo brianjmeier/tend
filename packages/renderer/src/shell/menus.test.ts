@@ -20,6 +20,7 @@ const sessionVerbs = (): SessionMenuVerbs & { readonly ran: string[] } => {
     revive: () => ran.push("revive"),
     restart: () => ran.push("restart"),
     openInWindow: () => ran.push("window"),
+    downloads: () => ran.push("downloads"),
   }
 }
 
@@ -35,7 +36,7 @@ const stationVerbs = (): ContextMenuVerbs => ({
 
 describe("the session's ⋯", () => {
   test("four groups (R9): the session · where it opens · where it lives · its end; the splits say Open beside / below; the keys printed", () => {
-    const items = sessionMenuItems({ resting: false, conversation: false, hasSheet: false, detached: false }, sessionVerbs())
+    const items = sessionMenuItems({ resting: false, conversation: false, hasSheet: false, detached: false, downloads: 0 }, sessionVerbs())
     expect(printed(items)).toEqual([
       "Rename", "Copy session id", "—", "Open beside", "Open below", "Open board", "—", "Move to…", "—", "Archive",
     ])
@@ -45,34 +46,42 @@ describe("the session's ⋯", () => {
 
   test("the phone (h7, ledger 253): no splits, no window — one screen at a time", () => {
     const verbs = sessionVerbs()
-    const items = sessionMenuItems({ resting: false, conversation: false, hasSheet: true, detached: false, phone: true }, verbs)
+    const items = sessionMenuItems({ resting: false, conversation: false, hasSheet: true, detached: false, downloads: 0, phone: true }, verbs)
     expect(printed(items)).toEqual(["Rename", "Copy session id", "—", "Open board", "—", "Move to…", "—", "Archive"])
   })
 
   test("Revive stands in the last group while resting; Open in a window in the opening group with a sheet, and not while detached", () => {
-    const resting = sessionMenuItems({ resting: true, conversation: false, hasSheet: true, detached: false }, sessionVerbs())
+    const resting = sessionMenuItems({ resting: true, conversation: false, hasSheet: true, detached: false, downloads: 0 }, sessionVerbs())
     expect(printed(resting)).toEqual([
       "Rename", "Copy session id", "—", "Open beside", "Open below", "Open in a window", "Open board", "—", "Move to…", "—", "Archive", "Revive",
     ])
-    const detached = sessionMenuItems({ resting: false, conversation: false, hasSheet: true, detached: true }, sessionVerbs())
+    const detached = sessionMenuItems({ resting: false, conversation: false, hasSheet: true, detached: true, downloads: 0 }, sessionVerbs())
     expect(printed(detached)).toEqual([
       "Rename", "Copy session id", "—", "Open beside", "Open below", "Bring board back", "—", "Move to…", "—", "Archive",
     ])
   })
 
   test("a conversation can Start over, in its last group ahead of Archive, live or resting; a terminal session cannot", () => {
-    const live = sessionMenuItems({ resting: false, conversation: true, hasSheet: true, detached: false }, sessionVerbs())
+    const live = sessionMenuItems({ resting: false, conversation: true, hasSheet: true, detached: false, downloads: 0 }, sessionVerbs())
     expect(printed(live).slice(-3)).toEqual(["—", "Start over", "Archive"])
-    const resting = sessionMenuItems({ resting: true, conversation: true, hasSheet: true, detached: false }, sessionVerbs())
+    const resting = sessionMenuItems({ resting: true, conversation: true, hasSheet: true, detached: false, downloads: 0 }, sessionVerbs())
     expect(printed(resting).slice(-4)).toEqual(["—", "Start over", "Archive", "Revive"])
     const pressed = sessionVerbs()
-    verbsOf(sessionMenuItems({ resting: false, conversation: true, hasSheet: false, detached: false }, pressed)).find((item) => item.label === "Start over")?.onSelect?.()
+    verbsOf(sessionMenuItems({ resting: false, conversation: true, hasSheet: false, detached: false, downloads: 0 }, pressed)).find((item) => item.label === "Start over")?.onSelect?.()
     expect(pressed.ran).toEqual(["restart"])
+  })
+
+  test("a session that gave files offers Downloads (n) beside its board, on the phone too; one that gave none offers nothing", () => {
+    const verbs = sessionVerbs()
+    const items = sessionMenuItems({ resting: false, conversation: true, hasSheet: false, detached: false, downloads: 2, phone: true }, verbs)
+    expect(printed(items)).toEqual(["Rename", "Copy session id", "—", "Open board", "Downloads (2)", "—", "Move to…", "—", "Start over", "Archive"])
+    verbsOf(items).find((item) => item.label === "Downloads (2)")?.onSelect?.()
+    expect(verbs.ran).toEqual(["downloads"])
   })
 
   test("each verb runs its verb", () => {
     const verbs = sessionVerbs()
-    for (const item of verbsOf(sessionMenuItems({ resting: true, conversation: false, hasSheet: true, detached: false }, verbs))) item.onSelect?.()
+    for (const item of verbsOf(sessionMenuItems({ resting: true, conversation: false, hasSheet: true, detached: false, downloads: 0 }, verbs))) item.onSelect?.()
     expect(verbs.ran).toEqual([
       "rename", "copy", "split-right", "split-bottom", "window", "board", "move", "archive", "revive",
     ])

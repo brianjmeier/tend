@@ -7,6 +7,7 @@ import { shortMachine, shortModel } from "../sessions/names"
 import { ageOf } from "../sessions/subagents"
 import { useNow } from "./clock"
 import { sessionMenuItems, type SessionMenuFacts } from "./menus"
+import { sessionDownloads, useDownloads } from "../sessions/downloads"
 import { insideOf, sessionState, stateWord } from "./sidebar-model"
 import { useDismiss } from "./use-dismiss"
 
@@ -22,6 +23,7 @@ export type SessionVerbs = {
   readonly revive: () => void
   readonly restart: () => void
   readonly openInWindow: () => void
+  readonly downloads: () => void
 }
 
 export const crumbOf = (session: TendBoardSession, station: TendBoardStation | undefined, now: number): string =>
@@ -102,6 +104,7 @@ export function SessionPane({
     conversation: session.conversation !== undefined,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
     detached,
+    downloads: sessionDownloads(useDownloads(), session.id).length,
     ...(phone === true ? { phone: true } : {}),
   }
   const closing = (run: () => void) => () => {
@@ -129,6 +132,7 @@ export function SessionPane({
           revive: closing(verbs.revive),
           restart: closing(verbs.restart),
           openInWindow: closing(verbs.openInWindow),
+          downloads: closing(verbs.downloads),
         })
   return (
     <>

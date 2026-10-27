@@ -22,6 +22,7 @@ import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import { isRequestProgressNote } from "../../../tend/src/catalogue"
+import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PROCEDURE, decodeDownloadListing, decodeDownloadRecordAnswer } from "../../../protocol/src/given-files"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
@@ -435,6 +436,7 @@ export interface ProcedurePorts {
   readonly boardCaptures: TendBoardCapturesPort
   readonly sessions: TendClientPort["sessions"]
   readonly machineFiles: TendClientPort["machineFiles"]
+  readonly downloads: TendClientPort["downloads"]
   readonly chatVerbs: ChatVerbs
   readonly dispatchAction: TendClientPort["dispatchAction"]
   readonly pressAction: TendClientPort["pressAction"]
@@ -609,6 +611,11 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       discard: async (file) => {
         await act("machines.discard", file)
       },
+    },
+    downloads: {
+      list: async () => decodeDownloadListing(await call(DOWNLOADS_LIST_PROCEDURE, {})),
+      retry: async (id) => decodeDownloadRecordAnswer(await call(DOWNLOADS_RETRY_PROCEDURE, { id })),
+      again: async (id) => decodeDownloadRecordAnswer(await call(DOWNLOADS_AGAIN_PROCEDURE, { id })),
     },
     chatVerbs: {
       transcript: (sessionId, query, signal) => call("sessions.transcript", { id: sessionId, ...query }, signal),

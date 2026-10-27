@@ -271,7 +271,7 @@ describe("an authored row's sub (CK-03)", () => {
 })
 
 describe("Verbs (CK-04)", () => {
-  const focused = { id: "w2", menu: { resting: false, conversation: false, hasSheet: false, detached: false } }
+  const focused = { id: "w2", menu: { resting: false, conversation: false, hasSheet: false, detached: false, downloads: 0 } }
   test("'arch' with a focused worker: Archive first, naming the worker, running the session verb the menu runs", () => {
     const sections = paletteSections("arch", world({ session: focused }))
     expect(sections[0]?.label).toBe("Verbs")

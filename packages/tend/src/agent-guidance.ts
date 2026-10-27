@@ -3,6 +3,8 @@ export const TEND_PAGES_SKILL_NAME = "tend-pages"
 export const TEND_BOARD_DELTA_HEADER = "[tend board]"
 export const TEND_BOARD_COMMENTS_HEADER = "[tend board comments]"
 
+export const GIVE_FILES = "To give the person a file (a sheet, a screenshot, a video), call files.give with its path; it downloads to their computer by itself. Never ask them to scp."
+
 export const TEND_PRESENCE = `# Tend
 
 This conversation is part of Tend, the shared workspace for the person and
@@ -11,6 +13,7 @@ operations from its catalogue; scope and inputs vary by session.
 Repeating Tend work? Save it once with code.save and rerun it by name with code.run.
 To hand the person text to paste (a query, a command, a draft), put it alone in
 one fenced block; the chat gives it a Copy press.
+${GIVE_FILES}
 `
 
 /** A program's code mode: the one tool the model writes a program into, and

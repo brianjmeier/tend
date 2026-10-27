@@ -268,6 +268,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-114 — A brief timeout reaching the devbox no longer drops its actions from agents' tool lists](upkeep/issues/114-remembered-remote-discovery.md) | bug | done |
 | [UPK-115 — Code blocks in chat get a Copy press, so text an agent hands over lands on the person's own clipboard](upkeep/issues/115-code-blocks-have-a-copy-press.md) | bug | done |
 | [UPK-116 — Gates are locks: a gated PR stays a draft and does not merge](upkeep/issues/116-gates-are-locks.md) | bug | done |
+| [UPK-117 — An agent hands the person a file: it downloads to the Mac by itself, with progress, listed per session](upkeep/issues/117-agents-give-the-person-files.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -962,6 +962,9 @@ export type StationHealthListing = {
 
 export type ReportReceipt = { machine: string; number: number; title: string; joined: number }
 
+export type GiveFileInput = { path: string; label?: string }
+export type GiveFileReceipt = { id: string; name: string; bytes: number }
+
 /** One machine's memory as its own daemon reads it. A start waits rather
  *  than leave less than `floorBytes` available; `floor` says whether the
  *  person set that floor on this machine or it is the derived quarter. */
@@ -1193,6 +1196,12 @@ export interface Tend<Region = unknown, Card = unknown> {
     file(input: ReportInput): Promise<ReportReceipt>
     /** Read: every report this daemon and each machine it reaches hold. */
     list(): Promise<ReportListing>
+  }
+
+  files: {
+    /** Verb: a session gives the person a file it made; it downloads to the
+     *  computer running the Tend app by itself. Station code gives none. */
+    give(input: GiveFileInput): Promise<GiveFileReceipt>
   }
 
   memory: {

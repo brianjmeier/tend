@@ -2,6 +2,8 @@
 import { createContext, memo, useContext, useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from "react"
 
 import { splitBoardDelta } from "../boards/board-delta"
+import { decodeGiveReceipt, type GiveReceipt } from "../../../protocol/src/given-files"
+import { GivenFileCard } from "./downloads"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import type { ConversationContentRef, Letter, LetterSender, MailStamp, SentBlock, SentTurn } from "../../../protocol/src/conversation-pages"
@@ -165,6 +167,27 @@ const sentMailOf = (tool: ToolCallView): { readonly to: string; readonly body: s
   return typeof id === "string" && typeof body === "string" ? { to: id, body } : null
 }
 
+const receiptIn = (value: unknown, depth: number): GiveReceipt | null => {
+  if (depth > 3 || value === null || value === undefined) return null
+  if (typeof value === "string") {
+    try { return receiptIn(JSON.parse(value) as unknown, depth + 1) } catch { return null }
+  }
+  if (Array.isArray(value)) {
+    for (const part of value) {
+      const found = receiptIn(typeof part === "object" && part !== null && "text" in part ? (part as { text: unknown }).text : part, depth + 1)
+      if (found !== null) return found
+    }
+    return null
+  }
+  try { return decodeGiveReceipt(value) } catch { /* not the receipt itself */ }
+  return typeof value === "object" && "structuredContent" in value ? receiptIn((value as { structuredContent: unknown }).structuredContent, depth + 1) : null
+}
+
+/** The file a files.give call handed the person, read from its answer; null for any other call. */
+export const givenReceiptOf = (tool: ToolCallView): GiveReceipt | null => {
+  if (tendProcedureOf(tool.toolName) !== "files.give" || tool.isError || tool.resultIsError === true) return null
+  return receiptIn("resultContent" in tool ? tool.resultContent : undefined, 0) ?? receiptIn(tool.resultText, 0) ?? receiptIn(tool.resultDetails ?? tool.details, 0)
+}
 
 function Output({ children }: { readonly children: string }) {
   return (
@@ -278,6 +301,8 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     phase: hasResult ? "completed" : running ? "running" : "unknown",
     detail: "resultDetails" in tool ? tool.resultDetails : tool.details,
   }
+  const given = givenReceiptOf(tool)
+  if (given !== null) return <GivenFileCard give={given.id} fallback={given} />
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"
   const sent = sentMailOf(tool)

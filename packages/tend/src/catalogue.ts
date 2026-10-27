@@ -145,7 +145,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  share a ref with it — their list, their transcripts and the mail among
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
+  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
 ])
 
@@ -1474,6 +1474,22 @@ export const TEND_TOOL_DEFINITIONS = [
         happened: { type: "string", minLength: 1, maxLength: 4000 },
         expected: { type: "string", minLength: 1, maxLength: 4000 },
         evidence: { type: "array", maxItems: 50, items: { type: "string", maxLength: 2000 } },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "files.give",
+    kind: "verb",
+    description: "Give the person a file you made (a sheet, a csv, a screenshot, a video): it downloads to the computer running their Tend app by itself, into ~/Downloads/Tend/<your callsign>/, with a progress bar in your chat and in your session's Downloads list. `path` is the file's absolute path on your machine; `label` is an optional line saying what it is. The file must be a regular, readable file of at most 1 GB; zip a folder first. Tend copies it at once, so editing or removing the original afterwards changes nothing. Answers {id, name, bytes}. Never ask the person to scp a file.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["path"],
+      properties: {
+        path: { type: "string", minLength: 1, maxLength: 4096, description: "The file's absolute path on your machine." },
+        label: { type: "string", maxLength: 200, description: "One line saying what the file is." },
       },
     },
     agent: { omit: [] },

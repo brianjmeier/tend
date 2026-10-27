@@ -135,6 +135,7 @@ import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import { MailAimsContext, mailAims } from "../sessions/mail-aim"
+import { DownloadsDialog, DownloadsProvider, sessionDownloads, useDownloadsFeed } from "../sessions/downloads"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
@@ -544,6 +545,8 @@ export function Shell({
     readonly run: () => void
   } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [downloadsOf, setDownloadsOf] = useState<string | null>(null)
+  const downloads = useDownloadsFeed(client.downloads, { canAct: !phone, changes: client.subscribe, onRefusal: refuse })
   const commandCenterOpening = useRef(0)
   const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
@@ -1128,6 +1131,7 @@ export function Shell({
     conversation: session.conversation !== undefined,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
     detached: sessionInWindow(session.id),
+    downloads: sessionDownloads(downloads, session.id).length,
     phone,
   })
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
@@ -1484,6 +1488,7 @@ export function Shell({
           revive: () => void client.sessions.revive(session.id, "continue").catch(refuse),
           restart: () => void client.sessions.restart(session.id).catch(refuse),
           openInWindow: () => openInWindow(session),
+          downloads: () => setDownloadsOf(session.id),
         }}
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
@@ -1854,6 +1859,7 @@ export function Shell({
       revive: () => void client.sessions.revive(sessionId, "continue").catch(refuse),
       restart: () => void client.sessions.restart(sessionId).catch(refuse),
       openInWindow: () => openInWindow(session),
+      downloads: () => setDownloadsOf(sessionId),
     }
   }
   const sessionRowMenuItems = (sessionId: string): readonly MenuEntry[] => {
@@ -2013,6 +2019,7 @@ export function Shell({
 
   return (
     <MailAimsContext.Provider value={aims}>
+    <DownloadsProvider view={downloads}>
     <div
       ref={root}
       className={cx(
@@ -2214,6 +2221,14 @@ export function Shell({
           {confirm.body === undefined ? null : confirm.body}
         </Confirm>
       )}
+      {downloadsOf === null || sessionsById.get(downloadsOf) === undefined ? null : (
+        <DownloadsDialog
+          sessionId={downloadsOf}
+          title={`Downloads from ${sessionsById.get(downloadsOf)!.session.displayName || sessionsById.get(downloadsOf)!.session.callsign}`}
+          view={downloads}
+          onClose={() => setDownloadsOf(null)}
+        />
+      )}
       {renaming === null || sessionsById.get(renaming) === undefined ? null : (
         <RenameSessionDialog
           key={renaming}
@@ -2247,6 +2262,7 @@ export function Shell({
         </div>
       )}
     </div>
+    </DownloadsProvider>
     </MailAimsContext.Provider>
   )
 }

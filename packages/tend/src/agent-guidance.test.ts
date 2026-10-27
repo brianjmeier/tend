@@ -12,6 +12,7 @@ import {
   TEND_BOARD_COMMENTS_HEADER,
   TEND_BOARD_DELTA_HEADER,
   TEND_PRESENCE,
+  GIVE_FILES,
   TEND_PAGES_SKILL,
   TEND_PAGES_SKILL_NAME,
   TEND_SKILL,
@@ -135,6 +136,11 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL).toContain("No tool calls")
     expect(TEND_SKILL).toContain("earlier writes")
     expect(TEND_SKILL).toContain("current toolset")
+  })
+
+  it("tells every program to give the person a file with files.give, never scp", () => {
+    expect(GIVE_FILES).toBe("To give the person a file (a sheet, a screenshot, a video), call files.give with its path; it downloads to their computer by itself. Never ask them to scp.")
+    for (const dialect of [PI_CODE_MODE, CLAUDE_CODE_MODE, DIRECT_CALLS]) expect(presenceFor(dialect)).toContain(GIVE_FILES)
   })
 
   it("keeps presence scoped to Tend's MCP and speaks no program's dialect", () => {

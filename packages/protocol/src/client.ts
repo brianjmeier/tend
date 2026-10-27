@@ -1,4 +1,5 @@
 
+import type { DownloadListing, DownloadRecord } from "./given-files"
 import type { OpenAsksListing } from "./open-asks-wire"
 import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { TendBoardCapturesPort } from "./page-capture-wire"
@@ -627,6 +628,12 @@ export interface TendStationCatalog {
   readonly stations: readonly TendStation[]
 }
 
+export interface TendDownloadsPort {
+  readonly list: () => Promise<DownloadListing>
+  readonly retry: (id: string) => Promise<DownloadRecord>
+  readonly again: (id: string) => Promise<DownloadRecord>
+}
+
 export interface TendClientPort {
   readonly getState: () => TendClientState
   readonly subscribe: (listener: () => void) => () => void
@@ -666,6 +673,7 @@ export interface TendClientPort {
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   readonly machineFiles: TendMachineFilesPort
+  readonly downloads: TendDownloadsPort
   readonly chat: TendChatPort
   readonly fetchViewBundle: (href: string) => Promise<string>
   readonly isolatedViews?: {
@@ -723,6 +731,7 @@ export interface FakeTendClientOptions {
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly machineFiles?: TendMachineFilesPort
+  readonly downloads?: TendDownloadsPort
   readonly chat?: TendChatPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
   readonly dispatchAction?: (
@@ -827,6 +836,12 @@ const machineFilesUnavailable: TendMachineFilesPort = {
   discard: () => Promise.resolve(),
 }
 
+const downloadsUnavailable: TendDownloadsPort = {
+  list: () => Promise.resolve({ downloads: [] }),
+  retry: noDaemon,
+  again: noDaemon,
+}
+
 const presenceUnavailable: TendBoardPresencePort = {
   present: ({ viewer }) =>
     Promise.resolve({ kind: viewer.kind, name: viewer.name ?? viewer.kind }),
@@ -924,6 +939,7 @@ export const createFakeTendClient = (
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     machineFiles: options.machineFiles ?? machineFilesUnavailable,
+    downloads: options.downloads ?? downloadsUnavailable,
     chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
     pressAction: options.pressAction ?? noDaemon,

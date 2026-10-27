@@ -20,6 +20,9 @@ import type {
 import type { CredentialRow } from "../stations/station-credentials"
 import type { AgentSettings } from "../conversations/agent-settings"
 import type { SessionHost } from "../sessions/session-host"
+import { givenFileProcedures, type GiveInput, type GivenFiles } from "../sessions/given-files"
+import type { Downloads } from "../machines/downloads"
+import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PROCEDURE } from "../../../../packages/protocol/src/given-files"
 import type { MachineFileStore } from "../machines/machine-files"
 import type { SessionFiles } from "../sessions/session-files"
 import type { SessionLandingInput, SessionRevealInput } from "../../../../packages/tend/src/handle"
@@ -443,6 +446,8 @@ export const buildProcedures = (options: {
   readStationSource?: (input: unknown) => Promise<StationSourceReceipt>
   readStationHistory?: (input: unknown) => Promise<StationHistoryReceipt>
   machineFiles?: Pick<MachineFileStore, "begin" | "append" | "complete" | "discard">
+  givenFiles?: Pick<GivenFiles, "give" | "awaitChange" | "read">
+  downloads?: Downloads
   sessionFiles: SessionFiles
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -765,6 +770,12 @@ export const buildProcedures = (options: {
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.switch(input as UpdateRequestInput)
     },
+    "files.give": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent" || "forwarded" in caller) speakably("A session gives the person a file with its own files.give call.")
+      if (options.givenFiles === undefined) speakably("This daemon gives no files.")
+      return options.givenFiles.give(caller.sessionId, input as GiveInput)
+    },
     "reports.file": async (input, execution) => {
       const caller = execution?.caller
       if (caller?.kind !== "agent" || "forwarded" in caller) speakably("A person reports from Report a problem; station code files through tend.reports.file.")
@@ -1024,6 +1035,33 @@ export const buildProcedures = (options: {
     const body = expectOnly(input, "sessions.files.read", ["id", "path", "known"])
     const known = body.known === null ? null : decodeSessionFileStamp(body.known, "sessions.files.read known", refuseProcedure)
     return options.sessionFiles.read(expectString(body.id, "id"), expectString(body.path, "path"), known)
+  }
+  if (options.givenFiles !== undefined) {
+    for (const [name, read] of Object.entries(givenFileProcedures(options.givenFiles))) {
+      procedures[name] = async (input, execution) => {
+        requireUser(execution)
+        return read(input)
+      }
+    }
+  }
+  const requireDownloads = (): Downloads => {
+    if (options.downloads === undefined) speakably("Downloads live on the computer running the Tend app.")
+    return options.downloads
+  }
+  procedures[DOWNLOADS_LIST_PROCEDURE] = async (input, execution) => {
+    requireUser(execution)
+    expectOnly(input, DOWNLOADS_LIST_PROCEDURE, [])
+    return { downloads: requireDownloads().list() }
+  }
+  procedures[DOWNLOADS_RETRY_PROCEDURE] = async (input, execution) => {
+    requireDesktop(execution, "Downloads")
+    const body = expectOnly(input, DOWNLOADS_RETRY_PROCEDURE, ["id"])
+    return requireDownloads().retry(expectString(body.id, "id"))
+  }
+  procedures[DOWNLOADS_AGAIN_PROCEDURE] = async (input, execution) => {
+    requireDesktop(execution, "Downloads")
+    const body = expectOnly(input, DOWNLOADS_AGAIN_PROCEDURE, ["id"])
+    return requireDownloads().again(expectString(body.id, "id"))
   }
   procedures["machines.discard"] = async (input, execution) => {
     await requireMachineFiles(execution).discard(

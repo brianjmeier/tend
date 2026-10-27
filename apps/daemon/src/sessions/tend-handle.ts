@@ -482,6 +482,9 @@ export const makeTendHandle = (options: {
         return memoryOr().withdraw(input)
       },
     },
+    files: {
+      give: async () => speakably("A session gives the person a file with files.give; station code gives none."),
+    },
     code: {
       save: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),
       list: async () => speakably(SAVED_CODE_STAYS_WITH_ITS_SESSION),

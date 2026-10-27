@@ -1013,6 +1013,7 @@ export const createTauriTendClient = (
     boardCaptures: ports.boardCaptures,
     sessions: ports.sessions,
     machineFiles: ports.machineFiles,
+    downloads: ports.downloads,
     chat: {
       ...ports.chatVerbs,
       subscribe: (sessionId, handlers) => {

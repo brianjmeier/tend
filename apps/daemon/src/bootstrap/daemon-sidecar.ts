@@ -98,6 +98,8 @@ import {
   createSshMachineGateway,
 } from "../machines/remote-stations"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
+import { createDownloads, localDownloadSource, nodeDownloadsIo, remoteDownloadSource } from "../machines/downloads"
+import { createGivenFiles, nodeGivenFilesIo } from "../sessions/given-files"
 import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { migratePreRenameLayout, stationsRootAfterRename } from "../state/station-layout-migration"
 import { relayUrlForStateDirectory, usableRelayOrigin } from "../phone/relay-url"
@@ -450,6 +452,18 @@ const boot = bootDaemonWithRollback({
     })
     await machineFiles.start()
     sessions.wireMachineFiles(machineFiles)
+    const liveSessionsOf = (document: ReturnType<typeof writer.current>) =>
+      new Map(document.stations.flatMap((station) => station.sessions.map((session) => [session.id, session.callsign] as const)))
+    const givenFiles = createGivenFiles({ directory: join(stateDirectory, "given"), io: nodeGivenFilesIo, now: realClock.now,
+      randomId: () => crypto.randomUUID(), timers: realTimers, callsignOf: (sessionId) => liveSessionsOf(writer.current()).get(sessionId) })
+    await givenFiles.start()
+    const releaseGivenFiles = (document: ReturnType<typeof writer.current>): void => {
+      givenFiles.reconcile(new Set(liveSessionsOf(document).keys())).catch((error: unknown) => {
+        daemonReport("[tend] the staged copies of an archived session's given files could not be discarded:", error)
+      })
+    }
+    releaseGivenFiles(writer.current())
+    runtime.own(writer.subscribe(releaseGivenFiles), "services")
     stamp("machine files started")
     const machineMemory = createMachineMemory({
       machine: machineId,
@@ -765,6 +779,26 @@ const boot = bootDaemonWithRollback({
     })
     const sessionFiles = createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) })
     sessions.wireFiles(sessionFiles)
+    const downloads = machineId !== "local" ? undefined : createDownloads({
+      scope: runtime.scope("services"),
+      root: join(homedir(), "Downloads", "Tend"),
+      statePath: join(stateDirectory, "downloads.json"),
+      io: nodeDownloadsIo,
+      timers: realTimers,
+      now: realClock.now,
+      randomId: () => crypto.randomUUID(),
+      report: daemonReport,
+      sources: () => [
+        localDownloadSource({ given: givenFiles, io: nodeDownloadsIo }),
+        ...(remoteStations?.machineIds() ?? []).map((remoteMachine) => remoteDownloadSource({ machine: remoteMachine, io: nodeDownloadsIo,
+          rpc: (name, input, options) => {
+            const client = remoteStations?.clientForMachine(remoteMachine)
+            if (client === undefined) return Promise.reject(new Error(`${remoteMachine} is out of reach.`))
+            return client.rpc(name, input, options)
+          } })),
+      ],
+    })
+    await downloads?.start()
     const localProcedures = buildProcedures({
       sessions,
       savedPrograms: { isolate, clock: realClock, report: daemonReport },
@@ -781,6 +815,8 @@ const boot = bootDaemonWithRollback({
       readStationHistory,
       composer,
       machineFiles,
+      givenFiles,
+      ...(downloads === undefined ? {} : { downloads }),
       sessionFiles,
       drawStation: (stationId, view) => hosting.drawStation(stationId, view),
       actionTools: (audience) => hosting.actionTools(audience),

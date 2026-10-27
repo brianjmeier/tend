@@ -19,6 +19,7 @@ export type SessionMenuFacts = {
   readonly conversation: boolean
   readonly hasSheet: boolean
   readonly detached: boolean
+  readonly downloads: number
   readonly phone?: boolean
 }
 
@@ -32,6 +33,7 @@ export type SessionMenuVerbs = {
   readonly revive: () => void
   readonly restart: () => void
   readonly openInWindow: () => void
+  readonly downloads: () => void
 }
 
 export type SessionVerbId =
@@ -45,6 +47,7 @@ export type SessionVerbId =
   | "revive"
   | "restart"
   | "open-in-window"
+  | "downloads"
 
 export type SessionVerb = {
   readonly verb: SessionVerbId
@@ -70,6 +73,7 @@ export const sessionVerbGroups = (facts: SessionMenuFacts): readonly (readonly S
       ? [{ verb: "open-in-window" as const, label: "Open in a window" }]
       : []),
     { verb: "board", label: facts.detached ? "Bring board back" : "Open board", kbd: "B" },
+    ...(facts.downloads > 0 ? [{ verb: "downloads" as const, label: `Downloads (${String(facts.downloads)})` }] : []),
   ],
   [{ verb: "move", label: "Move to…", submenu: true }],
   [
@@ -103,6 +107,8 @@ export const runSessionVerb = (verbs: SessionMenuVerbs, verb: SessionVerbId): vo
       return verbs.restart()
     case "open-in-window":
       return verbs.openInWindow()
+    case "downloads":
+      return verbs.downloads()
   }
 }
 

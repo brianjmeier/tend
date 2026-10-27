@@ -736,6 +736,7 @@ export const createPageTendClient = (
     boardCaptures: ports.boardCaptures,
     sessions: ports.sessions,
     machineFiles: ports.machineFiles,
+    downloads: ports.downloads,
     attachment,
     chat: chatPort,
     fetchViewBundle: (href) => options.isolatedViews !== null
