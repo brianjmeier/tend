@@ -9,7 +9,7 @@ import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import type { SessionAsk } from "../../../protocol/src/session-ask"
 import type { SessionAnswerAskInput } from "../../../tend/src/index"
 import { QuestionsPage } from "./QuestionsPage"
-import { useOpenAsks } from "./use-open-asks"
+import { blankDraftOf, openAskRowsOf, useOpenAsks } from "./use-open-asks"
 import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
 
 afterEach(cleanup)
@@ -86,8 +86,52 @@ function Harness({ port, opened }: { readonly port: TendSessionVerbsPort; readon
       onOpenPage={(row) => questions.openPage(row, (url) => opened.push(url))}
       onOpenText={questions.openText}
       onRetry={() => void questions.read()}
+      draftOf={questions.draftOf}
+      onDraft={questions.setDraft}
     />
   )
+}
+
+function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
+  const client = useMemo(
+    () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port }),
+    [port],
+  )
+  const questions = useOpenAsks(client, client.getState().snapshot)
+  return (
+    <>
+      <button type="button" onClick={() => void questions.read()}>
+        read again
+      </button>
+      <QuestionsPage
+        surface={questions.surface}
+        refusals={questions.refusals}
+        onAnswer={questions.answer}
+        onRefuse={questions.refuse}
+        onOpenPage={(row) => questions.openPage(row, () => {})}
+        onOpenText={questions.openText}
+        onRetry={() => void questions.read()}
+        draftOf={questions.draftOf}
+        onDraft={questions.setDraft}
+      />
+    </>
+  )
+}
+
+const flaky = () => {
+  const reads: Array<() => Promise<OpenAsksListing>> = []
+  let fallback: () => Promise<OpenAsksListing> = async () => twoMachines()
+  return {
+    port: sessionsWith({ openAsks: () => (reads.shift() ?? fallback)() }),
+    next: (read: () => Promise<OpenAsksListing>) => reads.push(read),
+    always: (read: () => Promise<OpenAsksListing>) => {
+      fallback = read
+    },
+  }
+}
+
+const dropped = async () => {
+  throw new Error("Tend is not answering.")
 }
 
 test("every machine's open questions stand in one list, and answering one goes to its own session with the answer verb", async () => {
@@ -192,4 +236,90 @@ test("a long field shows its preview and opens its full text on the session's ma
   await waitFor(() => expect(files).toEqual([{ machine: "local", path: "/state/files/f1.txt" }]))
   expect(asked).toEqual([{ ask: "ask:long", field: "context" }])
   installMachineFileLinkPort(undefined)
+})
+
+test("a failed read after a good one keeps every question on screen under a stale banner, and the next good read clears it", async () => {
+  const reads = flaky()
+  const view = render(<Reader port={reads.port} />)
+  await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+
+  reads.next(dropped)
+  fireEvent.click(view.getByRole("button", { name: "read again" }))
+  const banner = await waitFor(() => view.getByText(/^Can't reach Tend right now; these are the questions as of /))
+  expect(banner.closest("[role=status]")!.textContent).toContain("Tend is not answering.")
+  expect(view.getAllByRole("form")).toHaveLength(3)
+
+  reads.next(async () => ({ hosts: [twoMachines().hosts[0]!], unreachable: [] }))
+  fireEvent.click(view.getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(view.getAllByRole("form")).toHaveLength(1))
+  expect(view.queryByText(/^Can't reach Tend right now/)).toBeNull()
+})
+
+test("a machine the listing names as unreachable keeps its earlier questions under a note", async () => {
+  const reads = flaky()
+  const view = render(<Reader port={reads.port} />)
+  await waitFor(() => view.getByRole("form", { name: "Reviewer: Merge now?" }))
+
+  reads.always(async () => ({ hosts: [twoMachines().hosts[0]!], unreachable: [{ machineId: "brian@dev.internal", detail: "connection reset" }] }))
+  fireEvent.click(view.getByRole("button", { name: "read again" }))
+  await waitFor(() => view.getByText("brian@dev.internal is not reachable right now; answers go through when it's back."))
+  expect(view.getByRole("form", { name: "Reviewer: Merge now?" })).toBeDefined()
+  expect(view.getByRole("form", { name: "Fixer: Which branch?" })).toBeDefined()
+})
+
+test("a half-typed answer survives a failed read, a good read and a refused send, and is cleared once sent", async () => {
+  const reads = flaky()
+  let refuse = true
+  const port = { ...reads.port, answerAsk: async () => {
+    if (refuse) throw new Error("brian@dev.internal is out of reach.")
+  } }
+  const view = render(<Reader port={port} />)
+  const fixer = () => view.getByRole("form", { name: "Fixer: Which branch?" })
+  await waitFor(fixer)
+  fireEvent.input(within(fixer()).getByRole("textbox"), { target: { value: "release-7" } })
+
+  reads.next(dropped)
+  fireEvent.click(view.getByRole("button", { name: "read again" }))
+  await waitFor(() => view.getByText(/^Can't reach Tend right now/))
+  fireEvent.click(view.getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(view.queryByText(/^Can't reach Tend right now/)).toBeNull())
+  expect((within(fixer()).getByRole("textbox") as HTMLInputElement).value).toBe("release-7")
+
+  fireEvent.click(within(fixer()).getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(within(fixer()).getByRole("alert").textContent).toBe("brian@dev.internal is out of reach."))
+  expect((within(fixer()).getByRole("textbox") as HTMLInputElement).value).toBe("release-7")
+
+  refuse = false
+  fireEvent.click(within(fixer()).getByRole("button", { name: "Answer" }))
+  await waitFor(() => expect(within(fixer()).queryByRole("alert")).toBeNull())
+  await waitFor(() => expect((within(fixer()).getByRole("textbox") as HTMLInputElement).value).toBe(""))
+})
+
+test("the first read failing with nothing read yet shows only the failure", async () => {
+  const reads = flaky()
+  reads.next(dropped)
+  const view = render(<Reader port={reads.port} />)
+  await waitFor(() => expect(view.getByRole("alert").textContent).toContain("Tend is not answering."))
+  expect(view.queryByText(/^Can't reach Tend right now/)).toBeNull()
+  expect(view.queryAllByRole("form")).toHaveLength(0)
+})
+
+test("a stale surface renders its banner above the same cards", () => {
+  const rows = openAskRowsOf(twoMachines())
+  const view = render(
+    <QuestionsPage
+      surface={{ phase: "ready", rows, unreachable: [], stale: { message: "Tend is not answering.", readAt: Date.parse("2026-10-26T09:30:00.000Z") } }}
+      refusals={{}}
+      onAnswer={() => {}}
+      onRefuse={() => {}}
+      onOpenPage={() => {}}
+      onOpenText={() => {}}
+      onRetry={() => {}}
+      draftOf={(row) => blankDraftOf(row.ask)}
+      onDraft={() => {}}
+    />,
+  )
+  expect(view.getByText(/^Can't reach Tend right now; these are the questions as of /)).toBeDefined()
+  expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
+  expect(view.getAllByRole("form")).toHaveLength(3)
 })

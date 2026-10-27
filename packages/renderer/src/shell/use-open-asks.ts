@@ -5,21 +5,34 @@ import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import { ASK_NO_PAGE, ASK_NO_TEXT, type SessionAsk } from "../../../protocol/src/session-ask"
 import { MACHINE_FILE_UNOPENABLE, openMachineFileLink } from "../platform/machine-file-links"
 import { messageOf } from "../../../protocol/src/errors"
+import { useTimers } from "../../../kit/src/index"
 
 export type OpenAskRow = {
   readonly key: string
+  readonly machine: string
   readonly sessionId: string
   readonly sessionName: string
   readonly stationTitle: string
   readonly ask: SessionAsk
 }
 
-type Unreachable = { readonly machineId: string; readonly detail: string }
+export type UnreachableAsks = { readonly machineId: string; readonly detail: string; readonly rows: readonly OpenAskRow[] }
+
+export type OpenAsksStale = { readonly message: string; readonly readAt: number }
 
 export type OpenAsksSurface =
   | { readonly phase: "loading" }
   | { readonly phase: "failed"; readonly message: string }
-  | { readonly phase: "ready"; readonly rows: readonly OpenAskRow[]; readonly unreachable: readonly Unreachable[] }
+  | {
+      readonly phase: "ready"
+      readonly rows: readonly OpenAskRow[]
+      readonly unreachable: readonly UnreachableAsks[]
+      readonly stale: OpenAsksStale | null
+    }
+
+export type AskDraft = { readonly chosen: readonly string[]; readonly own: readonly string[] }
+
+export const blankDraftOf = (ask: SessionAsk): AskDraft => ({ chosen: ask.questions.map(() => ""), own: ask.questions.map(() => "") })
 
 export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
   listing.hosts
@@ -29,6 +42,7 @@ export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
           .filter((ask) => ask.answer === null)
           .map((ask) => ({
             key: `${session.id}\u0000${ask.id}`,
+            machine: host.machine,
             sessionId: session.id,
             sessionName: session.displayName.length > 0 ? session.displayName : session.id,
             stationTitle: session.stationTitle.length > 0 ? session.stationTitle : session.stationId,
@@ -56,23 +70,52 @@ export const asksKeyOf = (snapshot: TendBoardSnapshot | undefined): string =>
     .flatMap((station) => station.sessions.map((session) => `${session.id}:${session.conversation?.asks.open ?? 0}`))
     .join(" ")
 
+type Readable = Extract<OpenAsksSurface, { readonly phase: "ready" }>
+
+const keptRowsOf = (surface: OpenAsksSurface): readonly OpenAskRow[] =>
+  surface.phase === "ready" ? [...surface.rows, ...surface.unreachable.flatMap((machine) => machine.rows)] : []
+
+export const readSurfaceOf = (previous: OpenAsksSurface, listing: OpenAsksListing): Readable => {
+  const earlier = keptRowsOf(previous)
+  return {
+    phase: "ready",
+    rows: openAskRowsOf(listing),
+    unreachable: listing.unreachable.map((machine) => ({ ...machine, rows: earlier.filter((row) => row.machine === machine.machineId) })),
+    stale: null,
+  }
+}
+
+export const failedSurfaceOf = (previous: OpenAsksSurface, message: string, readAt: number): OpenAsksSurface =>
+  previous.phase === "ready" ? { ...previous, stale: { message, readAt } } : { phase: "failed", message }
+
 export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot | undefined) => {
+  const timers = useTimers()
   const [surface, setSurface] = useState<OpenAsksSurface>({ phase: "loading" })
+  const [drafts, setDrafts] = useState<Readonly<Record<string, AskDraft>>>({})
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set())
   const [refusals, setRefusals] = useState<Readonly<Record<string, string>>>({})
   const request = useRef(0)
+  const surfaceRef = useRef<OpenAsksSurface>(surface)
+  const lastReadAt = useRef(0)
   const refreshKey = asksKeyOf(snapshot)
   const read = useCallback(async () => {
     const stamp = ++request.current
     try {
       const listing = await client.sessions.openAsks()
       if (request.current !== stamp) return
-      setSurface({ phase: "ready", rows: openAskRowsOf(listing), unreachable: listing.unreachable })
+      const next = readSurfaceOf(surfaceRef.current, listing)
+      surfaceRef.current = next
+      lastReadAt.current = timers.now()
+      setSurface(next)
+      const open = new Set(keptRowsOf(next).map((row) => row.key))
+      setDrafts((current) => Object.fromEntries(Object.entries(current).filter(([key]) => open.has(key))))
     } catch (error) {
       if (request.current !== stamp) return
-      setSurface({ phase: "failed", message: messageOf(error) })
+      const next = failedSurfaceOf(surfaceRef.current, messageOf(error), lastReadAt.current)
+      surfaceRef.current = next
+      setSurface(next)
     }
-  }, [client])
+  }, [client, timers])
   useEffect(() => {
     void read()
   }, [read, refreshKey])
@@ -81,12 +124,22 @@ export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot 
       const { [row.key]: _held, ...rest } = current
       return words === null ? rest : { ...rest, [row.key]: words }
     })
+  const draftOf = (row: OpenAskRow): AskDraft => drafts[row.key] ?? blankDraftOf(row.ask)
+  const setDraft = (row: OpenAskRow, draft: AskDraft) => setDrafts((current) => ({ ...current, [row.key]: draft }))
+  const forget = (row: OpenAskRow) =>
+    setDrafts((current) => {
+      const { [row.key]: _sent, ...rest } = current
+      return rest
+    })
   const unsend = (row: OpenAskRow) => setSent((current) => new Set([...current].filter((key) => key !== row.key)))
   const answer = (row: OpenAskRow, values: readonly string[]) => {
     refuse(row, null)
     setSent((current) => new Set([...current, row.key]))
     void client.sessions.answerAsk(row.sessionId, { ask: row.ask.id, values: [...values], source: { kind: "verb" } }).then(
-      () => read().then(() => unsend(row)),
+      () => {
+        forget(row)
+        return read().then(() => unsend(row))
+      },
       (error: unknown) => {
         unsend(row)
         refuse(row, messageOf(error))
@@ -110,6 +163,10 @@ export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot 
       (error: unknown) => refuse(row, messageOf(error)),
     )
   }
-  const shown: OpenAsksSurface = surface.phase === "ready" ? { ...surface, rows: surface.rows.filter((row) => !sent.has(row.key)) } : surface
-  return { surface: shown, refusals, read, answer, openPage, openText, refuse }
+  const unsent = (rows: readonly OpenAskRow[]) => rows.filter((row) => !sent.has(row.key))
+  const shown: OpenAsksSurface =
+    surface.phase === "ready"
+      ? { ...surface, rows: unsent(surface.rows), unreachable: surface.unreachable.map((machine) => ({ ...machine, rows: unsent(machine.rows) })) }
+      : surface
+  return { surface: shown, refusals, read, answer, openPage, openText, refuse, draftOf, setDraft }
 }

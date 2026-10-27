@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react"
+import type { FormEvent } from "react"
 
 import { ageOf, Banner, Chip, cx, EmptyState, PageHeader, Press, useTimers, type PaneNav } from "../../../kit/src/index"
 import { ASK_OPEN_TEXT_WORDS, type AskQuestion, type SessionAsk } from "../../../protocol/src/session-ask"
 import { ANSWER_EVERY_QUESTION } from "../boards/asks-answer"
-import type { OpenAskRow, OpenAsksSurface } from "./use-open-asks"
+import type { AskDraft, OpenAskRow, OpenAsksSurface } from "./use-open-asks"
 
 const OWN_WORDS = "Or answer in your own words"
+
+const clockTimeOf = (at: number): string => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 
 function FullText({ ask, field, onOpenText }: { readonly ask: SessionAsk; readonly field: string; readonly onOpenText: (field: string) => void }) {
   if (ask.files?.[field] === undefined) return null
@@ -86,6 +88,8 @@ function AskCard({
   row,
   now,
   refusal,
+  draft,
+  onDraft,
   onAnswer,
   onRefuse,
   onOpenPage,
@@ -94,14 +98,15 @@ function AskCard({
   readonly row: OpenAskRow
   readonly now: number
   readonly refusal: string | undefined
+  readonly draft: AskDraft
+  readonly onDraft: (draft: AskDraft) => void
   readonly onAnswer: (values: readonly string[]) => void
   readonly onRefuse: (words: string) => void
   readonly onOpenPage: () => void
   readonly onOpenText: (field: string) => void
 }) {
   const { ask } = row
-  const [chosen, setChosen] = useState<readonly string[]>(ask.questions.map(() => ""))
-  const [own, setOwn] = useState<readonly string[]>(ask.questions.map(() => ""))
+  const { chosen, own } = draft
   const at = (list: readonly string[], index: number, value: string) => list.map((held, place) => (place === index ? value : held))
   const submit = () => {
     const values = ask.questions.map((_question, index) => (own[index]!.trim().length > 0 ? own[index]!.trim() : chosen[index]!))
@@ -142,8 +147,8 @@ function AskCard({
             index={index}
             chosen={chosen[index]!}
             own={own[index]!}
-            onChoose={(label) => setChosen((held) => at(held, index, label))}
-            onOwn={(words) => setOwn((held) => at(held, index, words))}
+            onChoose={(label) => onDraft({ chosen: at(chosen, index, label), own })}
+            onOwn={(words) => onDraft({ chosen, own: at(own, index, words) })}
             onOpenPage={onOpenPage}
             onOpenText={onOpenText}
           />
@@ -171,6 +176,8 @@ export function QuestionsPage({
   onOpenPage,
   onOpenText,
   onRetry,
+  draftOf,
+  onDraft,
   nav,
   phone,
   inset,
@@ -182,41 +189,56 @@ export function QuestionsPage({
   readonly onOpenPage: (row: OpenAskRow) => void
   readonly onOpenText: (row: OpenAskRow, field: string) => void
   readonly onRetry: () => void
+  readonly draftOf: (row: OpenAskRow) => AskDraft
+  readonly onDraft: (row: OpenAskRow, draft: AskDraft) => void
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
 }) {
   const now = useTimers().now()
   const rows = surface.phase === "ready" ? surface.rows : []
-  const waiting = rows.filter((row) => row.ask.wait.waits).length
+  const unreachable = surface.phase === "ready" ? surface.unreachable : []
+  const waiting = [...rows, ...unreachable.flatMap((machine) => machine.rows)].filter((row) => row.ask.wait.waits).length
+  const open = rows.length + unreachable.reduce((total, machine) => total + machine.rows.length, 0)
+  const card = (row: OpenAskRow) => (
+    <AskCard
+      key={row.key}
+      row={row}
+      now={now}
+      refusal={refusals[row.key]}
+      draft={draftOf(row)}
+      onDraft={(draft) => onDraft(row, draft)}
+      onAnswer={(values) => onAnswer(row, values)}
+      onRefuse={(words) => onRefuse(row, words)}
+      onOpenPage={() => onOpenPage(row)}
+      onOpenText={(field) => onOpenText(row, field)}
+    />
+  )
   return (
     <>
-      <PageHeader title="Questions" sub={surface.phase === "ready" ? `${rows.length} open · ${waiting} waiting` : ""} nav={nav} phone={phone} inset={inset} />
+      <PageHeader title="Questions" sub={surface.phase === "ready" ? `${open} open · ${waiting} waiting` : ""} nav={nav} phone={phone} inset={inset} />
       <div className={phone ? "min-h-0 flex-1 overflow-y-auto px-3 pb-[env(safe-area-inset-bottom)]" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2"}>
         {surface.phase === "failed" ? (
           <Banner tone="lost" onRetry={onRetry}>
             {surface.message}
           </Banner>
         ) : null}
-        {surface.phase === "ready"
-          ? surface.unreachable.map((machine) => (
-              <p key={machine.machineId} role="status" title={machine.detail} className="m-0 px-3 py-2 text-meta text-muted">
-                {`Waiting for ${machine.machineId}; its questions appear when it answers.`}
-              </p>
-            ))
-          : null}
-        {surface.phase === "ready" && rows.length === 0 ? <EmptyState icon="inbox">No open questions</EmptyState> : null}
-        {rows.map((row) => (
-          <AskCard
-            key={row.key}
-            row={row}
-            now={now}
-            refusal={refusals[row.key]}
-            onAnswer={(values) => onAnswer(row, values)}
-            onRefuse={(words) => onRefuse(row, words)}
-            onOpenPage={() => onOpenPage(row)}
-            onOpenText={(field) => onOpenText(row, field)}
-          />
+        {surface.phase === "ready" && surface.stale !== null ? (
+          <Banner onRetry={onRetry} detail={surface.stale.message}>
+            {`Can't reach Tend right now; these are the questions as of ${clockTimeOf(surface.stale.readAt)}.`}
+          </Banner>
+        ) : null}
+        {surface.phase === "ready" && open === 0 ? <EmptyState icon="inbox">No open questions</EmptyState> : null}
+        {rows.map(card)}
+        {unreachable.map((machine) => (
+          <section key={machine.machineId} aria-label={machine.machineId}>
+            <p role="status" title={machine.detail} className="m-0 px-3 py-2 text-meta text-muted">
+              {machine.rows.length > 0
+                ? `${machine.machineId} is not reachable right now; answers go through when it's back.`
+                : `Waiting for ${machine.machineId}; its questions appear when it answers.`}
+            </p>
+            {machine.rows.map(card)}
+          </section>
         ))}
       </div>
     </>

@@ -357,6 +357,8 @@ function QuestionsTab({
       onOpenPage={(row) => questions.openPage(row, openOutside)}
       onOpenText={questions.openText}
       onRetry={() => void questions.read()}
+      draftOf={questions.draftOf}
+      onDraft={questions.setDraft}
       {...bar}
     />
   )
