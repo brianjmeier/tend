@@ -37,7 +37,7 @@ export type TicketGlance = Pick<Ticket, "id" | "title" | "url" | "priority" | "s
 export type TicketStanding = "open" | "closed"
 
 /** A date a project's open work is due by: the project's target date with all its open tickets, or a ticket's due date with the open tickets due by then. */
-export type DueDate = { project: { id: string; name: string }; due: string; open: readonly { id: string; title: string }[] }
+export type DueDate = { project: { id: string; name: string; lead: string | null }; due: string; open: readonly { id: string; title: string }[] }
 
 export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
 

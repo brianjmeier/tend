@@ -1,9 +1,13 @@
 
 import { describe, expect, test } from "bun:test"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { isRecord } from "../lib/decode"
 import type { ManagedCommandRunner } from "../lib/managed-command"
 import { DEFAULT_FILTER, TicketNotFound, type Filter, type Patch, type Ticket } from "./contract"
+import { createDueDateAsks, DUE_DATES } from "../due-dates"
 import { filterOf } from "./linear-filter"
 import { decodeTicket, INDEX_AT_MOST, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
 import pages from "./fixtures/issues-page.json"
@@ -270,9 +274,11 @@ describe("the due dates Backlog weighs", () => {
   const DEADLINES = { id: "p1", name: "Deadlines" }
   const LOOSE = { id: "p2", name: "Loose" }
 
+  const MINE = { lead: { id: "user-me" } }
+
   test("a project's targetDate weighs all its open tickets, a ticket's dueDate the open ones due by it; read again only past the hour", async () => {
     const world = linear({
-      BacklogTeam: () => teamWith([{ ...DEADLINES, targetDate: "2026-10-30" }, { ...LOOSE, targetDate: null }]),
+      BacklogTeam: () => teamWith([{ ...DEADLINES, ...MINE, targetDate: "2026-10-30" }, { ...LOOSE, ...MINE, targetDate: null }]),
       BacklogDueTickets: (variables) => {
         const filter = variables.filter as { project: { id?: { eq: string } } }
         return filter.project.id?.eq === "p1"
@@ -281,9 +287,9 @@ describe("the due dates Backlog weighs", () => {
       },
     })
     expect(await world.source.dueDates()).toEqual([
-      { project: DEADLINES, due: "2026-10-30", open: [{ id: "THE-1", title: "Ticket THE-1" }, { id: "THE-2", title: "Ticket THE-2" }] },
-      { project: DEADLINES, due: "2026-10-28", open: [{ id: "THE-2", title: "Ticket THE-2" }] },
-      { project: LOOSE, due: "2026-10-29", open: [{ id: "THE-3", title: "Ticket THE-3" }] },
+      { project: { ...DEADLINES, lead: "user-me" }, due: "2026-10-30", open: [{ id: "THE-1", title: "Ticket THE-1" }, { id: "THE-2", title: "Ticket THE-2" }] },
+      { project: { ...DEADLINES, lead: "user-me" }, due: "2026-10-28", open: [{ id: "THE-2", title: "Ticket THE-2" }] },
+      { project: { ...LOOSE, lead: "user-me" }, due: "2026-10-29", open: [{ id: "THE-3", title: "Ticket THE-3" }] },
     ])
     expect(world.calls.filter((call) => call.op === "BacklogDueTickets").map((call) => call.variables.filter)).toEqual([
       { team: { key: { eq: "THE" } }, project: { id: { eq: "p1" } }, state: { type: { nin: ["completed", "canceled", "duplicate"] } } },
@@ -294,6 +300,25 @@ describe("the due dates Backlog weighs", () => {
     world.wait(60 * 60 * 1_000)
     await world.source.dueDates()
     expect(world.ops().filter((op) => op === "BacklogDueTickets")).toHaveLength(4)
+  })
+
+  test("only projects the viewer leads are weighed: another person's project and one with no lead are left out, their ticket due dates too", async () => {
+    const THEIRS = { id: "p3", name: "Client Reporting Pilots" }
+    const UNLED = { id: "p4", name: "Unled" }
+    const source = () => linear({
+      BacklogTeam: () => teamWith([{ ...DEADLINES, ...MINE, targetDate: "2026-10-14" }, { ...THEIRS, lead: { id: "user-7" }, targetDate: "2026-10-14" }, { ...UNLED, lead: null, targetDate: "2026-10-14" }]),
+      BacklogDueTickets: (variables) => {
+        const filter = variables.filter as { project: { id?: { eq: string } } }
+        const byProject: Record<string, unknown[]> = { p1: [due("THE-1", null, DEADLINES)], p3: [due("THE-5697", null, THEIRS)], p4: [due("THE-9", null, UNLED)] }
+        return page(filter.project.id === undefined ? [due("THE-10", "2026-10-13", THEIRS)] : byProject[filter.project.id.eq] ?? [])
+      },
+    }).source
+    expect(await source().dueDates()).toEqual([{ project: { ...DEADLINES, lead: "user-me" }, due: "2026-10-14", open: [{ id: "THE-1", title: "Ticket THE-1" }] }])
+    const raised: string[] = []
+    const asks = createDueDateAsks(join(mkdtempSync(join(tmpdir(), "backlog-due-")), "due-asks.json"), DUE_DATES, () => Date.parse("2026-10-27T10:00:00-07:00"), () => {})
+    await asks.pass(await source().dueDates(), () => "lead-1", async (_sessionId, request) => { raised.push(JSON.stringify(request)); return { id: `ask-${String(raised.length)}` } })
+    expect(raised).toHaveLength(1)
+    expect(raised[0]).toContain("Deadlines")
   })
 
   test("a targetDate or dueDate that is not a calendar date is refused as an invalid answer", async () => {

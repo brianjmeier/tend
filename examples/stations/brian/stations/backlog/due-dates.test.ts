@@ -10,7 +10,7 @@ import type { DueDate } from "./sources/contract"
 
 const TUESDAY_10_PT = Date.parse("2026-10-27T10:00:00-07:00")
 const tickets = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `THE-${String(index + 1)}`, title: `Ticket ${String(index + 1)}` }))
-const due = (date: string, open: number, project = { id: "p1", name: "Deadlines" }): DueDate => ({ project, due: date, open: tickets(open) })
+const due = (date: string, open: number, project: DueDate["project"] = { id: "p1", name: "Deadlines", lead: "user-me" }): DueDate => ({ project, due: date, open: tickets(open) })
 
 const world = (path = join(mkdtempSync(join(tmpdir(), "backlog-due-")), "due-asks.json")) => {
   const raised: { sessionId: string; request: SessionAskRequest }[] = []
@@ -59,7 +59,7 @@ describe("Backlog asks Brian about a due date its open work cannot make", () => 
 
   test("a project with enough working hours left raises nothing", async () => {
     const { raised, pass } = world()
-    await pass([due("2026-11-06", 10, { id: "p2", name: "Roomy" })])
+    await pass([due("2026-11-06", 10, { id: "p2", name: "Roomy", lead: "user-me" })])
     expect(raised).toEqual([])
   })
 
