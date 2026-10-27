@@ -62,9 +62,11 @@ export type Climb = { ladder: Ladder; reviewWaitedHours: number; reviewWindowHou
 export const REVIEW_WINDOW_HOURS = 24
 export const NO_CLIMB: Climb = { ladder: NO_LADDER, reviewWaitedHours: 0, reviewWindowHours: REVIEW_WINDOW_HOURS, reviewersByRule: [] }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; gates: readonly Gate[]; climb: Climb; readAt?: number }
+export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; filings: readonly Filing[]; droppedAutoMerge: DroppedAutoMerge | null; workflowScope: ScopeBlock | null; heldElsewhere: HeldElsewhere | null; lease: PrLease | null; gates: readonly Gate[]; climb: Climb; readAt?: number }
 
-import type { Gate, HeldElsewhere } from "./lib/pr-leases"
+import type { Gate, HeldElsewhere, Holder } from "./lib/pr-leases"
+import type { LeaseAsk } from "./lib/pr-keeper"
+export type PrLease = { holder: Holder | null; asks: readonly LeaseAsk[] }
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

@@ -212,6 +212,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			unreadable: null,
 			backlog: backlogStationId,
 			reviewerRule: standing.reviewers.read(),
+			leaseSessions: standing.leases.alive().map((session) => ({ id: session.id, name: session.name })),
 		};
 	};
 	const prsFile = join(dirname(settings.statePath), PRS_FILE);
@@ -229,7 +230,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await publishPrs(prsFile, published);
 		publishedText = text;
 	};
-	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null });
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null, leaseSessions: [] });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;

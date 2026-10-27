@@ -18,6 +18,7 @@ import { lanes } from "./lanes";
 import { emptyLedger } from "./lib/rules-engine";
 import { DEV, ME, NOW, type World, type WorldPull } from "./testing/world";
 import type { PrsDraw } from "./station";
+import type { Row } from "./view";
 import { nodesOf } from "./page";
 import type { Attention } from "./lib/inbox";
 
@@ -1569,6 +1570,50 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		expect(view.getByText(/^Queued: /).textContent).toContain("Queued: its lease is with THE-6096 lead (rebase, merge) · 3h.");
 		fireEvent.click(view.getByRole("button", { name: "Open THE-6096 lead" }));
 		expect(opened).toEqual([["sess-1", "replace"]]);
+	});
+
+	const leasedAs = (lease: Row["lease"]): PrsDraw => {
+		const drawn = resting();
+		return { ...drawn, leaseSessions: [{ id: "sess-2", name: "plucky-vole" }], rows: drawn.rows.map((row) => ({ ...row, lease })) };
+	};
+	const station = { kind: "station" as const, name: "Pull Requests" };
+	const asking = { id: "sess-2", name: "plucky-vole", why: "push Pack 3" };
+	const leaseLine = (view: ReturnType<typeof deskWith>) => view.container.querySelector("[data-lease]")?.textContent;
+
+	test("the lease line names the station, a session, or a free lease, and an open ask", () => {
+		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [] }), async () => ({})))).toBe("Lease: Pull Requests");
+		cleanup();
+		const opened: Array<[string, string]> = [];
+		const held = deskWith(leasedAs({ holder: { kind: "session", id: "sess-1", name: "gilded-egret" }, asks: [] }), async () => ({}), opened);
+		expect(leaseLine(held)).toBe("Lease: gilded-egret");
+		fireEvent.click(within(held.container.querySelector("[data-lease]") as HTMLElement).getByRole("button", { name: "gilded-egret" }));
+		expect(opened).toEqual([["sess-1", "replace"]]);
+		cleanup();
+		expect(leaseLine(deskWith(leasedAs({ holder: null, asks: [] }), async () => ({})))).toBe("Lease: free");
+		cleanup();
+		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [asking] }), async () => ({})))).toBe("Lease: Pull Requests · plucky-vole asks: push Pack 3");
+	});
+
+	test("Give lease to… transfers the lease as Brian after the confirm", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = deskWith(leasedAs({ holder: station, asks: [] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		openMenu(view.getByRole("button", { name: "Give lease to…" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "plucky-vole" }));
+		const asked = view.getByRole("alertdialog", { name: "Give #3260's lease to plucky-vole?" });
+		fireEvent.click(within(asked).getByRole("button", { name: "Give lease" }));
+		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "transfer", to: "plucky-vole", reason: "Brian gave it from the PRs page." } }]));
+	});
+
+	test("Grant and Deny settle an open ask with the asker", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = deskWith(leasedAs({ holder: station, asks: [asking] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		fireEvent.click(view.getByRole("button", { name: "Grant to plucky-vole" }));
+		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "grant", to: "plucky-vole", reason: "Brian granted it from the PRs page." } }]));
+		cleanup();
+		calls.length = 0;
+		const denying = deskWith(leasedAs({ holder: station, asks: [asking] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		fireEvent.click(denying.getByRole("button", { name: "Deny" }));
+		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "deny", to: "plucky-vole", reason: "Brian denied it from the PRs page." } }]));
 	});
 
 	test("its ⋯ rebases and squashes the PR", async () => {

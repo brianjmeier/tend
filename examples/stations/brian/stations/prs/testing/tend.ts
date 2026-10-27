@@ -834,7 +834,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }])
   }
 
-  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), isSeeded: standing.isSeeded(), unreadable: null, backlog: "backlog", reviewerRule: standing.reviewers.read() })
+  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), isSeeded: standing.isSeeded(), unreadable: null, backlog: "backlog", reviewerRule: standing.reviewers.read(), leaseSessions: standing.leases.alive().map((session) => ({ id: session.id, name: session.name })) })
   const painted: PrsDraw[] = []
   const stationTend: ReportTend = { board: boards.board, draw: async (draw) => { painted.push(draw) } }
   const reportsAction = reportAction<ReportTend, ReportCalled>({ storeOf: async () => store, drawOf, file: async (session, settled) => { hold(session, settled) } })

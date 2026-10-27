@@ -119,7 +119,7 @@ const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil
 	until.kind === "file" ? leases.filed(until.pattern) : Promise.resolve(pr?.passedChecks.includes(until.name) ?? false);
 const liftedWords = (pr: number, gate: Gate) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. Pull Requests no longer keeps #${pr} a draft for it.`;
 
-export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<LeaseBook> => {
+export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<{ book: LeaseBook; alive: SessionHolder[] }> => {
 	const { leases } = io;
 	const [sessions, pushes] = await Promise.all([leases.sessions(), leases.pushes()]);
 	const now = iso(io.now());
@@ -138,7 +138,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);
-	return gated;
+	return { book: gated, alive: sessions.alive };
 };
 
 const grantAsked = async (leases: LeaseIo, alive: readonly SessionHolder[], now: string): Promise<void> => {

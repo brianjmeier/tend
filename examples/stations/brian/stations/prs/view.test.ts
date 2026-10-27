@@ -150,7 +150,33 @@ test("a fix queued behind a station's lease names the station and offers no sess
   expect(row.leaseSession).toBeNull()
 })
 
-const stuckTrouble = { kind: "station" as const, lane: null, at: NOW, since: Date.parse(NOW), attempts: 5, retryable: false, why: "Could not write the landing", wait: 0, routed: true }
+const leasedTo = (lease: PullRequest["lease"]): PullRequest => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3997, author: DEV }] })
+  return { ...pr!, lease }
+}
+
+test("a row held by the PRs station carries the station as its lease holder", () => {
+  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [] })
+})
+
+test("a row held by a session carries the session's id and name", () => {
+  expect(render(leasedTo({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [] }), emptyLedger()).lease).toEqual({ holder: { kind: "session", id: "sess-1", name: "plucky-vole" }, asks: [] })
+})
+
+test("a row whose lease no one holds carries a free lease", () => {
+  expect(render(leasedTo({ holder: null, asks: [] }), emptyLedger()).lease).toEqual({ holder: null, asks: [] })
+})
+
+test("a row with an open ask carries the asker and its why", () => {
+  const ask = { pr: 3997, by: { kind: "session" as const, id: "sess-2", name: "plucky-vole" }, why: "push Pack 3", at: NOW }
+  expect(render(leasedTo({ holder: { kind: "station", id: "prs" }, asks: [ask] }), emptyLedger()).lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [{ id: "sess-2", name: "plucky-vole", why: "push Pack 3" }] })
+})
+
+test("a row with no lease carries none", () => {
+  expect(render(leasedTo(null), emptyLedger()).lease).toBeNull()
+})
+
+const stuckTrouble ={ kind: "station" as const, lane: null, at: NOW, since: Date.parse(NOW), attempts: 5, retryable: false, why: "Could not write the landing", wait: 0, routed: true }
 const withMemory = (pr: PullRequest, memory: Partial<PullRequest["memory"]>): PullRequest => ({ ...pr, memory: { ...pr.memory, ...memory } })
 const mineWith = (over: Omit<WorldPull, "number">) => pullsOf({ now: NOW, prs: [{ number: 3964, author: DEV, ...over }] })[0]!
 

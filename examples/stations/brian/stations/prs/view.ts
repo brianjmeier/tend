@@ -9,6 +9,7 @@ import { blockedWords, type ScopeVerb } from "./workflow-scope"
 import { PURPOSE, refusedFilingsOf, type Refused } from "./filings"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
+import { stationName, type Holder } from "./lib/pr-leases"
 import { listOf } from "./lib/text"
 
 import type { SessionPeerRef } from "tend"
@@ -50,7 +51,8 @@ const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
   suspended: evaluation.suspended?.reason ?? null,
 })
 
-type LeaseSession = { id: string; name: string }
+export type LeaseSession = { id: string; name: string }
+export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[] }
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   ticket: TicketKey | null; project: Project | null
@@ -61,6 +63,7 @@ export type Row = {
   pending: LaneName | null
   waits: string[]
   leaseSession: LeaseSession | null
+  lease: RowLease | null
   actionError: string | null
   waitingHours: number
   parent: number | null
@@ -243,6 +246,8 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
   const lane = laneNamed(pr.memory.pending)
   return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.says(pr))
 }
+const leaseHolderOf = (holder: Holder): NonNullable<RowLease["holder"]> => (holder.kind === "session" ? { kind: "session", id: holder.id, name: holder.name } : { kind: "station", name: stationName(holder.id) })
+const leaseOfRow = (pr: PullRequest): RowLease | null => (pr.lease === null ? null : { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks: pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why })) })
 const leaseSessionOf = (pr: PullRequest): LeaseSession | null => (pr.heldElsewhere?.holder.kind === "session" ? { id: pr.heldElsewhere.holder.id, name: pr.heldElsewhere.holder.name } : null)
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
@@ -548,6 +553,7 @@ export type PrsDraw = {
   unreadable: string | null
   backlog: string
   reviewerRule: ReviewerRule | null
+  leaseSessions: LeaseSession[]
 }
 
 /** What files a PR under a project: Backlog's index, the ticket its builder
@@ -589,7 +595,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     ticket, project: projectFiled(filing.index, { refs, ticket }),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), actionError: memory.actionError ?? null,
+    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), lease: leaseOfRow(pr), actionError: memory.actionError ?? null,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,

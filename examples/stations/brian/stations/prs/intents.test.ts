@@ -24,6 +24,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	pending: null,
 	waits: [],
 	leaseSession: null,
+	lease: null,
 	actionError: null,
 	waitingHours: 2,
 	parent: null,

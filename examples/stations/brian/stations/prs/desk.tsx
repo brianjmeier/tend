@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
+import { Confirm, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
 
 import { DecisionRail, isCounting, ReviewBody } from "./held";
 import { PrRegions, type BoardOwner } from "./regions";
@@ -13,7 +13,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./chips";
 import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
-import type { Decision, Gate, PrsDraw, Row } from "./view";
+import type { Decision, Gate, LeaseSession, PrsDraw, Row, RowLease } from "./view";
 import type { PrExplanation } from "./store";
 import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, rewriteItemsOf, runWithWords, settingItemsOf, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
@@ -276,11 +276,12 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 				rememberDesk={rememberDesk}
 				name={decision === null ? "Pull request" : "Your call"}
 				side={(seeOnBoard) => decision === null ? (
-					<PlainSide row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
+					<PlainSide row={row} rows={draw.rows} leaseSessions={draw.leaseSessions} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
 				) : (
 					<>
 						<div className="px-[18px] pt-4"><HeldHeader row={row} controls={controls} /></div>
 						<DecisionRail key={`${row.number}:${decision.question}`} row={called} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
+						{row.lease === null ? null : <div className="px-[18px]"><LeaseLine row={row} lease={row.lease} sessions={draw.leaseSessions} controls={controls} stage={stage} /></div>}
 						<div className="px-[18px] pb-4"><Work row={row} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
 						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /></div> : null}
 					</>
@@ -320,6 +321,36 @@ function LeaseHolderLink({ session, stage }: { readonly session: NonNullable<Row
 	return <LinkButton className="text-note" onClick={() => stage.openSession?.(session.id, "replace")}>Open {session.name}</LinkButton>;
 }
 
+function LeaseHolder({ holder, stage }: { readonly holder: RowLease["holder"]; readonly stage: Stage }) {
+	if (holder === null) return <>free</>;
+	if (holder.kind === "station" || stage.openSession === undefined) return <>{holder.name}</>;
+	return <LinkButton className="text-note" onClick={() => stage.openSession?.(holder.id, "replace")}>{holder.name}</LinkButton>;
+}
+
+function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Row; readonly lease: RowLease; readonly sessions: readonly LeaseSession[]; readonly controls: Controls; readonly stage: Stage }) {
+	const [giving, setGiving] = useState<LeaseSession | null>(null);
+	const { holder, asks } = lease;
+	const others = holder === null ? [] : sessions.filter((session) => holder.kind !== "session" || session.id !== holder.id);
+	const give = (to: LeaseSession) => {
+		const verb = VERB.giveLease(row.number, to.name);
+		controls.run(verbKey(verb, row.number), verb.action, verb.input);
+		setGiving(null);
+	};
+	return (
+		<div className="mt-4 flex flex-wrap items-center gap-2 text-note text-muted">
+			<span data-lease>Lease: <LeaseHolder holder={holder} stage={stage} />{asks.map((ask) => ` · ${ask.name} asks: ${ask.why}`).join("")}</span>
+			{asks.map((ask) => <VerbPress key={ask.id} verb={VERB.grantLease(row.number, ask.name)} pr={row.number} controls={controls} />)}
+			{asks.length === 0 ? null : <VerbPress verb={VERB.denyLease(row.number, asks[0]!.name)} pr={row.number} controls={controls} />}
+			{others.length === 0 ? null : <MenuButton label="Give lease to…" press={{ word: "Give lease to…", kind: "quiet", size: "comfortable" }} items={others.map((session) => ({ label: session.name, onSelect: () => setGiving(session) }))} />}
+			{giving === null ? null : (
+				<Confirm title={`Give #${row.number}'s lease to ${giving.name}?`} verb="Give lease" danger={false} onCancel={() => setGiving(null)} onConfirm={() => give(giving)}>
+					<p>Only {giving.name} pushes to #{row.number} then. Everyone involved hears that you gave it.</p>
+				</Confirm>
+			)}
+		</div>
+	);
+}
+
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const word = prStateWord(row) ?? row.plateLabel.toLowerCase();
 	const [isClosing, setClosing] = useState(false);
@@ -347,9 +378,10 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	);
 }
 
-function PlainSide({ row, rows, repository, controls, stage, words, onWords, onExplain, explanation, explaining, explainError }: {
+function PlainSide({ row, rows, leaseSessions, repository, controls, stage, words, onWords, onExplain, explanation, explaining, explainError }: {
 	readonly row: Row;
 	readonly rows: readonly Row[];
+	readonly leaseSessions: readonly LeaseSession[];
 	readonly repository: string;
 	readonly controls: Controls;
 	readonly stage: Stage;
@@ -384,6 +416,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords, onE
 			<StackLinks rows={rows} selected={row} stage={stage} />
 			{row.actionError ? <div className="mt-4"><OutcomeNotice row={row} /></div> : null}
 			{row.departure === null ? null : <SentToWorkers departure={row.departure} stage={stage} />}
+			{row.lease === null ? null : <LeaseLine row={row} lease={row.lease} sessions={leaseSessions} controls={controls} stage={stage} />}
 			{hoverVerbsOf(row).map((verb) => {
 				const failure = failureOf(controls, row.number)(verb);
 				return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;

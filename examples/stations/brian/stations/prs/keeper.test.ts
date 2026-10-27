@@ -78,6 +78,19 @@ describe("one lock keeper per project", () => {
 		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: PUFFIN }));
 		expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: MINK, body: "#4058's lease stays with windy-puffin: Puffin finishes first." }));
 	});
+
+	test("Brian's transfer moves a station-held lease to a session that did not ask, and tells it", async () => {
+		const tend = await standing({ prs: [{ number: 4058, author: ME, ci: "green", branch: "brian/the-6299" }] });
+		await tend.tick();
+		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ kind: "station" }));
+		expect(tend.draw().rows.find((row) => row.number === 4058)?.lease).toEqual({ holder: { kind: "station", name: "Pull Requests" }, asks: [] });
+		expect(tend.draw().leaseSessions).toContainEqual({ id: MINK, name: "quiet-mink" });
+		await tend.press.decideLease(4058, { kind: "brian" }, { verdict: "transfer", to: "quiet-mink", reason: "Brian gave it from the PRs page." });
+		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: MINK }));
+		expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: MINK, body: "#4058's lease went to quiet-mink: Brian gave it from the PRs page." }));
+		await tend.tick();
+		expect(tend.draw().rows.find((row) => row.number === 4058)?.lease?.holder).toEqual({ kind: "session", id: MINK, name: "quiet-mink" });
+	});
 });
 
 describe("a workflow sub-Worker that will push", () => {

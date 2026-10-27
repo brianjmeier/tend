@@ -57,7 +57,8 @@ export const decodePushLog = (text: string | null): PushRecord[] => {
 const PUSH_LOG_BOUND = 200;
 export const withPush = (log: readonly PushRecord[], record: PushRecord): PushRecord[] => [...log, record].slice(-PUSH_LOG_BOUND);
 
-export const holderName = (holder: Holder): string => (holder.kind === "session" ? holder.name : `the ${holder.id === "prs" ? "Pull Requests" : holder.id} station`);
+export const stationName = (id: string): string => (id === "prs" ? "Pull Requests" : id);
+export const holderName = (holder: Holder): string => (holder.kind === "session" ? holder.name : `the ${stationName(holder.id)} station`);
 const sameHolder = (left: Holder | null, right: Holder | null): boolean => left?.kind === right?.kind && left?.id === right?.id;
 export const leaseOf = (book: LeaseBook, pr: number): Lease | null => book.leases.find((lease) => lease.pr === pr) ?? null;
 
