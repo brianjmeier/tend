@@ -30,6 +30,7 @@ import {
   type SelectionState,
 } from "./selection"
 import type { CarriedCard } from "./board-card"
+import type { PageFilterStore } from "./filters"
 import { Icon, type IconName, type ProgramIdentity } from "./icons"
 import { Intake } from "./intake"
 import { refusalOf } from "./intents"
@@ -177,6 +178,10 @@ export type RegionStage = {
   /** Supply a station page's command mode while it is mounted. The shell
    * opens it on ⌘K when that page is the focused pane. */
   readonly registerCommandCenter?: (mode: () => CommandCenterMode) => () => void
+  /** This station's saved page filters, kept by the daemon across leaving
+   *  the page, reloads and installs. A page names itself; the station's id
+   *  scopes it. Absent in a harness and on builds before the store. */
+  readonly filters?: PageFilterStore
   /** Open the shared command center with an authored mode. Dispose when the
    * supplying view unmounts; disposal only closes this particular opening. */
   readonly openCommandCenter?: (mode: CommandCenterMode) => () => void

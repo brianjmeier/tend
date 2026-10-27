@@ -1,4 +1,5 @@
 
+import type { StoredFilter } from "./page-filters"
 import type { DownloadListing, DownloadRecord } from "./given-files"
 import type { OpenAsksListing } from "./open-asks-wire"
 import type { BoardRecord } from "../../boards/src/board-geometry"
@@ -272,6 +273,13 @@ export interface TendBoardSnapshot {
 
 export interface TendComposerPort {
   readonly recent: (model: TendModelRef) => Promise<void>
+}
+
+/** The daemon's saved filter of each page: kept across leaving the page,
+ *  reloads and installs. */
+export interface TendPageFiltersPort {
+  readonly read: (page: string) => Promise<StoredFilter | null>
+  readonly write: (page: string, stored: StoredFilter) => Promise<void>
 }
 
 
@@ -695,6 +703,7 @@ export interface TendClientPort {
   readonly pressAction: (stationId: string, action: string, input: object, page: string) => Promise<object>
   readonly gateway: TendGatewayPort
   readonly composer: TendComposerPort
+  readonly pageFilters: TendPageFiltersPort
   readonly agents: TendAgentsPort
 }
 
@@ -744,6 +753,7 @@ export interface FakeTendClientOptions {
   readonly pressAction?: TendClientPort["pressAction"]
   readonly gateway?: TendGatewayPort
   readonly composer?: TendComposerPort
+  readonly pageFilters?: TendPageFiltersPort
   readonly agents?: TendAgentsPort
 }
 
@@ -891,6 +901,16 @@ export interface FakeTendClient extends TendClientPort {
   readonly publish: (state: TendClientState) => void
 }
 
+export const inMemoryPageFilters = (): TendPageFiltersPort => {
+  const pages = new Map<string, StoredFilter>()
+  return {
+    read: async (page) => pages.get(page) ?? null,
+    write: async (page, stored) => {
+      pages.set(page, stored)
+    },
+  }
+}
+
 export const createFakeTendClient = (
   initialState: TendClientState,
   options: FakeTendClientOptions = {},
@@ -947,6 +967,7 @@ export const createFakeTendClient = (
     stationPrograms: options.stationPrograms ?? chatUnavailableRefusal,
     gateway: options.gateway ?? gatewayUnavailable,
     agents: options.agents ?? agentsUnavailable,
+    pageFilters: options.pageFilters ?? inMemoryPageFilters(),
     composer: options.composer ?? {
       recent: (model) => {
         const snapshot = state.snapshot

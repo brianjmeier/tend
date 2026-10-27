@@ -73,6 +73,7 @@ import type { SheetFacts } from "../boards/Stage"
 import { besideThisWindow } from "../boards/own-window"
 import type {
   CommandCenterMode,
+  PageFilterStore,
   IntakePrefill,
   IntakeRequest,
   RegionOpenRequest,
@@ -112,7 +113,7 @@ import { ArchivePage } from "./ArchivePage"
 import { QuestionsPage, type QuestionsCommandCenter } from "./QuestionsPage"
 import { HomePage } from "./HomePage"
 import { CommandPalette } from "./CommandPalette"
-import { StationCommandCenter } from "./StationCommandCenter"
+import { pageCommandSections, StationCommandCenter, type PageCommandEntry } from "./StationCommandCenter"
 import { StationPage, frameRecovery, restingSessionsOf } from "./StationPage"
 import { useMachineRecovery } from "./machine-recovery"
 import { failureOffersFor, sessionToOpen } from "./failure-offers"
@@ -368,6 +369,7 @@ function QuestionsTab({
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
       commandCenter={commandCenter}
+      filters={client.pageFilters}
       {...bar}
     />
   )
@@ -562,7 +564,18 @@ export function Shell({
   const downloads = useDownloadsFeed(client.downloads, { canAct: !phone, changes: client.subscribe, onRefusal: refuse })
   const commandCenterOpening = useRef(0)
   const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
-  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
+  const stationFilterStores = useRef(new Map<string, PageFilterStore>())
+  const filterStoreOf = (stationId: string): PageFilterStore => {
+    const held = stationFilterStores.current.get(stationId)
+    if (held !== undefined) return held
+    const store: PageFilterStore = {
+      read: (page) => client.pageFilters.read(`${stationId}/${page}`),
+      write: (page, stored) => client.pageFilters.write(`${stationId}/${page}`, stored),
+    }
+    stationFilterStores.current.set(stationId, store)
+    return store
+  }
+  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly page?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
   const openCommandCenter = useCallback((mode: CommandCenterMode) => {
@@ -1080,6 +1093,7 @@ export function Shell({
       key: tabRef !== null && tabRef.kind === "desk" ? tabRef.key : null,
       open: (key, how) => openTab(deskTab(stationId, key), how),
       openCommandCenter,
+      filters: filterStoreOf(stationId),
       registerCommandCenter: (mode) => {
         stationCommandModes.current.set(stationId, mode)
         return () => {
@@ -1254,7 +1268,7 @@ export function Shell({
           if (palette !== null) setPalette(null)
           else {
             try {
-              setPalette({ query: "", mode: stationMode(), opening: ++commandCenterOpening.current })
+              setPalette({ query: "", page: stationMode(), opening: ++commandCenterOpening.current, session: focusedRowSession() })
             } catch (error) {
               refuse(error)
             }
@@ -2239,11 +2253,24 @@ export function Shell({
       {palette === null ? null : palette.mode !== undefined ? (
         <StationCommandCenter key={palette.opening} initial={palette.mode} onClose={() => setPalette(null)} onError={refuse} />
       ) : (
-        <CommandPalette
+        <CommandPalette<PaletteEntry | PageCommandEntry>
+          {...(palette.page === undefined ? {} : { title: palette.page.title, placeholder: palette.page.placeholder })}
           query={palette.query}
-          sections={paletteSections(palette.query, paletteWorld)}
+          sections={[...(palette.page === undefined ? [] : pageCommandSections(palette.page, palette.query)), ...paletteSections(palette.query, paletteWorld)]}
           onQuery={(query) => setPalette({ ...palette, query })}
-          onRun={runPalette}
+          onRun={(entry, beside) => {
+            if (!("item" in entry)) {
+              runPalette(entry, beside)
+              return
+            }
+            try {
+              const next = entry.item.onSelect()
+              setPalette(next === undefined ? null : { query: next.query ?? "", mode: next, opening: ++commandCenterOpening.current })
+            } catch (error) {
+              setPalette(null)
+              refuse(error)
+            }
+          }}
           onClose={() => setPalette(null)}
         />
       )}

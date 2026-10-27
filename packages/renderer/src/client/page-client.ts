@@ -748,5 +748,6 @@ export const createPageTendClient = (
     stationPrograms: ports.stationPrograms,
     gateway: ports.gateway,
     composer: ports.composer,
+    pageFilters: ports.pageFilters,
   }
 }

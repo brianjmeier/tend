@@ -15,6 +15,7 @@ import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
+import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
 import { existsSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { readFile, realpath } from "node:fs/promises"
@@ -775,6 +776,8 @@ const boot = bootDaemonWithRollback({
         writer.writeIfChanged((document) => noteRecentModel(document, model)).then(() => undefined),
     }
 
+    const pageFilters = await openPageFilters({ path: join(stateDirectory, "page-filters.json"), files: nodePageFiltersFiles, scope: runtime.scope("services") })
+    runtime.own(() => pageFilters.close(), "services")
     const traces = createTraceCapture({ scope: runtime.scope("services") })
     const agents = createAgentSettings({
       machine: machineId,
@@ -822,6 +825,7 @@ const boot = bootDaemonWithRollback({
       },
       readStationHistory,
       composer,
+      pageFilters,
       machineFiles,
       givenFiles,
       ...(downloads === undefined ? {} : { downloads }),

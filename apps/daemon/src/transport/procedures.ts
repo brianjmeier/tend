@@ -77,6 +77,8 @@ import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import { decodePageName, decodeStoredFilter } from "../../../../packages/protocol/src/page-filters"
+import type { PageFilters } from "../state/page-filters"
 import { askAnswerSourceOf } from "../../../../packages/protocol/src/session-ask"
 import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
 import { isRearmRequest, REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
@@ -486,6 +488,7 @@ export const buildProcedures = (options: {
   gateway?: PhoneGateway
   machineGrants?: MachineGrantRevocation
   composer?: { note(model: AgentModel): Promise<void> }
+  pageFilters?: Pick<PageFilters, "read" | "write">
   savedPrograms?: { readonly isolate: IsolateRunner; readonly clock: Clock; readonly report: Report }
   diagnostics?: {
     readonly logPath: string | undefined
@@ -1325,6 +1328,22 @@ export const buildProcedures = (options: {
         speakably('The procedure "composer.recent" does not exist.')
       }
       await options.composer.note(model)
+      return {}
+    },
+    "filters.read": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "filters.read", ["page"])
+      const page = decodePageName(body.page, speakably)
+      if (options.pageFilters === undefined) speakably('The procedure "filters.read" does not exist.')
+      return { stored: options.pageFilters.read(page) }
+    },
+    "filters.write": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "filters.write", ["page", "stored"])
+      const page = decodePageName(body.page, speakably)
+      const stored = decodeStoredFilter(body.stored, "stored", refuseProcedure)
+      if (options.pageFilters === undefined) speakably('The procedure "filters.write" does not exist.')
+      await options.pageFilters.write(page, stored)
       return {}
     },
     "stations.configureDefaults": async (input, execution) => {

@@ -22,6 +22,7 @@ import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import { isRequestProgressNote } from "../../../tend/src/catalogue"
+import { decodePageFilterAnswer } from "../../../protocol/src/page-filters"
 import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PROCEDURE, decodeDownloadListing, decodeDownloadRecordAnswer } from "../../../protocol/src/given-files"
 import type {
   TendBoardViewerFace,
@@ -443,6 +444,7 @@ export interface ProcedurePorts {
   readonly stationPrograms: TendClientPort["stationPrograms"]
   readonly gateway: TendGatewayPort
   readonly composer: TendClientPort["composer"]
+  readonly pageFilters: TendClientPort["pageFilters"]
   readonly agents: TendClientPort["agents"]
 }
 
@@ -597,6 +599,12 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
     composer: {
       recent: async (model) => {
         await call("composer.recent", { model })
+      },
+    },
+    pageFilters: {
+      read: async (page) => decodePageFilterAnswer(await call("filters.read", { page })),
+      write: async (page, stored) => {
+        await call("filters.write", { page, stored })
       },
     },
     machineFiles: {

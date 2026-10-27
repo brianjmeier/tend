@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, type FormEvent } from "react"
 
-import { ageOf, Banner, Chip, cx, EmptyState, PageHeader, Press, useTimers, type CommandCenterMode, type PaneNav } from "../../../kit/src/index"
+import { ageOf, Banner, Chip, cx, EMPTY_STORED_FILTER, EmptyState, filterCommandCenter, filterOption, FilterReadout, FiltersButton, matchFilter, PageHeader, Press, usePageFilter, useTimers, type CommandCenterMode, type PageFilterStore, type PaneNav } from "../../../kit/src/index"
 import { ASK_OPEN_TEXT_WORDS, type AskQuestion, type SessionAsk } from "../../../protocol/src/session-ask"
 import { ANSWER_EVERY_QUESTION } from "../boards/asks-answer"
-import { filterLineOf, questionsCommandCenter, UNFILTERED, type QuestionsView } from "./questions-command-center"
-import { askSessionsOf, filterAsks, groupAsksBySession, sortAsks, type AskDraft, type OpenAskRow, type OpenAsksSurface } from "./use-open-asks"
+import { askingSessionsOnly, questionsFilter } from "./questions-filter"
+import { askSessionsOf, groupAsksBySession, sortAsks, type AskDraft, type AskSort, type OpenAskRow, type OpenAsksSurface } from "./use-open-asks"
 
 const OWN_WORDS = "Or answer in your own words"
 
@@ -196,6 +196,7 @@ export function QuestionsPage({
   draftOf,
   onDraft,
   commandCenter,
+  filters,
   nav,
   phone,
   inset,
@@ -212,20 +213,24 @@ export function QuestionsPage({
   readonly draftOf: (row: OpenAskRow) => AskDraft
   readonly onDraft: (row: OpenAskRow, draft: AskDraft) => void
   readonly commandCenter: QuestionsCommandCenter
+  readonly filters: PageFilterStore
   readonly nav?: PaneNav
   readonly phone?: boolean
   readonly inset?: boolean
 }) {
   const now = useTimers().now()
-  const [view, setView] = useState<QuestionsView>(UNFILTERED)
+  const filter = usePageFilter(filters, "questions", { seed: EMPTY_STORED_FILTER, override: null })
   const rows = surface.phase === "ready" ? surface.rows : []
   const unreachable = surface.phase === "ready" ? surface.unreachable : []
   const waiting = [...rows, ...unreachable.flatMap((machine) => machine.rows)].filter((row) => row.ask.wait.waits).length
   const open = rows.length + unreachable.reduce((total, machine) => total + machine.rows.length, 0)
   const sessions = askSessionsOf([...rows, ...unreachable.flatMap((machine) => machine.rows)])
-  const chosen = sessions.some((held) => held.sessionId === view.session) ? view.session : null
-  const shownOf = (list: readonly OpenAskRow[]) => sortAsks(filterAsks(list, chosen), view.sort)
-  const modeOf = () => questionsCommandCenter({ sessions, view, onView: setView })
+  const adapter = questionsFilter(sessions)
+  const current = askingSessionsOnly(filter.stored.current, sessions)
+  const sort = filterOption(adapter, current, "sort") as AskSort
+  const grouped = filterOption(adapter, current, "group") === "session"
+  const shownOf = (list: readonly OpenAskRow[]) => sortAsks(list.filter((row) => matchFilter(adapter, current, row)), sort)
+  const modeOf = () => filterCommandCenter(adapter, filter.stored, filter.change)
   const latestMode = useRef(modeOf)
   latestMode.current = modeOf
   const { register } = commandCenter
@@ -251,9 +256,10 @@ export function QuestionsPage({
     <>
       <PageHeader title="Questions" sub={surface.phase === "ready" ? `${open} open · ${waiting} waiting` : ""} nav={nav} phone={phone} inset={inset} />
       {open > 0 ? (
-        <Press kind="quiet" size="sm" className="mx-3 mt-1 self-start text-meta text-muted" onClick={() => commandCenter.open(modeOf())}>
-          {filterLineOf(view, sessions)}
-        </Press>
+        <div className="mx-3 mt-1 flex min-w-0 flex-wrap items-center gap-2">
+          <FiltersButton adapter={adapter} stored={filter.stored} onOpen={() => commandCenter.open(modeOf())} />
+          <FilterReadout adapter={adapter} filter={filter} />
+        </div>
       ) : null}
       <div className={phone ? "min-h-0 flex-1 overflow-y-auto px-3 pb-[env(safe-area-inset-bottom)]" : "min-h-0 flex-1 overflow-y-auto px-2 pb-2"}>
         {surface.phase === "failed" ? (
@@ -267,7 +273,7 @@ export function QuestionsPage({
           </Banner>
         ) : null}
         {surface.phase === "ready" && open === 0 ? <EmptyState icon="inbox">No open questions</EmptyState> : null}
-        {view.grouped
+        {grouped
           ? groupAsksBySession(shown).map((group) => (
               <section key={group.sessionId} role="group" aria-label={group.sessionName} className="pt-2">
                 <h3 className="m-0 px-2 text-meta font-medium text-muted">{`${group.sessionName} · ${group.rows.length}`}</h3>

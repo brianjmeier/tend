@@ -310,3 +310,29 @@ export {
 } from "./program-menu"
 export { ProviderModelMenu } from "./provider-model-menu"
 export { LegacyModelSection } from "./legacy-model-section"
+export {
+  EMPTY_FILTER,
+  EMPTY_STORED_FILTER,
+  filterCommandCenter,
+  filterCount,
+  filterOption,
+  filterWords,
+  isDefaultFilter,
+  isFiltering,
+  matchFilter,
+  narrowsItems,
+  sameFilter,
+  searchTerms,
+  searchText,
+  type Filter,
+  type FilterAdapter,
+  type FilterChoice,
+  type FilterClause,
+  type FilterFacet,
+  type FilterMatching,
+  type FilterOption,
+  type FilterWord,
+  type PageFilterStore,
+  type StoredFilter,
+} from "./filters"
+export { FilterReadout, FiltersButton, usePageFilter, type PageFilter, type PageFilterOpening } from "./filters-view"

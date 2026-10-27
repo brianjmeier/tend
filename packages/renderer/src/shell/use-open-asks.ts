@@ -75,9 +75,6 @@ const ASK_ORDERS: Readonly<Record<AskSort, (left: OpenAskRow, right: OpenAskRow)
 
 export const sortAsks = (rows: readonly OpenAskRow[], sort: AskSort): OpenAskRow[] => [...rows].sort(ASK_ORDERS[sort])
 
-export const filterAsks = (rows: readonly OpenAskRow[], sessionId: string | null): OpenAskRow[] =>
-  rows.filter((row) => sessionId === null || row.sessionId === sessionId)
-
 export const groupAsksBySession = (rows: readonly OpenAskRow[]): AskGroup[] => {
   const groups = new Map<string, { sessionId: string; sessionName: string; rows: OpenAskRow[] }>()
   for (const row of rows) {

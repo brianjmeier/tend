@@ -22,6 +22,7 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import type { StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
+import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
@@ -2986,4 +2987,52 @@ test("permissions.judge stops waiting for the checker when its call is cancelled
   stop.abort()
   expect(await judged).toMatchObject({ verdict: "pending" })
   await world.writer.close()
+})
+
+describe("page filters kept by the daemon", () => {
+  const prsFilter = { clauses: [{ author: ["alan"] }], text: "", options: {} }
+  const openStore = async (directory: string) => openPageFilters({ path: join(directory, "page-filters.json"), files: nodePageFiltersFiles, scope: runtime.scope("services") })
+
+  test("a page's filter is still set after leaving the page and coming back, and after the daemon restarts", async () => {
+    const directory = await directories.create("tend-page-filters-")
+    const store = await openStore(directory)
+    const { writer, procedures } = await openWorld({ pageFilters: store })
+    expect(await procedures["filters.read"]({ page: "prs/prs" })).toEqual({ stored: null })
+    await procedures["filters.write"]({ page: "prs/prs", stored: { current: prsFilter, saved: null } })
+    expect(await procedures["filters.read"]({ page: "prs/prs" })).toEqual({ stored: { current: prsFilter, saved: null } })
+    expect(await procedures["filters.read"]({ page: "questions" })).toEqual({ stored: null })
+    await store.close()
+    const restarted = await openStore(directory)
+    const again = await openWorld({ pageFilters: restarted })
+    expect(await again.procedures["filters.read"]({ page: "prs/prs" })).toEqual({ stored: { current: prsFilter, saved: null } })
+    await runtime.dispose(); await writer.close(); await again.writer.close()
+  })
+
+  test("a saved default stays while the current filter changes, so Reset has it to go back to", async () => {
+    const directory = await directories.create("tend-page-filters-")
+    const { writer, procedures } = await openWorld({ pageFilters: await openStore(directory) })
+    await procedures["filters.write"]({ page: "questions", stored: { current: prsFilter, saved: prsFilter } })
+    await procedures["filters.write"]({ page: "questions", stored: { current: { clauses: [], text: "deps", options: { sort: "newest" } }, saved: prsFilter } })
+    const { stored } = await procedures["filters.read"]({ page: "questions" }) as { stored: { saved: unknown } }
+    expect(stored.saved).toEqual(prsFilter)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("only the person's own calls reach it, and a filter Tend cannot keep is refused in words", async () => {
+    const directory = await directories.create("tend-page-filters-")
+    const { writer, procedures } = await openWorld({ pageFilters: await openStore(directory) })
+    await expect(procedures["filters.read"]({ page: "questions" }, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["filters.write"]({ page: "questions", stored: { current: { clauses: "all" }, saved: null } })).rejects.toThrow(/not a filter of clauses, text and options/)
+    await expect(procedures["filters.read"]({ page: "" })).rejects.toThrow(/names its page/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("an unreadable file is left as it is and each call says why", async () => {
+    const directory = await directories.create("tend-page-filters-")
+    await Bun.write(join(directory, "page-filters.json"), "{ not json")
+    const { writer, procedures } = await openWorld({ pageFilters: await openStore(directory) })
+    await expect(procedures["filters.read"]({ page: "questions" })).rejects.toThrow(/do not read: it is not JSON.*Move it aside/)
+    expect(await Bun.file(join(directory, "page-filters.json")).text()).toBe("{ not json")
+    await runtime.dispose(); await writer.close()
+  })
 })

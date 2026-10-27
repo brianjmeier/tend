@@ -8,7 +8,7 @@ import type { CommandCenterItem, CommandCenterMode } from "../../../kit/src/inde
 
 import { TendApp } from "../app/App"
 import { reloadBoardPreferences } from "../boards/board-preferences"
-import { createFakeTendClient, type TendClientState, type TendSessionVerbsPort } from "../../../protocol/src/client"
+import { createFakeTendClient, inMemoryPageFilters, type TendClientState, type TendPageFiltersPort, type TendSessionVerbsPort } from "../../../protocol/src/client"
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import type { SessionAsk } from "../../../protocol/src/session-ask"
 import type { SessionAnswerAskInput } from "../../../tend/src/index"
@@ -85,7 +85,7 @@ const ignoredCommandCenter = { register: () => () => {}, open: () => () => {} }
 
 const probeOf = (): CommandCenterProbe => ({ registered: null, opened: [] })
 
-function Harness({ port, opened, sessions = [], probe = probeOf() }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[]; readonly probe?: CommandCenterProbe }) {
+function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inMemoryPageFilters() }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[]; readonly probe?: CommandCenterProbe; readonly filters?: TendPageFiltersPort }) {
   const client = useMemo(
     () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port }),
     [port],
@@ -116,6 +116,7 @@ function Harness({ port, opened, sessions = [], probe = probeOf() }: { readonly 
           return () => {}
         },
       }}
+      filters={filters}
     />
   )
 }
@@ -144,6 +145,7 @@ function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
         draftOf={questions.draftOf}
         onDraft={questions.setDraft}
         commandCenter={ignoredCommandCenter}
+        filters={inMemoryPageFilters()}
       />
     </>
   )
@@ -351,6 +353,7 @@ test("a stale surface renders its banner above the same cards", () => {
       draftOf={(row) => blankDraftOf(row.ask)}
       onDraft={() => {}}
       commandCenter={ignoredCommandCenter}
+        filters={inMemoryPageFilters()}
     />,
   )
   expect(view.getByText(/^Can't reach Tend right now; these are the questions as of /)).toBeDefined()
@@ -401,13 +404,12 @@ test("grouping by session from the command mode heads each session with its coun
   await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
   const mode = await commandModeOf(probe)
   expect(mode.search("").map((section) => section.label)).toContain("Filters")
-  pick(mode, "Group by session")
-  const headings = view.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)
-  expect(headings).toEqual(["Fixer · 1", "Reviewer · 2"])
+  pick(pick(mode, "Group") as CommandCenterMode, "By session")
+  await waitFor(() => expect(view.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Fixer · 1", "Reviewer · 2"]))
   const reviewerGroup = view.getByRole("group", { name: "Reviewer" })
   expect(within(reviewerGroup).getAllByRole("form")).toHaveLength(2)
-  pick(await commandModeOf(probe), "Ungroup")
-  expect(view.queryAllByRole("heading", { level: 3 })).toHaveLength(0)
+  pick(pick(await commandModeOf(probe), "Group") as CommandCenterMode, "One list")
+  await waitFor(() => expect(view.queryAllByRole("heading", { level: 3 })).toHaveLength(0))
 })
 
 test("a session chosen in the command mode hides other sessions' questions, All sessions brings them back, and the header keeps the full counts", async () => {
@@ -415,13 +417,12 @@ test("a session chosen in the command mode hides other sessions' questions, All 
   const view = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} />)
   await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
   expect(view.getByText("3 open · 2 waiting")).toBeDefined()
-  const sessions = pick(await commandModeOf(probe), "Filter by session") as CommandCenterMode
+  const sessions = pick(await commandModeOf(probe), "Session") as CommandCenterMode
   pick(sessions, "Reviewer", "Pull requests · brian@dev.internal")
   await waitFor(() => expect(cardNames(view)).toEqual(["Reviewer: Merge now?", "Reviewer: Sign in to codex"]))
   expect(view.getByText("3 open · 2 waiting")).toBeDefined()
-  expect(view.getByRole("button", { name: "Showing Reviewer (brian@dev.internal) · oldest first" })).toBeDefined()
-  const sessionsAgain = pick(await commandModeOf(probe), "Filter by session") as CommandCenterMode
-  pick(sessionsAgain, "All sessions")
+  expect(view.getByLabelText("Applied filters").textContent).toBe("Session · Reviewer (brian@dev.internal)")
+  pick(pick(await commandModeOf(probe), "Session") as CommandCenterMode, "All sessions")
   await waitFor(() => expect(cardNames(view)).toHaveLength(3))
 })
 
@@ -438,6 +439,19 @@ test("the sort chosen in the command mode reorders the list, oldest first by def
   await waitFor(() => expect(cardNames(view)).toEqual(["Fixer: Which branch?", "Reviewer: Merge now?", "Reviewer: Sign in to codex"]))
 })
 
+test("a filter set on Questions is still set after leaving the page and coming back", async () => {
+  const filters = inMemoryPageFilters()
+  const probe = probeOf()
+  const first = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} filters={filters} />)
+  await waitFor(() => first.getByRole("form", { name: "Fixer: Which branch?" }))
+  pick(pick(await commandModeOf(probe), "Session") as CommandCenterMode, "Reviewer", "Pull requests · brian@dev.internal")
+  pick(pick(await commandModeOf(probe), "Sort") as CommandCenterMode, "Newest first")
+  await waitFor(() => expect(cardNames(first)).toEqual(["Reviewer: Sign in to codex", "Reviewer: Merge now?"]))
+  first.unmount()
+  const again = render(<Harness port={sessionsWith({})} opened={[]} filters={filters} />)
+  await waitFor(() => expect(cardNames(again)).toEqual(["Reviewer: Sign in to codex", "Reviewer: Merge now?"]))
+})
+
 const twinLeads = (): OpenAsksListing => ({
   hosts: [
     { machine: "local", local: true, sessions: [{ id: "sess-mac-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:mac", { questions: [{ question: "Spec on the Mac?", options: [], answer: { kind: "words" } }] })] }] },
@@ -450,38 +464,41 @@ test("two sessions named alike on different machines are two choices with their 
   const probe = probeOf()
   const view = render(<Harness port={sessionsWith({ openAsks: async () => twinLeads() })} opened={[]} probe={probe} />)
   await waitFor(() => expect(cardNames(view)).toHaveLength(2))
-  const sessions = pick(await commandModeOf(probe), "Filter by session") as CommandCenterMode
+  const sessions = pick(await commandModeOf(probe), "Session") as CommandCenterMode
   const leads = rowsOf(sessions).filter((row) => row.title === "backlog lead")
   expect(leads.map((row) => row.subtitle).sort()).toEqual(["Backlog · devbox", "Backlog · this machine"])
   pick(sessions, "backlog lead", "Backlog · devbox")
   await waitFor(() => expect(cardNames(view)).toEqual(["backlog lead: Spec on the devbox?"]))
 })
 
-test("pressing the filter line opens the command mode on its filters", async () => {
+test("the Filters button opens the same filter mode Cmd K registers", async () => {
   const probe = probeOf()
   const view = render(<Harness port={sessionsWith({})} opened={[]} probe={probe} />)
   await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
-  fireEvent.click(view.getByRole("button", { name: "Showing all sessions · oldest first" }))
+  fireEvent.click(view.getByRole("button", { name: "Filters" }))
   expect(probe.opened).toHaveLength(1)
+  const shape = (mode: CommandCenterMode) => mode.search("").map((section) => [section.label, section.rows.map((row) => `${row.title}: ${row.subtitle ?? ""}`)])
+  expect(shape(probe.opened[0]!)).toEqual(shape(await commandModeOf(probe)))
   expect(probe.opened[0]!.search("")[0]!.label).toBe("Filters")
 })
 
-test("Cmd K on the Questions tab opens its filters, and a session chosen there filters the list", async () => {
+test("Cmd K on the Questions tab shows its filters beside the usual commands, and a session chosen there filters the list", async () => {
   const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [], machinePins: [] } }
-  const client = createFakeTendClient(state, { sessions: sessionsWith({ openAsks: async () => twinLeads() }) })
+  const pageFilters = inMemoryPageFilters()
+  const client = createFakeTendClient(state, { sessions: sessionsWith({ openAsks: async () => twinLeads() }), pageFilters })
   window.localStorage.setItem("tend.board", JSON.stringify({ workspace: { active: "p:questions", tree: { kind: "tile", tabs: ["p:questions"], active: "p:questions" } } }))
   reloadBoardPreferences()
   const view = render(<TendApp client={client} />)
   await view.findByRole("form", { name: "backlog lead: Spec on the devbox?" })
   fireEvent.keyDown(window, { key: "k", metaKey: true })
   const center = view.getByRole("combobox", { name: "Questions" })
-  expect(view.getByText("Filters")).toBeDefined()
+  expect(view.getByText("Filters", { selector: "div" })).toBeDefined()
+  expect(view.getByRole("option", { name: /^Answer open questions/ })).toBeDefined()
   fireEvent.input(center, { target: { value: "session" } })
-  fireEvent.keyDown(center, { key: "Enter" })
-  view.getByRole("combobox", { name: "Filter by session" })
   const leads = view.getAllByRole("option").filter((option) => option.textContent?.startsWith("backlog lead"))
   expect(leads.map((option) => option.textContent)).toEqual(["backlog leadBacklog · devbox", "backlog leadBacklog · this machine"])
   fireEvent.click(leads[0]!)
   await waitFor(() => expect(view.queryByRole("form", { name: "backlog lead: Spec on the Mac?" })).toBeNull())
   expect(view.getByRole("form", { name: "backlog lead: Spec on the devbox?" })).toBeDefined()
+  expect((await pageFilters.read("questions"))?.current.clauses).toEqual([{ session: ["sess-devbox-lead"] }])
 })

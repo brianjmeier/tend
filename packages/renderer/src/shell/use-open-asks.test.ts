@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test"
 
 import type { SessionAsk } from "../../../protocol/src/session-ask"
-import { askSessionsOf, filterAsks, groupAsksBySession, sortAsks, type OpenAskRow } from "./use-open-asks"
+import { askSessionsOf, groupAsksBySession, sortAsks, type OpenAskRow } from "./use-open-asks"
+import { questionsFilter } from "./questions-filter"
+import { EMPTY_FILTER, matchFilter, type Filter } from "../../../kit/src/index"
 
 const row = (id: string, sessionId: string, sessionName: string, askedAt: string, waits: boolean, machineName = "this machine"): OpenAskRow => {
   const ask: SessionAsk = {
@@ -42,8 +44,10 @@ test("by session orders by session name, then oldest first", () => {
 })
 
 test("a session filter keeps only that session's questions, and no filter keeps them all", () => {
-  expect(ids(filterAsks(rows, "sess-z"))).toEqual(["a", "c"])
-  expect(ids(filterAsks(rows, null))).toEqual(["a", "b", "c", "d"])
+  const adapter = questionsFilter(askSessionsOf(rows))
+  const kept = (filter: Filter) => ids(rows.filter((row) => matchFilter(adapter, filter, row)))
+  expect(kept({ clauses: [{ session: ["sess-z"] }], text: "", options: {} })).toEqual(["a", "c"])
+  expect(kept(EMPTY_FILTER)).toEqual(["a", "b", "c", "d"])
 })
 
 test("the sessions with open questions are listed once each, by name, with their station and machine", () => {
