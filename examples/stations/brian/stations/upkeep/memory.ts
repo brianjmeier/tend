@@ -1,4 +1,4 @@
-import type { LogGroupListing, Report, ReportListing } from "tend"
+import type { LogGroup, LogGroupListing, Report, ReportListing } from "tend"
 
 import { decoderRefusing } from "./file-decoder"
 import type { StoredFile } from "./stored"
@@ -353,7 +353,14 @@ export const watcherSession = (state: State, session: string | null): State => (
 export const isWatchDue = (state: State, at: number): boolean =>
   state.watcher.on && (state.watcher.lastPassAt === null || at - state.watcher.lastPassAt >= WATCH_EVERY_MS)
 
-export type GroupSeen = { key: string; machine: string; kind: string; message: string; count: number; detail: readonly string[]; firstAt: string; lastAt: string; recurring: boolean }
+export type Subject = { id: string; count: number; firstAt: string; lastAt: string }
+
+export type GroupSeen = {
+  key: string; machine: string; kind: string; message: string; count: number; detail: readonly string[]; firstAt: string; lastAt: string; recurring: boolean
+  subjects: readonly Subject[]; moreSubjects: number
+}
+
+type Named = { subjects?: readonly Subject[]; moreSubjects?: number }
 
 export const FIRST_PASS_REACH_MS = 2 * WATCH_EVERY_MS
 
@@ -362,10 +369,14 @@ export const groupKeyOf = (machine: string, key: string): string => `${machine}\
 export const watcherPassed = (state: State, at: number, listing: LogGroupListing): { state: State; fresh: readonly GroupSeen[] } => {
   const seen = new Set(state.watcher.seen)
   const since = state.watcher.lastPassAt ?? at - FIRST_PASS_REACH_MS
-  const all = listing.hosts.flatMap((host) => host.groups.map((group) => ({
-    key: groupKeyOf(host.machine, group.key), machine: host.machine, kind: group.kind, message: group.message, count: group.count, detail: group.detail,
-    firstAt: group.firstAt, lastAt: group.lastAt, recurring: seen.has(groupKeyOf(host.machine, group.key)),
-  })))
+  const all = listing.hosts.flatMap((host) => host.groups.map((group): GroupSeen => {
+    const named = group as LogGroup & Named
+    return {
+      key: groupKeyOf(host.machine, group.key), machine: host.machine, kind: group.kind, message: group.message, count: group.count, detail: group.detail,
+      firstAt: group.firstAt, lastAt: group.lastAt, recurring: seen.has(groupKeyOf(host.machine, group.key)),
+      subjects: named.subjects ?? [], moreSubjects: named.moreSubjects ?? 0,
+    }
+  }))
   const fresh = all.filter((group) => Date.parse(group.lastAt) > since)
   const filtered = all.reduce((sum, group) => sum + group.count, 0)
   return {

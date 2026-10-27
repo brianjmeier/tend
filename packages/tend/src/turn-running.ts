@@ -31,6 +31,20 @@ export class ProgramBusy extends Error {
 
 export const isProgramBusy = (error: unknown): error is ProgramBusy => carriesCode(error, PROGRAM_BUSY)
 
+export const SESSION_RESTING = "session-resting" as const
+
+/** The recipient's program is not running, so nothing was written: it is
+ *  resting, or its record has not yet caught up with its program ending. */
+export class SessionResting extends Error {
+  readonly code = SESSION_RESTING
+  constructor(readonly sessionId: string) {
+    super(`The session "${sessionId}" is resting — revive it first.`)
+    this.name = "SessionResting"
+  }
+}
+
+export const isSessionResting = (error: unknown): error is SessionResting => carriesCode(error, SESSION_RESTING)
+
 export const RUNNING_NEEDS_STEER = "running-needs-steer" as const
 
 export type RunningUnsteered = "queued" | "unsteerable"

@@ -87,9 +87,33 @@ test("the keeper's and reporters' other mails built from report text fit too", (
 
 test("each log group the watcher hears names when it first and last logged, and a recurring one says so; the watcher puts the last time in each report", () => {
   const seen = (key: string, recurring: boolean): GroupSeen =>
-    ({ key, machine: "local", kind: "error", message: `${key} failed`, count: 857, detail: [], firstAt: "2026-10-22T16:09:00.000Z", lastAt: "2026-10-26T22:58:00.000Z", recurring })
+    ({ key, machine: "local", kind: "error", message: `${key} failed`, count: 857, detail: [], firstAt: "2026-10-22T16:09:00.000Z", lastAt: "2026-10-26T22:58:00.000Z", recurring, subjects: [], moreSubjects: 0 })
   const words = groupsWords([seen("landing", false), seen("relay", true)])
   expect(words).toContain("1. local · error · ×857 · first 2026-10-22T16:09:00.000Z · last 2026-10-26T22:58:00.000Z\n")
   expect(words).toContain("2. local · error · ×857 · first 2026-10-22T16:09:00.000Z · last 2026-10-26T22:58:00.000Z · recurring")
   expect(WATCHER_BRIEF).toContain("last seen <time>")
+})
+
+test("a group spanning several sessions gives its count across them and each session's own count, never the group's count as one session's (R-267)", () => {
+  const group: GroupSeen = {
+    key: "mail", machine: "brian@dev-brian", kind: "error", message: '[tend] mail could not be delivered to "sess-2d37149b-f53a":',
+    detail: ['The session "sess-2d37149b-f53a" is resting — revive it first.'], count: 344,
+    firstAt: "2026-10-21T08:00:00.000Z", lastAt: "2026-10-27T21:20:46.000Z", recurring: false,
+    subjects: [
+      { id: "sess-2d37149b-f53a", count: 2, firstAt: "2026-10-27T21:20:45.000Z", lastAt: "2026-10-27T21:20:46.000Z" },
+      { id: "sess-481fd624-aaaa", count: 6, firstAt: "2026-10-26T10:00:00.000Z", lastAt: "2026-10-26T10:05:00.000Z" },
+    ],
+    moreSubjects: 40,
+  }
+  const words = groupsWords([group])
+  expect(words).toContain("1. brian@dev-brian · error · 344 times across 42 sessions since 2026-10-21T08:00:00.000Z · last 2026-10-27T21:20:46.000Z\n")
+  expect(words).toContain("sess-2d37149b-f53a 2 times, last at 2026-10-27T21:20:46.000Z; sess-481fd624-aaaa 6 times, last at 2026-10-26T10:05:00.000Z; +40 more")
+  expect(words).not.toContain("×344")
+  expect(WATCHER_BRIEF).toContain("<N> times across <M> sessions since <first>; <session> <K> times, last at <time>")
+  expect(WATCHER_BRIEF).toContain("never the group's count as one session's")
+})
+
+test("a group from a daemon that names no subjects keeps today's count line", () => {
+  const group: GroupSeen = { key: "relay", machine: "local", kind: "error", message: "relay failed", detail: [], count: 3, firstAt: "a", lastAt: "b", recurring: false, subjects: [], moreSubjects: 0 }
+  expect(groupsWords([group])).toContain("1. local · error · ×3 · first a · last b\n")
 })

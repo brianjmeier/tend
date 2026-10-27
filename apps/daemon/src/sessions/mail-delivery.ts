@@ -21,7 +21,7 @@ import { ladderDelay } from "../../../../packages/protocol/src/backoff"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
-import { isProgramBusy, isTurnNotRunning, type ProgramBusyReason } from "../../../../packages/tend/src/turn-running"
+import { isProgramBusy, isSessionResting, isTurnNotRunning, type ProgramBusyReason } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
@@ -53,9 +53,12 @@ export const MAIL_WAKE_SLOW_MS = 5 * 60_000
 
 export const MAIL_BUSY_STUCK_MS = 10 * 60_000
 
-const BUSY_WORDS: Readonly<Record<ProgramBusyReason, string>> = {
+type WaitReason = ProgramBusyReason | "resting"
+
+const BUSY_WORDS: Readonly<Record<WaitReason, string>> = {
   compacting: "compacting",
   "switching-program": "switching its program",
+  resting: "resting",
 }
 
 const wakeDelayAfter = (tries: number): number =>
@@ -214,6 +217,7 @@ export const createMailDelivery = (options: {
   const waitsSaid = new Map<string, string>()
   const archiving = new Map<string, SessionRecord>()
   const busySince = new Map<string, { readonly at: number; readonly timer: unknown }>()
+  const revivedResting = new Set<string>()
   scope.own(() => {
     for (const timer of wakeTimers.values()) timers.clearTimeout(timer)
     wakeTimers.clear()
@@ -294,7 +298,7 @@ export const createMailDelivery = (options: {
     failedWakes.delete(id)
   }
 
-  const waitOutBusy = (id: string, reason: ProgramBusyReason): void => {
+  const waitOutBusy = (id: string, reason: WaitReason): void => {
     const current = findLive(writer.current(), id)
     if (current !== undefined) refused.set(id, current)
     if (busySince.has(id) || !scope.accepting) return
@@ -304,7 +308,7 @@ export const createMailDelivery = (options: {
       timer: timers.setTimeout(() => {
         if (busySince.get(id)?.at !== at) return
         warn(`[tend] "${id}" has been ${BUSY_WORDS[reason]} for ${String(Math.round((now() - at) / 60_000))} minutes; its mail waits until that ends.`)
-        port.markBusyStuck(id, reason)
+        if (reason !== "resting") port.markBusyStuck(id, reason)
       }, MAIL_BUSY_STUCK_MS),
     })
   }
@@ -313,6 +317,7 @@ export const createMailDelivery = (options: {
     const waiting = busySince.get(id)
     if (waiting !== undefined) timers.clearTimeout(waiting.timer)
     busySince.delete(id)
+    revivedResting.delete(id)
   }
 
   const wakeFailed = (id: string, error: unknown): void => {
@@ -435,7 +440,24 @@ export const createMailDelivery = (options: {
         waitOutBusy(id, error.reason)
         return false
       }
+      if (isSessionResting(error)) return wakeResting(id, session, when)
       forgetBusy(id)
+      wakeFailed(id, error)
+      throw error
+    }
+    return true
+  }
+
+  const wakeResting = async (id: string, session: SessionRecord, when: SendWhen): Promise<boolean> => {
+    if (when === "running" || revivedResting.has(id)) {
+      waitOutBusy(id, "resting")
+      return false
+    }
+    revivedResting.add(id)
+    try {
+      await port.revive(id)
+    } catch (error) {
+      refused.set(id, session)
       wakeFailed(id, error)
       throw error
     }

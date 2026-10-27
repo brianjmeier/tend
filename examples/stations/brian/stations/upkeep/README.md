@@ -6,7 +6,7 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 
 - **Reports** from Tend core (`tend.reports.list`): an agent's `reports.file`, Brian's Report a problem (⌘K or any page), or station code. Tend attaches the facts and folds reports of the same refusal; Upkeep reads both machines' reports every minute.
 - **Brian's own words**: Report a problem opens the keeper, where he tells it what went wrong.
-- **The log watcher**: every five minutes while it is on, Upkeep reads both daemons' log groups (`tend.logs.groups`) and hands only groups it has not seen to the watcher, which files Tend bugs through `reports.file`. Off reads no logs and rests it.
+- **The log watcher**: every five minutes while it is on, Upkeep reads both daemons' log groups (`tend.logs.groups`) and hands only groups it has not seen to the watcher, which files Tend bugs through `reports.file`. A group is one message with one reason; it names each session (or report, pull request, machine) its lines name with that subject's own count, so a filing says "N times across M sessions" and never gives the group's count as one session's. Off reads no logs and rests it.
 
 ## A report's way
 

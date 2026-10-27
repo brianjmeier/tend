@@ -219,17 +219,35 @@ export const WATCHER_BRIEF = [
   "For each group answer one word — Tend bug, environment, or expected — and one line why.",
   "Each group names when it first and last logged; one marked recurring was sent before and logged again since.",
   "For each Tend bug call `reports.file` once: a one-line title, what Tend was doing (tried), what the line says happened with 'last seen <time>', what should have happened (expected), and the lines as evidence.",
+  "A group's count is every line of its shape, across every session it names; the lines under it give each session's own count. When it names sessions, say what happened as '<N> times across <M> sessions since <first>; <session> <K> times, last at <time>' — never the group's count as one session's.",
   "A recurring group you already filed needs no second report.",
   "Never fix anything, never run commands that change anything, and never file environment or expected groups.",
 ].join("\n")
+
+const nounOf = (group: GroupSeen, many: number): string => {
+  const noun = group.subjects.every((subject) => subject.id.startsWith("sess-")) ? "session" : "subject"
+  return many === 1 ? noun : `${noun}s`
+}
+
+const spreadOf = (group: GroupSeen): string => {
+  if (group.subjects.length === 0) return `×${group.count} · first ${group.firstAt}`
+  const many = group.subjects.length + group.moreSubjects
+  return `${group.count} times across ${many} ${nounOf(group, many)} since ${group.firstAt}`
+}
+
+const subjectsLine = (group: GroupSeen): string => [
+  ...group.subjects.map((subject) => `${subject.id} ${subject.count} ${subject.count === 1 ? "time" : "times"}, last at ${subject.lastAt}`),
+  ...(group.moreSubjects === 0 ? [] : [`+${group.moreSubjects} more`]),
+].join("; ")
 
 export const groupsWords = (groups: readonly GroupSeen[]): string => [
   `${groups.length === 1 ? "One group" : `${groups.length} groups`} logged since the last pass:`,
   "",
   ...groups.flatMap((group, index) => [
-    [`${index + 1}. ${group.machine} · ${group.kind} · ×${group.count} · first ${group.firstAt} · last ${group.lastAt}`, ...(group.recurring ? ["recurring"] : [])].join(" · "),
+    [`${index + 1}. ${group.machine} · ${group.kind} · ${spreadOf(group)} · last ${group.lastAt}`, ...(group.recurring ? ["recurring"] : [])].join(" · "),
     `   ${group.message}`,
     ...group.detail.map((line) => `     ${line}`),
+    ...(group.subjects.length === 0 ? [] : [`   ${subjectsLine(group)}`]),
   ]),
 ].join("\n")
 

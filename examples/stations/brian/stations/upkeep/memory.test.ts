@@ -6,8 +6,10 @@ import { STATE_FILE, WATCH_EVERY_MS, watcherPassed, type State } from "./memory"
 const PASS = Date.parse("2026-10-26T23:00:00.000Z")
 const MINUTE = 60 * 1000
 
-const group = (key: string, count: number, lastAt: number): LogGroup =>
-  ({ key, kind: "error", message: `${key} failed`, detail: [], count, firstAt: "2026-10-22T16:09:00.000Z", lastAt: new Date(lastAt).toISOString() })
+const olderGroup = (key: string, count: number, lastAt: number) =>
+  ({ key, kind: "error" as const, message: `${key} failed`, detail: [], count, firstAt: "2026-10-22T16:09:00.000Z", lastAt: new Date(lastAt).toISOString() })
+
+const group = (key: string, count: number, lastAt: number): LogGroup => ({ ...olderGroup(key, count, lastAt), subjects: [], moreSubjects: 0 }) as LogGroup
 
 const listing = (...groups: LogGroup[]): LogGroupListing => ({ hosts: [{ machine: "local", local: true, groups }], unreachable: [] })
 
@@ -24,7 +26,7 @@ test("a never-seen group whose last line is older than the previous pass is not 
 
 test("a never-seen group with a line after the previous pass is fresh and carries its first and last time", () => {
   const { fresh } = watcherPassed(passedAt(PASS), PASS + WATCH_EVERY_MS, listing(group("relay", 2, PASS + MINUTE)))
-  expect(fresh).toEqual([{ key: "local\nrelay", machine: "local", kind: "error", message: "relay failed", count: 2, detail: [], firstAt: "2026-10-22T16:09:00.000Z", lastAt: new Date(PASS + MINUTE).toISOString(), recurring: false }])
+  expect(fresh).toEqual([{ key: "local\nrelay", machine: "local", kind: "error", message: "relay failed", count: 2, detail: [], firstAt: "2026-10-22T16:09:00.000Z", lastAt: new Date(PASS + MINUTE).toISOString(), recurring: false, subjects: [], moreSubjects: 0 }])
 })
 
 test("a seen group that logged again after the previous pass is sent again as recurring; one that stayed quiet is not", () => {
@@ -36,4 +38,12 @@ test("with no previous pass only groups that logged in the last watch interval a
   const at = PASS
   const { fresh } = watcherPassed(passedAt(null), at, listing(group("recent", 1, at - WATCH_EVERY_MS), group("old", 857, at - 3 * 24 * 60 * MINUTE)))
   expect(fresh.map((seen) => seen.key)).toEqual(["local\nrecent"])
+})
+
+test("a group carries the subjects it names, and a daemon that names none gives the watcher none (R-267)", () => {
+  const subjects = [{ id: "sess-a", count: 3, firstAt: "2026-10-26T23:00:30.000Z", lastAt: new Date(PASS + MINUTE).toISOString() }]
+  const named = { ...olderGroup("mail", 5, PASS + MINUTE), subjects, moreSubjects: 2 } as LogGroup
+  const older = olderGroup("relay", 2, PASS + MINUTE) as unknown as LogGroup
+  const { fresh } = watcherPassed(passedAt(PASS), PASS + WATCH_EVERY_MS, listing(named, older))
+  expect(fresh.map((seen) => [seen.key, seen.subjects, seen.moreSubjects])).toEqual([["local\nmail", subjects, 2], ["local\nrelay", [], 0]])
 })

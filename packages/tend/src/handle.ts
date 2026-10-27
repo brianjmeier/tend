@@ -926,6 +926,8 @@ export type Report = {
  *  counts and times aside) fold into one group with a count. `kind` names
  *  why the line was kept: an error, an action whose code threw, git exiting
  *  128, or an answer that stalled. */
+export type LogSubject = { id: string; count: number; firstAt: string; lastAt: string }
+
 export type LogGroup = {
   key: string
   kind: "error" | "threw" | "git" | "stall"
@@ -934,6 +936,10 @@ export type LogGroup = {
   count: number
   firstAt: string
   lastAt: string
+  /** The sessions, reports, pull requests and machines its lines name,
+   *  newest first, each with its own count; `moreSubjects` more were named. */
+  subjects: readonly LogSubject[]
+  moreSubjects: number
 }
 
 export type LogGroupListing = {

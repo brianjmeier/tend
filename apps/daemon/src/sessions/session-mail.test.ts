@@ -38,7 +38,7 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { MAIL_TAIL } from "../state/mail-tail"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
-import { ProgramBusy, isRunningNeedsSteer, isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
+import { ProgramBusy, SessionResting, isRunningNeedsSteer, isTurnNotRunning, TurnNotRunning, type Terminal } from "../../../../packages/tend/src/index"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
@@ -3135,5 +3135,108 @@ describe("mail to a session that is compacting or switching its program (R-260, 
     expect(lane.reported.filter((line) => line.includes(`mail could not be delivered to "${lane.recipient}"`))).toHaveLength(1)
     expect(lane.live().map((entry) => entry.delayMs)).toEqual([RIDE_OUT_LADDER_MS[0]!])
     expect(lane.warned).toEqual([])
+  })
+})
+
+describe("mail to a session whose program rests while its record says it runs (R-267)", () => {
+  const restingRecipient = async (revival: "wakes" | "stays-resting") => {
+    const world = await openWorld()
+    const recipient = await spawn(world, "Recipient")
+    await becomeConversation(world, recipient, { status: "idle", revision: 1 })
+    const fake = fakeTimers()
+    let clock = MAIL_CLOCK_AT
+    const reported: string[] = []
+    const warned: string[] = []
+    const revived: string[] = []
+    const delivered: string[] = []
+    const stuck: string[] = []
+    const program = { isRunning: false }
+    const delivery = createMailDelivery({
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      machineId: sessionRecord(world, recipient)!.machine,
+      timers: fake.timers,
+      now: () => clock,
+      report: (message) => { reported.push(message) },
+      warn: (message) => { warned.push(message) },
+      note: () => {},
+      port: {
+        readinessOf: () => MAIL_READY,
+        revive: async (id) => {
+          revived.push(id)
+          if (revival === "wakes") program.isRunning = true
+        },
+        deliverMail: async (id, message) => {
+          if (!program.isRunning) throw new SessionResting(id)
+          delivered.push(message)
+          return { spoken: Promise.resolve() }
+        },
+        markBusyStuck: (id, reason) => { stuck.push(`${id} ${reason}`) },
+      },
+    })
+    const nudge = async (subtitle: string) => {
+      await world.writer.write((document) => ({
+        ...document,
+        stations: document.stations.map((station) => ({
+          ...station,
+          sessions: station.sessions.map((session) => session.id === recipient ? { ...session, subtitle } : session),
+        })),
+      }))
+      await delivery.settled()
+    }
+    const live = () => fake.scheduled.filter((entry) => !entry.cleared)
+    const fireStuck = async () => {
+      clock += MAIL_BUSY_STUCK_MS
+      const entry = live().find((scheduled) => scheduled.delayMs === MAIL_BUSY_STUCK_MS)
+      entry!.cleared = true
+      entry!.callback()
+      await delivery.settled()
+    }
+    const send = async (body: string) => {
+      await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body }, asUser)
+      delivery.start()
+      await delivery.settled()
+    }
+    return { recipient, reported, warned, revived, delivered, stuck, program, live, nudge, fireStuck, send }
+  }
+
+  test("mail that may wake it revives the session and is delivered, with no error logged", async () => {
+    const lane = await restingRecipient("wakes")
+    await lane.send("read this when you wake")
+
+    expect(lane.revived).toEqual([lane.recipient])
+    expect(lane.delivered).toHaveLength(1)
+    expect(lane.delivered[0]).toContain("read this when you wake")
+    expect(lane.reported).toEqual([])
+    expect(lane.warned).toEqual([])
+  })
+
+  test("mail its revival cannot reach waits with no error, is surfaced once past the bound, and is delivered once the session runs", async () => {
+    const lane = await restingRecipient("stays-resting")
+    await lane.send("still owed")
+    await lane.nudge("one")
+    await lane.nudge("two")
+
+    expect(lane.delivered).toEqual([])
+    expect(lane.reported).toEqual([])
+    expect(lane.warned).toEqual([])
+    expect(lane.live().filter((entry) => RIDE_OUT_LADDER_MS.includes(entry.delayMs) || entry.delayMs === MAIL_WAKE_SLOW_MS)).toEqual([])
+
+    await lane.fireStuck()
+    await lane.nudge("three")
+
+    expect(lane.warned).toHaveLength(1)
+    expect(lane.warned[0]).toContain(lane.recipient)
+    expect(lane.warned[0]).toContain("resting")
+    expect(lane.stuck).toEqual([])
+    expect(lane.reported).toEqual([])
+
+    lane.program.isRunning = true
+    await lane.nudge("four")
+
+    expect(lane.delivered).toHaveLength(1)
+    expect(lane.warned).toHaveLength(1)
+    expect(lane.reported).toEqual([])
+    expect(lane.live()).toEqual([])
   })
 })

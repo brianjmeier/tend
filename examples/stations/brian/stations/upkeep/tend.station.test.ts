@@ -38,7 +38,9 @@ const agentFiling = (id: string, callsign: string): ReportFiling => ({
 const reportOf = (number: number, filings: readonly ReportFiling[], machine = "brian@dev-brian"): Report =>
   ({ machine, number, revision: number, title: "Push refused on an ADR", build: "0.0.1-alpha.89", fold: "call:x", count: filings.length, filings })
 
-const group = (key: string, message: string, lastAt = NOW): LogGroup =>
+type OlderGroup = Omit<LogGroup, "subjects" | "moreSubjects">
+
+const group = (key: string, message: string, lastAt = NOW): OlderGroup =>
   ({ key, kind: "git", message, detail: [], count: 3, firstAt: new Date(NOW - 60 * 60 * 1000).toISOString(), lastAt: new Date(lastAt).toISOString() })
 
 const DEVBOX = "brian@dev-brian"
@@ -214,8 +216,8 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
     },
     spawnHeld: () => reached,
     releaseSpawn: () => { releaseHeld() },
-    log: (...next: LogGroup[]) => { groups = next },
-    logDevbox: (...next: LogGroup[]) => { devboxGroups = next },
+    log: (...next: OlderGroup[]) => { groups = next as LogGroup[] },
+    logDevbox: (...next: OlderGroup[]) => { devboxGroups = next as LogGroup[] },
     health: (here: StationHealth[], there: StationHealth[]) => { local = here; devbox = there },
     stoppable: () => { stop = new AbortController(); return stop },
     waitOn: (prefix: string) => { waiting.add(prefix) },
@@ -882,6 +884,20 @@ test("the watcher hands only new log groups to Luna, at most every five minutes"
   const latest = f.kit.get(watcher.id).prompts.slice(told).map((prompt) => prompt.message).join("\n")
   expect(latest).toContain("a source publication relay pass failed:")
   expect(latest).not.toContain("not a git repository")
+})
+
+test("a group naming its sessions reaches the watcher as its count across them and each session's own count (R-267)", async () => {
+  const f = fixture()
+  const at = new Date(NOW).toISOString()
+  f.log({
+    ...group("error\nmail", '[tend] mail could not be delivered to "sess-2d37149b-f53a":'),
+    subjects: [{ id: "sess-2d37149b-f53a", count: 2, firstAt: at, lastAt: at }, { id: "sess-481fd624-aaaa", count: 1, firstAt: at, lastAt: at }],
+    moreSubjects: 0,
+  } as OlderGroup)
+  await f.loop()
+  const told = f.kit.get(f.lastDraw().watcher.session!).prompts.map((prompt) => prompt.message).join("\n")
+  expect(told).toContain("3 times across 2 sessions since")
+  expect(told).toContain(`sess-2d37149b-f53a 2 times, last at ${at}; sess-481fd624-aaaa 1 time, last at ${at}`)
 })
 
 test("off, the watcher reads no logs and rests Luna; reports still arrive; on again, it reads", async () => {

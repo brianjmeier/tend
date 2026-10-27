@@ -25,6 +25,7 @@ test("keeps error lines, folding the same message whatever ids and counts it car
     `    TypeError: The connection was closed.`,
     `        at async <anonymous> (/$bunfs/root/tend-daemon:433:10168)`,
     `${at(3)} error [tend] machine brian@dev-brian request to /v1/rpc/sessions.agentInfo failed: The connection was closed.`,
+    `    TypeError: The connection was closed.`,
     `${at(4)} error [tend] session sess-bd53e245-a755 recovered after 3 failed pass(es)`,
     `${at(5)} error [tend] session sess-0aa11bb2-c3d4 recovered after 12 failed pass(es)`,
     `${at(6)} warn  [tend] actions.prs.choose answered: Not while the person is away.`,
@@ -35,7 +36,7 @@ test("keeps error lines, folding the same message whatever ids and counts it car
     ["error", 2, "[tend] machine brian@dev-brian request to /v1/rpc/sessions.agentInfo failed: The connection was closed."],
     ["error", 2, "[tend] session sess-0aa11bb2-c3d4 recovered after 12 failed pass(es)"],
   ])
-  expect(groups[0]).toMatchObject({ firstAt: at(2), lastAt: at(3), detail: ["TypeError: The connection was closed.", "    at async <anonymous> (/$bunfs/root/tend-daemon:433:10168)"] })
+  expect(groups[0]).toMatchObject({ firstAt: at(2), lastAt: at(3), detail: ["TypeError: The connection was closed."] })
 })
 
 test("names actions that threw, git exiting 128 and stalls, and leaves an action's own refusal out", async () => {
@@ -88,4 +89,44 @@ test("a byte that is not UTF-8 does not move where the next read starts", async 
   await groups.read()
   log.append(`${at(2)} error [tend] station reconciliation failed:\n`)
   expect((await groups.read()).map((group) => group.message)).toEqual(["[tend] child said \uFFFD\uFFFD", "[tend] station reconciliation failed:"])
+})
+
+const undelivered = (second: number, session: string, reason: string) =>
+  `${at(second)} error [tend] mail could not be delivered to "${session}":\n    The session "${session}" ${reason}\n`
+
+test("each reason of one message is its own group, and each group counts its subjects apart (R-267)", async () => {
+  const log = memoryLog()
+  log.append([
+    undelivered(1, "sess-aaaa1111-0001", "is compacting."),
+    undelivered(2, "sess-aaaa1111-0001", "is compacting."),
+    undelivered(3, "sess-aaaa1111-0001", "is compacting."),
+    undelivered(4, "sess-bbbb2222-0002", "is resting — revive it first."),
+    undelivered(5, "sess-bbbb2222-0002", "is resting — revive it first."),
+  ].join(""))
+  const groups = await createLogGroups({ path: "/state/daemon.log", file: log.file }).read()
+  expect(groups.map((group) => [group.count, group.detail[0], group.subjects, group.moreSubjects])).toEqual([
+    [3, 'The session "sess-aaaa1111-0001" is compacting.', [{ id: "sess-aaaa1111-0001", count: 3, firstAt: at(1), lastAt: at(3) }], 0],
+    [2, 'The session "sess-bbbb2222-0002" is resting — revive it first.', [{ id: "sess-bbbb2222-0002", count: 2, firstAt: at(4), lastAt: at(5) }], 0],
+  ])
+})
+
+test("a group names its pull requests, reports and machines as subjects, newest first", async () => {
+  const log = memoryLog()
+  log.append([
+    `${at(1)} error [tend] machine brian@dev-brian request to /v1/rpc/prs.view failed for #3820:`,
+    `${at(2)} error [tend] machine brian@dev-brian request to /v1/rpc/prs.view failed for #3821:`,
+    "",
+  ].join("\n"))
+  const [group] = await createLogGroups({ path: "/state/daemon.log", file: log.file }).read()
+  expect(group!.subjects.map((subject) => [subject.id, subject.count])).toEqual([["brian@dev-brian", 2], ["#3821", 1], ["#3820", 1]])
+})
+
+test("a group keeps twenty subjects and counts the rest as more", async () => {
+  const log = memoryLog()
+  log.append(Array.from({ length: 25 }, (_, index) => undelivered(index, `sess-${String(index).padStart(4, "0")}aaaa`, "is resting — revive it first.")).join(""))
+  log.append(undelivered(30, "sess-0024aaaa", "is resting — revive it first."))
+  const [group] = await createLogGroups({ path: "/state/daemon.log", file: log.file }).read()
+  expect(group!.count).toBe(26)
+  expect(group!.subjects).toHaveLength(20)
+  expect(group!.moreSubjects).toBe(5)
 })

@@ -1,4 +1,4 @@
-import type { LogGroup } from "../../../../packages/tend/src/index"
+import type { LogGroup, LogSubject } from "../../../../packages/tend/src/index"
 
 export type LogFile = {
   stat(path: string): Promise<{ readonly size: number; readonly ino: number } | null>
@@ -20,6 +20,12 @@ const VARYING: readonly (readonly [RegExp, string])[] = [
   [/\b[0-9a-f]{12,}\b/giu, "<hex>"],
   [/\d+/gu, "#"],
 ]
+
+const SUBJECTS_KEPT = 20
+const SUBJECT = /\bsess-[0-9a-f]+(?:-[0-9a-f]+)*|\bR-\d+\b|#\d+\b|\b[\w.-]+@[\w.-]+\b/giu
+
+const subjectsIn = (lines: readonly string[]): readonly string[] =>
+  [...new Set(lines.flatMap((line) => line.match(SUBJECT) ?? []))]
 
 const shapeOf = (message: string): string => VARYING.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), message)
 
@@ -48,14 +54,24 @@ const entriesOf = (text: string): Entry[] => {
 export const createLogGroups = (options: { path: string; file: LogFile }) => {
   let offset = 0
   let ino: number | null = null
-  const groups = new Map<string, LogGroup>()
+  const groups = new Map<string, Omit<LogGroup, "subjects" | "moreSubjects">>()
+  const subjects = new Map<string, Map<string, LogSubject>>()
+  const more = new Map<string, Set<string>>()
   let tail: Promise<unknown> = Promise.resolve()
 
   const take = (entry: Entry): void => {
     const kind = kindOf(entry.level, entry.message)
     if (kind === null) return
-    const key = `${kind}\n${shapeOf(entry.message)}`
+    const key = `${kind}\n${shapeOf(entry.message)}\n${shapeOf(entry.detail[0] ?? "")}`
     const held = groups.get(key)
+    const named = subjects.get(key) ?? new Map<string, LogSubject>()
+    subjects.set(key, named)
+    for (const id of subjectsIn([entry.message, ...entry.detail.slice(0, 1)])) {
+      const subject = named.get(id)
+      if (subject !== undefined) named.set(id, { ...subject, count: subject.count + 1, lastAt: entry.at })
+      else if (named.size < SUBJECTS_KEPT) named.set(id, { id, count: 1, firstAt: entry.at, lastAt: entry.at })
+      else more.set(key, (more.get(key) ?? new Set<string>()).add(id))
+    }
     groups.set(key, held === undefined
       ? { key, kind, message: entry.message, detail: entry.detail, count: 1, firstAt: entry.at, lastAt: entry.at }
       : { ...held, message: entry.message, detail: entry.detail.length > 0 ? entry.detail : held.detail, count: held.count + 1, lastAt: entry.at })
@@ -63,7 +79,7 @@ export const createLogGroups = (options: { path: string; file: LogFile }) => {
 
   const scan = async (): Promise<readonly LogGroup[]> => {
     const stat = await options.file.stat(options.path)
-    if (stat === null) return [...groups.values()]
+    if (stat === null) return listed()
     if (stat.ino !== ino || stat.size < offset) {
       ino = stat.ino
       offset = 0
@@ -78,8 +94,14 @@ export const createLogGroups = (options: { path: string; file: LogFile }) => {
         offset += complete
       }
     }
-    return [...groups.values()]
+    return listed()
   }
+
+  const listed = (): readonly LogGroup[] => [...groups.values()].map((group) => ({
+    ...group,
+    subjects: [...(subjects.get(group.key)?.values() ?? [])].sort((a, b) => b.lastAt.localeCompare(a.lastAt) || b.count - a.count),
+    moreSubjects: more.get(group.key)?.size ?? 0,
+  }))
 
   return {
     read: (): Promise<readonly LogGroup[]> => {

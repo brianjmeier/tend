@@ -509,7 +509,7 @@ describe("the user's session procedures", () => {
   })
 
   test("the person reads this daemon's log groups, and an agent cannot", async () => {
-    const group = { key: "error\nx", kind: "error" as const, message: "x", detail: [], count: 2, firstAt: "a", lastAt: "b" }
+    const group = { key: "error\nx", kind: "error" as const, message: "x", detail: [], count: 2, firstAt: "a", lastAt: "b", subjects: [], moreSubjects: 0 }
     const { writer, procedures } = await openWorld({ logGroups: { machine: "local", groups: { read: async () => [group] } } })
     expect(await procedures["logs.groups"]!({})).toEqual({ hosts: [{ machine: "local", local: true, groups: [group] }], unreachable: [] })
     await expect(procedures["logs.groups"]!({}, { caller: { kind: "agent", sessionId: "s", callsign: "called-s", stationId: "workers", token: "t" } })).rejects.toThrow()

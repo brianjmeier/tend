@@ -43,7 +43,7 @@ const speccing: DrawnCase = { ...ready, id: "R-15", title: "Tend ran git outside
 const installing: DrawnCase = { ...ready, id: "R-13", title: "The fold reads as a heavy band", phase: "installing", source: "you", count: 1, session: "sess-13", question: null, said: { kind: "conversation" }, outcome: { kind: "landed", commit: "abc1234", size: "install" } };
 
 const watching: DrawnWatcher = { on: true, session: "sess-luna", lastPassAt: "2026-10-09T11:58:00.000Z", filtered: 41, sent: 3, filed: 1,
-	groups: [{ key: "local\ngit", machine: "local", kind: "git", message: "fatal: not a git repository", count: 3, detail: [], firstAt: "2026-10-09T11:00:00.000Z", lastAt: "2026-10-09T11:57:00.000Z", recurring: false }] };
+	groups: [{ key: "local\ngit", machine: "local", kind: "git", message: "fatal: not a git repository", count: 3, detail: [], firstAt: "2026-10-09T11:00:00.000Z", lastAt: "2026-10-09T11:57:00.000Z", recurring: false, subjects: [], moreSubjects: 0 }] };
 
 const failingPrs: DrawnStation = { key: "brian@dev-brian/prs", stationId: "prs", machine: "brian@dev-brian", title: "Pull requests", phase: "failing",
 	failure: { kind: "stopped-after-failure", detail: "Stopped: its code failed again after a restart", stack: [] }, fix: null, fixer: null, meta: "brian@dev-brian · Stopped: its code failed again after a restart" };

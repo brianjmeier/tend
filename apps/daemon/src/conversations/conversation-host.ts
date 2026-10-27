@@ -51,6 +51,7 @@ import {
   type UsageLimit,
   TurnNotRunning,
   ProgramBusy,
+  SessionResting,
   type ProgramBusyReason,
   modelNameOf,
 } from "../../../../packages/tend/src/index"
@@ -1617,7 +1618,7 @@ export const createConversationHost = (options: {
     requireConversation(id)
     const current = running.get(id)
     if (current === undefined) {
-      speakably(`The session "${id}" is resting — revive it first.`)
+      throw new SessionResting(id)
     }
     return current
   }
