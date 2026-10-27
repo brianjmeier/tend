@@ -863,6 +863,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     stateFile: () => files.get(statePath)!,
     stacksFile: () => files.get(`${statePath}.stacks.json`),
     setStacksFile: (text: string) => { files.set(`${statePath}.stacks.json`, text) },
+    writeLadder: (ladders: Record<number, unknown>) => { files.set(`${statePath}.ladder.json`, JSON.stringify({ version: 1, ladders })) },
     lastReadFile: () => files.get(`${statePath}.last-read.json`) ?? null,
     writeLastRead: (text: string) => { files.set(`${statePath}.last-read.json`, text) },
     tick: async () => {
@@ -889,8 +890,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     reviewers: {
       set: (logins: string[], project: string | null = null) => store.reviewers.set({ logins, project }, "brian"),
       clear: () => store.reviewers.clear(),
+      sourcesOf: (pr: number) => store.reviewers.sourcesOf(pr),
     },
-    climb: () => store.climb({ ask: async () => null, answerOf: () => null }),
+    climb: (asker: Parameters<typeof store.climb>[0] = { ask: async () => null, answerOf: () => null }) => store.climb(asker),
     reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
     rebootRemembering: async (pr: number, change: (memory: StoredMemory) => StoredMemory) => {
       const saved = JSON.parse(files.get(statePath)!) as { memories: Record<string, StoredMemory> }

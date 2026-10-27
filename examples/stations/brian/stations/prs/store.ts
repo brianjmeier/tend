@@ -27,7 +27,8 @@ import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
 import { openSelfReviewOf } from "./obligations"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
-import { climb, type LadderIo } from "./ladder"
+import { climb, readAnswer, type LadderIo } from "./ladder"
+import { sourceWords, withoutReviewerAsk, type ReviewerSource } from "./lib/reviewer-requests"
 import { readReviewerRule, reviewerRulePath, reviewerRuleText, reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { reviewWaitedHoursOf } from "./progress"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
@@ -441,6 +442,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let departures = new Map<number, Departure>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
   let ladders = new Map<number, Ladder>()
+  const requested = new Map<number, readonly ReviewerSource[]>()
   let reviewerRule: ReviewerRule | null = null
   const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
   let filings = new Map<number, readonly Filing[]>()
@@ -1548,7 +1550,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
 
   const actions = {
     choose,
-    fix:       (n: number, words: string | null, speaker: Speaker, authority: CallerKind) => {
+    fix:       (n: number, asked: string | null, speaker: Speaker, authority: CallerKind) => {
+      const words = withoutReviewerAsk(asked)
       const pr = core.subjectOf(n)
       if (authority === "agent" && pr?.gh.isAdr) {
         if (pr.memory.landing?.by === "fix" && pr.memory.landing.land === false)
@@ -1672,8 +1675,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       ready: (n) => setDraft(n, false),
       close: actions.close,
       mute: actions.mute,
-      requestReview: async (n, reviewers) => {
+      requestReview: async (n, reviewers, source) => {
         await io.github.requestReview(n, reviewers)
+        requested.set(n, [...(requested.get(n) ?? []), source])
+        console.info(`[prs] #${n}: asked ${reviewers.join(", ")} to review, by ${sourceWords(source)}.`)
         core.quicken()
       },
     },
@@ -1686,8 +1691,18 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     for (const subject of core.read().subjects) core.amend(subject.gh.number, (item) => ({ ...item, climb: climbOf(item.gh) }))
     return rule
   }
+  const answeredSource = (n: number): readonly ReviewerSource[] => {
+    const answer = ladders.get(n)?.asked?.answer ?? null
+    const reading = answer === null ? null : readAnswer(answer)
+    return reading === null || reading.act !== "reviewers" || (reading.names.length > 0 && !reading.names.includes(n)) ? [] : [{ kind: "answer", answer: reading.words, logins: reading.reviewers }]
+  }
   const reviewers = {
     read: (): ReviewerRule | null => reviewerRule,
+    sourcesOf: (n: number): readonly ReviewerSource[] => {
+      const gh = core.subjectOf(n)?.gh
+      const byRule = gh === undefined ? [] : reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh))
+      return [...(requested.get(n) ?? []), ...answeredSource(n), ...(byRule.length === 0 ? [] : [{ kind: "rule" as const, logins: byRule }])]
+    },
     set: async (input: { logins: readonly string[]; project: string | null }, by: string) => ruled(ruleOf(input, filing.index.projects, io.now(), by)),
     clear: () => ruled(null),
   }

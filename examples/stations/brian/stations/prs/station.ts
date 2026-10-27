@@ -47,7 +47,7 @@ import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { githubNameOf } from "./lib/managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
-import { prWrites, WRITE_ACTIONS, type GateOf } from "./writes";
+import { prWrites, WRITE_ACTIONS, type GateOf, type ReviewerSourcesOf } from "./writes";
 import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { writeActionsOf } from "./write-actions";
 
@@ -274,7 +274,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		const gate = repo === repository ? openGateOf(await leases.book(), pr) : null;
 		return gate === null ? null : gateRefusal(pr, gate);
 	};
-	const writes = prWrites({ ...github, gateOf, droppingAutoMerge: async (repo, pr, by, method) => {
+	const reviewerSourcesOf: ReviewerSourcesOf = async (repo, pr) => (repo === repository ? (await storeOf()).reviewers.sourcesOf(pr) : []);
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
@@ -677,7 +678,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: logsInput, access: "all",
 				run: reading(reads.logs),
 			},
-			...writeActionsOf(writes, repository, reads.repositories, reading),
+			...writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller.kind))),
 			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
 			babysit: {
 				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",

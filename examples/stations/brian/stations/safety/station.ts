@@ -7,6 +7,7 @@ import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-sa
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
+import { BRIAN_CHOOSES_REVIEWERS, requestsReviewerByShell, requestsReviewerByTool } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, STOPPED_VERDICT, type HeldChecks } from "./reviewer";
@@ -102,6 +103,10 @@ const parseOrNull = (text: string): unknown => {
 };
 
 const GITHUB_REF_WRITES: readonly string[] = ["push_files", "create_or_update_file", "delete_file", "create_branch", "update_ref", "merge_pull_request", "update_pull_request_branch"];
+const PRS_STATION = "prs";
+const prsReviewerRequest = (call: GatedCall): boolean =>
+	call.caller.stationId === PRS_STATION && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
+
 const githubRefWrite = (call: GatedCall): boolean => {
 	if (call.kind !== "mcp") return false;
 	const [, server = "", name = ""] = /^mcp__(.+)__([^_].*?)$/.exec(call.tool) ?? [];
@@ -213,6 +218,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const checked = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
+		if (prsReviewerRequest(call)) return { allow: false, reason: BRIAN_CHOOSES_REVIEWERS };
 		const pushes = pushTargets(call);
 		const leaseRefused = await leaseRefusalOf(call, pushes);
 		if (leaseRefused !== null) return { allow: false, reason: leaseRefused };

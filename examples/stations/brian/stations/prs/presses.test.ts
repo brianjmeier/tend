@@ -285,6 +285,17 @@ describe("a reviewer that has returned may still revise its draft", () => {
 });
 
 describe("what Brian types reaches the worker", () => {
+	test("a fix instruction that asks to request a reviewer still starts the fixer, told that Brian chooses reviewers", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		const asked = "Fix CI, then request a human reviewer (REDDITARUN) and report";
+		await tend.press.fix(3462, asked, "lead");
+		const told = `${asked}\n\nDo not request reviewers; Brian chooses them.`;
+		expect((await tend.remembered(3462)).instructions).toEqual([told]);
+		await tend.tick();
+		expect(JSON.stringify(tend.happened)).toContain(JSON.stringify(`steady-lead says: ${told}`).slice(1, -1));
+		expect(row(tend, 3462)).toMatchObject({ plate: "working" });
+	});
+
 	test("Fix with words on a PR that owes nothing is its own work: the row shows the fixer, and the words follow its brief as his own turn", async () => {
 		const tend = await standing({ prs: [mine()] });
 		await tend.press.fix(3462, "rebase first, then squash the fixups");

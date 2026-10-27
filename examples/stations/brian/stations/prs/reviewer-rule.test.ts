@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
+import { sourceNaming } from "./lib/reviewer-requests";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
 
@@ -34,4 +35,37 @@ test("a rule naming a project Backlog does not know, or a login GitHub could not
 	await expect(tend.reviewers.set(["tarun"], "nope")).rejects.toThrow("No Linear project “nope”");
 	await expect(tend.reviewers.set(["-bad-"])).rejects.toThrow("is not a GitHub login");
 	expect(tend.draw().reviewerRule).toBeNull();
+});
+
+const asking = (answer: string | null) => ({ ask: async () => ({ id: "ask-2" }), answerOf: (id: string) => (id === "ask-1" ? answer : null) });
+const standingAsk = (tend: Tend, pr: number) => {
+	const head = tend.store().listed().find((each) => each.gh.number === pr)!.gh.head;
+	tend.writeLadder({ [pr]: { head, quietSince: null, stalledSince: null, tried: [], parkedUntil: null, asked: { id: "ask-1", head, at: 0, why: "no reviewer asked", answer: null, replaces: [] } } });
+};
+
+test("Brian's answer “Request review from bob” requests bob, and bob alone stays his to name on that PR across a restart", async () => {
+	const tend = await tendOf({ prs: [mine(1, { isDraft: true }), mine(2, { isDraft: true })] });
+	stands.push(tend);
+	standingAsk(tend, 1);
+	await tend.reboot();
+	await tend.climb(asking("Request review from bob"));
+	expect(requested(tend)).toEqual([{ kind: "reviewRequested", pr: 1, reviewers: ["bob"] }]);
+	const answered = { kind: "answer", answer: "Request review from bob", logins: ["bob"] } as const;
+	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["bob"])).toEqual(answered);
+	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["alice"])).toBeNull();
+	expect(sourceNaming(tend.reviewers.sourcesOf(2), ["bob"])).toBeNull();
+	await tend.reboot();
+	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["bob"])).toEqual(answered);
+});
+
+test("Brian's reviewer rule naming tarun is the source of its own request, and of nobody else's", async () => {
+	const tend = await tendOf({ prs: [mine(1)] });
+	stands.push(tend);
+	await tend.reviewers.set(["tarun"]);
+	await tend.climb();
+	expect(requested(tend)).toEqual([{ kind: "reviewRequested", pr: 1, reviewers: ["tarun"] }]);
+	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["tarun"])).toEqual({ kind: "rule", logins: ["tarun"] });
+	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["REDDITARUN"])).toBeNull();
+	await tend.reviewers.clear();
+	expect(sourceNaming(tend.reviewers.sourcesOf(1), ["REDDITARUN"])).toBeNull();
 });

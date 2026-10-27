@@ -1,13 +1,15 @@
 import type { ActionProps, Tend } from "tend";
 
-import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type PrWrites } from "./writes";
+import { ATTACH_TO, MERGE_METHODS, PENDING_MOVES, VERDICTS, type PrWrites, type RequestReviewInput } from "./writes";
 
 type Run<Region, Card> = <I,>(act: (input: I) => Promise<unknown>) => (tend: Tend<Region, Card>, input: I, ctx: ActionProps) => Promise<unknown>;
 
 const SAFETY = "It changes GitHub, so it passes Safety like any outward call of yours.";
 const ANSWER = "Answers done (what changed) and now (state, draft, title, base, autoMerge, reviewDecision, url).";
 
-export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: string, repositories: readonly string[], run: Run<Region, Card>) => {
+type Requesting<Region, Card> = (tend: Tend<Region, Card>, input: RequestReviewInput, ctx: ActionProps) => Promise<unknown>;
+
+export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: string, repositories: readonly string[], run: Run<Region, Card>, requesting: Requesting<Region, Card>) => {
 	const repo = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${repositories.join(", ")}. Default ${repository}.` } } as const;
 	const pr = { pr: { type: "number", description: "The pull request number." } } as const;
 	const target = { ...repo, ...pr } as const;
@@ -99,8 +101,8 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 			input: target, access: "all", run: run(writes.reopen),
 		},
 		requestReview: {
-			description: `Ask people or teams to review a pull request. Inputs: pr, ${repoLine}, reviewers (GitHub logins, or org/team). ${ANSWER} ${SAFETY} Example: actions.prs.requestReview({ pr: 123, reviewers: ["alice"] }).`,
-			input: requestInput, access: "all", run: run(writes.requestReview),
+			description: `Ask people or teams to review a pull request. Inputs: pr, ${repoLine}, reviewers (GitHub logins, or org/team). Brian chooses reviewers: a session's request is refused unless Brian named exactly those logins on this PR, by his answer to the ladder's question or his reviewer rule. ${ANSWER} Also answers source: whose choice it was. ${SAFETY} Example: actions.prs.requestReview({ pr: 123, reviewers: ["alice"] }).`,
+			input: requestInput, access: "all", run: requesting,
 		},
 		dismiss: {
 			description: `Dismiss a review on a pull request. Inputs: pr, ${repoLine}, reviewId (from view's reviews), message (required: why). ${ANSWER} ${SAFETY} Example: actions.prs.dismiss({ pr: 123, reviewId: 98765, message: "Addressed in abc123; the reviewer is away." }).`,

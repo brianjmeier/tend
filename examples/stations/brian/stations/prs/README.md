@@ -835,7 +835,14 @@ Every write goes through Safety as the caller's own tool call.
   or submits or discards the pending one; approving or requesting changes on
   your own PR is refused as GitHub would. (`review` stays the press that
   starts the station's reviewer.)
-- `comment`, `requestReview`, `dismiss` (a message is required).
+- `comment`, `dismiss` (a message is required).
+- `requestReview`: Brian chooses reviewers. His own press requests anyone; a
+  session's request is refused unless Brian already named exactly those
+  logins on the PR, by his answer to the ladder's "Request review from …"
+  question or by his reviewer rule. Every answer, and every request the
+  station makes itself, records whose choice it was. A fix instruction that
+  asks to request a reviewer still starts the fixer, with "Do not request
+  reviewers; Brian chooses them." added.
 - `merge` (default squash; `auto` turns auto-merge on or off), `closePr` and
   `reopen`, only on your own PRs. A gated PR's merge, or turning auto-merge
   on, is refused with the gate's name. (`close` stays the page's close, which asks

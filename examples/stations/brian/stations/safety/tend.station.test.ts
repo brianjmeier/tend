@@ -272,6 +272,42 @@ describe("a PR's lease decides who pushes to its branch", () => {
 	});
 });
 
+describe("Brian chooses reviewers, so a PRs session cannot request one by hand", () => {
+	const ALLOWING = JSON.stringify({ bash: { allow: ["gh *", "cd *"] }, tend: { mcp: { allow: ["mcp__*"] } } });
+	const fixer = { stationId: "prs", displayName: "fixer", refs: [] };
+	const BRIAN_CHOOSES = "Brian chooses reviewers: request one through the ladder's question or his reviewer rule.";
+
+	test("a PRs worker's gh reviewer request is refused in Brian's words, however it is written", async () => {
+		const { judge, spawned } = world({ [RULES]: ALLOWING });
+		for (const words of [
+			"gh pr edit 4098 --add-reviewer REDDITARUN",
+			"gh pr edit 4098 --repo acme/app --add-reviewer=REDDITARUN",
+			"cd /work/tend && gh pr create --fill -r alice",
+			"gh api -X POST repos/acme/app/pulls/4098/requested_reviewers -f 'reviewers[]=REDDITARUN'",
+			"gh api repos/acme/app/pulls/4098/requested_reviewers -f reviewers[]=alice",
+		]) {
+			expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: words }))).toEqual({ allow: false, reason: BRIAN_CHOOSES });
+		}
+		expect(spawned).toEqual([]);
+	});
+
+	test("a PRs worker's GitHub tool that requests reviewers is refused the same way", async () => {
+		const { judge } = world({ [RULES]: ALLOWING });
+		const mcp = (tool: string, input: object) => callOf({ sessionId: "fixer-1", caller: fixer, kind: "mcp", door: "mcp", tool, subject: `${tool} ${JSON.stringify(input)}`, input });
+		expect(await judge(mcp("mcp__github__request_copilot_review", { pullNumber: 4098 }))).toEqual({ allow: false, reason: BRIAN_CHOOSES });
+		expect(await judge(mcp("mcp__github__update_pull_request", { pullNumber: 4098, reviewers: ["alice"] }))).toEqual({ allow: false, reason: BRIAN_CHOOSES });
+		expect(await judge(mcp("mcp__github__update_pull_request", { pullNumber: 4098, title: "x" }))).toMatchObject({ allow: true });
+	});
+
+	test("reading requested reviewers, other gh writes, and other stations' sessions follow the rules alone", async () => {
+		const { judge } = world({ [RULES]: ALLOWING });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh api repos/acme/app/pulls/4098/requested_reviewers" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh api -X DELETE repos/acme/app/pulls/4098/requested_reviewers -f reviewers[]=bot" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ sessionId: "fixer-1", caller: fixer, subject: "gh pr edit 4098 --add-label ready" }))).toMatchObject({ allow: true });
+		expect(await judge(callOf({ subject: "gh pr edit 4098 --add-reviewer alice" }))).toMatchObject({ allow: true });
+	});
+});
+
 describe("Workers actions the Lead Worker also holds", () => {
 	const ALLOWING = JSON.stringify({ tend: { tend: { allow: ["actions.*"] } } });
 	const workersCall = (caller: GatedCall["caller"], tool: string, policy: string | null) => callOf({

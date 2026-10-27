@@ -4,6 +4,7 @@ import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Approval, ty
 import { isRebaseRefused } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
+import { NEVER_REQUEST_REVIEWERS } from "./lib/reviewer-requests"
 import { clip } from "./lib/text"
 import { earlierRoundWords, needsChangesLine, reviseOrAsk, type LoopNouns } from "./lib/revision-loop"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
@@ -138,6 +139,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     standalone.length > 0 && `- ${standalone.length} standalone PR comment since this head (by ${[...new Set(standalone.map((comment) => `@${comment.by}`))].join(", ")}): read it; if it asks for no change, reply if useful and file \`nothing\`, leaving the head untouched.`,
     `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
+    NEVER_REQUEST_REVIEWERS,
     pr.gh.isAdr ? "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve." : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
     pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
     pr.gh.promoteFrom === null && HELD_EXPLANATION,
@@ -154,6 +156,7 @@ export const guidedBrief = (pr: PullRequest, question: string, option: QuestionO
   "The fixer wrote these steps for you. Follow them as written and do nothing they do not ask:",
   guidance,
   "If a step does not work as written, or leaves a choice open, do not improvise: file `question` saying what stopped you, or `failed` with the reason. The fixer is woken at once with your words and your transcript.",
+  NEVER_REQUEST_REVIEWERS,
   LANDING_JUDGMENT,
   FIX_LANDING,
   ...FIX_REPORT,
@@ -229,6 +232,7 @@ export const reviseBrief = (pr: PullRequest, review: Review) => lines([
   `Self-review of PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(review.head)} asked for changes. This is the PR you built; work in its checkout and start with \`git status\`.`,
   reviewForAuthor(pr, review),
   "Treat every finding as a hypothesis; address the ones that hold, test and typecheck the touched scope, commit only this PR's branch and push without force. If you disagree with a finding, finish with your reasons instead of a change.",
+  NEVER_REQUEST_REVIEWERS,
   reviseOrAsk("ask the person one concrete question with the choices with `sessions_ask`, waits true, and end your turn; the answer reaches you as mail"),
 ])
 

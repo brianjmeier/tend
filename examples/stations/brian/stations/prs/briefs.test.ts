@@ -4,7 +4,9 @@ import { describe, expect, test } from "bun:test";
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
-import { CLOSER_REVIEW, fixBrief, followupsBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief, verdictBrief } from "./briefs";
+import { CLOSER_REVIEW, fixBrief, followupsBrief, guidedBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, reviseBrief, selfReviewBrief, verdictBrief } from "./briefs";
+import { leadSkill } from "./lead";
+import { LEAD_NEVER_REQUESTS_REVIEWERS, NEVER_REQUEST_REVIEWERS } from "./lib/reviewer-requests";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { saidOf, type Speaker } from "./lib/lanes/lane";
 import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
@@ -311,4 +313,13 @@ describe("no brief names a person", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME] }, "yes, on");
 		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV, null), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" }, false)]) expect(brief).not.toMatch(/Brian/);
 	});
+});
+
+test("every PRs worker that touches GitHub, and the lead, is told in one sentence never to request reviewers", () => {
+	const pr = pull({ number: 7, author: ME, ci: "failing" });
+	const review: Review = { kind: "reviewed", head: pr.gh.head, verdict: "REQUEST_CHANGES", summary: "s", findings: ["f"], land: false, heldFor: [], why: "w" };
+	for (const brief of [fixBrief(pr, ME), guidedBrief(pr, "q", { label: "Do it", consequence: "c", press: "guided", guidance: "steps" }, "steps"), reviseBrief(pr, review)]) {
+		expect(brief).toContain(NEVER_REQUEST_REVIEWERS);
+	}
+	expect(leadSkill("prs").rules).toContain(LEAD_NEVER_REQUESTS_REVIEWERS);
 });

@@ -2,6 +2,7 @@ import { isAbsolute, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "./lib/managed-command";
+import { BRIAN_CHOOSES_REVIEWERS, sourceNaming, sourceWords, type ReviewerSource } from "./lib/reviewer-requests";
 import { count, field, githubCalls, graphqlArgv, list, Refused, text, type Repository } from "./github-calls";
 
 const SOURCE = "prs.writes";
@@ -81,7 +82,10 @@ const whole = (value: number | undefined, name: string): void => {
 export type DroppingAutoMerge = (repo: string, pr: number, by: DroppedBy, method: MergeMethod) => Promise<void>;
 
 export type GateOf = (repo: string, pr: number) => Promise<string | null>;
-export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf }) => {
+/** Brian's standing sources of reviewers on a PR: his ladder answer naming them, and his reviewer rule. */
+export type ReviewerSourcesOf = (repo: string, pr: number) => Promise<readonly ReviewerSource[]>;
+export type RequestedBy = "user" | "agent";
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -290,13 +294,21 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		return { repo: repo.full, pr: input.pr, done: `Reopened #${input.pr}.`, now: await settled(repo, input.pr) };
 	};
 
-	const requestReview = async (input: RequestReviewInput) => {
+	const sourceOf = async (repo: Repository, pr: number, reviewers: readonly string[], by: RequestedBy): Promise<ReviewerSource> => {
+		if (by === "user") return { kind: "press" };
+		const source = sourceNaming(await reviewerSourcesOf(repo.full, pr), reviewers);
+		if (source === null) throw new Refused(BRIAN_CHOOSES_REVIEWERS);
+		return source;
+	};
+
+	const requestReview = async (input: RequestReviewInput, by: RequestedBy) => {
 		const repo = repositoryOf(input.repo);
 		const reviewers = input.reviewers.map((reviewer) => reviewer.trim().replace(/^@/, "")).filter((reviewer) => reviewer !== "");
 		if (reviewers.length === 0) throw new Refused("requestReview needs at least one GitHub login in reviewers.");
+		const source = await sourceOf(repo, input.pr, reviewers, by);
 		const fields = reviewers.flatMap((reviewer) => (reviewer.includes("/") ? ["-f", `team_reviewers[]=${reviewer.split("/")[1]}`] : ["-f", `reviewers[]=${reviewer}`]));
 		await writing.call(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${input.pr}/requested_reviewers`, ...fields], about(repo, input.pr));
-		return { repo: repo.full, pr: input.pr, done: `Asked ${reviewers.join(", ")} to review #${input.pr}.`, now: await settled(repo, input.pr) };
+		return { repo: repo.full, pr: input.pr, done: `Asked ${reviewers.join(", ")} to review #${input.pr}.`, source: sourceWords(source), now: await settled(repo, input.pr) };
 	};
 
 	const dismiss = async (input: DismissInput) => {
@@ -325,7 +337,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 	});
 	return {
 		edit: guarded(edit), reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
-		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: guarded(requestReview), dismiss: guarded(dismiss), attach: guarded(attach),
+		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy) => guarded((target: RequestReviewInput) => requestReview(target, by))(input), dismiss: guarded(dismiss), attach: guarded(attach),
 	};
 };
 

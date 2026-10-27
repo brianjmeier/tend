@@ -3,6 +3,7 @@ import type { SessionAskRequest } from "tend"
 import { isStacked, short } from "./facts"
 import { engineFor, type Check } from "./lib/rules-engine"
 import { stationTroubleOf } from "./lib/lanes/station-trouble"
+import type { ReviewerSource } from "./lib/reviewer-requests"
 import { ageOf } from "./lib/text"
 import { hasLandedAt, NO_LADDER, type Ladder, type LadderAsk, type LaneName, type PullRequest, type Rung } from "./memory"
 import { owesFix } from "./obligations"
@@ -109,7 +110,7 @@ export type LadderIo = {
   startFixer: (n: number) => Promise<unknown>
   ask: (request: SessionAskRequest) => Promise<{ id: string } | null>
   answerOf: (ask: string) => string | null
-  answered: { fixer: (n: number, words: string | null) => Promise<unknown>; ready: (n: number) => Promise<unknown>; close: (n: number) => Promise<unknown>; mute: (n: number) => Promise<unknown>; requestReview: (n: number, reviewers: readonly string[]) => Promise<unknown> }
+  answered: { fixer: (n: number, words: string | null) => Promise<unknown>; ready: (n: number) => Promise<unknown>; close: (n: number) => Promise<unknown>; mute: (n: number) => Promise<unknown>; requestReview: (n: number, reviewers: readonly string[], source: ReviewerSource) => Promise<unknown> }
   save: (n: number, ladder: Ladder) => Promise<void>
   warn: (line: string) => void
 }
@@ -146,7 +147,7 @@ const ANSWER_ACTS: Readonly<Record<Act, Answer>> = {
       io.warn(`[prs] #${n}: Brian's answer “${reading.words}” names no GitHub login to ask for review, so the ladder asks again.`)
       return { ...standing, asked: null }
     }
-    await io.answered.requestReview(n, reading.reviewers)
+    await io.answered.requestReview(n, reading.reviewers, { kind: "answer", answer: reading.words, logins: reading.reviewers })
     return standing
   },
   close: acting((io, n) => io.answered.close(n)),
@@ -183,7 +184,7 @@ const RUNG_ACTS: Readonly<Record<Exclude<Rung, "ask">, (io: LadderIo, pr: PullRe
   "reclaim-lease": doing(async () => undefined),
   "fresh-checkout": doing(async () => undefined),
   "clear-promotion": doing(async () => undefined),
-  "request-review-by-rule": doing((io, pr) => io.answered.requestReview(pr.gh.number, pr.climb.reviewersByRule)),
+  "request-review-by-rule": doing((io, pr) => io.answered.requestReview(pr.gh.number, pr.climb.reviewersByRule, { kind: "rule", logins: pr.climb.reviewersByRule })),
 }
 
 /** The rule answers a question asked only because no reviewer was asked: the ladder lets it go. */

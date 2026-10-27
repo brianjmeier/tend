@@ -142,3 +142,13 @@ test("a PR babysitter whose roster record is gone gets it back on the next pass,
   const granted = await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === babysitter.id)!, held)
   expect(granted.flatMap((grant) => grant.operations)).toContain("actions.prs.report")
 })
+
+test("the PRs lead's actions.prs.requestReview naming someone Brian did not is refused in his words; his own press goes on to GitHub", async () => {
+  const s = await standing()
+  const station = s.open()
+  await s.pass(station)
+  const request = (caller: ActionProps["caller"]) => Promise.resolve(station.actions!.requestReview!.run(s.tend, { pr: 1, reviewers: ["REDDITARUN"] } as never, s.ctx(caller)))
+  await expect(request(agentCaller(s.lead.id))).rejects.toThrow("Brian chooses reviewers: request one through the ladder's question or his reviewer rule.")
+  const pressed = await request({ kind: "user" }).then(() => "", (error: Error) => error.message)
+  expect(pressed).not.toContain("Brian chooses reviewers")
+})

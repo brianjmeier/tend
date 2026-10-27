@@ -29,6 +29,11 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      started through another command such as `env git push`. Safety logs
      every push it allows to `leases/pushes.json`, so Pull Requests can say
      who moved a branch.
+   - **Reviewers** — Brian chooses reviewers. A Pull Requests session's
+     reviewer request by hand is refused before the rules, in his words:
+     `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to
+     `requested_reviewers` or a `requestReviews` mutation, and a GitHub tool
+     that requests reviewers (`lib/reviewer-requests.ts`).
    A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.

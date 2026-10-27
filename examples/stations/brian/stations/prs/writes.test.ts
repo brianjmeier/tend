@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
 import { cautiousGitHubRunner, createGitHubCommandService } from "./lib/github-service";
 import type { ManagedCommandResult } from "./lib/managed-command";
+import { BRIAN_CHOOSES_REVIEWERS, type ReviewerSource } from "./lib/reviewer-requests";
 import { prReads } from "./reads";
 import station from "./tend.station";
 import { prWrites, WRITE_ACTIONS } from "./writes";
@@ -16,7 +17,7 @@ const named = (argv: readonly string[], name: string) => argv[2] === "graphql" &
 const restPath = (argv: readonly string[]) => (argv[1] === "api" && argv[2] !== "graphql" ? argv.find((arg) => arg.startsWith("repos/")) ?? "" : "");
 const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.indexOf("-X") + 1]! : "GET");
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[] } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
@@ -42,7 +43,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null }), reads: prReads(shape) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async () => facts.sources ?? [] }), reads: prReads(shape) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -293,4 +294,35 @@ test("a pending move acts only on your own pending review of that pull request a
 	const none = world(() => undefined);
 	expect(await refusal(none.writes.reviewPr({ pr: 7, pending: "submit" }))).toContain("no pending review on #7");
 	expect(writesTo(none.calls)).toEqual([]);
+});
+
+const reviewerPosts = (calls: readonly (readonly string[])[]) => calls.filter((argv) => restPath(argv).endsWith("/requested_reviewers")).map((argv) => argv.filter((arg) => arg.startsWith("reviewers[]=")));
+
+test("an agent's reviewer request with no source of Brian's is refused in his words, and GitHub is never asked", async () => {
+	const { writes, calls } = world(() => undefined);
+	expect(await refusal(writes.requestReview({ pr: 4098, reviewers: ["REDDITARUN"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
+	expect(reviewerPosts(calls)).toEqual([]);
+});
+
+test("Brian's own press requests whoever he names, and says the request was his", async () => {
+	const { writes, calls } = world(() => undefined);
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["alice"] }, "user");
+	expect(reviewerPosts(calls)).toEqual([["reviewers[]=alice"]]);
+	expect(answer.source).toBe("Brian's own press");
+});
+
+test("after Brian answers “Request review from bob”, an agent may request bob on that PR but not alice", async () => {
+	const { writes, calls } = world(() => undefined, { sources: [{ kind: "answer", answer: "Request review from bob", logins: ["bob"] }] });
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["alice"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["bob", "alice"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["@bob"] }, "agent");
+	expect(reviewerPosts(calls)).toEqual([["reviewers[]=bob"]]);
+	expect(answer.source).toBe("Brian's answer “Request review from bob”");
+});
+
+test("with Brian's reviewer rule naming tarun, an agent may request tarun but nobody else", async () => {
+	const { writes, calls } = world(() => undefined, { sources: [{ kind: "rule", logins: ["tarun"] }] });
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["REDDITARUN"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
+	expect((await writes.requestReview({ pr: 7, reviewers: ["tarun"] }, "agent")).source).toBe("Brian's reviewer rule");
+	expect(reviewerPosts(calls)).toEqual([["reviewers[]=tarun"]]);
 });

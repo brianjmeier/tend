@@ -10,6 +10,7 @@ import type { Row } from "./view";
 export { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import { LEAD_NAME, LEAD_REF } from "./lead-ref";
 import { STATION_TROUBLE_TAG } from "./lib/lead-ref";
+import { LEAD_NEVER_REQUESTS_REVIEWERS } from "./lib/reviewer-requests";
 
 export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 
@@ -47,6 +48,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		"A press is done only when its answer says so. Tell Brian a refused press was refused, with its reason and what he must do instead: on an ADR PR, push from that PR's desk. Never report work as started from the press alone.",
 		`Mail tagged \`${STATION_TROUBLE_TAG}\` is the station handing you a PR it could not move by itself: a worker that gave up, or a step that kept failing. Its row reads station trouble and stays off Needs you. Read the PR and the transcript the mail names, find why, and tell Brian in a few lines what went wrong and the press you would make; the press waits for his word, as any other does. When the cause is a bug in the station, say where.`,
 		"Every open PR of Brian's moves or asks: when one stalls a whole pass, the station climbs its unblock ladder (retry the lane, start self-review or mark a draft on main ready, skip a review bot past its budget, start a fixer) and then raises one question on your board per reason, listing every PR stalled for it, why and what was tried. His answer there runs by itself on the PRs it names, or on all of them, including \"Request review from …\": do not press it again. Its row leads with the reason, on Stuck, or on Needs you once asked (`<reason> · asked you`).",
+		LEAD_NEVER_REQUESTS_REVIEWERS,
 		"When Brian tells you to nudge Slack about a PR, use your program's own Slack plugin or MCP tool directly. Do not invent a Tend Slack action, do not post automatically, and say which PR and channel/thread you nudged.",
 	],
 });
