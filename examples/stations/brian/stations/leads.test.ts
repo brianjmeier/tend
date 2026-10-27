@@ -36,21 +36,13 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
     expect(configured.lead.skill).toContain("`talk-back`")
   })
 
-  test("it tells the lead how to find the other leads and mail them, and to wait for their talk-back", () => {
-    expect(configured.lead.skill).toContain("## Talk to the other leads")
-    expect(configured.lead.skill).toContain('`sessions.peers` `{kind: "leads", id: "lead"}`')
-    expect(configured.lead.skill).toContain("station's lead or a project's lead")
-    expect(configured.lead.skill).toContain("which Worker has PR #3958?")
-    expect(configured.lead.skill).toContain("You hear its answer once: its own mail if it writes you, otherwise its last message when it rests (Tend mails it, tagged `talk-back`)")
-    expect(configured.lead.skill).toContain("Tend carries that reply back to it, so never mail it an answer")
-  })
-
-  test("it talks to a project's lead first, mails only its own station's Workers itself, and asks another station's lead for that station's Workers", () => {
-    expect(configured.lead.skill).toContain("talk to that project lead first")
-    expect(configured.lead.skill).toContain("mail the project's Workers on your own station yourself only when it has no project lead or the lead cannot help")
-    expect(configured.lead.skill).toContain("Mail only your own station's Workers yourself; never a Worker on another station: ask that station's lead")
-    expect(configured.lead.skill).not.toContain("mail the callsign it gives you")
-    expect(configured.lead.skill).not.toContain("refuses a project ref")
+  test("it watches and never coordinates: no mail to other leads or another station's Workers, and no telling a Worker who does what", () => {
+    expect(configured.lead.skill).not.toContain("## Talk to the other leads")
+    expect(configured.lead.skill).not.toContain('`{kind: "leads", id: "lead"}`')
+    expect(configured.lead.skill).toContain("## You watch; you never coordinate")
+    expect(configured.lead.skill).toContain("Never mail another lead, never mail a Worker on another station, and never tell a Worker who does what")
+    expect(configured.lead.skill).toContain("which code and the project's lock keeper settle, never a lead")
+    expect(configured.lead.skill).not.toContain("talk to that project lead first")
   })
 
   test("it waits by arming a watch on the facts its station publishes, never by polling, and holds the watch actions", () => {
@@ -69,7 +61,7 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
   })
 })
 
-describe("the leads ref lists every lead", () => {
+describe("the leads ref lists only project leads", () => {
   const board = [
     { id: "workers-lead", refs: CONFIGURED[0]!.lead.refs() },
     { id: "prs-lead", refs: CONFIGURED[1]!.lead.refs() },
@@ -80,12 +72,9 @@ describe("the leads ref lists every lead", () => {
   ]
   const peersOn = (kind: string) => board.filter((session) => session.refs.some((ref) => ref.kind === kind && ref.id === "lead")).map((session) => ({ id: session.id, refs: session.refs }))
 
-  test("a project lead wears the shared ref, and its peers are the station leads and every project lead, never a Worker", () => {
-    expect(projectLeadRefsOf({ id: "p1" }, "backlog")).toContainEqual({ kind: LEADS_KIND, id: "lead" })
-    const peers = peersOn(LEADS_KIND)
-    expect(peers.map((peer) => peer.id)).toEqual(["workers-lead", "prs-lead", "backlog-lead", "project-lead", "other-project-lead"])
-    expect(peers[3]!.refs.map((ref) => ref.kind)).toContain("project-lead")
-    expect(peers[0]!.refs.map((ref) => ref.kind)).toContain("workers-lead")
+  test("station leads wear no shared ref, so a project lead's peers on it are never a station lead or a Worker", () => {
+    expect(CONFIGURED.flatMap((configured) => configured.lead.refs()).filter((ref) => ref.kind === LEADS_KIND)).toEqual([])
+    expect(peersOn(LEADS_KIND).map((peer) => peer.id)).toEqual(["project-lead", "other-project-lead"])
   })
 
   test("a project lead's own project ref still reaches only its project's sessions, and a station lead wears no project ref", () => {

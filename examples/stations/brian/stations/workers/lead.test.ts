@@ -21,7 +21,7 @@ const row = (over: Partial<WorkerRow>): WorkerRow => ({
 describe("the Lead Worker", () => {
 	test("wears its own ref and holds the Workers presses, its reads, and the organizing actions", () => {
 		const lead = workersLead("workers", WATCH, NO_MONITORS);
-		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }, { kind: "leads", id: "lead" }]);
+		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
 		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.workers.${action}`), "actions.backlog.collaborate"]));
 		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "removeMonitor", "retry", "setMonitor", "stopTree", "to-prs"]);
 		expect([...STARTS].sort()).toEqual(["delegate", "resolveRevision"]);

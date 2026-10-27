@@ -1,10 +1,10 @@
 import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Skills, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
-import { amongLeads } from "./among-leads";
+import { outOfLeads } from "./among-leads";
 import { BOARD_HELPERS } from "./board-helpers";
 import { USAGE_LIMIT_LINE } from "./usage-limit-guidance";
-import { isAmongLeads, LEADS_KIND, leadRefOf, STATION_TROUBLE_TAG } from "./lead-ref";
+import { LEADS_KIND, leadRefOf, RETIRED_STATION_LEADS_KIND, STATION_TROUBLE_TAG } from "./lead-ref";
 import { createLeadTalkBack } from "./lead-talk-back";
 import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
 import { leadMonitorActions } from "./lead-monitors";
@@ -107,6 +107,8 @@ type LeadTend = Pick<Tend, "sessions" | "grants">;
 
 type TalkBackTend = WorkerTend & { sessions: Pick<Tend["sessions"], "peers"> };
 
+const isAmongRef = (ref: { kind: string }): boolean => ref.kind === LEADS_KIND || ref.kind === RETIRED_STATION_LEADS_KIND;
+
 export const createLead = (spec: LeadConfig) => {
 	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill, waits: { subject: spec.watch.facts.subject, facts: factLinesOf(spec.watch.facts) } });
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
@@ -135,7 +137,7 @@ export const createLead = (spec: LeadConfig) => {
 		await tend.grants.mint({ sessionId, for: "user", resources: ["@action"], operations: [...reachable], epoch });
 		reached.add(`${sessionId}:${epoch}`);
 	};
-	const refs = () => [leadRefOf(spec.ref), leadRefOf(LEADS_KIND)];
+	const refs = () => [leadRefOf(spec.ref)];
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: refs(), conversation: { keepAlive: false, cwd: await cloneOf(), skills: { ...spec.voice, [spec.ref]: skill } } });
 	const talkBack = createLeadTalkBack({ root: spec.watch.root, name: "lead-talk-back.json" });
@@ -200,7 +202,7 @@ export const createLead = (spec: LeadConfig) => {
 		tick: async (tend: LeadTend, onBoard: readonly Worn[]): Promise<void> => {
 			for (const session of onBoard.filter(isLead)) {
 				await authorize(tend, session.id);
-				if (!isAmongLeads(session.refs ?? [])) await renameSession(tend.sessions, session.id, amongLeads);
+				if ((session.refs ?? []).some(isAmongRef)) await renameSession(tend.sessions, session.id, outOfLeads);
 			}
 		},
 		open,
@@ -267,9 +269,8 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"## Speak to a Worker yourself",
 	"Words of your own to a Worker are ordinary mail: `sessions.send` with `{id, body, delivery: \"steer\", when: \"now\", requestId}`, a fresh requestId per message (reuse it only to retry that message). Tend stamps you as the sender, as it does any agent, and a resting Worker is revived to read it. Mail is you speaking, not his hand, so it needs no word from Brian. You hear its answer once: its own mail if it writes you, otherwise its last message when it rests (Tend mails it, tagged `talk-back`). Wait for that instead of reading its transcript.",
 	"",
-	"## Talk to the other leads",
-	`Other leads, each station's and each project's, are sessions you can mail. Find them with \`sessions.peers\` \`{kind: "${LEADS_KIND}", id: "lead"}\`: each answer's refs say whether it is a station's lead or a project's lead, and which; read it when you need one, never from memory: a lead's callsign changes when its session is recreated. To ask or tell another lead something, send it ordinary mail as you do a Worker: \`sessions.send\` with \`{id: <callsign>, body, delivery: "steer", when: "now", requestId}\`. You hear its answer once: its own mail if it writes you, otherwise its last message when it rests (Tend mails it, tagged \`talk-back\`). Wait for that instead of reading its transcript. When another lead mails you, answer in your reply and end your turn: Tend carries that reply back to it, so never mail it an answer.`,
-	"When the work is on a project that has a project lead, talk to that project lead first; mail the project's Workers on your own station yourself only when it has no project lead or the lead cannot help. Mail only your own station's Workers yourself; never a Worker on another station: ask that station's lead (\"which Worker has PR #3958?\"): each lead stays the one who knows its own station.",
+	"## You watch; you never coordinate",
+	"Mail only your own station's Workers, and only your own words on their work. Never mail another lead, never mail a Worker on another station, and never tell a Worker who does what: who holds a pull request is its lease, which code and the project's lock keeper settle, never a lead. When Brian asks who does what, read it and tell him.",
 	"",
 	"## Wait without polling",
 	`To wait for something on ${parts.station} — a worker to finish, a ${parts.waits.subject} to reach a state — arm a watch: \`actions.${parts.station}.watch\` with \`{subjects, when: [{fact, in}]}\`. A ${parts.waits.subject} is met when any one clause holds for it; the watch mails you once (tagged \`watch\`) when every ${parts.waits.subject} you named is met, then it is gone. Never poll, never re-read in a loop, and never hand the waiting back to Brian: arm the watch, end your turn, and act on the mail. Drop a watch you no longer need with \`actions.${parts.station}.unwatch\` \`{id}\`. The facts you can watch:`,

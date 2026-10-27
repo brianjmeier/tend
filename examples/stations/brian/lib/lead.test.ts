@@ -59,7 +59,7 @@ describe("a lead is one conversation its station owns", () => {
 		const minted: unknown[] = [];
 		const tend = { sessions: sessionsFake(spawned), grants: grantsFake(minted) } as never;
 		expect(await lead.open(tend, [], clone)).toEqual({ sessionId: "lead-new-1" });
-		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }, { kind: "leads", id: "lead" }], conversation: { keepAlive: false, cwd: "/clones/lead", skills: { "desk-lead": SKILL } } }]);
+		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }], conversation: { keepAlive: false, cwd: "/clones/lead", skills: { "desk-lead": SKILL } } }]);
 		expect(await lead.open(tend, [{ id: "lead-1", refs: lead.refs() }], clone)).toEqual({ sessionId: "lead-1" });
 		expect(spawned).toHaveLength(1);
 	});
@@ -88,20 +88,20 @@ describe("a lead is one conversation its station owns", () => {
 		expect(minted).toHaveLength(2);
 	});
 
-	test("a lead that stands without the shared leads ref wears it on the next tick, and one that wears it is left alone", async () => {
+	test("a lead still wearing the shared leads ref takes it off on the next tick, and one without it is left alone", async () => {
 		const renames: unknown[] = [];
 		const sessions = {
-			identity: async () => ({ identityRevision: 3, displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }] }),
+			identity: async () => ({ identityRevision: 3, displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }, { kind: "leads", id: "lead" }] }),
 			rename: async (id: string, rename: unknown) => { renames.push({ id, rename }); },
 		};
 		const tend = { sessions, grants: grantsFake([]) } as never;
-		await lead.tick(tend, [{ id: "lead-old", refs: [{ kind: "desk-lead" }] }]);
-		expect(renames).toEqual([{ id: "lead-old", rename: { displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }, { kind: "leads", id: "lead" }], expectedIdentityRevision: 3 } }]);
+		await lead.tick(tend, [{ id: "lead-old", refs: [{ kind: "desk-lead" }, { kind: "leads" }] }]);
+		expect(renames).toEqual([{ id: "lead-old", rename: { displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }], expectedIdentityRevision: 3 } }]);
 		await lead.tick(tend, [{ id: "lead-new", refs: lead.refs() }]);
 		expect(renames).toHaveLength(1);
 	});
 
-	test("a lead still wearing the retired station-leads ref is moved onto the leads ref and loses the retired one", async () => {
+	test("a lead still wearing the retired station-leads ref loses it", async () => {
 		const renames: unknown[] = [];
 		const sessions = {
 			identity: async () => ({ identityRevision: 4, displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }, { kind: "station-leads", id: "lead" }] }),
@@ -109,7 +109,7 @@ describe("a lead is one conversation its station owns", () => {
 		};
 		const tend = { sessions, grants: grantsFake([]) } as never;
 		await lead.tick(tend, [{ id: "lead-old", refs: [{ kind: "desk-lead" }, { kind: "station-leads" }] }]);
-		expect(renames).toEqual([{ id: "lead-old", rename: { displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }, { kind: "leads", id: "lead" }], expectedIdentityRevision: 4 } }]);
+		expect(renames).toEqual([{ id: "lead-old", rename: { displayName: "Desk lead", subtitle: null, refs: [{ kind: "desk-lead", id: "lead" }], expectedIdentityRevision: 4 } }]);
 	});
 
 	test("reset starts the standing lead over in its own session, so its board stays; with none standing it opens a fresh one", async () => {

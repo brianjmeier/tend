@@ -293,13 +293,13 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   expect(f.station.machine.transport).toBe("ssh")
 })
 
-test("the Backlog lead opens once beside the page in Backlog's checkout, wears its refs among the leads, and is granted only Backlog's reads", async () => {
+test("the Backlog lead opens once beside the page in Backlog's checkout, wears only its own ref, and is granted only Backlog's reads", async () => {
   const f = await fixture()
   await f.loop()
   const opened = await f.invoke("lead", {}) as { sessionId: string }
   expect(await f.invoke("lead", {})).toEqual(opened)
   const lead = f.kit.props().find((session) => session.id === opened.sessionId)!
-  expect(lead).toMatchObject({ displayName: "Backlog lead", refs: [{ kind: "backlog-lead", id: "lead" }, { kind: "leads", id: "lead" }] })
+  expect(lead).toMatchObject({ displayName: "Backlog lead", refs: [{ kind: "backlog-lead", id: "lead" }] })
   expect(f.readied).toContain("monorepo")
   expect(f.minted).toEqual([expect.objectContaining({ sessionId: opened.sessionId, operations: ["read", "explain", "search", "inspectTicket"].map((action) => `actions.backlog.${action}`) })])
   const granted = f.station.sessionCapabilities!.forSession(lead, f.ctx({ kind: "user" })) as readonly { operations: readonly string[] }[]
