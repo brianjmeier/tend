@@ -427,7 +427,7 @@ export const movedNoteOf = (moved: MovedFor, program: string, model: string | un
   return hadBackgroundWork ? `${said} ${BACKGROUND_ENDED}` : said
 }
 
-export const returnWordsOf = (program: string): string => `${program} is back; you are on it again. Resume what you were doing.`
+export const returnWordsOf = (program: string): string => `The conversation moved to you, ${program}; carry on where it left off.`
 
 type ModelOption = { readonly value: string; readonly resolves?: string }
 const isModel = (option: ModelOption, value: string): boolean => option.value === value || option.resolves === value

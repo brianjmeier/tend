@@ -293,6 +293,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-139 — permissions.judge stops waiting for the checker when its call is cancelled](upkeep/issues/139-permissions-judge-stops-waiting-when-its-call-is-cancelled.md) | bug | done |
 | [UPK-140 — A tool call that arrives while its session is moving keeps its Tend tools](upkeep/issues/140-call-during-a-move-keeps-its-tend-tools.md) | bug | done |
 | [UPK-141 — A tools listing that races its session's move is not logged as a stuck session](upkeep/issues/141-a-move-in-flight-is-not-logged-as-a-stuck-session.md) | bug | done |
+| [UPK-142 — The usage-limit handoff tells the new agent it owns the work, not that it fills in until the old one returns](upkeep/issues/142-handoff-tells-the-new-agent-it-owns-the-work.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -72,34 +72,38 @@ describe("compactOnTarget", () => {
     expect(String(calls[1]![1])).toContain("under the 50% floor")
   })
 
-  test("an exhaustion move's first prompt tells the target who it is, whom it takes over from, why, until when, and to carry on now", async () => {
+  test("an exhaustion move's first prompt tells the target the conversation moved to it, why, and that it owns the work now", async () => {
     const { calls, operations } = recorded()
     await compactOnTarget.handOff(inputOf(true), operations)
     const [name, message] = calls[0] as [string, string]
     expect(name).toBe("handOverToTarget")
-    expect(message).toStartWith("You are now Codex · GPT-5.5 taking over this conversation from Claude Code · Opus 5.5, which hit its five-hour usage limit until 2026-09-30 14:10 UTC.")
-    expect(message).toContain("not yours")
-    expect(message).toContain("carry on")
+    expect(message).toStartWith("The conversation moved to you, Codex · GPT-5.5, from Claude Code · Opus 5.5 because Claude Code · Opus 5.5 hit its five-hour usage limit.")
+    expect(message).toContain("You own this work now: carry it through, and never plan around, defer to or wait for another program.")
     expect(message).toContain("Background tasks or subagents the previous agent started ended with its process")
-    expect(message).toContain("Tend moves you back to Claude Code · Opus 5.5 when its limit resets")
+    expect(message).not.toContain("moves you back")
+    expect(message).not.toContain("until")
+    expect(message).not.toContain("2026-09-30")
+    expect(message).not.toMatch(/taking over .* from/)
   })
 
-  test("a limit with no known reset says it holds until it resets", () => {
+  test("a limit with no known reset names only the limit", () => {
     const limit = { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." }
-    expect(takeoverMessageOf(inputOf(true, { limit }))).toContain("which hit its usage limit until it resets.")
+    expect(takeoverMessageOf(inputOf(true, { limit }))).toContain("because Claude Code · Opus 5.5 hit its usage limit.")
   })
 
-  test("going home at the reset tells the agent it is itself again and that the fallback's background work ended", async () => {
+  test("going home at the reset tells the agent the conversation moved to it, with no word of coming back", async () => {
     const { calls, operations } = recorded()
     const input = inputOf(false, { isReturning: true, labels: { source: "Pi · Opus 5.5", target: "Claude Code · Opus 5.5" } })
     await compactOnTarget.handOff(input, operations)
     expect(calls[0]).toEqual(["handOverToTarget", returnMessageOf(input)])
-    expect(returnMessageOf(input)).toBe("You are Claude Code · Opus 5.5 again; its limit reset. Carry on where the conversation left off; background work started on Pi · Opus 5.5 ended with it.")
+    expect(returnMessageOf(input)).toBe("The conversation moved to you, Claude Code · Opus 5.5; carry on where it left off. Start any background work you still need: what started on Pi · Opus 5.5 ended with it.")
+    expect(returnMessageOf(input)).not.toContain("is back")
+    expect(returnMessageOf(input)).not.toContain("again")
   })
 
-  test("a warning handoff starts with who the target is, whom it takes over from, and until when", () => {
+  test("a warning handoff starts with where the conversation moved from and why", () => {
     const message = handoffFromSourceOf(inputOf(false), "the goal")
-    expect(message).toBe(`You are now Codex · GPT-5.5 taking over this conversation from Claude Code · Opus 5.5, which nearly reached its five-hour usage limit until 2026-09-30 14:10 UTC. ${HANDOFF_FROM_SOURCE}\n\nthe goal`)
+    expect(message).toBe(`The conversation moved to you, Codex · GPT-5.5, from Claude Code · Opus 5.5 because Claude Code · Opus 5.5 nearly reached its five-hour usage limit. ${HANDOFF_FROM_SOURCE}\n\nthe goal`)
   })
 
   test("on exhaustion the target acknowledges the carried conversation, compacts, then takes the failed prompt again", async () => {

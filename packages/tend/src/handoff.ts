@@ -104,34 +104,29 @@ export type HandoffStrategy = {
 
 const UNNAMED_WINDOW = "usage"
 
-const resetWordsOf = (resetsAt: string | undefined): string => {
-  if (resetsAt === undefined) return "it resets"
-  const at = new Date(resetsAt).toISOString()
-  return `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`
-}
-
 const limitWordsOf = (limit: UsageLimit): string =>
   limit.window === UNNAMED_WINDOW ? "usage limit" : `${limit.window.replaceAll("_", "-")} usage limit`
 
-/** Who the target is, whom it takes over from, why, and until when. */
+/** Where the conversation moved from, to whom, and why. */
 export const takeoverLineOf = (input: HandoffInput): string => {
   const reached = input.source.isExhausted ? "hit" : "nearly reached"
-  return `You are now ${input.labels.target} taking over this conversation from ${input.labels.source}, ` +
-    `which ${reached} its ${limitWordsOf(input.limit)} until ${resetWordsOf(input.limit.resetsAt)}.`
+  return `The conversation moved to you, ${input.labels.target}, from ${input.labels.source} ` +
+    `because ${input.labels.source} ${reached} its ${limitWordsOf(input.limit)}.`
 }
 
 /** What the target of a limit move is told first, after the carried
- *  conversation: the limit is the source's, so it carries on now. */
+ *  conversation: it owns the work from now on. */
 export const takeoverMessageOf = (input: HandoffInput): string =>
-  `${takeoverLineOf(input)} That limit is not yours: you have usage, so carry on with the work now; don't wait for the reset. ` +
-  "Background tasks or subagents the previous agent started ended with its process; start again any you still need. " +
-  `Tend moves you back to ${input.labels.source} when its limit resets. Acknowledge in one line, then continue.`
+  `${takeoverLineOf(input)} That limit is not yours: you have usage. ` +
+  "You own this work now: carry it through, and never plan around, defer to or wait for another program. " +
+  "Background tasks or subagents the previous agent started ended with its process; start any you still need. " +
+  "Acknowledge in one line, then continue."
 
-/** What the agent a limit moved off is told when it takes the conversation
- *  back at the reset; the target is that agent, the source the fallback. */
+/** What the agent a limit moved off is told when the conversation moves to
+ *  it at the reset; the target is that agent, the source the fallback. */
 export const returnMessageOf = (input: HandoffInput): string =>
-  `You are ${input.labels.target} again; its limit reset. Carry on where the conversation left off; ` +
-  `background work started on ${input.labels.source} ended with it.`
+  `The conversation moved to you, ${input.labels.target}; carry on where it left off. ` +
+  `Start any background work you still need: what started on ${input.labels.source} ended with it.`
 
 /** What the warned agent is asked for: its own handoff, as its whole reply. */
 export const HANDOFF_REQUEST =

@@ -17,6 +17,7 @@ import {
   noFallbackNoteOf,
   prefixRowsOf,
   resetReasonOf,
+  returnWordsOf,
   stripHandoffEnvelope,
   unreadOnCardText,
   withinCarryBounds,
@@ -299,4 +300,11 @@ describe("the words for a signed-out agent", () => {
     expect(resetReasonOf("Claude Code (your own account)", "signed_out")).toBe("Claude Code (your own account) is signed in again")
     expect(resetReasonOf("Claude Code", "five_hour")).toBe("Claude Code's five_hour limit has reset")
   })
+})
+
+test("the words at the move home say the conversation moved to the agent, with no word of coming back", () => {
+  const words = returnWordsOf("Claude Code · opus")
+  expect(words).toBe("The conversation moved to you, Claude Code · opus; carry on where it left off.")
+  expect(words).not.toContain("is back")
+  expect(words).not.toContain("again")
 })
