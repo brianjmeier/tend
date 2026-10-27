@@ -229,6 +229,7 @@ export const drawOf = (world: World) => ({
   isSeeded: false,
   unreadable: null,
   backlog: "backlog",
+  reviewerRule: null,
 })
 
 export const seenPr = (world: World, number: number): Seen => {

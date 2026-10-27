@@ -6,7 +6,7 @@ import { stationTroubleOf } from "./lib/lanes/station-trouble"
 import { ageOf } from "./lib/text"
 import { hasLandedAt, NO_LADDER, type Ladder, type LadderAsk, type LaneName, type PullRequest, type Rung } from "./memory"
 import { owesFix } from "./obligations"
-import { isBotPastBudget, isClimbable, progressOf, type Progress } from "./progress"
+import { isBotPastBudget, isClimbable, NO_REVIEWER_ASKED, progressOf, type Progress } from "./progress"
 import { givenUpLaneOf, givenUpReadingOf, givenUpWorkOf, isBusy } from "./rules"
 
 export type Step = { rung: Rung | null; says: string }
@@ -32,6 +32,11 @@ const isAskedAtHead = (pr: PullRequest) => pr.climb.ladder.asked !== null && pr.
 
 const draftReady = [on("isDraftOnMain", "not a draft on main", isDraftOnMain), on("isCiGreen", "CI not green", (pr) => pr.gh.isCiGreen), on("isNotAdr", "an ADR is readied only by Brian", (pr) => !pr.gh.isAdr)] as const
 
+/** Brian's reviewer rule names someone for this ready, green PR of his, and no one approved or was asked yet. */
+const isRuleDue = (pr: PullRequest) =>
+  pr.climb.reviewersByRule.length > 0 && !pr.gh.isDraft && pr.gh.isCiGreen && !pr.gh.isApproved && pr.gh.approvals.length === 0 && pr.gh.requestedReviewers.length === 0 && !hasTried(pr, "request-review-by-rule")
+const byRuleWords = (pr: PullRequest) => `requesting review from ${pr.climb.reviewersByRule.map((login) => `@${login}`).join(", ")}`
+
 const answeredWords = (pr: PullRequest): string => {
   const answer = pr.climb.ladder.asked?.answer ?? null
   return answer === null ? "asked you" : `you answered “${answer}”`
@@ -46,6 +51,7 @@ export const RUNGS = ladder.table<Step>([
   ladder.branch("Reclaim the lease", [isStalled, ladder.check("isLeaseHeldByItsOwnSession", "its own sessions let go of its lease by themselves (R-239)", () => false)], () => ({ rung: "reclaim-lease", says: "reclaiming its lease" })),
   ladder.branch("Start fresh", [isStalled, ladder.check("isCheckoutGoneUnreplaced", "a freed checkout's worker is replaced by the station itself (R-236)", () => false)], () => ({ rung: "fresh-checkout", says: "starting fresh" })),
   ladder.branch("Clear the promotion", [isStalled, ladder.check("isPromotionDoneUnread", "a done stack rebase is read from git by the station itself (R-231)", () => false)], () => ({ rung: "clear-promotion", says: "clearing its promotion" })),
+  ladder.branch("Request review by rule", [isStalled, on("isRuleDue", "no reviewer rule applies", isRuleDue)], (f) => ({ rung: "request-review-by-rule", says: byRuleWords(f.pr) })),
   ladder.branch("Ask Brian", [isStalled, on("isNotAskedAtHead", "asked already at this head", (pr) => !isAskedAtHead(pr))], () => ({ rung: "ask", says: "asking you" })),
 ], ladder.otherwise("Answered", (f) => ({ rung: null, says: answeredWords(f.pr) })))
 
@@ -57,7 +63,7 @@ export const ANSWERS = { fixer: "Start a fixer", ready: "Mark ready", reviewers:
 
 const TRIED_WORDS: Readonly<Record<Rung, string>> = {
   retry: "retried the lane", "self-review": "started self-review", "mark-ready": "marked it ready", "skip-bot": "skipped the review bot",
-  "start-fixer": "started a fixer", "reclaim-lease": "reclaimed its lease", "fresh-checkout": "started fresh", "clear-promotion": "cleared its promotion", ask: "asked you",
+  "start-fixer": "started a fixer", "reclaim-lease": "reclaimed its lease", "fresh-checkout": "started fresh", "clear-promotion": "cleared its promotion", "request-review-by-rule": "requested review by your rule", ask: "asked you",
 }
 
 /** A PR the ladder's question lists: since when it has stood stalled. */
@@ -177,7 +183,12 @@ const RUNG_ACTS: Readonly<Record<Exclude<Rung, "ask">, (io: LadderIo, pr: PullRe
   "reclaim-lease": doing(async () => undefined),
   "fresh-checkout": doing(async () => undefined),
   "clear-promotion": doing(async () => undefined),
+  "request-review-by-rule": doing((io, pr) => io.answered.requestReview(pr.gh.number, pr.climb.reviewersByRule)),
 }
+
+/** The rule answers a question asked only because no reviewer was asked: the ladder lets it go. */
+const supersededAsk = (ladder: Ladder, pr: PullRequest): LadderAsk | null =>
+  ladder.asked !== null && ladder.asked.head === pr.gh.head && ladder.asked.answer === null && ladder.asked.why === NO_REVIEWER_ASKED ? null : ladder.asked
 
 const QUIET: ReadonlySet<Progress["kind"]> = new Set(["waiting", "stalled"])
 
@@ -197,7 +208,8 @@ const passOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<Passe
     quietSince: QUIET.has(progress.kind) ? answered.quietSince ?? now : null,
     stalledSince: progress.kind === "stalled" ? answered.stalledSince ?? now : null,
   }
-  const rung = wasStalled && progress.kind === "stalled" ? stepOf(subject, me, now, progress).rung : null
+  const laddered = wasStalled && progress.kind === "stalled" ? stepOf(subject, me, now, progress).rung : null
+  const rung: Rung | null = isRuleDue(subject) ? "request-review-by-rule" : laddered
   if (rung === "ask") return { pr, ladder: stood, asking: { reason: progress.reason, since: progress.since ?? now } }
   if (rung === null) {
     if (JSON.stringify(stood) !== JSON.stringify(before)) await io.save(pr.gh.number, stood)
@@ -205,7 +217,7 @@ const passOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<Passe
   }
   try { await RUNG_ACTS[rung](io, subject) }
   catch (error) { io.warn(`[prs] #${pr.gh.number}: the ladder's ${rung} failed: ${error instanceof Error ? error.message : String(error)}`) }
-  const climbed: Ladder = { ...stood, tried: [...stood.tried, { rung, at: now }] }
+  const climbed: Ladder = { ...stood, tried: [...stood.tried, { rung, at: now }], asked: rung === "request-review-by-rule" ? supersededAsk(stood, pr) : stood.asked }
   await io.save(pr.gh.number, climbed)
   return { pr, ladder: climbed, asking: null }
 }

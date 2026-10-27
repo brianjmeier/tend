@@ -6,7 +6,8 @@ import { ANSWERS, climb, climbOne, RUNGS, type LadderIo } from "./ladder"
 import { BRIAN_WORKING_HOURS, createWorkingHours } from "./lib/working-hours"
 import { emptyLedger, engineFor } from "./lib/rules-engine"
 import { NO_CLIMB, NO_LADDER, type Ladder, type PullRequest } from "./memory"
-import { progressOf, reviewWaitedHoursOf } from "./progress"
+import { NO_REVIEWER_ASKED, progressOf, reviewWaitedHoursOf } from "./progress"
+import { reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { pullsOf } from "./testing/board"
 import { DEV, ME, NOW, type WorldPull } from "./testing/world"
 import { NO_FILING, rowOf } from "./view"
@@ -261,5 +262,90 @@ describe("an ADR draft", () => {
     await climbFor(adr, fake, 3)
     expect(fake.calls).toEqual([])
     expect(fake.asks).toHaveLength(1)
+  })
+})
+
+describe("Brian's reviewer rule", () => {
+  const TARUN = ruleOf({ logins: ["@tarun"], project: null }, [], START, "brian")
+  const readyGreen = { ci: "green" as const, reviewBot: "reviewedHead" as const }
+  const ruled = (pr: PullRequest, rule: ReviewerRule | null, project = "unfiled"): PullRequest =>
+    ({ ...pr, climb: { ...pr.climb, reviewersByRule: reviewersByRuleOf(rule, pr.gh.author, project) } })
+  const numbered = (n: number, pull: Omit<WorldPull, "number">): PullRequest => {
+    const pr = prOf(pull)
+    return { ...pr, gh: { ...pr.gh, number: n } }
+  }
+
+  type Many = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; ladders: Map<number, Ladder> }
+  const manyIo = (): Many => {
+    const one = fakeIo()
+    const ladders = new Map<number, Ladder>()
+    return { io: { ...one.io, save: async (n, ladder) => { ladders.set(n, ladder) } }, calls: one.calls, asks: one.asks, ladders }
+  }
+  const after = (prs: readonly PullRequest[], many: Many): PullRequest[] =>
+    prs.map((pr) => ({ ...pr, climb: { ...pr.climb, ladder: many.ladders.get(pr.gh.number) ?? pr.climb.ladder } }))
+
+  test("with no rule, a ready, green PR with no reviewer gets no request, and the ladder asks Brian", async () => {
+    const fake = fakeIo()
+    await climbFor(ruled(prOf(readyGreen), null), fake, 2)
+    expect(fake.calls).toEqual([])
+    expect(fake.asks).toHaveLength(1)
+  })
+
+  test("set, it requests tarun on every ready, green PR of Brian's with no reviewer on the same pass, and each reads Waiting “review asked”; a draft or a red-CI PR gets nothing", async () => {
+    const prs = [numbered(1, readyGreen), numbered(2, readyGreen), numbered(3, { ...readyGreen, isDraft: true }), numbered(4, { ci: "failing" }), numbered(5, { ...readyGreen, requestedReviewers: ["alice"] }), numbered(6, { ...readyGreen, isApproved: true })].map((pr) => ruled(pr, TARUN))
+    const many = manyIo()
+    await climb(prs, DEV, many.io)
+    expect(many.calls).toEqual(["request review from tarun #1", "request review from tarun #2"])
+    for (const pr of after(prs, many).slice(0, 2)) expect(progressOf(pr, DEV, START)).toMatchObject({ kind: "waiting", reason: "review asked" })
+    await climb(after(prs, many), DEV, many.io)
+    expect(many.calls.filter((call) => call.startsWith("request review"))).toEqual(["request review from tarun #1", "request review from tarun #2"])
+  })
+
+  test("a PR that turns from draft to ready and green gets tarun on the next pass, without stalling first", async () => {
+    const fake = fakeIo()
+    const draft = await climbFor(ruled(prOf({ ...readyGreen, isDraft: true }), TARUN), fake, 1)
+    expect(fake.calls).toEqual([])
+    const ready = ruled({ ...prOf(readyGreen), climb: { ...draft.climb, ladder: { ...draft.climb.ladder, stalledSince: null, quietSince: null } } }, TARUN)
+    await climbFor(ready, fake, 1)
+    expect(fake.calls).toEqual(["request review from tarun #1"])
+  })
+
+  test("narrowed to project P, it requests only on PRs filed under P", async () => {
+    const narrowed = ruleOf({ logins: ["tarun"], project: "p" }, [{ id: "p", name: "Payments" }, { id: "q", name: "Quotes" }], START, "brian")
+    const prs = [ruled(numbered(1, readyGreen), narrowed, "p"), ruled(numbered(2, readyGreen), narrowed, "q"), ruled(numbered(3, readyGreen), narrowed, "unfiled")]
+    const many = manyIo()
+    await climb(prs, DEV, many.io)
+    expect(many.calls).toEqual(["request review from tarun #1"])
+    expect(() => ruleOf({ logins: ["tarun"], project: "z" }, [{ id: "p", name: "Payments" }], START, "brian")).toThrow("No Linear project “z”")
+    expect(() => ruleOf({ logins: ["not a login!"], project: null }, [], START, "brian")).toThrow("is not a GitHub login")
+  })
+
+  test("cleared, it requests no further reviewers, and the requests it made stay", async () => {
+    const many = manyIo()
+    const first = [ruled(numbered(1, readyGreen), TARUN)]
+    await climb(first, DEV, many.io)
+    const later = [ruled(numbered(2, readyGreen), null), ...after(first, many).map((pr) => ruled(pr, null))]
+    await climb(later, DEV, many.io)
+    expect(many.calls).toEqual(["request review from tarun #1"])
+    expect(progressOf(after(later, many)[1]!, DEV, START)).toMatchObject({ kind: "waiting", reason: "review asked" })
+  })
+
+  test("an open “no reviewer asked” question for a PR the rule just covered is closed", async () => {
+    const fake = fakeIo()
+    const asked = await climbFor(ruled(prOf(readyGreen), null), fake, 2)
+    expect(asked.climb.ladder.asked).toMatchObject({ why: NO_REVIEWER_ASKED, answer: null })
+    const covered = await climbFor(ruled(asked, TARUN), fake, 1)
+    expect(fake.calls).toEqual(["request review from tarun #1"])
+    expect(covered.climb.ladder.asked).toBeNull()
+    expect(progressOf(covered, DEV, START)).toMatchObject({ kind: "waiting", reason: "review asked" })
+  })
+
+  test("a login that is the PR's author is skipped", async () => {
+    const both = ruleOf({ logins: ["tarun", "Brian"], project: null }, [], START, "brian")
+    const fake = fakeIo()
+    await climbFor(ruled(prOf(readyGreen), both), fake, 1)
+    expect(fake.calls).toEqual(["request review from tarun #1"])
+    const onlyAuthor = ruleOf({ logins: ["brian"], project: null }, [], START, "brian")
+    expect(reviewersByRuleOf(onlyAuthor, "brian", "unfiled")).toEqual([])
   })
 })

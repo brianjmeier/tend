@@ -14,6 +14,7 @@ import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
 import { prSearchRecords, readAgeWord } from "./presentation";
 import { PrDesk } from "./desk";
+import { ReviewerRuleLine, useReviewerRuleOpening } from "./reviewer-rule-view";
 import { CELL, GRID, Line, ROW } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
 import type { WorkerCard } from "./lib/worker-delegation";
@@ -147,6 +148,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch, projectionOf: projectionOf(drawn) });
 	const shown = asDrawn(intents.rows);
 	const controls = intents.controls;
+	useReviewerRuleOpening(stage, draw?.projects ?? [], controls);
 	const [folded, toggleTier] = useFolds(`tend.prs.${station.id}.tiers.v1`, FOLDED_BY_DEFAULT);
 	const [projectFolds, toggleProject] = useFolds<string>(`tend.prs.${station.id}.projects.v1`);
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
@@ -202,6 +204,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 				<div data-pr-grid="" className={cx("@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0", GRID)}>
 					<div className="col-span-full">
 						<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label="PRs lead" />
+						<ReviewerRuleLine rule={draw.reviewerRule ?? null} controls={controls} />
 						{refresh.failure === undefined ? null : (
 							<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 								{refresh.failure}

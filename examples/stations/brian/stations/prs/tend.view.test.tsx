@@ -1694,3 +1694,35 @@ describe("every press shows at once, however long GitHub takes", () => {
 		slot.remove();
 	});
 });
+
+describe("Brian's reviewer rule on the PRs page", () => {
+	const tarun = { logins: ["tarun"], project: { id: "p", name: "Payments" }, setAt: 0, setBy: "brian" };
+
+	test("while a rule is set, a standing line names it at the top, and its Clear clears it; with none, no line", async () => {
+		const calls: { action: string; input: unknown }[] = [];
+		const ruled = pageOf({ ...draw, reviewerRule: tarun }, async (action, input) => { calls.push({ action, input }); return {}; });
+		const line = ruled.container.querySelector("[data-reviewer-rule]") as HTMLElement;
+		expect(line.textContent).toContain("Reviewer rule: @tarun · your ready, green PRs · project Payments");
+		fireEvent.click(within(line).getByRole("button", { name: "Clear" }));
+		await waitFor(() => expect(calls).toContainEqual({ action: "clearReviewerRule", input: {} }));
+		cleanup();
+		expect(pageOf(draw).container.querySelector("[data-reviewer-rule]")).toBeNull();
+	});
+
+	test("the ⋯ entry opens a command mode where typed logins set the rule for all PRs or one project", async () => {
+		const calls: { action: string; input: unknown }[] = [];
+		const modes: import("tend/kit").CommandCenterMode[] = [];
+		const projects = [{ id: "p", name: "Payments" }];
+		render(
+			<TendViewProvider runtime={prsRuntime}>
+				<PrsView draw={{ ...draw, projects }} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {}; }} stage={{ ...stage, openRequest: { id: 1, key: "reviewer-rule" }, consumeOpenRequest: () => {}, openCommandCenter: (mode) => { modes.push(mode); return () => {}; } }} />
+			</TendViewProvider>,
+		);
+		await waitFor(() => expect(modes).toHaveLength(1));
+		const [section] = modes[0]!.search("@tarun");
+		expect(section?.rows.map((row) => row.title)).toEqual(["Request @tarun on your ready, green PRs", "Request @tarun on your ready, green PRs in Payments"]);
+		act(() => { section?.rows[1]?.onSelect(); });
+		await waitFor(() => expect(calls).toContainEqual({ action: "setReviewerRule", input: { logins: ["tarun"], project: "p" } }));
+		expect(modes[0]!.search("")[0]?.rows[0]).toMatchObject({ disabled: true });
+	});
+});

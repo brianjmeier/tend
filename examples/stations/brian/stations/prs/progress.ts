@@ -36,7 +36,9 @@ const isParkedByYou = (pr: PullRequest, now: number) => pr.climb.ladder.parkedUn
 const parentWords = (pr: PullRequest) => `lands after #${String(pr.parent?.gh.number ?? 0)}`
 const isCiRunning = (pr: PullRequest) => !pr.gh.isCiGreen && !pr.gh.isCiFailing
 const isBotBehind = (pr: PullRequest) => pr.gh.reviewBotReviewedAt !== pr.gh.head && !pr.gh.reviewBotNudge.isResolved
-const isReviewAsked = (pr: PullRequest) => pr.gh.requestedReviewers.length > 0 || pr.gh.changesRequestedAtOlderHeadBy.length > 0
+/** The ladder asked reviewers by Brian's rule at this head: GitHub may not show the request until its next read. */
+export const hasRequestedByRule = (pr: PullRequest) => pr.climb.ladder.head === pr.gh.head && pr.climb.ladder.tried.some((entry) => entry.rung === "request-review-by-rule")
+const isReviewAsked = (pr: PullRequest) => pr.gh.requestedReviewers.length > 0 || pr.gh.changesRequestedAtOlderHeadBy.length > 0 || hasRequestedByRule(pr)
 const isQueuedHere = (pr: PullRequest) => pr.memory.pending !== null || isWaitingForMemory(pr.memory)
 const isWithWorkers = (pr: PullRequest) => findingsAtHeadOf(pr) !== null
 const retryingTrouble = (pr: PullRequest) => {
@@ -66,6 +68,8 @@ const PROGRESS = progress.table<Omit<Progress, "since">>([
   progress.branch("Lands after its parent", [progress.check("isDraftOrOwesNoFix", "a fix is owed on a PR that is not a draft", (f) => f.pr.gh.isDraft || !f.owesFix), on("hasOpenParent", "no open parent", (pr) => pr.parent !== null && !pr.parent.gh.isMerged)], (f) => ({ kind: "waiting", reason: parentWords(f.pr) })),
 ], progress.otherwise("Stalled", (f) => ({ kind: "stalled", reason: stallReasonOf(f.pr, f.now) })))
 
+export const NO_REVIEWER_ASKED = "no reviewer asked"
+
 type StallReason = { holds: (pr: PullRequest, now: number) => boolean; says: (pr: PullRequest, now: number) => string }
 const reason = (holds: StallReason["holds"], says: StallReason["says"]): StallReason => ({ holds, says })
 const STALL_REASONS: readonly StallReason[] = [
@@ -84,7 +88,7 @@ const STALL_REASONS: readonly StallReason[] = [
   reason(isReviewPastWindow, (pr) => `review asked ${Math.floor(pr.climb.reviewWaitedHours)} working hours ago`),
   reason((pr) => pr.gh.isDraft && !isStacked(pr.gh), () => "draft on main"),
   reason((pr) => pr.gh.isDraft, () => "draft"),
-  reason((pr) => !pr.gh.isApproved, () => "no reviewer asked"),
+  reason((pr) => !pr.gh.isApproved, () => NO_REVIEWER_ASKED),
   reason(() => true, () => "nothing moving it"),
 ]
 const stallReasonOf = (pr: PullRequest, now: number): string => pick(STALL_REASONS, pr, now).says(pr, now)

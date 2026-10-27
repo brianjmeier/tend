@@ -423,7 +423,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   why and since when. A wait past its deadline is stalled. A draft stacked on
   an open parent waits for it even while it owes a fix: that fix is the fix
   lane's. A ready PR nobody was asked to approve is stalled as "no reviewer
-  asked"; nobody is asked by default, so the ladder asks Brian.
+  asked"; nobody is asked by default, so the ladder asks Brian. A PR the
+  reviewer rule requested reviewers for at this head waits as "review asked"
+  before GitHub shows the request.
 - **ladder.ts** — the unblock ladder, one pass per loop before the tick, for
   PRs stalled since the pass before. The first rung that applies and was not
   tried at this head: retry a retryable lane; mark a draft on main with green
@@ -443,6 +445,18 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   logins or org/team), close, mute, or park until the next working day.
   What it tried, when it went quiet and stalled, its question and the park
   live in `prs.json.ladder.json`, keyed by PR.
+- **reviewer-rule.ts** — Brian's reviewer rule, at most one, set with
+  `setReviewerRule` ({logins, project?}: GitHub logins, a Linear project id
+  from Backlog's index) and cleared with `clearReviewerRule`, both his
+  actions in ⌘K; the page's ⋯ "Set reviewer rule…" opens a ⌘K mode for it,
+  and while it stands the page reads "Reviewer rule: @tarun · your ready,
+  green PRs[ · project P] · Clear". It lives in `prs.json.reviewer-rule.json`.
+  The store resolves it per PR into `climb.reviewersByRule` (none outside its
+  project, never the PR's author). On every pass, and at once on set, the
+  ladder's "request-review-by-rule" rung requests them on each PR of Brian's
+  that is open, not a draft, green, unapproved and with no reviewer asked,
+  whether or not it stalled, once per head; an open "no reviewer asked"
+  question for that PR is let go. With no rule, nothing is requested.
 - **page.ts** — the rows filed by `lib/inbox.ts` into three tiers: Needs you
   (the Needs you plate and Auto merge presses), Running (the Working plate and
   PRs queued or set to auto merge), Idle (the rest, folded). Stacks nest under

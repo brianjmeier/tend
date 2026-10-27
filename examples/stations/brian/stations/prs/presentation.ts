@@ -109,6 +109,8 @@ export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, n
 }
 
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
+export const REVIEWER_RULE_OPENS = "reviewer-rule"
+
 export const SWITCH_LABEL: Readonly<Record<SwitchName, string>> = { reviewing: "Reviewing", fixing: "Fixing" }
 const modeInput = (mode: boolean | string) => ({ mode })
 
@@ -121,6 +123,7 @@ export const presentPullRequests: StationPresenter = ({ draw, now }) => {
     subtitle: [drawn.repository, `${drawn.rows.length} open`, ...readWord(drawn, now)].join(" · "),
     menu: [
       ...(["reviewing", "fixing"] as const).map((action) => ({ id: action, label: SWITCH_LABEL[action], action, control: { value: drawn.switches[action], options: MODES, input: modeInput } })),
+      { id: REVIEWER_RULE_OPENS, label: "Set reviewer rule…", opens: REVIEWER_RULE_OPENS },
       { id: "refresh", label: "Refresh", action: "refresh", input: {} },
     ],
   }

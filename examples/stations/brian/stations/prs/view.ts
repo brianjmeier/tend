@@ -22,6 +22,7 @@ import { engineFor, trace, type Table, type Branch, type Check, type Ledger, typ
 import { standingOf } from "./policy"
 import { isClimbable, isStallAskOpen, progressOf, type Progress } from "./progress"
 import { stalledWords, stepOf } from "./ladder"
+import type { ReviewerRule } from "./reviewer-rule"
 import { findingsOpenWord } from "./lib/revision-loop"
 import { findingsAtHeadOf } from "./obligations"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
@@ -546,6 +547,7 @@ export type PrsDraw = {
   isSeeded: boolean
   unreadable: string | null
   backlog: string
+  reviewerRule: ReviewerRule | null
 }
 
 /** What files a PR under a project: Backlog's index, the ticket its builder

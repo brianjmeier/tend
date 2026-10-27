@@ -28,6 +28,7 @@ import { isAuthor, isClaimedByUs } from "./rules"
 import { openSelfReviewOf } from "./obligations"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
 import { climb, type LadderIo } from "./ladder"
+import { readReviewerRule, reviewerRulePath, reviewerRuleText, reviewersByRuleOf, ruleOf, type ReviewerRule } from "./reviewer-rule"
 import { reviewWaitedHoursOf } from "./progress"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
@@ -430,7 +431,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let departures = new Map<number, Departure>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
   let ladders = new Map<number, Ladder>()
-  const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours })
+  let reviewerRule: ReviewerRule | null = null
+  const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours, reviewersByRule: reviewersByRuleOf(reviewerRule, gh.author, projectOfPr(gh)) })
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
   let scope: WorkflowScope = NO_SCOPE_BLOCKS
@@ -1654,6 +1656,17 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     save: saveLadder,
     warn: (line) => console.warn(line),
   })
+  const ruled = async (rule: ReviewerRule | null): Promise<ReviewerRule | null> => {
+    await io.file.write(reviewerRulePath(io.settings.statePath), reviewerRuleText(rule))
+    reviewerRule = rule
+    for (const subject of core.read().subjects) core.amend(subject.gh.number, (item) => ({ ...item, climb: climbOf(item.gh) }))
+    return rule
+  }
+  const reviewers = {
+    read: (): ReviewerRule | null => reviewerRule,
+    set: async (input: { logins: readonly string[]; project: string | null }, by: string) => ruled(ruleOf(input, filing.index.projects, io.now(), by)),
+    clear: () => ruled(null),
+  }
   const climbAll = async (asker: Asker): Promise<void> => {
     if (core.isSeeded()) return
     const fixing = core.read().switches.fixing
@@ -1688,6 +1701,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
+    reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
@@ -1699,7 +1713,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
   const leases = { ...leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true), acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
-  return { climb: climbAll, read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { climb: climbAll, reviewers, read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

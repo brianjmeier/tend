@@ -209,6 +209,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			isSeeded: standing.isSeeded(),
 			unreadable: null,
 			backlog: backlogStationId,
+			reviewerRule: standing.reviewers.read(),
 		};
 	};
 	const prsFile = join(dirname(settings.statePath), PRS_FILE);
@@ -226,7 +227,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await publishPrs(prsFile, published);
 		publishedText = text;
 	};
-	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId });
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, isSeeded: false, unreadable: why, backlog: backlogStationId, reviewerRule: null });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
@@ -252,6 +253,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		reason: { type: "string", description: "Why, in a sentence everyone involved reads." },
 	} as const;
 	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Pull Requests may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
+	const reviewerRuleInput = {
+		logins: { type: "array", items: "string", description: "The GitHub logins to request as reviewers, such as [\"tarun\"]." },
+		project: { type: "string", optional: true, description: "A Linear project id from Backlog's index: only PRs filed under it. Leave out for all your PRs." },
+	} as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 	const inspectInput = {
@@ -593,6 +598,20 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Whether reviewing starts on its own: off, or on (every pull request that asks me, or wants an approval with green CI, gets a reviewer, which posts its review or holds it for my eyes and says why).",
 				input: modeInput, access: "user", delegable: true,
 				run: pressing((standing, input: InferActionInput<typeof modeInput>) => standing.actions.setSwitch("reviewing", input.mode as Mode)),
+			},
+			setReviewerRule: {
+				description: "Set your reviewer rule: on every pass, each ready, green PR of yours with no approval and no reviewer asked gets these logins requested (never its own author), optionally only PRs filed under one project. It stands, shown on the PRs page, until you clear it or set another, and applies at once to PRs already ready and green.",
+				input: reviewerRuleInput, title: "Set reviewer rule", access: "user", delegable: true,
+				run: (tend, input: InferActionInput<typeof reviewerRuleInput>, ctx: ActionProps) => pressing(async (standing) => {
+					const rule = await standing.reviewers.set({ logins: input.logins, project: input.project ?? null }, ctx.caller.kind === "agent" ? ctx.caller.callsign : "brian");
+					await standing.climb(askerOf(tend, ctx.sessions));
+					return { rule };
+				})(tend, input, ctx),
+			},
+			clearReviewerRule: {
+				description: "Clear your reviewer rule: no further reviewers are requested by it; the requests it already made stay.",
+				input: {}, title: "Clear reviewer rule", access: "user", delegable: true,
+				run: pressing(async (standing) => ({ rule: await standing.reviewers.clear() })),
 			},
 			refresh: {
 				description: "Read GitHub again now.",
