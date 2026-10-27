@@ -38,7 +38,8 @@ const agentFiling = (id: string, callsign: string): ReportFiling => ({
 const reportOf = (number: number, filings: readonly ReportFiling[], machine = "brian@dev-brian"): Report =>
   ({ machine, number, revision: number, title: "Push refused on an ADR", build: "0.0.1-alpha.89", fold: "call:x", count: filings.length, filings })
 
-const group = (key: string, message: string): LogGroup => ({ key, kind: "git", message, detail: [], count: 3, firstAt: "a", lastAt: "b" })
+const group = (key: string, message: string, lastAt = NOW): LogGroup =>
+  ({ key, kind: "git", message, detail: [], count: 3, firstAt: new Date(NOW - 60 * 60 * 1000).toISOString(), lastAt: new Date(lastAt).toISOString() })
 
 const DEVBOX = "brian@dev-brian"
 const STOPPED = "Stopped: its code failed again after a restart, with nobody listening: Cannot read properties of undefined (reading 'head')"
@@ -398,7 +399,7 @@ test("a new watcher model rests the watcher running now; the next one starts on 
   const first = f.lastDraw().watcher.session!
   await f.invoke("watcherModel", { pick: { program: "claude-code", model: "claude-haiku-4-5" } })
   expect(f.rested).toEqual([first])
-  f.log(group("error\nrelay", "a source publication relay pass failed:"))
+  f.log(group("error\nrelay", "a source publication relay pass failed:", NOW + 1))
   f.later(WATCH_EVERY_MS)
   await f.loop()
   const second = f.kit.props().find((session) => session.displayName === "Log watcher · Claude Code · claude-haiku-4-5")!
@@ -851,7 +852,7 @@ test("the watcher hands only new log groups to Luna, at most every five minutes"
   await f.loop()
   expect(f.groupReads()).toBe(2)
   const told = f.kit.get(watcher.id).prompts.length
-  f.log(group("git\nfatal", "fatal: not a git repository"), group("error\nrelay", "a source publication relay pass failed:"))
+  f.log(group("git\nfatal", "fatal: not a git repository"), group("error\nrelay", "a source publication relay pass failed:", NOW + WATCH_EVERY_MS + 1))
   f.later(WATCH_EVERY_MS)
   await f.loop()
   const latest = f.kit.get(watcher.id).prompts.slice(told).map((prompt) => prompt.message).join("\n")
@@ -918,7 +919,7 @@ test("a station its settings refused is left to Configure: it never stands under
 test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefed with the failure, the recent changes and the tests, and opens it; pressed again it opens the same fixer", async () => {
   const f = fixture()
   f.health([], [stoppedPrs])
-  f.logDevbox({ key: "error\nprs", kind: "error", message: `[tend] the station "prs" failed with nobody listening; restarting it:`, detail: ["TypeError: Cannot read properties of undefined (reading 'head')"], count: 2, firstAt: "a", lastAt: "b" })
+  f.logDevbox({ key: "error\nprs", kind: "error", message: `[tend] the station "prs" failed with nobody listening; restarting it:`, detail: ["TypeError: Cannot read properties of undefined (reading 'head')"], count: 2, firstAt: "2026-10-09T11:00:00.000Z", lastAt: "2026-10-09T11:59:00.000Z" })
   const answer = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { fix: string; session: string; open: { session: string } }
   expect(answer).toEqual({ fix: "F-1", session: answer.session, open: { session: answer.session } })
   expect(f.cloned).toEqual(["ai-sharing"])
@@ -941,8 +942,8 @@ test("a fixer's brief carries the loop failures its machine logged for the stati
   const f = fixture()
   f.health([], [stoppedPrs])
   f.logDevbox(
-    { key: "error\nprs loop", kind: "error", message: "[tend] the prs loop failed:", detail: ["RangeError: the queue ran dry"], count: 4, firstAt: "a", lastAt: "b" },
-    { key: "error\nprs-lead loop", kind: "error", message: "[tend] the prs-lead loop failed:", detail: ["SyntaxError: the lead's own trouble"], count: 1, firstAt: "a", lastAt: "b" },
+    { key: "error\nprs loop", kind: "error", message: "[tend] the prs loop failed:", detail: ["RangeError: the queue ran dry"], count: 4, firstAt: "2026-10-09T11:00:00.000Z", lastAt: "2026-10-09T11:59:00.000Z" },
+    { key: "error\nprs-lead loop", kind: "error", message: "[tend] the prs-lead loop failed:", detail: ["SyntaxError: the lead's own trouble"], count: 1, firstAt: "2026-10-09T11:00:00.000Z", lastAt: "2026-10-09T11:59:00.000Z" },
   )
   const answer = await f.invoke("fix", { stationId: "prs", machine: DEVBOX }) as { session: string }
   const brief = f.kit.get(answer.session).prompts[0]!.message

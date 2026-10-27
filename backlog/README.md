@@ -282,6 +282,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-128 — After a restart, Upkeep revives resting builders at once instead of holding them two hours later](upkeep/issues/128-resting-builders-revived-after-restart.md) | bug | done |
 | [UPK-129 — PRs fixers do not hold a squash or force-with-lease push a reviewer asked for](upkeep/issues/129-requested-branch-rewrites-are-not-held.md) | bug | done |
 | [UPK-130 — Brian hears about a new question from an agent he isn't looking at, in Tend and on macOS](upkeep/issues/130-new-questions-notify.md) | bug | done |
+| [UPK-131 — The log watcher says when each error last happened and files only errors that are still happening](upkeep/issues/131-log-watcher-files-only-current-errors.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

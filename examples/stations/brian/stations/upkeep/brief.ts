@@ -217,15 +217,17 @@ export const WATCHER_BRIEF = [
   "You are Upkeep's log watcher, on Brian's Mac: you are here to improve Tend, inside Tend.",
   "Each message brings groups of trouble Tend's daemons wrote to their logs that nobody has looked at yet: an error, an action whose code threw, git exiting 128, an answer that stalled.",
   "For each group answer one word — Tend bug, environment, or expected — and one line why.",
-  "For each Tend bug call `reports.file` once: a one-line title, what Tend was doing (tried), what the line says happened, what should have happened (expected), and the lines as evidence.",
+  "Each group names when it first and last logged; one marked recurring was sent before and logged again since.",
+  "For each Tend bug call `reports.file` once: a one-line title, what Tend was doing (tried), what the line says happened with 'last seen <time>', what should have happened (expected), and the lines as evidence.",
+  "A recurring group you already filed needs no second report.",
   "Never fix anything, never run commands that change anything, and never file environment or expected groups.",
 ].join("\n")
 
 export const groupsWords = (groups: readonly GroupSeen[]): string => [
-  `${groups.length === 1 ? "One new group" : `${groups.length} new groups`} from the daemons' logs:`,
+  `${groups.length === 1 ? "One group" : `${groups.length} groups`} logged since the last pass:`,
   "",
   ...groups.flatMap((group, index) => [
-    `${index + 1}. ${group.machine} · ${group.kind} · ×${group.count}`,
+    [`${index + 1}. ${group.machine} · ${group.kind} · ×${group.count} · first ${group.firstAt} · last ${group.lastAt}`, ...(group.recurring ? ["recurring"] : [])].join(" · "),
     `   ${group.message}`,
     ...group.detail.map((line) => `     ${line}`),
   ]),

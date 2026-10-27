@@ -353,17 +353,23 @@ export const watcherSession = (state: State, session: string | null): State => (
 export const isWatchDue = (state: State, at: number): boolean =>
   state.watcher.on && (state.watcher.lastPassAt === null || at - state.watcher.lastPassAt >= WATCH_EVERY_MS)
 
-export type GroupSeen = { key: string; machine: string; kind: string; message: string; count: number; detail: readonly string[] }
+export type GroupSeen = { key: string; machine: string; kind: string; message: string; count: number; detail: readonly string[]; firstAt: string; lastAt: string; recurring: boolean }
+
+export const FIRST_PASS_REACH_MS = 2 * WATCH_EVERY_MS
 
 export const groupKeyOf = (machine: string, key: string): string => `${machine}\n${key}`
 
 export const watcherPassed = (state: State, at: number, listing: LogGroupListing): { state: State; fresh: readonly GroupSeen[] } => {
   const seen = new Set(state.watcher.seen)
-  const all = listing.hosts.flatMap((host) => host.groups.map((group) => ({ key: groupKeyOf(host.machine, group.key), machine: host.machine, kind: group.kind, message: group.message, count: group.count, detail: group.detail })))
-  const fresh = all.filter((group) => !seen.has(group.key))
+  const since = state.watcher.lastPassAt ?? at - FIRST_PASS_REACH_MS
+  const all = listing.hosts.flatMap((host) => host.groups.map((group) => ({
+    key: groupKeyOf(host.machine, group.key), machine: host.machine, kind: group.kind, message: group.message, count: group.count, detail: group.detail,
+    firstAt: group.firstAt, lastAt: group.lastAt, recurring: seen.has(groupKeyOf(host.machine, group.key)),
+  })))
+  const fresh = all.filter((group) => Date.parse(group.lastAt) > since)
   const filtered = all.reduce((sum, group) => sum + group.count, 0)
   return {
-    state: { ...state, watcher: { ...state.watcher, seen: [...seen, ...fresh.map((group) => group.key)], lastPassAt: at, filtered, sent: state.watcher.sent + fresh.length } },
+    state: { ...state, watcher: { ...state.watcher, seen: [...new Set([...seen, ...fresh.map((group) => group.key)])], lastPassAt: at, filtered, sent: state.watcher.sent + fresh.length } },
     fresh,
   }
 }

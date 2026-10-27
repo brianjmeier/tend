@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import type { Report, ReportFiling } from "tend"
 
-import { buildBrief, handedMail, holdWords, rebuildWords, reporterAnswerWords, yourReportWords } from "./brief"
-import type { Case, Size, Spec } from "./memory"
+import { buildBrief, groupsWords, handedMail, holdWords, rebuildWords, reporterAnswerWords, WATCHER_BRIEF, yourReportWords } from "./brief"
+import type { Case, GroupSeen, Size, Spec } from "./memory"
 import { STATION_SOURCE_TESTS, upkeepSkill } from "./skill"
 
 const SETUP = "/Users/someone/dev/ai-sharing/brian-setup/tend/contexts"
@@ -83,4 +83,13 @@ test("the keeper's and reporters' other mails built from report text fit too", (
     expect(bytesOf(words)).toBeLessThanOrEqual(MESSAGE_AT_MOST)
     expect(words).toContain("(cut")
   }
+})
+
+test("each log group the watcher hears names when it first and last logged, and a recurring one says so; the watcher puts the last time in each report", () => {
+  const seen = (key: string, recurring: boolean): GroupSeen =>
+    ({ key, machine: "local", kind: "error", message: `${key} failed`, count: 857, detail: [], firstAt: "2026-10-22T16:09:00.000Z", lastAt: "2026-10-26T22:58:00.000Z", recurring })
+  const words = groupsWords([seen("landing", false), seen("relay", true)])
+  expect(words).toContain("1. local · error · ×857 · first 2026-10-22T16:09:00.000Z · last 2026-10-26T22:58:00.000Z\n")
+  expect(words).toContain("2. local · error · ×857 · first 2026-10-22T16:09:00.000Z · last 2026-10-26T22:58:00.000Z · recurring")
+  expect(WATCHER_BRIEF).toContain("last seen <time>")
 })
