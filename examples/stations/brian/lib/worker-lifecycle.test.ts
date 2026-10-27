@@ -30,7 +30,7 @@ const entry = (slot: string, over: Partial<RosterEntry>): RosterEntry => ({
 	...over,
 });
 
-const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false, elsewhere: readonly string[] = [], beside: { orphans?: readonly string[]; peers?: readonly RosterEntry[] | Error; idleClones?: "reclaim" | "leave" } = {}) => {
+const standing = async (entries: RosterEntry[], refuses: (slot: string, discard: boolean) => Error | null = () => null, releaseRefuses = false, elsewhere: readonly string[] = [], beside: { orphans?: readonly string[]; peers?: readonly RosterEntry[] | Error; idleClones?: "reclaim" | "leave"; mailboxes?: Map<string, boolean[]> } = {}) => {
 	const fixture = stationIoFixture();
 	const root = mkdtempSync(join(tmpdir(), "tend-lifecycle-"));
 	garbage.push(root);
@@ -105,6 +105,10 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 			await: async ({ session }: { session: { id: string; until: "resting" | "gone" } }) => (elsewhere.includes(session.id) ? { kind: "timeout" as const } : { kind: "session" as const, state: "gone" as const }),
 			identity: async (id: string) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [] }),
 			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
+			...(beside.mailboxes === undefined ? {} : { messages: async ({ id, afterRevision = 0 }: { id: string; afterRevision?: number }) => {
+				const page = (beside.mailboxes!.get(id) ?? []).map((spoken, index) => ({ revision: index + 1, spoken })).filter((message) => message.revision > afterRevision).slice(0, 2);
+				return { messages: page, nextRevision: page.at(-1)?.revision ?? afterRevision };
+			} }),
 		},
 	};
 	const settled = async () => { while (managed.size > 0) await Promise.allSettled([...managed]); };
@@ -243,6 +247,27 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		await clock.advance(5 * HOUR);
 		await cleanedUp([ended("sess-idle")]);
 		expect(removed).toEqual([]);
+	});
+
+	test("a clone whose session still has mail queued is kept on that pass, and goes once the mail is spoken", async () => {
+		const mailboxes = new Map([["sess-idle", [true, true, true, false]]]);
+		const { removed, clock, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })], () => null, false, [], { mailboxes });
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual([]);
+		mailboxes.set("sess-idle", [true, true, true, true]);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
+	});
+
+	test("against a tend that cannot read a mailbox, an idle clone goes after the day as before", async () => {
+		const { removed, clock, cleanedUp, tend } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		expect("messages" in tend.sessions).toBe(false);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
 	});
 
 	test("a station that leaves idle clones to its own sweep keeps them", async () => {

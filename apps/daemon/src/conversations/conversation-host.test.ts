@@ -4954,6 +4954,7 @@ describe("releasing idle conversations", () => {
       writer,
       machineId: recordOf(writer, id)!.machine,
       timers: clock.timers,
+      now: clock.now,
       port: {
         readinessOf: () => MAIL_READY,
         revive: (recipient) => host.revive(recipient, { by: "automatic", then: "continue", program: target }),

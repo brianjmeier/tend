@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { isAbsolute } from "node:path"
 import { Effect } from "effect"
 import { callsignOf, sessionIdOfReference, takenCallsigns } from "../state/callsign"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -647,6 +648,7 @@ export const createSessionHost = (options: {
   launchEnvironment: LaunchEnvironment
   conversationPager?: ReturnType<typeof createConversationPager>
   report?: Report
+  directoryStands?: (path: string) => boolean
 }): SessionHost => {
   const { writer, socketPath, randomId } = options
   if (options.grantStore !== undefined && options.grantJournal !== undefined) {
@@ -717,7 +719,14 @@ export const createSessionHost = (options: {
     orphanCleanupMaxAttempts: options.orphanCleanupMaxAttempts,
     report,
   })
+  const directoryStands = options.directoryStands ?? (() => true)
+  const checkoutGoneOf = (session: SessionRecord): string | undefined => {
+    const cwd = session.launch.cwd
+    if (session.alive || session.run?.kind !== "conversation" || cwd === undefined || !isAbsolute(cwd) || directoryStands(cwd)) return undefined
+    return `The checkout "${cwd}" that "${session.id}" works in is gone; mail reaches it again once that checkout is recreated.`
+  }
   const mail = createSessionMail({
+    refusesMail: checkoutGoneOf,
     scope,
     writer,
     clock: options.clock,
@@ -772,6 +781,8 @@ export const createSessionHost = (options: {
   const mailReadinessOf = (stationId: string, session: SessionRecord): MailReadiness => {
     if (session.run?.kind !== "conversation") return MAIL_READY
     if (conversationCustody === undefined) return { kind: "booting" }
+    const gone = checkoutGoneOf(session)
+    if (gone !== undefined) return { kind: "gone", reason: gone }
     if (session.alive || !isConfiguredAgentLaunch(session.launch) || programAtHand(stationId, session.run.program).program !== undefined) return MAIL_READY
     return { kind: "waits", reason: `The program "${session.run.program}" for "${session.id}": configured program unavailable; the mail waits until its station hosts it.` }
   }
@@ -780,6 +791,7 @@ export const createSessionHost = (options: {
     writer,
     machineId,
     timers,
+    now: options.clock.now,
     report,
     port: {
       readinessOf: (stationId, session) => mailReadinessOf(stationId, session),

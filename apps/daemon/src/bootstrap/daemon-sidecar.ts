@@ -15,7 +15,7 @@ import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
-import { existsSync } from "node:fs"
+import { existsSync, statSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { readFile, realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -439,6 +439,7 @@ const boot = bootDaemonWithRollback({
       machineId,
       programAdapterBinDirectory: programAdapters.binDirectory,
       launchEnvironment,
+      directoryStands: (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true,
     })
 
     const machineFiles = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),

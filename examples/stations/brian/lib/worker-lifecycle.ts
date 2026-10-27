@@ -49,6 +49,7 @@ interface LifecycleTend extends ManagedCommandHost {
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
 		await?: SessionAwait;
+		messages?: (input: { id: string; afterRevision?: number }) => Promise<{ messages: readonly { revision: number; spoken?: boolean }[]; nextRevision: number }>;
 		identity: Renaming["identity"];
 		rename: Renaming["rename"];
 	};
@@ -244,6 +245,17 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		return record.failed ? provision(tend, record.slot, sessionId) : record.done;
 	};
 
+	const hasQueuedMail = async (tend: Handle, sessionId: string): Promise<boolean> => {
+		if (typeof tend.sessions.messages !== "function") return false;
+		let afterRevision = 0;
+		for (;;) {
+			const page = await tend.sessions.messages({ id: sessionId, afterRevision }).catch(() => undefined);
+			if (page === undefined || page.messages.length === 0) return false;
+			if (page.messages.some((message) => message.spoken === false)) return true;
+			afterRevision = page.nextRevision;
+		}
+	};
+
 	type Disposal = { entry: RosterEntry; how: "discard" | "release" | "reclaim" };
 	const howOf = (intent: CleanupIntent): Disposal["how"] => {
 		if (intent.reason === "delete") return "discard";
@@ -264,7 +276,10 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const isIdle = (entry: RosterEntry): boolean =>
 			entry.archived !== true && hasUnretainedClone(entry) && entry.endedAt !== undefined && entry.sessionId !== undefined &&
 			ended.has(entry.sessionId) && !queuedSlots.has(entry.slot) && Date.parse(now()) - Date.parse(entry.endedAt) >= ENDED_GRACE_MS;
-		const idle = idleClones === "reclaim" ? entries.filter(isIdle).map((entry): Disposal => ({ entry, how: "release" })) : [];
+		const idle: Disposal[] = [];
+		for (const entry of idleClones === "reclaim" ? entries.filter(isIdle) : []) {
+			if (!(await hasQueuedMail(tend, entry.sessionId!))) idle.push({ entry, how: "release" });
+		}
 		const stale: Disposal[] = [];
 		for (const entry of entries.filter((each) => each.archived === true && hasUnretainedClone(each) && !provenGone.has(each.slot) && !queuedSlots.has(each.slot))) {
 			for (const clone of ownedClonesOf(tend, entry)) {

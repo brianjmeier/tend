@@ -288,6 +288,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-134 — Questions page: open the asking agent and its board, group or filter by session, and sort](upkeep/issues/134-questions-page-opens-the-asker-groups-filters-and-sorts.md) | bug | done |
 | [UPK-135 — The devbox connection stays up while it still carries data, and reads retry across a reconnect](upkeep/issues/135-devbox-connection-stays-up-while-it-carries-data.md) | bug | done |
 | [UPK-136 — A station refusing bad input is logged as an answer, not as a daemon error the log watcher files](upkeep/issues/136-station-refusals-log-as-answers.md) | bug | done |
+| [UPK-137 — Mail to a session whose checkout is gone stops retrying, and its sender hears why](upkeep/issues/137-mail-to-a-gone-checkout-stops-retrying.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

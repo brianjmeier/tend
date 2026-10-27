@@ -271,6 +271,7 @@ export const createSessionMail = (options: {
   canSteer?: (id: string) => boolean
   relations: MailRelations
   heard: (id: string, through: number) => void
+  refusesMail: (session: SessionRecord) => string | undefined
 }): SessionMail => {
   const { writer, relations } = options
   const report = reporterOf(options.report)
@@ -423,6 +424,8 @@ export const createSessionMail = (options: {
         repeated = answerOf(id, delivery)
         return undefined
       }
+      const refusal = options.refusesMail(session)
+      if (refusal !== undefined) speakably(refusal)
       const current = session.inputRevision ?? 0
       if (message.expectedInputRevision !== undefined && message.expectedInputRevision !== current) {
         speakably(`The session "${id}" input revision changed; expected ${message.expectedInputRevision}, current ${current}.`)

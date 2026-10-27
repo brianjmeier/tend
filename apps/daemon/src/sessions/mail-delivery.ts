@@ -8,7 +8,7 @@ import type {
   SendWhen,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
-import { isTurnRunning } from "./session-mail"
+import { isTurnRunning, withMailTo } from "./session-mail"
 import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { Timers } from "../runtime/timers"
@@ -18,6 +18,8 @@ import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { ladderDelay } from "../../../../packages/protocol/src/backoff"
+import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { preRenameDigest } from "../state/pre-rename-spelling"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
 import { isTurnNotRunning } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
@@ -28,6 +30,7 @@ export type MailReadiness =
   | { readonly kind: "ready" }
   | { readonly kind: "booting" }
   | { readonly kind: "waits"; readonly reason: string }
+  | { readonly kind: "gone"; readonly reason: string }
 
 export const MAIL_READY: MailReadiness = { kind: "ready" }
 
@@ -124,6 +127,40 @@ const heldIn = (document: StateDocument, id: string): { readonly stationId: stri
   return undefined
 }
 
+const UNDELIVERED_QUOTE_CHARS = 200
+
+const quoted = (body: string): string =>
+  body.length > UNDELIVERED_QUOTE_CHARS ? `${body.slice(0, UNDELIVERED_QUOTE_CHARS - 1)}…` : body
+
+export const undeliverableNoticeId = (recipientId: string, messageId: string): string =>
+  `msg-undeliverable-${preRenameDigest([recipientId, messageId])}`
+
+const withUndeliverableNotices = (
+  document: StateDocument,
+  recipient: SessionRecord,
+  messages: readonly SessionMessage[],
+  reason: string,
+  createdAt: string,
+): StateDocument | undefined => {
+  let next = document
+  for (const message of messages) {
+    if (message.from.kind !== "agent" || message.from.sessionId === recipient.id) continue
+    const senderId = message.from.sessionId
+    const sender = findLive(next, senderId)
+    const id = undeliverableNoticeId(recipient.id, message.id)
+    if (sender === undefined || sender.mail?.messages.some((kept) => kept.id === id) === true) continue
+    next = withMailTo(next, senderId, {
+      id,
+      from: { kind: "station", stationId: TEND_STATION_ID },
+      body: `Your message ${String(message.revision)} to session ${recipient.callsign} was not delivered and will not be: ${reason}\n\nIt said:\n${quoted(message.body)}`,
+      createdAt,
+      when: "now",
+      meta: { delivery: "queue" },
+    })
+  }
+  return next === document ? undefined : next
+}
+
 const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument => ({
   ...document,
   stations: document.stations.map((station) => ({
@@ -139,9 +176,10 @@ export const createMailDelivery = (options: {
   port: MailDeliveryPort
   machineId: string
   timers: Timers
+  now: () => number
   report?: Report
 }): MailDelivery => {
-  const { writer, port, machineId, timers } = options
+  const { writer, port, machineId, timers, now } = options
   const report = reporterOf(options.report)
   const scope = options.scope.child()
   const handed = new Map<string, number>()
@@ -182,11 +220,37 @@ export const createMailDelivery = (options: {
       return mayWake(session)
     }
     if (readiness.kind === "booting") return false
+    if (readiness.kind === "gone") {
+      markUndeliverable(session, readiness.reason)
+      return false
+    }
     if (waitsSaid.get(session.id) !== readiness.reason) {
       waitsSaid.set(session.id, readiness.reason)
       report(`[tend] mail could not be delivered to "${session.id}": ${readiness.reason}`)
     }
     return false
+  }
+
+  const markUndeliverable = (session: SessionRecord, reason: string): void => {
+    const mailbox = session.mail
+    if (mailbox === undefined) return
+    const watermark = handed.get(session.id) ?? mailbox.spoken
+    if (mailbox.revision <= watermark) return
+    forgetWakes(session.id)
+    refused.delete(session.id)
+    handed.set(session.id, mailbox.revision)
+    if (waitsSaid.get(session.id) !== reason) {
+      waitsSaid.set(session.id, reason)
+      report(`[tend] mail to "${session.id}" will not be delivered; its queued mail is undeliverable and its senders are told: ${reason}`)
+    }
+    const owed = undelivered(session, watermark)
+    if (owed.length === 0) return
+    const createdAt = new Date(now()).toISOString()
+    const told = writer.writeIfChanged((document) => withUndeliverableNotices(document, session, owed, reason, createdAt))
+      .catch((error: unknown) => {
+        report(`[tend] the senders of mail undeliverable to "${session.id}" could not be told:`, messageOf(error))
+      }).finally(() => recording.delete(told))
+    recording.add(told)
   }
 
   const forgetWakes = (id: string): void => {

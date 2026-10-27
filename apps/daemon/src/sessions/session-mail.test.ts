@@ -22,7 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
-import { createMailDelivery, MAIL_READY, MAIL_WAKE_SLOW_MS, MailPutToRest } from "./mail-delivery"
+import { createMailDelivery, MAIL_READY, MAIL_WAKE_SLOW_MS, MailPutToRest, type MailReadiness } from "./mail-delivery"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -803,6 +803,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       writer: world.writer,
       machineId: sessionRecord(world, id)!.machine,
       timers: fakeTimers().timers,
+      now: () => MAIL_CLOCK_AT,
       port: {
         readinessOf: () => MAIL_READY,
         revive: async () => {},
@@ -836,6 +837,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       writer: world.writer,
       machineId: sessionRecord(world, id)!.machine,
       timers: fakeTimers().timers,
+      now: () => MAIL_CLOCK_AT,
       port: {
         readinessOf: () => MAIL_READY,
         revive: async () => {},
@@ -2554,7 +2556,7 @@ describe("the mailbox rides its session's life", () => {
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
     expect(session.inputRevision).toBe(2)
-    const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored, relations: () => [], heard: () => {}, clock: testClock({ startsAt: 0 }) })
+    const restoredMail = createSessionMail({ scope: runtime.scope("services"), writer: restored, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: testClock({ startsAt: 0 }) })
     await restoredMail.send(input, author)
     expect(restored.current().stations[0]!.sessions[0]!.mail!.revision).toBe(2)
     await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
@@ -2569,7 +2571,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
+    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: { now: () => 0, ...timers } })
     const pending = mail.await({ session: { id, until: "gone" } }, asUser)
     const outcome = pending.catch(error => error)
     try {
@@ -2588,7 +2590,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
+    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: { now: () => 0, ...timers } })
     mail.drain()
     expect(await mail.await({ session: { id, until: "alive" } }, asUser,
       { signal: AbortSignal.abort() })).toEqual({ kind: "session", state: "alive" })
@@ -2606,7 +2608,7 @@ describe("mail wait ownership", () => {
         const id = await spawn(world)
         const owner = runtime.scope("services")
         const { timers, scheduled } = fakeTimers()
-        const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
+        const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: { now: () => 0, ...timers } })
         const caller = new AbortController()
         const outcome = mail.await({ message: { afterRevision: 0 } },
           { kind: "agent", sessionId: id }, { signal: caller.signal }).then(
@@ -2640,7 +2642,7 @@ describe("mail wait ownership", () => {
       const owner = runtime.scope("services")
       const caller = new AbortController()
       const { timers, scheduled } = fakeTimers()
-      const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...{
+      const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: { now: () => 0, ...{
         ...timers,
         setTimeout(callback, delayMs) {
           const handle = timers.setTimeout(callback, delayMs)
@@ -2669,7 +2671,7 @@ describe("mail wait ownership", () => {
     const { timers, scheduled } = fakeTimers()
     for (let round = 0; round < 20; round++) {
       const activation = owner.child()
-      const mail = createSessionMail({ scope: activation, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
+      const mail = createSessionMail({ scope: activation, writer: world.writer, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: { now: () => 0, ...timers } })
       for (let wait = 0; wait < 10; wait++) {
         const answer = mail.await({ session: { id, until: "gone" }, timeoutMs: 1 }, asUser)
         scheduled.at(-1)!.callback()
@@ -2690,7 +2692,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const failure = new Error("timer unavailable")
-    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...{
+    const mail = createSessionMail({ scope: owner, writer: world.writer, relations: () => [], heard: () => {}, refusesMail: () => undefined, clock: { now: () => 0, ...{
       setTimeout() { throw failure }, clearTimeout() {},
     } } })
     try {
@@ -2703,4 +2705,180 @@ describe("mail wait ownership", () => {
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
+})
+
+describe("mail to a session whose checkout is gone", () => {
+  const GONE_REASON = "Its checkout \"/clones/gone/checkout\" is gone."
+
+  const deliveryWith = (world: World, readinessOf: (session: { id: string }) => MailReadiness, reported: string[]) => {
+    const fake = fakeTimers()
+    const delivered: { id: string; message: string }[] = []
+    const revived: string[] = []
+    const delivery = createMailDelivery({
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      machineId: world.writer.current().stations.flatMap((station) => station.sessions)[0]!.machine,
+      timers: fake.timers,
+      now: () => MAIL_CLOCK_AT,
+      report: (message) => { reported.push(message) },
+      port: {
+        readinessOf: (_stationId, session) => readinessOf(session),
+        revive: async (id) => { revived.push(id) },
+        deliverMail: async (id, message) => {
+          delivered.push({ id, message })
+          return { spoken: Promise.resolve() }
+        },
+      },
+    })
+    return { delivery, delivered, revived, scheduled: fake.scheduled }
+  }
+
+  const twoSessions = async () => {
+    const world = await openWorld()
+    const sender = await spawn(world, "Sender")
+    const recipient = await spawn(world, "Recipient")
+    await becomeConversation(world, recipient, { status: "exited", revision: 0 }, false)
+    return { world, sender, recipient }
+  }
+
+  const noticesTo = (world: World, id: string) =>
+    (sessionRecord(world, id)!.mail?.messages ?? []).filter((message) => message.from.kind === "station" && message.from.stationId === "tend")
+
+  const nudge = async (world: World, title: string) => {
+    await world.writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => station.id === "workers" ? { ...station, title } : station),
+    }))
+  }
+
+  test("its queued mail is marked undeliverable with one report, no wake retries, and each agent sender is told the checkout is gone", async () => {
+    const { world, sender, recipient } = await twoSessions()
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "review PR 12" }, { kind: "agent", sessionId: sender })
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "from the person" }, asUser)
+    const reported: string[] = []
+    const { delivery, delivered, revived, scheduled } = deliveryWith(world, (session) =>
+      session.id === recipient ? { kind: "gone", reason: GONE_REASON } : MAIL_READY, reported)
+
+    delivery.start()
+    await delivery.settled()
+    for (const title of ["one", "two", "three"]) {
+      await nudge(world, title)
+      await delivery.settled()
+    }
+
+    expect(revived).toEqual([])
+    expect(delivered.filter((entry) => entry.id === recipient)).toEqual([])
+    expect(scheduled.filter((entry) => !entry.cleared)).toEqual([])
+    expect(reported.filter((line) => line.includes(recipient))).toHaveLength(1)
+    expect(reported.find((line) => line.includes(recipient))).toContain(GONE_REASON)
+    const notices = noticesTo(world, sender)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]!.body).toContain(sessionRecord(world, recipient)!.callsign)
+    expect(notices[0]!.body).toContain("review PR 12")
+    expect(notices[0]!.body).toContain(GONE_REASON)
+    expect(noticesTo(world, recipient)).toEqual([])
+  })
+
+  test("a daemon that starts again over the same gone checkout tells no sender twice", async () => {
+    const { world, sender, recipient } = await twoSessions()
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "review PR 12" }, { kind: "agent", sessionId: sender })
+    const gone = (session: { id: string }): MailReadiness => session.id === recipient ? { kind: "gone", reason: GONE_REASON } : MAIL_READY
+    const first = deliveryWith(world, gone, [])
+    first.delivery.start()
+    await first.delivery.settled()
+    const second = deliveryWith(world, gone, [])
+    second.delivery.start()
+    await second.delivery.settled()
+
+    expect(noticesTo(world, sender)).toHaveLength(1)
+  })
+
+  test("when the checkout comes back, new mail is delivered and the mail already marked undeliverable is not", async () => {
+    const { world, sender, recipient } = await twoSessions()
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "while gone" }, { kind: "agent", sessionId: sender })
+    let readiness: MailReadiness = { kind: "gone", reason: GONE_REASON }
+    const { delivery, delivered, revived } = deliveryWith(world, (session) => session.id === recipient ? readiness : MAIL_READY, [])
+    delivery.start()
+    await delivery.settled()
+
+    readiness = MAIL_READY
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "after it came back" }, asUser)
+    await delivery.settled()
+
+    expect(revived).toEqual([recipient])
+    const toRecipient = delivered.filter((entry) => entry.id === recipient)
+    expect(toRecipient).toHaveLength(1)
+    expect(toRecipient[0]!.message).toContain("after it came back")
+    expect(toRecipient[0]!.message).not.toContain("while gone")
+  })
+
+  test("a booting session still waits quietly, then gets its mail", async () => {
+    const { world, sender, recipient } = await twoSessions()
+    await world.host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "hold on" }, { kind: "agent", sessionId: sender })
+    let readiness: MailReadiness = { kind: "booting" }
+    const reported: string[] = []
+    const { delivery, delivered } = deliveryWith(world, (session) => session.id === recipient ? readiness : MAIL_READY, reported)
+    delivery.start()
+    await delivery.settled()
+    expect(reported).toEqual([])
+    expect(noticesTo(world, sender)).toEqual([])
+
+    readiness = MAIL_READY
+    await nudge(world, "booted")
+    await delivery.settled()
+
+    expect(delivered.filter((entry) => entry.id === recipient).map((entry) => entry.message).join()).toContain("hold on")
+  })
+
+  test("the host judges a resting session's missing working directory gone, and refuses new mail to it with the same reason", async () => {
+    const goneCwd = "/clones/gone/checkout"
+    let checkoutFreed = false
+    const reported: string[] = []
+    const directory = await mkdtemp(join(tmpdir(), "tend-mail-gone-"))
+    const writer = await openStateWriter({ now: testClock({ startsAt: MAIL_CLOCK_AT }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    await writer.write((document) => ({ ...document, stations: [bareStation("workers")] }))
+    const fake = fakeTerminal()
+    const { timers, scheduled } = fakeTimers()
+    const host = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, scope: runtime.scope("services"),
+      writer,
+      socketPath: "/tmp/test-tend-mail-gone.sock",
+      clock: { now: () => MAIL_CLOCK_AT, ...timers },
+      report: (message) => { reported.push(message) },
+      directoryStands: (path) => !(checkoutFreed && path === goneCwd),
+    })
+    host.registerAdapter("workers", fake.terminal)
+    host.wireHosting(hostingWith(() => []))
+    const world: World = { writer, host, terminal: fake.terminal, living: fake.living, scheduled }
+    const sender = await spawn(world, "Sender")
+    const recipient = await spawn(world, "Recipient")
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => session.id === recipient
+          ? withConversationRun({ ...session, alive: false, terminal: "conversation", terminalSessionId: null, launch: { executable: "pi", cwd: goneCwd } }, {
+              kind: "conversation", keepAlive: false, rest: { kind: "none" as const }, program: "pi",
+              sessionFile: `/state/conversations/${recipient}.jsonl`,
+              summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 },
+            })
+          : session),
+      })),
+    }))
+    await host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "queued before it went" }, { kind: "agent", sessionId: sender })
+    checkoutFreed = true
+    const revived: string[] = []
+    host.wireConversations({
+      revive: async (id: string) => { revived.push(id) },
+      deliverMail: async () => ({ spoken: Promise.resolve() }),
+    } as never)
+    await host.mailDelivery.settled()
+
+    expect(revived).toEqual([])
+    expect(noticesTo(world, sender)).toHaveLength(1)
+    expect(noticesTo(world, sender)[0]!.body).toContain(goneCwd)
+    expect(reported.filter((line) => line.includes(recipient))).toHaveLength(1)
+    await expect(host.mail.send({ requestId: nextKey(), id: recipient, delivery: "queue", when: "now", body: "too late" }, asUser))
+      .rejects.toThrow(goneCwd)
+    expect(sessionRecord(world, recipient)!.mail!.messages.map((message) => message.body)).toEqual(["queued before it went"])
+  })
 })
