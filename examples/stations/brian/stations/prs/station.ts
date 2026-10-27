@@ -640,7 +640,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: reading(reads.diff),
 			},
 			checkLogs: {
-				description: `Read the log of one check on a pull request's head commit, from GitHub. Answers the failed step's name and the last ${LOG_LINES} lines up to the last error (lines changes the page size); page 2 is the lines before those, and next is the input for the earlier page. When the check is an external status, or GitHub keeps no log, log is null and why says so and where to read it instead. check is the name view's checks list. Example: actions.prs.checkLogs({ pr: 123, check: "test" }). (actions.prs.logs is a different read: a sub-Worker's log.)`,
+				description: `Read the log of one check on a pull request's head commit, from GitHub. Answers the failed step's name and the last ${LOG_LINES} lines up to the last error (lines changes the page size); page 2 is the lines before those, and next is the input for the earlier page. When the check is an external status, or GitHub keeps no log, log is null and why says so and where to read it instead. When the log is too large to fetch whole, only its end is read and cut says so, with the check's URL for the full log. check is the name view's checks list. Example: actions.prs.checkLogs({ pr: 123, check: "test" }). (actions.prs.logs is a different read: a sub-Worker's log.)`,
 				input: logsInput, access: "all",
 				run: reading(reads.logs),
 			},

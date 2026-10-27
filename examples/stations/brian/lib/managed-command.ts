@@ -9,6 +9,7 @@ export type ManagedCommandResult = {
 	exitCode: number;
 	stdout: string;
 	stderr: string;
+	cut?: true;
 };
 
 export type ManagedCommandOptions = {
@@ -18,6 +19,7 @@ export type ManagedCommandOptions = {
 	signal?: AbortSignal;
 	onReaped?: (reaped: Promise<void>) => void;
 	source?: string;
+	keepTail?: true;
 };
 
 export interface ManagedCommandRunner {
@@ -78,6 +80,7 @@ const positiveBound = (value: number, fallback: number): number =>
 const drain = async (
 	stream: ReadableStream<Uint8Array>,
 	maximum: number,
+	keepTail: boolean,
 ): Promise<{ text: string; overflow: boolean }> => {
 	const reader = stream.getReader();
 	const chunks: Uint8Array[] = [];
@@ -88,7 +91,15 @@ const drain = async (
 			const { done, value } = await reader.read();
 			if (done) break;
 			total += value.byteLength;
-			if (captured < maximum) {
+			if (keepTail) {
+				chunks.push(value);
+				captured += value.byteLength;
+				while (captured - chunks[0]!.byteLength >= maximum) captured -= chunks.shift()!.byteLength;
+				if (captured > maximum) {
+					chunks[0] = chunks[0]!.slice(captured - maximum);
+					captured = maximum;
+				}
+			} else if (captured < maximum) {
 				const kept = value.slice(0, maximum - captured);
 				chunks.push(kept);
 				captured += kept.byteLength;
@@ -162,8 +173,9 @@ export const createManagedCommandRunner = (
 				stderr: "pipe",
 			});
 			const exited = child.exited;
-			const stdout = drain(child.stdout, DEFAULT_MAX_OUTPUT_BYTES);
-			const stderr = drain(child.stderr, DEFAULT_MAX_OUTPUT_BYTES);
+			const keepTail = options.keepTail === true;
+			const stdout = drain(child.stdout, DEFAULT_MAX_OUTPUT_BYTES, keepTail);
+			const stderr = drain(child.stderr, DEFAULT_MAX_OUTPUT_BYTES, keepTail);
 			const completed = Promise.all([
 				exited,
 				stdout,
@@ -205,10 +217,11 @@ export const createManagedCommandRunner = (
 				if (options.signal?.aborted) onAbort();
 			});
 			const result = Promise.race([completed, timedOut, aborted]).then(([exitCode, stdout, stderr]) => {
-				if (stdout.overflow || stderr.overflow) {
+				const overflow = stdout.overflow || stderr.overflow;
+				if (overflow && !keepTail) {
 					throw new Error(`${argv[0]} produced too much output.`);
 				}
-				return { exitCode, stdout: stdout.text, stderr: stderr.text };
+				return { exitCode, stdout: stdout.text, stderr: stderr.text, ...(overflow ? { cut: true as const } : {}) };
 			});
 			return {
 				result,

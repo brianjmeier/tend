@@ -430,9 +430,9 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 	};
 
 	const jobLog = async (path: string) => {
-		const flagged = await run(["gh", "api", "--allow-escape-sequences", path]);
+		const flagged = await run(["gh", "api", "--allow-escape-sequences", path], { keepTail: true });
 		if (flagged instanceof Error || flagged.exitCode === 0 || !UNKNOWN_ESCAPES_FLAG.test(flagged.stderr)) return flagged;
-		return run(["gh", "api", path]);
+		return run(["gh", "api", path], { keepTail: true });
 	};
 
 	const logs = async (input: LogsInput) => {
@@ -458,7 +458,8 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 			if (!NOT_FOUND.test(`${raw.stderr}\n${raw.stdout}`)) throw plainly(new Error(`${raw.stderr}\n${raw.stdout}`), what);
 			return { ...about, step, log: null, why: `No log: GitHub has no log for ${check.name}; it expired, the job never ran a step, or it has not written one yet.${elsewhere}` };
 		}
-		const all = raw.stdout.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "").split("\n");
+		const read = raw.stdout.replace(TERMINAL_ESCAPE, "").replace(/\n+$/, "").split("\n");
+		const all = raw.cut === true ? read.slice(1) : read;
 		const lastError = lastIndexWhere(all, (line) => ERROR_MARK.test(line));
 		const lines = lastError < 0 ? all : all.slice(0, lastError + 1);
 		const size = Math.max(1, Math.floor(input.lines ?? LOG_LINES));
@@ -473,6 +474,7 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 			page, pages,
 			next: more ? { repo: repo.full, pr: input.pr, check: check.name, ...(input.lines === undefined ? {} : { lines: input.lines }), page: page + 1 } : null,
 			...(more ? { more: `Earlier lines 1–${start} are on later pages: call actions.prs.checkLogs with next as the input` } : {}),
+			...(raw.cut === true ? { cut: `The log was too large to fetch whole, so only its end was read: line 1 here is not the log's first line, and the earlier part is missing.${check.url === null ? "" : ` The full log is at ${check.url}.`}` } : {}),
 		};
 	};
 

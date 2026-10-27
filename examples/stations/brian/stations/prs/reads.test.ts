@@ -13,14 +13,14 @@ const failed = (stderr: string): ManagedCommandResult => ({ exitCode: 1, stdout:
 const queryOf = (argv: readonly string[]) => argv.find((arg) => arg.startsWith("query="))?.slice("query=".length) ?? "";
 const variable = (argv: readonly string[], name: string) => argv.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
 
-const world = (answer: (argv: readonly string[]) => Answer) => {
+const world = (answer: (argv: readonly string[]) => Answer, sized: (argv: readonly string[], options: ManagedCommandOptions | undefined) => Answer | null = () => null) => {
 	const calls: Call[] = [];
 	const at = 1_000_000;
 	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1 });
 	const fake = {
 		run: async (argv: readonly string[], options?: ManagedCommandOptions) => {
 			calls.push({ argv, options });
-			const answered = answer(argv);
+			const answered = sized(argv, options) ?? answer(argv);
 			if (answered instanceof Error) throw answered;
 			return answered;
 		},
@@ -226,8 +226,8 @@ test("logs answers the failed step's tail, paged from the end", async () => {
 	expect(earlier).toMatchObject({ fromLine: 1, toLine: 51, next: null });
 });
 
-const failedTest = (logs: (argv: readonly string[]) => Answer) => (argv: readonly string[]): Answer => {
-	if (argv[2] === "graphql") return checksAnswer([{ __typename: "CheckRun", databaseId: 42, name: "test", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "u" }]);
+const failedTest = (logs: (argv: readonly string[]) => Answer, detailsUrl = "u") => (argv: readonly string[]): Answer => {
+	if (argv[2] === "graphql") return checksAnswer([{ __typename: "CheckRun", databaseId: 42, name: "test", status: "COMPLETED", conclusion: "FAILURE", detailsUrl }]);
 	if (argv[2] === "repos/acme/widgets/actions/jobs/42") return ok({ steps: [{ name: "Run tests", conclusion: "failure" }] });
 	return logs(argv);
 };
@@ -242,6 +242,20 @@ test("a gh that does not know the escape-sequence flag is asked again without it
 	const { reads, calls } = world(failedTest((argv) => (argv.includes("--allow-escape-sequences") ? failed("unknown flag: --allow-escape-sequences\n\nUsage:  gh api <endpoint> [flags]") : ok("t ##[error]boom"))));
 	expect((await reads.logs({ pr: 7, check: "test" })).log).toBe("t ##[error]boom");
 	expect(calls.filter((call) => call.argv.some((arg) => arg.endsWith("/logs")))).toHaveLength(2);
+});
+
+test("a log too large to fetch whole answers its last error from the kept tail and says the earlier part was cut", async () => {
+	const tail = ["rtial line", "t line 1", "t ##[error]integration test failed", "t Post job cleanup."].join("\n");
+	const { reads } = world(failedTest(() => ok(""), "https://github.com/acme/widgets/actions/runs/1/job/42"), (argv, options) => {
+		if (!argv.some((arg) => arg.endsWith("/logs"))) return null;
+		if (options?.keepTail !== true) return new Error("gh produced too much output.");
+		return { ...ok(tail), cut: true };
+	});
+	const answer = await reads.logs({ pr: 7, check: "test" });
+	expect(answer).toMatchObject({ log: "t line 1\nt ##[error]integration test failed", fromLine: 1, toLine: 2, ofLines: 2 });
+	const { cut } = answer as { cut: string };
+	expect(cut).toContain("too large to fetch whole");
+	expect(cut).toContain("The full log is at https://github.com/acme/widgets/actions/runs/1/job/42.");
 });
 
 test("terminal escape sequences are stripped, so a colored error line is the last error", async () => {

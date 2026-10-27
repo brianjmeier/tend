@@ -60,7 +60,7 @@ type GitHubCommandServiceOptions = {
 const commandKey = (
 	argv: readonly string[],
 	options: ManagedCommandOptions | undefined,
-): string => JSON.stringify([argv, options?.cwd ?? null, options?.timeoutMs ?? null]);
+): string => JSON.stringify([argv, options?.cwd ?? null, options?.timeoutMs ?? null, options?.keepTail ?? null]);
 
 const requestFingerprint = (key: string): string =>
 	createHash("sha256").update(key).digest("hex").slice(0, 12);

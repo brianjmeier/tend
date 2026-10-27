@@ -1,6 +1,6 @@
 import { isRecord } from "./lib/decode";
 import { messageOf } from "./lib/errors";
-import type { ManagedCommandRunner } from "./lib/managed-command";
+import type { ManagedCommandOptions, ManagedCommandRunner } from "./lib/managed-command";
 
 export class Refused extends Error {}
 
@@ -63,8 +63,8 @@ export const githubCalls = ({ runner, repository, managed, source, kind }: { run
 			: `GitHub refused to change ${about}: ${firstLine(said)} Fix what GitHub named in the inputs, then call again.`);
 	};
 
-	const run = async (argv: string[]) => {
-		try { return await runner.run(argv, { source }); }
+	const run = async (argv: string[], keep: Pick<ManagedCommandOptions, "keepTail"> = {}) => {
+		try { return await runner.run(argv, { ...keep, source }); }
 		catch (error) { return error instanceof Error ? error : new Error(messageOf(error)); }
 	};
 

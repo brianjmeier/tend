@@ -278,6 +278,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-124 — Safety's own model passes its price rule even when the catalog has no price for it](upkeep/issues/124-safety-pins-declared-model-prices.md) | bug | done |
 | [UPK-125 — PRs actions on a merged or untracked PR say so, instead of "Only your pull requests…"](upkeep/issues/125-pr-refusals-say-why.md) | bug | done |
 | [UPK-126 — Safety's judge and Pantry's loop stop when told](upkeep/issues/126-safety-judge-and-pantry-loop-stop-when-told.md) | bug | done |
+| [UPK-127 — checkLogs reads the end of a CI log over 8 MiB instead of failing](upkeep/issues/127-check-logs-reads-the-end-of-a-huge-log.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

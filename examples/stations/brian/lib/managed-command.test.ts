@@ -102,6 +102,35 @@ test("a command deadline is reached only when its injected clock advances", asyn
   expect(clock.armed()).toBe(0);
 });
 
+const LIMIT = 8 * 1_024 * 1_024;
+const loudChild = () => {
+  const chunk = new TextEncoder().encode(`${"x".repeat(1_023)}\n`);
+  const chunks = LIMIT / chunk.byteLength + 2;
+  let sent = 0;
+  const stdout = new ReadableStream<Uint8Array>({ pull: controller => {
+    if (sent === chunks) { controller.enqueue(new TextEncoder().encode("the end\n")); controller.close(); return; }
+    sent += 1;
+    controller.enqueue(chunk);
+  } });
+  const stderr = new ReadableStream<Uint8Array>({ start: controller => controller.close() });
+  return { pid: 99_999_998, exited: Promise.resolve(0), stdout, stderr, kill: () => true };
+};
+const loudRunner = () => stationIoFixture({ spawn: (() => loudChild()) as unknown as typeof Bun.spawn, signal: () => true }).io.commands({ manage: async start => {
+  const work = start();
+  try { return await work.result; } finally { await work.teardown(); }
+} });
+
+test("output past the limit still fails the command by default", async () => {
+  await expect(loudRunner().run(["loud"])).rejects.toThrow("loud produced too much output.");
+});
+
+test("a caller that keeps the tail of a stream past the limit gets its last bytes, marked as cut", async () => {
+  const result = await loudRunner().run(["loud"], { keepTail: true });
+  expect(result.cut).toBe(true);
+  expect(new TextEncoder().encode(result.stdout).byteLength).toBe(LIMIT);
+  expect(result.stdout.endsWith("x\nthe end\n")).toBe(true);
+});
+
 const failingWith = (stderr: string): ManagedCommandRunner => ({ run: async () => ({ exitCode: 1, stdout: "", stderr }) });
 const PROGRESS = Array.from({ length: 80 }, (_, index) => `step ${index} done`);
 
