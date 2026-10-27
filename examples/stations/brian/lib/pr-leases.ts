@@ -193,5 +193,6 @@ export const unreadablePushRefusal = (book: LeaseBook, caller: { sessionId: stri
 	return `Safety cannot read which branch this push goes to, and other sessions hold PR leases (${theirs.map((lease) => `#${lease.pr} on ${lease.branch}`).join(", ")}). Push with git push <remote> <branch>, naming the branch (not HEAD), with no quotes, variables or aliases.`;
 };
 
-export const heldElsewhereOf = (book: LeaseBook, station: string): Map<number, Holder> =>
-	new Map(book.leases.flatMap((lease) => (lease.holder === null || (lease.holder.kind === "station" && lease.holder.id === station) ? [] : [[lease.pr, lease.holder] as const])));
+export type HeldElsewhere = { holder: Holder; verbs: readonly LeaseVerb[]; since: string };
+export const heldElsewhereOf = (book: LeaseBook, station: string): Map<number, HeldElsewhere> =>
+	new Map(book.leases.flatMap((lease) => (lease.holder === null || (lease.holder.kind === "station" && lease.holder.id === station) ? [] : [[lease.pr, { holder: lease.holder, verbs: lease.delegated, since: lease.since }] as const])));

@@ -1,8 +1,8 @@
 export type Holds<F, I = string> = (facts: F, input: I) => boolean
 export type Skip<F> = { readonly reason: string; readonly when: (facts: F) => boolean }
-export type Rule<F, I = string> = { readonly name: string; readonly reason: string; readonly holds: Holds<F, I>; readonly doesWait: boolean; readonly skip: Skip<F> | null }
+export type Rule<F, I = string> = { readonly name: string; readonly reason: string; readonly holds: Holds<F, I>; readonly says: (facts: F) => string; readonly doesWait: boolean; readonly skip: Skip<F> | null }
 
-export const rule = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ name, reason, holds, doesWait: false, skip: null })
+export const rule = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ name, reason, holds, says: () => reason, doesWait: false, skip: null })
 export const wait = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ ...rule(name, reason, holds), doesWait: true })
 
 export type CheckEvidence = { name: string; reason: string; doesWait: boolean; passed: boolean; skipped: string | null }
@@ -10,9 +10,9 @@ export type SnapshotDecision = { kind: "start" } | { kind: "refused"; name: stri
 export type SnapshotEvaluation = { decision: SnapshotDecision; checks: CheckEvidence[] }
 
 export const evaluateSnapshot = <F, I>(checks: readonly Rule<F, I>[], facts: F, input: I): SnapshotEvaluation => {
-  const evidence = checks.map(({ name, reason, doesWait, holds, skip }) => {
-    if (skip !== null && skip.when(facts)) return { name, reason, doesWait, passed: true, skipped: skip.reason }
-    return { name, reason, doesWait, passed: holds(facts, input), skipped: null }
+  const evidence = checks.map(({ name, says, doesWait, holds, skip }) => {
+    if (skip !== null && skip.when(facts)) return { name, reason: says(facts), doesWait, passed: true, skipped: skip.reason }
+    return { name, reason: says(facts), doesWait, passed: holds(facts, input), skipped: null }
   })
   const refusal = evidence.find((entry) => !entry.passed)
   return {

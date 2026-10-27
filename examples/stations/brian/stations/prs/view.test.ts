@@ -129,3 +129,23 @@ test("a running self-review says self-review", () => {
   const pr = { ...bare!, memory: { ...bare!.memory, sessions: { "self-review": { id: "s", running: true, checkout: "", startedAt: 0, lastActiveAt: 0, heldBy: null } } } }
   expect(render(pr, emptyLedger())).toMatchObject({ headline: "self-review" })
 })
+
+const HOUR = 3_600_000
+const leasedFix = (heldElsewhere: PullRequest["heldElsewhere"]): PullRequest => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3995, author: DEV, ci: "failing" }] })
+  return { ...pr!, memory: { ...pr!.memory, pending: "fix" }, heldElsewhere, readAt: Date.parse(NOW) }
+}
+const takenAt = new Date(Date.parse(NOW) - 3 * HOUR).toISOString()
+
+test("a fix queued behind a session's lease names the session, what it holds and for how long, and offers to open it", () => {
+  const row = render(leasedFix({ holder: { kind: "session", id: "sess-1", name: "THE-6096 lead" }, verbs: ["rebase", "merge"], since: takenAt }), emptyLedger())
+  expect(row.headline).toBe("Pending fix · its lease is with THE-6096 lead (rebase, merge) · 3h")
+  expect(row.waits).toEqual(["its lease is with THE-6096 lead (rebase, merge) · 3h"])
+  expect(row.leaseSession).toEqual({ id: "sess-1", name: "THE-6096 lead" })
+})
+
+test("a fix queued behind a station's lease names the station and offers no session", () => {
+  const row = render(leasedFix({ holder: { kind: "station", id: "backlog" }, verbs: [], since: takenAt }), emptyLedger())
+  expect(row.headline).toBe("Pending fix · its lease is with the backlog station · 3h")
+  expect(row.leaseSession).toBeNull()
+})

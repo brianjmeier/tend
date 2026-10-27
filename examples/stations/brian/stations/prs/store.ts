@@ -2,7 +2,7 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { EMPTY_BOOK, heldElsewhereOf, leaseOf, type Actor, type Gate, type Holder, type LeaseBook } from "./lib/pr-leases"
+import { EMPTY_BOOK, heldElsewhereOf, leaseOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook } from "./lib/pr-leases"
 import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
 import { factsOf, IN_HOURS, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
@@ -98,7 +98,7 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, Holder>, gatesOf: (pr: number) => readonly Gate[]): PullRequest[] => {
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, gatesOf: (pr: number) => readonly Gate[]): PullRequest[] => {
   const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhere.get(gh.number) ?? null, gates: gatesOf(gh.number) }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null

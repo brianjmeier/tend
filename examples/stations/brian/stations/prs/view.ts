@@ -47,6 +47,7 @@ const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
   suspended: evaluation.suspended?.reason ?? null,
 })
 
+type LeaseSession = { id: string; name: string }
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   ticket: TicketKey | null; project: Project | null
@@ -56,6 +57,7 @@ export type Row = {
   landing: Landed<LaneName> | null
   pending: LaneName | null
   waits: string[]
+  leaseSession: LeaseSession | null
   actionError: string | null
   waitingHours: number
   parent: number | null
@@ -236,8 +238,9 @@ const isAutomaticReviewDue: Holds = (pr, me) => pr.memory.mode === "on" && canVo
 const laneNamed = (name: LaneName | null): Lane | undefined => lanes.find((lane) => lane.name === name)
 const waitsOf = (pr: PullRequest, me: string): string[] => {
   const lane = laneNamed(pr.memory.pending)
-  return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.reason)
+  return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.says(pr))
 }
+const leaseSessionOf = (pr: PullRequest): LeaseSession | null => (pr.heldElsewhere?.holder.kind === "session" ? { id: pr.heldElsewhere.holder.id, name: pr.heldElsewhere.holder.name } : null)
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 
 const VERDICT_HEADLINE: Readonly<Record<Verdict, string>> = { APPROVE: "Approved", REQUEST_CHANGES: "Changes requested" }
@@ -563,7 +566,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     ticket, project: projectFiled(filing.index, { refs, ticket }),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError ?? null,
+    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), actionError: memory.actionError ?? null,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,

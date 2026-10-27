@@ -5,6 +5,8 @@ import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
 import type { LaneName, PullRequest } from "./memory"
+import { holderName } from "./lib/pr-leases"
+import { ageOf } from "./lib/text"
 
 export type Holds = LaneHolds<PullRequest>
 type Rule = LaneRule<PullRequest>
@@ -58,7 +60,17 @@ export const isFixable           = rule("isFixable",           "draft",         
 export const isFixSwitchedOn     = rule("isAllowed",           "switch off",            (pr) => pr.memory.mode !== "off" || isRebaseRefused(pr))
 export const isFixAllowed        = skipOnPress(isFixSwitchedOn)
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
-export const isLeasedHere        = wait("isLeasedHere",        "its lease is with another", (pr) => pr.heldElsewhere === null)
+const leaseAgeOf = (since: string, readAt: number | undefined): string[] => {
+  const age = readAt === undefined || readAt < Date.parse(since) ? "" : ageOf(since, readAt)
+  return age === "" ? [] : [`· ${age}`]
+}
+const leaseWordsOf = (pr: PullRequest): string => {
+  const held = pr.heldElsewhere
+  if (held === null) return isLeasedHere.reason
+  const verbs = held.verbs.length === 0 ? [] : [`(${held.verbs.join(", ")})`]
+  return [`its lease is with ${holderName(held.holder)}`, ...verbs, ...leaseAgeOf(held.since, pr.readAt)].join(" ")
+}
+export const isLeasedHere: Rule  = { ...wait("isLeasedHere",   "its lease is with another", (pr) => pr.heldElsewhere === null), says: (pr) => leaseWordsOf(pr) }
 export const isUngated           = wait("isUngated",           "a gate holds it",           (pr) => pr.gates.length === 0)
 export const isNotDraft          = rule("isNotDraft",          "a draft",               (pr) => !pr.gh.isDraft)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)

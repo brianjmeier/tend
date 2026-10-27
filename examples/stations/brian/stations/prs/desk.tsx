@@ -316,6 +316,10 @@ function SentToWorkers({ departure, stage }: { readonly departure: NonNullable<R
 	);
 }
 
+function LeaseHolderLink({ session, stage }: { readonly session: NonNullable<Row["leaseSession"]>; readonly stage: Stage }) {
+	return <LinkButton className="text-note" onClick={() => stage.openSession?.(session.id, "replace")}>Open {session.name}</LinkButton>;
+}
+
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const word = prStateWord(row) ?? row.plateLabel.toLowerCase();
 	const [isClosing, setClosing] = useState(false);
@@ -384,7 +388,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords, onE
 				const failure = failureOf(controls, row.number)(verb);
 				return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;
 			})}
-			{row.pending ? <div role="status" className="mt-5 text-note text-muted">{pendingNote(row)}</div> : <>
+			{row.pending ? <div role="status" className="mt-5 flex flex-wrap items-center gap-2 text-note text-muted"><span>{pendingNote(row)}</span>{row.leaseSession === null || stage.openSession === undefined ? null : <LeaseHolderLink session={row.leaseSession} stage={stage} />}</div> : <>
 			{row.isMine && isWorkersWord(row) ? <WorkerCard row={row} press={primary === null ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" />} /> : null}
 			{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
 			{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}

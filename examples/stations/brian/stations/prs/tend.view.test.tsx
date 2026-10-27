@@ -1561,6 +1561,16 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "to-workers", input: { pr: 3260 } }]);
 	});
 
+	test("a fix queued behind a session's lease offers to open that session", () => {
+		const drawn = resting();
+		const leased = { ...drawn, rows: drawn.rows.map((row) => ({ ...row, pending: "fix" as const, waits: ["its lease is with THE-6096 lead (rebase, merge) · 3h"], leaseSession: { id: "sess-1", name: "THE-6096 lead" } })) };
+		const opened: Array<[string, string]> = [];
+		const view = deskWith(leased, async () => ({}), opened);
+		expect(view.getByText(/^Queued: /).textContent).toContain("Queued: its lease is with THE-6096 lead (rebase, merge) · 3h.");
+		fireEvent.click(view.getByRole("button", { name: "Open THE-6096 lead" }));
+		expect(opened).toEqual([["sess-1", "replace"]]);
+	});
+
 	test("its ⋯ rebases and squashes the PR", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const view = deskWith(resting(), async (action, input) => { calls.push({ action, input }); return {}; });

@@ -23,6 +23,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	landing: null,
 	pending: null,
 	waits: [],
+	leaseSession: null,
 	actionError: null,
 	waitingHours: 2,
 	parent: null,

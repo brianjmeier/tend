@@ -298,6 +298,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-144 — The Backlog loop stops when told](upkeep/issues/144-backlog-loop-stops-when-told.md) | bug | done |
 | [UPK-145 — Questions page filters live in ⌘K like every other page, with sessions you can tell apart](upkeep/issues/145-questions-filters-live-in-cmd-k.md) | bug | done |
 | [UPK-146 — A garbled GitHub reply shrinks the PRs page instead of failing the pass](upkeep/issues/146-a-garbled-github-reply-shrinks-the-page-instead-of-failing-the-pass.md) | bug | done |
+| [UPK-147 — PRs page names who holds a PR's lease, what for and since when](upkeep/issues/147-prs-page-names-who-holds-a-prs-lease.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
