@@ -409,6 +409,30 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their
   tone and a fact each.
+  A PR of Brian's the ladder saw stalled a whole pass goes to Stuck reading
+  `stalled 3h · <why> · <next rung>`; once asked, to Needs you reading
+  `stalled · <why> · asked you`.
+- **progress.ts** — every open PR of Brian's is in exactly one class:
+  moving (a live worker, a push in flight), waiting with a deadline (CI 2h,
+  the review bot 30 min + 3 × 15 min, a requested human review 24 working
+  hours — `PRS_REVIEW_WINDOW_HOURS` — a press queued 30 min, findings with
+  Workers 4h, a parent landing first), asking (a worker's question, a fix
+  held for Push, the ladder's question), landing (queued, auto merge on,
+  ready), parked (muted, or parked by Brian's answer) — or stalled, with
+  why and since when. A wait past its deadline is stalled.
+- **ladder.ts** — the unblock ladder, one pass per loop before the tick, for
+  PRs stalled since the pass before. The first rung that applies and was not
+  tried at this head: retry a retryable lane; mark a draft on main with green
+  CI ready once self-review landed at its head, or start self-review (never on
+  an ADR); skip a review bot past its budget (`@coderabbitai resolve`); start a
+  fixer when one is owed and Fixing is on; the named rungs for a lease held by
+  the PR's own session (R-239), a freed checkout (R-236) and a done stack
+  rebase (R-231) pass over, since the station now settles those itself each
+  tick; then one question on the PRs lead's board (waits false), once per
+  head. Brian's answer runs by itself: start a fixer (his own words become its
+  instruction), mark ready, close, mute, or park until the next working day.
+  What it tried, when it went quiet and stalled, its question and the park
+  live in `prs.json.ladder.json`, keyed by PR.
 - **page.ts** — the rows filed by `lib/inbox.ts` into three tiers: Needs you
   (the Needs you plate and Auto merge presses), Running (the Working plate and
   PRs queued or set to auto merge), Idle (the rest, folded). Stacks nest under

@@ -1,3 +1,4 @@
+import { NO_CLIMB } from "./memory"
 import { memoryLeases } from "./testing/leases"
 import { stationIoFixture } from "../../testing/station-io"
 
@@ -62,7 +63,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   let fail = true
   const draftCalls: boolean[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -76,7 +77,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, warn: () => {}, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
-  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }], refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }], refreshedAt: 100 })
   await store.actions.review(1, null, { by: "user" })
   expect(store.rows()[0]).toMatchObject({ plate: "queued", headline: "Pending review", pending: "review" })
   await store.tick()
@@ -87,7 +88,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
   await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")
-  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }], refreshedAt: 100 })
+  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }], refreshedAt: 100 })
   await own.actions.setDraft(1, true)
   expect(own.rows()[0]).toMatchObject({ isDraft: true, plate: "yourDrafts" })
   await own.actions.setDraft(1, false)
@@ -101,7 +102,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
   const memory = remember(EMPTY_MEMORY, { kind: "started", relayed: null, session: fixer, stamp: gh.head }, "fix")
   const unused = async (): Promise<never> => { throw new Error("unused") }
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: unused, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -118,7 +119,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
       relay: async (session) => { throw new Error(`Could not bring back the worker ${session.id}, twice: the hook did not answer within 60 seconds. It stays in the archive; it is safe to retry.`) },
     },
   }
-  const store = makeStore(io, { prs: [{ gh, memory, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }], refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh, memory, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }], refreshedAt: 100 })
   const sent = store.actions.send(4047, "Rebase onto main", { by: "user" })
   await expect(sent).rejects.toThrow("#4047")
   await expect(sent).rejects.toThrow("sess-e6e5c274-0650")
@@ -130,7 +131,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const two = factsOf({ number: 2, author: DEV, ci: "failing", failingChecks: ["unit"] }, { prs: [] })
   const started: number[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -151,7 +152,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {},
     },
   }
-  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
   await store.tick()
   expect(started).toEqual([2])
   expect(store.rows().find((row) => row.number === 1)?.actionError).toContain("The workspace policy refuses this branch.")
@@ -160,7 +161,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 
 test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, statePath: "prs.json" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "prs.json" },
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -398,7 +399,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
-    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }, settings.me)
+    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
   } finally {
     await rm(scratch, { recursive: true, force: true })
@@ -428,8 +429,10 @@ test("each GitHub read publishes the open pull requests as drawn, each with its 
     const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, signal: new AbortController().signal } as unknown as StationProps
     expect(await readPrs(prsPath(environment, "prs"))).toEqual({ kind: "unpublished" })
     await station.loop!.run(tend, ctx)
-    const row = draws.at(-1)!.rows[0]!
-    const published = (readAt: number) => ({ kind: "published" as const, published: { station: "prs", readAt: new Date(readAt).toISOString(), prs: [{ number: 1, title: row.title, url: row.url, ticket: "THE-1", project: "p-namer", state: row.state, word: row.plateLabel }] } })
+    const published = (readAt: number) => {
+      const row = draws.at(-1)!.rows[0]!
+      return { kind: "published" as const, published: { station: "prs", readAt: new Date(readAt).toISOString(), prs: [{ number: 1, title: row.title, url: row.url, ticket: "THE-1", project: "p-namer", state: row.state, word: row.plateLabel }] } }
+    }
     const firstRead = Date.parse(NOW)
     expect(await readPrs(prsPath(environment, "prs"))).toEqual(published(firstRead))
     now += 10 * 60_000

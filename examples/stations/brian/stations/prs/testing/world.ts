@@ -122,6 +122,7 @@ export type World = {
 	guided?: { model: string; thinkingLevel: string | null };
 	holdApprovalsFrom?: string[];
 	workingHours?: WorkingHoursConfig;
+	reviewWindowHours?: number;
 	/** What Backlog last published; none means no index. */
 	backlog?: Items;
 	/** The refs each session wears, by session id; none means no session wears any. */

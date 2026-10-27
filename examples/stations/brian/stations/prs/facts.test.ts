@@ -1,3 +1,4 @@
+import { NO_CLIMB } from "./memory"
 import { expect, test } from "bun:test";
 
 import { factsOf, IN_HOURS, PULLS_QUERY, replyOf } from "./facts";
@@ -79,7 +80,7 @@ test("source freshness changes when the same head gains a new native ask or repl
     comments: { ...node.comments, nodes: [...node.comments.nodes, { id: "ask-2", author: { __typename: "User", login: first.author }, body: "@brian re-review", createdAt: "2026-09-25T11:57:00Z" }] },
     reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [{ id: "comment-2", author: { login: "reviewer-alpha" } }] } })) },
   }, who);
-  expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }]));
+  expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB }]));
 });
 
 test("an unidentifiable current review or unresolved thread fails the source read", () => {

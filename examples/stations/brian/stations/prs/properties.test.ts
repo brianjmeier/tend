@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test"
 import { factsOf, mergedFactsOf, type GitHubFacts, type PullNode, type Who } from "./facts"
 import { lanes, settle, type Lane } from "./lanes"
 import { asSeenBy } from "./lib/lanes/lane"
-import { blindSpotsOf, check, movedPathsOf, pinnedReadsOf, sampleOf, type Model, type Verdict } from "./lib/rules-engine/check"
+import { blindSpotsOf, check, type Property, movedPathsOf, pinnedReadsOf, sampleOf, type Model, type Verdict } from "./lib/rules-engine/check"
 import { emptyMemory, hasLandedAt, presses, remember } from "./lib/lanes/memory"
 import { rule, wait } from "./lib/rules-engine/rules"
 import type { PullRequest } from "./memory"
@@ -15,6 +15,9 @@ import { pullsOf } from "./testing/board"
 import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
 import { NO_FILING, rowOf } from "./view"
+import { progressOf, type ProgressKind } from "./progress"
+import { stepOf } from "./ladder"
+import { NO_LADDER } from "./memory"
 import { traceRule } from "./lib/rules-engine/trace"
 
 const TODAY: Code = { factsOf, mergedFactsOf, settle, lanes, remember, presses, emptyMemory, asSeenBy }
@@ -44,12 +47,32 @@ const named = <A>(verdicts: Verdict<A>[], property: string): Verdict<A> => {
   return verdict
 }
 
+const PROGRESS_CLASSES: ReadonlySet<ProgressKind> = new Set(["moving", "waiting", "asking", "landing", "parked", "stalled"])
+const ROWS_SHOWN = new Set<string>()
+const MOVES_OR_ASKS: Property<Mine, Seen> = {
+  name: "moves or asks",
+  violation: (state, seen) => {
+    if (state.shape === "merged") return null
+    const now = seen.pr.readAt ?? 0
+    const progress = progressOf(seen.pr, ME, now)
+    if (!PROGRESS_CLASSES.has(progress.kind)) return `in no class: ${progress.kind}`
+    if (progress.kind !== "stalled") return null
+    const stalled = { ...seen.pr, climb: { ...seen.pr.climb, ladder: { ...NO_LADDER, head: seen.pr.gh.head, quietSince: now, stalledSince: now } } }
+    if (stepOf(stalled, ME, now).rung === null) return `stalled (${progress.reason}) with no rung to take`
+    const shown = `${progress.reason}/${state.fixing}`
+    if (ROWS_SHOWN.has(shown)) return null
+    ROWS_SHOWN.add(shown)
+    const row = rowOf(stalled, ME, { fixing: state.fixing, reviewing: "on" }, now, seen.ledger, NO_FILING, null)
+    return row.plate === "stuck" && row.headline.includes(progress.reason) ? null : `stalled (${progress.reason}) but its row reads ${row.plate}: ${row.headline}`
+  },
+}
+
 let today: Verdict<Mine>[]
 let theirs: Verdict<Theirs>[]
 beforeAll(async () => {
-  today = check(await mineModel(TODAY), mineProperties(TODAY, PRESS_HOLDS_FIX))
+  today = check(await mineModel(TODAY), [...mineProperties(TODAY, PRESS_HOLDS_FIX), MOVES_OR_ASKS])
   theirs = check(await theirsModel(TODAY), theirsProperties(TODAY, PRESS_HOLDS_REVIEW))
-}, 120_000)
+}, 240_000)
 
 describe("#3662: a conflict main's move brings to a head the fixer pushed", () => {
   test("today's lanes wake the fixer for it", () => {
@@ -147,7 +170,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
   test("the review lane likewise", async () => {
     const model = await theirsModel(TODAY)
     expect(pinnedOf(model, laneNamed(TODAY, "review"), 41)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isNotMine: ["gh.author", "input"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"], isReviewWanted: ["input"], isNotClaimedByAnother: ["input"] })
-  })
+  }, 30_000)
 })
 
 describe("the board's reading of the ledger", () => {
@@ -162,5 +185,12 @@ describe("the board's reading of the ledger", () => {
     const { ledger, counted } = countingLedger(begin(emptyLedger(), { route: "pr:1:fix", scope: headOf(1), ids: [`ci:${headOf(1)}`] }).state)
     for (const pr of prs) rowOf(pr, DEV, { fixing: "on", reviewing: "on" }, Date.parse(NOW), ledger, NO_FILING, null)
     expect(counted.reads).toBe(4 * prs.length)
+  })
+})
+
+describe("every open PR of Brian's moves or asks", () => {
+  test("it is in exactly one progress class, and a stalled one has a ladder rung that applies and a row on Stuck that says why, whatever row it lands in", () => {
+    expect(named(today, MOVES_OR_ASKS.name).checked).toBeGreaterThan(1000)
+    expect(named(today, MOVES_OR_ASKS.name).violations).toEqual([])
   })
 })

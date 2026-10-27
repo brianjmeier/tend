@@ -11,7 +11,9 @@ export type Settings = { me: string; reviewBot: string; owner: string; repo: str
 	guided: { model: string; thinkingLevel: string | null } | null
 	/** Authors whose approvals from a public review of ours never land by themselves: an APPROVE is held for Post; request-changes and comments post as the reviewer judged. */
 	holdApprovalsFrom?: readonly string[]
-	workingHours: WorkingHoursConfig };
+	workingHours: WorkingHoursConfig
+	/** Working hours a requested human review may wait before its PR counts as stalled. */
+	reviewWindowHours: number };
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");
 
@@ -32,6 +34,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },
 		workingHours: BRIAN_WORKING_HOURS,
+		reviewWindowHours: Number(environment.PRS_REVIEW_WINDOW_HOURS ?? 24),
 		holdApprovalsFrom: (environment.PRS_HOLD_APPROVALS_FROM ?? "").split(",").map((login) => login.trim()).filter((login) => login !== ""),
 	};
 };

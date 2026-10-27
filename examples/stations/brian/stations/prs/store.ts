@@ -19,7 +19,7 @@ import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Actin
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type Ladder, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
@@ -27,9 +27,15 @@ import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
 import { openSelfReviewOf } from "./obligations"
 import { triageComment, UNTRIAGED, type CommentTriage } from "./comment-triage"
+import { climb, type LadderIo } from "./ladder"
+import { reviewWaitedHoursOf } from "./progress"
 import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
+const DAY_MS = 24 * 60 * 60_000
+
+/** Who the ladder asks: the board's PRs lead, and the answers on its board. */
+export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"] }
 const CHECKER_WALL_MS = 60 * 60_000
 
 const PUSH_DID_NOT_FINISH = "the push did not finish"
@@ -104,10 +110,10 @@ const elsewhereOf = (held: HeldElsewhere | undefined, memory: Memory): HeldElsew
   return isOwnLane ? null : held
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, gatesOf: (pr: number) => readonly Gate[]): PullRequest[] => {
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, gatesOf: (pr: number) => readonly Gate[], climbOf: (gh: GitHubFacts) => Climb): PullRequest[] => {
   const prs: PullRequest[] = facts.map((gh) => {
     const memory = memories.get(gh.number) ?? EMPTY_MEMORY
-    return { gh, memory, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), gates: gatesOf(gh.number) }
+    return { gh, memory, parent: null, providerWallUntil, filings: filings.get(gh.number) ?? [], droppedAutoMerge: dropped.get(gh.number) ?? null, workflowScope: scope.get(gh.number) ?? null, heldElsewhere: elsewhereOf(elsewhere.get(gh.number), memory), gates: gatesOf(gh.number), climb: climbOf(gh) }
   })
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
@@ -312,6 +318,22 @@ const moved = (memory: Memory): Memory => {
   return { ...rest, sessions: others, released: rest.released?.by === "fix" ? null : rest.released }
 }
 const TO_WORKERS = "prs.to-workers"
+const ladderPath = (statePath: string) => `${statePath}.ladder.json`
+const ladderText = (ladders: ReadonlyMap<number, Ladder>) => JSON.stringify({ version: 1, ladders: Object.fromEntries(ladders) })
+const isLadder = (value: unknown): value is Ladder =>
+  isRecord(value) && typeof value.head === "string" && Array.isArray(value.tried) && (value.quietSince === null || typeof value.quietSince === "number") && (value.stalledSince === null || typeof value.stalledSince === "number") && (value.parkedUntil === null || typeof value.parkedUntil === "number") && (value.asked === null || (isRecord(value.asked) && typeof value.asked.id === "string" && typeof value.asked.head === "string"))
+const readLadders = (text: string | null): Map<number, Ladder> => {
+  if (text === null) return new Map()
+  const value: unknown = JSON.parse(text)
+  if (!isRecord(value) || value.version !== 1 || !isRecord(value.ladders)) throw new Error("Invalid PR ladder file.")
+  const ladders = new Map<number, Ladder>()
+  for (const [key, ladder] of Object.entries(value.ladders)) {
+    const pr = Number(key)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || !isLadder(ladder)) throw new Error("Invalid PR ladder file.")
+    ladders.set(pr, ladder)
+  }
+  return ladders
+}
 type HandoffPayload = { pr: number; session: string; head: string }
 const isHandoff = (value: unknown): value is HandoffPayload =>
   isRecord(value) && typeof value.pr === "number" && Number.isSafeInteger(value.pr) && value.pr >= 1 && typeof value.session === "string" && value.session !== "" && typeof value.head === "string" && value.head !== ""
@@ -407,6 +429,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
+  let ladders = new Map<number, Ladder>()
+  const climbOf = (gh: GitHubFacts): Climb => ({ ladder: ladders.get(gh.number) ?? NO_LADDER, reviewWaitedHours: reviewWaitedHoursOf(gh.headAgeMs, workingHours, outer.now()), reviewWindowHours: given.settings.reviewWindowHours })
   let filings = new Map<number, readonly Filing[]>()
   let dropped = new Map<number, DroppedAutoMerge>()
   let scope: WorkflowScope = NO_SCOPE_BLOCKS
@@ -761,10 +785,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readLeased,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), (n) => leaseOf(leaseBook, n)?.gates ?? []),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), (n) => leaseOf(leaseBook, n)?.gates ?? [], climbOf),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, gates: [] }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)) }),
     fingerprint: fingerprintOf,
     progressOf,
     label: (number) => `#${number}`,
@@ -1052,7 +1076,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(core.read().factsReadAt === 0 ? `#${n} has not been read from GitHub since the station started.` : `#${n} is no longer on the board.`)
     const state = core.read()
-    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine) }
+    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine, io.now()) }
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
@@ -1590,6 +1614,47 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const { setSwitch: _setSwitch, refuse: _refuse, ...gatedActions } = actions
+
+  const saveLadder = async (n: number, ladder: Ladder): Promise<void> => {
+    const next = new Map(ladders)
+    next.set(n, ladder)
+    for (const key of next.keys()) if (core.subjectOf(key) === undefined) next.delete(key)
+    await io.file.write(ladderPath(io.settings.statePath), ladderText(next))
+    ladders = next
+    core.amend(n, (item) => ({ ...item, climb: climbOf(item.gh) }))
+  }
+  const BRIAN: Speaker = { by: "user" }
+  const climbing = (asker: Asker): LadderIo => ({
+    now: io.now,
+    hoursAfter: (at) => workingHours.nextWorkingStart(at + DAY_MS),
+    describe: workingHours.describe,
+    retry: async (n, lane) => {
+      if (troubleOf(core.memoryOf(n), "station", lane) !== undefined) await core.clear(n, lane)
+      await core.actions.press(n, lane)
+    },
+    selfReview: (n) => core.actions.press(n, "self-review"),
+    markReady: async (pr) => {
+      await readied(pr, outer)
+      core.quicken()
+    },
+    skipBot: (n) => io.github.comment(n, `@${reviewBotLoginOf(io.settings.reviewBot)} resolve`),
+    startFixer: (n) => core.actions.press(n, "fix"),
+    ask: asker.ask,
+    answerOf: asker.answerOf,
+    answered: {
+      fixer: (n, words) => actions.fix(n, words, BRIAN, "user"),
+      ready: (n) => setDraft(n, false),
+      close: actions.close,
+      mute: actions.mute,
+    },
+    save: saveLadder,
+    warn: (line) => console.warn(line),
+  })
+  const climbAll = async (asker: Asker): Promise<void> => {
+    if (core.isSeeded()) return
+    const fixing = core.read().switches.fixing
+    await climb(openPrs().map((pr) => underMode(pr, fixing)), io.settings.me, climbing(asker))
+  }
   const afterRead = <A extends { [name: string]: (...args: never[]) => unknown }>(each: A): A =>
     Object.fromEntries(Object.entries(each).map(([name, act]) => [name, (...args: never[]) => (core.isSeeded() ? Promise.reject(new Error(seededRefusal(core.nextReadAt(), io.now()))) : act(...args))])) as A
 
@@ -1618,6 +1683,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
+    ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
     filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
@@ -1629,7 +1695,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await core.seed(readLastRead(lastReadText === "" ? null : lastReadText, (line) => console.warn(line)))
   }
   const leases = { ...leaseActions(io, (n) => core.subjectOf(n)?.gh.isDraft ?? true), acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
-  return { read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { climb: climbAll, read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

@@ -41,7 +41,7 @@ import { hasGivenUp } from "./rules";
 import { pageInput, readSession, speakable, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
-import { makeStore, type Sender, type Store } from "./store";
+import { makeStore, type Asker, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
@@ -131,6 +131,17 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
+
+type BoardAsks = { readonly id: string; readonly refs?: readonly { kind: string }[]; readonly asks?: readonly { readonly id: string; readonly answer: { readonly values: readonly string[] } | null }[] };
+
+/** The ladder asks from the PRs lead's board, and reads Brian's answer there. */
+const askerOfLead = (isLead: (session: BoardAsks) => boolean) => (tend: Pick<Tend, "sessions">, sessions: readonly BoardAsks[]): Asker => ({
+	ask: async (request) => {
+		const lead = sessions.find(isLead);
+		return lead === undefined ? null : tend.sessions.ask(lead.id, request);
+	},
+	answerOf: (ask) => sessions.flatMap((session) => session.asks ?? []).find((each) => each.id === ask)?.answer?.values[0] ?? null,
+});
 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
@@ -308,6 +319,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		return ids.filter((id) => listed.has(id.replace(/^#/, "")));
 	};
 	const lead = prsLead(stationId, { root: stateRoot, facts: { subject: "pull request", facts: PR_FACTS, held: heldPrs, read: prFacts }, now: () => new Date(now()).toISOString(), newId: profile.execution.newId }, createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId }), profile.caveman.lead);
+	const askerOf = askerOfLead(lead.isLead);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
 		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);
@@ -390,6 +402,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("the lead's watches", quietly(lead.passWatches(tend, ctx.sessions)));
 				await step("the lead's monitors", quietly(lead.passMonitors(tend, ctx.sessions, standing.listed().map((pr) => pr.gh))));
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
+				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
 				const { monitor: reading } = await step("the pull requests tick", tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);

@@ -308,6 +308,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-154 — One filter library, in ⌘K and the Filters button, saved by the daemon per page](upkeep/issues/154-one-filter-library-saved-in-the-daemon.md) | bug | done |
 | [UPK-155 — A PR's finished fixer lets go of its lease, and a short head is refused](upkeep/issues/155-a-prs-finished-fixer-lets-go-of-its-lease.md) | bug | done |
 | [UPK-156 — Sidebar: a folded station shows only the path to the selected row; rows hold their own station's sessions](upkeep/issues/156-folded-sidebar-shows-only-the-path-to-the-selected-row.md) | bug | done |
+| [UPK-157 — Every PR of Brian's either moves or asks him: the PRs station enforces a progress invariant with an unblock ladder](upkeep/issues/157-prs-every-pr-moves-or-asks.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

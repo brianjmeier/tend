@@ -15,11 +15,11 @@ test("an additional Facts-rooted row check explains its values without separate 
   SITUATIONS.rows = [engine.branch("Additional Facts check", [check], SITUATIONS.otherwise.value), ...rows]
   try {
     const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV, ci: "failing" }] })
-    const explanation = explainRow(pr!, DEV, switches, emptyLedger())
+    const explanation = explainRow(pr!, DEV, switches, emptyLedger(), Date.parse(NOW))
     expect(explanation.matched).toBe("Additional Facts check")
     expect(explanation.checks[0]?.reads).toEqual([{ path: "fix.outstanding", kind: "list", length: 1 }])
     const [clear] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV }] })
-    expect(explainRow(clear!, DEV, switches, emptyLedger()).passedOver[0]?.failed.reads).toEqual([
+    expect(explainRow(clear!, DEV, switches, emptyLedger(), Date.parse(NOW)).passedOver[0]?.failed.reads).toEqual([
       { path: "fix.outstanding", kind: "list", length: 0 },
     ])
   } finally {
@@ -52,7 +52,7 @@ test("a reviewed head with a new ask keeps its queued headline while review work
 
 test("the PR explanation carries the board row and actual PR-root and Facts-root read values", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, requestedReviewers: [DEV], ci: "failing" }] })
-  const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger()) }
+  const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger(), Date.parse(NOW)) }
   expect(explanation.row.matched).toBe("Later")
   expect(explanation.row.passedOver.find(entry => entry.row === "Muted")?.failed.reads).toEqual([
     { path: "me", kind: "value", value: DEV },
@@ -68,7 +68,7 @@ test("the PR explanation carries the board row and actual PR-root and Facts-root
 
 test("a shown review row explains outstanding work from the Facts root", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, requestedReviewers: [DEV] }] })
-  const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger()) }
+  const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger(), Date.parse(NOW)) }
   expect(explanation.row.matched).toBe("Asked you")
   expect(explanation.row.checks.find(check => check.name === "owesReview")?.reads).toEqual([
     { path: "review.outstanding", kind: "list", length: 1 },
@@ -81,7 +81,7 @@ test("explain includes the facts choosing broken and reviewed-here presentation 
     { number: 3801, author: DEV, isDraft: true, ci: "failing" },
     { number: 3802, myReviewAt: headOf(3802) },
   ] })
-  const broken = explainRow(own!, DEV, switches, emptyLedger()).life
+  const broken = explainRow(own!, DEV, switches, emptyLedger(), Date.parse(NOW)).life
   expect(broken.matched).toBe("Broken")
   expect(broken.checks[0]?.reads).toEqual(expect.arrayContaining([
     { path: "state", kind: "value", value: "resting" },
@@ -89,7 +89,7 @@ test("explain includes the facts choosing broken and reviewed-here presentation 
     { path: "pr.gh.author", kind: "value", value: DEV },
     { path: "me", kind: "value", value: DEV },
   ]))
-  const reviewed = explainRow(other!, DEV, switches, emptyLedger()).headline
+  const reviewed = explainRow(other!, DEV, switches, emptyLedger(), Date.parse(NOW)).headline
   expect(reviewed.matched).toBe("Reviewed here")
   expect(reviewed.checks[0]?.reads).toEqual([
     { path: "plate", kind: "value", value: "later" },
@@ -97,7 +97,7 @@ test("explain includes the facts choosing broken and reviewed-here presentation 
     { path: "pr.gh.myLastReviewAt", kind: "value", value: headOf(3802) },
     { path: "review.outstanding", kind: "list", length: 0 },
   ])
-  expect(explainRow(own!, DEV, switches, emptyLedger()).headline.passedOver[0]?.failed.reads).toEqual(expect.arrayContaining([
+  expect(explainRow(own!, DEV, switches, emptyLedger(), Date.parse(NOW)).headline.passedOver[0]?.failed.reads).toEqual(expect.arrayContaining([
     { path: "plate", kind: "value", value: "yourDrafts" },
   ]))
 })
@@ -109,7 +109,7 @@ test("copied PR checks carry their evidence root into a view table", () => {
   SITUATIONS.rows = [{ ...yours, checks: yours.checks.map(check => ({ ...check })) }]
   try {
     const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV }] })
-    const explanation = explainRow(pr!, DEV, switches, emptyLedger())
+    const explanation = explainRow(pr!, DEV, switches, emptyLedger(), Date.parse(NOW))
     expect(explanation.matched).toBe("Yours")
     expect(explanation.checks.flatMap(check => check.reads)).toContainEqual({ path: "pr.gh.author", kind: "value", value: DEV })
     expect(explanation.checks.flatMap(check => check.reads).some(read => read.kind === "absent")).toBe(false)

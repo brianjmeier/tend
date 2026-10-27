@@ -20,6 +20,8 @@ import { isParkedAt, waitingWordOf } from "./lib/lanes/parking"
 import { LEAD_NAME } from "./lead-ref"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
+import { isClimbable, isStallAskOpen, progressOf, type Progress } from "./progress"
+import { stalledWords, stepOf } from "./ladder"
 import { findingsOpenWord } from "./lib/revision-loop"
 import { findingsAtHeadOf } from "./obligations"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
@@ -290,7 +292,7 @@ const saysNext: Says = (pr, me) => {
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
 }
 
-type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
+type Facts = { pr: PullRequest; me: string; now: number; progress: Progress | null; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation; followups: ObligationEvaluation }
 const prs = engineFor<Facts>()
 const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
@@ -376,13 +378,29 @@ export const SITUATIONS = prs.table<Situation>([
   row("Volunteer", [on("canVolunteer", "not open to volunteer", canVolunteer), owesReview], "volunteers", null, "resting", says(() => "", "none", null)),
 ], prs.otherwise("Later", shown("later", null, "resting", says(reviewSkipReason, "none", null))))
 
-const presentationOf = (facts: Facts, situation: Situation): Situation => ({
-  ...situation,
-  state: life.show(LIFE, { ...facts, state: situation.state }).value,
-  said: headlines.show(HEADLINES, { ...facts, plate: situation.plate, said: situation.said }).value,
-})
+type StallFacts = Facts & { situation: Situation }
+const stalls = engineFor<StallFacts>()
+const isAskedAboutItsStall = stalls.check("isAskedAboutItsStall", "no stall question open", (f) => f.progress !== null && isStallAskOpen(f.pr))
+const isStalledHere = stalls.check("isStalled", "not stalled a whole pass", (f) => f.progress?.kind === "stalled" && f.pr.climb.ladder.head === f.pr.gh.head && f.pr.climb.ladder.stalledSince !== null)
+const stallSaid = (headline: string): Said => ({ headline, tone: "bad", gate: null })
+const STALLS = stalls.table<Situation>([
+  stalls.branch("Asked you about its stall", [isAskedAboutItsStall], (f) => ({ ...f.situation, plate: "needsYou", state: "needs", said: stallSaid(askedStallHeadline(f.pr)) })),
+  stalls.branch("Stalled", [isStalledHere], (f) => ({ ...f.situation, plate: "stuck", state: "broken", said: stallSaid(stallHeadline(f.pr, f.me, f.now, f.progress)) })),
+], stalls.otherwise("Not stalled", (f) => f.situation))
+const askedStallHeadline = (pr: PullRequest): string => ["stalled", pr.climb.ladder.asked?.why ?? "", "asked you"].join(" · ")
+const stallHeadline = (pr: PullRequest, me: string, now: number, progress: Progress | null): string =>
+  progress === null ? "" : [stalledWords(progress, now), progress.reason, stepOf(pr, me, now, progress).says].join(" · ")
 
-const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: Ledger): Facts => {
+const presentationOf = (facts: Facts, situation: Situation): Situation => {
+  const stalled = stalls.show(STALLS, { ...facts, situation }).value
+  return stalled !== situation ? stalled : {
+    ...situation,
+    state: life.show(LIFE, { ...facts, state: situation.state }).value,
+    said: headlines.show(HEADLINES, { ...facts, plate: situation.plate, said: situation.said }).value,
+  }
+}
+
+const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: Ledger, now: number): Facts => {
   const pr = underMode(bare, isAuthor(bare, me) ? switches.fixing : switches.reviewing)
   const reviewing = underMode(bare, switches.reviewing)
   const route = routeOf(pr, me)
@@ -391,7 +409,8 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
   const review = standingOf(route.isPublic ? reviewing : pr, route.lane, me, ledger, reviewLaneFor.rules)
   const verdict = standingOf(pr, "verdict", me, ledger, verdictLane.rules)
   const followups = standingOf(pr, "followups", me, ledger, followupsLane.rules)
-  return { pr, me, fix, review, verdict, followups }
+  const progress = isClimbable(pr, me) ? progressOf(pr, me, now) : null
+  return { pr, me, now, progress, fix, review, verdict, followups }
 }
 
 const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {
@@ -412,8 +431,8 @@ const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, fac
   }
 }
 
-export const explainRow = (bare: PullRequest, me: string, switches: Switches, ledger: Ledger) => {
-  const facts = factsOfRow(bare, me, switches, ledger)
+export const explainRow = (bare: PullRequest, me: string, switches: Switches, ledger: Ledger, now: number) => {
+  const facts = factsOfRow(bare, me, switches, ledger, now)
   const situation = prs.show(SITUATIONS, facts)
   const lifeFacts: LifeFacts = { ...facts, state: situation.value.state }
   const headlineFacts: HeadlineFacts = { ...facts, plate: situation.value.plate, said: situation.value.said }
@@ -421,6 +440,8 @@ export const explainRow = (bare: PullRequest, me: string, switches: Switches, le
     ...evidenceOf(SITUATIONS, situation, facts),
     life: evidenceOf(LIFE, life.show(LIFE, lifeFacts), lifeFacts),
     headline: evidenceOf(HEADLINES, headlines.show(HEADLINES, headlineFacts), headlineFacts),
+    progress: facts.progress,
+    ladder: facts.progress === null ? null : stepOf(facts.pr, me, now, facts.progress),
   }
 }
 
@@ -551,7 +572,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const { gh, memory } = bare
   const ticket = prTicketOf(filing, gh)
   const refs = Object.values(memory.sessions).flatMap((session) => (session === undefined ? [] : filing.refs.get(session.id) ?? []))
-  const facts = factsOfRow(bare, me, switches, ledger)
+  const facts = factsOfRow(bare, me, switches, ledger, now)
   const { pr, fix, review } = facts
   const reviewing = underMode(bare, switches.reviewing)
   const route = routeOf(pr, me)

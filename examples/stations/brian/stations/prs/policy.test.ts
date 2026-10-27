@@ -1,3 +1,4 @@
+import { NO_CLIMB } from "./memory"
 import { expect, test } from "bun:test"
 
 import { complete, doesPass, emptyLedger, traceRule } from "./lib/rules-engine"
@@ -11,7 +12,7 @@ import { factsOf } from "./testing/board"
 import { headOf, ME, type WorldPull } from "./testing/world"
 import { doesOweFix, isParentNotOwingFix } from "./rules"
 
-const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] })
+const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [], climb: NO_CLIMB })
 
 const completed = (pull: WorldPull, lane: "fix" | "review" | "self-review", ledger = emptyLedger()) => {
   const first = standingOf(subject(pull), lane, "brian", ledger, [])
