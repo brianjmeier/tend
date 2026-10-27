@@ -24,7 +24,7 @@ import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
-  askedOnBoard, askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
+  askedOnBoard, askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderRevived, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
   landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, swept, toBuild, toHand, toldAll,
   uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports, youAnswered,
   type AgentPick, type Case, type GroupSeen, type State,
@@ -356,12 +356,20 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     }
   })
 
+  const reviveResting = async (tend: UpkeepTend, ctx: StationProps, id: string, builder: string): Promise<void> => {
+    const revived = await upkeepFile.update((standing) => {
+      const moved = builderRevived(standing, id, builder)
+      return { next: moved.state, value: moved.held }
+    })
+    if (revived !== null) await tell(tend, ctx, builder, BUILDER_REVIVED, newRequestId())
+  }
+
   const reviveExited = async (tend: UpkeepTend, ctx: StationProps, id: string, builder: string): Promise<void> => {
     const session = ctx.sessions.find((one) => one.id === builder)
     if (session === undefined) return
     if (session.alive && session.conversation?.status !== "exited") {
-      if (!caseNamed(await upkeepFile.read(), id).stopped) return
-      await upkeepFile.update((standing) => ({ next: builderBack(standing, id, builder), value: null }))
+      if (caseNamed(await upkeepFile.read(), id).stopped) await upkeepFile.update((standing) => ({ next: builderBack(standing, id, builder), value: null }))
+      else if (!isRunning(ctx, builder)) await reviveResting(tend, ctx, id, builder)
       return
     }
     const stopped = await upkeepFile.update((standing) => {

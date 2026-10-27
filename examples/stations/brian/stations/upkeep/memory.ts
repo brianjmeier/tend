@@ -51,6 +51,7 @@ export type Case = {
   queuedAt: number | null
   startFailure: StartFailure | null
   stopped: boolean
+  revived: boolean
 }
 
 export type Watcher = {
@@ -104,7 +105,7 @@ const replaced = (state: State, next: Case): State => ({ ...state, cases: state.
 
 const opened = (id: string, origin: Origin, title: string, filings: number): Case => ({
   id, origin, title, phase: "reading", builder: null, spec: null, outcome: { kind: "open" }, filings, told: [],
-  handed: false, question: null, boardAsk: null, asked: null, queuedAt: null, startFailure: null, stopped: false,
+  handed: false, question: null, boardAsk: null, asked: null, queuedAt: null, startFailure: null, stopped: false, revived: false,
 })
 
 export const caseNamed = (state: State, id: string): Case => {
@@ -258,7 +259,14 @@ export const builderStopped = (state: State, id: string, session: string, gone: 
 export const builderExited = (state: State, id: string, session: string): { state: State; held: Case | null } => {
   const building = caseNamed(state, id)
   if (building.phase !== "building" || building.builder !== session || building.stopped) return { state, held: null }
-  const next: Case = { ...building, stopped: true }
+  const next: Case = { ...building, stopped: true, revived: true }
+  return { state: replaced(state, next), held: next }
+}
+
+export const builderRevived = (state: State, id: string, session: string): { state: State; held: Case | null } => {
+  const building = caseNamed(state, id)
+  if (building.phase !== "building" || building.builder !== session || building.revived) return { state, held: null }
+  const next: Case = { ...building, revived: true }
   return { state: replaced(state, next), held: next }
 }
 
@@ -287,7 +295,7 @@ export const toBuild = (state: State, at: number, buildersAtOnce: number): reado
 export const buildStarted = (state: State, id: string, session: string): { state: State; held: Case | null } => {
   const queued = caseNamed(state, id)
   if (queued.phase !== "queued") return { state, held: null }
-  const next: Case = { ...queued, phase: "building", builder: session, startFailure: null, stopped: false }
+  const next: Case = { ...queued, phase: "building", builder: session, startFailure: null, stopped: false, revived: false }
   return { state: replaced(state, next), held: next }
 }
 
@@ -406,7 +414,7 @@ const decodeCase = (value: unknown): Case => {
   return { id: text(held.id), origin: decodeOrigin(held.origin), title: text(held.title), phase: oneOf(held.phase, PHASES), builder: textOrNull(held.builder),
     spec: decodeSpec(held.spec), outcome: decodeOutcome(held.outcome), filings: instant(held.filings), told: texts(held.told), handed: flag(held.handed),
     question: textOrNull(held.question), boardAsk: held.boardAsk === undefined ? null : textOrNull(held.boardAsk), asked: decodeAsked(held.asked), queuedAt: instantOrNull(held.queuedAt), startFailure: decodeStartFailure(held.startFailure),
-    stopped: held.stopped === undefined ? false : flag(held.stopped) }
+    stopped: held.stopped === undefined ? false : flag(held.stopped), revived: held.revived === undefined ? false : flag(held.revived) }
 }
 
 const V1_PHASES = ["speccing", "ready", "building", "installing", "done", "dismissed"] as const

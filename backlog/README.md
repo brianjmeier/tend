@@ -279,6 +279,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-125 — PRs actions on a merged or untracked PR say so, instead of "Only your pull requests…"](upkeep/issues/125-pr-refusals-say-why.md) | bug | done |
 | [UPK-126 — Safety's judge and Pantry's loop stop when told](upkeep/issues/126-safety-judge-and-pantry-loop-stop-when-told.md) | bug | done |
 | [UPK-127 — checkLogs reads the end of a CI log over 8 MiB instead of failing](upkeep/issues/127-check-logs-reads-the-end-of-a-huge-log.md) | bug | done |
+| [UPK-128 — After a restart, Upkeep revives resting builders at once instead of holding them two hours later](upkeep/issues/128-resting-builders-revived-after-restart.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

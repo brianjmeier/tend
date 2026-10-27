@@ -16,7 +16,7 @@ import { CLONE_RETENTION, type CloneRetention } from "./lib/clone-retention"
 import { WorkspacePreservedError, type ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
-import { WATCH_EVERY_MS } from "./memory"
+import { BUILDER_IDLE_MS, STOPPED as BUILDER_STOPPED, WATCH_EVERY_MS } from "./memory"
 import type { Settings } from "./settings"
 import { createUpkeepStation, type UpkeepDraw } from "./station"
 
@@ -761,6 +761,31 @@ test("a builder whose conversation exits mid-build is woken once per stop and sh
   await f.loop()
   expect(woken(building!)).toBe(2)
   expect(f.tierOf("R-1")).toBe("Building")
+})
+
+test("a builder that comes back resting mid-build is woken once at once, even across a reload; resting again it goes back to the keeper after two hours", async () => {
+  const f = fixture()
+  f.file(reportOf(1, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  const builder = f.builders()[0]!.id
+  const woken = () => f.mail.filter((sent) => sent.id === builder && sent.body === BUILDER_REVIVED).length
+  await f.loop()
+  expect(woken()).toBe(0)
+  f.kit.settle(builder)
+  await f.loop()
+  expect(woken()).toBe(1)
+  expect(f.tierOf("R-1")).toBe("Building")
+  await f.loop()
+  f.reactivate()
+  await f.loop()
+  expect(woken()).toBe(1)
+  f.later(BUILDER_IDLE_MS)
+  await f.loop()
+  expect(woken()).toBe(1)
+  expect(f.tierOf("R-1")).toBe("Keeper reading")
+  expect(f.wordsTo(keeper)).toContain(`R-1: its builder holds — ${BUILDER_STOPPED}`)
 })
 
 test("a reply read after Brian closed the report changes nothing, and a transcript without Upkeep's question is no answer", async () => {

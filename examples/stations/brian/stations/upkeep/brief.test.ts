@@ -51,7 +51,7 @@ const bigFiling = (index: number): ReportFiling => ({
 const bigReport = (number: number, filings: number): Report =>
   ({ machine: "local", number, revision: number, title: `Report ${number}`, build: "0.0.1", fold: "f", count: filings, filings: Array.from({ length: filings }, (_, index) => bigFiling(index)) })
 const caseOf = (number: number): Case =>
-  ({ id: `R-${number}`, origin: { kind: "report", machine: "local", number }, title: `Report ${number}`, phase: "reading", builder: null, spec: null, outcome: { kind: "open" }, filings: 5, told: [], handed: false, question: null, boardAsk: null, asked: null, queuedAt: null, startFailure: null, stopped: false })
+  ({ id: `R-${number}`, origin: { kind: "report", machine: "local", number }, title: `Report ${number}`, phase: "reading", builder: null, spec: null, outcome: { kind: "open" }, filings: 5, told: [], handed: false, question: null, boardAsk: null, asked: null, queuedAt: null, startFailure: null, stopped: false, revived: false })
 
 test("eight large reports pack into a keeper mail under the message limit; the rest wait for the next one", () => {
   const cases = Array.from({ length: 8 }, (_, index) => ({ held: caseOf(index + 1), report: bigReport(index + 1, 5) }))
