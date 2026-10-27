@@ -27,7 +27,11 @@ import { leaseIoOf, realLeaseFiles } from "./lease-io";
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { createRateLimitGate } from "./lib/github-budget";
 import { runChecked } from "./lib/managed-command";
-import { stationPrices } from "./lib/cheap-model";
+import { DEFAULT_CHEAP_MODEL, stationPrices } from "./lib/cheap-model";
+import { findOrCreateSession } from "./lib/find-or-create-session";
+import { parseModelRoute } from "./lib/model-route";
+import { VERDICTS } from "./lib/pr-keeper";
+import { stateRoot as privateStateRoot } from "./lib/private-state";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
@@ -90,6 +94,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	delegateLease: "Let Pull Requests write on your pull request",
 	setGate: "Hold a pull request as a draft until something is done",
 	liftGate: "Lift a gate on a pull request",
+	decideLease: "Decide who holds a contested pull request lease",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
@@ -123,6 +128,10 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly random: () => number;
 };
 
+const LOCK_KEEPER_REF = "prs-lock-keeper";
+const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
+const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
+
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, warn: (line) => console.warn(line), runnerFor: profile.execution.commands });
@@ -147,6 +156,14 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		workers: () => workersRoster.entries(),
 		own: () => current().ctx.sessions,
 		send: async (to, body, requestId) => { await current().tend.sessions.send({ id: to, body, delivery: "steer", when: "now", requestId }); },
+		wakeKeeper: async (project, body, requestId, standing) => {
+			const { tend } = current();
+			const model = settings.guided?.model ?? DEFAULT_CHEAP_MODEL;
+			const spawn = () => tend.sessions.spawn({ displayName: `${project} lock keeper`, refs: [{ kind: LOCK_KEEPER_REF, id: project }], conversation: { keepAlive: false, cwd: privateStateRoot(environment, "leases"), program: "pi", model: parseModelRoute(model) ?? { modelId: model } } });
+			const keeper = await findOrCreateSession(tend.sessions, standing, spawn);
+			await tend.sessions.send({ id: keeper.id, body, delivery: "queue", when: "now", requestId });
+			return keeper.id;
+		},
 	});
 
 	let store: Store | null = null;
@@ -217,6 +234,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		check: { type: "string", optional: true, description: "Lift the gate once the check with this name passes at the PR's head. Give file or check, not both." },
 	} as const;
 	const liftGateInput = { ...prInput, name: { type: "string", description: "The name of the gate to lift." } } as const;
+	const decideLeaseInput = {
+		...prInput,
+		verdict: { type: "string", enum: [...VERDICTS], description: "grant gives the lease to an asker named in to; transfer gives it to another live session named in to; deny leaves it with its holder." },
+		to: { type: "string", description: "The session's name, for grant or transfer." },
+		reason: { type: "string", description: "Why, in a sentence everyone involved reads." },
+	} as const;
 	const delegateLeaseInput = { ...prInput, verbs: { type: "array", items: "string", description: `Which writes Pull Requests may make on your PR without asking: any of ${LEASE_VERBS.join(", ")}. An empty list takes them all back.` } } as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
@@ -328,7 +351,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: stationId,
-		sessionCapabilities: { forSession: async (session, ctx) => (lead.isLead(session) ? lead.grants(session.id) : delegation.capabilitiesFor(session, { ...ctx, ...(await briefs(session.id) ? { briefedBy: stationId } : {}) })) },
+		sessionCapabilities: {
+			forSession: async (session, ctx) => {
+				if (isLockKeeper(session)) return LOCK_KEEPER_GRANTS;
+				if (lead.isLead(session)) return lead.grants(session.id);
+				return delegation.capabilitiesFor(session, { ...ctx, ...(await briefs(session.id) ? { briefedBy: stationId } : {}) });
+			},
+		},
 		title: "Pull Requests",
 		icon: "git",
 		machine: profile.execution.machine(),
@@ -509,6 +538,14 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Lift a gate on this pull request of mine before its condition is met.",
 				input: liftGateInput, access: "user",
 				run: (tend, input: InferActionInput<typeof liftGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.liftGate(input.pr, input.name)),
+			},
+			decideLease: {
+				description: "Settle a contested pull request lease, as the project's lock keeper or as Brian: grant it to an asker, transfer it to another session, or deny the asks.",
+				input: decideLeaseInput, access: "all",
+				run: (tend, input: InferActionInput<typeof decideLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+					const actor: Actor = ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" };
+					return (await storeOf()).leases.decide(input.pr, actor, { verdict: input.verdict, to: input.to ?? null, reason: input.reason });
+				}),
 			},
 			"set-draft": {
 				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,

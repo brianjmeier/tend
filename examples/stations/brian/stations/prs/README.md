@@ -787,12 +787,49 @@ Every write goes through Safety as the caller's own tool call.
   starts the station's reviewer.)
 - `comment`, `requestReview`, `dismiss` (a message is required).
 - `merge` (default squash; `auto` turns auto-merge on or off), `closePr` and
-  `reopen`, only on your own PRs. (`close` stays the page's close, which asks
+  `reopen`, only on your own PRs. A gated PR's merge, or turning auto-merge
+  on, is refused with the gate's name. (`close` stays the page's close, which asks
   first.)
 - `attach` uploads nothing: GitHub has no supported upload outside its web
   page. It refuses with the steps instead, commit the image to the PR's branch
   and link it, and the markdown for each file. Paths must be relative to the
   caller's workspace.
+
+## Leases, gates and lock keepers
+
+One party pushes to a PR's branch: its lease holder, a session or this
+station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
+`lease-io.ts` the files under `~/.local/state/tend/leases/`: `book.json`,
+`keepers.json`, `pushes.json` (Safety's) and `feed/<project>.jsonl`.
+
+- **Holder.** A Worker on a draft's branch holds it. Hand-off to PRs moves it
+  to the station. When the holder exits, a draft is let go and a PR out of
+  draft goes to the station. Safety refuses another session's push to the
+  branch.
+- **Station writes.** Rebase, squash, draft, ready and auto-merge go through
+  `leaseGuarded`. On a lease another holds, the station mails the holder
+  instead of writing, unless the holder delegated that verb or Brian pressed
+  it. Every write, and every head move, is fed; a move no one recorded is fed
+  as `unattributed`, and the holder hears of it.
+- **Gates** (`lib/pr-gates.ts`). `setGate` waits for a file under the Workers
+  state directory or a check passing. While a gate is open, the PR stays a
+  draft with auto-merge off, any drift is put back and fed, and merge is
+  refused. The gate lifts when its condition is met, or when Brian presses
+  `liftGate`.
+- **Asking** (`lib/pr-keeper.ts`). `askLease` on an unheld lease is granted by
+  code. On a held one, the holder hears the why, and the project's lock keeper
+  is woken once per contest. When the holder lets go or exits, code grants the
+  lease to the first open ask.
+- **The lock keeper.** One resting `pi` session per project, on the guided
+  model (`DEFAULT_CHEAP_MODEL` when none is set). It is spawned the first time
+  a lease in its project is contested, and found again by `keepers.json`. Its
+  only grant is `decideLease`: `grant` to an asker, `transfer` to another live
+  session, or `deny`, always with a reason that everyone involved reads.
+  Brian may decide too.
+- **Restacks** (`lib/pr-restacks.ts`). When a PR's head moves, the session
+  holding each PR directly on its branch is told to rebase its own PR. That
+  restack moves its head in turn, which tells the next PR up, so a stack
+  restacks bottom-up and no one touches a PR they do not hold.
 
 ## Settings
 

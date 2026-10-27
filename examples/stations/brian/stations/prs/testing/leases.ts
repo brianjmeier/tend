@@ -15,5 +15,6 @@ export const memoryLeases = (): LeaseIo => {
     workers: async () => [],
     own: () => [],
     send: async () => {},
+    wakeKeeper: async (project) => `sess-keeper-${project}`,
   })
 }

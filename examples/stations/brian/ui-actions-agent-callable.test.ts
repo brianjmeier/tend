@@ -183,7 +183,7 @@ const LEADS = {
 		...Object.fromEntries(WRITE_ACTIONS.map((name) => [name, "a pull request write every session holds, not a press"])),
 		leases: "a lease read every session holds, not a press", askLease: "a session's own ask for a lease, not a press",
 		releaseLease: "a lease holder's own act, not a press", delegateLease: "a lease holder's own act, not a press",
-		setGate: "a lease holder's own act, not a press",
+		setGate: "a lease holder's own act, not a press", decideLease: "a lock keeper's own act, not a press",
 	} as Reasons },
 	workers: { ref: "workers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",

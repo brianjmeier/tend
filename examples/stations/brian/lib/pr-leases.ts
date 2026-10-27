@@ -1,4 +1,5 @@
 import { isRecord } from "./decode";
+import { restacksOf, restackTold } from "./pr-restacks";
 
 export type SessionHolder = { kind: "session"; id: string; name: string };
 export type StationHolder = { kind: "station"; id: string };
@@ -139,7 +140,8 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			pending: moved ? null : pending,
 		};
 	});
-	return { book: { version: 1, leases }, fed, told };
+	const book: LeaseBook = { version: 1, leases };
+	return { book, fed, told: [...told, ...restacksOf(book, facts.prs, fed).map(restackTold)] };
 };
 
 export type Actor = { kind: "station" } | { kind: "brian" } | { kind: "session"; id: string };

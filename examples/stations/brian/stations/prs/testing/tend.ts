@@ -4,6 +4,7 @@ import { leaseIoOf } from "../lease-io"
 import { decodePushLog, withPush, type Actor, type LeaseVerb, type Told } from "../lib/pr-leases"
 const BRIAN: Actor = { kind: "brian" }
 import { pushLogPath } from "../lib/lease-paths"
+import { keeperOf, type Decision } from "../lib/pr-keeper"
 import { stateRoot } from "../lib/private-state"
 import type { GateInput } from "../leases"
 import type { RosterEntry } from "../lib/roster-entry"
@@ -447,6 +448,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
   for (const worker of options.workers ?? []) onBranch(worker.sessionId, worker.slot, worker.branch)
   const told: Told[] = []
+  const keeperWakes: { project: string; body: string }[] = []
   const leases = leaseIoOf({
     station: "prs",
     environment: leaseEnvironment,
@@ -459,6 +461,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     workers: async () => [...workerEntries.values()],
     own: () => [...roster.values()].map((session) => ({ id: session.id, callsign: session.id })),
     send: async (to, body, requestId) => { if (!told.some((each) => each.requestId === requestId)) told.push({ to, body, requestId }) },
+    wakeKeeper: async (project, body, _requestId, standing) => {
+      keeperWakes.push({ project, body })
+      return standing ?? `sess-keeper-${project}`
+    },
   })
   const io: Io = {
     leases,
@@ -820,6 +826,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       book: () => leases.book(),
       feed: (project = "unfiled") => leases.feedOf(project),
       told: () => [...told],
+      keeperWakes: () => [...keeperWakes],
+      keeperOf: async (project: string) => keeperOf(await leases.keepers(), project),
       worker: onBranch,
       archive: (sessionId: string) => { const entry = workerEntries.get(sessionId); if (entry !== undefined) workerEntries.set(sessionId, { ...entry, archived: true }) },
       pushed: (sessionId: string, branches: string[]) => {
@@ -981,7 +989,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       releaseLease: (pr: number, session: string) => store.leases.release(pr, session),
       setGate: (pr: number, by: Actor, gate: GateInput) => store.leases.setGate(pr, by, gate),
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
-      askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: session }, why),
+      askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: workerEntries.get(session)?.slot ?? session }, why),
+      decideLease: (pr: number, by: Actor, decision: Decision) => store.leases.decide(pr, by, decision),
     },
     reports: {
       question: async (session: string, report: { pr: number; question: string; head?: string; options?: readonly OptionInput[]; summary?: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; findings?: string[] }) => { await file(session, { kind: "question", question: report.question, head: report.head ?? currentHead(report.pr), options: report.options === undefined ? [] : [...report.options], ...(report.summary === undefined ? {} : { summary: report.summary }), ...(report.verdict === undefined ? {} : { verdict: report.verdict }), ...(report.findings === undefined ? {} : { findings: report.findings }) }) },

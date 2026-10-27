@@ -3,7 +3,8 @@ import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { decodeLeaseBook, decodePushLog, leaseBookText, type Actor, type FeedEntry, type LeaseBook, type SessionHolder } from "./lib/pr-leases";
-import { feedPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
+import { feedPath, keeperBookPath, leaseBookPath, pushLogPath } from "./lib/lease-paths";
+import { decodeKeeperBook, keeperBookText, type KeeperBook } from "./lib/pr-keeper";
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
 import { stateRoot } from "./lib/private-state";
@@ -52,24 +53,32 @@ export const leaseIoOf = (seams: {
 	workers: () => Promise<readonly RosterEntry[]>;
 	own: () => readonly { id: string; callsign: string }[];
 	send: (to: string, body: string, requestId: string) => Promise<void>;
+	wakeKeeper: LeaseIo["wakeKeeper"];
 }): LeaseIo => {
 	const path = leaseBookPath(seams.environment);
 	let tail: Promise<unknown> = Promise.resolve();
+	const keepersPath = keeperBookPath(seams.environment);
 	const book = async (): Promise<LeaseBook> => decodeLeaseBook(await seams.files.read(path));
+	const keepers = async (): Promise<KeeperBook> => decodeKeeperBook(await seams.files.read(keepersPath));
 	const acting = new AsyncLocalStorage<Actor>();
+	const settle: LeaseIo["settle"] = (change) => {
+		const task = tail.then(async () => {
+			const [before, keptBefore] = await Promise.all([book(), keepers()]);
+			const { book: after, keepers: kept, result } = change(before, keptBefore);
+			if (leaseBookText(after) !== leaseBookText(before)) await seams.files.write(path, leaseBookText(after));
+			if (keeperBookText(kept) !== keeperBookText(keptBefore)) await seams.files.write(keepersPath, keeperBookText(kept));
+			return result;
+		});
+		tail = task.catch(() => undefined);
+		return task;
+	};
 	return {
 		station: seams.station,
 		book,
-		mutate: (change) => {
-			const task = tail.then(async () => {
-				const before = await book();
-				const { book: after, result } = change(before);
-				if (leaseBookText(after) !== leaseBookText(before)) await seams.files.write(path, leaseBookText(after));
-				return result;
-			});
-			tail = task.catch(() => undefined);
-			return task;
-		},
+		keepers,
+		settle,
+		mutate: (change) => settle((before, kept) => ({ ...change(before), keepers: kept })),
+		wakeKeeper: seams.wakeKeeper,
 		feed: async (project, entries) => {
 			if (entries.length > 0) await seams.files.append(feedPath(seams.environment, project), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
 		},

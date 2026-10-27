@@ -155,7 +155,7 @@ describe("moving a lease", () => {
 	test("asking for a held lease tells its holder, and only the holder lets it go", async () => {
 		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
 		await tend.tick();
-		expect(await tend.press.askLease(4058, "sess-mink", "I restack it onto #3974.")).toEqual({ pr: 4058, state: "held", holder: "windy-puffin" });
+		expect(await tend.press.askLease(4058, "sess-mink", "I restack it onto #3974.")).toEqual({ pr: 4058, state: "asked", holder: "windy-puffin" });
 		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("asks for #4058's lease: I restack it onto #3974.") })]);
 		await expect(tend.press.releaseLease(4058, "sess-mink")).rejects.toThrow("windy-puffin");
 		expect(await tend.press.releaseLease(4058, PUFFIN)).toEqual({ pr: 4058, holder: "no one" });
