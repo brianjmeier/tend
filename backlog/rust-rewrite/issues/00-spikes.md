@@ -1,0 +1,39 @@
+# 00 · Spikes before building
+
+Status: ready-for-agent
+
+## Why
+The framework choice rests on claims nobody has measured. Settle them before Phase 1.
+
+## What
+Throwaway code under `poc/rust-ui-spike/`. Each spike ends with a yes/no and the evidence.
+
+1. **Primitives in the Tauri webview.** A Dioxus 0.7 web build with a dialog and a
+   combobox from `dioxus-primitives`, loaded by a minimal Tauri 2 app (not
+   `native/tend-shell`, which supervises the real daemon). Playwright on WebKit:
+   focus moves into the dialog, Esc closes it and returns focus; combobox filters,
+   arrows move, Enter picks, ARIA roles present. iOS: same page in the Simulator's
+   WebKit, VoiceOver pass by hand.
+2. **Board frames in wasm.** Decode recorded NDJSON board snapshots with serde in
+   wasm; time per frame for a 500-shape board.
+3. **Hot reload inside Tauri.** `dx serve --hotpatch` with the Tauri app on `devUrl`.
+4. **Terminal.** dxterm fed by a recorded PTY stream: throughput, selection, resize.
+5. **Diagrams.** merman renders the Mermaid shapes boards draw today, in wasm,
+   without the EPL ELK feature.
+
+## Done when
+Each spike has its result written below, and the plan is confirmed or re-debated.
+
+## Results
+
+### 1. Primitives — desktop WebKit: yes (2026-10-27)
+`poc/rust-ui-spike/` uses unstyled `dioxus-primitives` at rev `9a758255` with
+Dioxus 0.7.10. `dx bundle --web --release` makes a static `index.html` + wasm + one
+JS asset (the primitives' own `focus-trap.js`). `bun test ./spike.e2e.ts` in
+Playwright WebKit: 4/4 pass, and a wrong expectation fails.
+- Dialog: focus moves inside, Tab stays inside, Esc closes and returns focus.
+- Combobox: `role=combobox` with `aria-controls` → `role=listbox`, `aria-expanded`;
+  typing filters, ArrowDown + Enter picks.
+
+Still open: the page inside a Tauri window, and iOS WebKit + VoiceOver (by hand).
+Build: `cd poc/rust-ui-spike && nix develop ../.. --command dx bundle --web --release --out-dir ../../.cache/rust-ui-spike-web`.
