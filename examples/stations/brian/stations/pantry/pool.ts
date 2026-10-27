@@ -1,5 +1,5 @@
 
-import { progressOf, type StationRequest, type Tend } from "tend";
+import { progressOf, type StationProps, type StationRequest, type Tend } from "tend";
 
 import { messageOf } from "./lib/errors";
 import {
@@ -35,7 +35,7 @@ import { gigabytes, WAITING_WORDS, type Figures, type PantryDraw, type PantryEve
 export type { PantryDraw } from "./view";
 
 /** What a pass is handed: Pantry also writes what a pending ask waits on as its progress. */
-export type PantryPass = RequestPass & { tend: { requests: Pick<Tend["requests"], "progress"> } };
+export type PantryPass = RequestPass & { tend: { requests: Pick<Tend["requests"], "progress"> }; ctx: Pick<StationProps, "signal"> };
 
 const RETIRED_LEASE_WAITING = "lease-waiting";
 
@@ -924,6 +924,7 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const pass = (requestPass: PantryPass): Promise<PantryDraw> => exclusive(async () => {
 		volumesThisPass = null;
+		const stopped = (): void => requestPass.ctx.signal.throwIfAborted();
 		const strangers = requestPass.ctx.requests.filter((request) => !isFromWorkers(request));
 		for (const request of strangers) await refuse(requestPass, request, "Only the Workers station asks Pantry for databases.");
 		const pending = requestPass.ctx.requests.filter(isFromWorkers);
@@ -936,17 +937,28 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 		waiting = new Map();
 		diskNotes = new Map();
-		for (const request of ofKind(pending, PANTRY_RELEASE)) state = await serveRelease(requestPass, state, request, pending);
-		for (const request of ofKind(pending, PANTRY_RENEW)) state = await serveRenew(requestPass, state, request);
+		for (const request of ofKind(pending, PANTRY_RELEASE)) {
+			stopped();
+			state = await serveRelease(requestPass, state, request, pending);
+		}
+		for (const request of ofKind(pending, PANTRY_RENEW)) {
+			stopped();
+			state = await serveRenew(requestPass, state, request);
+		}
+		stopped();
 		state = expired(state);
 		state = await pausedEnded(state);
+		stopped();
 		const answered = new Set((await requestPass.tend.requests.list()).requests.filter((request) => request.outcome.state !== "pending").map((request) => request.id));
 		for (const request of ofKind(pending, PANTRY_LEASE).filter((candidate) => leaseAdmissionOf(answered.has(candidate.id)).kind === "open")) {
+			stopped();
 			const before = state;
 			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve a database request: ${messageOf(error)}`));
 		}
+		stopped();
 		state = await matchedToHolders(state);
 		state = await tidied(state, since);
+		stopped();
 		await deps.store.write(state);
 		await startWhenMemoryAllows(state);
 		const roomy = await roomMade(state);
@@ -954,12 +966,14 @@ export const createPantry = (deps: PoolDeps) => {
 			state = roomy;
 			await deps.store.write(state);
 		}
+		stopped();
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const listed = (await requestPass.tend.requests.list()).requests;
 		await retiredForgotten(requestPass, listed);
 		const stillPending = listed.filter((request) => request.to === requestPass.ctx.id && request.outcome.state === "pending");
 		await waitsNoted(requestPass, stillPending, state);
 		for (const id of [...diskWaits.keys()].filter((held) => !stillPending.some((request) => request.id === held))) diskWaits.delete(id);
+		stopped();
 		const figures = await figuresOf(state);
 		const volumes = await volumeSizes();
 		try {

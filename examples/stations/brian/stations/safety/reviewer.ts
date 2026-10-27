@@ -50,6 +50,7 @@ const isReviewerOnBoard = (session: Standing): boolean => (session.refs ?? []).s
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const cannotRun = (why: string): Error => new Error(`The Safety reviewer could not run: ${why}`);
 const NO_VERDICT = "The Safety reviewer could not deliver a verdict.";
+export const STOPPED_VERDICT: CallVerdict = { allow: false, reason: "Safety was stopped before it judged this call." };
 const readyIdOf = (caller: string): string => `ready-${caller}`;
 
 const failureOf = (session: Standing): string | null => {
@@ -341,9 +342,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 			});
 			await deleteIdle(sessions, onBoard, new Set(callers));
 		},
-		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null): Promise<CallVerdict> => {
+		review: async (tend: ReviewerTend, onBoard: readonly Standing[], call: GatedCall, delta: string, parent: string | null, signal: AbortSignal): Promise<CallVerdict> => {
 			const { sessions } = tend;
 			await reconcile(tend, onBoard);
+			if (signal.aborted) return STOPPED_VERDICT;
 			const restart = waitingToRestart(call.sessionId);
 			if (restart !== null) throw cannotRun(restart.why);
 			const checkId = options.newCheckId();
@@ -355,6 +357,15 @@ export const createReviewer = (options: ReviewerOptions) => {
 				}, options.deadlineMs);
 				pending.set(checkId, { resolve, reject, cancel: () => options.clock.clearTimeout(timer), caller: call.sessionId, reviewer: null, words });
 			});
+			const stop = () => {
+				const waiting = pending.get(checkId);
+				if (waiting === undefined) return;
+				pending.delete(checkId);
+				waiting.cancel();
+				waiting.resolve(STOPPED_VERDICT);
+			};
+			signal.addEventListener("abort", stop, { once: true });
+			const unhooked = answer.finally(() => signal.removeEventListener("abort", stop));
 			conversationFor(sessions, onBoard, call.sessionId, words).then(
 				(reviewer) => {
 					const waiting = pending.get(checkId);
@@ -374,7 +385,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 					waiting.cancel = () => options.clock.clearTimeout(grace);
 				},
 			);
-			return answer;
+			return unhooked;
 		},
 		reviewing: (sessionId: string, onBoard: readonly Standing[]): string | null => reviewsFor(sessionId, onBoard)?.caller ?? null,
 		owned,

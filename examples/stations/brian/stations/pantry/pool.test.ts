@@ -165,7 +165,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const pantry = createPantry(deps);
 	const workers = kit.handle("workers");
 	const pass = async () => {
-		const draw = await pantry.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } });
+		const draw = await pantry.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry"), signal: new AbortController().signal } });
 		await pantry.settled();
 		return draw;
 	};
@@ -190,7 +190,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const renew = (holders: string[], paused: string[] = [], names?: Record<string, string>) => workers.open({ id: `renew-${++renews}`, to: "pantry", kind: "renew", input: { holders, paused, ...(names === undefined ? {} : { names }) } });
 	const reload = () => {
 		const fresh = createPantry({ ...deps, newId: () => String(++minted) });
-		return { pass: async () => { const draw = await fresh.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }); await fresh.settled(); return draw; } };
+		return { pass: async () => { const draw = await fresh.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry"), signal: new AbortController().signal } }); await fresh.settled(); return draw; } };
 	};
 	const explain = (session: string, mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session));
@@ -461,7 +461,7 @@ describe("the golden volume", () => {
 		const w = world();
 		await w.ask("a", "schema-1");
 		await w.ask("b", "schema-1");
-		const waiting = await w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry") } });
+		const waiting = await w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry"), signal: new AbortController().signal } });
 		expect(waiting.queue.map((asked) => [asked.holder, asked.waitingFor])).toEqual([["a", "schema"], ["b", "schema"]]);
 		expect(waiting.schemas).toMatchObject([{ key: KEY, state: "building" }]);
 		expect(w.recordedAtGolden).toEqual([[expect.objectContaining({ key: goldenKeyOf("digest-of-schema-1", "2.105.0"), state: "building" })]]);
@@ -542,7 +542,7 @@ describe("the golden volume", () => {
 	test("a golden left building when Pantry stopped is put away through its record, and the next ask builds it again", async () => {
 		const w = world();
 		await w.ask("a", "schema-1");
-		await w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry") } });
+		await w.pantry.pass({ tend: { requests: w.kit.handle("pantry") }, ctx: { id: "pantry", ...w.kit.props("pantry"), signal: new AbortController().signal } });
 		const left = structuredClone(w.state());
 		await w.pantry.settled();
 		w.seed(left);

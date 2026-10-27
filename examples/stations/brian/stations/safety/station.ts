@@ -8,7 +8,8 @@ import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
-import { createReviewer, REVIEWER_REF, type HeldChecks } from "./reviewer";
+import { PassStopped, passSteps } from "./lib/pass-step";
+import { createReviewer, REVIEWER_REF, STOPPED_VERDICT, type HeldChecks } from "./reviewer";
 import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
@@ -201,6 +202,15 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	const carriesPolicy = (call: GatedCall): boolean => call.kind === "tend" && call.policy !== null;
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
+		if (ctx.signal.aborted) return STOPPED_VERDICT;
+		try { return await passSteps(ctx.signal)("permissions.judge", checked(tend, request, ctx)); }
+		catch (error) {
+			if (error instanceof PassStopped) return STOPPED_VERDICT;
+			throw error;
+		}
+	};
+
+	const checked = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
 		const pushes = pushTargets(call);
@@ -230,7 +240,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		}
 		await loadPolicy();
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
-		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId));
+		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), ctx.signal);
 		cursors.set(call.sessionId, delta.last);
 		return answer;
 	};

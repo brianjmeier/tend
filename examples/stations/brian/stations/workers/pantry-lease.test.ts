@@ -75,7 +75,7 @@ const world = async () => {
 		memory: { ask: async () => ({ state: "admitted" }), withdraw: async () => {} },
 	});
 	const pantryPass = async () => {
-		await pantry.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } });
+		await pantry.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry"), signal: new AbortController().signal } });
 		await pantry.settled();
 	};
 

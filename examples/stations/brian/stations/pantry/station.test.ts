@@ -1,4 +1,8 @@
 import { stationIoFixture } from "../../testing/station-io";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 
 import { expect, test } from "bun:test";
 import { SettingsRefusal } from "tend";
@@ -42,4 +46,58 @@ test("the subtitle counts what runs, who waits, the strays and the free disk", (
 		.toBe("2 databases running · 1 waiting · 1 other stack running");
 	expect(subtitleOf({ figures: { ...FIGURES, diskFree: 48.2e9 }, schemas: [], instances: [ready], queue: [], strays: [], events: [] })).toBe("1 database running · 48.2 GB free");
 	expect(subtitleOf({ figures: FIGURES, schemas: [], instances: [], queue: [], strays: [{ project: "stackcover", containers: 12, running: 0 }], events: [] })).toBe("0 databases running");
+});
+
+const stopFixture = () => {
+	const home = mkdtempSync(join(tmpdir(), "pantry-stop-"));
+	const ran: (readonly string[])[] = [];
+	const killed: (readonly string[])[] = [];
+	let waiting = false;
+	const commands = () => ({
+		run: (argv: readonly string[], options?: { signal?: AbortSignal }) => {
+			ran.push(argv);
+			if (!waiting || argv[0] !== "docker") return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
+			return new Promise<never>((_, reject) => options?.signal?.addEventListener("abort", () => { killed.push(argv); reject(new Error(`${argv[0]} was cancelled.`)); }, { once: true }));
+		},
+	});
+	const station = createPantryStation(pantrySettingsOf(CARRIED), { now: () => Date.parse("2026-10-26T12:00:00.000Z"), newId: () => "a", environment: { XDG_STATE_HOME: home }, commands: commands as never, wait: stationIoFixture().io.wait });
+	const draws: unknown[] = [];
+	const tend = {
+		draw: async (draw: unknown) => { draws.push(draw); },
+		memory: { ask: async () => ({ granted: true }), withdraw: async () => {} },
+		requests: { list: async () => ({ requests: [] }), progress: async () => {}, forget: async () => {} },
+	} as never;
+	const pass = (signal: AbortSignal) => Promise.resolve(station.loop!.run(tend, { machine: "local", id: "pantry", title: "Pantry", sessions: [], requests: [], asked: [], fallback: null, signal }));
+	const poolFile = join(home, "tend", "pantry", "pool.json");
+	return { pass, ran, killed, draws, poolFile, waitOnDocker: () => { waiting = true; } };
+};
+
+const within100ms = <A>(work: Promise<A>): Promise<A | "hung"> => Promise.race([work, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 100))]);
+
+test("a pass stopped while a docker command waits ends within 100 ms, kills the command and leaves pool.json as the last finished step wrote it", async () => {
+	const f = stopFixture();
+	await f.pass(new AbortController().signal);
+	expect(f.draws).toHaveLength(1);
+	f.waitOnDocker();
+	const stop = new AbortController();
+	const before = f.ran.length;
+	const passing = f.pass(stop.signal).then(() => "ended", (error: unknown) => `ended: ${(error as Error).message}`);
+	while (f.ran.length === before) await new Promise((resolve) => setImmediate(resolve));
+	const written = readFileSync(f.poolFile, "utf8");
+	stop.abort(new Error("the loop stopped"));
+	expect(await within100ms(passing)).toStartWith("ended");
+	await new Promise((resolve) => setImmediate(resolve));
+	expect(f.killed.map((argv) => argv[0])).toEqual(["docker"]);
+	expect(readFileSync(f.poolFile, "utf8")).toBe(written);
+	expect(f.draws).toHaveLength(1);
+});
+
+test("a pass begun after its stop runs no command, writes no pool.json and draws nothing", async () => {
+	const f = stopFixture();
+	const stop = new AbortController();
+	stop.abort();
+	await f.pass(stop.signal).catch(() => {});
+	expect(f.ran).toEqual([]);
+	expect(existsSync(f.poolFile)).toBe(false);
+	expect(f.draws).toEqual([]);
 });

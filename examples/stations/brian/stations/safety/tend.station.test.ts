@@ -415,6 +415,41 @@ describe("a lead's call", () => {
 	});
 });
 
+describe("a judge stops when told", () => {
+	const leadCall = callOf({ sessionId: "lead-1", door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
+	const STOPPED = { allow: false, reason: "Safety was stopped before it judged this call." };
+	const within100ms = <A>(work: Promise<A>): Promise<A | "hung"> => Promise.race([work, new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 100))]);
+
+	test("a judge waiting on a reviewer that never answers returns as stopped within 100 ms, and a late verdict finds nothing waiting", async () => {
+		const { station, tend, ctx, spawned, answer } = world({ [RULES]: PI_FILE });
+		const stop = new AbortController();
+		const pending = Promise.resolve(station.checker!.check(tend, { call: leadCall, transcript: async () => ({ items: [] }) as never }, { ...ctx, signal: stop.signal }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		stop.abort();
+		expect(await within100ms(pending)).toEqual(STOPPED);
+		await expect(answer("chk-1", true, "Too late.")).rejects.toThrow("No check chk-1 is waiting for a verdict.");
+	});
+
+	test("a judge whose reviewer is still starting returns as stopped within 100 ms", async () => {
+		const { station, tend, ctx } = world({ [RULES]: PI_FILE });
+		const stuck = { ...(tend as object), sessions: { spawn: () => new Promise(() => {}), prompt: async () => {}, delete: async () => {}, peers: async () => ({ sessions: [] }) } } as never;
+		const stop = new AbortController();
+		const pending = Promise.resolve(station.checker!.check(stuck, { call: leadCall, transcript: async () => ({ items: [] }) as never }, { ...ctx, signal: stop.signal }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		stop.abort();
+		expect(await within100ms(pending)).toEqual(STOPPED);
+	});
+
+	test("a judge asked after its stop is refused as stopped and starts no reviewer", async () => {
+		const { station, tend, ctx, spawned } = world({ [RULES]: PI_FILE });
+		const stop = new AbortController();
+		stop.abort();
+		expect(await station.checker!.check(tend, { call: leadCall, transcript: async () => ({ items: [] }) as never }, { ...ctx, signal: stop.signal })).toEqual(STOPPED);
+		expect(spawned).toEqual([]);
+	});
+});
+
 describe("a reviewer for each gated session", () => {
 	const firstCall = callOf({ sessionId: "worker-1", door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, policy: "When the PRs lead calls this, it acts with Brian's own hand." });
 
