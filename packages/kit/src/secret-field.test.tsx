@@ -3,7 +3,7 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "../../renderer/test-support/render"
 
-import { SecretField } from "./secret-field"
+import { SecretField, SignInLink } from "./secret-field"
 
 afterEach(cleanup)
 
@@ -43,5 +43,29 @@ describe("the secret field", () => {
     fireEvent.keyDown(field, { key: "b" })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(reached).toBe(0)
+  })
+
+  test("with an address, a sign-in link beside the field names the page's host and opens the address only when pressed", () => {
+    const opened: string[] = []
+    const address = "https://accounts.google.com/o/oauth2/auth?x"
+    const view = render(<SecretField label="Code" busy={false} open={{ address, onOpen: (href) => { opened.push(href) } }} onSend={async () => true} />)
+    expect(opened).toEqual([])
+    expect(view.getByText("accounts.google.com")).toBeDefined()
+    expect(view.container.textContent).not.toContain("oauth2")
+    fireEvent.click(view.getByRole("button", { name: "Open sign-in page" }))
+    expect(opened).toEqual([address])
+  })
+
+  test("without an address, no link", () => {
+    const view = render(<SecretField label="Code" busy={false} onSend={async () => true} />)
+    expect(view.queryByRole("button", { name: "Open sign-in page" })).toBeNull()
+  })
+
+  test("the link alone serves a group's own masked field the same way", () => {
+    const opened: string[] = []
+    const view = render(<SignInLink address="https://accounts.google.com/o/oauth2/auth?y" onOpen={(href) => { opened.push(href) }} />)
+    expect(view.getByText("accounts.google.com")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Open sign-in page" }))
+    expect(opened).toEqual(["https://accounts.google.com/o/oauth2/auth?y"])
   })
 })

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
+import * as kit from "tend/kit";
 import { askFollowThrough, useAskFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, useTimers, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
 
 import { messageOf } from "./errors";
@@ -16,6 +17,24 @@ const keepRowKeys = (event: KeyboardEvent<HTMLElement>): void => {
 	if (event.target instanceof Element && event.target.closest("[data-reply], [data-secret-field]") !== null) return;
 	if (isRowKey(event)) event.stopPropagation();
 };
+
+type SignInLinkProps = { readonly address: string; readonly onOpen: (address: string) => void };
+export type SignInLinkComponent = ComponentType<SignInLinkProps>;
+
+export const signInLinkOf = (library: object): SignInLinkComponent | null => {
+	const found = (library as { readonly SignInLink?: unknown }).SignInLink;
+	return typeof found === "function" ? (found as SignInLinkComponent) : null;
+};
+
+const SIGN_IN_LINK = signInLinkOf(kit);
+
+export function SignIn({ link, address, onOpen }: SignInLinkProps & { readonly link: SignInLinkComponent | null }) {
+	if (link !== null) {
+		const Link = link;
+		return <Link address={address} onOpen={onOpen} />;
+	}
+	return <Press kind="quiet" size="sm" icon="external" onClick={() => onOpen(address)}>Open sign-in page</Press>;
+}
 
 type Settlement = "open" | "sending" | "answered";
 type SettlementEntry = { state: Settlement; listeners: Set<() => void>; answeredAt: number | null; forgotten: boolean };
@@ -157,7 +176,15 @@ function AskAnswerBody({
 	};
 	const shape = (): ReactNode => {
 		if (ask.kind === "text") return <Reply busy={held} onSend={(words) => answer({ kind: "text", text: words })} />;
-		if (ask.kind === "secret") return <SecretField label="Secret" busy={held} onSend={(words) => answer({ kind: "text", text: words })} />;
+		if (ask.kind === "secret") {
+			const address = ask.open;
+			return (
+				<>
+					<SecretField label="Secret" busy={held} onSend={(words) => answer({ kind: "text", text: words })} />
+					{address === undefined || openExternal === undefined ? null : <SignIn link={SIGN_IN_LINK} address={address} onOpen={(href) => { openExternal(href); }} />}
+				</>
+			);
+		}
 		if (ask.kind === "questions") return <GroupRow ask={ask} busy={held} onAnswer={answer} />;
 		if (ask.multiple === true) return <MultiRow ask={ask} busy={held} onAnswer={answer} />;
 		const options = ask.options ?? [];
@@ -276,9 +303,7 @@ function RowQuestion({ question, index, busy, draft, onChange }: { readonly ques
 						className={cx(ROW_INPUT, "font-mono text-fact")}
 						onInput={(event) => onChange({ text: (event.target as HTMLInputElement).value })}
 					/>
-					{secretOpen === undefined ? null : (
-						<Press kind="quiet" size="sm" icon="external" disabled={busy} onClick={() => openExternal?.(secretOpen)}>Open sign-in page</Press>
-					)}
+					{secretOpen === undefined || openExternal === undefined ? null : <SignIn link={SIGN_IN_LINK} address={secretOpen} onOpen={(href) => { openExternal(href); }} />}
 				</>
 			) : null}
 			{question.kind === "select" ? (

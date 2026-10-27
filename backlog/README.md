@@ -315,6 +315,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-161 — Filters part 2: Backlog and PRs use only the filtering library; their own filter code is deleted](upkeep/issues/161-backlog-and-prs-use-only-the-filtering-library.md) | bug | done |
 | [UPK-162 — Mail to a session that is archiving or put to rest says plainly what happens, and senders hear once the archive finishes](upkeep/issues/162-mail-to-archiving-or-rested-session.md) | bug | done |
 | [UPK-163 — Menu items never overlap: long labels truncate with a tooltip; PR rebase says "Rebase onto #<parent>"](upkeep/issues/163-menu-items-never-overlap.md) | bug | done |
+| [UPK-164 — A secret ask with a sign-in address shows an "Open sign-in page" link, and a failed auto-open is not final](upkeep/issues/164-secret-asks-show-a-sign-in-link.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

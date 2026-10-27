@@ -2365,6 +2365,36 @@ describe("option cards, live (ledger 269)", () => {
     }
   })
 
+  test("a secret ask carrying an address shows a sign-in link with the page's host, opens it on press, and never puts the address in a draft or a log", async () => {
+    askFollowThrough.addressToFollow("s1", { requestId: "consume-older-link-grant", open: "https://unused.test" })
+    const opened: string[] = []
+    const drafts: string[] = []
+    const logged: unknown[] = []
+    const errors = console.error
+    const logs = console.log
+    console.error = (...parts: unknown[]) => { logged.push(parts) }
+    console.log = (...parts: unknown[]) => { logged.push(parts) }
+    installExternalLinkPort({ open: async (href) => { opened.push(href) } })
+    try {
+      const address = "https://accounts.google.com/o/oauth2/auth?x"
+      const secret = { requestId: "gcloud-link", kind: "secret", title: "Paste the Google authorization code", open: address }
+      const { view } = mount({ status: "idle", revision: 2, items: [], pendingRequests: [secret] }, { chat: { draft: async (_id, text) => { drafts.push(text) } } })
+      await waitFor(() => expect(view.getByRole("button", { name: "Open sign-in page" })).toBeDefined())
+      expect(opened).toEqual([])
+      expect(view.getByText("accounts.google.com")).toBeDefined()
+      fireEvent.click(view.getByRole("button", { name: "Open sign-in page" }))
+      expect(opened).toEqual([address])
+      const code = view.container.querySelector("input[type=password]") as HTMLInputElement
+      fireEvent.input(code, { target: { value: "4/0AX" } })
+      expect(drafts.some((draft) => draft.includes(address))).toBe(false)
+      expect(JSON.stringify(logged)).not.toContain("oauth2")
+    } finally {
+      console.error = errors
+      console.log = logs
+      installExternalLinkPort()
+    }
+  })
+
   test("a cache warning without an asking tool keeps its transcript position as later messages arrive", async () => {
     const items = [user("continue")]
     const request = { requestId: "cache-cold", kind: "select", message: "Cache cold (2h58m idle)", ...opts(["Send anyway", "Compact, then send", "Cancel"]) }

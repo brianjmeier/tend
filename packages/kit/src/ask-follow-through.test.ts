@@ -43,4 +43,18 @@ describe("following a secret ask's address", () => {
     expect(follow.addressToFollow("s1", null)).toBeUndefined()
     expect(follow.addressToFollow("s1", { requestId: "r1", open: "https://x.test/a" })).toBe("https://x.test/a")
   })
+
+  test("an open the opener refuses is not final: the ask stays unfollowed until an opener takes it, then opens exactly once", () => {
+    const follow = createAskFollowThrough(() => 1_000)
+    const ask = { requestId: "refused", open: "https://accounts.google.com/o/oauth2/auth?z" }
+    const tried: string[] = []
+    const refuses = (href: string) => { tried.push(href); return false }
+    const takes = (href: string) => { tried.push(`taken ${href}`); return true }
+    follow.noteAnswered("s1")
+    follow.follow("s1", ask, refuses)
+    expect(tried).toEqual([ask.open])
+    follow.follow("s1", ask, takes)
+    follow.follow("s1", ask, takes)
+    expect(tried).toEqual([ask.open, `taken ${ask.open}`])
+  })
 })

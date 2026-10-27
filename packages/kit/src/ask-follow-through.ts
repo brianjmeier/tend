@@ -11,12 +11,23 @@ export type AskFollowThrough = {
   /** The address to open for this ask, once — undefined when this
    *  renderer did not answer lately, or already followed it. */
   addressToFollow(sessionId: string, ask: Pick<ConversationAsk, "requestId" | "open"> | null | undefined): string | undefined
+  /** Opens this ask's address when it is one to follow; it counts as
+   *  followed only when the opener reports it opened. */
+  follow(sessionId: string, ask: Pick<ConversationAsk, "requestId" | "open"> | null | undefined, open: (href: string) => boolean): void
 }
 
 export const createAskFollowThrough = (now: () => number): AskFollowThrough => {
   const answeredAt = new Map<string, number>()
   const followed = new Set<string>()
   const listeners = new Set<() => void>()
+  const follow: AskFollowThrough["follow"] = (sessionId, ask, open) => {
+    if (ask?.open === undefined || followed.has(ask.requestId)) return
+    const at = answeredAt.get(sessionId)
+    if (at === undefined || now() - at > ASK_FOLLOW_WINDOW_MS) return
+    if (!open(ask.open)) return
+    answeredAt.delete(sessionId)
+    followed.add(ask.requestId)
+  }
   return {
     subscribe: (listener) => {
       listeners.add(listener)
@@ -27,13 +38,14 @@ export const createAskFollowThrough = (now: () => number): AskFollowThrough => {
       for (const listener of listeners) listener()
     },
     addressToFollow: (sessionId, ask) => {
-      if (ask?.open === undefined || followed.has(ask.requestId)) return undefined
-      const at = answeredAt.get(sessionId)
-      if (at === undefined || now() - at > ASK_FOLLOW_WINDOW_MS) return undefined
-      answeredAt.delete(sessionId)
-      followed.add(ask.requestId)
-      return ask.open
+      let address: string | undefined
+      follow(sessionId, ask, (href) => {
+        address = href
+        return true
+      })
+      return address
     },
+    follow,
   }
 }
 
@@ -48,10 +60,7 @@ export const useAskFollowThrough = (
 ): void => {
   useEffect(() => {
     if (open === undefined || ask?.open === undefined) return
-    const follow = () => {
-      const href = askFollowThrough.addressToFollow(sessionId, ask)
-      if (href !== undefined) open(href)
-    }
+    const follow = () => askFollowThrough.follow(sessionId, ask, open)
     follow()
     return askFollowThrough.subscribe(follow)
   }, [sessionId, ask?.requestId, ask?.open, open])

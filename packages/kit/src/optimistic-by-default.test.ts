@@ -10,7 +10,7 @@ const TRY_AGAIN = /["'`][^"'`]*try again/gi
 const IS_COMMENT = /^\s*(\*|\/\/|\/\*)/
 
 const DISABLED_LEDGER: Readonly<Record<string, number>> = {
-  "examples/stations/brian/lib/ask-answer.tsx": 12,
+  "examples/stations/brian/lib/ask-answer.tsx": 11,
   "examples/stations/brian/stations/backlog/desk.tsx": 2,
   "examples/stations/brian/stations/backlog/region.tsx": 1,
   "examples/stations/brian/stations/retrospective/desk.tsx": 1,

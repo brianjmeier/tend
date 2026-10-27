@@ -111,7 +111,7 @@ export {
 export { Composer, FoldedHeading, FoldedTurn, OptionCard, Prose, sendsOnEnter, Trace, TurnTime, UserTurn, type TraceKind } from "./chat"
 export { CodePreview, ToolOutput } from "./code-preview"
 export { CodeModeTool, CodeModeToolBody, codeModeRunOf, type CodeModeOutcome, type CodeModeRun, type CountedCall } from "./code-mode"
-export { SecretField } from "./secret-field"
+export { SecretField, SignInLink, type SignInAddress } from "./secret-field"
 export { StationRefusal, StationSettings } from "./station-settings"
 export { askFollowThrough, useAskFollowThrough, type AskFollowThrough } from "./ask-follow-through"
 export {

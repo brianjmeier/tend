@@ -11,7 +11,7 @@ import type { CommentBoard, LetterComment } from "../../../protocol/src/board-co
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { SessionChip, useChatSessionRefs } from "../chat/chat-session-refs"
-import { Chip, cx, FOCUS_RING, Icon, LinkButton, Loader, FoldedHeading, FoldedTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, Loader, FoldedHeading, FoldedTurn, OptionCard, Press, ProgramFace, SecretField, SignInLink, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
 import { useDeskAim } from "../../../kit/src/desk"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
@@ -663,6 +663,7 @@ export function Ask({
           label={ask.title ?? "Secret"}
           busy={isBusy}
           autoFocus
+          {...(ask.secret.open === undefined || onOpenExternal === undefined ? {} : { open: { address: ask.secret.open, onOpen: onOpenExternal } })}
           onSend={(words) => onAnswer(request.requestId, { kind: "text", text: words }, null).then(() => true, () => false)}
         />
       )}
@@ -743,9 +744,7 @@ function QuestionField({
             onChange={(event) => onChange({ text: event.target.value })}
             className={`${QUESTION_INPUT} font-mono text-fact`}
           />
-          {secretOpen === undefined ? null : (
-            <Press kind="quiet" size="sm" icon="external" className={ASK_PRESS_TOUCH} onClick={() => onOpenExternal?.(secretOpen)}>Open sign-in page</Press>
-          )}
+          {secretOpen === undefined || onOpenExternal === undefined ? null : <SignInLink address={secretOpen} className={ASK_PRESS_TOUCH} onOpen={onOpenExternal} />}
         </>
       ) : null}
       {question.kind === "select" ? (

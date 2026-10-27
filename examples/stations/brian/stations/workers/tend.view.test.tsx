@@ -1188,6 +1188,45 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect(opened).toEqual([address])
   })
 
+  test("a Worker's sign-in code row shows the sign-in page's host and opens the address only on its press", async () => {
+    const opened: string[] = []
+    const address = "https://accounts.google.com/o/oauth2/auth?x"
+    const code = asking("w-auth-link", "Google link", "Paste the code", { requestId: "auth-link-code", kind: "secret", open: address })
+    const here = { ...runtime, openExternal: (href: string) => { opened.push(href); return true } }
+    const view = render(
+      <TendViewProvider runtime={here}>
+        <WorkersView draw={regionOf([code])} sessions={[code]} frame={null} dispatch={answering().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const lead = rowOf(view, "Google link").querySelector("[data-hand-lead]") as HTMLElement
+    expect(within(lead).getByText("accounts.google.com")).toBeDefined()
+    expect(opened).toEqual([])
+    fireEvent.click(within(lead).getByRole("button", { name: "Open sign-in page" }))
+    expect(opened).toEqual([address])
+  })
+
+  test("Allow pressed on a row that leaves before its answer is acknowledged still opens the code ask's address, once", async () => {
+    const opened: string[] = []
+    const address = "https://accounts.google.com/o/oauth2/auth?client_id=row-gone"
+    const allow = asking("w-auth-gone", "Google gone", "Sign in?", { requestId: "auth-gone-allow", kind: "permission", options: [{ value: "yes", label: "Allow" }, { value: "no", label: "Deny" }] })
+    const code = asking("w-auth-gone", "Google gone", "Paste the code", { requestId: "auth-gone-code", kind: "secret", open: address })
+    const a = answering()
+    const here = { ...runtime, openExternal: (href: string) => { opened.push(href); return true } }
+    const ui = (session: Session) => <TendViewProvider runtime={here}>
+      <WorkersView draw={regionOf([session])} sessions={[session]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+    </TendViewProvider>
+    const view = render(ui(allow))
+    fireEvent.click(within(rowOf(view, "Google gone")).getByRole("button", { name: "Allow" }))
+    await waitFor(() => expect(a.calls).toHaveLength(1))
+    view.rerender(ui(answered(allow)))
+    await act(async () => a.release())
+    expect(opened).toEqual([])
+    view.rerender(ui(code))
+    await waitFor(() => expect(opened).toEqual([address]))
+    view.rerender(ui(code))
+    expect(opened).toEqual([address])
+  })
+
   test("an answer in flight when its request is replaced lands on nobody: the replacement stays answerable and no follow-through is recorded", async () => {
     const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }]
     const first = asking("w-stale", "Stale lane", "First?", { requestId: "r60", kind: "select", options })

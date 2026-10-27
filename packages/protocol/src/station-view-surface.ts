@@ -302,6 +302,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "menuGroups",
     "sendsOnEnter",
     "SecretField",
+    "SignInLink",
     "askFollowThrough",
     "useAskFollowThrough",
     "boardActions",
