@@ -2284,3 +2284,62 @@ test("an agent's note to a ticket a working session holds reaches it as a steer,
   expect(f.kit.conversations.length).toBe(before)
   expect(f.requests.standing.filter((request) => request.kind !== TICKET_NOTE)).toEqual([])
 })
+
+const stoppableStation = () => {
+  const state = temp("tend-backlog-stop-")
+  const kit = conversationTestKit()
+  const draws: BacklogDraw[] = []
+  const steps: string[] = []
+  const indexing = Promise.withResolvers<void>()
+  let blockIndex = false
+  const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
+  const station = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }, {
+    environment: { XDG_STATE_HOME: state }, now: () => NOW,
+    checkouts: { ready: async () => CHECKOUT, warm: async () => { steps.push("warm") }, settled: async () => {} },
+    tickets: () => ({
+      name: "Linear · THE",
+      list: async () => { steps.push("list"); return [] },
+      read: async () => { throw new Error("none") },
+      search: async () => [],
+      projectTickets: async () => [], dueDates: async () => [],
+      facets: async () => { steps.push("facets"); return { members: [], projects: [], cycles: [] } },
+      index: async () => {
+        steps.push("index")
+        if (blockIndex) { indexing.resolve(); await new Promise(() => {}) }
+        return { prefixes: [], projects: [], tickets: [] }
+      },
+      comment: async () => "c", create: async () => "x", update: async () => {},
+    }),
+  })
+  const run = (signal: AbortSignal) => station.loop!.run(tend, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal })
+  return { run, draws, steps, indexing: indexing.promise, blockIndex: () => { blockIndex = true } }
+}
+
+test("a pass stopped while it waits on the ticket index ends at once: no later step runs and nothing is drawn", async () => {
+  const s = stoppableStation()
+  s.blockIndex()
+  const stop = new AbortController()
+  const passing = s.run(stop.signal)
+  await s.indexing
+  stop.abort(new Error("reloading"))
+  await passing
+  expect(s.steps).toEqual(["facets", "index"])
+  expect(s.draws).toEqual([])
+})
+
+test("a pass whose stop came before it began does nothing", async () => {
+  const s = stoppableStation()
+  const stop = new AbortController()
+  stop.abort(new Error("reloading"))
+  await s.run(stop.signal)
+  expect(s.steps).toEqual([])
+  expect(s.draws).toEqual([])
+})
+
+test("a pass never stopped runs every step through to the draw", async () => {
+  const s = stoppableStation()
+  await s.run(new AbortController().signal)
+  expect(s.steps).toContain("index")
+  expect(s.steps.at(-1)).toBe("warm")
+  expect(s.draws).toHaveLength(1)
+})

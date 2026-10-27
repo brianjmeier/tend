@@ -28,6 +28,7 @@ import { isManagedRepository } from "./lib/managed-repositories"
 import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, readItems, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type Speccing, type SpecFlow, type TicketIndex } from "./lib/published-items"
 import { findOrCreateSession, isOnBoard } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
+import { PassStopped, passSteps } from "./lib/pass-step"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
@@ -619,39 +620,54 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     loop: {
       every: "30s",
       run: async (tend, props) => {
-        const ctx = await carryOld(tend, props)
-        if (!hasMovedAsks) hasMovedAsks = (await quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: stationId, title: "Backlog", requestFor: async () => null }))) !== undefined
-        return within({ tend: tend as BacklogTend, ctx }, async () => {
-          const opened = await standingOf()
-          if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why))
-          const standing = store
-          await refreshFacets()
-          await refreshIndex()
-          await specOwedSpecs(standing, tend as BacklogTend, ctx)
-          await standing.tick()
-          await standing.pruneIntents()
-          const index = await publish(standing, ctx)
-          await quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps))
-          const seen = (await quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions))) ?? []
-          await quietly(holdLeads(tend as BacklogTend, seen))
-          await quietly(keepStatusPages(standing, tend as BacklogTend, ctx.sessions, seen))
-          await quietly(askDueDates(tend as BacklogTend, ctx.sessions))
-          await quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions))
-          await quietly(lead.tick(tend, ctx.sessions))
-          await quietly(lead.passWatches(tend, ctx.sessions))
-          await quietly(lead.passMonitors(tend, ctx.sessions))
-          await quietly(lead.passTalkBack(tend as BacklogTend, ctx.sessions))
-          const pass: RequestPass = { tend, ctx }
-          const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
-          await settleResolves(standing, pass, carried)
-          await settleFiles(standing, pass, carried)
-          await settleFileAndSpecs(standing, pass, ctx, carried)
-          await settleReportApplies(standing, pass, ctx, carried)
-          await settleNotes(standing, { tend: tend as BacklogTend, ctx }, carried)
-          await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, TICKET_NOTE], "Backlog"))
-          await quietly(checkouts.warm(settings.workspaceRepo))
-          await tend.draw(drawOf(standing))
-        })
+        const step = passSteps(props.signal)
+        const stopIfAsked = (name: string) => { if (props.signal.aborted) throw new PassStopped(name, props.signal.reason) }
+        const waits = <A>(name: string, work: () => Promise<A>): Promise<A> => {
+          stopIfAsked(name)
+          return step(name, work())
+        }
+        const writes = <A>(name: string, work: () => Promise<A>): Promise<A> => {
+          stopIfAsked(name)
+          return work()
+        }
+        try {
+          const ctx = await waits("carrying old requests", () => carryOld(tend, props))
+          if (!hasMovedAsks) hasMovedAsks = (await waits("moving open asks", () => quietly(moveOpenAsks({ record: asks, sessions: ctx.sessions, raise: (sessionId, request) => tend.sessions.ask(sessionId, request), station: stationId, title: "Backlog", requestFor: async () => null })))) !== undefined
+          return await within({ tend: tend as BacklogTend, ctx }, async () => {
+            const opened = await waits("reading the backlog store", () => standingOf())
+            if (opened.kind === "unreadable") return waits("drawing", () => tend.draw(unreadableDraw(opened.why)))
+            const standing = store
+            await waits("reading the facets", () => refreshFacets())
+            await waits("reading the ticket index", () => refreshIndex())
+            await waits("speccing owed specs", () => specOwedSpecs(standing, tend as BacklogTend, ctx))
+            await writes("ticking the store", () => standing.tick())
+            await writes("pruning intents", () => standing.pruneIntents())
+            const index = await writes("publishing", () => publish(standing, ctx))
+            await waits("stamping tickets", () => quietly(stampTickets(tend.sessions, ctx.sessions, index, stationId, BY_TICKET_REF).then(traceStamps)))
+            const seen = (await waits("tending leads", () => quietly(tendLeads(leadLifeOf(tend as BacklogTend, ctx.sessions), index.projects, ctx.sessions)))) ?? []
+            await waits("holding leads", () => quietly(holdLeads(tend as BacklogTend, seen)))
+            await waits("keeping status pages", () => quietly(keepStatusPages(standing, tend as BacklogTend, ctx.sessions, seen)))
+            await waits("asking due dates", () => quietly(askDueDates(tend as BacklogTend, ctx.sessions)))
+            await waits("hearing leads talk back", () => quietly(talkBackOfLeads(tend as BacklogTend, ctx.sessions)))
+            await waits("ticking the lead", () => quietly(lead.tick(tend, ctx.sessions)))
+            await waits("passing lead watches", () => quietly(lead.passWatches(tend, ctx.sessions)))
+            await waits("passing lead monitors", () => quietly(lead.passMonitors(tend, ctx.sessions)))
+            await waits("passing lead talk-back", () => quietly(lead.passTalkBack(tend as BacklogTend, ctx.sessions)))
+            const pass: RequestPass = { tend, ctx }
+            const carried = (await waits("answering carried requests", () => quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET])))) ?? new Set<string>()
+            await writes("settling resolves", () => settleResolves(standing, pass, carried))
+            await writes("settling files", () => settleFiles(standing, pass, carried))
+            await writes("settling file-and-specs", () => settleFileAndSpecs(standing, pass, ctx, carried))
+            await writes("settling report applies", () => settleReportApplies(standing, pass, ctx, carried))
+            await writes("settling notes", () => settleNotes(standing, { tend: tend as BacklogTend, ctx }, carried))
+            await waits("refusing unread requests", () => quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, TICKET_NOTE], "Backlog")))
+            await waits("warming checkouts", () => quietly(checkouts.warm(settings.workspaceRepo)))
+            await waits("drawing", () => tend.draw(drawOf(standing)))
+          })
+        } catch (error) {
+          if (error instanceof PassStopped) return
+          throw error
+        }
       },
     },
     sessionCapabilities: {
