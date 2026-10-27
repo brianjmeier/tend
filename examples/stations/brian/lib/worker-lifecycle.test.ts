@@ -238,6 +238,42 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		expect((await roster.entries())[0]!.cloneRetention).toMatchObject({ fragment: "local commits outside origin" });
 	});
 
+	test("a session that comes back to work after its clone was freed is a Worker again: its record is live and its clone is prepared again", async () => {
+		const { removed, order, roster, clock, cleanedUp, settled } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
+		expect((await roster.entries())[0]!.archived).toBe(true);
+		await cleanedUp([working("sess-idle")]);
+		await settled();
+		expect(order).toContain("prepare idle");
+		const [back] = await roster.entries();
+		expect(back!.archived).toBeUndefined();
+		expect(back!.endedAt).toBeUndefined();
+		expect(back!.sessionId).toBe("sess-idle");
+	});
+
+	test("a session that comes back to work while its kept clone stayed is a Worker again, and the kept note goes", async () => {
+		const { roster, clock, cleanedUp, settled } = await standing([entry("idle", { sessionId: "sess-idle" })], (slot) => dirtyFor(slot));
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect((await roster.entries())[0]).toMatchObject({ archived: true, cloneRetention: expect.anything() });
+		await cleanedUp([working("sess-idle")]);
+		await settled();
+		const [back] = await roster.entries();
+		expect(back!.archived).toBeUndefined();
+		expect(back!.cloneRetention).toBeUndefined();
+	});
+
+	test("an archived Worker whose session is not on the board, or is still ended, stays archived", async () => {
+		const { roster, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle", archived: true, endedAt: "2026-10-26T17:09:13.220Z" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await cleanedUp([]);
+		expect((await roster.entries())[0]!.archived).toBe(true);
+	});
+
 	test("a session that comes back to work starts the day over", async () => {
 		const { removed, clock, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle" })]);
 		await cleanedUp([ended("sess-idle")]);
