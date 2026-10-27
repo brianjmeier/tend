@@ -78,7 +78,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, filings: [], droppedAutoMerge: null, workflowScope: null, heldElsewhere: null, gates: [] }], refreshedAt: 100 })
   await store.actions.review(1, null, { by: "user" })
-  expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending review", pending: "review" })
+  expect(store.rows()[0]).toMatchObject({ plate: "queued", headline: "Pending review", pending: "review" })
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "needsYou", pending: null })
   expect(store.rows()[0]!.actionError).toContain("Host is offline")

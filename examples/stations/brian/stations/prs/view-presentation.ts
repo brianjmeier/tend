@@ -106,13 +106,15 @@ export const WAIT_ID = "wait"
 export const PLATE = {
   ready: { label: "Ready to merge", sidebar: true, folded: false, leadsPage: true, order: 0 },
   needsYou: { label: "Needs you", sidebar: true, folded: false, leadsPage: false, order: 1 },
-  working: { label: "Working", sidebar: true, folded: false, leadsPage: false, order: 2 },
-  landed: { label: "Landed", sidebar: true, folded: false, leadsPage: false, order: 3 },
-  yours: { label: "Yours", sidebar: true, folded: false, leadsPage: false, order: 4 },
-  yourDrafts: { label: "Your drafts", sidebar: true, folded: false, leadsPage: false, order: 5 },
-  volunteers: { label: "Volunteers", sidebar: false, folded: false, leadsPage: false, order: 6 },
-  later: { label: "Later", sidebar: false, folded: true, leadsPage: false, order: 7 },
-  muted: { label: "Muted", sidebar: false, folded: true, leadsPage: false, order: 8 },
+  stuck: { label: "Stuck", sidebar: true, folded: false, leadsPage: false, order: 2 },
+  working: { label: "Working", sidebar: true, folded: false, leadsPage: false, order: 3 },
+  queued: { label: "Queued", sidebar: true, folded: false, leadsPage: false, order: 4 },
+  landed: { label: "Landed", sidebar: true, folded: false, leadsPage: false, order: 5 },
+  yours: { label: "Yours", sidebar: true, folded: false, leadsPage: false, order: 6 },
+  yourDrafts: { label: "Your drafts", sidebar: true, folded: false, leadsPage: false, order: 7 },
+  volunteers: { label: "Volunteers", sidebar: false, folded: false, leadsPage: false, order: 8 },
+  later: { label: "Later", sidebar: false, folded: true, leadsPage: false, order: 9 },
+  muted: { label: "Muted", sidebar: false, folded: true, leadsPage: false, order: 10 },
 } satisfies Readonly<Record<string, { label: string; sidebar: boolean; folded: boolean; leadsPage: boolean; order: number }>>
 export type Plate = keyof typeof PLATE
 export const PLATES: readonly Plate[] = (Object.keys(PLATE) as Plate[]).sort((a, b) => PLATE[a].order - PLATE[b].order)

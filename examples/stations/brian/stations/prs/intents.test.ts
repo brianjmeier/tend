@@ -65,18 +65,18 @@ const pressing = (rows: Row[]) => {
 };
 
 describe("optimistic PR work", () => {
-	test("a Review or Fix moves to Working immediately and stays pending after the receipt, until the daemon draws it pending", async () => {
+	test("a Review or Fix moves to Queued immediately and stays pending after the receipt, until the daemon draws it pending", async () => {
 		for (const kind of ["review", "fix"] as const) {
 			const original = row({ isMine: kind === "fix", whyNot: { fix: [], review: [] } });
 			const { intents, press } = pressing([original]);
 			const receipt = Promise.withResolvers<object>();
 			const running = press(kind, { pr: 42 }, () => receipt.promise);
-			expect(intents.project([original])[0]).toMatchObject({ plate: "working", pending: kind, press: null, headline: `Pending ${kind}` });
+			expect(intents.project([original])[0]).toMatchObject({ plate: "queued", pending: kind, press: null, headline: `Pending ${kind}` });
 			receipt.resolve({ accepted: true });
 			await running;
 			intents.observe([original]);
-			expect(intents.project([original])[0]).toMatchObject({ plate: "working", pending: kind });
-			const drawnPending = row({ ...original, pending: kind, headline: `Pending ${kind} · CI running`, ...placed("working", "working"), press: "stop" });
+			expect(intents.project([original])[0]).toMatchObject({ plate: "queued", pending: kind });
+			const drawnPending = row({ ...original, pending: kind, headline: `Pending ${kind} · CI running`, ...placed("queued", "queued"), press: "stop" });
 			intents.observe([drawnPending]);
 			expect(asDrawn(intents.project([drawnPending]))[0]).toMatchObject({ headline: `Pending ${kind} · CI running`, press: null });
 		}

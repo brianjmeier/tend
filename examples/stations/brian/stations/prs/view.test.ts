@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { explainRow, NO_FILING, rowOf, SITUATIONS } from "./view"
 import { emptyLedger, engineFor, type Ledger } from "./lib/rules-engine"
-import { DEV, NOW, headOf } from "./testing/world"
+import { DEV, NOW, headOf, type WorldPull } from "./testing/world"
 import { pullsOf } from "./testing/board"
 
 import type { PullRequest, Switches } from "./memory"
@@ -121,7 +121,7 @@ test("copied PR checks carry their evidence root into a view table", () => {
 test("findings standing with Workers say how many are open; the row counts no rounds", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3803, author: DEV, remembered: { kept: { event: "REQUEST_CHANGES", summary: "s", findings: 2, why: "two findings" } } }] })
   const held = { ...pr!, memory: { ...pr!.memory, kept: { ...pr!.memory.kept!, land: false } } }
-  expect(render(held, emptyLedger())).toMatchObject({ plate: "working", state: "working", headline: "self-review · 2 findings open" })
+  expect(render(held, emptyLedger())).toMatchObject({ plate: "queued", state: "queued", headline: "self-review · 2 findings open" })
 })
 
 test("a running self-review says self-review", () => {
@@ -148,4 +148,36 @@ test("a fix queued behind a station's lease names the station and offers no sess
   const row = render(leasedFix({ holder: { kind: "station", id: "backlog" }, verbs: [], since: takenAt }), emptyLedger())
   expect(row.headline).toBe("Pending fix · its lease is with the backlog station · 3h")
   expect(row.leaseSession).toBeNull()
+})
+
+const stuckTrouble = { kind: "station" as const, lane: null, at: NOW, since: Date.parse(NOW), attempts: 5, retryable: false, why: "Could not write the landing", wait: 0, routed: true }
+const withMemory = (pr: PullRequest, memory: Partial<PullRequest["memory"]>): PullRequest => ({ ...pr, memory: { ...pr.memory, ...memory } })
+const mineWith = (over: Omit<WorldPull, "number">) => pullsOf({ now: NOW, prs: [{ number: 3964, author: DEV, ...over }] })[0]!
+
+for (const [name, pr, plate, state] of [
+  ["a PR with station trouble is Stuck", withMemory(mineWith({ ci: "green" }), { troubles: [stuckTrouble] }), "stuck", "broken"],
+  ["a refused report is Stuck", mineWith({ ci: "failing", remembered: { refusal: "needs `land`" } }), "stuck", "broken"],
+  ["a pending press held by a lease elsewhere is Queued", withMemory(mineWith({ ci: "failing" }), { pending: "fix" }), "queued", "queued"],
+  ["a fix the station gave up on, with a fix press, is Needs you", mineWith({ ci: "failing", remembered: { hasGivenUpAtHead: true } }), "needsYou", "needs"],
+  ["a PR with a running fixer stays Working", mineWith({ ci: "failing", remembered: { fix: { state: "running" } } }), "working", "working"],
+] as const) {
+  test(name, () => {
+    expect(render(pr, emptyLedger())).toMatchObject({ plate, state })
+  })
+}
+
+test("every Working row requires a live worker turn, or a stop or push in flight", () => {
+  const live = new Set(["isStopping", "isFixReleased", "isReviewRedone", "isJudgingEjection", "isReadingApprovals", "isSelfReviewing", "isFixing", "isWorking"])
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV, ci: "failing" }] })
+  const rows = SITUATIONS.rows
+  try {
+    const working = rows.filter((row) => {
+      SITUATIONS.rows = [{ ...row, checks: [] }]
+      return render(pr!, emptyLedger()).plate === "working"
+    })
+    expect(working.map((row) => row.name).filter((name) => !rows.find((row) => row.name === name)!.checks.some((check) => live.has(check.name)))).toEqual([])
+    expect(working.length).toBeGreaterThan(0)
+  } finally {
+    SITUATIONS.rows = rows
+  }
 })

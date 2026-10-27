@@ -191,7 +191,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · its turn ended with nothing changed · with the PRs lead", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · its turn ended with nothing changed · with the PRs lead", tone: "bad" });
 		expect(started(tend)).toHaveLength(1);
 	});
 
@@ -203,7 +203,7 @@ describe("a pressed Fix", () => {
 			tend.worker("sess-1", "resting");
 			await tend.tick();
 		}
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix" });
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -257,7 +257,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · its turn ended with nothing changed · with the PRs lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · its turn ended with nothing changed · with the PRs lead" });
 	});
 
 	test.each<[string, Partial<WorldPull>]>([
@@ -381,7 +381,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead", tone: "bad" });
 		expect(tend.leadMails()).toHaveLength(1);
 		tend.wait(1);
 		await tend.press.fix(3260);
@@ -392,7 +392,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(4);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "station trouble · failed 5 times at this head · the program exited · with the PRs lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "station trouble · failed 5 times at this head · the program exited · with the PRs lead" });
 		expect(tend.leadMails()).toHaveLength(2);
 	});
 
@@ -411,7 +411,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the PRs lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · tests hang · with the PRs lead" });
 	});
 
 	const parkedOnOutage = async (tend: Tend, pr: number) => {
@@ -546,7 +546,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "failed");
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · its program exited with code 1 · with the PRs lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · its program exited with code 1 · with the PRs lead" });
 		tend.github(3260, { head: PUSHED });
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -590,7 +590,7 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
 	});
 
 	test("a fixer that crashed four times at a head the reviewer then approves leaves the fix loop: no wake, no failure on the row, Merge at the top", async () => {
@@ -692,13 +692,13 @@ describe("a pressed Fix", () => {
 		expect(aborted(stalled)).toEqual(["sess-1", "sess-1", "sess-1", "sess-1"]);
 		expect(started(stalled)).toHaveLength(1);
 		expect((await stalled.remembered(3260)).session).toBe("sess-1");
-		expect(row(stalled, 3260)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · stalled without a word · with the PRs lead" });
+		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · stalled without a word · with the PRs lead" });
 		stalled.worker("sess-1", "running");
 		stalled.wait(21);
 		await stalled.tick();
 		expect(stopped(stalled)).toEqual(["sess-1"]);
 		expect(aborted(stalled)).toHaveLength(4);
-		expect(row(stalled, 3260)).toMatchObject({ plate: "working", press: "Fix" });
+		expect(row(stalled, 3260)).toMatchObject({ plate: "needsYou", press: "Fix" });
 
 		const old = await standing({ prs: [red(3394)] });
 		await old.press.fix(3394);
@@ -930,7 +930,7 @@ test("a reviewer whose program waits for memory reads so, is spared the silence 
 	await tend.tick();
 	expect(aborted(tend)).toEqual([]);
 	expect(started(tend)).toHaveLength(1);
-	expect(row(tend, 3802)).toMatchObject({ plate: "working", headline: "waiting for memory" });
+	expect(row(tend, 3802)).toMatchObject({ plate: "queued", headline: "waiting for memory" });
 	tend.waitsForMemory("sess-1", false);
 	await tend.tick();
 	expect(row(tend, 3802)).toMatchObject({ plate: "working", headline: "reviewing" });
@@ -1067,7 +1067,7 @@ describe("a fix worker's report", () => {
 		const tend = await pushedWhileLedgerRefuses();
 		for (let pass = 1; pass <= 20; pass += 1) await tend.tick();
 		expect(tend.leadMails().map(({ body }) => body.split("\n")[0])).toEqual(["Station trouble on #3260 (PR 3260, fix lane): the station could not record what landed."]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the PRs lead" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", headline: "station trouble · Could not write #3260's landing to the ledger: EACCES: permission denied. · with the PRs lead" });
 		expect(tend.ledger).toEqual([]);
 	});
 
@@ -1241,19 +1241,19 @@ describe("a fix worker's report", () => {
 });
 
 describe("a report the station could not read", () => {
-	test("is said on the row at once under Working and stays through what follows — the turns that end, the wakes, each asking for the report again — until the worker files a report that reads; a quiet turn end with nothing moved is a strike", async () => {
+	test("is said on the row at once under Stuck and stays through what follows — the turns that end, the wakes, each asking for the report again — until the worker files a report that reads; a quiet turn end with nothing moved is a strike", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		await tend.reports.refused("sess-1", "needs `why`");
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again at its next wake", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", press: null, headline: "report refused · needs `why` · asked again at its next wake", tone: "bad" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Your last report was refused: it needs `why`. File it again") }]);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `why` · asked again at its next wake" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", headline: "report refused · needs `why` · asked again at its next wake" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `why` · asked again at its next wake" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", press: null, headline: "report refused · needs `why` · asked again at its next wake" });
 		expect((await tend.remembered(3260)).failedAt).toBe(headOf(3260));
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
 		tend.worker("sess-1", "resting");
@@ -1269,7 +1269,7 @@ describe("a report the station could not read", () => {
 		await tend.reports.refused("sess-2", "needs `land`");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again at its next wake" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "stuck", headline: "report refused · needs `land` · asked again at its next wake" });
 		await tend.press.fix(3260, "file the report again with `land` and `why`");
 		expect(row(tend, 3260).headline).not.toContain("report refused");
 		await tend.press.stop(3261);
@@ -1987,7 +1987,7 @@ describe("Reviewing on", () => {
 			expect(closes()).toHaveLength(1);
 			expect(closes()[0]!.body).toContain("failed 4 times at this head");
 			expect(closes()[0]!.body).toContain("the claim is withdrawn");
-			expect(row(tend, 7)).toMatchObject({ plate: "working", press: "Review", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead", tone: "bad" });
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead", tone: "bad" });
 			expect(tend.leadMails().map(({ body }) => body.split("\n"))).toEqual([[
 				"Station trouble on #7 (PR 7, review lane): its worker gave up.",
 				"What failed: its worker failed 4 times: the program exited",
@@ -2011,7 +2011,7 @@ describe("Reviewing on", () => {
 			expect(closes()).toHaveLength(1);
 			expect(closes()[0]!.body).toContain("failed:");
 			expect(closes()[0]!.body).toContain("retrying cannot fix that");
-			expect(row(tend, 7)).toMatchObject({ plate: "working", press: "Review", headline: expect.stringContaining("failed once at this head · retrying cannot fix it · 429: Budget has been exceeded!"), tone: "bad" });
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: expect.stringContaining("failed once at this head · retrying cannot fix it · 429: Budget has been exceeded!"), tone: "bad" });
 			tend.github(9, { requestedReviewers: [ME] });
 			await tend.tick();
 			expect(started(tend)).toHaveLength(1);
@@ -2067,7 +2067,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(started(tend)).toHaveLength(1);
 			expect(commented(tend).filter((event) => event.body.startsWith(`<!-- tend:close head=${headOf(7)} -->`))).toHaveLength(1);
-			expect(row(tend, 7)).toMatchObject({ plate: "working", press: "Review", headline: "station trouble · failed 4 times at this head · quit without reporting · with the PRs lead" });
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · quit without reporting · with the PRs lead" });
 		});
 	});
 
@@ -2163,7 +2163,7 @@ describe("self review runs to completion on its own", () => {
 		expect(toldTo(tend, "author-9")).toEqual([]);
 		expect(started(tend).filter((event) => event.goal.includes("Fix PR #9"))).toEqual([]);
 		expect(tend.happened.filter((event) => event.kind === "movedToWorkers")).toEqual([{ kind: "movedToWorkers", session: "author-9" }]);
-		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review · 1 finding open" });
+		expect(row(tend, 9)).toMatchObject({ plate: "queued", headline: "self-review · 1 finding open" });
 		tend.github(9, { head: PUSHED, lastCommitBy: ME });
 		tend.workersAnswer("Added the guard.");
 		await tend.tick();
@@ -2295,7 +2295,7 @@ describe("self review runs to completion on its own", () => {
 		await tend.tickSoon();
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(row(tend, 9)).toMatchObject({ plate: "working", press: null, headline: "self-review · 2 findings open" });
+		expect(row(tend, 9)).toMatchObject({ plate: "queued", press: null, headline: "self-review · 2 findings open" });
 	});
 
 	test("an approval of a ready PR whose settlement was cut off is settled at the next tick, and nothing waits on reconciliation", async () => {
@@ -3241,7 +3241,7 @@ describe("between two reads of GitHub", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tickSoon();
 		await tend.press.fix(3260);
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pending fix · GitHub has not caught up" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "queued", headline: "Pending fix · GitHub has not caught up" });
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME });
 		await tend.tick();
 		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
@@ -3642,7 +3642,7 @@ describe("a PR of mine the merge queue ejected", () => {
 			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 		}
-		expect(row(tend, 3813)).toMatchObject({ plate: "working", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead", tone: "bad" });
+		expect(row(tend, 3813)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead", tone: "bad" });
 		const asked = tend.happened.filter(isVerdictAsked).length;
 		await tend.press.verdict(3813);
 		await tend.tick();
@@ -3843,7 +3843,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 
 	test("a follow-ups reader that gives up offers Retry for itself, and holds none of the PR's own work", async () => {
 		const tend = await gaveUpReading();
-		expect(row(tend, 3900)).toMatchObject({ plate: "working", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
 		tend.github(3900, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }] });
 		await tend.tick();
 		expect(started(tend).at(-1)!.goal).toContain("Fix PR #3900");
@@ -3860,7 +3860,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 		}
 		await tend.tick();
 		expect(started(tend).filter((event) => event.goal.includes("was approved"))).toEqual([]);
-		expect(row(tend, 3900)).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
+		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
 	});
 
 	test("Retry after the reader gave up reads the approvals again", async () => {

@@ -301,6 +301,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-147 — PRs page names who holds a PR's lease, what for and since when](upkeep/issues/147-prs-page-names-who-holds-a-prs-lease.md) | bug | done |
 | [UPK-148 — Backlog asks about due dates only on projects Brian leads](upkeep/issues/148-backlog-asks-about-due-dates-only-on-projects-brian-leads.md) | bug | done |
 | [UPK-149 — sessions.transcript stops when its call is cancelled](upkeep/issues/149-sessions-transcript-stops-when-cancelled.md) | bug | done |
+| [UPK-150 — PRs page: Running shows only PRs a worker is on; queued and stuck PRs get their own groups](upkeep/issues/150-prs-running-shows-only-live-workers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

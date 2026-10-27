@@ -433,9 +433,9 @@ describe("Fix on a child whose parent still owes a fix", () => {
 		await tend.press.fix(2);
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
-		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent", press: "Stop", refusal: null });
+		expect(row(tend, 2)).toMatchObject({ plate: "queued", headline: "Pending fix · waiting for its parent", press: "Stop", refusal: null });
 		await tend.tick();
-		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
+		expect(row(tend, 2)).toMatchObject({ plate: "queued", headline: "Pending fix · waiting for its parent" });
 		tend.github(1, { ci: "green" });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 2, goal: expect.stringContaining("Fix PR #2") }]);
@@ -447,7 +447,7 @@ describe("Fix on a child whose parent still owes a fix", () => {
 		await tend.press.fix(2, "rebase onto b/1 once it is green");
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
-		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
+		expect(row(tend, 2)).toMatchObject({ plate: "queued", headline: "Pending fix · waiting for its parent" });
 		tend.github(1, { ci: "green" });
 		await tend.tick();
 		hearsAfterBrief(tend, "rebase onto b/1 once it is green");
@@ -489,7 +489,7 @@ describe("Review on a PR whose CI is not green yet", () => {
 		await tend.press.review(3462);
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
-		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending review · CI not green", press: "Stop" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "queued", headline: "Pending review · CI not green", press: "Stop" });
 		tend.github(3462, { ci: "green" });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Review PR #3462") }]);
@@ -499,7 +499,7 @@ describe("Review on a PR whose CI is not green yet", () => {
 		const tend = await standing({ prs: [theirs({ ci: "failing", failingChecks: ["unit"] })] });
 		await tend.press.review(3462);
 		await tend.tick();
-		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending review · CI not green" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "queued", headline: "Pending review · CI not green" });
 	});
 });
 
@@ -615,7 +615,7 @@ describe("the presses that touch no worker", () => {
 		tend.worker("sess-1", "running");
 		await tend.tick();
 		await tend.press.fix(3462);
-		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "Pending fix · stopping" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "queued", headline: "Pending fix · stopping" });
 		await tend.tick();
 		expect(spoken(tend)).toEqual([]);
 		tend.worker("sess-1", "resting");

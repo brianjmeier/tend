@@ -323,13 +323,13 @@ describe("a PR a worker failed repeatedly on at its head", () => {
 	test("offers the press only where the lane would let it through: not asked, the row says so and rests in Later with no press; asked, Review stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world({ number: 3546, ci: "green", remembered: { hasGivenUpAtHead: true }, ...over }), 3546);
 		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "not asked" });
-		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "working", press: "Review", headline: "station trouble · failed 4 times at this head · telling the PRs lead", tone: "bad" });
+		expect(gaveUp({ requestedReviewers: [ME] })).toMatchObject({ plate: "needsYou", press: "Review", headline: "station trouble · failed 4 times at this head · telling the PRs lead", tone: "bad" });
 	});
 
 	test("on his own: owing nothing, the row says so and rests in Later with no press; red CI, Fix stands under Needs you", () => {
 		const gaveUp = (over: Partial<WorldPull> = {}) => seenPr(world(mine(3547, { remembered: { hasGivenUpAtHead: true }, ...over })), 3547);
 		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed 4 times at this head · nothing owed" });
-		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "working", press: "Fix", headline: "station trouble · failed 4 times at this head · telling the PRs lead" });
+		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "station trouble · failed 4 times at this head · telling the PRs lead" });
 	});
 
 	test("on his own and ready to land, the give-up is moot: Merge stands first, comments after its head or not", () => {
@@ -345,14 +345,14 @@ describe("a PR a worker failed repeatedly on at its head", () => {
 describe("a report the station could not read", () => {
 	const refusedOn = (over: Partial<WorldPull>) => seenPr(world({ number: 3475, ci: "failing", ...over, remembered: { refusal: "needs `land`", ...over.remembered } }), 3475);
 
-	test("is Needs you with no press — the desk is where Brian acts — the row saying what the report lacked, in red, on his PR and on theirs alike", () => {
-		expect(refusedOn({ author: ME })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again at its next wake", tone: "bad", headlineGate: null });
-		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "working", press: null, headline: "report refused · needs `land` · asked again at its next wake", tone: "bad" });
+	test("is Stuck with no press — the desk is where Brian acts — the row saying what the report lacked, in red, on his PR and on theirs alike", () => {
+		expect(refusedOn({ author: ME })).toMatchObject({ plate: "stuck", press: null, headline: "report refused · needs `land` · asked again at its next wake", tone: "bad", headlineGate: null });
+		expect(refusedOn({ requestedReviewers: [ME] })).toMatchObject({ plate: "stuck", press: null, headline: "report refused · needs `land` · asked again at its next wake", tone: "bad" });
 	});
 
 	test("outranks what the worker does next — its quit, the wakes, the give-up — so the cause stays on the row; a mute and Brian's own press outrank it", () => {
-		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again at its next wake" });
-		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "working", headline: "report refused · needs `land` · asked again at its next wake" });
+		expect(refusedOn({ author: ME, remembered: { fix: { state: "running" } } })).toMatchObject({ plate: "stuck", headline: "report refused · needs `land` · asked again at its next wake" });
+		expect(refusedOn({ author: ME, remembered: { hasGivenUpAtHead: true } })).toMatchObject({ plate: "stuck", headline: "report refused · needs `land` · asked again at its next wake" });
 		expect(refusedOn({ requestedReviewers: [ME], remembered: { fix: { state: "question", question: "which policy?" } } })).toMatchObject({ headline: "report refused · needs `land` · asked again at its next wake" });
 		expect(refusedOn({ author: ME, remembered: { muted: "atHead" } })).toMatchObject({ plate: "muted", headline: "muted" });
 	});

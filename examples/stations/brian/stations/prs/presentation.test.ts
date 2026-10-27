@@ -57,12 +57,12 @@ describe("the sidebar's PR rows", () => {
 		expect(search.filter((row) => row.id === "pr:4" || row.id === "pr:8").map((row) => row.target)).toEqual([{ desk: "4" }, { desk: "8" }]);
 	});
 
-	test("a PR whose worker's report was refused rides the sidebar as working: the station asks the worker again, not him", () => {
+	test("a PR whose worker's report was refused is stuck, off the sidebar's running rows: the station asks the worker again, not him", () => {
 		const refused = drawOf({ prs: [
 			{ number: 3, author: ME, ci: "failing", remembered: { refusal: "needs `land`", fix: { state: "running" } } },
 			{ number: 5, author: ME, ci: "failing", remembered: { fix: { state: "running" } } },
 		] });
-		expect(prNavigationOf(refused)?.map((row) => [row.id, row.state])).toEqual([["3", "working"], ["5", "working"]]);
+		expect(prNavigationOf(refused)?.map((row) => [row.id, row.state])).toEqual([["5", "working"]]);
 	});
 
 	test("two shown PRs of one project stand under its row, which opens Backlog's desk for the project in its most urgent child's state; a lone one stands alone", () => {

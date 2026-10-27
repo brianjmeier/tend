@@ -16,7 +16,7 @@ const isRefusedSince = (row: Row, asked: Row) => row.actionError !== null && row
 
 const launch = (asked: Row, kind: "fix" | "review"): Projection<Row> => ({
 	subject: rowKey(asked),
-	project: (row) => ({ ...row, ...placed("working", "working"), pending: kind, actionError: null, press: null, headline: `Pending ${kind}`, headlineTone: "none" }),
+	project: (row) => ({ ...row, ...placed("queued", "queued"), pending: kind, actionError: null, press: null, headline: `Pending ${kind}`, headlineTone: "none" }),
 	isSettled: (row, isAnswered) => {
 		if (row === undefined) return isAnswered;
 		return row.pending === kind || hasStartedSince(row, asked) || (isAnswered && outcomeOf(row) !== outcomeOf(asked)) || isRefusedSince(row, asked);
@@ -136,4 +136,4 @@ export const projectionOf = (rows: readonly Row[]) => (action: string, input: ob
 	return only === undefined ? untilAnswered() : only(input);
 };
 
-export const asDrawn = (rows: readonly Row[]): Row[] => rows.map((row) => (row.pending ? { ...row, ...placed("working", "working"), press: null } : row));
+export const asDrawn = (rows: readonly Row[]): Row[] => rows.map((row) => (row.pending ? { ...row, ...placed("queued", "queued"), press: null } : row));
