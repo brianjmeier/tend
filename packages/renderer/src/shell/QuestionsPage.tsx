@@ -1,12 +1,15 @@
 import { useEffect, useRef, type FormEvent } from "react"
 
 import { ageOf, Banner, Chip, cx, EMPTY_STORED_FILTER, EmptyState, filterCommandCenter, filterOption, FilterReadout, FiltersButton, matchFilter, PageHeader, Press, usePageFilter, useTimers, type CommandCenterMode, type PageFilterStore, type PaneNav } from "../../../kit/src/index"
-import { ASK_OPEN_TEXT_WORDS, type AskQuestion, type SessionAsk } from "../../../protocol/src/session-ask"
+import { ASK_OPEN_TEXT_WORDS, askHoldsSecret, type AskQuestion, type SessionAsk } from "../../../protocol/src/session-ask"
 import { ANSWER_EVERY_QUESTION } from "../boards/asks-answer"
+import { askerStandingOf, type AskerStanding, type BoardPlace } from "./asker-standing"
 import { askingSessionsOnly, questionsFilter } from "./questions-filter"
 import { askSessionsOf, groupAsksBySession, sortAsks, type AskDraft, type AskSort, type OpenAskRow, type OpenAsksSurface } from "./use-open-asks"
 
 const OWN_WORDS = "Or answer in your own words"
+
+export const DISMISSED_WORDS = "Dismissed: its asker is gone"
 
 const clockTimeOf = (at: number): string => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
 
@@ -85,8 +88,36 @@ function QuestionFields({
   )
 }
 
+function Asker({ row, standing, onOpenSession, onOpenBoard }: { readonly row: OpenAskRow; readonly standing: AskerStanding; readonly onOpenSession: (sessionId: string) => void; readonly onOpenBoard: (sessionId: string) => void }) {
+  if (standing.kind === "out-of-reach") return <span className="text-row-title font-medium text-ink">{`${row.sessionName} · on ${standing.machine}, out of reach`}</span>
+  if (standing.kind === "gone") return <span className="text-row-title font-medium text-ink">{`asked by ${row.sessionName}, which is gone`}</span>
+  const name = standing.kind === "replaced" ? `${row.sessionName} (now ${standing.callsign})` : row.sessionName
+  return (
+    <>
+      <Press kind="quiet" size="sm" title="Open its chat and board" className="text-row-title font-medium text-ink" onClick={() => onOpenSession(standing.sessionId)}>
+        {name}
+      </Press>
+      <Press kind="quiet" size="sm" onClick={() => onOpenBoard(standing.sessionId)}>
+        Open board
+      </Press>
+    </>
+  )
+}
+
+function WaitWords({ ask, gone, onOpenText }: { readonly ask: SessionAsk; readonly gone: boolean; readonly onOpenText: (field: string) => void }) {
+  if (gone) return <span className="text-ink">its asker is gone; answer to close it, or dismiss</span>
+  if (ask.wait.waits) return <Chip tone="amber">waiting</Chip>
+  return (
+    <>
+      <span className="whitespace-pre-wrap text-ink">{`going on assuming: ${ask.wait.assumption}`}</span>
+      <FullText ask={ask} field="assumption" onOpenText={onOpenText} />
+    </>
+  )
+}
+
 function AskCard({
   row,
+  standing,
   now,
   refusal,
   draft,
@@ -99,6 +130,7 @@ function AskCard({
   onOpenBoard,
 }: {
   readonly row: OpenAskRow
+  readonly standing: AskerStanding
   readonly now: number
   readonly refusal: string | undefined
   readonly draft: AskDraft
@@ -107,10 +139,11 @@ function AskCard({
   readonly onRefuse: (words: string) => void
   readonly onOpenPage: () => void
   readonly onOpenText: (field: string) => void
-  readonly onOpenSession: () => void
-  readonly onOpenBoard: () => void
+  readonly onOpenSession: (sessionId: string) => void
+  readonly onOpenBoard: (sessionId: string) => void
 }) {
   const { ask } = row
+  const gone = standing.kind === "gone"
   const { chosen, own } = draft
   const at = (list: readonly string[], index: number, value: string) => list.map((held, place) => (place === index ? value : held))
   const submit = () => {
@@ -126,23 +159,17 @@ function AskCard({
     <form
       data-open-ask={ask.id}
       aria-label={`${row.sessionName}: ${ask.questions[0]!.question}`}
-      className={cx("mx-1 my-2 flex flex-col gap-3 rounded-card border bg-card p-3", ask.wait.waits ? "border-amber" : "border-line")}
+      className={cx("mx-1 my-2 flex flex-col gap-3 rounded-card border bg-card p-3", ask.wait.waits && !gone ? "border-amber" : "border-line")}
       onSubmit={(event: FormEvent) => {
         event.preventDefault()
         submit()
       }}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
-        <Press kind="quiet" size="sm" title="Open its chat and board" className="text-row-title font-medium text-ink" onClick={onOpenSession}>
-          {row.sessionName}
-        </Press>
-        <Press kind="quiet" size="sm" onClick={onOpenBoard}>
-          Open board
-        </Press>
+        <Asker row={row} standing={standing} onOpenSession={onOpenSession} onOpenBoard={onOpenBoard} />
         <span>{row.stationTitle}</span>
         <span title={ask.askedAt}>{`asked ${ageOf(ask.askedAt, now)} ago`}</span>
-        {ask.wait.waits ? <Chip tone="amber">waiting</Chip> : <span className="whitespace-pre-wrap text-ink">{`going on assuming: ${ask.wait.assumption}`}</span>}
-        <FullText ask={ask} field="assumption" onOpenText={onOpenText} />
+        <WaitWords ask={ask} gone={gone} onOpenText={onOpenText} />
       </div>
       {ask.context.length > 0 ? <p className="m-0 whitespace-pre-wrap text-ui text-muted">{ask.context}</p> : null}
       <FullText ask={ask} field="context" onOpenText={onOpenText} />
@@ -169,10 +196,15 @@ function AskCard({
           {refusal}
         </p>
       )}
-      <div>
+      <div className="flex gap-2">
         <Press kind="primary" onClick={submit}>
           Answer
         </Press>
+        {gone && !askHoldsSecret(ask) ? (
+          <Press kind="quiet" onClick={() => onAnswer(ask.questions.map(() => DISMISSED_WORDS))}>
+            Dismiss
+          </Press>
+        ) : null}
       </div>
     </form>
   )
@@ -185,6 +217,7 @@ export type QuestionsCommandCenter = {
 
 export function QuestionsPage({
   surface,
+  board,
   refusals,
   onAnswer,
   onRefuse,
@@ -202,13 +235,14 @@ export function QuestionsPage({
   inset,
 }: {
   readonly surface: OpenAsksSurface
+  readonly board: readonly BoardPlace[]
   readonly refusals: Readonly<Record<string, string>>
   readonly onAnswer: (row: OpenAskRow, values: readonly string[]) => void
   readonly onRefuse: (row: OpenAskRow, words: string) => void
   readonly onOpenPage: (row: OpenAskRow) => void
   readonly onOpenText: (row: OpenAskRow, field: string) => void
-  readonly onOpenSession: (row: OpenAskRow) => void
-  readonly onOpenBoard: (row: OpenAskRow) => void
+  readonly onOpenSession: (sessionId: string) => void
+  readonly onOpenBoard: (sessionId: string) => void
   readonly onRetry: () => void
   readonly draftOf: (row: OpenAskRow) => AskDraft
   readonly onDraft: (row: OpenAskRow, draft: AskDraft) => void
@@ -222,7 +256,9 @@ export function QuestionsPage({
   const filter = usePageFilter(filters, "questions", { seed: EMPTY_STORED_FILTER, override: null })
   const rows = surface.phase === "ready" ? surface.rows : []
   const unreachable = surface.phase === "ready" ? surface.unreachable : []
-  const waiting = [...rows, ...unreachable.flatMap((machine) => machine.rows)].filter((row) => row.ask.wait.waits).length
+  const unreachableKeys = new Set(unreachable.flatMap((machine) => machine.rows.map((row) => row.key)))
+  const standingOf = (row: OpenAskRow): AskerStanding => askerStandingOf(row, board, unreachableKeys.has(row.key))
+  const waiting = [...rows, ...unreachable.flatMap((machine) => machine.rows)].filter((row) => row.ask.wait.waits && standingOf(row).kind !== "gone").length
   const open = rows.length + unreachable.reduce((total, machine) => total + machine.rows.length, 0)
   const sessions = askSessionsOf([...rows, ...unreachable.flatMap((machine) => machine.rows)])
   const adapter = questionsFilter(sessions)
@@ -240,6 +276,7 @@ export function QuestionsPage({
     <AskCard
       key={row.key}
       row={row}
+      standing={standingOf(row)}
       now={now}
       refusal={refusals[row.key]}
       draft={draftOf(row)}
@@ -248,8 +285,8 @@ export function QuestionsPage({
       onRefuse={(words) => onRefuse(row, words)}
       onOpenPage={() => onOpenPage(row)}
       onOpenText={(field) => onOpenText(row, field)}
-      onOpenSession={() => onOpenSession(row)}
-      onOpenBoard={() => onOpenBoard(row)}
+      onOpenSession={onOpenSession}
+      onOpenBoard={onOpenBoard}
     />
   )
   return (

@@ -12,7 +12,8 @@ import { createFakeTendClient, inMemoryPageFilters, type TendClientState, type T
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import type { SessionAsk } from "../../../protocol/src/session-ask"
 import type { SessionAnswerAskInput } from "../../../tend/src/index"
-import { QuestionsPage } from "./QuestionsPage"
+import { DISMISSED_WORDS, QuestionsPage } from "./QuestionsPage"
+import type { BoardPlace } from "./asker-standing"
 import { blankDraftOf, openAskRowsOf, useOpenAsks } from "./use-open-asks"
 import { installMachineFileLinkPort, type MachineFileLinkTarget } from "../platform/machine-file-links"
 
@@ -58,6 +59,13 @@ const twoMachines = (): OpenAsksListing => ({
   unreachable: [],
 })
 
+const placed = (id: string, callsign: string, overrides: Partial<BoardPlace["sessions"][number]> = {}): BoardPlace["sessions"][number] => ({ id, callsign, alive: true, refs: [], createdAt: "2026-10-20T00:00:00.000Z", ...overrides })
+
+const BOTH_ON_BOARD: readonly BoardPlace[] = [
+  { id: "workers", sessions: [placed("sess-fixer", "brave-fox")] },
+  { id: "prs", sessions: [placed("sess-reviewer", "calm-owl")] },
+]
+
 const sessionsWith = (overrides: Partial<TendSessionVerbsPort>): TendSessionVerbsPort => ({
   revive: async () => {},
   restart: async () => {},
@@ -85,7 +93,7 @@ const ignoredCommandCenter = { register: () => () => {}, open: () => () => {} }
 
 const probeOf = (): CommandCenterProbe => ({ registered: null, opened: [] })
 
-function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inMemoryPageFilters() }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[]; readonly probe?: CommandCenterProbe; readonly filters?: TendPageFiltersPort }) {
+function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inMemoryPageFilters(), board = BOTH_ON_BOARD }: { readonly port: TendSessionVerbsPort; readonly opened: string[]; readonly sessions?: string[]; readonly probe?: CommandCenterProbe; readonly filters?: TendPageFiltersPort; readonly board?: readonly BoardPlace[] }) {
   const client = useMemo(
     () => createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [] } }, { sessions: port }),
     [port],
@@ -94,13 +102,14 @@ function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inM
   return (
     <QuestionsPage
       surface={questions.surface}
+      board={board}
       refusals={questions.refusals}
       onAnswer={questions.answer}
       onRefuse={questions.refuse}
       onOpenPage={(row) => questions.openPage(row, (url) => opened.push(url))}
       onOpenText={questions.openText}
-      onOpenSession={(row) => sessions.push(row.sessionId)}
-      onOpenBoard={(row) => sessions.push(`board:${row.sessionId}`)}
+      onOpenSession={(id) => sessions.push(id)}
+      onOpenBoard={(id) => sessions.push(`board:${id}`)}
       onRetry={() => void questions.read()}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
@@ -134,6 +143,7 @@ function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
       </button>
       <QuestionsPage
         surface={questions.surface}
+        board={BOTH_ON_BOARD}
         refusals={questions.refusals}
         onAnswer={questions.answer}
         onRefuse={questions.refuse}
@@ -342,6 +352,7 @@ test("a stale surface renders its banner above the same cards", () => {
   const view = render(
     <QuestionsPage
       surface={{ phase: "ready", rows, unreachable: [], stale: { message: "Tend is not answering.", readAt: Date.parse("2026-10-26T09:30:00.000Z") } }}
+      board={BOTH_ON_BOARD}
       refusals={{}}
       onAnswer={() => {}}
       onRefuse={() => {}}
@@ -371,6 +382,124 @@ test("pressing a card's session name opens that session's desk, and Open board o
   expect(sessions).toEqual(["sess-reviewer"])
   fireEvent.click(within(reviewer).getByRole("button", { name: "Open board" }))
   expect(sessions).toEqual(["sess-reviewer", "board:sess-reviewer"])
+})
+
+const DEV_BRIAN = "brian_theoai_ai@dev-brian"
+
+const LEAD_REF = [{ kind: "backlog-lead", id: "lead" }]
+
+const brianListing = (): OpenAsksListing => ({
+  hosts: [{
+    machine: DEV_BRIAN,
+    local: false,
+    sessions: [{
+      id: "sess-83d26bb8-d953",
+      displayName: "Backlog lead",
+      stationId: "backlog",
+      stationTitle: "Backlog",
+      asks: [ask("ask:69a37f5b-e44f-4ac3-acbd-5cbbdfe99b3e", {
+        askedAt: "2026-10-22T19:00:00.000Z",
+        context: "Backlog's spec worker on THE-6301 gave up after 4 tries: it was waiting on a question you never answered.",
+        questions: [{ question: "What should happen to the epic?", options: [{ label: "Restore the epic", consequence: "recommended" }, { label: "Leave the epic Done", consequence: "counts as finished" }], answer: { kind: "words" } }],
+      })],
+    }],
+  }],
+  unreachable: [],
+})
+
+const brianBoard = (merryTernAlive: boolean): readonly BoardPlace[] => [{
+  id: "backlog",
+  sessions: [
+    placed("sess-3fa96774-ee58", "merry-tern", { alive: merryTernAlive, refs: LEAD_REF, createdAt: "2026-10-22T18:16:08.841Z" }),
+    placed("sess-83d26bb8-d953", "amber-hawk", { alive: false, refs: LEAD_REF, createdAt: "2026-10-22T18:16:21.708Z" }),
+    placed("sess-f785d823-42e0", "grand-pelican", { alive: false, refs: LEAD_REF, createdAt: "2026-10-22T18:16:35.345Z" }),
+  ],
+}]
+
+const BRIAN_CARD = "Backlog lead: What should happen to the epic?"
+
+test("Brian's Backlog lead card, its asker stopped and merry-tern now leading under the same ref: the press names merry-tern and opens it, board too", async () => {
+  const sessions: string[] = []
+  const view = render(<Harness port={sessionsWith({ openAsks: async () => brianListing() })} opened={[]} sessions={sessions} board={brianBoard(true)} />)
+  const card = await waitFor(() => view.getByRole("form", { name: BRIAN_CARD }))
+  fireEvent.click(within(card).getByRole("button", { name: "Backlog lead (now merry-tern)" }))
+  fireEvent.click(within(card).getByRole("button", { name: "Open board" }))
+  expect(sessions).toEqual(["sess-3fa96774-ee58", "board:sess-3fa96774-ee58"])
+  expect(within(card).getByText("waiting")).toBeDefined()
+})
+
+test("Brian's Backlog lead card when no lead works on: the press opens the asker itself", async () => {
+  const sessions: string[] = []
+  const view = render(<Harness port={sessionsWith({ openAsks: async () => brianListing() })} opened={[]} sessions={sessions} board={brianBoard(false)} />)
+  const card = await waitFor(() => view.getByRole("form", { name: BRIAN_CARD }))
+  fireEvent.click(within(card).getByRole("button", { name: "Backlog lead" }))
+  expect(sessions).toEqual(["sess-83d26bb8-d953"])
+})
+
+test("Brian's Backlog lead card while dev-brian is out of reach names the machine in plain words and offers no press but Answer", () => {
+  const answered: string[] = []
+  const rows = openAskRowsOf(brianListing())
+  const page = render(
+    <QuestionsPage
+      surface={{ phase: "ready", rows: [], unreachable: [{ machineId: DEV_BRIAN, detail: "SSH failed", rows }], stale: null }}
+      board={brianBoard(true)}
+      refusals={{}}
+      onAnswer={(row) => answered.push(row.sessionId)}
+      onRefuse={() => {}}
+      onOpenPage={() => {}}
+      onOpenText={() => {}}
+      onOpenSession={() => {}}
+      onOpenBoard={() => {}}
+      onRetry={() => {}}
+      draftOf={(row) => ({ ...blankDraftOf(row.ask), chosen: ["Restore the epic"] })}
+      onDraft={() => {}}
+      commandCenter={ignoredCommandCenter}
+      filters={inMemoryPageFilters()}
+    />,
+  )
+  const card = page.getByRole("form", { name: BRIAN_CARD })
+  expect(within(card).getByText("Backlog lead · on dev-brian, out of reach")).toBeDefined()
+  expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Answer"])
+  fireEvent.click(within(card).getByRole("button", { name: "Answer" }))
+  expect(answered).toEqual(["sess-83d26bb8-d953"])
+})
+
+test("a card whose asker is on no station of the board says it is gone, does not read waiting, and answering or dismissing closes it", async () => {
+  const answered: Array<{ id: string; input: SessionAnswerAskInput }> = []
+  let listing = twoMachines()
+  const port = sessionsWith({
+    openAsks: async () => listing,
+    answerAsk: async (id, input) => {
+      answered.push({ id, input })
+      listing = { ...listing, hosts: listing.hosts.map((host) => ({ ...host, sessions: host.sessions.map((session) => ({ ...session, asks: session.asks.filter((held) => held.id !== input.ask) })) })) }
+    },
+  })
+  const view = render(<Harness port={port} opened={[]} board={[{ id: "prs", sessions: [placed("sess-reviewer", "calm-owl")] }]} />)
+  const fixer = await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  expect(within(fixer).getByText("asked by Fixer, which is gone")).toBeDefined()
+  expect(within(fixer).getByText("its asker is gone; answer to close it, or dismiss")).toBeDefined()
+  expect(within(fixer).queryByText("waiting")).toBeNull()
+  expect(within(fixer).queryByRole("button", { name: "Open board" })).toBeNull()
+  expect(view.getByText("3 open · 1 waiting")).toBeDefined()
+
+  fireEvent.click(within(fixer).getByRole("button", { name: "Dismiss" }))
+  expect(answered).toEqual([{ id: "sess-fixer", input: { ask: "ask:fixer", values: [DISMISSED_WORDS], source: { kind: "verb" } } }])
+  await waitFor(() => expect(view.queryByRole("form", { name: "Fixer: Which branch?" })).toBeNull())
+})
+
+test("a gone asker's card still takes an answer", async () => {
+  const answered: string[] = []
+  const view = render(<Harness port={sessionsWith({ answerAsk: async (id) => { answered.push(id) } })} opened={[]} board={[]} />)
+  const fixer = await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
+  fireEvent.click(within(fixer).getByRole("radio", { name: /main/ }))
+  fireEvent.click(within(fixer).getByRole("button", { name: "Answer" }))
+  expect(answered).toEqual(["sess-fixer"])
+})
+
+test("a secret question whose asker is gone offers no Dismiss, so no words go out as its secret", async () => {
+  const view = render(<Harness port={sessionsWith({})} opened={[]} board={[]} />)
+  const signIn = await waitFor(() => view.getByRole("form", { name: "Reviewer: Sign in to codex" }))
+  expect(within(signIn).queryByRole("button", { name: "Dismiss" })).toBeNull()
 })
 
 const rowsOf = (mode: CommandCenterMode, query = ""): CommandCenterItem[] => mode.search(query).flatMap((section) => section.rows)

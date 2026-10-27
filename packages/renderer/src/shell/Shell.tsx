@@ -342,6 +342,7 @@ function ArchiveTab({
 function QuestionsTab({
   client,
   state,
+  stations,
   bar,
   commandCenter,
   onOpenSession,
@@ -349,6 +350,7 @@ function QuestionsTab({
 }: {
   readonly client: TendClientPort
   readonly state: TendClientState
+  readonly stations: readonly TendBoardStation[]
   readonly commandCenter: QuestionsCommandCenter
   readonly onOpenSession: (sessionId: string) => void
   readonly onOpenBoard: (sessionId: string) => void
@@ -358,13 +360,14 @@ function QuestionsTab({
   return (
     <QuestionsPage
       surface={questions.surface}
+      board={stations}
       refusals={questions.refusals}
       onAnswer={questions.answer}
       onRefuse={questions.refuse}
       onOpenPage={(row) => questions.openPage(row, openOutside)}
       onOpenText={questions.openText}
-      onOpenSession={(row) => onOpenSession(row.sessionId)}
-      onOpenBoard={(row) => onOpenBoard(row.sessionId)}
+      onOpenSession={onOpenSession}
+      onOpenBoard={onOpenBoard}
       onRetry={() => void questions.read()}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
@@ -1630,6 +1633,7 @@ export function Shell({
           <QuestionsTab
             client={client}
             state={state}
+            stations={stations}
             bar={barOf(nav)}
             commandCenter={questionsCommandCenter}
             onOpenSession={(id) => openSessionNow(id, "replace", path)}
