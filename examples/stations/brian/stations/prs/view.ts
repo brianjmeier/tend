@@ -387,9 +387,9 @@ const STALLS = stalls.table<Situation>([
   stalls.branch("Asked you about its stall", [isAskedAboutItsStall], (f) => ({ ...f.situation, plate: "needsYou", state: "needs", said: stallSaid(askedStallHeadline(f.pr)) })),
   stalls.branch("Stalled", [isStalledHere], (f) => ({ ...f.situation, plate: "stuck", state: "broken", said: stallSaid(stallHeadline(f.pr, f.me, f.now, f.progress)) })),
 ], stalls.otherwise("Not stalled", (f) => f.situation))
-const askedStallHeadline = (pr: PullRequest): string => ["stalled", pr.climb.ladder.asked?.why ?? "", "asked you"].join(" · ")
+const askedStallHeadline = (pr: PullRequest): string => [pr.climb.ladder.asked?.why ?? "", "asked you"].filter((part) => part !== "").join(" · ")
 const stallHeadline = (pr: PullRequest, me: string, now: number, progress: Progress | null): string =>
-  progress === null ? "" : [stalledWords(progress, now), progress.reason, stepOf(pr, me, now, progress).says].join(" · ")
+  progress === null ? "" : [progress.reason, stepOf(pr, me, now, progress).says, stalledWords(progress, now)].join(" · ")
 
 const presentationOf = (facts: Facts, situation: Situation): Situation => {
   const stalled = stalls.show(STALLS, { ...facts, situation }).value

@@ -53,32 +53,42 @@ export const RUNGS = ladder.table<Step>([
 export const stepOf = (pr: PullRequest, me: string, now: number, progress: Progress = progressOf(pr, me, now)): Step =>
   ladder.show(RUNGS, { pr, me, now, progress }).value
 
-export const ANSWERS = { fixer: "Start a fixer", ready: "Mark ready", close: "Close the PR", mute: "Mute it", park: "Park for a day" } as const
+export const ANSWERS = { fixer: "Start a fixer", ready: "Mark ready", reviewers: "Request review from …", close: "Close the PR", mute: "Mute it", park: "Park for a day" } as const
 
 const TRIED_WORDS: Readonly<Record<Rung, string>> = {
   retry: "retried the lane", "self-review": "started self-review", "mark-ready": "marked it ready", "skip-bot": "skipped the review bot",
   "start-fixer": "started a fixer", "reclaim-lease": "reclaimed its lease", "fresh-checkout": "started fresh", "clear-promotion": "cleared its promotion", ask: "asked you",
 }
 
-export const askOf = (pr: PullRequest, progress: Progress, now: number, describe: (at: number) => string): SessionAskRequest => {
-  const n = pr.gh.number
-  const tried = triedAtHead(pr).map((entry) => TRIED_WORDS[entry.rung])
-  const since = progress.since ?? now
-  const ready = pr.gh.isDraft ? [{ label: ANSWERS.ready, consequence: `Pull Requests marks #${n} ready for review.` }] : []
+/** A PR the ladder's question lists: since when it has stood stalled. */
+export type Asking = { pr: PullRequest; since: number }
+
+const listedLine = ({ pr, since }: Asking, describe: (at: number) => string): string => {
+  const tried = triedAtHead(pr).map((entry) => TRIED_WORDS[entry.rung]).filter((words) => words !== TRIED_WORDS.ask)
+  return `- #${pr.gh.number} “${pr.gh.title}” (${pr.gh.url}) at ${short(pr.gh.head)}, stalled since ${describe(since)}${tried.length === 0 ? "" : `; Pull Requests already ${tried.join(", ")}`}`
+}
+
+/** One question for every PR stalled for the same reason: the PR's own options apply to each listed PR, or to the ones the answer names. */
+export const askOf = (listed: readonly Asking[], reason: string, describe: (at: number) => string): SessionAskRequest => {
+  const numbers = listed.map(({ pr }) => `#${pr.gh.number}`)
+  const them = numbers.length === 1 ? numbers.join("") : "each listed PR"
+  const ready = listed.some(({ pr }) => pr.gh.isDraft) ? [{ label: ANSWERS.ready, consequence: `Pull Requests marks ${numbers.length === 1 ? them : "each listed draft"} ready for review.` }] : []
+  const naming = numbers.length === 1 ? "" : ` Name PRs (${numbers.slice(0, 2).join(", ")}) to act on those alone; otherwise it is all of them.`
   return {
-    context: `#${n} “${pr.gh.title}” (${pr.gh.url}) at ${short(pr.gh.head)} has been stalled since ${describe(since)}: ${progress.reason}. ${tried.length === 0 ? "Nothing the station can do by itself applies." : `Pull Requests already ${tried.join(", ")}, and it is still stalled.`}`,
+    context: [`${numbers.length === 1 ? "This PR is" : `These ${numbers.length} PRs are`} stalled: ${reason}. Nothing the station can do by itself moves ${numbers.length === 1 ? "it" : "them"}.`, ...listed.map((each) => listedLine(each, describe))].join("\n"),
     questions: [{
-      question: `#${n} is stalled: ${progress.reason}. What should Pull Requests do?`,
+      question: `${numbers.length === 1 ? `${them} is` : `${numbers.join(", ")} are`} stalled: ${reason}. What should Pull Requests do?${naming}`,
       options: [
-        { label: ANSWERS.fixer, consequence: `A fixer starts on #${n}. Answer in your own words instead to give it an instruction.` },
+        { label: ANSWERS.fixer, consequence: `A fixer starts on ${them}. Answer in your own words instead to give it an instruction.` },
         ...ready,
-        { label: ANSWERS.close, consequence: `Pull Requests closes #${n} on GitHub.` },
-        { label: ANSWERS.mute, consequence: `#${n} is muted: no worker starts on it until you unmute it.` },
-        { label: ANSWERS.park, consequence: `#${n} rests until the next working day, then the station looks at it again.` },
+        { label: ANSWERS.reviewers, consequence: `Answer “Request review from alice, bob” with GitHub logins: Pull Requests asks them to review ${them}.` },
+        { label: ANSWERS.close, consequence: `Pull Requests closes ${them} on GitHub.` },
+        { label: ANSWERS.mute, consequence: `${them} is muted: no worker starts on it until you unmute it.` },
+        { label: ANSWERS.park, consequence: `${them} rests until the next working day, then the station looks at it again.` },
       ],
     }],
     waits: false,
-    assumption: `Nothing changes on #${n} until you answer.`,
+    assumption: `Nothing changes on ${numbers.join(", ")} until you answer.`,
   }
 }
 
@@ -93,45 +103,72 @@ export type LadderIo = {
   startFixer: (n: number) => Promise<unknown>
   ask: (request: SessionAskRequest) => Promise<{ id: string } | null>
   answerOf: (ask: string) => string | null
-  answered: { fixer: (n: number, words: string | null) => Promise<unknown>; ready: (n: number) => Promise<unknown>; close: (n: number) => Promise<unknown>; mute: (n: number) => Promise<unknown> }
+  answered: { fixer: (n: number, words: string | null) => Promise<unknown>; ready: (n: number) => Promise<unknown>; close: (n: number) => Promise<unknown>; mute: (n: number) => Promise<unknown>; requestReview: (n: number, reviewers: readonly string[]) => Promise<unknown> }
   save: (n: number, ladder: Ladder) => Promise<void>
   warn: (line: string) => void
 }
 
-type Answer = (n: number, io: LadderIo, standing: Ladder) => Promise<Ladder>
-const acting = (act: (io: LadderIo, n: number) => Promise<unknown>): Answer => async (n, io, standing) => {
-  await act(io, n)
+type Act = keyof typeof ANSWERS | "words"
+/** Brian's answer, read: what to do, the reviewers it names, and the PRs it names (none names them all). */
+export type Reading = { act: Act; words: string; reviewers: readonly string[]; names: readonly number[] }
+const REVIEWERS_PREFIX = /^\s*request (?:a )?reviews? from\b/i
+const NOT_LOGINS: ReadonlySet<string> = new Set(["and", "for", "on", "to", "of", "all", "them", "each", "every", "one", "…", "..."])
+const LABELLED: readonly Exclude<Act, "words" | "reviewers">[] = ["fixer", "ready", "close", "mute", "park"]
+
+export const readAnswer = (answer: string): Reading => {
+  const names = [...answer.matchAll(/#(\d+)/g)].map((match) => Number(match[1]))
+  if (REVIEWERS_PREFIX.test(answer)) {
+    const reviewers = answer.replace(REVIEWERS_PREFIX, "").replace(/#\d+/g, " ").split(/[\s,;]+/)
+      .map((word) => word.replace(/^@/, "").replace(/[.!]+$/, ""))
+      .filter((word) => word !== "" && !NOT_LOGINS.has(word.toLowerCase()) && /^[A-Za-z0-9][A-Za-z0-9-]*(\/[A-Za-z0-9_.-]+)?$/.test(word))
+    return { act: "reviewers", words: answer, reviewers, names }
+  }
+  const act = LABELLED.find((key) => answer.trim().toLowerCase().startsWith(ANSWERS[key].toLowerCase())) ?? "words"
+  return { act, words: answer, reviewers: [], names }
+}
+
+type Answer = (n: number, io: LadderIo, standing: Ladder, reading: Reading) => Promise<Ladder>
+const acting = (act: (io: LadderIo, n: number, reading: Reading) => Promise<unknown>): Answer => async (n, io, standing, reading) => {
+  await act(io, n, reading)
   return standing
 }
-const ANSWER_ACTS: Readonly<Record<string, Answer>> = {
-  [ANSWERS.fixer]: acting((io, n) => io.answered.fixer(n, null)),
-  [ANSWERS.ready]: acting((io, n) => io.answered.ready(n)),
-  [ANSWERS.close]: acting((io, n) => io.answered.close(n)),
-  [ANSWERS.mute]: acting((io, n) => io.answered.mute(n)),
-  [ANSWERS.park]: async (_n, io, standing) => ({ ...standing, parkedUntil: io.hoursAfter(io.now()) }),
+const ANSWER_ACTS: Readonly<Record<Act, Answer>> = {
+  fixer: acting((io, n) => io.answered.fixer(n, null)),
+  ready: acting((io, n) => io.answered.ready(n)),
+  reviewers: async (n, io, standing, reading) => {
+    if (reading.reviewers.length === 0) {
+      io.warn(`[prs] #${n}: Brian's answer “${reading.words}” names no GitHub login to ask for review, so the ladder asks again.`)
+      return { ...standing, asked: null }
+    }
+    await io.answered.requestReview(n, reading.reviewers)
+    return standing
+  },
+  close: acting((io, n) => io.answered.close(n)),
+  mute: acting((io, n) => io.answered.mute(n)),
+  park: async (_n, io, standing) => ({ ...standing, parkedUntil: io.hoursAfter(io.now()) }),
+  words: acting((io, n, reading) => io.answered.fixer(n, reading.words)),
 }
-const answerWith = (pr: PullRequest, answer: string, io: LadderIo, standing: Ladder): Promise<Ladder> =>
-  (ANSWER_ACTS[answer] ?? acting((each, n) => each.answered.fixer(n, answer)))(pr.gh.number, io, standing)
+
+const answerOf = (asked: LadderAsk, io: LadderIo): string | null =>
+  [asked.id, ...asked.replaces].map((id) => io.answerOf(id)).find((answer) => answer !== null) ?? null
 
 const takeAnswer = async (pr: PullRequest, standing: Ladder, io: LadderIo): Promise<Ladder> => {
   const asked = standing.asked
   if (asked === null || asked.answer !== null) return standing
-  const answer = io.answerOf(asked.id)
+  const answer = answerOf(asked, io)
   if (answer === null) return standing
+  const reading = readAnswer(answer)
+  if (reading.names.length > 0 && !reading.names.includes(pr.gh.number)) return { ...standing, asked: null }
   const recorded: Ladder = { ...standing, asked: { ...asked, answer } }
-  try { return await answerWith(pr, answer, io, recorded) }
+  try { return await ANSWER_ACTS[reading.act](pr.gh.number, io, recorded, reading) }
   catch (error) {
     io.warn(`[prs] #${pr.gh.number}: Brian's answer “${answer}” could not run: ${error instanceof Error ? error.message : String(error)}`)
     return recorded
   }
 }
 
-type RungAct = (pr: PullRequest, progress: Progress, io: LadderIo) => Promise<LadderAsk | null>
-const doing = (act: (io: LadderIo, pr: PullRequest) => Promise<unknown>): RungAct => async (pr, _progress, io) => {
-  await act(io, pr)
-  return null
-}
-const RUNG_ACTS: Readonly<Record<Rung, RungAct>> = {
+const doing = (act: (io: LadderIo, pr: PullRequest) => Promise<unknown>) => act
+const RUNG_ACTS: Readonly<Record<Exclude<Rung, "ask">, (io: LadderIo, pr: PullRequest) => Promise<unknown>>> = {
   retry: doing((io, pr) => io.retry(pr.gh.number, retryableLaneOf(pr) ?? "fix")),
   "self-review": doing((io, pr) => io.selfReview(pr.gh.number)),
   "mark-ready": doing((io, pr) => io.markReady(pr)),
@@ -140,16 +177,14 @@ const RUNG_ACTS: Readonly<Record<Rung, RungAct>> = {
   "reclaim-lease": doing(async () => undefined),
   "fresh-checkout": doing(async () => undefined),
   "clear-promotion": doing(async () => undefined),
-  ask: async (pr, progress, io) => {
-    const raised = await io.ask(askOf(pr, progress, io.now(), io.describe))
-    return raised === null ? null : { id: raised.id, head: pr.gh.head, at: io.now(), why: progress.reason, answer: null }
-  },
 }
 
 const QUIET: ReadonlySet<Progress["kind"]> = new Set(["waiting", "stalled"])
 
-/** One pass of the unblock ladder over one PR: remember when it went quiet and stalled, then, once stalled a whole pass, take the next rung. */
-export const climbOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<void> => {
+/** Where a PR stands after its own pass: its ladder, and, when it reached the ask rung, the reason to ask about. */
+type Passed = { pr: PullRequest; ladder: Ladder; asking: { reason: string; since: number } | null }
+
+const passOne = async (pr: PullRequest, me: string, io: LadderIo): Promise<Passed> => {
   const now = io.now()
   const before = pr.climb.ladder
   const atHead: Ladder = before.head === pr.gh.head ? before : { ...NO_LADDER, head: pr.gh.head, parkedUntil: before.parkedUntil, asked: before.asked }
@@ -162,26 +197,56 @@ export const climbOne = async (pr: PullRequest, me: string, io: LadderIo): Promi
     quietSince: QUIET.has(progress.kind) ? answered.quietSince ?? now : null,
     stalledSince: progress.kind === "stalled" ? answered.stalledSince ?? now : null,
   }
-  const step = wasStalled && progress.kind === "stalled" ? stepOf(subject, me, now, progress) : { rung: null, says: "" }
-  const rung = step.rung
+  const rung = wasStalled && progress.kind === "stalled" ? stepOf(subject, me, now, progress).rung : null
+  if (rung === "ask") return { pr, ladder: stood, asking: { reason: progress.reason, since: progress.since ?? now } }
   if (rung === null) {
     if (JSON.stringify(stood) !== JSON.stringify(before)) await io.save(pr.gh.number, stood)
-    return
+    return { pr, ladder: stood, asking: null }
   }
-  let asked: LadderAsk | null = null
-  try { asked = await RUNG_ACTS[rung](subject, progress, io) }
+  try { await RUNG_ACTS[rung](io, subject) }
   catch (error) { io.warn(`[prs] #${pr.gh.number}: the ladder's ${rung} failed: ${error instanceof Error ? error.message : String(error)}`) }
-  if (rung === "ask" && asked === null) {
-    await io.save(pr.gh.number, stood)
-    return
-  }
-  await io.save(pr.gh.number, { ...stood, tried: [...stood.tried, { rung, at: now }], asked: asked ?? stood.asked })
+  const climbed: Ladder = { ...stood, tried: [...stood.tried, { rung, at: now }] }
+  await io.save(pr.gh.number, climbed)
+  return { pr, ladder: climbed, asking: null }
 }
 
-/** The ladder's pass over every open PR of Brian's. */
-export const climb = async (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<void> => {
-  for (const pr of prs.filter((each) => isClimbable(each, me))) await climbOne(pr, me, io)
+const isOpenAt = (pr: PullRequest, ladder: Ladder): ladder is Ladder & { asked: LadderAsk } => ladder.asked !== null && ladder.asked.head === pr.gh.head && ladder.asked.answer === null
+
+/** Asks once for a reason: the PRs newly stalled for it and the ones still on an earlier question for it go on one question, which replaces the earlier ones. */
+const askTogether = async (reason: string, passed: readonly Passed[], io: LadderIo): Promise<void> => {
+  const fresh = passed.filter((each) => each.asking?.reason === reason)
+  const open = passed.filter((each) => isOpenAt(each.pr, each.ladder) && each.ladder.asked?.why === reason)
+  const earlier = [...new Set(open.flatMap(({ ladder }) => (ladder.asked === null ? [] : [ladder.asked.id])))]
+  if (fresh.length === 0 && earlier.length <= 1) return
+  const listed = [...open, ...fresh].sort((a, b) => a.pr.gh.number - b.pr.gh.number)
+  const now = io.now()
+  const sinceOf = (each: Passed) => each.asking?.since ?? each.ladder.asked?.at ?? now
+  const raised = await io.ask(askOf(listed.map((each) => ({ pr: each.pr, since: sinceOf(each) })), reason, io.describe))
+  if (raised === null) {
+    for (const each of fresh) await io.save(each.pr.gh.number, each.ladder)
+    return
+  }
+  for (const each of listed) {
+    const before = isOpenAt(each.pr, each.ladder) ? each.ladder.asked : null
+    const replaces = before === null ? [] : [...new Set([before.id, ...before.replaces])]
+    const asked: LadderAsk = { id: raised.id, head: each.pr.gh.head, at: before?.at ?? now, why: reason, answer: null, replaces }
+    const tried = each.asking === null ? each.ladder.tried : [...each.ladder.tried, { rung: "ask" as const, at: now }]
+    await io.save(each.pr.gh.number, { ...each.ladder, tried, asked })
+  }
 }
+
+const climbEach = async (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<void> => {
+  const passed: Passed[] = []
+  for (const pr of prs) passed.push(await passOne(pr, me, io))
+  const reasons = new Set(passed.flatMap((each) => [...(each.asking === null ? [] : [each.asking.reason]), ...(isOpenAt(each.pr, each.ladder) ? [each.ladder.asked.why] : [])]))
+  for (const reason of reasons) await askTogether(reason, passed, io)
+}
+
+/** One pass of the unblock ladder over one PR: remember when it went quiet and stalled, then, once stalled a whole pass, take the next rung. */
+export const climbOne = (pr: PullRequest, me: string, io: LadderIo): Promise<void> => climbEach([pr], me, io)
+
+/** The ladder's pass over every open PR of Brian's: each takes its own rung, and those that reach the ask rung are asked about together, one question per reason. */
+export const climb = (prs: readonly PullRequest[], me: string, io: LadderIo): Promise<void> => climbEach(prs.filter((each) => isClimbable(each, me)), me, io)
 
 /** How long a PR has stood stalled, in words: "stalled 3h". */
 export const stalledWords = (progress: Progress, now: number): string => {

@@ -63,7 +63,7 @@ const PROGRESS = progress.table<Omit<Progress, "since">>([
   progress.branch("CI running", [owesNoFix, on("isCiRunning", "CI not running", isCiRunning), on("isCiWithinBudget", "CI past its budget", (pr, now) => !isCiPastBudget(pr, now))], () => ({ kind: "waiting", reason: "CI running" })),
   progress.branch("Review bot running", [owesNoFix, on("isBotBehind", "review bot current", isBotBehind), on("isBotWithinBudget", "review bot past its budget", (pr, now) => !isBotPastBudget(pr, now)), on("isNotDraft", "a draft", (pr) => !pr.gh.isDraft)], () => ({ kind: "waiting", reason: "review bot running" })),
   progress.branch("Review asked", [owesNoFix, on("isReviewAsked", "no review asked", isReviewAsked), on("isWithinReviewWindow", "review window passed", (pr, now) => !isReviewPastWindow(pr, now))], () => ({ kind: "waiting", reason: "review asked" })),
-  progress.branch("Lands after its parent", [owesNoFix, on("hasOpenParent", "no open parent", (pr) => pr.parent !== null && !pr.parent.gh.isMerged)], (f) => ({ kind: "waiting", reason: parentWords(f.pr) })),
+  progress.branch("Lands after its parent", [progress.check("isDraftOrOwesNoFix", "a fix is owed on a PR that is not a draft", (f) => f.pr.gh.isDraft || !f.owesFix), on("hasOpenParent", "no open parent", (pr) => pr.parent !== null && !pr.parent.gh.isMerged)], (f) => ({ kind: "waiting", reason: parentWords(f.pr) })),
 ], progress.otherwise("Stalled", (f) => ({ kind: "stalled", reason: stallReasonOf(f.pr, f.now) })))
 
 type StallReason = { holds: (pr: PullRequest, now: number) => boolean; says: (pr: PullRequest, now: number) => string }
@@ -84,7 +84,7 @@ const STALL_REASONS: readonly StallReason[] = [
   reason(isReviewPastWindow, (pr) => `review asked ${Math.floor(pr.climb.reviewWaitedHours)} working hours ago`),
   reason((pr) => pr.gh.isDraft && !isStacked(pr.gh), () => "draft on main"),
   reason((pr) => pr.gh.isDraft, () => "draft"),
-  reason((pr) => !pr.gh.isApproved, () => "waiting for approval · no one asked"),
+  reason((pr) => !pr.gh.isApproved, () => "no reviewer asked"),
   reason(() => true, () => "nothing moving it"),
 ]
 const stallReasonOf = (pr: PullRequest, now: number): string => pick(STALL_REASONS, pr, now).says(pr, now)

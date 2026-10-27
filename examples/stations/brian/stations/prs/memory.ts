@@ -51,8 +51,9 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 export type Departure = { sessionId: string; by: "person" | "fixer" | "station"; reason: string | null; left?: boolean }
 
 export type Rung = "retry" | "self-review" | "mark-ready" | "skip-bot" | "start-fixer" | "reclaim-lease" | "fresh-checkout" | "clear-promotion" | "ask"
-export type LadderAsk = { id: string; head: Head; at: number; why: string; answer: string | null }
-/** What the unblock ladder remembers of a PR of Brian's: when it went quiet and stalled at this head, the rungs tried, its one question, and Brian's park. */
+/** The question the PR is on: one per stall reason, shared by every PR stalled for it, and the earlier questions it replaced, whose answers still count. */
+export type LadderAsk = { id: string; head: Head; at: number; why: string; answer: string | null; replaces: readonly string[] }
+/** What the unblock ladder remembers of a PR of Brian's: when it went quiet and stalled at this head, the rungs tried, the question it is on, and Brian's park. */
 export type Ladder = { head: Head; quietSince: number | null; stalledSince: number | null; tried: readonly { rung: Rung; at: number }[]; asked: LadderAsk | null; parkedUntil: number | null }
 export const NO_LADDER: Ladder = { head: "", quietSince: null, stalledSince: null, tried: [], asked: null, parkedUntil: null }
 /** The ladder's memory, and the working hours since the head its deadlines are measured on. */

@@ -8,6 +8,7 @@ import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
 import { clockOf } from "../text"
 import { Refusal } from "../refusal"
+import { githubOutageOf } from "../errors"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
@@ -794,7 +795,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         handled: { ...previous.handled, ...standing.handled },
         handledSources: { ...previous.handledSources, ...standing.handledSources },
       }
-      let memory = unstarted(restored, `Could not start ${lane.name} for ${source.label(key)}: ${why}. ${advice}`)
+      const outage = githubOutageOf(why)
+      let memory = unstarted(restored, outage === null ? `Could not start ${lane.name} for ${source.label(key)}: ${why}. ${advice}` : `Could not start ${lane.name} for ${source.label(key)}: ${outage}.`)
       let engine = current.engine
       const assignmentId = standing.reserved[lane.name]
       const pending = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")

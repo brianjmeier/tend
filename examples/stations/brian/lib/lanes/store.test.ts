@@ -289,6 +289,27 @@ describe("one subject's failure stays with that subject", () => {
     expect(setup.starts()).toBe(1)
   })
 
+  test("GitHub answering a 5xx with an HTML page reads as one line, is retried every pass, and is never a strike", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.refuseStarts("gh exited with status 1. non-200 OK status code: 502 Bad Gateway body: \"<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body><center><h1>502 Bad Gateway</h1></center><hr><center>nginx</center></body></html>\"")
+    await store.actions.setSwitch("working", "on")
+    const tried: number[] = []
+    for (let pass = 1; pass <= 6; pass += 1) {
+      const before = setup.refusedStarts()
+      await store.tick()
+      if (setup.refusedStarts() > before) tried.push(pass)
+    }
+    expect(tried).toEqual([1, 2, 3, 4, 5, 6])
+    expect(setup.handedOn()).toEqual([])
+    const remembered = JSON.stringify(store.memoryOf("one"))
+    expect(remembered).toContain("GitHub answered 502; retrying")
+    expect(remembered).not.toContain("<html")
+    expect(remembered).not.toContain("Try again")
+    expect(store.memoryOf("one").troubles.every((trouble) => trouble.attempts === 0 && trouble.retryable)).toBe(true)
+  })
+
   test("a start refused because its message body is too large is handed on after one try, since retrying cannot shrink it", async () => {
     const setup = fixture()
     const store = setup.create()

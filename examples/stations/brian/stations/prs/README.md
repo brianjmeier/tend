@@ -410,8 +410,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   `NEXT` is the first failing gate as the action; the four gates carry their
   tone and a fact each.
   A PR of Brian's the ladder saw stalled a whole pass goes to Stuck reading
-  `stalled 3h · <why> · <next rung>`; once asked, to Needs you reading
-  `stalled · <why> · asked you`.
+  `<why> · <next rung> · stalled 3h`; once asked, to Needs you reading
+  `<why> · asked you`. The reason always leads; a row never reads a bare
+  "stalled".
 - **progress.ts** — every open PR of Brian's is in exactly one class:
   moving (a live worker, a push in flight), waiting with a deadline (CI 2h,
   the review bot 30 min + 3 × 15 min, a requested human review 24 working
@@ -419,7 +420,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   Workers 4h, a parent landing first), asking (a worker's question, a fix
   held for Push, the ladder's question), landing (queued, auto merge on,
   ready), parked (muted, or parked by Brian's answer) — or stalled, with
-  why and since when. A wait past its deadline is stalled.
+  why and since when. A wait past its deadline is stalled. A draft stacked on
+  an open parent waits for it even while it owes a fix: that fix is the fix
+  lane's. A ready PR nobody was asked to approve is stalled as "no reviewer
+  asked"; nobody is asked by default, so the ladder asks Brian.
 - **ladder.ts** — the unblock ladder, one pass per loop before the tick, for
   PRs stalled since the pass before. The first rung that applies and was not
   tried at this head: retry a retryable lane; mark a draft on main with green
@@ -428,9 +432,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   fixer when one is owed and Fixing is on; the named rungs for a lease held by
   the PR's own session (R-239), a freed checkout (R-236) and a done stack
   rebase (R-231) pass over, since the station now settles those itself each
-  tick; then one question on the PRs lead's board (waits false), once per
-  head. Brian's answer runs by itself: start a fixer (his own words become its
-  instruction), mark ready, close, mute, or park until the next working day.
+  tick; then a question on the PRs lead's board (waits false), once per head.
+  The PRs that reach it in one pass are asked about together, one question
+  per reason listing each (number, title, link); a reason with more than one
+  open question, or newly stalled PRs for it, gets one question that replaces
+  the earlier ones, whose answers still count for their own PR. Brian's
+  answer runs by itself on every listed PR, or on the ones it names (`#4094`);
+  a PR it does not name is asked again: start a fixer (his own words become
+  its instruction), mark ready, "Request review from alice, bob" (GitHub
+  logins or org/team), close, mute, or park until the next working day.
   What it tried, when it went quiet and stalled, its question and the park
   live in `prs.json.ladder.json`, keyed by PR.
 - **page.ts** — the rows filed by `lib/inbox.ts` into three tiers: Needs you

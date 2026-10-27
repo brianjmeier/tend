@@ -310,6 +310,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-156 — Sidebar: a folded station shows only the path to the selected row; rows hold their own station's sessions](upkeep/issues/156-folded-sidebar-shows-only-the-path-to-the-selected-row.md) | bug | done |
 | [UPK-157 — Every PR of Brian's either moves or asks him: the PRs station enforces a progress invariant with an unblock ladder](upkeep/issues/157-prs-every-pr-moves-or-asks.md) | bug | done |
 | [UPK-158 — Boot revive skips a session that was removed before its turn, and does not log it as an error](upkeep/issues/158-boot-revive-skips-a-removed-session.md) | bug | done |
+| [UPK-159 — PRs ladder asks once per reason, offers "Request review from …", and shows why a PR is stalled](upkeep/issues/159-prs-ladder-asks-once-per-reason.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

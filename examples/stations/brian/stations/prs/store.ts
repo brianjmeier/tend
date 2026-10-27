@@ -330,7 +330,7 @@ const readLadders = (text: string | null): Map<number, Ladder> => {
   for (const [key, ladder] of Object.entries(value.ladders)) {
     const pr = Number(key)
     if (!Number.isSafeInteger(pr) || pr <= 0 || !isLadder(ladder)) throw new Error("Invalid PR ladder file.")
-    ladders.set(pr, ladder)
+    ladders.set(pr, ladder.asked === null ? ladder : { ...ladder, asked: { ...ladder.asked, replaces: Array.isArray(ladder.asked.replaces) ? ladder.asked.replaces : [] } })
   }
   return ladders
 }
@@ -1646,6 +1646,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       ready: (n) => setDraft(n, false),
       close: actions.close,
       mute: actions.mute,
+      requestReview: async (n, reviewers) => {
+        await io.github.requestReview(n, reviewers)
+        core.quicken()
+      },
     },
     save: saveLadder,
     warn: (line) => console.warn(line),

@@ -212,7 +212,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			dismissReview: async (_number, reviewId, message) => {
 				await gh(current(), ["api", "graphql", "-f", "query=mutation($id: ID!, $message: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $id, message: $message }) { pullRequestReview { id } } }", "-f", `id=${reviewId}`, "-f", `message=${message}`]);
 			},
-			requestReview: async (number, reviewers) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
+			requestReview: async (number, reviewers) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => (reviewer.includes("/") ? ["-f", `team_reviewers[]=${reviewer.split("/")[1]}`] : ["-f", `reviewers[]=${reviewer}`]))]); },
 		},
 		git: {
 			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current()), [...argv], { source: "prs.push" }), prepared),

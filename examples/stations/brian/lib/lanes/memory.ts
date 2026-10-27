@@ -3,6 +3,7 @@ import type { TurnEnd } from "tend"
 
 import { decodeLedger, type Ledger } from "../rules-engine"
 import type { Said } from "./lane"
+import { githubOutageOf, isGithubOutage } from "../errors"
 import { isSameRef } from "../same-ref"
 import type { Parked, WaitsOn } from "./parking"
 
@@ -97,6 +98,7 @@ export const troubleOf = <D, L extends string, C extends string>(memory: Memory<
 
 export const troubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, seen: TroubleSeen<L>, at: Stamp, now: number): Memory<D, L, C> => {
   const standing = troubleOf(memory, seen.kind, seen.lane)
+  if (isGithubOutage(seen.why)) return { ...memory, troubles: [...untroubled(memory, seen.kind, seen.lane).troubles, { ...seen, why: (githubOutageOf(seen.why) ?? seen.why).slice(0, 240), retryable: true, at, since: standing?.since ?? now, attempts: standing?.attempts ?? 0, wait: 0, routed: standing?.routed ?? false }] }
   const attempts = (standing?.attempts ?? 0) + 1
   const trouble: Trouble<L> = { ...seen, why: seen.why.slice(0, 240), at, since: standing?.since ?? now, attempts, wait: 2 ** ((seen.retryable ? Math.min(attempts, TROUBLE_ATTEMPTS) : TROUBLE_ATTEMPTS) - 1), routed: standing?.routed ?? false }
   return { ...memory, troubles: [...untroubled(memory, seen.kind, seen.lane).troubles, trouble] }
