@@ -423,6 +423,10 @@ const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
 
 export type Store = ReturnType<typeof makeStore>
 
+export const QUIET_FIXER_MS = 10 * 60_000
+const QUIET_PUSH_WHY = "the worker didn't report; Tend saw the push"
+const quietQuestionOf = (worker: string, n: number, head: Head): string =>
+  `${worker} went quiet without reporting on #${n} at ${short(head)}: start a fresh fixer (press Fix), mark nothing owed (answer here), or park it.`
 const asksBrian = (session: Session, text: string): Outcome => ({ kind: "question", session: { ...session, running: false }, question: { text, options: [] }, draft: null })
 const STATION: StationOfTrouble = { name: "PRs", verb: "posted", place: "GitHub" }
 
@@ -472,6 +476,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
+  const quietFiled = new Set<string>()
+  let sessionNames = new Map<string, string>()
   let ladders = new Map<number, Ladder>()
   const requested = new Map<number, readonly ReviewerSource[]>()
   let reviewerRule: ReviewerRule | null = null
@@ -1117,10 +1123,32 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       if (standing !== undefined) await quietly(io.workers.retire(session))
     }
   }
+  const settleQuietFixers = async () => {
+    const now = io.now()
+    for (const pr of openPrs()) {
+      const memory = core.memoryOf(pr.gh.number)
+      const binding = memory.bindings.fix
+      const session = memory.sessions.fix
+      if (binding?.phase !== "running" || session === undefined || session.id !== binding.sessionId) continue
+      if (session.running || session.reported === true || memory.question !== null || memory.parked?.lane === "fix" || now - session.lastActiveAt < QUIET_FIXER_MS) continue
+      const briefed = memory.lastAssignments[session.id]?.head ?? session.briefedAt ?? pr.gh.head
+      const headAt = (pr.readAt ?? now) - pr.gh.headAgeMs
+      const hasPushed = pr.gh.head !== briefed && headAt >= session.startedAt
+      const key = `${session.id}:${binding.assignmentId}:${hasPushed ? pr.gh.head : "quiet"}`
+      if (quietFiled.has(key)) continue
+      quietFiled.add(key)
+      const worker = sessionNames.get(session.id) ?? session.id
+      const report: Report = hasPushed
+        ? { kind: "pushed", head: pr.gh.head, summary: QUIET_PUSH_WHY, why: QUIET_PUSH_WHY, assignmentId: binding.assignmentId }
+        : { kind: "question", question: quietQuestionOf(worker, pr.gh.number, pr.gh.head), options: [], prepared: { kind: "nothing" }, assignmentId: binding.assignmentId }
+      await io.fileReport(session, report)
+    }
+  }
   const tick = async () => {
     await runComments.flush()
     await reconcileSelfReviews()
     const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
+    sessionNames = new Map(sessions.map((session) => [session.id, session.displayName]))
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
     await io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id))
     await settleDepartures()
@@ -1135,6 +1163,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
     await readyRebasedOff()
     await retireFinishedFixers()
+    await settleQuietFixers()
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)

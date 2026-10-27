@@ -1264,8 +1264,10 @@ export const buildProcedures = (options: {
         }
         return [{ ...tool, description: `${description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
       })
-      const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: holder }), grants)
+      const declaredActions = options.actionTools({ kind: "agent", stationId: holder })
+      const discoveredActions = projectAgentActionTools(declaredActions, grants)
       options.sessions.noteToolsListed(caller.sessionId)
+      options.sessions.noteActionsListed(caller.sessionId, holder, declaredActions.map(({ name }) => name), discoveredActions.map(({ name }) => name))
       return {
         tools: [
           ...discoveredAgentTools,

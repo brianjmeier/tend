@@ -331,6 +331,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-177 — Log groups keep each failure's reason and its subjects apart, and mail to a resting session revives it or waits quietly](upkeep/issues/177-log-groups-keep-reasons-and-subjects-apart.md) | bug | done |
 | [UPK-178 — A provider's content_filter refusal hands the conversation to a configured refusal fallback (Kimi K3 by default)](upkeep/issues/178-provider-refusal-hands-over-to-refusal-fallback.md) | bug | done |
 | [UPK-179 — A builder start stopped or reloaded between spawn and lease never leaves a second builder on the case](upkeep/issues/179-one-builder-per-case-even-when-a-start-is-stopped.md) | bug | done |
+| [UPK-180 — A fix lane whose worker went quiet without reporting settles as pushed, or asks Brian once](upkeep/issues/180-a-fix-lane-whose-worker-went-quiet-settles-or-asks.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -633,6 +633,8 @@ export type SessionHost = {
   judgeProgramCall(sessionId: string, request: ProgramCallRequest, stop: AbortSignal | null): Promise<ProgramCallAnswer>
   judgeTendTool(sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer>
   noteToolsListed(sessionId: string): void
+  /** Warns once per session whose station declares actions when its listing holds none of them. */
+  noteActionsListed(sessionId: string, stationId: string, declared: readonly string[], listed: readonly string[]): void
   noteBridgeClosed(child: ConversationChild): void
   whenToolsListed(child: ConversationChild, abandon: AbortSignal): Promise<void>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
@@ -1465,6 +1467,13 @@ export const createSessionHost = (options: {
   const toolListingWaiters = new Map<string, ToolListingWaiter>()
   const noteToolsListed = (sessionId: string): void => {
     toolListingWaiters.get(sessionId)?.hear("listed")
+  }
+  const warnedActionless = new Set<string>()
+  const noteActionsListed = (sessionId: string, stationId: string, declared: readonly string[], listed: readonly string[]): void => {
+    if (declared.length === 0 || listed.some((name) => declared.includes(name)) || warnedActionless.has(sessionId)) return
+    warnedActionless.add(sessionId)
+    const warn = options.warn ?? caution
+    warn(`[tend] the session "${sessionId}" in "${stationId}" lists none of its station's actions (${String(declared.length)} declared); it was granted none of them.`)
   }
   const noteBridgeClosed = (child: ConversationChild): void => {
     const waiter = toolListingWaiters.get(child.sessionId)
@@ -4229,6 +4238,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     judgeProgramCall,
     judgeTendTool,
     noteToolsListed,
+    noteActionsListed,
     noteBridgeClosed,
     whenToolsListed,
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null, null, null),

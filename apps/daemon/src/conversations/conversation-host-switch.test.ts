@@ -632,7 +632,8 @@ const declaredGrantsWorld = async () => {
   const { host, writer, runtime, directory } = opened
   await writer.write((document) => ({ ...document, stations: [...document.stations, { ...document.stations[0]!, id: "prs", title: "Pull Requests", sessions: [] }] }))
   const grantStore = await openSessionGrantStore({ path: join(directory, "declared-grants.json"), id: TEST_IDS })
-  const created = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
+  const warnings: string[] = []
+  const created = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore, warn: (message) => { warnings.push(message) } })
   sessions = created
   created.wireConversations(host)
   const offered = [namedFakeAgent("claude-code"), { ...fakeProgram, id: "pi" }]
@@ -668,7 +669,7 @@ const declaredGrantsWorld = async () => {
     const { tools } = await procedures.tools!({}, { caller: { kind: "agent", token, ...identity } }) as { tools: { name: string }[] }
     return tools.map(({ name }) => name).filter((name) => name.startsWith("actions."))
   }
-  return { ...opened, sessions: created, hooks, actionsListedFor }
+  return { ...opened, sessions: created, hooks, actionsListedFor, warnings }
 }
 
 const holdNextDeclaration = (hooks: Awaited<ReturnType<typeof declaredGrantsWorld>>["hooks"]) => {
@@ -706,6 +707,57 @@ test("a worker moved from Workers into PRs and then switched to Pi lists the PRs
     expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.prs.report", "actions.prs.view"])
     await host.switchProgram(id, { ...fakeProgram, id: "pi" })
     expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.prs.report", "actions.prs.view"])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a Pi session held by PRs with no record of its move from Workers lists the PRs station's actions (R-270)", async () => {
+  const { host, writer, sessions, actionsListedFor } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    await sessions.userVerbs().move(id, "prs")
+    await host.switchProgram(id, { ...fakeProgram, id: "pi" })
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) => {
+          if (session.id !== id) return session
+          const { movedFrom: _movedFrom, ...kept } = session
+          return { ...kept, lifecycleOwner: { stationId: "prs" } }
+        }),
+      })),
+    }))
+    expect(recordOf(writer, id)!.movedFrom).toBeUndefined()
+    expect(runOf(writer, id).program).toBe("pi")
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.prs.report", "actions.prs.view"])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a session whose station declares actions but whose listing has none of them is warned of once, naming the session and station", async () => {
+  const { host, writer, hooks, actionsListedFor, warnings } = await declaredGrantsWorld()
+  hooks.runSessionCapabilities = async () => []
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    const token = recordOf(writer, id)!.token
+    expect(await actionsListedFor(token)).toEqual([])
+    expect(await actionsListedFor(token)).toEqual([])
+    const listedNone = warnings.filter((line) => line.includes("lists none of its station's actions"))
+    expect(listedNone).toEqual([`[tend] the session "${id}" in "workers" lists none of its station's actions (1 declared); it was granted none of them.`])
+  } finally {
+    await host.rest(id, "person")
+  }
+})
+
+test("a session that lists its station's actions is not warned of", async () => {
+  const { host, writer, actionsListedFor, warnings } = await declaredGrantsWorld()
+  const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "tidy-gecko", program: namedFakeAgent("claude-code") }, "fix the PR")
+  try {
+    expect(await actionsListedFor(recordOf(writer, id)!.token)).toEqual(["actions.workers.delegate"])
+    expect(warnings.filter((line) => line.includes("lists none of its station's actions"))).toEqual([])
   } finally {
     await host.rest(id, "person")
   }
