@@ -7,11 +7,17 @@ Nothing here touches ai-sharing, `~/.config/tend` or the installed app.
 
 ## Decided (2026-10-27)
 
-- **UI: Dioxus 0.7 web build inside the existing Tauri 2 shell**, components from
-  `dioxus-primitives` (DioxusLabs/dioxus-components). Debate Leptos-in-Tauri vs
-  Dioxus converged here: Leptos has no maintained Radix/Base port; the shell is
-  kept because Tauri loads any static build (`native/tend-shell/tauri.conf.json:16`,
-  mobile `tauri.ios.conf.json:9`). Pin 0.7.x: `dx components` is broken in 0.8.0-alpha.3.
+- **UI: Dioxus 0.7 is the app runtime on desktop and mobile; Tauri goes.**
+  Components from `dioxus-primitives` (DioxusLabs/dioxus-components): Leptos has no
+  maintained Radix/Base port. The debate leaned towards keeping the Tauri shell
+  with a Dioxus web build; Brian ruled it out (2026-10-27): the rewrite is already
+  whole, so avoiding a shell rewrite is no reason. UI code runs native, no wasm in
+  the app. The Tauri-free half of `native/tend-shell` (daemon supervision, uds
+  bridge, PTY attach, seal, connection, updater core) becomes plain crates; the
+  Tauri glue (updater signing/swap, barcode scanner, deep links, pairing,
+  notifications, window-state, single-instance) is rewritten on Dioxus/wry/tao.
+  The same UI crate also builds for web, only to drive component tests in
+  Playwright WebKit. Pin 0.7.x: `dx components` is broken in 0.8.0-alpha.3.
 - **Toolchain from Nix only**: `nix develop` (root `flake.nix`) gives Rust with
   `wasm32-unknown-unknown`, `dx` 0.7.10 and `wasm-bindgen`. Nothing global.
 - **Stations**: port Workers, PRs and Pantry first, as they are; then turn those
@@ -27,7 +33,7 @@ Nothing here touches ai-sharing, `~/.config/tend` or the installed app.
 
 | Today | Choice | Why |
 |---|---|---|
-| Mermaid 12 | **merman** 0.9.2, port now | Targets Mermaid 12 parity on upstream fixtures, ships wasm, Zed uses it. Clear its EPL-2.0 ELK layout feature first. |
+| Mermaid 12 | **merman** 0.9.2, port now | Targets Mermaid 12 parity on upstream fixtures, Zed uses it. Without its EPL-2.0 ELK feature (spike 5). |
 | Markdown preview | **comrak** or pulldown-cmark, port now | Pure render to HTML. |
 | xterm.js | **dxterm** spike, port later | Dioxus 0.7 `TerminalView` (rio-vt parser) is the right shape but one day old; vt100 + own renderer is the fallback. |
 | CodeMirror 6 | keep for now | dioxus-code-editor is a thin textarea (no virtualisation, undo, search). Revisit with ropey + arborium. |
@@ -37,10 +43,11 @@ Nothing here touches ai-sharing, `~/.config/tend` or the installed app.
 0. **Spikes** — `issues/00-spikes.md`.
 1. **Contract** — wire types generated from `packages/tend/src/catalogue.ts`; the
    catalog as one Rust enum rendered by one `match`.
-2. **UI strangler** — Dioxus UI against the current TS daemon wire: board, chat,
+2. **App on Dioxus** — the shell's Tauri-free code split into crates; a Dioxus
+   desktop app supervising the current TS daemon and speaking its wire: board, chat,
    desk, Tendy companion. React station views retire; stations emit catalog data.
+   Then Dioxus mobile with pairing and the scanner.
 3. **Daemon in Rust** — same wire, feature by feature, gated by `tests/acceptance`.
-   Seal, connection and PTY code from `native/tend-shell` become shared crates.
 4. **Stations** — 4a port Workers, PRs, Pantry; 4b make them scarfs; 4c the rest.
 
 Every step: failing test first, `/simplify` pass, deep modules behind small interfaces.
