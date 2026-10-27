@@ -61,6 +61,7 @@ const AGENT_DIRECT_REACH = [
   "stations.models",
   "updates.status",
   "reports.file",
+  "files.give",
   "code.save",
   "code.list",
   "code.get",
