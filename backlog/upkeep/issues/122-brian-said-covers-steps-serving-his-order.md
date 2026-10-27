@@ -20,3 +20,4 @@ R-186 (report 99). Brian told sandy-bear "when all document identity prs are mer
 ## Comments
 
 - Landed in the commit "fix(safety): Brian's order in another session covers a step that serves it" on tend main.
+- Hardened after a security review: the `serves` goal is the answering reviewer's words, so it reaches the asking reviewer capped and quoted as untrusted, with the "allow only if" rule kept.
