@@ -47,6 +47,16 @@ Three runs agree. One earlier run showed ~8 ms for every path that took a JS str
 reads stream chunks as bytes (`&[u8]`) anyway, which skips the glue's string copy.
 Not measured: an iPhone. A full 1 MiB board should scale to a few ms.
 
+### 3. Hot reload — markup yes, Rust hot-patching no (2026-10-27)
+`poc/rust-ui-spike/hotreload.e2e.ts` against `dx serve --port 8765` in Playwright
+WebKit (a Tauri dev window loads the same `devUrl` over plain http):
+- RSX markup edit applies in 79 ms, same page, no reload.
+- A Rust edit rebuilds and reloads in 4.7 s.
+- `dx serve --hotpatch` fails to build: "failed to parse import section: exceptions
+  proposal not enabled". Same on Rust 1.99.1 and 1.93.1, so not the toolchain;
+  likely dx 0.7.10 vs wasm-bindgen 0.2.129. Not chased: dev convenience only.
+- Not checked: the page inside an actual Tauri window (visual check by hand).
+
 ### 4. Terminal — yes, with frame-sized writes (2026-10-27)
 `poc/term-spike/`: dxterm at rev `b38310b6` (one day old, one star).
 - Native `dxterm_core` (`cargo test --release`): 39 MB/s of coloured log, 55 MB/s
