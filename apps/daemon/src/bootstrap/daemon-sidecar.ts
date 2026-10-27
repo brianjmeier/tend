@@ -119,7 +119,7 @@ import { createMachineMemory } from "../machines/machine-memory"
 import { realMemoryProbe } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
 import { report as daemonReport } from "../runtime/report"
-import { createHomeMailOutbox, homeMailDelivery, rosterCallsigns, rosterHolds, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
+import { createHomeMailOutbox, homeMailDelivery, rosterCallsigns, rosterHolds, rosterSender, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
 import { holdsSession } from "../state/callsign"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
@@ -910,10 +910,7 @@ const boot = bootDaemonWithRollback({
         deliver: homeMailDelivery({
           holds: (reference) => holdsSession(writer.current(), reference) || rosterHolds(mergedSnapshots.current(), reference),
           livePeers: () => rosterCallsigns(mergedSnapshots.current()),
-          senderOn: (sessionId, machineId) => {
-            const owner = mergedSnapshots.sessionOwner(sessionId)
-            return owner.kind === "machine" && owner.machineId === machineId
-          },
+          senderOf: (sessionId, machineId) => rosterSender(mergedSnapshots.current(), sessionId, machineId),
           send: routedProcedures.procedures["sessions.send"]!,
         }),
         report: daemonReport,

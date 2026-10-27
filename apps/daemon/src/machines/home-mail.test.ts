@@ -63,7 +63,7 @@ const twoMachines = async (options: { readonly macLive: readonly string[]; reado
     scope: courier,
     timers: realTimers,
     machines: { machineIds: () => [DEVBOX], clientForMachine: () => client },
-    deliver: homeMailDelivery({ holds: (reference: string) => options.macLive.includes(reference), livePeers: () => options.macLive, senderOn: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId, send }),
+    deliver: homeMailDelivery({ holds: (reference: string) => options.macLive.includes(reference), livePeers: () => options.macLive, senderOf: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId ? TIDY_GECKO : undefined, send }),
     report: () => {},
   })
   const unixFetch = fetch as typeof fetch & { (url: string, init: RequestInit & { readonly unix: string }): Promise<Response> }
@@ -157,11 +157,14 @@ test("the Mac refuses a letter whose sender is not a session the handing machine
   const deliver = homeMailDelivery({
     holds: () => true,
     livePeers: () => [],
-    senderOn: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId,
-    send: async (input) => { delivered.push(input); return {} },
+    senderOf: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId ? TIDY_GECKO : undefined,
+    send: async (input, execution) => { delivered.push({ input, caller: execution?.caller }); return {} },
   })
   const forged = { ticket: "t-1", sender: { sessionId: "session-local", stationId: "upkeep", callsign: "steady-whale" }, input: { id: "calm-otter", ...SEND } }
 
   await expect(deliver(DEVBOX, forged)).rejects.toThrow(`${DEVBOX} handed up mail from "steady-whale", which is not one of its sessions.`)
   expect(delivered).toEqual([])
+
+  await deliver(DEVBOX, { ...forged, sender: { ...TIDY_GECKO, stationId: "upkeep", callsign: "steady-whale" } })
+  expect(delivered).toEqual([{ input: forged.input, caller: { kind: "agent", forwarded: true, ...TIDY_GECKO } }])
 })

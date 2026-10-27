@@ -165,6 +165,16 @@ type Roster = { readonly stations: readonly { readonly sessions: readonly { read
 export const rosterHolds = (roster: Roster, reference: string): boolean =>
   roster.stations.some((station) => station.sessions.some((session) => session.id === reference || session.callsign === reference))
 
+type MachineRoster = { readonly stations: readonly { readonly id: string; readonly sessions: readonly { readonly id: string; readonly callsign: string; readonly machine: string }[] }[] }
+
+export const rosterSender = (roster: MachineRoster, sessionId: string, machineId: string): Sender | undefined => {
+  for (const station of roster.stations) {
+    const session = station.sessions.find((candidate) => candidate.id === sessionId && candidate.machine === machineId)
+    if (session !== undefined) return { sessionId, stationId: station.id, callsign: session.callsign }
+  }
+  return undefined
+}
+
 export const rosterCallsigns = (roster: Roster): string[] =>
   roster.stations.flatMap((station) => station.sessions.map((session) => session.callsign))
 
@@ -186,19 +196,20 @@ const nearest = (reference: string, callsigns: readonly string[]): string[] => {
 export const homeMailDelivery = (options: {
   readonly holds: (reference: string) => boolean
   readonly livePeers: () => readonly string[]
-  readonly senderOn: (sessionId: string, machineId: string) => boolean
+  readonly senderOf: (sessionId: string, machineId: string) => Sender | undefined
   readonly send: Procedure
 }) => async (machineId: string, letter: HomeLetter): Promise<unknown> => {
-  if (!options.senderOn(letter.sender.sessionId, machineId)) {
-    speakably(`${machineId} handed up mail from "${letter.sender.callsign}", which is not one of its sessions.`)
+  const sender = options.senderOf(letter.sender.sessionId, machineId)
+  if (sender === undefined) {
+    return speakably(`${machineId} handed up mail from "${letter.sender.callsign}", which is not one of its sessions.`)
   }
   const reference = referenceOf(letter.input) ?? ""
   if (!options.holds(reference)) {
-    const peers = nearest(reference, options.livePeers().filter((callsign) => callsign !== letter.sender.callsign))
+    const peers = nearest(reference, options.livePeers().filter((callsign) => callsign !== sender.callsign))
     const named = peers.length === 0 ? "No other session is live." : `Live peers: ${peers.join(", ")}.`
     speakably(`No session called "${reference}" on this Mac or ${machineId}. ${named}`)
   }
-  return options.send(letter.input, { caller: { kind: "agent", forwarded: true, ...letter.sender } })
+  return options.send(letter.input, { caller: { kind: "agent", forwarded: true, ...sender } })
 }
 
 const decodeLetter = (value: unknown): HomeLetter | null => {

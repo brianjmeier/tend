@@ -1252,7 +1252,8 @@ Mac already keeps (`machines/home-mail.ts`). An agent's `sessions.send` to a
 name the remote daemon does not hold is admitted there and held in its outbox.
 The Mac's courier long-polls `machines.homeMail.next` on each remote and
 delivers the letter as that forwarded sender, but only when the merged view says
-that machine holds the sender. It then answers
+that machine holds the sender, and with the station and callsign from that
+view rather than the letter. It then answers
 `machines.homeMail.answer` with the delivery or the refusal. Only the person's
 socket caller collects. A name no machine holds is refused with the live
 callsigns the sender may mean. When the Mac has not polled lately, or does not
