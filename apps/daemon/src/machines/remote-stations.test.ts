@@ -8,6 +8,7 @@ import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 let runtime: DaemonRuntime
 let expectedRuntimeFailure: unknown
@@ -7901,19 +7902,19 @@ export default defineStation({ id: "workers", title: "Pantry", machine: ssh({ ho
   }
 })
 
-test("a forward's liveness probe is one `true` over the same SSH master, and a failure report retires that generation", async () => {
-  const commands: Array<{ argv: readonly string[]; signal: AbortSignal | undefined }> = []
-  let exitCode = 0
+test("a forward's liveness is judged by a ping over the forward itself, never a new remote command, and a failure report retires that generation", async () => {
+  const commands: Array<readonly string[]> = []
   const invalidated: number[] = []
   const reports: Array<{ message: string; detail: unknown }> = []
-  const transport = forwardTransportOver(
-    {
-      id: "brian@dev.internal",
-      runRemote: async (argv, options) => {
-        commands.push({ argv, signal: options?.signal })
-        return { exitCode, stdout: "", stderr: "" }
-      },
+  const connection = {
+    id: "brian@dev.internal",
+    runRemote: async (argv: readonly string[]) => {
+      commands.push(argv)
+      return { exitCode: 0, stdout: "", stderr: "" }
     },
+  }
+  const transport = forwardTransportOver(
+    connection,
     {
       snapshot: () => 4,
       failure: () => undefined,
@@ -7925,12 +7926,26 @@ test("a forward's liveness probe is one `true` over the same SSH master, and a f
     },
     (message, detail) => { reports.push({ message, detail }) },
   )
-  const signal = new AbortController().signal
-
-  await expect(transport.roundTrip(signal)).resolves.toBeUndefined()
-  expect(commands).toEqual([{ argv: ["true"], signal }])
-  exitCode = 255
-  await expect(transport.roundTrip(signal)).rejects.toEqual(new MachineUnavailable({ machineId: "brian@dev.internal" }))
+  const clock = testClock({ startsAt: 0 })
+  const paths: string[] = []
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/forward.sock", machineId: connection.id, requestTimeoutMs: 20, timers: clock.timers, now: clock.now, report: () => {},
+    transportFailure: transport,
+    fetch: async (url, init) => {
+      const path = new URL(String(url)).pathname
+      paths.push(path)
+      if (path === "/v1/health") return Response.json({ status: "ready" })
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+      })
+    },
+  })
+  const pending = ["sessions.archived", "boards.present", "sessions.agentInfo"].map(name => client.rpc(name, {}).catch(error => error))
+  await clock.advance(80)
+  await Promise.all(pending)
+  expect(paths.filter(path => path === "/v1/health")).toHaveLength(1)
+  expect(commands).toEqual([])
+  expect(invalidated).toEqual([])
 
   expect(transport.snapshot()).toBe(4)
   transport.report(4)

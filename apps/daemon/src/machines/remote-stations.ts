@@ -313,14 +313,10 @@ const plainFailure = (error: unknown): unknown =>
 type TransportRecovery = NonNullable<SshConnection["transportRecovery"]>
 
 export const forwardTransportOver = (
-  connection: Pick<SshConnection, "id" | "runRemote">,
+  connection: Pick<SshConnection, "id">,
   recovery: TransportRecovery,
   report: Report,
 ): ForwardTransport => ({
-  roundTrip: async (signal) => {
-    const answered = await connection.runRemote(["true"], { signal })
-    if (answered.exitCode !== 0) throw new MachineUnavailable({ machineId: connection.id })
-  },
   snapshot: recovery.snapshot,
   failure: recovery.failure,
   report: (generation) => {

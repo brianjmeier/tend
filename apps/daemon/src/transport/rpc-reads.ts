@@ -1,0 +1,18 @@
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+
+const READS: ReadonlySet<string> = new Set([
+  "board.read", "board.comments.list", "boards.archived", "boards.capture.listen",
+  "sessions.messages", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived", "sessions.openAsks",
+  "requests.list", "reports.list", "stations.programs", "stations.models", "stations.source", "stations.history",
+  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
+])
+const IDEMPOTENT_WRITES: ReadonlySet<string> = new Set(["boards.present"])
+
+const isSessionStateWait = (name: string, input: unknown): boolean =>
+  name === "sessions.await" && isRecord(input) && input.session !== undefined
+
+export const isReadRpc = (name: string, input: unknown): boolean =>
+  READS.has(name) || isSessionStateWait(name, input)
+
+export const retriesAcrossReconnect = (name: string, input: unknown): boolean =>
+  READS.has(name) || IDEMPOTENT_WRITES.has(name)

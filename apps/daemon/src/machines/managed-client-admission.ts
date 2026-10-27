@@ -5,7 +5,7 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { isRemoteMachineId } from "./machine-id"
-import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { isReadRpc } from "../transport/rpc-reads"
 
 const refused = (): Error => new Error("The managed machine client is fenced.")
 const uncertain = (): Error => new Error("The managed machine client has an uncertain write after fencing.")
@@ -13,16 +13,7 @@ const uncertain = (): Error => new Error("The managed machine client has an unce
 const TOKEN = Symbol("managed client admission generation")
 export type ManagedClientFence = Readonly<{ readonly generation: number; readonly [TOKEN]: true }>
 
-const ABORTABLE_READS: ReadonlySet<string> = new Set([
-  "board.read", "board.comments.list", "boards.archived", "boards.capture.listen",
-  "sessions.messages", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived", "sessions.openAsks",
-  "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
-  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
-])
-const isSessionStateWait = (name: string, input: unknown): boolean =>
-  name === "sessions.await" && isRecord(input) && input.session !== undefined
-const rpcKindOf = (name: string, input: unknown): "read" | "write" =>
-  ABORTABLE_READS.has(name) || isSessionStateWait(name, input) ? "read" : "write"
+const rpcKindOf = (name: string, input: unknown): "read" | "write" => isReadRpc(name, input) ? "read" : "write"
 
 type Pending = { readonly abort: AbortController; readonly kind: "read" | "write"; readonly settled: Promise<void> }
 

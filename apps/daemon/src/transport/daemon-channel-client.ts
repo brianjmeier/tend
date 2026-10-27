@@ -49,6 +49,7 @@ import {
 import { reporterOf, type Report } from "../runtime/report"
 import { decodeAskCounts } from "../../../../packages/protocol/src/session-ask"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { retriesAcrossReconnect } from "./rpc-reads"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -386,15 +387,23 @@ const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
 const HOST_ACTIVATION_TIMEOUT_MS = 5 * 60_000
 const INDEPENDENT_DEADLINES_TO_PROBE = 3
-const ROUND_TRIP_DEADLINES = 3
-const BULK_DEADLINES_TO_RETIRE = 2
+const BULK_DEADLINES_TO_PROBE = 2
+const RETIRE_WINDOW_MS = 30_000
+const RECONNECT_POLL_MS = 250
 const IDLE_READ_TIMEOUT_MS = 5 * 60_000
-const CHANNEL_DEADLINE = new Error("the channel request timed out")
+const HEALTH_PATH = "/v1/health"
+
+class ChannelDeadline extends Error {
+  constructor(readonly startedAt: number) {
+    super("the channel request timed out")
+  }
+}
+const deadlineOf = (signal: AbortSignal | null | undefined): ChannelDeadline | undefined =>
+  signal?.aborted === true && signal.reason instanceof ChannelDeadline ? signal.reason : undefined
 
 export type ForwardTransport = {
   snapshot(): number
   report(generation: number): void
-  roundTrip(signal: AbortSignal): Promise<void>
   failure(): ConnectionFailureReason | undefined
 }
 
@@ -409,7 +418,8 @@ export const createDaemonChannelClient = (options: {
   readonly report?: Report
   readonly timers: Timers
   readonly now: () => number
-  readonly deadlinesToRetire?: number
+  readonly deadlinesToProbe?: number
+  readonly holdLane?: () => Promise<() => void>
   readonly bulk?: {
     readonly socketPath: string
     open(): Promise<() => void>
@@ -430,7 +440,8 @@ export const createDaemonChannelClient = (options: {
       client: createDaemonChannelClient({
         ...shared,
         socketPath: bulk.socketPath,
-        deadlinesToRetire: BULK_DEADLINES_TO_RETIRE,
+        deadlinesToProbe: BULK_DEADLINES_TO_PROBE,
+        holdLane: bulk.open,
         ...(bulk.transportFailure === undefined ? {} : { transportFailure: bulk.transportFailure }),
       }),
     }
@@ -449,8 +460,11 @@ export const createDaemonChannelClient = (options: {
     )
     return unavailable(skew ? "skew" : "refused", error)
   }
+  let retiredThrough = -1
+  const isRetired = (generation: number): boolean => generation <= retiredThrough
   const reportTransportFailure = (generation: number | undefined): void => {
     if (generation === undefined) return
+    retiredThrough = Math.max(retiredThrough, generation)
     try {
       options.transportFailure?.report(generation)
     } catch {
@@ -471,20 +485,21 @@ export const createDaemonChannelClient = (options: {
   type DeadlineEvidence = {
     generation: number; firstAt: number; firstPath: string; failures: number; distinct: boolean
   }
-  type DeadlineProbe = { generation: number; controller: AbortController; promise: Promise<void> }
+  type DeadlineProbe = { generation: number; controller: AbortController }
   let deadlineEvidence: DeadlineEvidence | undefined
   let deadlineProbe: DeadlineProbe | undefined
-  let successEpoch = 0
-  let reportedDeadlineGeneration: number | undefined
-  let consecutiveDeadlines: { generation: number; count: number } | undefined
   let slowDaemonGeneration: number | undefined
+  let heard: { generation: number; at: number } | undefined
+
+  const hear = (generation: number | undefined): void => {
+    if (generation !== undefined && options.transportFailure?.snapshot() === generation) heard = { generation, at: now() }
+  }
+  const heardSince = (generation: number, since: number): boolean =>
+    heard !== undefined && heard.generation === generation && heard.at >= since
 
   const resetDeadlineEvidence = (generation: number | undefined): void => {
     if (generation === undefined || options.transportFailure?.snapshot() !== generation) return
-    successEpoch += 1
     deadlineEvidence = undefined
-    consecutiveDeadlines = undefined
-    reportedDeadlineGeneration = undefined
     if (deadlineProbe !== undefined && deadlineProbe.generation <= generation) deadlineProbe.controller.abort()
   }
 
@@ -492,7 +507,6 @@ export const createDaemonChannelClient = (options: {
     path: string,
     init: RequestInit = {},
     transportGeneration = options.transportFailure?.snapshot(),
-    callerSignal?: AbortSignal,
     unary = true,
   ): Promise<Response> => {
     try {
@@ -501,14 +515,16 @@ export const createDaemonChannelClient = (options: {
         unix: options.socketPath,
         timeout: false,
       })
+      hear(transportGeneration)
       loggedFaults.clear()
       return response
     } catch (error) {
       if (!init.signal?.aborted) {
         reportTransportFailure(transportGeneration)
       }
-      const deadline = init.signal?.reason === CHANNEL_DEADLINE
-      if (deadline && unary) await observeUnaryDeadline(path, transportGeneration, callerSignal)
+      const expired = deadlineOf(init.signal)
+      const deadline = expired !== undefined
+      if (expired !== undefined && unary) noteUnaryDeadline(path, transportGeneration, expired.startedAt)
       noteFault(`request ${messageOf(error)}`, `[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`)
       if (!deadline && options.transportFailure !== undefined && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: options.transportFailure.failure() ?? "transport", cause: error })
       throw unavailable(deadline ? "deadline" : "transport", error)
@@ -523,8 +539,9 @@ export const createDaemonChannelClient = (options: {
     const abort = () => controller.abort(callerSignal?.reason)
     if (callerSignal?.aborted) abort()
     else callerSignal?.addEventListener("abort", abort, { once: true })
+    const startedAt = now()
     const timeout = timers.setTimeout(() => {
-      controller.abort(CHANNEL_DEADLINE)
+      controller.abort(new ChannelDeadline(startedAt))
     }, deadlineMs)
     try {
       return await operation(controller.signal)
@@ -538,7 +555,6 @@ export const createDaemonChannelClient = (options: {
     transportGeneration: number | undefined,
     read: () => Promise<T>,
     path?: string,
-    callerSignal?: AbortSignal,
   ): Promise<T> => {
     try {
       const body = await read()
@@ -546,9 +562,10 @@ export const createDaemonChannelClient = (options: {
       return body
     } catch (error) {
       if (error instanceof DaemonStreamCleanupError) throw error
+      const deadline = deadlineOf(signal)
       if (!signal.aborted) reportTransportFailure(transportGeneration)
-      else if (signal.reason === CHANNEL_DEADLINE && path !== undefined) await observeUnaryDeadline(path, transportGeneration, callerSignal)
-      throw unavailable(signal.reason === CHANNEL_DEADLINE ? "deadline" : "transport", error)
+      else if (deadline !== undefined && path !== undefined) noteUnaryDeadline(path, transportGeneration, deadline.startedAt)
+      throw unavailable(deadline !== undefined ? "deadline" : "transport", error)
     }
   }
 
@@ -556,7 +573,7 @@ export const createDaemonChannelClient = (options: {
     try { await response.body?.cancel() }
     catch (error) { throw new DaemonStreamCleanupError(unavailable().message, { cause: error }) }
   }
-  const responseText = async (response: Response, signal: AbortSignal, maximumBytes?: number): Promise<string> => {
+  const responseText = async (response: Response, signal: AbortSignal, generation: number | undefined, maximumBytes?: number): Promise<string> => {
     const reader = response.body?.getReader()
     if (reader === undefined) {
       if (signal.aborted) throw unavailable()
@@ -581,6 +598,7 @@ export const createDaemonChannelClient = (options: {
         const { value, done } = await reading
         if (signal.aborted) throw unavailable()
         if (done) break
+        hear(generation)
         size += value.byteLength
         if (maximumBytes !== undefined && size > maximumBytes) throw new Error("The publication response exceeds its bound.")
         chunks.push(value)
@@ -601,85 +619,119 @@ export const createDaemonChannelClient = (options: {
     }
   }
 
-  const roundTripBoundMs = requestTimeoutMs * ROUND_TRIP_DEADLINES
-  const transportRoundTrips = async (transport: ForwardTransport, signal: AbortSignal): Promise<boolean> => {
+  const pause = (ms: number, signal: AbortSignal): Promise<void> => new Promise(resolve => {
+    const done = () => {
+      timers.clearTimeout(timer)
+      signal.removeEventListener("abort", done)
+      resolve()
+    }
+    const timer = timers.setTimeout(done, ms)
+    if (signal.aborted) done()
+    else signal.addEventListener("abort", done, { once: true })
+  })
+
+  const ping = async (generation: number, signal: AbortSignal): Promise<boolean> => {
+    let release: (() => void) | undefined
     try {
-      await bounded(signal, roundTripSignal => transport.roundTrip(roundTripSignal), roundTripBoundMs)
-      return true
+      release = await options.holdLane?.()
+      return await bounded(signal, async bound => {
+        const response = await fetchUnix(`http://tend.local${HEALTH_PATH}`, { signal: bound, unix: options.socketPath, timeout: false })
+        await response.body?.cancel()
+        if (response.status !== 200) return false
+        hear(generation)
+        return true
+      })
     } catch {
       return false
+    } finally {
+      release?.()
     }
   }
 
-  const retireAfterConsecutiveDeadlines = (generation: number, deadlinesToRetire: number): void => {
-    if (consecutiveDeadlines?.generation !== generation) consecutiveDeadlines = { generation, count: 0 }
-    consecutiveDeadlines.count += 1
-    if (consecutiveDeadlines.count < deadlinesToRetire) return
-    consecutiveDeadlines = undefined
-    reportedDeadlineGeneration = generation
-    report(`[tend] the bulk lane of "${options.machineId}" missed ${deadlinesToRetire} consecutive deadlines; retiring transport generation ${generation}.`)
-    reportTransportFailure(generation)
-  }
+  const stampOf = (instant: number): string => new Date(instant).toISOString()
 
-  const observeUnaryDeadline = async (path: string, generation: number | undefined, callerSignal?: AbortSignal): Promise<void> => {
-    if (generation === undefined || callerSignal?.aborted || options.transportFailure?.snapshot() !== generation ||
-        reportedDeadlineGeneration === generation) return
-    if (options.deadlinesToRetire !== undefined) {
-      retireAfterConsecutiveDeadlines(generation, options.deadlinesToRetire)
-      return
-    }
-    const instant = now()
-    if (deadlineEvidence === undefined || deadlineEvidence.generation !== generation ||
-        instant < deadlineEvidence.firstAt || instant - deadlineEvidence.firstAt > requestTimeoutMs * 6) {
-      deadlineEvidence = { generation, firstAt: instant, firstPath: path, failures: 0, distinct: false }
-    }
-    const evidence = deadlineEvidence
-    evidence.failures = Math.min(INDEPENDENT_DEADLINES_TO_PROBE, evidence.failures + 1)
-    evidence.distinct ||= path !== evidence.firstPath
-    if (evidence.failures < INDEPENDENT_DEADLINES_TO_PROBE || !evidence.distinct) return
-    while (deadlineProbe !== undefined) {
-      const running = deadlineProbe
-      if (running.generation === generation) { await running.promise; return }
-      running.controller.abort()
-      await running.promise
-      if (deadlineEvidence !== evidence || callerSignal?.aborted || options.transportFailure?.snapshot() !== generation) return
-    }
+  const probeForward = async (generation: number, signal: AbortSignal): Promise<void> => {
     const transport = options.transportFailure
-    if (transport === undefined) return
-    const completed = Promise.withResolvers<void>()
-    const probe: DeadlineProbe = { generation, controller: new AbortController(), promise: completed.promise }
-    const epoch = successEpoch
-    const signal = callerSignal === undefined ? probe.controller.signal : AbortSignal.any([callerSignal, probe.controller.signal])
-    deadlineProbe = probe
-    try {
-      const answered = await transportRoundTrips(transport, signal)
-      if (signal.aborted || successEpoch !== epoch || transport.snapshot() !== generation) return
+    const current = () => !signal.aborted && transport?.snapshot() === generation && !isRetired(generation)
+    const windowStart = now()
+    const unanswered: string[] = []
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (attempt > 0) await pause(windowStart + RETIRE_WINDOW_MS - now(), signal)
+      if (!current() || heardSince(generation, windowStart)) return
+      const sentAt = now()
+      const answered = await ping(generation, signal)
+      if (!current()) return
       if (answered) {
         if (slowDaemonGeneration !== generation) {
           slowDaemonGeneration = generation
-          report(`[tend] requests to "${options.machineId}" missed their deadlines while its transport answered a round trip; the remote daemon is slow, so transport generation ${generation} stays.`)
+          report(`[tend] requests to "${options.machineId}" missed their deadlines while its forward answered a ping; the remote daemon is slow, so transport generation ${generation} stays.`)
         }
         resetDeadlineEvidence(generation)
-      } else {
-        deadlineEvidence = undefined
-        reportedDeadlineGeneration = generation
-        report(`[tend] the transport of "${options.machineId}" did not complete a round trip within ${roundTripBoundMs} ms after independent request deadlines; retiring transport generation ${generation}.`)
-        reportTransportFailure(generation)
+        return
       }
-    } finally {
-      if (signal.aborted && deadlineEvidence === evidence) deadlineEvidence = undefined
-      if (deadlineProbe === probe) deadlineProbe = undefined
-      completed.resolve()
+      unanswered.push(stampOf(sentAt))
+    }
+    if (heardSince(generation, windowStart)) return
+    deadlineEvidence = undefined
+    const lastBytes = heard?.generation === generation ? stampOf(heard.at) : "never on this generation"
+    report(`[tend] the forward of "${options.machineId}" went quiet: last bytes ${lastBytes}; pings at ${unanswered.join(" and ")} got no answer within ${requestTimeoutMs} ms over a ${now() - windowStart} ms window; retiring transport generation ${generation}.`)
+    reportTransportFailure(generation)
+  }
+
+  const startProbe = (generation: number): void => {
+    deadlineProbe?.controller.abort()
+    const probe: DeadlineProbe = { generation, controller: new AbortController() }
+    deadlineProbe = probe
+    void probeForward(generation, probe.controller.signal)
+      .catch((error: unknown) => report(`[tend] the forward probe of "${options.machineId}" failed:`, error))
+      .finally(() => { if (deadlineProbe === probe) deadlineProbe = undefined })
+  }
+
+  const deadlinesToProbe = options.deadlinesToProbe ?? INDEPENDENT_DEADLINES_TO_PROBE
+  const distinctPathsToProbe = options.deadlinesToProbe === undefined
+
+  const noteUnaryDeadline = (path: string, generation: number | undefined, startedAt: number): void => {
+    if (generation === undefined || options.transportFailure?.snapshot() !== generation || isRetired(generation)) return
+    if (heardSince(generation, startedAt)) return
+    const instant = now()
+    if (deadlineEvidence === undefined || deadlineEvidence.generation !== generation || instant < deadlineEvidence.firstAt ||
+        (distinctPathsToProbe && instant - deadlineEvidence.firstAt > requestTimeoutMs * 6)) {
+      deadlineEvidence = { generation, firstAt: instant, firstPath: path, failures: 0, distinct: false }
+    }
+    const evidence = deadlineEvidence
+    evidence.failures = Math.min(deadlinesToProbe, evidence.failures + 1)
+    evidence.distinct ||= path !== evidence.firstPath
+    if (evidence.failures < deadlinesToProbe || (distinctPathsToProbe && !evidence.distinct)) return
+    if (deadlineProbe?.generation === generation) return
+    startProbe(generation)
+  }
+
+  const nextGeneration = async (generation: number, callerSignal: AbortSignal | undefined): Promise<number | undefined> => {
+    const transport = options.transportFailure
+    if (transport === undefined) return undefined
+    const signal = callerSignal ?? new AbortController().signal
+    const until = now() + RETIRE_WINDOW_MS
+    for (;;) {
+      if (signal.aborted) return undefined
+      const current = transport.snapshot()
+      if (current !== generation && !isRetired(current)) return current
+      if (now() >= until) return undefined
+      await pause(RECONNECT_POLL_MS, signal)
     }
   }
+
+  const retriesOnNextGeneration = (error: unknown, generation: number | undefined, callerSignal: AbortSignal | undefined): generation is number =>
+    generation !== undefined && callerSignal?.aborted !== true &&
+    error instanceof MachineUnavailable && !(error instanceof ForwardNotListening) && (error.reason === "transport" || error.reason === "deadline") &&
+    (isRetired(generation) || options.transportFailure?.snapshot() !== generation)
 
   return {
     registerPublicationOwner: async (input, callOptions) => bounded(callOptions?.signal, async signal => {
       if (input.version !== 1 || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(input.ownerId) || Buffer.byteLength(input.ownerId) > 128 ||
           typeof input.machineId !== "string" || !input.machineId || Buffer.byteLength(input.machineId) > 512 || /[\0\r\n]/.test(input.machineId) || !/^[0-9a-f]{64}$/.test(input.credential)) throw unavailable()
       const transportGeneration = options.transportFailure?.snapshot()
-      const response = await request("/v1/source-publications/register-owner", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal }, transportGeneration, callOptions?.signal)
-      const body = await readResponseBody(signal, transportGeneration, () => responseText(response, signal, 4 * 1024), "/v1/source-publications/register-owner", callOptions?.signal)
+      const response = await request("/v1/source-publications/register-owner", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal }, transportGeneration)
+      const body = await readResponseBody(signal, transportGeneration, () => responseText(response, signal, transportGeneration, 4 * 1024), "/v1/source-publications/register-owner")
       let answer: unknown
       try { answer = JSON.parse(body) } catch { throw unavailable() }
       if (response.status !== 200 || !isRecord(answer) || Object.keys(answer).sort().join(",") !== "machineId,ownerId,version" || answer.version !== 1 ||
@@ -694,12 +746,12 @@ export const createDaemonChannelClient = (options: {
         if (signal.aborted) throw unavailable()
         const response = await request(MACHINE_SEAL_BINDING_PATH, {
           method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(expected), signal,
-        }, generation, callOptions?.signal)
+        }, generation)
         if (response.status !== 200 || contentType(response) !== "application/json") {
           await discardResponse(response)
           throw unavailable()
         }
-        const text = await readResponseBody(signal, generation, () => responseText(response, signal, MACHINE_SEAL_BINDING_MAX_BYTES), MACHINE_SEAL_BINDING_PATH, callOptions?.signal)
+        const text = await readResponseBody(signal, generation, () => responseText(response, signal, generation, MACHINE_SEAL_BINDING_MAX_BYTES), MACHINE_SEAL_BINDING_PATH)
         let value: unknown
         try { value = JSON.parse(text) } catch { throw unavailable() }
         const binding = decodeMachineSealBinding(value, expected)
@@ -720,7 +772,7 @@ export const createDaemonChannelClient = (options: {
           body: JSON.stringify(projection), signal,
         }, generation)
         if (response.status !== 200 || contentType(response) !== "application/json") { await discardResponse(response); throw unavailable() }
-        const body = await readResponseBody(signal, generation, () => responseText(response, signal, 1024))
+        const body = await readResponseBody(signal, generation, () => responseText(response, signal, generation, 1024))
         let parsed: unknown
         try { parsed = JSON.parse(body) } catch { throw unavailable() }
         const receipt = grantReceiptOf(parsed)
@@ -734,7 +786,7 @@ export const createDaemonChannelClient = (options: {
       return bounded(callOptions?.signal, async signal => {
         const response = await request(MACHINE_GRANT_PATH, { method: "GET", headers: { "x-tend-home-grant": homeToken }, signal }, generation)
         if (response.status !== 200 || contentType(response) !== "application/json") { await discardResponse(response); throw unavailable() }
-        const body = await readResponseBody(signal, generation, () => responseText(response, signal, 1024))
+        const body = await readResponseBody(signal, generation, () => responseText(response, signal, generation, 1024))
         let parsed: unknown
         try { parsed = JSON.parse(body) } catch { throw unavailable() }
         const receipt = grantReceiptOf(parsed)
@@ -777,8 +829,7 @@ export const createDaemonChannelClient = (options: {
       ) {
         throw unavailable()
       }
-      const transportGeneration = options.transportFailure?.snapshot()
-      return bounded(
+      const attempt = (transportGeneration: number | undefined) => bounded(
         callOptions?.signal,
         async (signal) => {
           const response = await request(`/v1/rpc/${name}`, {
@@ -797,7 +848,7 @@ export const createDaemonChannelClient = (options: {
             },
             body: JSON.stringify(input),
             signal,
-          }, transportGeneration, callOptions?.signal)
+          }, transportGeneration)
           const encodedObject = isStreamObjectContentType(contentType(response))
           if (contentType(response) !== "application/json" && !encodedObject) {
             await discardResponse(response)
@@ -806,8 +857,8 @@ export const createDaemonChannelClient = (options: {
           const body = await readResponseBody(
             signal,
             transportGeneration,
-            () => responseText(response, signal, encodedObject ? Math.min(maximumResponseBytes ?? STREAM_INPUT_MAX_BYTES, STREAM_INPUT_MAX_BYTES) : maximumResponseBytes),
-            `/v1/rpc/${name}`, callOptions?.signal,
+            () => responseText(response, signal, transportGeneration, encodedObject ? Math.min(maximumResponseBytes ?? STREAM_INPUT_MAX_BYTES, STREAM_INPUT_MAX_BYTES) : maximumResponseBytes),
+            `/v1/rpc/${name}`,
           )
           let answer: unknown
           try {
@@ -842,6 +893,15 @@ export const createDaemonChannelClient = (options: {
         },
         deadlineMs ?? (name === "host.activate" ? Math.max(requestTimeoutMs, HOST_ACTIVATION_TIMEOUT_MS) : requestTimeoutMs),
       )
+      const firstGeneration = options.transportFailure?.snapshot()
+      try {
+        return await attempt(firstGeneration)
+      } catch (error) {
+        if (!retriesAcrossReconnect(name, input) || !retriesOnNextGeneration(error, firstGeneration, callOptions?.signal)) throw error
+        const next = await nextGeneration(firstGeneration, callOptions?.signal)
+        if (next === undefined) throw error
+        return await attempt(next)
+      }
     },
     view: async (stationId, fingerprint, callOptions) => {
       if (!STATION_ID.test(stationId) || !fingerprintPattern.test(fingerprint)) {
@@ -851,7 +911,7 @@ export const createDaemonChannelClient = (options: {
       return bounded(callOptions?.signal, async (signal) => {
         const response = await request(`/v1/views/${stationId}/${fingerprint}`, {
           signal,
-        }, transportGeneration, callOptions?.signal)
+        }, transportGeneration)
         if (
           response.status !== 200 ||
           contentType(response) !== "text/javascript"
@@ -862,8 +922,8 @@ export const createDaemonChannelClient = (options: {
         const source = await readResponseBody(
           signal,
           transportGeneration,
-          () => responseText(response, signal),
-          `/v1/views/${stationId}/${fingerprint}`, callOptions?.signal,
+          () => responseText(response, signal, transportGeneration),
+          `/v1/views/${stationId}/${fingerprint}`,
         )
         if (source.length === 0 || source.length > 16 * 1024 * 1024) {
           throw unavailable()
@@ -906,11 +966,11 @@ export const createDaemonChannelClient = (options: {
       })
       const path = `/v1/sessions/${sessionId}/conversation/stream`
       try {
-        const answering = request(path, { signal: abort.signal }, transportGeneration, undefined, false)
+        const answering = request(path, { signal: abort.signal }, transportGeneration, false)
         const response = await withDeadline(answering, {
           ms: requestTimeoutMs,
           timers,
-          expired: () => { abort.abort(CHANNEL_DEADLINE); return answering },
+          expired: () => { abort.abort(new ChannelDeadline(now())); return answering },
         })
         upstream = response.body?.getReader()
         void upstream?.closed.catch(error => { sourceFailure = { error } })
@@ -947,7 +1007,10 @@ export const createDaemonChannelClient = (options: {
             if (result.done) {
               ended = true
               await owner.close()
-            } else if (owner.accepting) controller.enqueue(result.value)
+            } else {
+              hear(transportGeneration)
+              if (owner.accepting) controller.enqueue(result.value)
+            }
           },
           cancel() { return owner.close() },
         })
@@ -966,11 +1029,11 @@ export const createDaemonChannelClient = (options: {
         const headerSignal = handlers.signal === undefined
           ? headers.signal
           : AbortSignal.any([handlers.signal, headers.signal])
-        const answering = request("/v1/board/stream", { signal: headerSignal }, transportGeneration, handlers.signal, false)
+        const answering = request("/v1/board/stream", { signal: headerSignal }, transportGeneration, false)
         const response = await withDeadline(answering, {
           ms: requestTimeoutMs,
           timers,
-          expired: () => { headers.abort(CHANNEL_DEADLINE); return answering },
+          expired: () => { headers.abort(new ChannelDeadline(now())); return answering },
         })
         if (
           response.status !== 200 ||
@@ -1080,6 +1143,7 @@ export const createDaemonChannelClient = (options: {
           for (;;) {
             const chunk = await readChunk()
             if (chunk.done) break
+            hear(transportGeneration)
             await decoder.receive(chunk.value)
             if (semanticFailure) throw semanticFailure.error
             if (codecFailure) throw codecFailure
