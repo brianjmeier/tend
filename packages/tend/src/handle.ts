@@ -854,6 +854,11 @@ export type StationSourceReceipt = {
  */
 export type UpdateStatusAnswer = { line: string }
 
+/** Where the daemon installs station types, the tsconfig that points at
+ *  them, and the build that runs. The directory's `.installed-by` names the
+ *  build that installed them. */
+export type StationTypesAnswer = { directory: string; tsconfig: string; build: string }
+
 /** `build` names the one build id the caller means; omit it for whatever is ready. */
 export type UpdateRequestInput = { build?: string }
 
@@ -1046,6 +1051,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: every station this daemon and each machine it reaches host,
      * with the version each runs and the frames each wears. */
     health(): Promise<StationHealthListing>
+    /** Read: where this daemon installs station types and the build that
+     * runs. Only the daemon on the computer that runs the Tend app has them. */
+    types(): Promise<StationTypesAnswer>
     /** Trusted station code only — no wire verb, no agent tool. Every
      *  running station's agent-callable actions, as declared: what a
      *  station offers the person to pick from when it grants its agents

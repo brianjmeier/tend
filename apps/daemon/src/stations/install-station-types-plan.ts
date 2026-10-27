@@ -1,6 +1,6 @@
 
 import { existsSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -35,7 +35,13 @@ export const VENDORED_TYPE_PACKAGES: ReadonlyArray<{
   { name: "csstype", directory: "node_modules/csstype" },
   { name: "node", directory: "node_modules/@types/node" },
   { name: "undici-types", directory: "node_modules/undici-types" },
+  { name: "bun", directory: "node_modules/bun-types" },
 ])
+
+export const PACKAGED_STATION_TYPES = "station-types"
+
+export const packagedStationTypesDirectory = (nativeStationsRoot: string): string =>
+  join(dirname(nativeStationsRoot), PACKAGED_STATION_TYPES)
 
 export const installedByPath = (configDirectory: string): string =>
   join(configDirectory, "types", ".installed-by")

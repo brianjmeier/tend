@@ -15,6 +15,7 @@ import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
+import { existsSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { readFile, realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
@@ -34,7 +35,9 @@ import { claimDaemonLock } from "./daemon-lock"
 import {
   stationTypesInstallSkipReason,
   installedStationTypesSentence,
+  packagedStationTypesDirectory,
 } from "../stations/install-station-types-plan"
+import { installPackagedStationTypes, nodeStationTypesFs } from "../stations/packaged-station-types"
 import {
   createBootStamps,
   daemonHostingPollInterval,
@@ -286,6 +289,9 @@ const stateDirectory = (() => {
   return value
 })()
 const stationsRoot = stationsRootAfterRename(launchedStationsRoot, stateDirectory)
+const stationTypes = machineId === "local"
+  ? { directory: join(dirname(stationsRoot), "types"), tsconfig: join(dirname(stationsRoot), "tsconfig.json"), build: TEND_BUILD_ID }
+  : undefined
 
 daemonLog.bind(createDaemonLog({ path: daemonLogPathFor(stateDirectory), now: () => new Date() }))
 daemonLog.info(
@@ -588,6 +594,7 @@ const boot = bootDaemonWithRollback({
       readUpdateStatus: async () => updateLine.status(),
       requestUpdate: (verb, input) => verb === "install" ? updateLine.install(input) : updateLine.switch(input),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
+      ...(stationTypes === undefined ? {} : { readStationTypes: async () => stationTypes }),
       readStationHealth: async () => decodeStationHealthListing(await (await proceduresServed.promise)["stations.health"]!({})),
       isolate,
       servedSnapshots: snapshotProjections.desktop,
@@ -852,6 +859,7 @@ const boot = bootDaemonWithRollback({
       },
       updates: { commit: lease => conversations.commitUpdate(lease) },
       updateLine,
+      ...(stationTypes === undefined ? {} : { stationTypes }),
       reports,
       logGroups: { machine: machineId, groups: logGroups },
       stationHealth: { machine: machineId, read: () => hosting.health() },
@@ -1021,8 +1029,15 @@ try {
   daemonLog.info("Tend daemon ready.")
   if (machineId === "local") {
     const configDirectory = dirname(stationsRoot)
+    const packagedTypes = nativeStationsRoot === undefined ? undefined : packagedStationTypesDirectory(nativeStationsRoot)
     const skip = stationTypesInstallSkipReason(configDirectory)
-    if (skip !== null) {
+    if (packagedTypes !== undefined && existsSync(packagedTypes)) {
+      try {
+        daemonLog.info(installPackagedStationTypes({ fs: nodeStationTypesFs, packaged: packagedTypes, configDirectory, build: TEND_BUILD_ID }))
+      } catch (error) {
+        daemonLog.warn("Station types were not installed.", error)
+      }
+    } else if (skip !== null) {
       daemonLog.info(skip)
     } else {
       try {

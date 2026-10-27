@@ -68,6 +68,7 @@ export type TendReadName =
   | "stations.models"
   | "stations.history"
   | "stations.health"
+  | "stations.types"
   | "requests.list"
   | "grants.calls"
   | "permissions.checks"
@@ -145,7 +146,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  share a ref with it — their list, their transcripts and the mail among
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file", "files.give",
+  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.types", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
 ])
 
@@ -1438,6 +1439,13 @@ export const TEND_TOOL_DEFINITIONS = [
         cwd: { type: ["string", "null"], minLength: 1 },
       },
     },
+  },
+  {
+    name: "stations.types",
+    kind: "read",
+    description: "Read where this daemon installs the station types that editors and setup scripts type-check station code against, and the build that runs: {directory, tsconfig, build}. The directory's .installed-by names the build that installed them; on start the daemon brings them to its own build. Only the daemon on the computer that runs the Tend app has them; a remote machine's daemon refuses.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
+    agent: { omit: [] },
   },
   {
     name: "updates.status",

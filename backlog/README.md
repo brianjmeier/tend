@@ -271,6 +271,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-117 — An agent hands the person a file: it downloads to the Mac by itself, with progress, listed per session](upkeep/issues/117-agents-give-the-person-files.md) | bug | done |
 | [UPK-118 — Stop wins over everything in flight: a tool result, queued delivery, steer or wake never restarts a stopped turn](upkeep/issues/118-stop-wins-over-everything-in-flight.md) | bug | done |
 | [UPK-119 — watchSlack reads the Slack login in the station, not through a shell command Safety refuses](upkeep/issues/119-watch-slack-reads-login-in-station.md) | bug | done |
+| [UPK-120 — Each build carries its station types and installs them when it starts, so the station sync checks against what is running](upkeep/issues/120-station-types-ship-with-the-build.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

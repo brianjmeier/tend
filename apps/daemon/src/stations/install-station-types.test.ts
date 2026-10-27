@@ -97,6 +97,7 @@ beforeAll(() => {
       `const settings: Readonly<Record<string, unknown>> = values`,
       `void settings`,
       `void readFile(process.env.HOME ?? "/", "utf8")`,
+      `void Bun.spawn(["true"], { stdout: "pipe" }).exited`,
       `// @ts-expect-error A station needs a title.`,
       `void defineStation({ id: "untitled" })`,
       `export default defineStation({ id: "sample", title: \`Sample on \${tmux.id}\` })`,
@@ -115,7 +116,7 @@ beforeAll(() => {
       `}`,
     ].join("\n"),
   )
-})
+}, 60_000)
 
 describe("install-station-types", () => {
   test("the adapter is captured through an owned shared-ui copy, while escaping relatives refuse", async () => {
@@ -188,9 +189,19 @@ describe("install-station-types", () => {
     )
   })
 
+  test("types packaged for a build carry Bun's types and that build's stamp", () => {
+    const packaged = temporary.createSync("tend-packaged-station-types-")
+
+    installStationTypes(packaged, surface, "0.0.1-alpha.200+0123456789ab")
+
+    expect(readFileSync(join(packaged, "types", ".installed-by"), "utf8")).toBe("0.0.1-alpha.200+0123456789ab")
+    expect(existsSync(join(packaged, "types", "vendor", "bun", "index.d.ts"))).toBe(true)
+    expect(JSON.parse(readFileSync(join(packaged, "tsconfig.json"), "utf8")).compilerOptions.types).toEqual(["node", "bun"])
+  })
+
   test("a config directory that does not exist is refused speakably", () => {
     expect(() =>
-      installStationTypes(join(configDirectory, "not-here"), surface),
+      installStationTypes(join(configDirectory, "not-here"), surface, TEND_BUILD_ID),
     ).toThrow("does not exist — install-station-types writes into a directory")
   })
 

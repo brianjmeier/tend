@@ -126,11 +126,11 @@ test("a write brings every station and lib copy in step, deletes what tend main 
 	expect(body(`${STATIONS}/workers/settings.json`)).toBe("{ \"machine\": \"dev-brian\" }\n");
 	expect(body(`${STATIONS}/workers/types/tend.d.ts`)).toBe("setup types\n");
 	expect(body(`${STATIONS}/workers/node_modules/x/index.js`)).toBe("installed\n");
-	expect(runs.map((run) => run.argv[0])).toEqual(["tsc"]);
+	expect(runs.map((run) => run.argv[0])).toEqual(["tend", "tsc"]);
 	expect((await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: true })).exitCode).toBe(0);
 });
 
-test("the type check runs the synced stations against the setup's installed-daemon types, and a station that fails them is refused by name and nothing is written", async () => {
+test("against a daemon that does not report its station types, the type check runs the synced stations against the setup's own types, and a station that fails them is refused by name and nothing is written", async () => {
 	const { fs, body } = world();
 	const runs: { argv: readonly string[]; cwd: string; config?: string; staged?: string }[] = [];
 	const exec: SyncExec = async (argv, cwd) => {
@@ -143,13 +143,78 @@ test("the type check runs the synced stations against the setup's installed-daem
 	expect(commands).toEqual([]);
 	expect(refused.exitCode).toBe(1);
 	expect(refused.lines[0]).toBe(`Refused: upkeep does not type-check against the installed daemon's types in ${TREE}/types. It needs the next install, or must feature-detect what it newly calls and fall back to today's behaviour. Nothing was written.`);
-	const [typecheck] = runs;
+	const [, typecheck] = runs;
 	expect(typecheck!.argv).toEqual(["tsc", "--noEmit", "-p", `${typecheck!.cwd}/tsconfig.json`]);
 	expect(JSON.parse(typecheck!.config!)).toMatchObject({ extends: `${TREE}/tsconfig.json`, include: ["contexts/**/*.ts", "contexts/**/*.tsx"] });
 	expect(typecheck!.staged).toBe("upkeep v2\n");
 	expect(body(`${typecheck!.cwd}/tsconfig.json`)).toBeUndefined();
 	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v1\n");
-	expect(runs.map((run) => run.argv[0])).toEqual(["tsc"]);
+	expect(runs.map((run) => run.argv[0])).toEqual(["tend", "tsc"]);
+});
+
+const RUNNING = "0.0.1-alpha.160+0123456789ab";
+const CONFIG = "/home/.config/tend";
+const daemonTsconfig = {
+	compilerOptions: {
+		typeRoots: ["./types/vendor"],
+		types: ["node", "bun"],
+		baseUrl: ".",
+		paths: { tend: ["./types/modules/packages/tend/src/index.d.ts"], "@ui/*": ["./ui/*"] },
+	},
+};
+
+const runningDaemon = (stamp: string) => {
+	const { fs, body } = world();
+	void fs.write(`${CONFIG}/types/.installed-by`, text.encode(stamp));
+	void fs.write(`${CONFIG}/tsconfig.json`, text.encode(JSON.stringify(daemonTsconfig)));
+	const runs: { argv: readonly string[]; cwd: string; config?: string }[] = [];
+	const exec: SyncExec = async (argv, cwd) => {
+		runs.push({ argv, cwd, config: body(`${cwd}/tsconfig.json`) });
+		if (argv[0] === "tend") return { exitCode: 0, output: `${JSON.stringify({ directory: `${CONFIG}/types`, tsconfig: `${CONFIG}/tsconfig.json`, build: RUNNING })}\n` };
+		return { exitCode: 0, output: "" };
+	};
+	return { fs, body, exec, runs };
+};
+
+test("the type check runs against the running daemon's station types: paths and typeRoots point there, the setup's own ui stays its own", async () => {
+	const { fs, exec, runs } = runningDaemon(RUNNING);
+	const { tests } = stationTests();
+	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(written.exitCode).toBe(0);
+	expect(runs.map((run) => run.argv)).toEqual([["tend", "call", "stations.types"], expect.arrayContaining(["tsc"])]);
+	expect(JSON.parse(runs[1]!.config!)).toMatchObject({
+		extends: `${TREE}/tsconfig.json`,
+		compilerOptions: {
+			typeRoots: [`${CONFIG}/types/vendor`],
+			types: ["node", "bun"],
+			paths: { tend: [`${CONFIG}/types/modules/packages/tend/src/index.d.ts`], "@ui/*": [`${TREE}/ui/*`] },
+		},
+	});
+	expect(written.lines).toContain(`Type-checked against ${CONFIG}/types, installed by the running daemon ${RUNNING}.`);
+});
+
+test("station types the running daemon has not installed for its own build refuse the sync, naming both builds, before anything is checked or written", async () => {
+	const { fs, body, exec, runs } = runningDaemon("0.0.1-alpha.129");
+	const { tests, commands } = stationTests();
+	const refused = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(refused).toEqual({
+		exitCode: 1,
+		lines: [`Refused: the station types in ${CONFIG}/types were installed by 0.0.1-alpha.129, but the running daemon is ${RUNNING}. The daemon installs its own when it starts; its log says why it did not. Nothing was written.`],
+	});
+	expect(runs.map((run) => run.argv[0])).toEqual(["tend"]);
+	expect(commands).toEqual([]);
+	expect(body(`${STATIONS}/upkeep/station.ts`)).toBe("upkeep v1\n");
+});
+
+test("a daemon that refuses stations.types is checked as before, against the setup's own types, and says so", async () => {
+	const { fs } = world();
+	const exec: SyncExec = async (argv) => argv[0] === "tend"
+		? { exitCode: 1, output: "tend: The Tend session credential cannot reach that procedure.\n" }
+		: { exitCode: 0, output: "" };
+	const { tests } = stationTests();
+	const written = await syncSetup({ fs, exec, tests, source: SOURCE, stations: STATIONS, check: false });
+	expect(written.exitCode).toBe(0);
+	expect(written.lines).toContain(`The running daemon does not report its station types (tend: The Tend session credential cannot reach that procedure.); type-checked against ${TREE}/types as before.`);
 });
 
 test("the stations' tests run as the gate's examples shard: 30s per test, parallel workers, the gate's isolation, kept timings, from examples/", async () => {

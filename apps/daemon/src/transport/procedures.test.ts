@@ -354,6 +354,20 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("stations.types names where this daemon installs station types and the build that runs, to the user and to agents; a daemon without them refuses", async () => {
+    const stationTypes = { directory: "/config/types", tsconfig: "/config/tsconfig.json", build: "0.0.1-alpha.200+0123456789ab" }
+    const { writer, procedures } = await openWorld({ stationTypes })
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
+    expect(await procedures["stations.types"]({})).toEqual(stationTypes)
+    expect(await procedures["stations.types"]({}, agent)).toEqual(stationTypes)
+    const listed = (answer: unknown) => (answer as { tools: Array<{ name: string }> }).tools.find(({ name }) => name === "stations.types")
+    expect(listed(await procedures.tools!({}, agent))).toBeDefined()
+    await writer.close()
+    const bare = await openWorld()
+    await expect(bare.procedures["stations.types"]({})).rejects.toThrow("Only the daemon on the computer that runs the Tend app installs station types.")
+    await bare.writer.close(); await runtime.dispose()
+  })
+
   test("a remote machine's daemon says updates.status is answered on the computer that runs the Tend app", async () => {
     const { writer, procedures } = await openWorld({ updateLine: createRemoteUpdateLine("brian@dev-brian") })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
@@ -1426,7 +1440,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "stations.types", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })

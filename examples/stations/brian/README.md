@@ -98,9 +98,17 @@ setup's `lib/`, whole, and deletes what this tree no longer has. A station's
 `settings.json` and `example-settings.ts` hold the setup's own machine values,
 so they are copied only where the setup has none; `types/` and `node_modules/`
 are never touched. Before writing it type-checks the synced stations against the
-setup's installed-daemon types (`<setup>/types`) and runs this tree's tests, and
-writes nothing when either fails. `--check` lists every drifted file and exits
-non-zero.
+station types of the daemon that runs (`tend call stations.types`: the daemon
+installs its build's types, Bun's included, into its config directory when it
+starts) and runs this tree's tests, and writes nothing when either fails. It
+refuses, naming both builds, when those types were installed by another build
+than the one running. A daemon too old to answer `stations.types` is checked as
+before, against the setup's own `<setup>/types`. `--check` lists every drifted
+file and exits non-zero.
+
+The setup's `scripts/install-runtime-types.ts` is no longer needed for sync-setup:
+Bun's types now come with the daemon's, so it can go once the installed daemon
+answers `stations.types`.
 
 ## What was sanitized
 

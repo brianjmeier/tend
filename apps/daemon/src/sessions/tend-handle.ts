@@ -66,6 +66,7 @@ import type {
   UpdateRequestInput,
   UpdateSnapshotAnswer,
   UpdateStatusAnswer,
+  StationTypesAnswer,
   ReportInput,
   ReportListing,
   LogGroupListing,
@@ -281,6 +282,7 @@ export const makeTendHandle = (options: {
   reports?: StationReports
   readLogGroups?: () => Promise<LogGroupListing>
   readStationHealth?: () => Promise<StationHealthListing>
+  readStationTypes?: () => Promise<StationTypesAnswer>
   memory?: Tend["memory"]
   actor?: StationChangeAuthor
   running: StationMailRun
@@ -379,6 +381,12 @@ export const makeTendHandle = (options: {
       assertReach()
       if (!options.readStationHealth) throw new Error("Station health is not read on this daemon.")
       return options.readStationHealth()
+    },
+    types: async () => {
+      assertLive()
+      assertReach()
+      if (!options.readStationTypes) throw new Error("Only the daemon on the computer that runs the Tend app installs station types.")
+      return options.readStationTypes()
     },
     host: async input => {
       assertLive()

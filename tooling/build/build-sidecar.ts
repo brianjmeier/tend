@@ -3,6 +3,8 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildMetadataDefine } from "./build-id"
 import { writeStationSourceBundle } from "./station-source-bundle"
+import { writePackagedStationTypes } from "./packaged-station-types"
+import { buildIdOf, TEND_BUILD_VERSION } from "../../packages/protocol/src/wire-vocabulary"
 
 import {
   buildLinuxArtifactDescriptor,
@@ -101,6 +103,10 @@ const artifacts = sidecarArtifacts(
 )
 
 await writeStationSourceBundle(projectRoot)
+await writePackagedStationTypes(
+  resolve(projectRoot, "native/tend-shell/binaries/tend-station-sources"),
+  buildIdOf(TEND_BUILD_VERSION, process.env.TEND_BUILD_METADATA),
+)
 
 await buildDaemon(
   entrypoint,

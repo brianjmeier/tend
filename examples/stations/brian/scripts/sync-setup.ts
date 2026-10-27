@@ -75,13 +75,61 @@ const apply = async (fs: SyncFs, changes: readonly Change[], rebase: (path: stri
 	}
 };
 
-const typecheck = async (fs: SyncFs, exec: SyncExec, stations: string, changes: readonly Change[]): Promise<SyncResult | null> => {
+type RunningTypes = { directory: string; tsconfig: string; build: string };
+
+type TypesTarget = { directory: string; compilerOptions: Record<string, unknown>; said: string };
+
+const words = new TextDecoder();
+
+const isRunningTypes = (value: unknown): value is RunningTypes =>
+	typeof value === "object" && value !== null &&
+	["directory", "tsconfig", "build"].every((key) => typeof (value as Record<string, unknown>)[key] === "string");
+
+const runningTypes = async (exec: SyncExec, tree: string): Promise<RunningTypes | string> => {
+	const asked = await exec(["tend", "call", "stations.types"], tree);
+	const said = asked.output.trim().split("\n").at(-1) ?? "";
+	if (asked.exitCode !== 0) return said;
+	try {
+		const answer: unknown = JSON.parse(said);
+		return isRunningTypes(answer) ? answer : `it answered ${said}`;
+	} catch {
+		return `it answered ${said === "" ? "nothing" : said}`;
+	}
+};
+
+const typesTarget = async (fs: SyncFs, exec: SyncExec, tree: string): Promise<TypesTarget | SyncResult> => {
+	const running = await runningTypes(exec, tree);
+	if (typeof running === "string") {
+		return { directory: join(tree, "types"), compilerOptions: {}, said: `The running daemon does not report its station types (${running}); type-checked against ${join(tree, "types")} as before.` };
+	}
+	const stamp = await fs.read(join(running.directory, ".installed-by")).then((bytes) => words.decode(bytes).trim(), () => "no build");
+	if (stamp !== running.build) {
+		return {
+			exitCode: 1,
+			lines: [`Refused: the station types in ${running.directory} were installed by ${stamp}, but the running daemon is ${running.build}. The daemon installs its own when it starts; its log says why it did not. Nothing was written.`],
+		};
+	}
+	const daemonConfig = dirname(running.tsconfig);
+	const options = (JSON.parse(words.decode(await fs.read(running.tsconfig))) as { compilerOptions: { typeRoots: string[]; types: string[]; paths: Record<string, string[]> } }).compilerOptions;
+	const resolved = (target: string) => join(target.startsWith("./types/") ? daemonConfig : tree, target);
+	return {
+		directory: running.directory,
+		compilerOptions: {
+			typeRoots: options.typeRoots.map((root) => join(daemonConfig, root)),
+			types: options.types,
+			paths: Object.fromEntries(Object.entries(options.paths).map(([name, targets]) => [name, targets.map(resolved)])),
+		},
+		said: `Type-checked against ${running.directory}, installed by the running daemon ${running.build}.`,
+	};
+};
+
+const typecheck = async (fs: SyncFs, exec: SyncExec, stations: string, changes: readonly Change[], target: TypesTarget): Promise<SyncResult | null> => {
 	const tree = dirname(stations);
 	const stage = await fs.temporary();
 	try {
 		for (const path of await fs.filesUnder(stations)) await fs.write(join(stage, "contexts", path), await fs.read(join(stations, path)));
 		await apply(fs, changes.filter((change) => change.path.startsWith(`${stations}/`)), (path) => join(stage, "contexts", relative(stations, path)));
-		const config = { extends: join(tree, "tsconfig.json"), include: ["contexts/**/*.ts", "contexts/**/*.tsx"], exclude: TEST_FILES };
+		const config = { extends: join(tree, "tsconfig.json"), compilerOptions: target.compilerOptions, include: ["contexts/**/*.ts", "contexts/**/*.tsx"], exclude: TEST_FILES };
 		await fs.write(join(stage, "tsconfig.json"), new TextEncoder().encode(`${JSON.stringify(config, null, 2)}\n`));
 		const checked = await exec(["tsc", "--noEmit", "-p", join(stage, "tsconfig.json")], stage);
 		if (checked.exitCode === 0) return null;
@@ -91,7 +139,7 @@ const typecheck = async (fs: SyncFs, exec: SyncExec, stations: string, changes: 
 		const needs = one ? "It needs the next install, or must feature-detect what it newly calls" : "They need the next install, or must feature-detect what they newly call";
 		return {
 			exitCode: 1,
-			lines: [`Refused: ${subject} ${one ? "does" : "do"} not type-check against the installed daemon's types in ${join(tree, "types")}. ${needs} and fall back to today's behaviour. Nothing was written.`, ...checked.output.trimEnd().split("\n")],
+			lines: [`Refused: ${subject} ${one ? "does" : "do"} not type-check against the installed daemon's types in ${target.directory}. ${needs} and fall back to today's behaviour. Nothing was written.`, target.said, ...checked.output.trimEnd().split("\n")],
 		};
 	} finally {
 		await fs.remove(stage);
@@ -119,7 +167,9 @@ export const syncSetup = async ({ fs, exec, tests, source, stations, check }: { 
 			],
 		};
 	}
-	const refusedTypes = await typecheck(fs, exec, stations, changes);
+	const target = await typesTarget(fs, exec, tree);
+	if ("exitCode" in target) return target;
+	const refusedTypes = await typecheck(fs, exec, stations, changes, target);
 	if (refusedTypes !== null) return refusedTypes;
 	const tested = await runStationTests(tests);
 	if (!tested.passed) {
@@ -131,6 +181,7 @@ export const syncSetup = async ({ fs, exec, tests, source, stations, check }: { 
 		lines: [
 			...changes.map((change) => `${change.bytes === null ? "deleted" : "wrote"} ${relative(tree, change.path)}`),
 			`${changes.length} files brought in step with tend main.`,
+			target.said,
 			...tested.lines,
 		],
 	};
@@ -155,7 +206,8 @@ const nodeFs: SyncFs = {
 };
 
 const execIn = (tendRepo: string, environment: Readonly<Record<string, string | undefined>>): SyncExec => async (argv, cwd) => {
-	const child = Bun.spawn([join(tendRepo, "node_modules", ".bin", argv[0]!), ...argv.slice(1)], { cwd, env: environment, stdout: "pipe", stderr: "pipe" });
+	const program = argv[0] === "tsc" ? join(tendRepo, "node_modules", ".bin", "tsc") : argv[0]!;
+	const child = Bun.spawn([program, ...argv.slice(1)], { cwd, env: environment, stdout: "pipe", stderr: "pipe" });
 	const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
 	return { exitCode, output: `${stdout}${stderr}` };
 };

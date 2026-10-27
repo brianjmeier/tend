@@ -37,6 +37,7 @@ const write = (path: string, content: string): void => {
 export const installStationTypes = (
   configDirectory: string,
   surface: ServedSurface,
+  build: string,
 ): void => {
   if (!existsSync(configDirectory)) {
     throw new Error(
@@ -62,7 +63,7 @@ export const installStationTypes = (
     `${JSON.stringify(tsconfig, null, 2)}\n`,
   )
   refuseBrokenContract(configDirectory, tsconfig.compilerOptions, emitted)
-  writeFileSync(installedByPath(configDirectory), TEND_BUILD_ID)
+  writeFileSync(installedByPath(configDirectory), build)
 }
 
 export const installStationTypesIfPossible = (
@@ -72,7 +73,7 @@ export const installStationTypesIfPossible = (
   try {
     const skip = stationTypesInstallSkipReason(configDirectory)
     if (skip !== null) return skip
-    installStationTypes(configDirectory, surface)
+    installStationTypes(configDirectory, surface, TEND_BUILD_ID)
     return installedStationTypesSentence(configDirectory)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -199,7 +200,7 @@ const editorTsconfig = (entries: ServedSurface["entries"]) => ({
     noEmit: true,
     skipLibCheck: true,
     typeRoots: ["./types/vendor"],
-    types: ["node"],
+    types: ["node", "bun"],
     lib: ["ES2022", "DOM", "DOM.Iterable"],
     baseUrl: ".",
     paths: {

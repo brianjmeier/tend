@@ -477,6 +477,7 @@ export const buildProcedures = (options: {
   connections?: { rearm(reason: RearmRequest): void }
   updates?: { commit(lease: string): void }
   updateLine?: UpdateLine
+  stationTypes?: { readonly directory: string; readonly tsconfig: string; readonly build: string }
   reports?: Reports
   logGroups?: { machine: string; groups: LogGroups }
   stationHealth?: { machine: string; read(): readonly StationHealth[] }
@@ -889,6 +890,10 @@ export const buildProcedures = (options: {
     },
     "requests.list": async (input, execution) =>
       options.sessions.requests.list(input, requestCallerOf(execution)),
+    "stations.types": async () => {
+      if (options.stationTypes === undefined) speakably("Only the daemon on the computer that runs the Tend app installs station types.")
+      return options.stationTypes
+    },
     "updates.status": async () => {
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.status()
