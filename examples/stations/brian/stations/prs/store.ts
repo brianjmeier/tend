@@ -1355,9 +1355,16 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     return { pr: n, sessionId: fixer.id, status: "after-its-turn" }
   }
 
-  const setDraft = async (n: number, draft: boolean) => {
+  const ownOpen = (n: number, verb: string, notMine: string): PullRequest => {
     const pr = core.subjectOf(n)
-    if (!pr || !isAuthor(pr, io.settings.me)) throw new Error("Only your pull requests can be changed between draft and ready here.")
+    if (pr === undefined) throw new Error(`#${n} isn't an open PR this station tracks; it may be merged or closed.`)
+    if (pr.gh.isMerged) throw new Error(`#${n} is already merged; there's nothing to ${verb}.`)
+    if (!isAuthor(pr, io.settings.me)) throw new Error(notMine)
+    return pr
+  }
+
+  const setDraft = async (n: number, draft: boolean) => {
+    ownOpen(n, "change between draft and ready", "Only your pull requests can be changed between draft and ready here.")
     if (!io.github.setDraft) throw new Error("Changing draft status is unavailable in this station's GitHub connection.")
     await io.github.setDraft(n, draft)
     core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: draft } }))
@@ -1379,11 +1386,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     return evaluated.outstanding.length > 0 || evaluated.assigned.length > 0
   }
 
-  const rewritable = (n: number, done: string): PullRequest => {
-    const pr = core.subjectOf(n)
-    if (pr === undefined || pr.gh.isMerged || !isAuthor(pr, io.settings.me)) throw new Error(`Only your pull requests are ${done} here.`)
-    return pr
-  }
+  const rewritable = (n: number, verb: string, done: string): PullRequest => ownOpen(n, verb, `Only your pull requests are ${done} here.`)
 
   const tellFixer = async (n: number, head: string, words: string): Promise<void> => {
     const fixer = core.memoryOf(n).sessions.fix
@@ -1402,7 +1405,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const movedTo = (n: number, head: Head) => core.amend(n, (item) => ({ ...item, gh: { ...item.gh, head } }))
 
   const rebase = async (n: number, caller: CallerKind) => {
-    const pr = rewritable(n, "rebased")
+    const pr = rewritable(n, "rebase", "rebased")
     const rebased = await io.github.updateBranch(n).catch(async (error: unknown) => {
       await scopeRefused(n, "rebase", error)
       throw error
@@ -1419,7 +1422,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const squash = async (n: number, caller: CallerKind) => {
-    const pr = rewritable(n, "squashed")
+    const pr = rewritable(n, "squash", "squashed")
     const squashed = await io.git.squash(n, { branch: pr.gh.headRef, base: pr.gh.baseRef, title: pr.gh.title })
     if (squashed.kind === "conflict") {
       core.quicken()
@@ -1509,8 +1512,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     close: async (n: number) => {
-      const pr = core.subjectOf(n)
-      if (pr === undefined || pr.gh.isMerged || !isAuthor(pr, io.settings.me)) throw new Error("Only your pull requests are closed here.")
+      ownOpen(n, "close", "Only your pull requests are closed here.")
       if (io.github.close === undefined) throw new Error("Closing a pull request is unavailable: this station's GitHub connection offers no close.")
       await io.github.close(n)
       core.quicken()

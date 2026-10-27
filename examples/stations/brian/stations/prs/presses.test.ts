@@ -755,6 +755,21 @@ describe("Rebase and Squash from the PR's menu", () => {
 		await expect(tend.press.squash(3462)).rejects.toThrow("Only your pull requests");
 		expect(rewrites(tend)).toEqual([]);
 	});
+
+	test("a refusal names why: merged, untracked, or someone else's", async () => {
+		const tend = await standing({ prs: [mine({ remembered: { session: { id: "sess-rest", state: "resting", role: "fix" } } }), theirs({ number: 3463 })] });
+		tend.github(3462, { isMerged: true });
+		await tend.tick();
+		const draft = (pr: number) => tend.store().actions.setDraft(pr, true);
+		for (const press of [tend.press.rebase, tend.press.squash, tend.press.close, draft]) {
+			await expect(press(3462)).rejects.toThrow("#3462 is already merged; there's nothing to");
+			await expect(press(4033)).rejects.toThrow("#4033 isn't an open PR this station tracks; it may be merged or closed.");
+			await expect(press(3463)).rejects.toThrow("Only your pull requests");
+		}
+		await expect(tend.press.rebase(3462)).rejects.toThrow("#3462 is already merged; there's nothing to rebase.");
+		await expect(tend.press.close(3462)).rejects.toThrow("#3462 is already merged; there's nothing to close.");
+		expect(rewrites(tend)).toEqual([]);
+	});
 });
 
 describe("Send to Workers moves the PR's fixer to Workers", () => {
