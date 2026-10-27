@@ -174,6 +174,9 @@ const specBlock = (spec: Spec): string[] => [
 
 const INSTALL_LINE = "Station code reaches Brian's live setup before he installs. Any daemon procedure or kit field your station code newly calls is feature-detected (`typeof tend.<path> === \"function\"`, `field !== undefined`) and falls back to today's behaviour, with a test that runs the station against a tend lacking it."
 
+const alreadyLandedLine = (held: Case): string =>
+  `Before you build and again before you push, \`git fetch\` and look on origin/main for a commit whose trailer names your case (\`${held.id} · UPK-\`). If one is there, another builder landed it: stop at once and call \`actions.upkeep.hold\` with "already landed" and that commit.`
+
 const landingLines = (setupStations: string, size: Size): string[] => [
   "",
   "Test first in your clone, the gates green. Commit the done ticket with the fix, then push to tend main.",
@@ -187,6 +190,7 @@ export const buildBrief = (held: Case, spec: Spec, report: Report | null, setupS
   `${held.id} — ${held.title}`,
   "",
   ...BUILD,
+  alreadyLandedLine(held),
   "",
   ...specBlock(spec),
   ...landingLines(setupStations, spec.size),
@@ -195,6 +199,7 @@ export const buildBrief = (held: Case, spec: Spec, report: Report | null, setupS
 
 export const rebuildWords = (held: Case, spec: Spec, setupStations: string): string => [
   `${held.id}: the keeper settled what you held on. Build the spec as it stands now.`,
+  alreadyLandedLine(held),
   "",
   ...specBlock(spec),
   ...landingLines(setupStations, spec.size),

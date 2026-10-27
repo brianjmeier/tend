@@ -294,6 +294,7 @@ export const toBuild = (state: State, at: number, buildersAtOnce: number): reado
 
 export const buildStarted = (state: State, id: string, session: string): { state: State; held: Case | null } => {
   const queued = caseNamed(state, id)
+  if (queued.phase === "building" && queued.builder === session) return { state, held: queued }
   if (queued.phase !== "queued") return { state, held: null }
   const next: Case = { ...queued, phase: "building", builder: session, startFailure: null, stopped: false, revived: false }
   return { state: replaced(state, next), held: next }

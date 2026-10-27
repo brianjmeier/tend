@@ -1363,14 +1363,41 @@ test("a health run stopped before it starts ends cleanly and draws nothing", asy
   expect(f.lastDraw()).toBeUndefined()
 })
 
-test("a landed call stopped while it starts the next builder returns at once and records no half-started builder", async () => {
+const settled = async () => { for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setImmediate(resolve)) }
+
+const liveBuildersOf = (f: ReturnType<typeof fixture>, id: string) =>
+  f.kit.props().filter((session) => session.alive && (session.displayName.startsWith(`${id} · `) || session.displayName.includes(`${id} — `)))
+
+const caseOnDisk = (f: ReturnType<typeof fixture>, id: string) =>
+  (JSON.parse(readFileSync(f.settings.statePath, "utf8")) as { cases: { id: string; phase: string; builder: string | null }[] }).cases.find((held) => held.id === id)!
+
+const twoSpecced = async () => {
   const f = fixture({ asks: true, buildersAtOnce: 1 })
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
   const keeper = f.keeper().id
   await f.invoke("writeSpec", f.spec, f.as(keeper))
   await f.invoke("writeSpec", { ...f.spec, report: "R-2" }, f.as(keeper))
-  const builder = f.builders()[0]!.id
+  return { f, keeper, builder: f.builders()[0]!.id }
+}
+
+const stoppedAfterSpawn = async (stopping: (f: ReturnType<typeof fixture>, stop: AbortController) => void) => {
+  const { f, builder } = await twoSpecced()
+  f.holdNextSpawn()
+  const stop = f.stoppable()
+  const landing = f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
+  await f.spawnHeld()
+  f.releaseSpawn()
+  await new Promise((resolve) => setImmediate(resolve))
+  stopping(f, stop)
+  await landing
+  await f.drain()
+  await settled()
+  return f
+}
+
+test("a landed call stopped while it starts the next builder returns at once, records no half-started builder, and leaves no unrecorded builder alive", async () => {
+  const { f, builder } = await twoSpecced()
   f.holdNextSpawn()
   const stop = f.stoppable()
   const landing = f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
@@ -1379,10 +1406,32 @@ test("a landed call stopped while it starts the next builder returns at once and
   expect(await within100ms(landing)).toStartWith("refused: ")
   f.releaseSpawn()
   await f.drain()
-  await new Promise((resolve) => setImmediate(resolve))
-  const cases = (JSON.parse(readFileSync(f.settings.statePath, "utf8")) as { cases: { id: string; phase: string; builder: string | null }[] }).cases
-  expect(cases.find((held) => held.id === "R-1")!.phase).not.toBe("building")
-  expect(cases.find((held) => held.id === "R-2")).toMatchObject({ phase: "queued", builder: null })
+  await settled()
+  expect(caseOnDisk(f, "R-1").phase).not.toBe("building")
+  expect(caseOnDisk(f, "R-2")).toMatchObject({ phase: "queued", builder: null })
+  f.stoppable()
+  await f.loop()
+  const live = liveBuildersOf(f, "R-2")
+  expect(live).toHaveLength(1)
+  expect(caseOnDisk(f, "R-2")).toMatchObject({ phase: "building", builder: live[0]!.id })
+})
+
+test("a pass stopped after a builder spawned but before its lease is written starts no second builder for that case", async () => {
+  const f = await stoppedAfterSpawn((_, stop) => stop.abort(new Error("the upkeep loop pass has run for 10 minutes")))
+  f.stoppable()
+  await f.loop()
+  const live = liveBuildersOf(f, "R-2")
+  expect(live).toHaveLength(1)
+  expect(caseOnDisk(f, "R-2")).toMatchObject({ phase: "building", builder: live[0]!.id })
+})
+
+test("a station reload after a builder spawned but before its lease is written starts no second builder for that case", async () => {
+  const f = await stoppedAfterSpawn((fixed, stop) => { stop.abort(new Error("the activation retired")); fixed.reactivate() })
+  f.stoppable()
+  await f.loop()
+  const live = liveBuildersOf(f, "R-2")
+  expect(live).toHaveLength(1)
+  expect(caseOnDisk(f, "R-2")).toMatchObject({ phase: "building", builder: live[0]!.id })
 })
 
 test("a pass over a minute logs its slowest steps in one line", async () => {

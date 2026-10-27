@@ -18,6 +18,14 @@ test("every build brief syncs the live setup with sync-setup once the fix is on 
   }
 })
 
+test("every build brief tells the builder to stop and hold as already landed when its case's ticket is on origin/main", () => {
+  for (const brief of [...briefsOf("reload"), ...briefsOf("install")]) {
+    expect(brief).toContain("origin/main")
+    expect(brief).toContain("`R-9 · UPK-`")
+    expect(brief).toContain("stop at once and call `actions.upkeep.hold` with \"already landed\"")
+  }
+})
+
 test("an install-size brief says station code reaches Brian before his install, so what it newly calls is feature-detected; a reload brief does not", () => {
   for (const brief of briefsOf("install")) {
     expect(brief).toContain("feature-detected")

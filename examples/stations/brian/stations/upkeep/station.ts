@@ -154,8 +154,8 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const runner = seams.commands(tend)
     return { run: (argv, options) => runner.run(argv, { ...options, signal: stopOf() }) }
   }
-  const upkeepFile = storedAt(settings.statePath, STATE_FILE, inTurn)
-  const fixesFile = storedAt(settings.fixesPath, FIXES_FILE, inTurn)
+  const upkeepFile = storedAt(settings.statePath, STATE_FILE, { inTurn, always: series })
+  const fixesFile = storedAt(settings.fixesPath, FIXES_FILE, { inTurn, always: series })
   const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
     const stations = stationRowsOf(await fixesFile.read(), failingStationsOf(health ?? NO_HEALTH, stationId))
     await tend.draw(drawOf(await upkeepFile.read(), listing, groups, offered, stations, kept))
@@ -328,13 +328,16 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     catch (error) { console.error(`[upkeep] ${closed.id}: could not rest its builder:`, error) }
   }
 
+  const unrecordedBuilderOf = (ctx: StationProps, queued: Case): string | null =>
+    ctx.sessions.find((session) => session.alive && (session.displayName.startsWith(`${queued.id} · `) || session.displayName.includes(`${queued.id} — `)))?.id ?? null
+
   const startBuilder = async (tend: UpkeepTend, ctx: StationProps, queued: Case): Promise<void> => {
     const spec = queued.spec!
     const setupStations = setupStationsOf(settings.setup)
     const spawn = async () => ({ id: await delegateOnLadder(tend, ctx, buildBrief(queued, spec, reportOfCase(listing, queued), setupStations), settings.workspaceRepo) })
-    const provided = await findOrCreateSession(tend.sessions, queued.builder, spawn)
+    const provided = await findOrCreateSession(tend.sessions, queued.builder ?? unrecordedBuilderOf(ctx, queued), spawn)
     if (provided.how !== "created") await tell(tend, ctx, provided.id, rebuildWords(queued, spec, setupStations), newRequestId())
-    const started = await upkeepFile.update((standing) => {
+    const started = await upkeepFile.record((standing) => {
       const built = buildStarted(standing, queued.id, provided.id)
       return { next: built.state, value: built.held }
     })

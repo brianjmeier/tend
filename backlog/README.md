@@ -330,6 +330,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-176 — PRs station: one progress comment per review or fix run, edited in place, naming what we check and the experiments we run](upkeep/issues/176-prs-progress-comment-edited-in-place.md) | bug | done |
 | [UPK-177 — Log groups keep each failure's reason and its subjects apart, and mail to a resting session revives it or waits quietly](upkeep/issues/177-log-groups-keep-reasons-and-subjects-apart.md) | bug | done |
 | [UPK-178 — A provider's content_filter refusal hands the conversation to a configured refusal fallback (Kimi K3 by default)](upkeep/issues/178-provider-refusal-hands-over-to-refusal-fallback.md) | bug | done |
+| [UPK-179 — A builder start stopped or reloaded between spawn and lease never leaves a second builder on the case](upkeep/issues/179-one-builder-per-case-even-when-a-start-is-stopped.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
