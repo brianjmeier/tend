@@ -24,6 +24,7 @@ Causes, each reproduced with a fake program on Pi, Claude Code, Codex and OpenCo
   - held messages do not drain, and the empty-turn nudge is not sent;
   - a turn the program starts on its own is stopped again and reads "stopping" until it settles.
 - The latch clears on the person's next send, which goes ahead of everything held, or on Continue. Held messages then go after it in order. A stop that fails restores the latch as it was.
+- A message the person queued before the stop is their next send: it goes once the stopped turn ends and releases the latch, and what else waited goes after it. (The app's Stop recalls those messages into the composer first; this is for the plain abort verb, which the install gate's update hold uses.)
 - After `STOP_GRACE_MS` (5 s), a turn still running after the stop is cut by putting the conversation to rest (the existing hard stop), recorded as interrupted by the person.
 - A relaunch carries the latch to the new child, so Stop before any answer (`recall`, UPK-109), whose rewind relaunches, still holds what waited.
 - A station's stop (`by: "tend"`, e.g. the permission checker's) sets no latch: its own verdict after the stop is still delivered.
@@ -35,4 +36,5 @@ Size: install.
 
 ## Comments
 
-- Landed in the commit that adds this ticket.
+- Landed in fd52849.
+- The update hold in `tests/acceptance/conversation.gate.ts` (steady-whale, 2026-10-26) waited forever after that commit: the latch held the person's own queued message, so the conversation never went idle. Fixed in the follow-up commit: the person's own queued message goes after the stop.

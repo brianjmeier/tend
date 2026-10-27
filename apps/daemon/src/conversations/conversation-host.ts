@@ -3284,9 +3284,11 @@ export const createConversationHost = (options: {
     for (const prompt of dropped) prompt.told.dropped(dropping)
   }
 
+  const isPersons = (prompt: HeldPrompt): boolean => prompt.from.kind === "person"
+
   const canDrain = (entry: Running): boolean => {
     const id = entry.sessionId
-    return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null && !entry.isStopLatched &&
+    return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null && (!entry.isStopLatched || (held.get(id) ?? []).some(isPersons)) &&
       !switching.has(id) && !governing.has(id) && !acting.has(id)
   }
 
@@ -3304,7 +3306,8 @@ export const createConversationHost = (options: {
     report(entry.scope, async () => {
       try {
         await withGate(id, async () => {
-          const standing = held.get(id) ?? []
+          const isReleasing = entry.isStopLatched
+          const standing = isReleasing ? (held.get(id) ?? []).filter(isPersons) : held.get(id) ?? []
           if (standing.length === 0 || !canDrain(entry)) return
           const count = firstTurnOf(standing.map(prompt => ({ prompt, attachments: prompt.attachments ?? [] })), entry.transport.promptLimits, turn => heldTextOf(turn.map(held => held.prompt)))
           const taken = standing.slice(0, count)
@@ -3316,6 +3319,7 @@ export const createConversationHost = (options: {
           }
           held.set(id, (held.get(id) ?? []).filter(prompt => !taken.includes(prompt)))
           showHeld(entry)
+          if (isReleasing) entry.isStopLatched = false
           entry.isTurnOver = false
           const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry), voice)
             .catch((error: unknown) => {
@@ -3328,6 +3332,7 @@ export const createConversationHost = (options: {
             for (const prompt of taken) prompt.told.spoken()
           } else {
             entry.isTurnOver = true
+            if (isReleasing) entry.isStopLatched = true
             for (const prompt of taken) prompt.told.dropped({ kind: "failed", why: "the turn carrying it did not start" })
           }
         })

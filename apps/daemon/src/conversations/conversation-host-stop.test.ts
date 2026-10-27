@@ -131,6 +131,16 @@ test("a wake the program starts on its own after the stop is stopped again: noth
   expect(aborts()).toBe(2)
 })
 
+test("the person's own message queued before the stop is their next send: it goes when the stopped turn ends, and mail waits behind it", async () => {
+  const { host } = await world()
+  const id = await running(host, piProgram("fake-pi"))
+  await host.prompt(id, { delivery: "queue", message: "queued before the stop", recall: null }, PERSON)
+  await host.abort(id, "person")
+  await host.deliverMail(id, "a waiting mail", "queue", "now")
+  await until(() => said(host, id).includes("You said: queued before the stop") && said(host, id).includes("a waiting mail") && statusOf(host, id) === "idle" ? true : undefined, "the person's message, then the mail")
+  expect(said(host, id).indexOf("a waiting mail")).toBeGreaterThan(said(host, id).indexOf("You said: queued before the stop"))
+})
+
 test("a station's stop latches nothing: its own steer after the stop is delivered at once", async () => {
   const { host } = await world()
   const id = await running(host, fakeProgram)
