@@ -267,6 +267,11 @@ map and its pan/zoom camera are gone, and the rest are regions.
 
 ## 7. Slices
 
+> [`modules.md`](modules.md) now owns build order and parallelism. Its "App
+> slices 0–16 mapped to modules" table says which modules build each slice
+> below. Slice 10 is built as port-rebuild's Rebuild 1 says (pages and
+> comments), not with the drawing tools named here.
+
 Each slice starts with its failing test. Component tests run in Playwright WebKit
 against the web build; render tests use `dioxus-ssr`. A daemon test is `--ignored`
 and runs against the isolated daemon under `.cache/dioxus-poc/`. From slice 2 on,

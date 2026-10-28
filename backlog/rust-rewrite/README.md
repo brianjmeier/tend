@@ -118,6 +118,8 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
 
 ## Phases
 
+Build order and parallelism: [`modules.md`](modules.md) splits the plan and the ports into modules agents build in parallel, in waves.
+
 0. **Spikes** — `issues/00-spikes.md`.
 1. **Proof of concept** — wire types generated from `packages/tend/src/catalogue.ts`;
    the shell's Tauri-free code split into crates; a Dioxus desktop app that shows a
