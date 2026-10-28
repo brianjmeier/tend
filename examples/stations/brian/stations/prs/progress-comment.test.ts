@@ -126,12 +126,12 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 });
 
 describe("actions.prs.progress is the lane holder's alone", () => {
-	test("a self-review round is refused and posts nothing", async () => {
+	test("a self-review round is answered quietly and posts nothing", async () => {
 		const tend = await standing({ prs: [{ number: 7, author: ME, ci: "green" }] });
 		await tend.press.review(7);
 		await tend.tick();
 		expect(tend.store().subjectOfSession("sess-1")?.lane).toBe("self-review");
-		await expect(tend.reports.progress("sess-1", { pr: 7, step: "Understand the change" })).rejects.toThrow(/self-review/i);
+		expect(await tend.reports.progress("sess-1", { pr: 7, step: "Understand the change" })).toEqual({ accepted: false, why: "a self-review keeps no comment" });
 		expect(commented(tend).filter((event) => event.body.includes("tend:"))).toEqual([]);
 		expect(edited(tend)).toEqual([]);
 	});

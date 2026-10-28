@@ -1188,11 +1188,11 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     return owner === null ? null : { pr: owner.key, lane: owner.lane }
   }
   /** A review or fix worker's word on where its run stands, kept in the PR's progress comment. */
-  const progress = async (sessionId: string, input: ProgressInput) => {
+  const progress = async (sessionId: string, input: ProgressInput): Promise<{ accepted: true; pr: number } | { accepted: false; why: string }> => {
     const subject = subjectOfSession(sessionId)
     if (subject === null) throw new ProgressRefused(`Session ${sessionId} holds no review or fix on a pull request, so it has no progress to report.`)
     if (subject.pr !== input.pr) throw new ProgressRefused(`This session works on #${subject.pr}, not #${input.pr}.`)
-    if (subject.lane === "self-review") throw new ProgressRefused("A self-review stays private: it keeps no progress comment. File its outcome with actions.prs.report.")
+    if (subject.lane === "self-review") return { accepted: false, why: "a self-review keeps no comment" }
     const pr = core.subjectOf(subject.pr)
     if (!isRunLane(subject.lane) || pr === undefined) throw new ProgressRefused(`Only a review or fix reports progress; this session's ${subject.lane} work on #${subject.pr} keeps no progress comment.`)
     await runComments.report(pr.gh, subject.lane, callOf(input))

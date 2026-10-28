@@ -130,6 +130,7 @@ describe("the self-review brief", () => {
 		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
 		expect(brief).not.toMatch(/Brian/);
+		expect(brief).toContain("Do not call actions.prs.progress; a self-review keeps no comment. File the outcome with actions.prs.report.");
 	});
 
 	test("a later round names what the last round asked for, so its new reviewer checks each finding at the new head", () => {

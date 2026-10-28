@@ -338,6 +338,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-184 — A person's or a station's message held behind a turn waits through a rest and goes when the session wakes](upkeep/issues/184-held-prompts-wait-through-a-rest.md) | bug | done |
 | [UPK-185 — PR comments: quieter leaves, a loading phrase and a sign-off that change each time, and no "(running as @brian)"](upkeep/issues/185-pr-comments-quieter-leaves-varied-words.md) | bug | done |
 | [UPK-186 — An agent can request the reviewer Brian named in its own conversation, checked by its Safety reviewer against his words](upkeep/issues/186-request-review-on-brians-words.md) | bug | done |
+| [UPK-187 — A self-review is told not to report progress, and a stray call is answered quietly](upkeep/issues/187-self-review-keeps-no-progress-quietly.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

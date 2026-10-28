@@ -831,8 +831,8 @@ the reason on the desk.
 The desk's Send to Workers turns its tab into the Worker's conversation) ·
 `mute` · `unmute` ·
 `progress` (a review or fix worker's step or experiment, kept in the PR's
-progress comment; refused for a self-review and for any session not holding
-the PR's review or fix) ·
+progress comment; a self-review is answered `accepted: false` and posts
+nothing; refused for any session not holding the PR's review or fix) ·
 `push` (the fixer that held its commit is told to push) ·
 `post` (a draft of a head that moved is not posted: the reviewer is woken to
 review the diff since, and the draft waits for its replacement) · `discard` ·

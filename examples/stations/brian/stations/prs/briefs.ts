@@ -224,6 +224,7 @@ const earlierRound = (earlier: Review, head: string) => earlierRoundWords(
 export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | null) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${standingOf(pr, me)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. This review stays inside Tend: never post, comment or review on GitHub.",
+  "Do not call actions.prs.progress; a self-review keeps no comment. File the outcome with actions.prs.report.",
   earlier !== null && earlierRound(earlier, pr.gh.head),
   SELF_REVIEW_PREPARATION,
   SELF_REVIEW_LANDING,
