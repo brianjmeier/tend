@@ -1490,8 +1490,9 @@ describe("carried trees", () => {
       recorded.push({ operation, path })
       await hooks.beforeMutation?.(operation, path)
     }
+    const entered: string[] = []
     const filesystem: CarryFilesystem = {
-      entry: path => nodeCarryFilesystem.entry(path),
+      entry: path => { entered.push(path); return nodeCarryFilesystem.entry(path) },
       read: path => nodeCarryFilesystem.read(path),
       readLink: path => nodeCarryFilesystem.readLink(path),
       list: path => nodeCarryFilesystem.list(path),
@@ -1503,16 +1504,16 @@ describe("carried trees", () => {
       removeTree: async path => { await mutate("removeTree", path); await nodeCarryFilesystem.removeTree(path) },
       makeDirectory: async path => { await mutate("makeDirectory", path); await nodeCarryFilesystem.makeDirectory(path) },
     }
-    return { filesystem, recorded, hooks }
+    return { filesystem, recorded, hooks, entered }
   }
 
   const openCarried = async (options: { readonly run?: CarryRunner; readonly maximumFiles?: number } = {}) => {
     const world = await openWorld(undefined, options.maximumFiles)
     const clock = testClock({ startsAt: 0 })
     const ran: Array<{ command: string; cwd: string; environment: Readonly<Record<string, string>> }> = []
-    const { filesystem, recorded, hooks } = recordingFilesystem()
+    const { filesystem, recorded, hooks, entered } = recordingFilesystem()
     const run: CarryRunner = options.run ?? (async input => { ran.push({ command: input.command, cwd: input.cwd, environment: input.environment }); return { exitCode: 0, stderr: "" } })
-    const controller = startRemoteHostingController({ carry: { filesystem, run, timers: clock, runDeadlineMs: 60_000 },
+    const controller = startRemoteHostingController({ carry: { filesystem, run, timers: clock, clock, log: () => {}, runDeadlineMs: 60_000 },
       randomId: testIds(100), runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot,
       machineId: world.machineId, hosting: world.host, writer: world.writer, ...(options.maximumFiles === undefined ? {} : { maximumFiles: options.maximumFiles }) })
     const station = syncInput(world.machineId, "a".repeat(64), "Carrier")
@@ -1524,8 +1525,35 @@ describe("carried trees", () => {
       await controller.syncCarry({ machineId: world.machineId, stationId: "workers", carry: carried })
       return controller.activateCarry({ machineId: world.machineId, stationId: "workers", carry: { slot: carried.slot, digest: carried.digest } })
     }
-    return { world, controller, clock, ran, recorded, hooks, slot, carry, read: (path: string) => readFile(join(slot, path), "utf8") }
+    return { world, controller, clock, ran, recorded, hooks, entered, slot, carry, read: (path: string) => readFile(join(slot, path), "utf8") }
   }
+
+  test("the same carry activated again within a minute answers from its last walk, and walks the tree again after the minute", async () => {
+    const carried = await openCarried()
+    const files = [{ path: "ours.md", text: "one" }, { path: "pi/lessons.md", text: "one" }]
+    const first = await carried.carry(files, ["true"])
+    const walked = () => carried.entered.filter(path => path.startsWith(carried.slot)).length
+    const once = walked()
+    expect(once).toBeGreaterThan(0)
+    await carried.clock.advance(30_000)
+    expect(await carried.carry(files, ["true"])).toEqual(first)
+    expect(walked()).toBe(once)
+    expect(carried.ran).toHaveLength(1)
+    await carried.clock.advance(30_000)
+    expect(await carried.carry(files, ["true"])).toMatchObject({ conflicts: [], runFailed: null })
+    expect(walked()).toBeGreaterThan(once)
+    expect(carried.ran).toHaveLength(2)
+  })
+
+  test("a carry that met conflicts walks again at once, so a fix on the machine is seen", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "ours.md", text: "one" }])
+    await writeFile(join(carried.slot, "ours.md"), "the machine's")
+    const files = [{ path: "ours.md", text: "two" }]
+    expect((await carried.carry(files)).conflicts).toHaveLength(1)
+    await writeFile(join(carried.slot, "ours.md"), "one")
+    expect(await carried.carry(files)).toMatchObject({ conflicts: [], written: ["ours.md"] })
+  })
 
   test("each file is written when absent or unchanged since the last carry, left alone when equal, and left byte-identical and reported when the machine changed it", async () => {
     const carried = await openCarried()
@@ -1661,6 +1689,7 @@ describe("carried trees", () => {
     const { digest } = await carried.carry([{ path: "a.md", text: "a" }])
     const activate = (carry: Record<string, unknown>) => carried.controller.activateCarry({ machineId: carried.world.machineId, stationId: "workers", carry: carry as never })
     await expect(activate({ slot: "setup", digest, files: [] })).rejects.toThrow()
+    await carried.clock.advance(60_000)
     await expect(activate({ slot: "setup", digest })).resolves.toMatchObject({ skipped: ["a.md"] })
   })
 
@@ -1709,6 +1738,7 @@ describe("carried trees", () => {
     const landed = await fsPromises.lstat(join(carried.slot, "pi", "current.md"))
     expect(landed.isSymbolicLink()).toBe(true)
     expect(await fsPromises.readlink(join(carried.slot, "pi", "current.md"))).toBe("lessons.md")
+    await carried.clock.advance(60_000)
     expect(await carried.carry(files)).toMatchObject({ written: [], deleted: [], skipped: ["pi/lessons.md", "pi/current.md"], conflicts: [] })
   })
 

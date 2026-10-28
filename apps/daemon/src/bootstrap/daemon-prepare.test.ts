@@ -14,7 +14,7 @@ import {
 } from "../state/state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { openStateDocumentStore } from "../state/state-document-store"
-import { sessionFilesIn } from "../state/session-files"
+import { NODE_SESSION_DISK, sessionFilesIn } from "../state/session-files"
 import { nodePrepareFilesystem, runDaemonPrepare, type DaemonPrepareIo } from "./daemon-prepare"
 
 const temporary = temporaryDirectories()
@@ -175,7 +175,7 @@ test("a document kept as a spine and its parts dry-runs whole, reading the parts
     now: testClock({ startsAt: 1_000_000_000_000 }).now,
     log: { info: () => {}, warn: () => {}, error: () => {} },
     emptyDocument: emptyStateDocument,
-    files: sessionFilesIn(directory, { warn: () => {} }),
+    files: sessionFilesIn(directory, { warn: () => {} }, NODE_SESSION_DISK),
   })
   await store.save({ ...emptyStateDocument(), revision: 12 })
   const { io, out, err } = await prepareIo()

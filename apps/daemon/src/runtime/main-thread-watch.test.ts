@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { watchMainThread } from "./main-thread-watch"
+import { countLoad, watchMainThread } from "./main-thread-watch"
 import type { Clock } from "./timers"
 
 const fakeClock = () => {
@@ -29,7 +29,7 @@ describe("the main-thread watch", () => {
   test("a beat that comes more than a second late warns, naming each operation by the time its own step held the thread", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
     await watch.during("the prs loop pass", async () => { hold(400) })
     await watch.during("boards.present", async () => { hold(1_000) })
     await watch.during("the prs loop pass", async () => { hold(50) })
@@ -43,7 +43,7 @@ describe("the main-thread watch", () => {
   test("a block names only the operation that held the thread, never a long poll left pending", async () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
     const listen = watch.during("boards.capture.listen", () => new Promise<void>(() => {}))
     beatAfter(250)
     await watch.during("boards.present", async () => { hold(1_300) })
@@ -57,7 +57,7 @@ describe("the main-thread watch", () => {
     const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
     const frames = [null, "readPart (state-parts.ts:40)"]
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => frames.shift() ?? null })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => frames.shift() ?? null, cpuMs: () => 0 })
     beatAfter(250)
     await watch.during("tools", async () => { hold(1_100.4) })
     beatAfter(250)
@@ -67,7 +67,7 @@ describe("the main-thread watch", () => {
   test("beats on time and a late beat with nothing running stay quiet or say so", () => {
     const { clock, beatAfter } = fakeClock()
     const warnings: string[] = []
-    watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
     beatAfter(250)
     beatAfter(1_200)
     expect(warnings).toEqual([])
@@ -78,12 +78,51 @@ describe("the main-thread watch", () => {
   test("an operation that throws at once still rejects, and stop clears the beat", async () => {
     const { clock, beatAfter, cleared } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => 0 })
     await expect(watch.during("sessions.draft", () => { throw new Error("no") })).rejects.toThrow("no")
     beatAfter(250)
     beatAfter(1_500)
     expect(warnings).toEqual(["[tend] the main thread was blocked for 1250 ms while no named operation ran."])
     watch.stop()
     expect(cleared()).toBe(1)
+  })
+
+  test("a busy minute logs one line naming the most called operations, their callers, counts and the reads each caused", async () => {
+    const { clock, beatAfter } = fakeClock()
+    let cpu = 0
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    for (let call = 0; call < 40; call++) {
+      await watch.during('sessions.transcript from station "workers"', async () => {
+        await Promise.resolve()
+        countLoad("sent-turn reads")
+        countLoad("skill-directory opens")
+        countLoad("skill-directory opens")
+      })
+    }
+    await watch.during("boards.present", async () => {})
+    countLoad("carry walks")
+    cpu = 45_000
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    expect(warnings).toEqual([
+      '[tend] the main thread was busy 75% of the last 60 s. Most called: sessions.transcript from station "workers" ×40 (40 sent-turn reads, 80 skill-directory opens), boards.present ×1; outside any call: 1 carry walks.',
+    ])
+    watch.stop()
+  })
+
+  test("a quiet minute logs no tally, and its counts do not carry into the next", async () => {
+    const { clock, beatAfter } = fakeClock()
+    let cpu = 0
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null, cpuMs: () => cpu })
+    await watch.during("sessions.transcript", async () => { countLoad("sent-turn reads") })
+    cpu = 6_000
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    expect(warnings).toEqual([])
+    await watch.during("boards.present", async () => {})
+    cpu = 66_000
+    for (let beat = 0; beat < 240; beat++) beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was busy 100% of the last 60 s. Most called: boards.present ×1."])
+    watch.stop()
   })
 })

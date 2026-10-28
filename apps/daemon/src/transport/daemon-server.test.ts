@@ -50,7 +50,7 @@ import {
   type StoredInvocationAnswer,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import { sessionFilesIn } from "../state/session-files"
+import { NODE_SESSION_DISK, sessionFilesIn } from "../state/session-files"
 import {
   TEND_BUILD_ID,
   type ArtifactGeneration,
@@ -2159,7 +2159,7 @@ describe("invocation ids", () => {
       return current
     }
     const writer: StateWriter = {
-      files: sessionFilesIn(directory, { warn: () => {} }),
+      files: sessionFilesIn(directory, { warn: () => {} }, NODE_SESSION_DISK),
       current: () => current,
       change: async (update) => apply((document) => update(document)?.document),
       write: async (update) => apply(update),

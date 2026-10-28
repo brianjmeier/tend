@@ -15,7 +15,7 @@ import {
 } from "./state-document-store"
 import { encodeStateDocumentFile } from "./state-document-version"
 import { STATE_PARTS_DIRECTORY } from "./state-document-parts"
-import { sessionFilesIn } from "./session-files"
+import { NODE_SESSION_DISK, sessionFilesIn } from "./session-files"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -35,7 +35,7 @@ const openStore = (directory: string, buildId: string) =>
     now: testClock({ startsAt: 1_000_000_000_000 }).now,
     log: quietLog,
     emptyDocument: emptyStateDocument,
-    files: sessionFilesIn(directory, quietLog),
+    files: sessionFilesIn(directory, quietLog, NODE_SESSION_DISK),
   })
 
 const open = async (directory: string, buildId: string) => (await openStore(directory, buildId)).opened
@@ -247,7 +247,7 @@ test("a before slot another build's spine fills keeps the parts it names", async
     now: testClock({ startsAt: 1_000_000_000_000 }).now,
     log: quietLog,
     emptyDocument: emptyStateDocument,
-    files: sessionFilesIn(directory, quietLog),
+    files: sessionFilesIn(directory, quietLog, NODE_SESSION_DISK),
   })
   const first = documentWith(1, { "sess-a": "from alpha.88" })
   await earlier.save(first)

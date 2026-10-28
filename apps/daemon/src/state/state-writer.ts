@@ -4,7 +4,7 @@ import { lstat, mkdir } from "node:fs/promises"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { daemonLog } from "../runtime/daemon-log"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { sessionFilesIn, type SessionFileKeep, type SessionFileReads } from "./session-files"
+import { NODE_SESSION_DISK, sessionFilesIn, type SessionFileKeep, type SessionFileReads } from "./session-files"
 import { createDurableDocument } from "./durable-document"
 
 import {
@@ -141,7 +141,7 @@ export const openStateWriter = async (options: {
 
   await prepareStateDirectory(options.stateDirectory)
 
-  const files = sessionFilesIn(options.stateDirectory, log)
+  const files = sessionFilesIn(options.stateDirectory, log, NODE_SESSION_DISK)
   const store = await openStateDocumentStore({
     stateDirectory: options.stateDirectory,
     buildId,

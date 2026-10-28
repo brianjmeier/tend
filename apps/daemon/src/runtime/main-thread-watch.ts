@@ -1,8 +1,41 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import type { Clock } from "./timers"
 
 const BEAT_MS = 250
 const BLOCKED_MS = 1_000
 const NAMED_HOLDERS = 5
+const TALLY_WINDOW_MS = 60_000
+const BUSY_SHARE = 0.5
+const NAMED_CALLERS = 5
+
+export type LoadKind = "sent-turn reads" | "skill-directory opens" | "carry walks"
+
+type Loads = Map<LoadKind, number>
+type Tally = { calls: number; readonly loads: Loads }
+
+const operating = new AsyncLocalStorage<Loads>()
+const outsideSinks: Loads[] = []
+
+export const countLoad = (kind: LoadKind): void => {
+  const loads = operating.getStore() ?? outsideSinks.at(-1)
+  loads?.set(kind, (loads.get(kind) ?? 0) + 1)
+}
+
+const loadsLine = (loads: Loads): string =>
+  [...loads].map(([kind, count]) => `${String(count)} ${kind}`).join(", ")
+
+const tallyLine = (busy: number, tallies: ReadonlyMap<string, Tally>, outside: Loads): string => {
+  const callers = [...tallies]
+    .sort((left, right) => right[1].calls - left[1].calls)
+    .slice(0, NAMED_CALLERS)
+    .map(([operation, tally]) => tally.loads.size === 0
+      ? `${operation} ×${String(tally.calls)}`
+      : `${operation} ×${String(tally.calls)} (${loadsLine(tally.loads)})`)
+  const most = callers.length === 0 ? " No call ran" : ` Most called: ${callers.join(", ")}`
+  const rest = outside.size === 0 ? "" : `; outside any call: ${loadsLine(outside)}`
+  return `[tend] the main thread was busy ${String(Math.round(busy * 100))}% of the last ${String(TALLY_WINDOW_MS / 1_000)} s.${most}${rest}.`
+}
 
 export type MainThreadWatch = {
   during<T>(operation: string, work: () => Promise<T>): Promise<T>
@@ -25,9 +58,26 @@ export const watchMainThread = (options: {
   clock: Clock
   warn: (line: string) => void
   hottestFrame: () => string | null
+  cpuMs: () => number
 }): MainThreadWatch => {
-  const { clock, warn, hottestFrame } = options
+  const { clock, warn, hottestFrame, cpuMs } = options
   let held = new Map<string, number>()
+  let tallies = new Map<string, Tally>()
+  let outside: Loads = new Map()
+  outsideSinks.push(outside)
+  let windowAt = clock.now()
+  let windowCpu = cpuMs()
+  const closeWindow = (now: number): void => {
+    const cpu = cpuMs()
+    const busy = (cpu - windowCpu) / (now - windowAt)
+    if (busy > BUSY_SHARE) warn(tallyLine(busy, tallies, outside))
+    outsideSinks.splice(outsideSinks.indexOf(outside), 1)
+    tallies = new Map()
+    outside = new Map()
+    outsideSinks.push(outside)
+    windowAt = now
+    windowCpu = cpu
+  }
   let handle: unknown
   let stopped = false
   const arm = (armedAt: number) => {
@@ -41,6 +91,7 @@ export const watchMainThread = (options: {
         warn(`[tend] the main thread was blocked for ${blockedMs} ms while ${holdersLine(held)} ran${hottest}.`)
       }
       held = new Map()
+      if (now - windowAt >= TALLY_WINDOW_MS) closeWindow(now)
       arm(now)
     }, BEAT_MS)
   }
@@ -48,13 +99,17 @@ export const watchMainThread = (options: {
   return {
     during: async (operation, work) => {
       const started = clock.now()
+      const tally = tallies.get(operation) ?? { calls: 0, loads: new Map() }
+      tallies.set(operation, tally)
+      tally.calls += 1
       let pending: ReturnType<typeof work>
-      try { pending = work() }
+      try { pending = operating.run(tally.loads, work) }
       finally { held.set(operation, (held.get(operation) ?? 0) + clock.now() - started) }
       return pending
     },
     stop: () => {
       stopped = true
+      outsideSinks.splice(outsideSinks.indexOf(outside), 1)
       clock.clearTimeout(handle)
     },
   }

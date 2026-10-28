@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { SKILLS_AT_MOST, combinedSkillNames, validSkill, validSkills, validStoredSkills, type LaunchSkills, type SkillManifest, type Skills, type StoredSkills } from "../../../../packages/tend/src/skills"
+import { countLoad } from "../runtime/main-thread-watch"
 import { writeOwnerFile } from "../state/owner-file"
 
 const SKILLS_FOLDER = "tend-skills"
@@ -14,6 +15,7 @@ const skillFileOf = (stateDir: string, name: string): string => join(stateDir, S
 const unsafe = (name: string): Error => new Error(`The recorded skill "${name}" is missing, changed or unsafe; restore its original SKILL.md before continuing.`)
 
 const privateDirectory = async (path: string, create: boolean): Promise<void> => {
+  countLoad("skill-directory opens")
   if (create) {
     await mkdir(path, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error

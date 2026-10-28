@@ -6,6 +6,8 @@ export const carryHostingWithoutSteps = (): CarryHosting => ({
   filesystem: nodeCarryFilesystem,
   run: async ({ command }) => { throw new Error(`This fixture runs no carry step: ${command}`) },
   timers: testClock({ startsAt: 0 }),
+  clock: testClock({ startsAt: 0 }),
+  log: () => {},
   runDeadlineMs: 1_000,
 })
 

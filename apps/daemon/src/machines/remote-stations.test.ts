@@ -7885,7 +7885,7 @@ test("a declared carry crosses to a real host, lands in its slot, and an edit ma
     const machine = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId })
     const ran: Array<{ command: string; environment: Readonly<Record<string, string>> }> = []
     const hosted = startRemoteHostingController({ randomId: testIds(500), runtime, stateDirectory, stationsRoot, machineId, hosting: machine.host, writer: machine.writer,
-      carry: { filesystem: nodeCarryFilesystem, timers: testClock({ startsAt: 0 }), runDeadlineMs: 60_000,
+      carry: { filesystem: nodeCarryFilesystem, timers: testClock({ startsAt: 0 }), clock: testClock({ startsAt: 0 }), log: () => {}, runDeadlineMs: 60_000,
         run: async ({ command, environment }) => { ran.push({ command, environment }); return { exitCode: 0, stderr: "" } } } })
     const client: DaemonChannelClient = {
       openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },

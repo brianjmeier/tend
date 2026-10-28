@@ -420,6 +420,10 @@ const boot = bootDaemonWithRollback({
       clock: { now: () => performance.now(), ...realTimers },
       warn: (line) => daemonLog.warn(line),
       hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
+      cpuMs: () => {
+        const used = process.cpuUsage()
+        return (used.user + used.system) / 1_000
+      },
     })
     runtime.own(() => mainThread.stop(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
@@ -650,7 +654,7 @@ const boot = bootDaemonWithRollback({
             writer,
             changes: stationChanges,
             acceptPublication: publicationAuthority.accept,
-            carry: { filesystem: nodeCarryFilesystem, run: carryStepRunner(launchEnvironment), timers: realTimers, runDeadlineMs: CARRY_RUN_DEADLINE_MS },
+            carry: { filesystem: nodeCarryFilesystem, run: carryStepRunner(launchEnvironment), timers: realTimers, clock: realClock, log: (line) => daemonLog.info(line), runDeadlineMs: CARRY_RUN_DEADLINE_MS },
           })
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())

@@ -1,3 +1,4 @@
+import type { Dirent } from "node:fs"
 import { mkdir, readdir, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -6,6 +7,7 @@ import type { KeptTurn } from "../../../../packages/protocol/src/conversation-pa
 import { decodeSentTurn, decodeTurnSpeaker } from "../../../../packages/protocol/src/conversation-wire"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import type { DaemonLog } from "../runtime/daemon-log"
+import { countLoad } from "../runtime/main-thread-watch"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 import { everySession, type SessionRecord, type StateDocument } from "./state-document"
 
@@ -22,6 +24,16 @@ export type SessionFiles = SessionFileReads & {
   takeBack(keep: SessionFileKeep): Promise<void>
   settle(before: StateDocument, after: StateDocument): Promise<void>
   sweep(document: StateDocument): Promise<void>
+}
+
+export type SessionDisk = {
+  readdir(path: string): Promise<Dirent[]>
+  readFile(path: string): Promise<string>
+}
+
+export const NODE_SESSION_DISK: SessionDisk = {
+  readdir: (path) => readdir(path, { withFileTypes: true }),
+  readFile: (path) => readFile(path, "utf8"),
 }
 
 type Names = { readonly kind: "all" } | { readonly kind: "only"; readonly keys: ReadonlySet<string> }
@@ -99,7 +111,7 @@ export const keepSessionFile = async (stateDirectory: string, { shelf, sessionId
   await writeOwnerFile(pathIn(stateDirectory, shelf, sessionId, key), JSON.stringify(body), 0o600)
 }
 
-export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "warn">): SessionFiles => {
+export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "warn">, disk: SessionDisk): SessionFiles => {
   const reportedCorrupt = new Set<string>()
   const reportCorrupt = (path: string, sessionId: string, key: string, error: unknown): void => {
     if (reportedCorrupt.has(path)) return
@@ -113,7 +125,7 @@ export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "war
 
   const entriesIn = async (directory: string) => {
     try {
-      return await readdir(directory, { withFileTypes: true })
+      return await disk.readdir(directory)
     } catch (error) {
       if (isMissing(error)) return []
       throw error
@@ -122,16 +134,28 @@ export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "war
 
   const textAt = async (path: string): Promise<string | undefined> => {
     try {
-      return await readFile(path, "utf8")
+      return await disk.readFile(path)
     } catch (error) {
       if (isMissing(error)) return undefined
       throw error
     }
   }
 
-  const keep: SessionFiles["keep"] = (kept) => keepSessionFile(stateDirectory, kept)
+  const readTurns = new Map<string, Promise<ReadonlyMap<string, KeptTurn>>>()
+  const changingTurns = async (shelf: Shelf, sessionId: string, change: () => Promise<void>): Promise<void> => {
+    if (shelf !== SENT_TURNS) return change()
+    readTurns.delete(sessionId)
+    try {
+      await change()
+    } finally {
+      readTurns.delete(sessionId)
+    }
+  }
 
-  const takeBack: SessionFiles["takeBack"] = ({ shelf, sessionId, key }) => removed(pathOf(shelf, sessionId, key))
+  const keep: SessionFiles["keep"] = (kept) => changingTurns(kept.shelf, kept.sessionId, () => keepSessionFile(stateDirectory, kept))
+
+  const takeBack: SessionFiles["takeBack"] = ({ shelf, sessionId, key }) =>
+    changingTurns(shelf, sessionId, () => removed(pathOf(shelf, sessionId, key)))
 
   const closedBoard: SessionFiles["closedBoard"] = async (sessionId, boardId) => {
     const path = pathOf(CLOSED_BOARDS, sessionId, boardId)
@@ -139,7 +163,8 @@ export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "war
     return text === undefined ? undefined : decodeBoard(JSON.parse(text), `The closed board at ${path}`, refuse)
   }
 
-  const sentTurns: SessionFiles["sentTurns"] = async (sessionId) => {
+  const readSentTurns = async (sessionId: string): Promise<ReadonlyMap<string, KeptTurn>> => {
+    countLoad("sent-turn reads")
     const directory = sessionDirectory(SENT_TURNS, sessionId)
     const files = (await entriesIn(directory)).filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
     const read = await Promise.all(files.map(async (file): Promise<readonly [string, KeptTurn][]> => {
@@ -157,12 +182,23 @@ export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "war
     return new Map(read.flat())
   }
 
+  const sentTurns: SessionFiles["sentTurns"] = (sessionId) => {
+    const standing = readTurns.get(sessionId)
+    if (standing !== undefined) return standing
+    const reading = readSentTurns(sessionId)
+    readTurns.set(sessionId, reading)
+    reading.catch(() => {
+      if (readTurns.get(sessionId) === reading) readTurns.delete(sessionId)
+    })
+    return reading
+  }
+
   const settle: SessionFiles["settle"] = async (before, after) => {
     const standing = sessionsOf(after)
     const changed = [...sessionsOf(before)].filter(([sessionId, was]) => standing.get(sessionId) !== was)
     await Promise.all(changed.flatMap(([sessionId, was]) => SHELVES.flatMap((shelf) => {
       const now = standing.get(sessionId)
-      if (now === undefined) return [removed(sessionDirectory(shelf, sessionId))]
+      if (now === undefined) return [changingTurns(shelf, sessionId, () => removed(sessionDirectory(shelf, sessionId)))]
       return dropped(shelf.names(was), shelf.names(now)).map((key) => removed(pathOf(shelf, sessionId, key)))
     })))
   }

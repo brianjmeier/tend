@@ -28,7 +28,8 @@ import { decodeStationSourceManifest } from "../stations/station-source-snapshot
 import type { StateWriter } from "../state/state-writer"
 import { STATION_ID, hasExactKeys, isRecord, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
 import { CARRY_SLOT } from "../../../../packages/tend/src/refusals"
-import type { Timers } from "../runtime/timers"
+import { countLoad } from "../runtime/main-thread-watch"
+import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import type { StationChange, StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { StationChangeLog } from "../stations/station-change-log"
@@ -513,10 +514,13 @@ export type CarryHosting = {
   readonly filesystem: CarryFilesystem
   readonly run: CarryRunner
   readonly timers: Timers
+  readonly clock: Clock
+  readonly log: (line: string) => void
   readonly runDeadlineMs: number
 }
 
 export const CARRY_RUN_DEADLINE_MS = 10 * 60_000
+const CARRY_REWALK_MS = 60_000
 
 export type CarryUploadFile = { readonly path: string; readonly contents: string; readonly executable: boolean; readonly link: string | null }
 
@@ -1744,7 +1748,15 @@ export const startRemoteHostingController = (options: {
     return null
   }
 
+  const lastCarries = new Map<string, { readonly digest: string; readonly at: number; readonly receipt: CarryReceipt }>()
+
   const activateCarry = async (input: HostCarryActivateInput): Promise<CarryReceipt> => {
+    if (!isRecord(input.carry) || !hasExactKeys(input.carry, ["slot", "digest"])) throw refused()
+    const { slot: askedSlot, digest: askedDigest } = decodeCarryIdentity(input, options.machineId)
+    const carryKey = `${input.stationId}\u0000${askedSlot}`
+    const last = lastCarries.get(carryKey)
+    if (last !== undefined && last.digest === askedDigest && options.carry.clock.now() - last.at < CARRY_REWALK_MS) return last.receipt
+    const started = options.carry.clock.now()
     const applied = await serialized(async () => {
       if (!isRecord(input.carry) || !hasExactKeys(input.carry, ["slot", "digest"])) throw refused()
       const { slot, digest } = decodeCarryIdentity(input, options.machineId)
@@ -1757,7 +1769,13 @@ export const startRemoteHostingController = (options: {
       return { receipt: await applyCarry(input.stationId, slot, staged), run: staged.run }
     })
     const runFailed = await runCarrySteps(carryPlaces(input.stationId, applied.receipt.slot).slot, applied.run)
-    return { ...applied.receipt, runFailed }
+    const receipt = { ...applied.receipt, runFailed }
+    const at = options.carry.clock.now()
+    countLoad("carry walks")
+    options.carry.log(`[tend] the carry ${askedSlot} of station "${input.stationId}" was walked and applied in ${String(Math.round(at - started))} ms.`)
+    if (receipt.conflicts.length === 0 && runFailed === null) lastCarries.set(carryKey, { digest: askedDigest, at, receipt })
+    else lastCarries.delete(carryKey)
+    return receipt
   }
 
   const stop = (): Promise<void> => scope.close()

@@ -126,6 +126,12 @@ export type ProcedureCaller =
       readonly credentialEpoch?: string
     }
 
+const callerOfCall = (caller: ProcedureCaller | undefined): string => {
+  if (caller?.kind !== "agent") return ""
+  if ("forwarded" in caller) return ` forwarded from station "${caller.stationId}"`
+  return ` from station "${caller.stationId}"`
+}
+
 export type Procedure = ((
   input: unknown,
   execution?: ProcedureExecutionContext,
@@ -875,9 +881,9 @@ export const startDaemonServer = async (options: {
     input: unknown,
     execution?: ProcedureExecutionContext,
   ): Promise<StoredInvocationAnswer> => {
-    const watched = () => (options.mainThread ?? UNWATCHED).during(name, () => answerOf(procedure, input, execution))
-    if (!WATCHED_FAILURES.test(name)) return watched()
     const caller = execution?.caller
+    const watched = () => (options.mainThread ?? UNWATCHED).during(`${name}${callerOfCall(caller)}`, () => answerOf(procedure, input, execution))
+    if (!WATCHED_FAILURES.test(name)) return watched()
     const call = caller?.kind === "agent" ? `${name} from session "${caller.sessionId}"` : name
     try {
       const answer = await watched()

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { keptBoard, keptTurn } from "./session-files"
+import { keptBoard, keptTurn, NODE_SESSION_DISK, sessionFilesIn, type SessionDisk } from "./session-files"
 import { chmod, readdir } from "node:fs/promises"
 import { join, relative } from "node:path"
 
@@ -148,5 +148,41 @@ describe("a session's files live while the state document names them", () => {
       `sent-turns/sess-a/${encodeURIComponent(sentTurnKey("look")).replaceAll(".", "%2E")}.json`,
     ])
     await reopened.close()
+  })
+
+  test("a session's sent turns are read from disk once, and a keep or a take-back reads them afresh", async () => {
+    const directory = await temporary.create("tend-session-files-")
+    const reads: string[] = []
+    const disk: SessionDisk = {
+      readdir: (path) => { reads.push(`dir ${relative(directory, path)}`); return NODE_SESSION_DISK.readdir(path) },
+      readFile: (path) => { reads.push(`file ${relative(directory, path)}`); return NODE_SESSION_DISK.readFile(path) },
+    }
+    const files = sessionFilesIn(directory, { warn: () => {} }, disk)
+    const look = keptTurn("sess-a", sentTurnKey("look"), turn("look"))
+    await files.keep(look)
+
+    expect(await files.sentTurns("sess-a")).toEqual(new Map([[sentTurnKey("look"), turn("look")]]))
+    expect(await files.sentTurns("sess-a")).toEqual(new Map([[sentTurnKey("look"), turn("look")]]))
+    expect(reads).toHaveLength(2)
+
+    await files.keep(keptTurn("sess-a", sentTurnKey("again"), turn("again")))
+    expect([...(await files.sentTurns("sess-a")).keys()].sort()).toEqual([sentTurnKey("again"), sentTurnKey("look")].sort())
+    await files.takeBack(look)
+    expect([...(await files.sentTurns("sess-a")).keys()]).toEqual([sentTurnKey("again")])
+    expect(await files.sentTurns("sess-a")).toHaveProperty("size", 1)
+    expect(reads.filter((read) => read.startsWith("dir"))).toHaveLength(3)
+  })
+
+  test("a session the document drops reads as having no sent turns", async () => {
+    const directory = await temporary.create("tend-session-files-")
+    const writer = await open(directory)
+    await writer.change((document) => ({
+      document: holding([conversation("sess-a")])(document),
+      keeps: [keptTurn("sess-a", sentTurnKey("look"), turn("look"))],
+    }))
+    expect(await writer.files.sentTurns("sess-a")).toHaveProperty("size", 1)
+    await writer.write(holding([]))
+    expect(await writer.files.sentTurns("sess-a")).toEqual(new Map())
+    await writer.close()
   })
 })
