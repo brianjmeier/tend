@@ -875,11 +875,12 @@ export const startDaemonServer = async (options: {
     input: unknown,
     execution?: ProcedureExecutionContext,
   ): Promise<StoredInvocationAnswer> => {
-    if (!WATCHED_FAILURES.test(name)) return answerOf(procedure, input, execution)
+    const watched = () => (options.mainThread ?? UNWATCHED).during(name, () => answerOf(procedure, input, execution))
+    if (!WATCHED_FAILURES.test(name)) return watched()
     const caller = execution?.caller
     const call = caller?.kind === "agent" ? `${name} from session "${caller.sessionId}"` : name
     try {
-      const answer = await answerOf(procedure, input, execution)
+      const answer = await watched()
       if (answer.outcome === "error") failureNoteOf(call).note(`[tend] ${call} refused:`, answer.message)
       else failureNotes.delete(call)
       return answer
@@ -1443,7 +1444,7 @@ export const startDaemonServer = async (options: {
     request.signal.addEventListener("abort", cancel, { once: true })
     const serve = async () => {
       try {
-        reply.resolve(await (options.mainThread ?? UNWATCHED).during(name, () => handle(request, procedureName, lifetime, phone)))
+        reply.resolve(await handle(request, procedureName, lifetime, phone))
       } catch (error) { reply.reject(error) }
       finally {
         try {

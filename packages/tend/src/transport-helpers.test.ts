@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { ConversationAnswer, ConversationAskRequest } from "./index"
-import { elicitationAsk, elicitationResult, partialJsonOf, type Elicitation } from "./transport-helpers"
+import { elicitationAsk, elicitationResult, partialJsonOf, selectOf, type Elicitation } from "./transport-helpers"
 
 describe("a JSON text read while it is still being written", () => {
   test("a string being written reads as far as it stands", () => {
@@ -127,5 +127,41 @@ describe("what Tend cannot render is still the person's to answer", () => {
     const url = elicitationAsk({ ...form({}), mode: "url", form: false, url: "https://tracker.example/x" })
     expect(url).toMatchObject({ kind: "permission", open: "https://tracker.example/x" })
     expect(answer(url, { kind: "choice", value: "accept" })).toEqual({ action: "accept" })
+  })
+})
+
+describe("a transcript read in pages", () => {
+  const rowsCounted = () => {
+    let decodes = 0
+    const rowsOf = (lines: readonly unknown[]) => {
+      decodes += 1
+      return lines.map((line, index) => ({ item: { kind: "note", text: String(line) } as never, cursor: `c${index}` }))
+    }
+    return { select: selectOf(rowsOf), decodes: () => decodes }
+  }
+
+  test("paging through one read decodes its lines once, and the pages join to every row", () => {
+    const { select, decodes } = rowsCounted()
+    const lines = Array.from({ length: 25 }, (_, index) => index)
+    const cursors: string[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const page = select(lines, { ...(cursor === undefined ? {} : { cursor }), limit: 10 })
+      cursors.push(...page.items.map((_, index) => `${cursor ?? ""}+${index}`))
+      if (page.next === undefined) break
+      cursor = page.next
+    }
+    expect(cursors).toHaveLength(25)
+    expect(decodes()).toBe(1)
+  })
+
+  test("another read, or lines that grew, decode afresh", () => {
+    const { select, decodes } = rowsCounted()
+    const lines = [1, 2, 3]
+    expect(select(lines, { limit: 10 }).items).toHaveLength(3)
+    lines.push(4)
+    expect(select(lines, { limit: 10 }).items).toHaveLength(4)
+    expect(select([5], { limit: 10 }).items).toHaveLength(1)
+    expect(decodes()).toBe(3)
   })
 })

@@ -164,13 +164,27 @@ export const partialJsonOf = (text: string): unknown => {
 
 type TranscriptSelect = NonNullable<ChildTransport["transcript"]>["select"]
 
-export const selectOf = (rowsOf: (lines: readonly unknown[]) => readonly { item: ConversationItem; cursor: string }[]): TranscriptSelect =>
-  (lines, page) => {
+type TranscriptRows = readonly { item: ConversationItem; cursor: string }[]
+
+export const selectOf = (rowsOf: (lines: readonly unknown[]) => TranscriptRows): TranscriptSelect => {
+  const decoded = new WeakMap<readonly unknown[], { readonly length: number; readonly rows: TranscriptRows; readonly at: ReadonlyMap<string, number> }>()
+  const rowsRead = (lines: readonly unknown[]) => {
+    const standing = decoded.get(lines)
+    if (standing !== undefined && standing.length === lines.length) return standing
     const rows = rowsOf(lines)
-    const from = page.cursor === undefined ? 0 : rows.findIndex(row => row.cursor === page.cursor) + 1
+    const at = new Map<string, number>()
+    rows.forEach((row, index) => { if (!at.has(row.cursor)) at.set(row.cursor, index) })
+    const read = { length: lines.length, rows, at }
+    decoded.set(lines, read)
+    return read
+  }
+  return (lines, page) => {
+    const { rows, at } = rowsRead(lines)
+    const from = page.cursor === undefined ? 0 : (at.get(page.cursor) ?? -1) + 1
     const items = rows.slice(from, from + page.limit)
     return { items, ...(rows.length > from + items.length && items.length > 0 ? { next: items[items.length - 1]!.cursor } : {}) }
   }
+}
 
 
 type ElicitedField = {

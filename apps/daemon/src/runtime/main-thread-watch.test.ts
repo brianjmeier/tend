@@ -15,6 +15,7 @@ const fakeClock = () => {
   return {
     clock,
     cleared: () => cleared,
+    hold: (ms: number) => { now += ms },
     beatAfter: (ms: number) => {
       now += ms
       const fire = beat
@@ -25,29 +26,48 @@ const fakeClock = () => {
 }
 
 describe("the main-thread watch", () => {
-  test("a beat that comes more than a second late warns, naming each operation that was running", async () => {
-    const { clock, beatAfter } = fakeClock()
+  test("a beat that comes more than a second late warns, naming each operation by the time its own step held the thread", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line) })
-    let finish = () => {}
-    const pass = watch.during("the prs loop pass", () => new Promise<void>((resolve) => { finish = resolve }))
-    const present = watch.during("boards.present", () => new Promise<void>(() => {}))
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    await watch.during("the prs loop pass", async () => { hold(400) })
+    await watch.during("boards.present", async () => { hold(1_000) })
+    await watch.during("the prs loop pass", async () => { hold(50) })
     beatAfter(250)
-    beatAfter(1_700)
-    expect(warnings).toEqual(["[tend] the main thread was blocked for 1450 ms while the prs loop pass, boards.present ran."])
-    finish()
-    await pass
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1450 ms while boards.present (1000 ms), the prs loop pass (450 ms) ran."])
+    await watch.during("sessions.archived", async () => { hold(2_000) })
     beatAfter(250)
-    await watch.during("sessions.archived", async () => {})
-    beatAfter(2_250)
-    expect(warnings.slice(1)).toEqual(["[tend] the main thread was blocked for 2000 ms while boards.present, sessions.archived ran."])
-    void present
+    expect(warnings.slice(1)).toEqual(["[tend] the main thread was blocked for 2000 ms while sessions.archived (2000 ms) ran."])
+  })
+
+  test("a block names only the operation that held the thread, never a long poll left pending", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    const listen = watch.during("boards.capture.listen", () => new Promise<void>(() => {}))
+    beatAfter(250)
+    await watch.during("boards.present", async () => { hold(1_300) })
+    await watch.during("sessions.agentInfo", async () => { hold(3) })
+    beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1303 ms while boards.present (1300 ms), sessions.agentInfo (3 ms) ran."])
+    void listen
+  })
+
+  test("a block names the hottest sampled frame when a CPU sample is available", async () => {
+    const { clock, beatAfter, hold } = fakeClock()
+    const warnings: string[] = []
+    const frames = [null, "readPart (state-parts.ts:40)"]
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => frames.shift() ?? null })
+    beatAfter(250)
+    await watch.during("tools", async () => { hold(1_100.4) })
+    beatAfter(250)
+    expect(warnings).toEqual(["[tend] the main thread was blocked for 1100 ms while tools (1100 ms) ran; the hottest frame was readPart (state-parts.ts:40)."])
   })
 
   test("beats on time and a late beat with nothing running stay quiet or say so", () => {
     const { clock, beatAfter } = fakeClock()
     const warnings: string[] = []
-    watchMainThread({ clock, warn: (line) => warnings.push(line) })
+    watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
     beatAfter(250)
     beatAfter(1_200)
     expect(warnings).toEqual([])
@@ -55,11 +75,11 @@ describe("the main-thread watch", () => {
     expect(warnings).toEqual(["[tend] the main thread was blocked for 1150 ms while no named operation ran."])
   })
 
-  test("an operation that throws still leaves the running set, and stop clears the beat", async () => {
+  test("an operation that throws at once still rejects, and stop clears the beat", async () => {
     const { clock, beatAfter, cleared } = fakeClock()
     const warnings: string[] = []
-    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line) })
-    await expect(watch.during("sessions.draft", async () => { throw new Error("no") })).rejects.toThrow("no")
+    const watch = watchMainThread({ clock, warn: (line) => warnings.push(line), hottestFrame: () => null })
+    await expect(watch.during("sessions.draft", () => { throw new Error("no") })).rejects.toThrow("no")
     beatAfter(250)
     beatAfter(1_500)
     expect(warnings).toEqual(["[tend] the main thread was blocked for 1250 ms while no named operation ran."])

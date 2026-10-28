@@ -376,6 +376,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-221 — Brian's ladders, credentials and fences: a spent LiteLLM key falls back to the backup key](upkeep/issues/221-brian-ladders-credentials-and-fences.md) | bug | done |
 | [UPK-222 — A devbox call that times out names the devbox and the procedure, never "no daemon"](upkeep/issues/222-a-remote-timeout-names-the-remote-machine.md) | bug | done |
 | [UPK-223 — The lock keeper hears when a contest settles, and a late ruling is harmless](upkeep/issues/223-lock-keeper-hears-a-settled-contest.md) | bug | done |
+| [UPK-224 — The main-thread watch names what held the thread, and a transcript read decodes once](upkeep/issues/224-main-thread-watch-names-what-held-the-thread.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

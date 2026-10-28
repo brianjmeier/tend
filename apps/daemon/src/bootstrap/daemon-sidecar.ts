@@ -10,6 +10,7 @@ import { fileSystemDirectoryWatch, fileSystemFingerprint, googleCloudConfigDirec
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
+import { NO_CPU_SAMPLE, sampleMainThread } from "../runtime/cpu-sample"
 import { watchMainThread } from "../runtime/main-thread-watch"
 import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
@@ -415,7 +416,11 @@ const boot = bootDaemonWithRollback({
 
     const conversationPager = createConversationPager({ incarnation: crypto.randomUUID() })
     runtime.own(() => conversationPager.close(), "services")
-    const mainThread = watchMainThread({ clock: { now: () => performance.now(), ...realTimers }, warn: (line) => daemonLog.warn(line) })
+    const mainThread = watchMainThread({
+      clock: { now: () => performance.now(), ...realTimers },
+      warn: (line) => daemonLog.warn(line),
+      hottestFrame: process.env.TEND_SAMPLE_MAIN_THREAD === "1" ? sampleMainThread() : NO_CPU_SAMPLE,
+    })
     runtime.own(() => mainThread.stop(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
