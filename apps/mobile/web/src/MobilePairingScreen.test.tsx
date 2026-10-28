@@ -9,13 +9,13 @@ afterEach(() => { cleanup(); installPairingScanner(); Reflect.deleteProperty(glo
 const props = { pending: false, refusal: null }
 
 test("the native screen opens the QR camera without code entry", async () => {
-  const calls: unknown[] = []
-  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (...args: unknown[]) => { calls.push(args) } } })
+  const invoked = Promise.withResolvers<unknown[]>()
+  Reflect.set(globalThis, "__TAURI__", { core: { invoke: async (...args: unknown[]) => { invoked.resolve(args) } } })
   installPairingScanner(nativePairingScanner())
   const view = render(<MobilePairingScreen {...props} />)
   expect(view.queryByRole("textbox")).toBeNull()
   fireEvent.click(view.getByRole("button", { name: "Scan" }))
-  await waitFor(() => expect(calls).toEqual([["plugin:pairing|open_scanner", { initialCode: "", appearance: "light" }]]))
+  expect(await invoked.promise).toEqual(["plugin:pairing|open_scanner", { initialCode: "", appearance: "light" }])
 })
 
 test("a failed native camera handoff reports the error and allows another scan", async () => {
