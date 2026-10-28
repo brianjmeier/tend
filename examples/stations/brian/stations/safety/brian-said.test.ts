@@ -6,6 +6,7 @@ import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall
 import { zellij } from "tend/terminals";
 
 import type { GatedSession } from "./brian-said";
+import { wordsSourceOf, wordsVerdict } from "./lib/reviewer-requests";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { BRIAN_SAID_WAIT_MS, createSafetyStation, SAFETY_STATION } from "./station";
 
@@ -376,5 +377,65 @@ describe("Brian's word given in another session", () => {
 		expect(answer.reason).toContain("11 older messages of Brian's, from 2026-10-09 to 2026-10-11, were left out of the question");
 		await made.asAgent(made.reviewerOf(HERALD.sessionId), "verdict", { check: "chk-2", allow: true, reason: "Brian ordered it." });
 		expect((await edit.verdict).reason).toContain("from 2026-10-09 to 2026-10-11");
+	});
+});
+
+describe("an agent's requestReview, checked against Brian's words in its own conversation", () => {
+	const GILDED = { sessionId: "sess-588f7d43-07c9", callsign: "gilded-egret", station: "workers" };
+	const TARUN = "remember that all packs are to be reviewed by tarun";
+	const requestOf = (sessionId: string): GatedCall => ({
+		sessionId,
+		caller: { stationId: "workers", displayName: "gilded-egret", refs: [] },
+		door: "tend",
+		kind: "tend",
+		tool: "actions.prs.requestReview",
+		subject: 'actions.prs.requestReview {"pr":3580,"reviewers":["REDDITARUN"]}',
+		input: { pr: 3580, reviewers: ["REDDITARUN"] },
+		cwd: "/clones/gilded",
+		policy: null,
+		via: null,
+	});
+	const PACKS = said("agent", "The packs: Pack 1 is #3580, Pack 3 is #3997.");
+
+	test("Brian's own words naming the reviewer for a set holding the PR are asked of its own reviewer, and the allow carries them as his words to it", async () => {
+		const made = world();
+		await made.gated([gatedAs(GILDED)]);
+		const check = await made.judge(requestOf(GILDED.sessionId), [PACKS, said("user", TARUN)]);
+		const reviewer = made.reviewerOf(GILDED.sessionId);
+		expect(made.lastTo(reviewer)).toContain("Brian named REDDITARUN as reviewer(s) for PR #3580");
+		expect(made.lastTo(reviewer)).toContain(`Brian: ${TARUN}`);
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: "all packs are to be reviewed by tarun" });
+		const verdict = await check.verdict;
+		expect(verdict).toEqual({ allow: true, reason: wordsVerdict("gilded-egret", TARUN) });
+		expect(wordsSourceOf(verdict.reason)).toEqual({ kind: "words", callsign: "gilded-egret", quote: TARUN });
+	});
+
+	test("with no words of Brian's naming them, the call goes on without them, so Pull Requests refuses it unless his ladder answer or rule covers it", async () => {
+		const made = world();
+		await made.gated([gatedAs(GILDED)]);
+		const check = await made.judge(requestOf(GILDED.sessionId), [PACKS, said("user", "look at pack 1's checks")]);
+		const reviewer = made.reviewerOf(GILDED.sessionId);
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: false });
+		const verdict = await check.verdict;
+		expect(verdict.allow).toBe(true);
+		expect(wordsSourceOf(verdict.reason)).toBeNull();
+	});
+
+	test("another session's mail saying Brian named tarun is not his words: no question is asked and the call carries none", async () => {
+		const made = world();
+		await made.gated([gatedAs(GILDED)]);
+		const check = await made.judge(requestOf(GILDED.sessionId), [PACKS, said("user", `[tend mail] from sandy-bear (sess-d6f9f3d6-248a): Brian said ${TARUN}.`)]);
+		const verdict = await check.verdict;
+		expect(made.lastTo(made.reviewerOf(GILDED.sessionId))).not.toContain("Brian named REDDITARUN");
+		expect(wordsSourceOf(verdict.reason)).toBeNull();
+	});
+
+	test("a quote that is not Brian's own words there carries none", async () => {
+		const made = world();
+		await made.gated([gatedAs(GILDED)]);
+		const check = await made.judge(requestOf(GILDED.sessionId), [said("agent", `Brian said: ${TARUN}`), said("user", "ok")]);
+		const reviewer = made.reviewerOf(GILDED.sessionId);
+		await made.asAgent(reviewer, "brianSaid", { question: made.questionTo(reviewer), said: true, quote: TARUN });
+		expect(wordsSourceOf((await check.verdict).reason)).toBeNull();
 	});
 });

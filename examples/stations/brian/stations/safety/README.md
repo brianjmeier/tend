@@ -33,7 +33,15 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      reviewer request by hand is refused before the rules, in his words:
      `gh pr edit|create --add-reviewer/--reviewer/-r`, a `gh api` POST to
      `requested_reviewers` or a `requestReviews` mutation, and a GitHub tool
-     that requests reviewers (`lib/reviewer-requests.ts`).
+     that requests reviewers (`lib/reviewer-requests.ts`). Agents use
+     `actions.prs.requestReview` instead: before it runs, Safety asks the
+     calling session's own reviewer, the way `askBrianSaid` asks another's,
+     whether Brian named those reviewers for that PR or a set holding it in
+     that session's conversation, and checks the quote is his own words
+     there. Found, the allow reads "Brian, in words to <callsign>: “…”" and
+     Pull Requests takes it as his choice; not found, the call goes on and
+     Pull Requests takes it only on his ladder answer or reviewer rule. A
+     deny rule still refuses it.
    A `tend` key that
    Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
    `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.

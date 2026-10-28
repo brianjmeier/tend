@@ -312,7 +312,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		page: { type: "number", optional: true, description: "Page 1 is the end of the log; page 2 the lines before it, and so on. Default 1." },
 	} as const;
 	const reading = <I,>(read: (input: I) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), () => read(input));
-	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller.kind)));
+	const writeActions = writeActionsOf(writes, repository, reads.repositories, reading, (tend, input, ctx) => within(activationOf(tend, ctx), () => writes.requestReview(input, ctx.caller.kind, ctx.checked?.reason ?? null)));
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
 		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));

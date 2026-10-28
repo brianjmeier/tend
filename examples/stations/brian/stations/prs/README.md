@@ -916,10 +916,16 @@ Every write goes through Safety as the caller's own tool call.
   starts the station's reviewer.)
 - `comment`, `dismiss` (a message is required).
 - `requestReview`: Brian chooses reviewers. His own press requests anyone; a
-  session's request is refused unless Brian already named exactly those
+  session's request goes through when Brian already named exactly those
   logins on the PR, by his answer to the ladder's "Request review from …"
-  question or by his reviewer rule. Every answer, and every request the
-  station makes itself, records whose choice it was. A fix instruction that
+  question or by his reviewer rule, or when the session's own Safety reviewer
+  finds his own words in that session's conversation naming them for the PR
+  or a set that clearly holds it ("all packs are to be reviewed by tarun").
+  A mail, another agent's paraphrase or a guess does not count. Otherwise it
+  is refused with the way to ask: `sessions_ask` "Request review from X on
+  #N?", whose answer is his choice. Every answer, and every request the
+  station makes itself, records whose choice it was ("Brian, in words to
+  gilded-egret: …" with his words). A fix instruction that
   asks to request a reviewer still starts the fixer, with "Do not request
   reviewers; Brian chooses them." added.
 - `merge` (default squash; `auto` turns auto-merge on or off), `closePr` and

@@ -180,7 +180,7 @@ export const questionPrompt = (stationId: string, questionId: string, claim: str
 	const gap = leftOutOf(lines);
 	return [
 		`Question ${questionId}`,
-		"Another session's Safety reviewer asks whether Brian's own words in your session cover this act:",
+		"Safety asks, for a call another session or this one makes, whether Brian's own words in your session cover this act:",
 		`Claim: ${truncated(claim, MAX_ENTRY_CHARS)}`,
 		"",
 		"Brian's own messages in this session, oldest first, each after the end of the agent message he was answering, quoted on one line (mail, station prompts and board comments left out):",

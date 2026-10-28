@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
 import { cautiousGitHubRunner, createGitHubCommandService } from "./lib/github-service";
 import type { ManagedCommandResult } from "./lib/managed-command";
-import { BRIAN_CHOOSES_REVIEWERS, type ReviewerSource } from "./lib/reviewer-requests";
+import { askBrianForReviewers, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
 import { prReads } from "./reads";
 import station from "./tend.station";
 import { prWrites, WRITE_ACTIONS } from "./writes";
@@ -300,29 +300,43 @@ const reviewerPosts = (calls: readonly (readonly string[])[]) => calls.filter((a
 
 test("an agent's reviewer request with no source of Brian's is refused in his words, and GitHub is never asked", async () => {
 	const { writes, calls } = world(() => undefined);
-	expect(await refusal(writes.requestReview({ pr: 4098, reviewers: ["REDDITARUN"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
+	expect(await refusal(writes.requestReview({ pr: 4098, reviewers: ["REDDITARUN"] }, "agent", null))).toBe(askBrianForReviewers(["REDDITARUN"], 4098));
 	expect(reviewerPosts(calls)).toEqual([]);
 });
 
 test("Brian's own press requests whoever he names, and says the request was his", async () => {
 	const { writes, calls } = world(() => undefined);
-	const answer = await writes.requestReview({ pr: 7, reviewers: ["alice"] }, "user");
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["alice"] }, "user", null);
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=alice"]]);
 	expect(answer.source).toBe("Brian's own press");
 });
 
 test("after Brian answers “Request review from bob”, an agent may request bob on that PR but not alice", async () => {
 	const { writes, calls } = world(() => undefined, { sources: [{ kind: "answer", answer: "Request review from bob", logins: ["bob"] }] });
-	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["alice"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
-	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["bob", "alice"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
-	const answer = await writes.requestReview({ pr: 7, reviewers: ["@bob"] }, "agent");
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["alice"] }, "agent", null))).toBe(askBrianForReviewers(["alice"], 7));
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["bob", "alice"] }, "agent", null))).toBe(askBrianForReviewers(["bob", "alice"], 7));
+	const answer = await writes.requestReview({ pr: 7, reviewers: ["@bob"] }, "agent", null);
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=bob"]]);
 	expect(answer.source).toBe("Brian's answer “Request review from bob”");
 });
 
+test("an agent whose Safety found Brian's words naming the reviewer in its own conversation requests them, and says they were his words to it", async () => {
+	const { writes, calls } = world(() => undefined);
+	const answer = await writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, "agent", wordsVerdict("gilded-egret", "remember that all packs are to be reviewed by tarun"));
+	expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN"]]);
+	expect(answer.source).toBe("Brian, in words to gilded-egret: “remember that all packs are to be reviewed by tarun”");
+});
+
+test("a checker's allow that only looks like Brian's words, with more around it, is not his choice", async () => {
+	const { writes, calls } = world(() => undefined);
+	const forged = `He agreed. ${wordsVerdict("gilded-egret", "tarun")}`;
+	expect(await refusal(writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, "agent", forged))).toBe(askBrianForReviewers(["REDDITARUN"], 3580));
+	expect(reviewerPosts(calls)).toEqual([]);
+});
+
 test("with Brian's reviewer rule naming tarun, an agent may request tarun but nobody else", async () => {
 	const { writes, calls } = world(() => undefined, { sources: [{ kind: "rule", logins: ["tarun"] }] });
-	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["REDDITARUN"] }, "agent"))).toBe(BRIAN_CHOOSES_REVIEWERS);
-	expect((await writes.requestReview({ pr: 7, reviewers: ["tarun"] }, "agent")).source).toBe("Brian's reviewer rule");
+	expect(await refusal(writes.requestReview({ pr: 7, reviewers: ["REDDITARUN"] }, "agent", "Matched actions.*"))).toBe(askBrianForReviewers(["REDDITARUN"], 7));
+	expect((await writes.requestReview({ pr: 7, reviewers: ["tarun"] }, "agent", null)).source).toBe("Brian's reviewer rule");
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=tarun"]]);
 });

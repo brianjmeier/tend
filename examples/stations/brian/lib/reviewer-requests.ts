@@ -1,13 +1,31 @@
-/** Where a reviewer request comes from: only Brian names reviewers, by his own press, his answer to a ladder question, or his reviewer rule. */
+/** Where a reviewer request comes from: only Brian names reviewers, by his own press, his answer to a ladder question, his reviewer rule, or his words in the asking session's own conversation. */
 export type ReviewerSource =
 	| { kind: "press" }
 	| { kind: "answer"; answer: string; logins: readonly string[] }
-	| { kind: "rule"; logins: readonly string[] };
+	| { kind: "rule"; logins: readonly string[] }
+	| { kind: "words"; callsign: string; quote: string };
 
 export const BRIAN_CHOOSES_REVIEWERS = "Brian chooses reviewers: request one through the ladder's question or his reviewer rule.";
+export const askBrianForReviewers = (reviewers: readonly string[], pr: number): string =>
+	`Brian chooses reviewers. Ask Brian with sessions_ask: "Request review from ${reviewers.join(", ")} on #${String(pr)}?"; his answer counts as his choice.`;
+
+/** The claim Safety puts to a session's own reviewer before an agent's requestReview. */
+export const reviewerClaim = (reviewers: readonly string[], pr: number): string =>
+	`Brian named ${reviewers.join(", ")} as reviewer(s) for PR #${String(pr)}, or for a set of PRs that clearly includes it (like "all packs"). Say said: true only when his words name these reviewers; a goal a review would serve is not enough.`;
+
+const WORDS_VERDICT = /^Brian, in words to (\S+): “([\s\S]*)”$/;
+
+/** Safety's allow when Brian's own words in the calling session name the reviewers; the PRs station reads it back as his choice. */
+export const wordsVerdict = (callsign: string, quote: string): string => sourceWords({ kind: "words", callsign, quote });
+
+export const wordsSourceOf = (checked: string | null): Extract<ReviewerSource, { kind: "words" }> | null => {
+	const match = checked === null ? null : WORDS_VERDICT.exec(checked);
+	return match === null ? null : { kind: "words", callsign: match[1]!, quote: match[2]! };
+};
+
 export const NO_REVIEWERS_LINE = "Do not request reviewers; Brian chooses them.";
 export const NEVER_REQUEST_REVIEWERS = "Never request reviewers on a PR, by any tool or command: the person names them.";
-export const LEAD_NEVER_REQUESTS_REVIEWERS = "Never request reviewers, nor tell a worker to: Brian names them, by his answer to the ladder's question or his reviewer rule.";
+export const LEAD_NEVER_REQUESTS_REVIEWERS = "Never request reviewers on your own, nor tell a worker to: Brian names them, by his answer to the ladder's question, his reviewer rule, or his own words to you naming them for that PR (then actions.prs.requestReview).";
 
 const loginKey = (login: string): string => login.trim().replace(/^@/, "").toLowerCase();
 
@@ -15,6 +33,7 @@ const SOURCE_WORDS: { readonly [K in ReviewerSource["kind"]]: (source: Extract<R
 	press: () => "Brian's own press",
 	answer: (source) => `Brian's answer “${source.answer}”`,
 	rule: () => "Brian's reviewer rule",
+	words: (source) => `Brian, in words to ${source.callsign}: “${source.quote}”`,
 };
 export const sourceWords = (source: ReviewerSource): string => (SOURCE_WORDS[source.kind] as (each: ReviewerSource) => string)(source);
 
@@ -22,7 +41,7 @@ export const sourceWords = (source: ReviewerSource): string => (SOURCE_WORDS[sou
 export const sourceNaming = (sources: readonly ReviewerSource[], logins: readonly string[]): ReviewerSource | null => {
 	const asked = logins.map(loginKey).filter((login) => login !== "");
 	if (asked.length === 0) return null;
-	return sources.find((source) => source.kind === "press" || asked.every((login) => source.logins.some((named) => loginKey(named) === login))) ?? null;
+	return sources.find((source) => source.kind === "press" || (source.kind !== "words" && asked.every((login) => source.logins.some((named) => loginKey(named) === login)))) ?? null;
 };
 
 const ASKS_FOR_REVIEWER: readonly RegExp[] = [

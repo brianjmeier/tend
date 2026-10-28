@@ -9,6 +9,7 @@ import type { ActionProps, StationProps, Tend } from "tend"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
 import { LEAD_NAME } from "./lead"
 import { settingsOf } from "./lib/prs-settings"
+import { askBrianForReviewers, wordsVerdict } from "./lib/reviewer-requests"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
 import { createWorkflowProfile } from "./lib/workflow-profile"
@@ -143,12 +144,13 @@ test("a PR babysitter whose roster record is gone gets it back on the next pass,
   expect(granted.flatMap((grant) => grant.operations)).toContain("actions.prs.report")
 })
 
-test("the PRs lead's actions.prs.requestReview naming someone Brian did not is refused in his words; his own press goes on to GitHub", async () => {
+test("the PRs lead's actions.prs.requestReview naming someone Brian did not is refused with the way to ask him; his own press, or his words Safety found in the session, go on to GitHub", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
-  const request = (caller: ActionProps["caller"]) => Promise.resolve(station.actions!.requestReview!.run(s.tend, { pr: 1, reviewers: ["REDDITARUN"] } as never, s.ctx(caller)))
-  await expect(request(agentCaller(s.lead.id))).rejects.toThrow("Brian chooses reviewers: request one through the ladder's question or his reviewer rule.")
-  const pressed = await request({ kind: "user" }).then(() => "", (error: Error) => error.message)
-  expect(pressed).not.toContain("Brian chooses reviewers")
+  const request = (caller: ActionProps["caller"], checked: string | null) => Promise.resolve(station.actions!.requestReview!.run(s.tend, { pr: 1, reviewers: ["REDDITARUN"] } as never, { ...s.ctx(caller), checked: checked === null ? null : { reason: checked } }))
+  await expect(request(agentCaller(s.lead.id), "Matched actions.*")).rejects.toThrow(askBrianForReviewers(["REDDITARUN"], 1))
+  const refusalOf = (caller: ActionProps["caller"], checked: string | null) => request(caller, checked).then(() => "", (error: Error) => error.message)
+  expect(await refusalOf({ kind: "user" }, null)).not.toContain("Brian chooses reviewers")
+  expect(await refusalOf(agentCaller(s.lead.id), wordsVerdict("sage-yak", "all packs are to be reviewed by tarun"))).not.toContain("Brian chooses reviewers")
 })

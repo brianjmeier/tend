@@ -7,7 +7,7 @@ import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-sa
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
-import { BRIAN_CHOOSES_REVIEWERS, requestsReviewerByShell, requestsReviewerByTool } from "./lib/reviewer-requests";
+import { BRIAN_CHOOSES_REVIEWERS, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, wordsVerdict } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, STOPPED_VERDICT, type HeldChecks } from "./reviewer";
@@ -106,6 +106,16 @@ const GITHUB_REF_WRITES: readonly string[] = ["push_files", "create_or_update_fi
 const PRS_STATION = "prs";
 const prsReviewerRequest = (call: GatedCall): boolean =>
 	call.caller.stationId === PRS_STATION && ((call.kind === "shell" && requestsReviewerByShell(call.subject)) || (call.kind === "mcp" && requestsReviewerByTool(call.tool, call.input)));
+
+const REQUEST_REVIEW = `actions.${PRS_STATION}.requestReview`;
+const NOT_NAMED_HERE = "Pull Requests takes it only on Brian's ladder answer or his reviewer rule.";
+type ReviewerAsk = { pr: number; reviewers: string[] };
+const reviewerAskOf = (call: GatedCall): ReviewerAsk | null => {
+	if (call.door !== "tend" || call.tool !== REQUEST_REVIEW || typeof call.input !== "object" || call.input === null) return null;
+	const { pr, reviewers } = call.input as { pr?: unknown; reviewers?: unknown };
+	if (typeof pr !== "number" || !Array.isArray(reviewers) || !reviewers.every((reviewer) => typeof reviewer === "string")) return null;
+	return { pr, reviewers: reviewers as string[] };
+};
 
 const githubRefWrite = (call: GatedCall): boolean => {
 	if (call.kind !== "mcp") return false;
@@ -237,6 +247,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const pushRefused = call.kind !== "shell" || project.pushAllowBranches === null ? null : pushRefusal(project.pushAllowBranches, call.subject);
 		if (pushRefused !== null) return { allow: false, reason: pushRefused };
 		const verdict = classify(decodeRules(project.file), project.project, call, settings.home);
+		const reviewerAsk = reviewerAskOf(call);
+		if (reviewerAsk !== null && verdict.tier !== "deny") return brianNamedReviewers(tend, call, reviewerAsk, ctx);
 		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});
@@ -249,6 +261,12 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const answer = await reviewer.review(tend, ctx.sessions, call, delta.text, brianSaid.parentLabel(call.sessionId), ctx.signal);
 		cursors.set(call.sessionId, delta.last);
 		return answer;
+	};
+
+	const brianNamedReviewers = async (tend: SafetyTend, call: GatedCall, ask: ReviewerAsk, ctx: StationProps): Promise<CallVerdict> => {
+		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, reviewerClaim(ask.reviewers, ask.pr));
+		if (confirmed.said) return { allow: true, reason: wordsVerdict(confirmed.callsign, confirmed.quote) };
+		return { allow: true, reason: `${confirmed.why} ${NOT_NAMED_HERE}` };
 	};
 
 	const checkNamed = async (tend: SafetyTend, id: string): Promise<PermissionCheck> => {

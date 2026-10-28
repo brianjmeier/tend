@@ -2,7 +2,7 @@ import { isAbsolute, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { BRIAN_CHOOSES_REVIEWERS, sourceNaming, sourceWords, type ReviewerSource } from "./lib/reviewer-requests";
+import { askBrianForReviewers, sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource } from "./lib/reviewer-requests";
 import { count, field, githubCalls, graphqlArgv, list, Refused, text, type Repository } from "./github-calls";
 
 const SOURCE = "prs.writes";
@@ -294,18 +294,18 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		return { repo: repo.full, pr: input.pr, done: `Reopened #${input.pr}.`, now: await settled(repo, input.pr) };
 	};
 
-	const sourceOf = async (repo: Repository, pr: number, reviewers: readonly string[], by: RequestedBy): Promise<ReviewerSource> => {
+	const sourceOf = async (repo: Repository, pr: number, reviewers: readonly string[], by: RequestedBy, checked: string | null): Promise<ReviewerSource> => {
 		if (by === "user") return { kind: "press" };
-		const source = sourceNaming(await reviewerSourcesOf(repo.full, pr), reviewers);
-		if (source === null) throw new Refused(BRIAN_CHOOSES_REVIEWERS);
+		const source = sourceNaming(await reviewerSourcesOf(repo.full, pr), reviewers) ?? wordsSourceOf(checked);
+		if (source === null) throw new Refused(askBrianForReviewers(reviewers, pr));
 		return source;
 	};
 
-	const requestReview = async (input: RequestReviewInput, by: RequestedBy) => {
+	const requestReview = async (input: RequestReviewInput, by: RequestedBy, checked: string | null) => {
 		const repo = repositoryOf(input.repo);
 		const reviewers = input.reviewers.map((reviewer) => reviewer.trim().replace(/^@/, "")).filter((reviewer) => reviewer !== "");
 		if (reviewers.length === 0) throw new Refused("requestReview needs at least one GitHub login in reviewers.");
-		const source = await sourceOf(repo, input.pr, reviewers, by);
+		const source = await sourceOf(repo, input.pr, reviewers, by, checked);
 		const fields = reviewers.flatMap((reviewer) => (reviewer.includes("/") ? ["-f", `team_reviewers[]=${reviewer.split("/")[1]}`] : ["-f", `reviewers[]=${reviewer}`]));
 		await writing.call(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${input.pr}/requested_reviewers`, ...fields], about(repo, input.pr));
 		return { repo: repo.full, pr: input.pr, done: `Asked ${reviewers.join(", ")} to review #${input.pr}.`, source: sourceWords(source), now: await settled(repo, input.pr) };
@@ -337,7 +337,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 	});
 	return {
 		edit: guarded(edit), reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
-		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy) => guarded((target: RequestReviewInput) => requestReview(target, by))(input), dismiss: guarded(dismiss), attach: guarded(attach),
+		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy, checked: string | null) => guarded((target: RequestReviewInput) => requestReview(target, by, checked))(input), dismiss: guarded(dismiss), attach: guarded(attach),
 	};
 };
 
