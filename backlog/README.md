@@ -387,6 +387,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-232 — Every Pi session is told Tend's actions are in `codemode`, and `tool_code` does not reach them](upkeep/issues/232-pi-names-codemode-as-tends-place.md) | bug | done |
 | [UPK-233 — A ladder that a station's fence refuses is surfaced on the station and in its spawn refusal](upkeep/issues/233-a-ladder-its-fence-refuses-is-surfaced.md) | bug | done |
 | [UPK-234 — A busy daemon names its callers, reads each session's sent turns once, and stops re-walking an unchanged carry](upkeep/issues/234-busy-daemon-names-its-callers-and-stops-rereading.md) | bug | done |
+| [UPK-235 — A reload computes ladder crossings in its one atomic write](upkeep/issues/235-a-reload-folds-ladder-crossings-into-its-one-write.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

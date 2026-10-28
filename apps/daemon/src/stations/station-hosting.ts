@@ -1079,12 +1079,28 @@ export const startStationHosting = (options: {
     })
   }
 
-  const publishLadderCrossings = async (): Promise<void> => {
-    if (!admitting()) return
-    await writer.writeIfChanged(document => {
-      const next = withLadderCrossings(document, fenceOf)
-      return next === document ? undefined : next
-    })
+  const fenceOfCommitting = (
+    actions: readonly { state: DirectoryState; ready: ReadyVersion }[],
+    leaving: ReadonlySet<DirectoryState>,
+  ) => {
+    const committing = new Map(actions.map(({ state, ready }) => [state, ready.config]))
+    const runningOf = (stationId: string): { config: StationConfig<unknown, unknown>; ownerStationId: string | undefined } | undefined => {
+      for (const state of hostedStates()) {
+        const next = committing.get(state)
+        if (next !== undefined) {
+          if (next.id === stationId) return { config: next, ownerStationId: state.owner?.stationId }
+          continue
+        }
+        if (leaving.has(state) || state.activation?.config.id !== stationId) continue
+        return { config: state.activation.config, ownerStationId: state.activation.ownerStationId }
+      }
+      return undefined
+    }
+    return (stationId: string): Fence => {
+      const running = runningOf(stationId)
+      const owner = running?.ownerStationId === undefined ? running : runningOf(running.ownerStationId)
+      return owner?.config.agents ?? ALLOW_EVERYTHING
+    }
   }
 
   const requireOwnersMachine = (config: StationConfig<unknown, unknown>, ownerStationId: string): void => {
@@ -2117,6 +2133,7 @@ export const startStationHosting = (options: {
       }
       let registry: PreparedAdapterRegistry | undefined
       let receipt: StationReloadReceipt | undefined
+      const fenceOfWorld = fenceOfCommitting(actions, new Set(remoteRetiring.map(({ state }) => state)))
 
       const published = await writer.writeIfChanged(
         (document: StateDocument): StateDocument | undefined => {
@@ -2179,8 +2196,9 @@ export const startStationHosting = (options: {
               ],
             })
           }
+          const stations = withLadderCrossings({ ...document, stations: next }, fenceOfWorld).stations
           const unchanged =
-            JSON.stringify(next) === JSON.stringify(document.stations)
+            JSON.stringify(stations) === JSON.stringify(document.stations)
           if (
             unchanged &&
             prepared.length === 0 &&
@@ -2192,7 +2210,7 @@ export const startStationHosting = (options: {
           }
           let nextDocument = unchanged
             ? document
-            : { ...document, stations: next }
+            : { ...document, stations }
           if (retained !== undefined) {
             receipt = retained.receipt ?? {
               fingerprint: retained.fingerprint,
@@ -2241,7 +2259,6 @@ export const startStationHosting = (options: {
       for (const { activation } of remoteRetiring) {
         void activation.retire().catch(reportRetirementFailure)
       }
-      await publishLadderCrossings().catch(reportReconciliationFailureSafely)
       return { document: published, receipt }
     } catch (error) {
       if (!committed) await Promise.allSettled(prepared.map(activation => activation.discard()))

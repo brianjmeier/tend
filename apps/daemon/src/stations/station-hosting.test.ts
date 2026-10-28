@@ -70,7 +70,7 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
-import { projectSnapshot, type StationRecord, type SessionRecord } from "../state/state-document"
+import { projectSnapshot, type FrameCondition, type StationRecord, type SessionRecord } from "../state/state-document"
 import {
   openStateWriter,
   STATE_DOCUMENT_FILENAME,
@@ -2748,6 +2748,49 @@ describe("the walking skeleton", () => {
       kind: "ladder-crosses-fence",
       detail: 'The station "Guarded" is served by the ladder "default" (pi · own), which its fence refuses: its rung 1 crosses it: pi on its own sign-in is outside its fence. Apply a ladder for "Guarded" whose rungs its fence admits in Settings › Agents.',
     }])
+  })
+
+  test("a reload keeps a fenced station's crossing in its one store attempt, and a reload that fences it newly wears the crossing in that same attempt", async () => {
+    const { stationsRoot, host, writer } = await openWorld()
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
+    await writer.write((document) => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "pi", account: "own" }], rules, stations: ["guarded"] } } } }))
+    const guarded = (title: string, fenced: boolean) => `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "guarded", title: ${JSON.stringify(title)}, machine: local({ terminal }),
+        ${fenced ? `agents: { programs: ["pi"], credentials: { pi: ["tag"] } },` : ""}
+      })
+    `
+    await writeStationDirectory(stationsRoot, "guarded", guarded("Guarded", false))
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([])
+    let storeAttempts = 0
+    const writeIfChanged = writer.writeIfChanged
+    const write = writer.write
+    writer.writeIfChanged = (...args) => { storeAttempts += 1; return writeIfChanged(...args) }
+    writer.write = (...args) => { storeAttempts += 1; return write(...args) }
+    const crossing = (title: string): FrameCondition[] => [{
+      kind: "ladder-crosses-fence",
+      detail: `The station "${title}" is served by the ladder "default" (pi · own), which its fence refuses: its rung 1 crosses it: pi on its own sign-in is outside its fence. Apply a ladder for "${title}" whose rungs its fence admits in Settings › Agents.`,
+    }]
+
+    await writeStationDirectory(stationsRoot, "guarded", guarded("Fenced", true))
+    await host.tick()
+    storeAttempts = 0
+    await host.reload("guarded")
+    expect(storeAttempts).toBe(1)
+    expect(stationsOf(writer)[0].conditions).toEqual(crossing("Fenced"))
+
+    await writeStationDirectory(stationsRoot, "guarded", guarded("Still fenced", true))
+    await host.tick()
+    storeAttempts = 0
+    await host.reload("guarded")
+    expect(storeAttempts).toBe(1)
+    expect(stationsOf(writer)[0].conditions).toEqual(crossing("Still fenced"))
   })
 
   test("old actions keep dispatching until reload, then the new action answers", async () => {
