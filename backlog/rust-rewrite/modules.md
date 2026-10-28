@@ -8,7 +8,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 
 - **Contracts first.** Wave 0 writes every interface that crosses an owner's boundary: the wire, the world ports, the SDK with the daemon's shared session types and ports, the program and machine ports, the app's view contract, and the acceptance crate (C9), whose scenarios come from known-issues before wave 1. Each contract comes with its fake and its contract suite, so every later module builds against fakes from day one. Wave 0 also fixes `[workspace.dependencies]`; no builder adds a third-party crate without the integrator.
 - **Owners, not one agent per module.** Each builder owns one cluster of closely related modules for the whole build (the table below), so fewer agents hold more context. Within its cluster an owner writes each module's tests first, builds the inside, and passes the contract suites of the ports it fills. It never edits a file another cluster owns.
-- **Neighbours review.** A module is reviewed by the owners of its dependency neighbours: the clusters it builds on and the clusters that build on it, across a crate edge or a port. There are no dedicated reviewer agents. The reviewer writes failing tests from the module's brief before reading its code, then reviews the connection: the interface, the behaviour and the responsibilities on each side of the edge. The builders on both sides of an edge agree its interface; a disagreement goes to the contract-change lane.
+- **Neighbours review.** A module is reviewed by the owners of its dependency neighbours: the clusters it builds on and the clusters that build on it, across a crate edge or a port. There are no dedicated reviewer agents. The reviewer writes failing tests from the module's brief before reading its code, then reviews the connection: the interface, the behaviour and the responsibilities on each side of the edge. After a fix round, one recheck covers every reviewer's findings: the reviewer with the most edges re-reads each edge a finding names, on either side. The builders on both sides of an edge agree its interface; a disagreement goes to the contract-change lane.
 - **The contract-change lane.** The owners of C2 and C5 (K1) stay alive through wave 3. A builder who needs a contract changed files a one-paragraph change request; the owner lands it in the contract, its fake and its suite; the builder rebases.
 - **Shared files are append-only.** Two places are shared: `tend-wire/src/lib.rs` (each owner adds its own `pub mod` line) and the catalog's `Show` match, which C8 writes with one stub file per entry; the cluster that builds an entry owns that one file.
 - **Integration is the roots' job, continuously.** Each binary has one composition root (R1, R2), and one integrator owns both. It lands each module as it finishes, not per wave, wires it into the roots, arms the C9 scenarios that module completes, and runs the contract suites and C9 against R2 on every landing. Modules never wire each other.
@@ -83,16 +83,16 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 | 4 | K8 | D32 | yes | K6 (2), K7 (2) |
 | 4 | K11 | D31 |  | K6 (2), K2 (1) |
 
-**Agent calls per step.** Always: one plan call (blocked modules only), one build per owner, one review per reviewer, one landing per owner. At most, on top: a rebuild after the contract lane and a finish round per owner, two fix rounds per reviewed owner, one recheck per reviewer asking for changes, a landing fix and a second landing per owner, and one contract-lane call per batch of requests. Only Opus 5.5 runs.
+**Agent calls per step.** Always: one plan call (blocked modules only), one build per owner, one review per reviewer, one landing per owner. At most, on top: a rebuild after the contract lane and a finish round per owner, two fix rounds per reviewed owner, one recheck per reviewed owner, a landing fix and a second landing per owner, and one contract-lane call per batch of requests. Only Opus 5.5 runs.
 
 | Step | Owners | Reviews | Always | At most |
 |---|---|---|---|---|
-| 0 | 1 | 2 | 5 | 16 |
+| 0 | 1 | 2 | 5 | 15 |
 | tracer | 7 | 0 | 16 | 51 |
-| 1 | 10 | 20 | 41 | 151 |
-| 2 | 10 | 19 | 40 | 149 |
-| 3 | 7 | 14 | 29 | 106 |
-| 4 | 2 | 4 | 9 | 31 |
+| 1 | 10 | 20 | 41 | 141 |
+| 2 | 10 | 19 | 40 | 140 |
+| 3 | 7 | 14 | 29 | 99 |
+| 4 | 2 | 4 | 9 | 29 |
 
 ## Waves
 
@@ -554,6 +554,7 @@ cargo xtask leaks               // core crates, whole words only: no GitHub|Line
 - Adapters and fakes: Runs on fixture workspaces in its own tests (a scarf that depends on another scarf, a tool that depends on a scarf, and a tool that runs `git push`, must fail; `prefix` and `fixture` pass `leaks` while a bare `fix` fails; a scarf change that also lists the scarf in R2 passes `scarf-diff`).
 - Ports: `tooling/` check-deps (`bun run check-deps`) as the model · rows rebuild-core ("a check fails any scarf change that touches a core crate")
 - Must keep: `cargo xtask traceability` maps every Must keep and Test bullet of a module card to a named `#[test]` and fails on orphans; the build workflow's gates and the integrator use it.
+- Must keep: `cargo xtask edge-tests` fails when a commit whose subject starts `test(edge):` touches anything but `<crate>/tests/edge_from_*.rs`, or when an edge test is ignored; a reviewer runs it on its own branch and the integrator on every landing.
 - Must not migrate: KI-B: a scarf that reaches into another scarf
 
 #### C5 `sdk` · core · L · wave 0b

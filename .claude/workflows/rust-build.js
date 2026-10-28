@@ -16,7 +16,7 @@ const REPO = '/Users/brianmeier/dev/tend'
 const PLAN = 'backlog/rust-rewrite/modules.md'
 const MODEL = 'opus'
 const EFFORT = { mid: 'medium', high: 'high', max: 'max' }
-const GATES = ['fmt', 'clippy', 'test', 'boundaries', 'leaks', 'scarfDiff', 'mutants', 'traceability']
+const GATES = ['fmt', 'clippy', 'test', 'boundaries', 'leaks', 'scarfDiff', 'mutants', 'traceability', 'edgeTests']
 
 const RULES = `Standing rules (Brian's, not up for change):
 - Work only inside the git worktree you are given; the repo is ${REPO}. Never touch ~/.config/tend, ~/Library/Application Support/dev.michiadas.tend, the installed app, ai-sharing or Brian's setup. No global installs; tools come from the repo's nix flake.
@@ -25,7 +25,7 @@ const RULES = `Standing rules (Brian's, not up for change):
 - Load the rust-skills skill (.claude/skills/rust-skills) before writing Rust, and inject-io-interfaces and test-writing before writing tests. IO is injected; no real clock, network or randomness in tests.
 - ${PLAN} is the source of truth: each module's brief (interface, adapters and fakes, Must keep, Test, Must not migrate, Done when), the forks decided and the owner clusters. backlog/rust-rewrite/known-issues.md holds the invariants. If a brief and the code disagree, the brief wins; if a brief is wrong, say so in your hand-back, never silently diverge.
 - A contract (C1-C9) you need changed is not yours to change: file a contract request in your hand-back.
-- Gates, each reported true only if it ran and passed: fmt (cargo fmt --check), clippy (cargo clippy --all-targets -- -D warnings, unwrap_used and expect_used denied outside tests), test (cargo test), boundaries, leaks, scarfDiff (cargo xtask boundaries / leaks / scarf-diff), mutants (cargo mutants on size-L crates, surviving mutants listed; true when not size L), traceability (cargo xtask traceability: every Must keep and Test bullet maps to a named #[test]; until C4 ships it, check by hand and list orphans). No #[ignore] outside a named manual lane.`
+- Gates, each reported true only if it ran and passed: fmt (cargo fmt --check), clippy (cargo clippy --all-targets -- -D warnings, unwrap_used and expect_used denied outside tests), test (cargo test), boundaries, leaks, scarfDiff (cargo xtask boundaries / leaks / scarf-diff), mutants (cargo mutants on size-L crates, surviving mutants listed; true when not size L), traceability (cargo xtask traceability: every Must keep and Test bullet maps to a named #[test]; until C4 ships it, check by hand and list orphans), edgeTests (cargo xtask edge-tests: every commit since origin/main whose subject starts \`test(edge):\` touches only \`<crate>/tests/edge_from_*.rs\`, and no edge test is ignored). boundaries also fails a third-party crate outside [workspace.dependencies]. No #[ignore] outside a named manual lane.`
 
 const ledger = (k) => `dioxus/owners/${k}.md`
 
@@ -76,13 +76,14 @@ const REVIEW_SCHEMA = {
     verdict: { type: 'string', enum: ['approve', 'changes'] },
     testsBranch: { type: 'string' },
     testsCommit: { type: 'string' },
+    edgeTests: { type: 'boolean' },
     findings: {
       type: 'array',
       items: { type: 'object', properties: { module: { type: 'string' }, edge: { type: 'string' }, problem: { type: 'string' }, test: { type: 'string' } }, required: ['module', 'edge', 'problem', 'test'] },
     },
     contractRequests: { type: 'array', items: { type: 'string' } },
   },
-  required: ['verdict', 'testsBranch', 'testsCommit', 'findings', 'contractRequests'],
+  required: ['verdict', 'testsBranch', 'testsCommit', 'edgeTests', 'findings', 'contractRequests'],
 }
 
 const LAND_SCHEMA = {
@@ -156,14 +157,16 @@ ${extra ?? ''}
 ${contractNews()}
 Hand back: head sha of ${branchOf(o.id)}, per module done / gates / untraced / failures (each failing gate with the decisive lines of its output), contractRequests (one paragraph each, for K1), and a short handback naming any brief you think is wrong.`
 
+const edgesOf = (o, r) => o.edges.filter((e) => e.startsWith(`${r}:`)).map((e) => e.slice(r.length + 1).trim()).join('; ')
+
 const reviewPrompt = (o, r, built, recheck) => `${RULES}
 
-You are owner ${r}, reviewing your neighbour ${o.id} (${o.name}) on step "${wave}". You build the modules on the other side of these edges, so you must live with this interface: ${o.edges.filter((e) => e.startsWith(`${r}:`)).map((e) => e.slice(r.length + 1).trim()).join('; ')}.
+You are owner ${r}, reviewing your neighbour ${o.id} (${o.name}) on step "${wave}". You build the modules on the other side of these edges, so you must live with this interface: ${edgesOf(o, r)}.
 Their modules: ${o.modules.join(', ')}; their crates: ${o.crates.join(', ')}; their head: ${built.head}. Read both ledgers, ${ledger(r)} and ${ledger(o.id)}, for interfaces already agreed.
 
 ${recheck
-  ? `This is a recheck. Your earlier findings: ${JSON.stringify(recheck.findings)}. \`git switch --detach ${built.head}\` and confirm each is fixed; the edge tests from your commit ${recheck.testsCommit} must pass there. Return the same testsBranch and testsCommit.`
-  : `1. BEFORE reading their implementation: \`git switch --detach ${built.head}\`, then \`git switch -c ${reviewBranchOf(o.id, r)}\`. Write failing edge tests from the briefs alone, in ${o.crates.map((c) => `${c}/tests/edge_from_${r}.rs`).join(' or ')}, using only the signatures on their module cards: what your side needs from theirs (interface, behaviour, errors, who owns which responsibility) and the Must keep / Test bullets of their modules that touch the edge. Commit only those test files, as the first commit on ${reviewBranchOf(o.id, r)}; that sha is testsCommit.
+  ? `This is the one recheck after the peer reviews, for every reviewer who asked for changes, yours included: ${recheck.map((v) => `${v.by} (edges ${edgesOf(o, v.by)}; tests ${v.testsCommit}): ${JSON.stringify(v.findings)}`).join(' | ')}. \`git switch --detach ${built.head}\`. Confirm each finding is fixed and every edge test from those commits passes there. Then re-read each edge a finding names, on either reviewer's side, for a fix that passes its test but moves a responsibility to the wrong module. Return your own review's testsBranch, testsCommit and edgeTests.`
+  : `1. BEFORE reading their implementation: \`git switch --detach ${built.head}\`, then \`git switch -c ${reviewBranchOf(o.id, r)}\`. Write failing edge tests from the briefs alone, in ${o.crates.map((c) => `${c}/tests/edge_from_${r}.rs`).join(' or ')}, using only the signatures on their module cards: what your side needs from theirs (interface, behaviour, errors, who owns which responsibility) and the Must keep / Test bullets of their modules that touch the edge. Commit only those test files, as the first commit on ${reviewBranchOf(o.id, r)}, with the subject \`test(edge): ${o.id} edges from ${r}\`; that sha is testsCommit. Run the edgeTests gate on your branch and report it as edgeTests.
 2. Then run them and read their code across the edges.
 3. Review only the connection: does the interface match the card and what your side needs; does each responsibility sit with the module the plan gives it; are fakes faithful to the real adapter; do their tests prove the edge or only restate the code.`}
 
@@ -189,9 +192,9 @@ const land = (o, built, reviews, n) => onMain(() => agent(
 
 You are the integrator for step "${wave}". Land owner ${o.id}'s work at ${built.head} on main.
 1. \`git fetch origin\`, \`git switch -c ${landBranchOf(o.id, n)} ${built.head}\`, \`git rebase origin/main\`. Resolve only mechanical conflicts (Cargo.lock, the append-only tend-wire lib.rs, the workspace member list); anything else is a failure to hand back.
-2. Refuse the landing if any reviewer's first commit (${reviews.map((v) => v.testsCommit).join(', ') || 'none'}) touches anything but tests/ files, or if a new third-party crate appears outside [workspace.dependencies]. Cherry-pick each of those commits that is not already an ancestor of HEAD, so every reviewer's edge tests land with the work, and refuse if any \`edge_from_*.rs\` test is missing or ignored.
+2. Cherry-pick each reviewer's edge-test commit (${reviews.map((v) => v.testsCommit).join(', ') || 'none'}) that is not already an ancestor of HEAD, so every reviewer's edge tests land with the work.
 3. Wire the new modules into the composition roots R1/R2 only where ${PLAN} says they plug in.
-4. Run every gate on the whole workspace, plus the acceptance crate (C9) against R2 (every scenario that exists) and the traceability check over every landed module.
+4. Run every gate on the whole workspace (edgeTests and boundaries refuse the landing on their own), plus the acceptance crate (C9) against R2 (every scenario that exists) and the traceability check over every landed module.
 5. If all green: \`git push origin HEAD:main\`. If the push is refused because main moved, fetch, rebase and rerun the gates once.
 ${contractNews()}
 Hand back landed, main's head, the first failure if any (gate, test, output), and the acceptance summary.`,
@@ -238,7 +241,9 @@ const results = await pipeline(
         open = []
         break
       }
-      open = (await parallel(open.map((v) => () => review(o, v.by, built, v)))).filter(Boolean).filter((v) => v.verdict === 'changes')
+      const recheck = await review(o, open[0].by, built, open)
+      if (!recheck) return { o, outcome: 'needsBrian', built, findings: open, note: 'the recheck died' }
+      open = recheck.verdict === 'changes' ? [recheck] : []
     }
     if (open.length) return { o, outcome: 'needsBrian', built, findings: open }
     if (reviews.length < o.reviewers.length) return { o, outcome: 'needsBrian', built, findings: [], note: 'a reviewer died' }
@@ -248,6 +253,8 @@ const results = await pipeline(
     if (!['reviewed', 'built'].includes(step.outcome)) return step
     const { o } = step
     let built = step.built
+    const badTests = (step.reviews ?? []).filter((v) => !v.edgeTests)
+    if (badTests.length) return { o, outcome: 'needsBrian', built, findings: badTests, note: `edge-test commits touching more than tests: ${badTests.map((v) => v.by).join(', ')}` }
     let landed = await land(o, built, step.reviews ?? [], 1)
     if (landed && !landed.landed) {
       const fixed = await agent(buildPrompt(o, `The integrator could not land your work: ${landed.failure}. Rebase on origin/main and fix it.`),
