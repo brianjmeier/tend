@@ -369,6 +369,7 @@ function QuestionsTab({
       onOpenSession={onOpenSession}
       onOpenBoard={onOpenBoard}
       onRetry={() => void questions.read()}
+      onSendFrom={questions.sendFrom}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
       commandCenter={commandCenter}

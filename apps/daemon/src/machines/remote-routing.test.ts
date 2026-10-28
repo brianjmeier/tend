@@ -87,6 +87,7 @@ const openAskSession = (id: string, displayName: string, question: string) => ({
   displayName,
   stationId: "workers",
   stationTitle: "Workers",
+  board: null,
   asks: [{
     id: `ask:${id}`,
     askedAt: "2026-10-26T09:00:00.000Z",

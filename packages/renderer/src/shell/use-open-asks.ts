@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { TendBoardSnapshot, TendClientPort } from "../../../protocol/src/client"
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
-import { ASK_NO_PAGE, ASK_NO_TEXT, type SessionAsk } from "../../../protocol/src/session-ask"
+import { ASK_NO_PAGE, ASK_NO_TEXT, askDraftable, type SessionAsk } from "../../../protocol/src/session-ask"
+import { useMintId } from "../platform/ids"
 import { MACHINE_FILE_UNOPENABLE, openMachineFileLink } from "../platform/machine-file-links"
 import { messageOf } from "../../../protocol/src/errors"
 import { useTimers } from "../../../kit/src/index"
@@ -15,6 +16,8 @@ export type OpenAskRow = {
   readonly sessionName: string
   readonly stationTitle: string
   readonly ask: SessionAsk
+  readonly board: { readonly id: string; readonly name: string } | null
+  readonly drafted: boolean
 }
 
 export type UnreachableAsks = { readonly machineId: string; readonly detail: string; readonly rows: readonly OpenAskRow[] }
@@ -51,6 +54,8 @@ export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
             sessionName: session.displayName.length > 0 ? session.displayName : session.id,
             stationTitle: session.stationTitle.length > 0 ? session.stationTitle : session.stationId,
             ask,
+            board: host.local && session.board !== null && askDraftable(ask) ? { id: session.board.id, name: session.board.name } : null,
+            drafted: host.local && session.board !== null && session.board.drafted.includes(ask.id),
           })),
       ),
     )
@@ -128,6 +133,7 @@ export const failedSurfaceOf = (previous: OpenAsksSurface, message: string, read
 
 export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot | undefined) => {
   const timers = useTimers()
+  const mint = useMintId()
   const [surface, setSurface] = useState<OpenAsksSurface>({ phase: "loading" })
   const [drafts, setDrafts] = useState<Readonly<Record<string, AskDraft>>>({})
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set())
@@ -170,7 +176,32 @@ export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot 
       return rest
     })
   const unsend = (row: OpenAskRow) => setSent((current) => new Set([...current].filter((key) => key !== row.key)))
+  const draftOnBoard = (row: OpenAskRow, board: NonNullable<OpenAskRow["board"]>, values: readonly string[]) => {
+    refuse(row, null)
+    void client.boardComments.draft({ session: row.sessionId, board: board.id, answer: { ask: row.ask.id, values: [...values] } }, mint()).then(
+      () => {
+        forget(row)
+        return read()
+      },
+      (error: unknown) => refuse(row, messageOf(error)),
+    )
+  }
+  const sendFrom = (row: OpenAskRow) => {
+    if (row.board === null) return
+    refuse(row, null)
+    void client.boardComments.send({ session: row.sessionId, board: row.board.id, to: row.sessionId }, mint()).then(
+      (answer) => {
+        if (answer.kept.length > 0) refuse(row, answer.kept.map((entry) => entry.detail).join(" "))
+        return read()
+      },
+      (error: unknown) => refuse(row, messageOf(error)),
+    )
+  }
   const answer = (row: OpenAskRow, values: readonly string[]) => {
+    if (row.board !== null) {
+      draftOnBoard(row, row.board, values)
+      return
+    }
     refuse(row, null)
     setSent((current) => new Set([...current, row.key]))
     void client.sessions.answerAsk(row.sessionId, { ask: row.ask.id, values: [...values], source: { kind: "verb" } }).then(
@@ -206,5 +237,5 @@ export const useOpenAsks = (client: TendClientPort, snapshot: TendBoardSnapshot 
     surface.phase === "ready"
       ? { ...surface, rows: unsent(surface.rows), unreachable: surface.unreachable.map((machine) => ({ ...machine, rows: unsent(machine.rows) })) }
       : surface
-  return { surface: shown, refusals, read, answer, openPage, openText, refuse, draftOf, setDraft }
+  return { surface: shown, refusals, read, answer, sendFrom, openPage, openText, refuse, draftOf, setDraft }
 }

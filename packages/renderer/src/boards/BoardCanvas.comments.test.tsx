@@ -67,8 +67,8 @@ const world = (refuse?: string) => {
   const calls: Calls = { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] }
   const answer = <T,>(value: T): Promise<T> => (refuse === undefined ? Promise.resolve(value) : Promise.reject(new Error(refuse)))
   const boardComments: TendBoardCommentsPort = {
-    draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : input.id }) },
-    send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"] }) },
+    draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : "id" in input ? input.id : input.answer.ask }) },
+    send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"], kept: [] }) },
     reply: (input) => { calls.replies.push(input); return answer(undefined) },
     resolve: (input) => { calls.resolves.push(input); return answer(undefined) },
     delete: (input) => { calls.deletes.push(input); return answer(undefined) },
@@ -420,7 +420,7 @@ describe("sending the batch", () => {
     fireEvent.keyDown(window, { key: "n" })
     const panel = view.getByRole("complementary", { name: "Board comments" })
     expect(panel.textContent).toContain("To Planner")
-    fireEvent.click(within(panel).getByRole("button", { name: "Send comments (1)" }))
+    fireEvent.click(within(panel).getByRole("button", { name: "Send drafts (1)" }))
     expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan", comments: ["bc-1"] }])
     await waitFor(() => expect(within(panel).getByRole("status").textContent).toBe("Sent 1 to Planner"))
 
@@ -428,7 +428,7 @@ describe("sending the batch", () => {
     const refused = world('The session "sess-plan" is archived; comments are sent to a session on the board. Your drafts are kept.')
     const again = open(refused)
     fireEvent.keyDown(window, { key: "n" })
-    fireEvent.click(again.view.getByRole("button", { name: "Send comments (1)" }))
+    fireEvent.click(again.view.getByRole("button", { name: "Send drafts (1)" }))
     await waitFor(() => expect(again.view.getByRole("alert").textContent).toContain("Your drafts are kept."))
     expect(again.view.queryByRole("status")).toBeNull()
   })
@@ -443,7 +443,7 @@ describe("sending the batch", () => {
     }]
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} address={{ station: "planner" }} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
     fireEvent.keyDown(window, { key: "n" })
-    const send = view.getByRole("button", { name: "Send comments (1)" }) as HTMLButtonElement
+    const send = view.getByRole("button", { name: "Send drafts (1)" }) as HTMLButtonElement
     expect(send.disabled).toBe(true)
     fireEvent.change(view.getByLabelText("Comment recipient"), { target: { value: "s2" } })
     expect(send.disabled).toBe(false)
@@ -816,7 +816,7 @@ describe("on a sheet too narrow for the band", () => {
     expect(view.queryByRole("complementary", { name: "Board comments" })).toBeNull()
     expect((view.container.querySelector("[data-comment-pins]") as HTMLElement).style.right).toBe("0px")
     const bar = view.container.querySelector("[data-comment-bar]") as HTMLElement
-    expect(bar.textContent).toContain("1 draft")
+    expect(bar.textContent).toContain("1 comment to send")
     fireEvent.click(view.getByRole("button", { name: "Comment list" }))
     const panel = view.getByRole("complementary", { name: "Board comments" })
     expect(panel.getAttribute("data-comment-panel")).toBe("float")
@@ -839,7 +839,7 @@ describe("on the phone", () => {
     expect(pinsOf(view)[0]?.className).toContain("before:size-11")
     fireEvent.click(within(view.getByRole("toolbar", { name: "Tools" })).getByRole("button", { name: "Comment" }))
     const bar = view.container.querySelector("[data-comment-bar]") as HTMLElement
-    expect(bar.textContent).toContain("1 draft · to Planner")
+    expect(bar.textContent).toContain("1 comment to send · to Planner")
     expect(view.queryByRole("complementary", { name: "Board comments" })).toBeNull()
     fireEvent.pointerDown(svg, { clientX: 150, clientY: 250, button: 0, pointerId: 7, pointerType: "touch" })
     const dialog = view.getByRole("dialog", { name: "New comment" })
@@ -850,7 +850,7 @@ describe("on the phone", () => {
     fireEvent.click(view.getByRole("button", { name: "Comment list" }))
     const sheet = view.getByRole("complementary", { name: "Board comments" })
     expect(sheet.getAttribute("data-comment-panel")).toBe("sheet")
-    fireEvent.click(within(sheet).getByRole("button", { name: "Send comments (1)" }))
+    fireEvent.click(within(sheet).getByRole("button", { name: "Send drafts (1)" }))
     expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan", comments: ["bc-1"] }])
   })
 })

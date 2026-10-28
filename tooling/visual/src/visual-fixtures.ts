@@ -3106,6 +3106,7 @@ const withComments = (board: BoardRecord, comments: readonly BoardComment[]): Bo
 export function visualBoardCommentsPort(): TendBoardCommentsPort {
   return {
   draft: async (input) => {
+    if ("answer" in input) throw new Error(`The board "${input.board}" holds no questions to answer.`)
     const id = "comment" in input ? input.comment : input.id
     rewriteBoard(input, (board) => {
       const held = board.comments ?? []
@@ -3133,10 +3134,10 @@ export function visualBoardCommentsPort(): TendBoardCommentsPort {
       return withComments(board, held.map((comment) => {
         if (!chosen.includes(comment)) return comment
         sent.push(comment.id)
-        return { ...comment, state: "sent", sentAt: at, to: input.to }
+        return { ...comment, state: "sent", sentAt: at, to: input.to ?? "" }
       }))
     })
-    return { sent }
+    return { sent, kept: [] }
   },
   reply: async (input) => {
     rewriteBoard(input, (board) => withComments(board, (board.comments ?? []).map((comment) =>

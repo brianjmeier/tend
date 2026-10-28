@@ -168,7 +168,7 @@ describe("the person's board comments port", () => {
     const at = { session: "sess-plan", board: "review" }
     const target = { shape: "page", element: { selector: "#title", text: "Hi" }, at: { x: 12, y: 30 } }
     expect(await ports.boardComments.draft({ ...at, id: "bc-1", target, body: "Bigger" }, "inv-1")).toEqual({ comment: "bc-1" })
-    expect(await ports.boardComments.send({ ...at, to: "sess-plan" }, "inv-1")).toEqual({ sent: ["bc-1"] })
+    expect(await ports.boardComments.send({ ...at, to: "sess-plan" }, "inv-1")).toEqual({ sent: ["bc-1"], kept: [] })
     await ports.boardComments.reply({ ...at, comment: "bc-1", body: "Thanks" }, "inv-1")
     await ports.boardComments.resolve({ ...at, comment: "bc-1", resolved: false }, "inv-1")
     await ports.boardComments.delete({ ...at, comment: "bc-1" }, "inv-1")

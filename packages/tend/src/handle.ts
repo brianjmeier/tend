@@ -15,6 +15,7 @@ import type {
   BoardCommentReply,
   BoardCommentState,
   BoardCommentTarget,
+  BoardDraftAnswer,
 } from "../../boards/src/board-comments"
 import type {
   ConversationContentAnswer,
@@ -1597,6 +1598,7 @@ export type {
   BoardCommentReply,
   BoardCommentState,
   BoardCommentTarget,
+  BoardDraftAnswer,
 }
 
 /** Which board a comment call is about: a conversation's (implied for a
@@ -1628,22 +1630,31 @@ export type BoardCommentsListAnswer = {
  *  is the board point the person pressed; `box` is the shape as the
  *  pressing hand painted it, so the daemon keeps the point's place on the
  *  shape even when the painted shape was ahead of the committed one. */
-export type BoardCommentDraftInput = BoardCommentsAddress & (
-  | { id: string; target: BoardCommentTarget; body: string }
-  | { comment: string; body: string }
-)
+export type BoardCommentNewDraft = BoardCommentsAddress & { id: string; target: BoardCommentTarget; body: string }
+
+export type BoardCommentRewrite = BoardCommentsAddress & { comment: string; body: string }
+
+/** An answer to an open question on the board, drafted like a comment. */
+export type BoardAnswerDraft = BoardCommentsAddress & { answer: BoardDraftAnswer }
+
+export type BoardCommentDraftInput = BoardCommentNewDraft | BoardCommentRewrite | BoardAnswerDraft
 
 export type BoardCommentDraftAnswer = { comment: string }
 
 export type BoardCommentsSendInput = BoardCommentsAddress & {
-  /** The session the message goes to: one that may draw on this board. */
-  to: string
+  /** The session the comments go to: one that may draw on this board.
+   *  Answers always go to the session that asked. */
+  to?: string
   /** The drafts to send; absent sends every draft on the board. */
   comments?: string[]
 }
 
-/** The ids sent, in board order — every one of them is now `sent`. */
-export type BoardCommentsSendAnswer = { sent: string[] }
+/** A recipient the send could not reach, with the drafts kept for it. */
+export type BoardCommentsKept = { to: string; comments: string[]; detail: string }
+
+/** The ids sent, in board order — every one of them is now `sent`, or
+ *  recorded on its ask — and the drafts kept for a recipient that failed. */
+export type BoardCommentsSendAnswer = { sent: string[]; kept: BoardCommentsKept[] }
 
 export type BoardCommentReplyInput = BoardCommentsAddress & { comment: string; body: string }
 

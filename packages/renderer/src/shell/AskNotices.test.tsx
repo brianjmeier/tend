@@ -28,6 +28,7 @@ const session = (id: string, displayName: string, asks: readonly SessionAsk[]): 
   stationId: "workers",
   stationTitle: "Workers",
   asks,
+  board: null,
 })
 
 const listingOf = (...sessions: OpenAskSession[]): OpenAsksListing => ({

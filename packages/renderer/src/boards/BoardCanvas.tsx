@@ -11,6 +11,7 @@ import { openExternalHref } from "../platform/external-links"
 import { ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE } from "../../../protocol/src/session-ask"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
+import { sentWords } from "./draft-counts"
 import { useCommentOutbox } from "./comment-outboxes"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
@@ -3433,7 +3434,7 @@ export function BoardCanvas({
   const stripBottom = phone ? toolStripBottom ?? PHONE_STRIP_BOTTOM : 12
   const reserve = commenting && !phone && board !== undefined ? panelReserveOf(sheetRoom().width) : 0
   const docked = reserve > 0
-  const bar = commenting && board !== undefined && !docked
+  const bar = (commenting || drafts.length > 0) && board !== undefined && !docked
   const barBottom = stripBottom + (phone ? 60 : touchUi ? 56 : 50)
   const composerRoom = () => {
     const room = sheetRoom()
@@ -3528,13 +3529,16 @@ export function BoardCanvas({
   const resolveComment = (id: string, resolved: boolean) => {
     outbox.resolve(commentHolder(), { ...commentAddress(), comment: id, resolved })
   }
-  const going = drafts.filter((entry) => !heldBack.has(entry.comment.id) && !shownComments.marks.has(entry.comment.id)).map((entry) => entry.comment.id)
+  const goingDrafts = drafts.filter((entry) => !heldBack.has(entry.comment.id) && !shownComments.marks.has(entry.comment.id)).map((entry) => entry.comment)
+  const going = goingDrafts.map((comment) => comment.id)
   const sendDrafts = (ids: readonly string[]) => {
     const to = recipientTo
-    if (to === undefined || ids.length === 0) return
+    const commenting = drafts.some((entry) => ids.includes(entry.comment.id) && entry.comment.answer === undefined)
+    const answering = drafts.some((entry) => ids.includes(entry.comment.id) && entry.comment.answer !== undefined)
+    if ((commenting && to === undefined) || ids.length === 0) return
     setSendWord(undefined)
-    outbox.send(commentHolder(), { ...commentAddress(), to, comments: [...ids] }, new Date(now).toISOString())
-      .then((sent) => setSendWord(`Sent ${sent.length} to ${sessionName(to)}`), () => setSendWord(undefined))
+    outbox.send(commentHolder(), { ...commentAddress(), ...(commenting && to !== undefined ? { to } : {}), comments: [...ids] }, new Date(now).toISOString())
+      .then((sent) => setSendWord(sentWords(sent.length, commenting && to !== undefined ? sessionName(to) : undefined, answering)), () => setSendWord(undefined))
   }
   const holdBack = (id: string, held: boolean) =>
     setHeldBack((standing) => {
@@ -3622,6 +3626,13 @@ export function BoardCanvas({
     }
     if ("refusal" in submission) {
       setRefusal(submission.refusal)
+      return
+    }
+    if (!submission.secret) {
+      void outbox.answer(commentHolder(current.boardId), { ...commentAddress(current.boardId), answer: { ask: submission.ask, values: [...submission.values] } }).then(
+        () => setRefusal(undefined),
+        error => setRefusal(error instanceof Error ? error.message : String(error)),
+      )
       return
     }
     void client.sessions.answerAsk(current.selector.session, { ask: submission.ask, values: [...submission.values], source: { kind: "widget", board: current.boardId, revision: current.board.revision } }).then(
@@ -3981,7 +3992,7 @@ export function BoardCanvas({
             onClose={() => setComposer(undefined)}
           />
         )}
-        {board !== undefined && commenting && (docked || commentList) ? (
+        {board !== undefined && ((commenting && docked) || commentList) ? (
           <CommentPanel
             layout={docked ? "side" : phone ? "sheet" : "float"}
             bottom={barBottom}
@@ -4009,7 +4020,7 @@ export function BoardCanvas({
         ) : null}
         {bar && (composer === undefined || !phone) && !commentList ? (
           <CommentBar
-            drafts={going.length}
+            drafts={goingDrafts}
             {...(recipientTo === undefined ? {} : { toName: sessionName(recipientTo) })}
             bottom={barBottom}
             onSend={() => sendDrafts(going)}

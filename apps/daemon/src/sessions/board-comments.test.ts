@@ -103,6 +103,7 @@ const openWorld = async (directory?: string): Promise<World> => {
     writer,
     instant: () => at(minute).toISOString(),
     mintMessageId: () => `msg-${minted}`,
+    answers: { prepare: async () => [], redraw: async () => undefined },
   })
   const comments: typeof daemonComments = {
     ...daemonComments,
@@ -347,7 +348,7 @@ describe("sending a batch", () => {
     await world.comments.draft({ ...review, target: onNote, body: "Rename it\nto Parse." }, person)
     world.tick()
     const before = world.writer.current().revision
-    expect(await world.comments.send({ ...review, to: "sess-plan" }, person)).toEqual({ sent: ["bc-1", "bc-2"] })
+    expect(await world.comments.send({ ...review, to: "sess-plan" }, person)).toEqual({ sent: ["bc-1", "bc-2"], kept: [] })
     expect(world.writer.current().revision).toBe(before + 1)
     expect(world.board().comments?.map(({ id, state, sentAt, to }) => ({ id, state, sentAt, to }))).toEqual([
       { id: "bc-1", state: "sent", sentAt: "2026-09-23T10:01:00.000Z", to: "sess-plan" },
@@ -372,7 +373,7 @@ describe("sending a batch", () => {
     const world = await openWorld()
     await world.comments.draft({ ...review, target: onTitle, body: "one" }, person)
     await world.comments.draft({ ...review, target: onNote, body: "two" }, person)
-    expect(await world.comments.send({ ...review, to: "sess-plan", comments: ["bc-2"] }, phone)).toEqual({ sent: ["bc-2"] })
+    expect(await world.comments.send({ ...review, to: "sess-plan", comments: ["bc-2"] }, phone)).toEqual({ sent: ["bc-2"], kept: [] })
     expect(world.board().comments?.map((comment) => comment.state)).toEqual(["draft", "sent"])
     expect(await refusal(world.comments.send({ ...review, to: "sess-plan", comments: ["bc-2"] }, person))).toBe('The comment "bc-2" was already sent.')
     await world.writer.close()
@@ -564,7 +565,7 @@ describe("who reads the comments", () => {
     await world.boards.patch({ ...notes, create: true, ops: [{ op: "add", shape: note }] }, person)
     await world.comments.draft({ ...notes, target: onNote, body: "Who owns this?" }, person)
     expect(await refusal(world.comments.send({ ...notes, to: "sess-away" }, person))).toContain('"sess-away" is none of those')
-    expect(await world.comments.send({ ...notes, to: "sess-worker" }, person)).toEqual({ sent: ["bc-1"] })
+    expect(await world.comments.send({ ...notes, to: "sess-worker" }, person)).toEqual({ sent: ["bc-1"], kept: [] })
     expect(world.mail("sess-worker")[0]?.body).toContain('{"station":"planner","board":"notes","comment":"<id>"}')
     await world.comments.resolve({ ...notes, comment: "bc-1" }, worker)
     const held = world.writer.current().stations.find((station) => station.id === "planner")!.boards!.notes!

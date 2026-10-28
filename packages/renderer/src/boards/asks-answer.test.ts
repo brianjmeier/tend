@@ -7,7 +7,7 @@ import { ANSWER_EVERY_QUESTION, askOpeningOf, askSubmissionOf, QUESTION_NOT_OPEN
 const secretHtml = '<form id="ask:1"><input type="password" name="q0-own"><button type="button" id="open-ask:1">Open</button></form><button type="button" id="open-ask:2">Stray</button>'
 
 test("a secret question's code is its one value", () => {
-  expect(askSubmissionOf({ id: "tend-asks", html: secretHtml }, "ask:1", [{ name: "q0-own", value: "the-code" }])).toEqual({ ask: "ask:1", values: ["the-code"] })
+  expect(askSubmissionOf({ id: "tend-asks", html: secretHtml }, "ask:1", [{ name: "q0-own", value: "the-code" }])).toEqual({ ask: "ask:1", values: ["the-code"], secret: true })
 })
 
 test("only a button of type button inside an ask's form, named for that ask, on the questions page opens a sign-in page", () => {
@@ -30,12 +30,12 @@ const widget = { id: "tend-asks", html }
 
 test("a growing field answers in several lines", () => {
   const page = { id: "tend-asks", html: '<form id="ask:1"><input type="radio" name="q0" value="Yes"><textarea name="q0-own"></textarea></form>' }
-  expect(askSubmissionOf(page, "ask:1", [{ name: "q0-own", value: "line one\nline two" }])).toEqual({ ask: "ask:1", values: ["line one\nline two"] })
+  expect(askSubmissionOf(page, "ask:1", [{ name: "q0-own", value: "line one\nline two" }])).toEqual({ ask: "ask:1", values: ["line one\nline two"], secret: false })
   expect(askSubmissionOf(page, "ask:1", [])).toEqual({ refusal: "Answer every question." })
 })
 
 test("the person's own words answer a question before a chosen option does, one value per question", () => {
-  expect(askSubmissionOf(widget, "ask:1", [{ name: "q0", value: "Postgres" }, { name: "q0-own", value: "SQLite, please" }, { name: "q1", value: "Yes" }])).toEqual({ ask: "ask:1", values: ["SQLite, please", "Yes"] })
+  expect(askSubmissionOf(widget, "ask:1", [{ name: "q0", value: "Postgres" }, { name: "q0-own", value: "SQLite, please" }, { name: "q1", value: "Yes" }])).toEqual({ ask: "ask:1", values: ["SQLite, please", "Yes"], secret: false })
 })
 
 test("a question with neither an option nor words is not sent, and the person is told to answer every one", () => {

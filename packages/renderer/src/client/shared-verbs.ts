@@ -14,7 +14,7 @@ import {
   decodeAgentSignInStarted,
   decodeAgentSignInStatus,
 } from "../../../protocol/src/agents-wire"
-import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer, ConversationPromptAnswer } from "../../../tend/src/index"
+import type { BoardCommentsKept, BoardCommentsSendAnswer, BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer, ConversationPromptAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import type { RideOut } from "../../../protocol/src/ride-out"
@@ -78,12 +78,18 @@ const decodeDraftAnswer = (answer: unknown): { readonly comment: string } => {
   return { comment }
 }
 
-const decodeSentAnswer = (answer: unknown): { readonly sent: readonly string[] } => {
-  const sent = typeof answer === "object" && answer !== null ? (answer as { sent?: unknown }).sent : undefined
-  if (!Array.isArray(sent) || !sent.every((id) => typeof id === "string")) {
+const isKept = (entry: unknown): entry is BoardCommentsKept => {
+  if (typeof entry !== "object" || entry === null) return false
+  const { to, comments, detail } = entry as { to?: unknown; comments?: unknown; detail?: unknown }
+  return typeof to === "string" && typeof detail === "string" && Array.isArray(comments) && comments.every((id) => typeof id === "string")
+}
+
+const decodeSentAnswer = (answer: unknown): BoardCommentsSendAnswer => {
+  const { sent, kept = [] } = typeof answer === "object" && answer !== null ? (answer as { sent?: unknown; kept?: unknown }) : {}
+  if (!Array.isArray(sent) || !sent.every((id) => typeof id === "string") || !Array.isArray(kept) || !kept.every(isKept)) {
     throw new Error("The daemon answered board.comments.send with an unknown shape.")
   }
-  return { sent: [...sent] as string[] }
+  return { sent: [...sent] as string[], kept: kept.map((entry) => ({ to: entry.to, comments: [...entry.comments], detail: entry.detail })) }
 }
 
 const decodeUnreachable = (

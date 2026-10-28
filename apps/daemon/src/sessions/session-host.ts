@@ -846,6 +846,7 @@ export const createSessionHost = (options: {
   const boards = boardsKeepingAsks(drawnBoards, asksWidget, report)
   const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
+    answers: asks,
   })
   const presence = createBoardPresence({ scope, writer, clock: options.clock })
   let byStation = new Map<string, Terminal>()

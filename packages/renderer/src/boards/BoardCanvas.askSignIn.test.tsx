@@ -123,17 +123,20 @@ describe("a long field on the questions page", () => {
 
   const openLong = () => {
     const opens: { id: string; ask: string; field: string | null }[] = []
-    const answers: SessionAnswerAskInput[] = []
+    const answers: { values: readonly string[] }[] = []
     const files: MachineFileLinkTarget[] = []
     installMachineFileLinkPort({ open: async (target) => { files.push(target) } })
     const base = createFakeTendClient({ status: "ready" } as never)
     const client = createFakeTendClient({ status: "ready" } as never, {
+      boardComments: {
+        ...base.boardComments,
+        draft: (input) => {
+          if ("answer" in input) answers.push({ values: input.answer.values })
+          return Promise.resolve({ comment: "ask-answer-ask-1" })
+        },
+      },
       sessions: {
         ...base.sessions,
-        answerAsk: (_id, input) => {
-          answers.push(input)
-          return Promise.resolve()
-        },
         askOpen: (id, ask, field) => {
           opens.push({ id, ask, field })
           return Promise.resolve({ file: FILE })
@@ -155,7 +158,7 @@ describe("a long field on the questions page", () => {
     installMachineFileLinkPort(undefined)
   })
 
-  test("a 10,000-character answer in the person's own words goes to the daemon whole", async () => {
+  test("a 10,000-character answer in the person's own words is drafted whole", async () => {
     const { view, pages, answers } = openLong()
     const page = await pageOf(view, pages, "tend-asks")
     const words = "w".repeat(10_000)

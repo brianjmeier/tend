@@ -1,8 +1,12 @@
-import { decoderWith, type Refuse } from "./decode"
+import { decoderWith, expectKeys, type Refuse } from "./decode"
 import { decodeSessionAsks, type SessionAsk } from "./session-ask"
 import type { MachineUnreachable } from "./agents-wire"
 
 export const OPEN_ASKS_PROCEDURE = "sessions.openAsks"
+
+/** The board a session's questions sit on, and the asks answered there
+ *  in a draft still waiting for that board's Send. */
+export type OpenAskBoard = { readonly id: string; readonly name: string; readonly drafted: readonly string[] }
 
 export type OpenAskSession = {
   readonly id: string
@@ -10,6 +14,7 @@ export type OpenAskSession = {
   readonly stationId: string
   readonly stationTitle: string
   readonly asks: readonly SessionAsk[]
+  readonly board: OpenAskBoard | null
 }
 
 export type OpenAsksHost = { readonly machine: string; readonly local: boolean; readonly sessions: readonly OpenAskSession[] }
@@ -22,18 +27,30 @@ const refuse: Refuse = (detail) => {
 
 const d = decoderWith(refuse)
 
+const listAt = (value: unknown, where: string): readonly unknown[] => (Array.isArray(value) ? value : refuse(`${where} must be an array`))
+
+const decodeBoard = (value: unknown, where: string): OpenAskBoard | null => {
+  if (value === null || value === undefined) return null
+  const board = d.expectExactRecord(value, ["id", "name", "drafted"], where)
+  return {
+    id: d.expectNonEmptyString(board.id, `${where}.id`),
+    name: d.expectString(board.name, `${where}.name`),
+    drafted: listAt(board.drafted, `${where}.drafted`).map((entry, index) => d.expectNonEmptyString(entry, `${where}.drafted[${index}]`)),
+  }
+}
+
 const decodeSession = (value: unknown, where: string): OpenAskSession => {
-  const session = d.expectExactRecord(value, ["id", "displayName", "stationId", "stationTitle", "asks"], where)
+  const session = d.expectRecord(value, where)
+  expectKeys(session, ["id", "displayName", "stationId", "stationTitle", "asks"], ["board"], where, refuse)
   return {
     id: d.expectNonEmptyString(session.id, `${where}.id`),
     displayName: d.expectString(session.displayName, `${where}.displayName`),
     stationId: d.expectNonEmptyString(session.stationId, `${where}.stationId`),
     stationTitle: d.expectString(session.stationTitle, `${where}.stationTitle`),
     asks: decodeSessionAsks(session.asks, `${where}.asks`, refuse),
+    board: decodeBoard(session.board, `${where}.board`),
   }
 }
-
-const listAt = (value: unknown, where: string): readonly unknown[] => (Array.isArray(value) ? value : refuse(`${where} must be an array`))
 
 export const decodeOpenAsksListing = (value: unknown): OpenAsksListing => {
   const listing = d.expectExactRecord(value, ["hosts", "unreachable"], "listing")

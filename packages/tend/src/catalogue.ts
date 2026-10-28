@@ -976,16 +976,25 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.draft",
     kind: "verb",
     description:
-      `The person's hand only: start a draft comment — {session|station, board, id, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. A new draft's \`id\` is required and the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters, unique on the board. ANSWERS {comment}: the draft's id.`,
+      `The person's hand only: start a draft comment — {session|station, board, id, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. A new draft's \`id\` is required and the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters, unique on the board. An answer to an open question on the board drafts the same way: {session, board, answer: {ask, values}} — one value per question; drafting the same ask again rewrites it, a sign-in question is sent at once and never drafted. ANSWERS {comment}: the draft's id.`,
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["board", "body"],
+      required: ["board"],
       properties: {
         session: nonEmptyStringToolSchema,
         station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
         id: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_ID_CHARS },
+        answer: {
+          type: "object",
+          additionalProperties: false,
+          required: ["ask", "values"],
+          properties: {
+            ask: nonEmptyStringToolSchema,
+            values: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
+          },
+        },
         comment: nonEmptyStringToolSchema,
         target: {
           type: "object",
@@ -1015,11 +1024,11 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.send",
     kind: "verb",
     description:
-      "The person's hand only: send drafts to one session as ONE message and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|station, board, to, comments?}. `to` is a session that may draw on the board: its owner, a session linked on it, or — for a station's board — a session hosted in that station. The message is at most 16 KiB; over it, or when the mailbox refuses, nothing is sent and the drafts stay drafts. ANSWERS {sent: [ids]}.",
+      "The person's hand only: send drafts and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|station, board, to?, comments?}. Comments go to `to`, a session that may draw on the board: its owner, a session linked on it, or — for a station's board — a session hosted in that station. Answers go to the session that asked and are recorded on its questions. Each recipient gets ONE message, its answers first. A message is at most 16 KiB; a recipient that cannot be reached keeps its drafts as drafts, named in `kept`, and the others are still sent. ANSWERS {sent: [ids], kept: [{to, comments, detail}]}.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["board", "to"],
+      required: ["board"],
       properties: {
         session: nonEmptyStringToolSchema,
         station: nonEmptyStringToolSchema,

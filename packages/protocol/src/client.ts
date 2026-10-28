@@ -33,6 +33,7 @@ import type {
   BoardCommentDraftInput,
   BoardCommentReplyInput,
   BoardCommentResolveInput,
+  BoardCommentsSendAnswer,
   BoardCommentsSendInput,
   BoardPatchInput,
   ConversationAnswer,
@@ -431,7 +432,7 @@ export interface TendBoardArchivePort {
 
 export interface TendBoardCommentsPort {
   readonly draft: (input: BoardCommentDraftInput, invocationId: string) => Promise<{ readonly comment: string }>
-  readonly send: (input: BoardCommentsSendInput, invocationId: string) => Promise<{ readonly sent: readonly string[] }>
+  readonly send: (input: BoardCommentsSendInput, invocationId: string) => Promise<BoardCommentsSendAnswer>
   readonly reply: (input: BoardCommentReplyInput, invocationId: string) => Promise<void>
   readonly resolve: (input: BoardCommentResolveInput, invocationId: string) => Promise<void>
   readonly delete: (input: BoardCommentDeleteInput, invocationId: string) => Promise<void>
