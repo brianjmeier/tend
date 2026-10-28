@@ -8,8 +8,8 @@ import { PRESS, VERB } from "./view-presentation";
 import type { Row, Verb } from "./view";
 
 export const HIT_32 = "relative before:absolute before:-inset-[2px] before:content-['']";
-const LEAD = `w-[104px] ${HIT_32}`;
-const leadWord = (word: string): ReactNode => <span className="flex-1 text-center">{word}</span>;
+const LEAD = `w-[104px] @max-[640px]/prs:w-8 @max-[640px]/prs:justify-center @max-[640px]/prs:px-0 ${HIT_32}`;
+const leadWord = (word: string): ReactNode => <span className="flex-1 text-center @max-[640px]/prs:sr-only">{word}</span>;
 
 export type LeadKind = Extract<PressKind, "primary" | "ghost">;
 

@@ -245,7 +245,7 @@ describe("the Pull requests page", () => {
 		expect(slot.querySelector(".uppercase")).toBeNull();
 		const modes = slot.querySelector("[data-modes]") as HTMLElement;
 		expect(modes.contains(reviewing) && modes.contains(fixing)).toBe(true);
-		expect(modes.className).toContain("gap-6");
+		expect(modes.className.split(" ")).toEqual(expect.arrayContaining(["flex-wrap", "gap-x-6"]));
 		expect(pills.getByRole("button", { name: "Refresh" })).toBeDefined();
 		expect(view.container.querySelector("[data-strip]")).toBeNull();
 		expect(view.container.textContent).not.toContain("switch off");
@@ -480,6 +480,68 @@ describe("the Pull requests page", () => {
 		expect(slots.every((slot) => slot.hasAttribute("data-press-slot"))).toBe(true);
 		expect((idle.firstElementChild as HTMLElement).children).toHaveLength(0);
 		expect(tierOf(view, "needs").querySelector("[data-press-slot] [data-lead]")).not.toBeNull();
+	});
+
+	const NARROW = "@max-[640px]/prs:";
+	const classesOf = (element: Element): string[] => element.className.split(" ");
+	const narrowRows = () => {
+		const backlog = {
+			source: "backlog", publishedAt: 0, items: [],
+			index: { prefixes: ["THE"], projects: [{ id: "inbox", name: "Inbox" }], tickets: [{ key: "THE-80", project: "inbox" }] },
+		} as World["backlog"];
+		return pageOf(drawOf({ now: NOW, backlog, prs: [
+			{ number: 2, requestedReviewers: [ME], branch: "alan/no-ticket", title: "THE-80 Make the shared inbox library hold every reply a reviewer leaves", author: "reviewer-alpha", waitingHours: 30 },
+			mine(3313, { title: "Keep the whole pull request title readable when the pane is narrow", isAutoMergeOn: true, ci: "running", isApproved: true }),
+		] }));
+	};
+
+	test("the title owns the flexible column with a real minimum, and in its cell the title is the truncating span: the tags and author after it shrink first, and they and the project chip drop at the narrow width", () => {
+		const view = narrowRows();
+		fireEvent.click(headerOf(view, "idle"));
+		const grid = view.container.querySelector("[data-pr-grid]") as HTMLElement;
+		expect(grid.className).toContain("minmax(12ch,max-content)");
+		expect(grid.className).not.toContain("minmax(0,max-content)");
+		for (const pr of [2, 3313]) {
+			const line = view.container.querySelector(`[data-pr="${pr}"] [data-line]`) as HTMLElement;
+			const title = line.querySelector("[data-title]") as HTMLElement;
+			expect(title.textContent).not.toBe("");
+			expect(classesOf(title)).toContain("truncate");
+			expect(classesOf(title)).not.toContain("flex-none");
+			const after = title.nextElementSibling as HTMLElement;
+			expect(classesOf(after)).toEqual(expect.arrayContaining(["min-w-0", "shrink-[999]", "flex-wrap", "overflow-hidden"]));
+			expect(classesOf(after)).not.toContain("flex-none");
+			for (const cell of [...(title.parentElement as HTMLElement).children].filter((cell) => cell !== title)) expect(classesOf(cell)).toContain(`${NARROW}hidden`);
+		}
+		const lone = view.container.querySelector('[data-pr="2"] [data-line]') as HTMLElement;
+		expect(within(lone).getByRole("button", { name: "Show PRs in Inbox" })).toBeDefined();
+		expect(within(lone).getByText("@reviewer-alpha")).toBeDefined();
+		expect(view.container.querySelector('[data-pr="3313"] [data-tag="auto-merge"]')).not.toBeNull();
+	});
+
+	test("below 640px a row stacks: number and title on line one, status and age on line two, the press shrunk to its icon and the ⋯ beside it spanning both lines; the column labels hide and never wrap", () => {
+		const view = narrowRows();
+		const line = view.container.querySelector('[data-pr="2"] [data-line]') as HTMLElement;
+		expect(classesOf(line)).toEqual(expect.arrayContaining(["@max-[1100px]/prs:grid-rows-[20px_18px]"]));
+		const status = line.querySelector("[data-next]") as HTMLElement;
+		expect(classesOf(status)).toEqual(expect.arrayContaining(["@max-[1100px]/prs:col-start-4", "@max-[1100px]/prs:row-start-2"]));
+		const age = line.querySelector("[data-age]") as HTMLElement;
+		expect(classesOf(age)).toContain(`${NARROW}row-start-2`);
+		const acts = line.querySelector("[data-acts]") as HTMLElement;
+		expect(classesOf(acts)).toContain("@max-[1100px]/prs:row-span-2");
+		const slot = acts.querySelector("[data-press-slot]") as HTMLElement;
+		expect(classesOf(slot)).toEqual(expect.arrayContaining(["w-[104px]", `${NARROW}w-8`]));
+		const press = within(acts).getByRole("button", { name: "Review" });
+		expect(classesOf(press)).toContain(`${NARROW}w-8`);
+		expect(classesOf(press.querySelector("span:last-child") as HTMLElement)).toContain(`${NARROW}sr-only`);
+		expect(within(acts).getByRole("button", { name: "More on #2" })).toBeDefined();
+		const columns = view.container.querySelector("[data-columns]") as HTMLElement;
+		expect(classesOf(columns)).toEqual(expect.arrayContaining(["@max-[1100px]/prs:hidden", "whitespace-nowrap", "overflow-hidden"]));
+	});
+
+	test("the lead slot atop the page wraps its Open and Reset onto a second line instead of clipping them", () => {
+		const view = pageOf(draw);
+		const slot = view.container.querySelector("[data-lead-slot]") as HTMLElement;
+		expect(classesOf(slot)).toContain("flex-wrap");
 	});
 
 	test("a tier holding Brian's own PRs and a PR on no project draws both, each its own cell, and React is told no two cells are one", () => {

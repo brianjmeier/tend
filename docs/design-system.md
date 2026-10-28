@@ -171,7 +171,7 @@ user colors or components. Do not replace a semantic native control with Press
 just to standardize its appearance.
 
 `visual.html?state=design-adoption` mounts the actual example views with invented,
-disconnected data, plus 0/1/multiple subworkers, 300/420/800/1000/1400px pane controls, and
+disconnected data, plus 0/1/multiple subworkers, 300/420/740/1000/1400px pane controls, and
 light/dark appearances. It supplements the broader KitSheet and behavior suites.
 The setup sync for this change was inward from `ai-sharing/brian-setup/tend` into
 `examples/stations/brian`; runtime selection state was excluded. Outward syncing

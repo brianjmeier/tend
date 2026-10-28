@@ -34,8 +34,10 @@ function StatusCell({ row, status }: { readonly row: Row; readonly status: Statu
 }
 
 const tagsOf = (row: Row): string[] => [...(row.isDraft ? ["draft"] : []), ...(row.isMine && isAutoMergeOn(row) ? ["auto-merge"] : [])];
+const NARROW_HIDDEN = "@max-[640px]/prs:hidden";
+const BESIDE = cx("flex h-5 min-w-0 shrink-[999] flex-wrap content-start items-center overflow-hidden before:h-5 before:content-['']", NARROW_HIDDEN);
 const tagOf = (tag: string): ReactNode => <Chip key={tag} data-tag={tag} className="ml-2 flex-none">{tag}</Chip>;
-const plateWord = (fact: string | null): ReactNode => (fact === null ? null : <span data-plate-fact="" className="ml-2 flex-none text-meta text-faint">{fact}</span>);
+const plateWord = (fact: string | null): ReactNode => (fact === null ? null : <span data-plate-fact="" className="ml-2 flex-none whitespace-nowrap text-meta text-faint">{fact}</span>);
 const shownStatusOf = (row: Row, marks: readonly (string | null)[]): Status => {
 	const status = statusOf(row);
 	return marks.includes(status.words) ? gateStatusOf(row.gates) : status;
@@ -46,7 +48,7 @@ const OVERDUE_HOURS = 72;
 const isOverdue = (row: Row): boolean => attentionOf(row) === "needs" && row.waitingHours >= OVERDUE_HOURS;
 function Age({ row, className }: { readonly row: Row; readonly className: string }) {
 	const overdue = isOverdue(row);
-	return <span className={cx("text-right font-mono text-fact tabular-nums", overdue ? "text-red" : "text-faint", className)} {...(overdue ? { title: `waiting ${Math.round(row.waitingHours / 24)} days` } : {})}>{ageOf(row)}</span>;
+	return <span data-age="" className={cx("whitespace-nowrap text-right font-mono text-fact tabular-nums", overdue ? "text-red" : "text-faint", className)} {...(overdue ? { title: `waiting ${Math.round(row.waitingHours / 24)} days` } : {})}>{ageOf(row)}</span>;
 }
 
 export function Why({ row }: { readonly row: Row }) {
@@ -86,15 +88,15 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 }
 
 
-export const GRID = "grid grid-cols-[10px_14px_52px_minmax(0,max-content)_max-content_max-content_max-content_minmax(8px,1fr)]";
+export const GRID = "grid grid-cols-[10px_14px_52px_minmax(12ch,max-content)_max-content_max-content_max-content_minmax(8px,1fr)]";
 export const ROW = "col-span-full grid grid-cols-subgrid";
 export const CELL = {
 	dot: "col-start-2 justify-self-center",
 	num: "col-start-3 pl-[10px]",
 	title: "col-start-4 pl-[10px]",
 	status: "col-start-5 pl-5 @max-[1100px]/prs:col-start-4 @max-[1100px]/prs:row-start-2 @max-[1100px]/prs:pl-[10px]",
-	age: "col-start-6 pl-5",
-	acts: "col-start-7 pl-5 @max-[1100px]/prs:row-span-2",
+	age: "col-start-6 pl-5 @max-[640px]/prs:row-start-2 @max-[640px]/prs:pl-2",
+	acts: "col-start-7 pl-5 @max-[1100px]/prs:row-span-2 @max-[640px]/prs:pl-2",
 	below: "col-[3/-1] pl-[10px]",
 	label: "col-[4/-1] pl-[10px]",
 } as const;
@@ -144,20 +146,22 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 				</span>
 				<span className={cx("flex min-w-0 items-center", CELL.title)}>
 					{depth === 0 ? null : <Elbow depth={depth} />}
-					{project === null ? null : <ProjectChip project={project.name} onSelect={() => stage.open(prFilterKey({ authors: [], statuses: [], projects: [project.name] }))} />}
-					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
-					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
-					{depth === 0 && row.stackedOn !== null && row.parent === null ? <span className="ml-2 flex-none font-mono text-fact text-muted" title={`Stacked on PR #${row.stackedOn}`}>on #{row.stackedOn}</span> : null}
-					{tags.map(tagOf)}
-					{plateWord(plateFact)}
-					{row.isMine ? null : <span className="ml-2 flex-none"><PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} /></span>}
+					{project === null ? null : <span className={cx("mr-2 flex-none", NARROW_HIDDEN)}><ProjectChip project={project.name} onSelect={() => stage.open(prFilterKey({ authors: [], statuses: [], projects: [project.name] }))} /></span>}
+					<span data-title="" className="truncate text-row-title font-medium text-ink">{row.title}</span>
+					<span className={BESIDE}>
+						{chip}
+						{depth === 0 && row.stackedOn !== null && row.parent === null ? <span className="ml-2 flex-none whitespace-nowrap font-mono text-fact text-muted" title={`Stacked on PR #${row.stackedOn}`}>on #{row.stackedOn}</span> : null}
+						{tags.map(tagOf)}
+						{plateWord(plateFact)}
+						{row.isMine ? null : <span className="ml-2 flex-none"><PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} /></span>}
+					</span>
 				</span>
 				<span data-next="" className={cx("flex items-center", CELL.status)}>
 					<StatusCell row={row} status={shownStatusOf(row, [plateFact, ...tags])} />
 				</span>
 				<Age row={row} className={CELL.age} />
 				<span data-acts="" className={cx("flex items-center gap-1 self-center", CELL.acts)} onClick={(event) => event.stopPropagation()}>
-					<span data-press-slot="" className="flex w-[104px] justify-end">
+					<span data-press-slot="" className="flex w-[104px] justify-end @max-[640px]/prs:w-8">
 						{leadPress === undefined ? null : <span data-lead="" className={cx("flex", needsYou ? undefined : REVEAL)}>{leadPress}</span>}
 					</span>
 					<MenuButton items={rowMenuOf(row, controls, openExternal, () => setClosing(true), leadItems)} label={`More on #${row.number}`} onOpenChange={setMenuOpen} className={HIT_32} />

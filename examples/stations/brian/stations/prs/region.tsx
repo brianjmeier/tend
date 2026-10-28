@@ -156,7 +156,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 			{draw === null ? null : (
 				<RegionActions>
 					{filtering.controls}
-					<span data-modes="" className="inline-flex items-center gap-6">
+					<span data-modes="" className="inline-flex flex-wrap items-center gap-x-6 gap-y-1">
 						<ModeRail draw={draw} name="reviewing" controls={controls} />
 						<ModeRail draw={draw} name="fixing" controls={controls} />
 					</span>
@@ -196,7 +196,7 @@ function PrsPage({ draw, sessions, dispatch, stage, filtering }: PrsProps & { re
 						)}
 					</div>
 					{screen.tiers.length === 0 ? null : (
-						<div data-columns="" aria-hidden="true" className={cx(ROW, "sticky top-0 z-[2] h-7 items-center bg-surface text-fact text-faint @max-[1100px]/prs:hidden")}>
+						<div data-columns="" aria-hidden="true" className={cx(ROW, "sticky top-0 z-[2] h-7 items-center overflow-hidden whitespace-nowrap bg-surface text-fact text-faint @max-[1100px]/prs:hidden")}>
 							<span className={CELL.title}>Pull request</span>
 							<span className={CELL.status}>Status</span>
 							<span className={cx(CELL.age, "text-right")}>Age</span>

@@ -45,7 +45,7 @@ export function LeadSlot({ dispatch, stage, sessions, refKind, label }: {
 		}
 	};
 	return (
-		<section data-lead-slot="" aria-label={label} className="flex items-center gap-2 border-b border-line px-3 py-[6px] text-note">
+		<section data-lead-slot="" aria-label={label} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-[6px] text-note">
 			<Icon name="sparkles" size={14} />
 			<span className="font-medium text-ink">{label}</span>
 			<StateDot state={standing.dot} />
