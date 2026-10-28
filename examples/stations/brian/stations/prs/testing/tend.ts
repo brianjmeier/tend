@@ -9,7 +9,7 @@ import { keeperOf, type Decision } from "../lib/pr-keeper"
 import { stateRoot } from "../lib/private-state"
 import type { GateInput } from "../leases"
 import type { RosterEntry } from "../lib/roster-entry"
-import type { HistoryReview, PullNode } from "../facts"
+import { PULL_QUERY, type HistoryReview, type PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session, type Followup } from "../memory"
 import { reportInput, type OptionInput } from "../report"
@@ -91,6 +91,12 @@ export type TendFixtureOptions = {
 }
 
 const NO_CHEAP_MODEL: CheapModel = { ask: async () => ({ trouble: "no cheap model in this test" }) }
+
+export const graphqlStdoutOf = (argv: readonly string[], nodes: readonly PullNode[]): string => {
+  const asked = argv.find((each) => each.startsWith("number="))
+  if (asked !== undefined) return JSON.stringify({ data: { repository: { pullRequest: nodes.find((node) => node.number === Number(asked.slice("number=".length))) ?? null } } })
+  return JSON.stringify({ data: { repository: { pullRequests: { nodes: nodes.map((node) => ({ ...node, updatedAt: JSON.stringify(node) })), pageInfo: { hasNextPage: false, endCursor: null } } } } })
+}
 
 export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: number): PullNode => {
   const dev = world.me ?? DEV
@@ -561,6 +567,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (refusingUntil > nowMs) throw new GitHubRateLimited(refusingUntil)
         if (typeof variables.number === "number") {
           const candidate = pulls.get(variables.number)
+          if (query === PULL_QUERY) {
+            const listed = candidate === undefined || candidate.isMerged || candidate.isClosed ? null : pageNode(reviewNodeForQuery(sourceNode(candidate), query))
+            if (listed === null || nestedCursorFault !== "missing" || !listed.comments.pageInfo.hasPreviousPage) return { repository: { pullRequest: listed } }
+            nestedCursorFault = null
+            return { repository: { pullRequest: { ...listed, comments: { ...listed.comments, pageInfo: { hasPreviousPage: true } } } } }
+          }
           if (typeof variables.withComments === "boolean") {
             const change = duringNestedRead
             duringNestedRead = null
@@ -589,10 +601,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (meanwhile !== null) await meanwhile()
         const open = firstPage([...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed), variables.after, Number(variables.first))
         return { repository: { pullRequests: { pageInfo: open.pageInfo, nodes: open.nodes.map((candidate) => {
-          const page = pageNode(reviewNodeForQuery(sourceNode(candidate), query))
-          if (nestedCursorFault !== "missing" || !page.comments.pageInfo.hasPreviousPage) return page
-          nestedCursorFault = null
-          return { ...page, comments: { ...page.comments, pageInfo: { hasPreviousPage: true } } }
+          const node = sourceNode(candidate)
+          return { ...node, updatedAt: JSON.stringify([candidate, said.get(candidate.number) ?? []]) }
         }) } } }
       },
       post: async (number, review, at, verdict) => {
@@ -931,6 +941,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS; fireDue() },
     githubStallsOn: (pr: number) => { stalledPrs.add(pr) },
+    githubAnswers: (pr: number) => { stalledPrs.delete(pr) },
     where: () => store.where(),
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
     whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },

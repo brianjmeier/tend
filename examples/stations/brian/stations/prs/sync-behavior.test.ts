@@ -20,7 +20,7 @@ import { EMPTY_MEMORY, HELD_SECTION, PR_BOARD } from "./memory"
 import { remember } from "./lib/lanes/memory"
 import { emptyLedger } from "./lib/rules-engine"
 import { factsOf, page, stacks } from "./testing/board"
-import { nodeOf, tendOf } from "./testing/tend"
+import { graphqlStdoutOf, nodeOf, tendOf } from "./testing/tend"
 import { fixBrief } from "./briefs"
 import type { PrExplanation } from "./store"
 import { DEV, headOf, ME, NOW, type World } from "./testing/world"
@@ -296,7 +296,7 @@ test("the explain action takes only a PR and returns current work and opening mo
     const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
       commands.push([...argv])
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
-      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+      return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
     const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
     world.me = settings.me
@@ -357,7 +357,7 @@ test("the station's report action files a worker's report naming its own PR, and
     const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
     const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
-      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+      return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
     const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
     world.me = settings.me
@@ -390,7 +390,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
     const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
-      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+      return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
     const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
     world.me = settings.me
@@ -420,7 +420,7 @@ test("each GitHub read publishes the open pull requests as drawn, each with its 
     const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
     const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
       if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
-      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+      return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, [nodeOf(world.prs![0]!, world, now, now - 60_000)]) }
     } }) } }
     const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
     world.me = settings.me

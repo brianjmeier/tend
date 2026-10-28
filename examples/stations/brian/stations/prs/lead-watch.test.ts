@@ -16,7 +16,7 @@ import { ONLY_THE_LEAD } from "./lib/lead-monitors"
 import { createSessionMonitors } from "./lib/session-monitors"
 import { createMonitorStore } from "./lib/worker-monitors"
 import { createPrsStation } from "./station"
-import { nodeOf, tendOf } from "./testing/tend"
+import { graphqlStdoutOf, nodeOf, tendOf } from "./testing/tend"
 import { ME, NOW, type World } from "./testing/world"
 import type { PrsDraw } from "./view"
 
@@ -44,7 +44,7 @@ const standing = async () => {
   const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
-    return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000)), pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+    return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000))) }
   } }) } }
   const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
   world.me = settings.me

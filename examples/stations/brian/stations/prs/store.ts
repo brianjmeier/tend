@@ -5,7 +5,7 @@ import { builtTicketsOf, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, 
 import { EMPTY_BOOK, heldElsewhereOf, leaseOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
-import { factsOf, IN_HOURS, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULLS_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
+import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULL_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
@@ -56,6 +56,15 @@ export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
 
 const PULLS_PAGE_SIZE = 25
+const DETAIL_MAX_AGE_MS = 10 * 60_000
+const DETAIL_READS_AT_ONCE = 4
+type ListPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequests: { pageInfo: ForwardPage & { endCursor: string | null }; nodes: ListedPull[] } } }
+type PullPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: PullNode | null } }
+type Detail = { key: string; at: number; node: PullNode }
+type DetailRead = { kind: "read"; node: PullNode } | { kind: "closed" } | { kind: "unread" }
+const CLOSED: DetailRead = { kind: "closed" }
+const UNREAD: DetailRead = { kind: "unread" }
+const changeKeyOf = (pull: ListedPull): string => JSON.stringify([pull.updatedAt, pull.headRefOid, pull.baseRefOid, pull.mergeable, pull.mergeQueueEntry?.position ?? null, pull.autoMergeRequest?.enabledAt ?? null, pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null])
 const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof|invalid character .* (looking for|after|in string)|something went wrong while executing your query|timed out after \d+ms/i
 const isGitHubTimeout = (error: unknown): boolean => error instanceof SyntaxError || (error instanceof Error && !(error instanceof Resting) && GITHUB_TIMEOUT.test(error.message))
 export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
@@ -489,6 +498,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let stackWatches = new Map<number, StackWatch>()
   const rebasedOff = new Map<number, Head>()
   let lastReadText = ""
+  const details = new Map<number, Detail>()
   let verdicts = new Map<string, CommentTriage>()
   const triaged = async (nodes: readonly PullNode[], who: Who): Promise<(id: string) => CommentTriage> => {
     const comments = nodes.filter((node) => node.author.login === who.me).flatMap((node) => standaloneCommentsOf(node, who).map((comment) => ({ ...comment, title: node.title, head: node.headRefOid })))
@@ -738,7 +748,6 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const now = io.now()
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now, reviewHours: reviewHoursOf(workingHours, now) }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: `${reviewBotLoginOf(io.settings.reviewBot)}[bot]` }
-    const nodes: PullNode[] = []
     let after: string | null = null
     const completeNested = async (node: PullNode): Promise<PullNode> => {
       let current = node
@@ -777,33 +786,82 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       }
     }
     let first = PULLS_PAGE_SIZE
-    const readPage = async (cursor: string | null): Promise<Page> => {
+    const readPage = async (cursor: string | null): Promise<ListPage> => {
       for (;;) {
-        try { return (await io.github.graphql(PULLS_QUERY, { ...variables, first, after: cursor })) as Page }
+        try { return (await io.github.graphql(LIST_QUERY, { owner: io.settings.owner, name: io.settings.repo, first, after: cursor })) as ListPage }
         catch (error) {
           if (first === 1 || !isGitHubTimeout(error)) throw error
           first = Math.floor(first / 2)
         }
       }
     }
+    const listed: ListedPull[] = []
     do {
-      const page = await readPage(after)
-      nodes.push(...page.repository.pullRequests.nodes)
+      const cursor: string | null = after
+      const page: ListPage = await watch.step("the GitHub list read (graphql pullRequests)", () => readPage(cursor))
+      listed.push(...page.repository.pullRequests.nodes)
       account(page)
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
-    const complete: PullNode[] = []
-    for (const node of nodes) complete.push(await completeNested(node))
-    const triageOf = await triaged(complete, who)
-    const facts = complete.map((node) => withTriage(factsOf(node, who), (comment) => triageOf(comment.id)))
-    const mergedParentHead = async (watch: StackWatch): Promise<Head | null> => {
-      const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: watch.parent })) as ParentPage
+    const detailOf = async (number: number, label: string): Promise<DetailRead> => {
+      try {
+        const page = (await io.github.graphql(PULL_QUERY, { ...variables, number })) as PullPage
+        account(page)
+        return page.repository.pullRequest === null ? CLOSED : { kind: "read", node: await completeNested(page.repository.pullRequest) }
+      }
+      catch (error) {
+        if (!isGitHubTimeout(error)) throw error
+        io.warn(`reading the source: ${label} failed, so it was skipped this pass; the next pass tries it again: ${messageOf(error)}`)
+        return UNREAD
+      }
+    }
+    const read = new Map<number, PullNode>()
+    const kept = new Map<number, GitHubFacts>()
+    const isFresh = (pull: ListedPull, cached: Detail | undefined): cached is Detail => cached !== undefined && cached.key === changeKeyOf(pull) && now - cached.at < DETAIL_MAX_AGE_MS
+    const stale: ListedPull[] = []
+    for (const pull of listed) {
+      const cached = details.get(pull.number)
+      if (isFresh(pull, cached)) read.set(pull.number, cached.node)
+      else stale.push(pull)
+    }
+    const readDetail = async (pull: ListedPull): Promise<void> => {
+      const label = `the GitHub read of #${pull.number} (graphql pullRequest)`
+      const attempted = await watch.attempt(label, () => detailOf(pull.number, label))
+      const detail = attempted.kind === "done" ? attempted.value : UNREAD
+      if (detail.kind === "closed") return
+      if (detail.kind === "read") {
+        read.set(pull.number, detail.node)
+        details.set(pull.number, { key: changeKeyOf(pull), at: now, node: detail.node })
+        return
+      }
+      const cached = details.get(pull.number)
+      const before = core.subjectOf(pull.number)?.gh
+      if (cached !== undefined) read.set(pull.number, cached.node)
+      else if (before !== undefined) kept.set(pull.number, { ...before })
+    }
+    let nextStale = 0
+    const detailReader = async () => {
+      while (nextStale < stale.length) await readDetail(stale[nextStale++]!)
+    }
+    await Promise.all(Array.from({ length: Math.min(DETAIL_READS_AT_ONCE, stale.length) }, detailReader))
+    const open = new Set(listed.map((pull) => pull.number))
+    for (const number of details.keys()) if (!open.has(number)) details.delete(number)
+    const complete = [...read.values()]
+    const triageOf = await watch.step("the comment triage", () => triaged(complete, who))
+    const facts = listed.flatMap((pull) => {
+      const node = read.get(pull.number)
+      if (node !== undefined) return [withTriage(factsOf(node, who), (comment) => triageOf(comment.id))]
+      const before = kept.get(pull.number)
+      return before === undefined ? [] : [before]
+    })
+    const mergedParentHead = async (stack: StackWatch): Promise<Head | null> => {
+      const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: stack.parent })) as ParentPage
       account(page)
       const parent = page.repository.pullRequest
-      return parent?.merged === true && parent.baseRefName === "main" && parent.headRefName === watch.branch && !parent.isCrossRepository ? parent.headRefOid : null
+      return parent?.merged === true && parent.baseRefName === "main" && parent.headRefName === stack.branch && !parent.isCrossRepository ? parent.headRefOid : null
     }
     const comparedOf = async (childNumber: number, parentHead: Head, childHead: Head): Promise<string | null> => {
-      try { return await io.github.compare(parentHead, childHead) }
+      try { return await watch.step(`the GitHub compare of #${childNumber} with its merged parent (rest compare)`, () => io.github.compare(parentHead, childHead)) }
       catch (error) {
         io.warn(`#${childNumber}: could not compare its head with its merged parent's, so its stack rebase stays owed: ${messageOf(error)}`)
         return null
@@ -811,31 +869,31 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     }
     const byNumber = new Map(facts.map((gh) => [gh.number, gh]))
     const nextWatches = new Map(stackWatches)
-    for (const [childNumber, watch] of nextWatches) {
+    for (const [childNumber, stack] of nextWatches) {
       const child = byNumber.get(childNumber)
       if (child === undefined) { nextWatches.delete(childNumber); continue }
-      const parent = byNumber.get(watch.parent)
+      const parent = byNumber.get(stack.parent)
       if (parent !== undefined) {
-        if (parent.headRef !== watch.branch || parent.baseRef !== "main" || child.baseRef !== watch.branch) nextWatches.delete(childNumber)
+        if (parent.headRef !== stack.branch || parent.baseRef !== "main" || child.baseRef !== stack.branch) nextWatches.delete(childNumber)
       } else if (child.baseRef === "main") {
-        const parentHead = watch.parentHead ?? await mergedParentHead(watch)
+        const parentHead = stack.parentHead ?? await watch.step(`the GitHub read of #${stack.parent}, merged parent of #${childNumber} (graphql pullRequest)`, () => mergedParentHead(stack))
         if (parentHead === null) { nextWatches.delete(childNumber); continue }
-        const compared = watch.containsAt === child.head ? "ahead" : await comparedOf(childNumber, parentHead, child.head)
+        const compared = stack.containsAt === child.head ? "ahead" : await comparedOf(childNumber, parentHead, child.head)
         if (compared === "behind" || compared === "diverged") {
           nextWatches.delete(childNumber)
           rebasedOff.set(childNumber, child.head)
           continue
         }
-        child.promoteFrom = watch.parent
-        child.promoteOccurrence = `${watch.parent}@${watch.head ?? child.head}`
-        nextWatches.set(childNumber, { ...watch, merged: true, head: watch.head ?? child.head, parentHead, ...(compared === null ? {} : { containsAt: child.head }) })
-      } else if (child.baseRef !== watch.branch) nextWatches.delete(childNumber)
+        child.promoteFrom = stack.parent
+        child.promoteOccurrence = `${stack.parent}@${stack.head ?? child.head}`
+        nextWatches.set(childNumber, { ...stack, merged: true, head: stack.head ?? child.head, parentHead, ...(compared === null ? {} : { containsAt: child.head }) })
+      } else if (child.baseRef !== stack.branch) nextWatches.delete(childNumber)
     }
     for (const gh of facts) {
       const parent = parentOf(gh, facts)
       if (parent?.baseRef === "main") nextWatches.set(gh.number, { parent: parent.number, branch: parent.headRef, merged: false })
     }
-    if (stackWatchText(nextWatches) !== stackWatchText(stackWatches)) await io.file.write(stackWatchPath(io.settings.statePath), stackWatchText(nextWatches))
+    if (stackWatchText(nextWatches) !== stackWatchText(stackWatches)) await watch.step("the stack file write", () => io.file.write(stackWatchPath(io.settings.statePath), stackWatchText(nextWatches)))
     stackWatches = nextWatches
     return facts
   }
@@ -847,7 +905,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
         budget = spent
         const text = JSON.stringify({ version: 1, facts })
         if (text !== lastReadText) {
-          await io.file.write(lastReadPath(io.settings.statePath), text)
+          await watch.step("the last-read file write", () => io.file.write(lastReadPath(io.settings.statePath), text))
           lastReadText = text
         }
         return facts
@@ -886,10 +944,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const readLeased = async (): Promise<GitHubFacts[]> => {
     const facts = await readAllPages()
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
-    const reconciled = await reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) })))
+    const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) }))))
     leaseBook = reconciled.book
     leaseAlive = reconciled.alive
-    leaseKeepers = await io.leases.keepers()
+    leaseKeepers = await watch.step("the lease keepers read", () => io.leases.keepers())
     return facts
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {

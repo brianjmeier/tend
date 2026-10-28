@@ -107,41 +107,57 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
   return gh.myLastVerdict
 }
 
-export const PULLS_QUERY = `
-  query($owner: String!, $name: String!, $me: String!, $bot: String!, $first: Int!, $after: String) {
+const PULL_FIELDS = `
+  number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
+  autoMergeRequest { enabledAt mergeMethod }
+  mergeQueueEntry { position }
+  queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+    nodes { __typename ... on RemovedFromMergeQueueEvent { id createdAt reason } }
+  }
+  reviewRequestEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+    pageInfo { hasPreviousPage startCursor }
+    nodes { ... on ReviewRequestedEvent { id createdAt actor { login } requestedReviewer { ... on User { login } } } }
+  }
+  labels(first: 20) { pageInfo { hasNextPage endCursor } nodes { name } }
+  reviewRequests(first: 20) { pageInfo { hasNextPage endCursor } nodes { requestedReviewer { ... on User { login } } } }
+  commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state checks: contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } author { user { login } } } } }
+  myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
+  myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
+  botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
+  latestReviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { login } state body commit { oid } submittedAt } }
+  reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body submittedAt commit { oid } } }
+  comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } body createdAt } }
+  reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
+    id isResolved
+    opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
+    latest:  comments(last: 1)  { nodes { id author { login } } }
+  } }`
+
+export const PULL_QUERY = `
+  query($owner: String!, $name: String!, $me: String!, $bot: String!, $number: Int!) {
+    rateLimit { cost remaining limit resetAt }
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) { ${PULL_FIELDS} }
+    }
+  }`
+
+export const LIST_QUERY = `
+  query($owner: String!, $name: String!, $first: Int!, $after: String) {
     rateLimit { cost remaining limit resetAt }
     repository(owner: $owner, name: $name) {
       pullRequests(states: OPEN, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
-        nodes {
-          number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
-          autoMergeRequest { enabledAt mergeMethod }
-          mergeQueueEntry { position }
-          queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
-            nodes { __typename ... on RemovedFromMergeQueueEvent { id createdAt reason } }
-          }
-          reviewRequestEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
-            pageInfo { hasPreviousPage startCursor }
-            nodes { ... on ReviewRequestedEvent { id createdAt actor { login } requestedReviewer { ... on User { login } } } }
-          }
-          labels(first: 20) { pageInfo { hasNextPage endCursor } nodes { name } }
-          reviewRequests(first: 20) { pageInfo { hasNextPage endCursor } nodes { requestedReviewer { ... on User { login } } } }
-          commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state checks: contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } author { user { login } } } } }
-          myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
-          myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
-          botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
-          latestReviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { login } state body commit { oid } submittedAt } }
-          reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body submittedAt commit { oid } } }
-          comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } body createdAt } }
-          reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
-            id isResolved
-            opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
-            latest:  comments(last: 1)  { nodes { id author { login } } }
-          } }
-        }
+        nodes { number updatedAt headRefOid baseRefOid mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
       }
     }
   }`
+
+export type ListedPull = {
+  number: number; updatedAt: string; headRefOid: string; baseRefOid: string; mergeable: string
+  mergeQueueEntry: { position: number } | null
+  autoMergeRequest: { enabledAt: string } | null
+  commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }
+}
 
 export const NESTED_QUERY = `
   query($owner: String!, $name: String!, $number: Int!, $commentsBefore: String, $eventsBefore: String,

@@ -6,16 +6,17 @@ export type TickWatchIo = {
 
 export type TickLimits = {
   readonly subjectMs: number
+  readonly stepMs: number
   readonly phaseMs: number
   readonly slowPassMs: number
   readonly slowPhaseMs: number
 }
 
-export const TICK_LIMITS: TickLimits = { subjectMs: 45_000, phaseMs: 180_000, slowPassMs: 30_000, slowPhaseMs: 10_000 }
+export const TICK_LIMITS: TickLimits = { subjectMs: 45_000, stepMs: 30_000, phaseMs: 180_000, slowPassMs: 30_000, slowPhaseMs: 10_000 }
 
 export class PhaseOverran extends Error {
-  constructor(readonly phase: string, readonly ms: number) {
-    super(`${phase} waited past ${Math.round(ms / 1000)} s, so this pass stopped there; the next pass tries again.`)
+  constructor(readonly phase: string, readonly ms: number, readonly step: string | null) {
+    super(`${phase}${step === null ? "" : ` (at ${step})`} waited past ${Math.round(ms / 1000)} s, so this pass stopped there; the next pass tries again.`)
     this.name = "PhaseOverran"
   }
 }
@@ -23,13 +24,19 @@ export class PhaseOverran extends Error {
 export type PassWatch = {
   readonly phase: <A>(name: string, work: () => Promise<A>) => Promise<A>
   readonly subject: (label: string, work: () => Promise<void>) => Promise<void>
+  readonly step: <A>(label: string, work: () => Promise<A>) => Promise<A>
+  readonly attempt: <A>(label: string, work: () => Promise<A>) => Promise<Attempted<A>>
 }
+
+export type Attempted<A> = { readonly kind: "done"; readonly value: A } | { readonly kind: "skipped" }
+const SKIPPED: Attempted<never> = { kind: "skipped" }
 
 type Timed = { readonly name: string; readonly ms: number }
 type Overrun = { readonly kind: "overran" }
 const OVERRAN: Overrun = { kind: "overran" }
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
+const wholeSeconds = (ms: number): string => `${Math.round(ms / 1000)} s`
 const timedText = (timed: readonly Timed[]): string => timed.map((each) => `${each.name} ${seconds(each.ms)}`).join(", ")
 
 export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TICK_LIMITS) => {
@@ -38,6 +45,7 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
   let subjects: Timed[] = []
   const phasesNow: string[] = []
   const subjectsNow: string[] = []
+  const stepsNow: string[] = []
 
   const within = async <A>(ms: number, work: () => Promise<A>): Promise<A | Overrun> => {
     const stop = new AbortController()
@@ -53,7 +61,7 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
     phasesNow.push(phaseName)
     try {
       const result = await within(limits.phaseMs, work)
-      if (result === OVERRAN) throw new PhaseOverran(phaseName, limits.phaseMs)
+      if (result === OVERRAN) throw new PhaseOverran(phaseName, limits.phaseMs, stepsNow.at(-1) ?? null)
       return result as A
     }
     finally {
@@ -76,6 +84,29 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
     }
   }
 
+  const stepping = async <A>(label: string, work: () => Promise<A>): Promise<A> => {
+    stepsNow.push(label)
+    try { return await work() }
+    finally { stepsNow.splice(stepsNow.lastIndexOf(label), 1) }
+  }
+
+  const step = <A>(label: string, work: () => Promise<A>): Promise<A> => stepping(label, async () => {
+    const during = phasesNow.at(-1) ?? name
+    const running = work()
+    const result = await within(limits.stepMs, () => running)
+    if (result !== OVERRAN) return result as A
+    io.warn(`${during}: ${label} waited past ${wholeSeconds(limits.stepMs)}.`)
+    return running
+  })
+
+  const attempt = <A>(label: string, work: () => Promise<A>): Promise<Attempted<A>> => stepping(label, async () => {
+    const during = phasesNow.at(-1) ?? name
+    const result = await within(limits.subjectMs, work)
+    if (result !== OVERRAN) return { kind: "done", value: result as A }
+    io.warn(`${during}: ${label} waited past ${wholeSeconds(limits.subjectMs)}, so it was skipped this pass; the next pass tries it again.`)
+    return SKIPPED
+  })
+
   const begin = () => {
     began = io.now()
     phases = []
@@ -94,7 +125,8 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
   const where = (): string => {
     const at = phasesNow.at(-1)
     const on = subjectsNow.at(-1)
-    return `${name}${at === undefined ? "" : `, in ${at}`}${on === undefined ? "" : `, on ${on}`}`
+    const inside = stepsNow.at(-1)
+    return `${name}${at === undefined ? "" : `, in ${at}`}${on === undefined ? "" : `, on ${on}`}${inside === undefined ? "" : `, at ${inside}`}`
   }
 
   const watched = async <A>(work: () => Promise<A>): Promise<A> => {
@@ -103,9 +135,14 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
     finally { end() }
   }
 
-  return { phase, subject, where, watched } satisfies PassWatch & Record<string, unknown>
+  return { phase, subject, step, attempt, where, watched } satisfies PassWatch & Record<string, unknown>
 }
 
 export type TickWatch = ReturnType<typeof tickWatch>
 
-export const UNWATCHED: PassWatch = { phase: (_name, work) => work(), subject: (_label, work) => work() }
+export const UNWATCHED: PassWatch = {
+  phase: (_name, work) => work(),
+  subject: (_label, work) => work(),
+  step: (_label, work) => work(),
+  attempt: async (_label, work) => ({ kind: "done", value: await work() }),
+}

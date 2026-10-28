@@ -96,6 +96,7 @@ test("a source that keeps moving is deferred, not failed, and the next tick reco
   await tend.refresh()
   expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
   let bumps = 0
+  tend.github(40, { head: "c".repeat(40) })
   tend.whileEveryNestedGitHubAnswers(() => tend.github(40, { head: (++bumps).toString(16).padStart(40, "0") }))
   tend.github(41, { ci: "failing" })
   await tend.refresh()

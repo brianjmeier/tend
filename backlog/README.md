@@ -388,6 +388,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-233 — A ladder that a station's fence refuses is surfaced on the station and in its spawn refusal](upkeep/issues/233-a-ladder-its-fence-refuses-is-surfaced.md) | bug | done |
 | [UPK-234 — A busy daemon names its callers, reads each session's sent turns once, and stops re-walking an unchanged carry](upkeep/issues/234-busy-daemon-names-its-callers-and-stops-rereading.md) | bug | done |
 | [UPK-235 — A reload computes ladder crossings in its one atomic write](upkeep/issues/235-a-reload-folds-ladder-crossings-into-its-one-write.md) | bug | done |
+| [UPK-236 — The PRs source read names the step it stalls on and skips a stalled PR instead of the pass](upkeep/issues/236-prs-source-read-names-its-stalled-step.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

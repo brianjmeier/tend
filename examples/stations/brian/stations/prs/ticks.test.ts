@@ -3078,8 +3078,9 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		for (const reviewBot of ["coderabbitai", "coderabbitai[bot]"]) {
 			const tend = await standing({ reviewBot, prs: [mine(3787, { reviewBot: "reviewedHead" })] });
 			await tend.tick();
-			expect(tend.githubQueries[0]?.variables.bot).toBe("coderabbitai[bot]");
-			expect(tend.githubQueries[0]?.query).toContain("reviewThreads(first: 100) { pageInfo { hasNextPage endCursor }");
+			const detail = tend.githubQueries.find((entry) => entry.variables.number === 3787);
+			expect(detail?.variables.bot).toBe("coderabbitai[bot]");
+			expect(detail?.query).toContain("reviewThreads(first: 100) { pageInfo { hasNextPage endCursor }");
 			expect(commented(tend)).toEqual([]);
 		}
 	});

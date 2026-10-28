@@ -171,3 +171,23 @@ test("a failed command's cause carries no terminal escapes or control characters
   const failure = await runChecked(failingWith(stderr), ["git"]).then(() => "", (error: Error) => error.message);
   expect(failure).toBe("git exited with status 1. fatal: could not read from remote.");
 });
+
+test("a gh child past its timeout is killed, not left running", async () => {
+  const exited = Promise.withResolvers<number>();
+  const empty = () => new ReadableStream<Uint8Array>({ start: controller => controller.close() });
+  const signals: string[] = [];
+  const child = { pid: 4242, exited: exited.promise, stdout: empty(), stderr: empty(), kill: () => true };
+  const { io, clock } = stationIoFixture({
+    spawn: (() => child) as unknown as typeof Bun.spawn,
+    signal: (pid: number, signal: NodeJS.Signals) => { signals.push(`${pid} ${signal}`); exited.resolve(143); return true; },
+  });
+  const host: ManagedCommandHost = { manage: async start => {
+    const work = start();
+    try { return await work.result; } finally { await work.teardown(); }
+  } };
+  const outcome = io.commands(host).run(["gh", "api", "graphql"], { timeoutMs: 15_000 }).catch((error: unknown) => error as Error);
+  await clock.advance(15_000);
+  expect((await outcome as Error).message).toBe("gh timed out after 15000ms.");
+  expect(signals).toEqual(["-4242 SIGTERM"]);
+});
+

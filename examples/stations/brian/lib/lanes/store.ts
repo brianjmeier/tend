@@ -448,7 +448,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   let onRoster = new Set<string>()
   const readRoster = async () => {
     const observedAt = io.now()
-    return { roster: await io.roster(), observedAt }
+    return { roster: await spec.watch.step("the session roster read", () => io.roster()), observedAt }
   }
   const isStaleRoster = (current: StoreState<S, D, L, W, K, C>, observedAt: number) => observedAt < current.rosterObservedAt
   const tookRoster = (roster: Session[], quits: { key: K; lane: L; stopped: Stopped }[]) => {
@@ -457,13 +457,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const syncRoster = async () => {
     const { roster, observedAt } = await readRoster()
-    const quits = await commit((current) => {
+    const quits = await spec.watch.step("the state write", () => commit((current) => {
       if (isStaleRoster(current, observedAt)) return { next: current, result: null, durable: false }
       const synced = rosterMemories(current, roster, observedAt)
       const changed = [...synced.memories].some(([key, memory]) => memory !== current.memories.get(key))
       const next = changed ? { ...current, memories: synced.memories, subjects: current.subjects.map((subject) => withMemory(subject, synced.memories.get(source.keyOf(subject)) ?? subject.memory)) } : current
       return { next: { ...next, rosterObservedAt: observedAt }, result: synced.quits, durable: changed }
-    })
+    }))
     if (quits !== null) tookRoster(roster, quits)
   }
 
@@ -482,7 +482,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const facts = await source.read()
     isSeededOnly = false
     const { roster, observedAt } = await readRoster()
-    const quits = await commit((current) => {
+    const quits = await spec.watch.step("the state write", () => commit((current) => {
       if (current.factsReadAt > factsReadAt) return { next: current, result: null, durable: false }
       const isStale = isStaleRoster(current, observedAt)
       const synced = isStale ? { memories: current.memories, quits: [] } : rosterMemories(current, roster, observedAt)
@@ -497,7 +497,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const step = fingerprint === current.fingerprint ? Math.min(current.step + 1, 2) as Step : 0
       const changed = hasForgotten || [...memories].some(([key, memory]) => memory !== current.memories.get(key))
       return { next: { ...current, subjects, memories, refreshedAt: io.now(), factsReadAt, rosterObservedAt: isStale ? current.rosterObservedAt : observedAt, step, fingerprint }, result: isStale ? null : synced.quits, durable: changed }
-    })
+    }))
     if (quits !== null) tookRoster(roster, quits)
   }
 
