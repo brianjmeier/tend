@@ -1756,21 +1756,21 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 | 15 | Desktop shell | A6 `desktop-shell` |
 | 16 | Phone runtime | N2 `line`, A22 `pairing`, A23 `phone` |
 
-## Open forks
+## Forks decided (Brian, 2026-10-28)
 
-**F1. Port Workers, PRs and Pantry as stations first, or straight into scarf crates?** README (2026-10-27) says port them as they are, then turn them into scarves. Port-rebuild (2026-10-28) replaces station hosting with compiled scarf crates on the SDK, so a Rust station runtime would be built and then thrown away. *Recommend:* Straight into scarf crates, behaviour first: today's station tests become the scarves' characterization tests. No Rust station runtime.
+**F1. Straight into scarf crates.** No Rust station runtime. Today's station tests become the scarves' characterization tests.
 
-**F2. When do the daemon and scarf tracks start?** README phases put the app (3) before the daemon (4) and scarves (5). This map lets all three run from wave 1. *Recommend:* Wave 0 and the app track start now. Daemon and scarf waves start after you review the SDK contract (C5) and the scarf contracts (C9), the one checkpoint. A wrong SDK costs every scarf.
+**F2. Wave 0 and the app track start now.** The daemon and scarf waves start after Brian reviews the SDK contract (C5). A wrong SDK costs every scarf.
 
-**F3. Do the new wire shapes (gardens, templates, scarves, answers) also go into the TS daemon?** The build plan adds no daemon features; the app uses fixtures. The new shapes then exist only once the Rust daemon serves them. *Recommend:* No. The TS daemon stays as it is; the app renders the new regions from C2 fixtures until the Rust daemon serves them. The switch-over is when both are true.
+**F3. Two parallel apps, no migration period.** The TS daemon gets no new shapes. Both daemons install and run on one machine at the same time with no collision: the Rust app has its own bundle id (`dev.tend`, not `dev.michiadas.tend`), its own data directory, socket, ports and launchd label, and starts over at a new version number.
 
-**F4. How do scarves share tools when each depends only on tend-sdk?** Rules and tools in other scarves cannot be imported. *Recommend:* By tool id through `Cx::call`, the same route agents use, with the schema and examples in `scarves/contracts/` (C9) as the contract both sides test against.
+**F4. No scarf-scoped tools.** Every tool is importable by every scarf, even when only one uses it, so nothing is ever duplicated. Tools live in their own crates; a scarf is a pick of tools plus its rules and depends on `tend-sdk` and any tool crate, never on another scarf. Scarves share tools as Rust imports, not JSON contracts, so C9 goes. (Module rewrite pending.)
 
-**F5. Does the Rust daemon read today's state document at switch-over?** Blue-green handover passes state between daemons. The first handover is TS to Rust. *Recommend:* Yes: D1's ladder gets a rung that reads the current TS schema, so sessions, asks and mail survive the switch. Starting empty loses every resting conversation.
+**F5. Start fresh.** The Rust daemon does not read the TS state document. D1's migration ladder starts at the Rust app's first schema.
 
-**F6. How many agents run at once?** Wave 1 has 43 modules that could all start together. *Recommend:* Cap concurrent builders (8 to 12 is a sane start) and start the critical path first: D1 state, D5 turns, A4 board, then the rest of the wave in DAG order.
+**F6. Brian has no preference; the recommendation stands.** Cap concurrent builders at 8 to 12 and start the critical path first: D1 state, D5 turns, A4 board, then the rest of the wave in DAG order.
 
-**F7. What runs an agent's saved code in the isolate?** Today the isolate is a Bun child running agent JavaScript. "No Tend-authored JS" does not cover agent-authored code. *Recommend:* Keep a Bun child behind the `CodeRunner` port (D30), as the agent-program boundary. Revisit if a Rust host for agent code appears.
+**F7. A Bun child process runs an agent's saved code in the isolate (D30).**
 
 ## Contradictions resolved here
 
