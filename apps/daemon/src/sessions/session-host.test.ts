@@ -1161,6 +1161,54 @@ test("bulk rehome fences source grants minted while an earlier declaration is in
   expect((await grantStore!.list()).filter((grant) => grant.sessionId === later.id && grant.state === "active")).toEqual([])
 })
 
+test("a cancelled tools listing stops waiting on a station move while the move still settles", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const slow = await host.verbsFor("workers").spawn({ displayName: "Slow", launch: { executable: "sh" } })
+  const lister = await host.verbsFor("workers").spawn({ displayName: "Lister", launch: { executable: "sh" } })
+  const held = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<void>()
+  let listerDeclarations = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "first-activation",
+    runSessionCapabilities: async (_stationId, session) => {
+      if (session.id === slow.id) { started.resolve(); await held.promise }
+      if (session.id === lister.id) listerDeclarations++
+      return [{ resources: [session.id], operations: ["sessions.send"] }]
+    },
+  }))
+  const slowAdmission = host.ensureAgentCapabilities(slow.id, "workers")
+  await started.promise
+  const rehome = host.moveAll("workers", "declared")
+  const cancel = new AbortController()
+  const listing = host.agentReach(lister.id, "workers", cancel.signal)
+  const outcome = listing.then(() => "settled", (error: unknown) => error)
+  await Promise.resolve()
+  const reason = new Error("the tools call was cancelled")
+  cancel.abort(reason)
+  expect(await Promise.race([outcome, new Promise((resolve) => setTimeout(() => resolve("still waiting"), 50))])).toBe(reason)
+  held.resolve()
+  await slowAdmission
+  await rehome
+  expect(sessionsOf(writer, "declared").map((session) => session.id).sort()).toEqual([slow.id, lister.id].sort())
+  expect(listerDeclarations).toBe(0)
+})
+
+test("a tools listing cancelled before it starts declares nothing", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Lister", launch: { executable: "sh" } })
+  let declarations = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    sessionCapabilityGeneration: () => "first-activation",
+    runSessionCapabilities: async () => { declarations++; return [] },
+  }))
+  const reason = new Error("cancelled")
+  await expect(host.agentReach(session.id, "workers", AbortSignal.abort(reason))).rejects.toBe(reason)
+  await expect(host.prepareAgentMail(session.id, "workers", AbortSignal.abort(reason))).rejects.toBe(reason)
+  expect(declarations).toBe(0)
+})
+
 test("a station reviews its delegates' calls after Back without seeing another station or raw answers", async () => {
   const { writer, host, grantJournal } = await openWorld({ grants: true })
   const workers = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer, sessionVerbs: host.verbsFor("workers") })

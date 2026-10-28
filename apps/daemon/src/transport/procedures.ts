@@ -254,14 +254,14 @@ const grantedResourcesFor = (grants: readonly GrantScope[], operation: string, p
 type AgentMailDelivery = (assertLive: () => void, onCommitted?: () => void) => Promise<unknown>
 
 export type AdmitRemoteAgentMail = (
-  call: { readonly sessionId: string; readonly stationId: string; readonly id: string; readonly input: unknown },
+  call: { readonly sessionId: string; readonly stationId: string; readonly id: string; readonly input: unknown; readonly signal: AbortSignal | undefined },
   forward: () => Promise<unknown>,
 ) => Promise<unknown>
 
 const admitAgentMail = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentGrants" | "admitGrantedCall">) =>
-  async (caller: { readonly sessionId: string; readonly stationId: string }, input: unknown, deliver: AgentMailDelivery): Promise<unknown> => {
+  async (caller: { readonly sessionId: string; readonly stationId: string }, input: unknown, deliver: AgentMailDelivery, signal: AbortSignal | undefined): Promise<unknown> => {
     const resource = agentToolResource("sessions.send", isRecord(input) ? input : {})
-    let admission = await sessions.prepareAgentMail(caller.sessionId, caller.stationId)
+    let admission = await sessions.prepareAgentMail(caller.sessionId, caller.stationId, signal)
     for (let attempt = 0; attempt < 4; attempt++) {
       const current = admission
       const run = () => deliver(current.assertIdentityLive)
@@ -287,7 +287,7 @@ export const remoteAgentMailAdmission = (sessions: Pick<SessionHost, "prepareAge
     assertLive()
     onCommitted?.()
     return forward()
-  })
+  }, call.signal)
 }
 
 export const agentActionProjection = (sessions: Pick<SessionHost, "agentGrants">) =>
@@ -1019,7 +1019,7 @@ export const buildProcedures = (options: {
       if (forwarded) return sendMail(decoded, execution)
       if (!("agent" in definition)) speakably(CREDENTIAL_CANNOT_REACH)
       if (definition.name === "sessions.send") {
-        return admitMail(caller, decoded, (assertLive, onCommitted) => sendMail(decoded, execution, assertLive, onCommitted))
+        return admitMail(caller, decoded, (assertLive, onCommitted) => sendMail(decoded, execution, assertLive, onCommitted), execution?.signal)
       }
       const resource = agentToolResource(definition.name, decoded)
       if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
@@ -1165,7 +1165,7 @@ export const buildProcedures = (options: {
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
-      const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId)
+      const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId, execution?.signal)
       const discoveredAgentTools = agentTools.flatMap((tool) => {
         const name = tool.name as TendToolName
         const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!

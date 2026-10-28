@@ -357,6 +357,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-202 — Each reason to leave has its own way back, and Tend shows "free again at"](upkeep/issues/202-each-reason-to-leave-has-its-own-way-back.md) | bug | done |
 | [UPK-203 — One routing module decides when a conversation leaves and comes back, and moves it up to the best free rung at every reset](upkeep/issues/203-one-routing-module-moves-up-to-the-best-free-rung.md) | bug | done |
 | [UPK-204 — PRs station rebases a conflicting draft on its own, rebase only](upkeep/issues/204-prs-rebases-a-conflicting-draft-on-its-own.md) | bug | done |
+| [UPK-205 — A cancelled tools listing stops waiting on station moves and declarations](upkeep/issues/205-a-cancelled-tools-listing-stops-waiting.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

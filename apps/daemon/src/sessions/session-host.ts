@@ -621,12 +621,12 @@ export type SessionHost = {
   launchFolderOf(sessionId: string): string | null | undefined
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
-  ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
+  ensureAgentCapabilities(sessionId: string, issuer: string, signal?: AbortSignal): Promise<SessionMailPolicy>
   /** Declares and reads a session's grants for the one station that holds it
    *  throughout, retrying when a move or a relaunch overtakes the declaration. */
-  agentReach(sessionId: string, issuer: string): Promise<AgentReach>
+  agentReach(sessionId: string, issuer: string, signal?: AbortSignal): Promise<AgentReach>
   toolSurfaceOf(sessionId: string): string | undefined
-  prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
+  prepareAgentMail(sessionId: string, issuer: string, signal?: AbortSignal): Promise<PreparedAgentMail>
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
   checkGrantedCall(use: GrantUse & { for: "user" | "session" }): Promise<string | null>
   readonly gate: CallGate
@@ -1257,16 +1257,19 @@ export const createSessionHost = (options: {
     }
   }
 
-  const ensureAgentCapabilities = async (sessionId: string, caller: string): Promise<SessionMailPolicy> => {
+  const ensureAgentCapabilities = async (sessionId: string, caller: string, signal?: AbortSignal): Promise<SessionMailPolicy> => {
     const issuer = holderFor(sessionId, caller)
     const key = JSON.stringify([issuer, sessionId])
     try {
-      await reobserveStopped(sessionId)
-      const { policy } = await declareAfterMoves(sessionId, caller, issuer)
+      signal?.throwIfAborted()
+      await untilAborted(reobserveStopped(sessionId), signal)
+      signal?.throwIfAborted()
+      const { policy } = await untilAborted(declareAfterMoves(sessionId, caller, issuer), signal)
       declarationFailures.delete(key)
-      await compactGrantsIfDue()
+      await untilAborted(compactGrantsIfDue(), signal)
       return policy
     } catch (error) {
+      if (signal?.aborted === true && error === signal.reason) throw error
       const line = declarationFailureLine(sessionId, caller, error)
       if (line === undefined) throw error
       const note = declarationFailures.get(key) ?? reportOnChange(report)
@@ -1284,15 +1287,21 @@ export const createSessionHost = (options: {
       grant.state === "active" && grant.sessionId === sessionId && grant.issuer === issuer)
   }
 
-  const agentReach = async (sessionId: string, caller: string): Promise<AgentReach> => {
+  const agentReach = async (sessionId: string, caller: string, signal?: AbortSignal): Promise<AgentReach> => {
     const takeRound = declarationBudget()
     let overtaken: string | undefined
     while (takeRound()) {
+      signal?.throwIfAborted()
       const stationId = holderFor(sessionId, caller)
       try {
-        const policy = await ensureAgentCapabilities(sessionId, caller)
-        const { grants, settled } = await afterStationMove(stationId, () => withGrantTransition(sessionId, async () =>
-          ({ grants: await agentGrants(sessionId, caller), settled: holderFor(sessionId, caller) })))
+        const policy = await ensureAgentCapabilities(sessionId, caller, signal)
+        const { grants, settled } = await untilAborted(afterStationMove(stationId, () => {
+          signal?.throwIfAborted()
+          return withGrantTransition(sessionId, async () => {
+            signal?.throwIfAborted()
+            return { grants: await agentGrants(sessionId, caller), settled: holderFor(sessionId, caller) }
+          })
+        }), signal)
         if (settled === stationId) {
           if (overtaken !== undefined) report(`[tend] the capabilities of session "${sessionId}" were declared again in "${stationId}" after ${overtaken}; the retry settled.`)
           return { stationId, policy, grants }
@@ -1307,7 +1316,7 @@ export const createSessionHost = (options: {
     throw new CapabilitiesUnsettled()
   }
 
-  const prepareAgentMail = async (sessionId: string, caller: string): Promise<PreparedAgentMail> => {
+  const prepareAgentMail = async (sessionId: string, caller: string, signal?: AbortSignal): Promise<PreparedAgentMail> => {
     const issuer = holderFor(sessionId, caller)
     const current = requireSession(sessionId)
     const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
@@ -1324,11 +1333,12 @@ export const createSessionHost = (options: {
       const isOwnerHeld = (): boolean =>
         hostingPort === originalPort && originalPort?.sessionCapabilityGeneration?.(issuer) === originalGeneration
       const assertOwnerLive = (): void => {
+        signal?.throwIfAborted()
         assertIdentityLive()
         if (!isOwnerHeld()) changed()
       }
       assertOwnerLive()
-      const evaluated = await evaluateAgentCapabilities(sessionId, issuer, { assertOwnerLive, takeRound })
+      const evaluated = await untilAborted(evaluateAgentCapabilities(sessionId, issuer, { assertOwnerLive, takeRound }), signal)
       assertOwnerLive()
       const summaryAtEvaluation = JSON.stringify(capabilitySummary(sessionId, ownRecord()!))
       const isRepeatedPolicy = evaluated.policy === previousPolicy
