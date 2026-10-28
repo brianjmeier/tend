@@ -271,6 +271,8 @@ Must stay:
 
 ## 8. Decisions for Brian
 
+**Brian 2026-10-28: every decision still open below is decided as recommended.**
+
 1. **The split.** Feature gardens own their PRs, plus standing **Reviews** and
    **My PRs** gardens. *Recommend: yes.*
 2. **One GitHub Tendy** (code) in Home, rather than a store per garden.

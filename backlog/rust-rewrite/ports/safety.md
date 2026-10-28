@@ -246,6 +246,8 @@ as-is. The additions:
 
 ## 8. Decisions for Brian
 
+**Brian 2026-10-28: every decision still open below is decided as recommended.**
+
 1. **Where.** The gate is Tend. The checker is the Safety gate, a code Tendy
    in Home, and its page is its log and buttons (also opened from Settings ›
    Safety). Its judgment is an agent Tendy wearing the Safety reviewer scarf,

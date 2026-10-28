@@ -210,6 +210,8 @@ the Mac.
 
 ## 6. Decisions for Brian
 
+**Brian 2026-10-28: every decision still open below is decided as recommended.**
+
 | # | Question | Recommendation |
 |---|---|---|
 | P1 | Where Pantry and Tunnels live | **Decided by the model (Brian 2026-10-28):** code Tendies in Home, with tools on a Home shared scarf (§1) |
