@@ -20,9 +20,23 @@ Throwaway code under `dioxus/spikes/`. Each spike ends with a yes/no and the evi
 4. **Terminal.** dxterm fed by a recorded PTY stream: throughput, selection, resize.
 5. **Diagrams.** merman renders the Mermaid shapes boards draw today, in wasm,
    without the EPL ELK feature.
+6. **Board drawing in Dioxus desktop.** Thousands of cards at 60 fps with the
+   stream patching them.
+7. **Program hooks and tool-list changes.** Before wave 1 of
+   [`modules.md`](../modules.md). For each program (Pi, Claude Code, Codex,
+   OpenCode), on a real install: can one of its own commands be held until an
+   external process answers (a blocking hook), and is it refused when that
+   process does not answer? Does its MCP client act on
+   `notifications/tools/list_changed` by calling `tools/list` again? The
+   answers set each adapter's `Capabilities` (`blocking_hook`,
+   `tools_list_changed`, module C6). A program with no blocking hook runs
+   without the gate: its own commands are not judged and its Tendy's row says
+   it runs ungated (Brian 2026-10-28, F8); its tools still go through MCP and
+   the gate.
 
 ## Done when
 Each spike has its result written below, and the plan is confirmed or re-debated.
+Spike 7 is answered before any program adapter (P1–P4) is built.
 
 ## Results
 

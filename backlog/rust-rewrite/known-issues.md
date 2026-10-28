@@ -4,7 +4,9 @@ Source: the 236 Upkeep tickets (`backlog/upkeep/issues/`, UPK-01…UPK-236, all
 `done/bug` as of 2026-10-28), with `.scratch/upkeep/triage-2026-10-21.md` and
 `docs/design/upkeep-fixer.md`. Grouped by the mechanism that failed, not by the
 station that reported it. Every invariant is written to become a failing test
-first (README: "Every step: failing test first").
+first (README: "Every step: failing test first"). A group whose invariant spans
+modules also becomes a named scenario in the Rust acceptance crate (C9 in
+`modules.md`), and this text is that scenario's oracle.
 
 **Where** names a core area (sessions/turns, mail, capabilities, machines,
 scarf runtime, diagnostics, boards, wire/CLI, workspaces, app) or a scarf
@@ -214,7 +216,7 @@ rewrite should build it differently (**redo**).
 - **Invariant:** A busy daemon names what held it. A commit re-serializes only what changed, settled work is indexed per route once per revision, a session's sent turns are read once, and a transcript read decodes each row once.
 - **Where:** core, state (D1), runtime (D3), turns (D5), diagnostics (D7).
 - **Covers:** UPK-212, UPK-224, UPK-234.
-- **Rust:** keep the indexes and the stall watch; hold them with tests on a manual clock over a large fixture (300 PRs, 3,300 settled assignments).
+- **Rust:** keep the indexes and the stall watch. Hold them with tests that count work over a large fixture (300 PRs, 3,300 settled assignments): bytes handed to `Files::write_atomic` per commit, rows decoded per transcript page, reads per revision. A manual clock measures no time, so wall time is a criterion bench in a non-gating lane.
 
 ### 33. Guidance reaches the model on every program
 - **Invariant:** Group F: every guidance item reaches the model on every program, Pi included, and names where that program's MCP client puts Tend's tools. `files.give` names its trigger: whenever you would point the person at a path on your machine, give the file.

@@ -97,7 +97,8 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
 - **Dioxus over GPUI** (debate 2026-10-27): GPUI has no iOS/Android and no web
   engine for agent `html` pages; the phone carries Tendy, boards and backlog, so
   one renderer for both wins. Taken from GPUI's side: a shared accessibility test
-  suite for our components, and `alacritty_terminal` as dxterm's fallback.
+  suite for our components (module A3 owns it: axe in the WebKit lane over every
+  catalog entry), and `alacritty_terminal` as dxterm's fallback.
 - **Toolchain from Nix only**: `nix develop` (root `flake.nix`) gives Rust with
   `wasm32-unknown-unknown`, `dx` 0.7.10 and `wasm-bindgen`. Nothing global.
 - **Stations**: port Workers, PRs and Pantry first, as they are; then turn those
@@ -106,8 +107,10 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
   --hotpatch` is a dev loop only (Subsecond is debug-only and needs `dx`); runtime
   loading of agent-written stations (WASM) is decided when scarfs need it.
 - **No Tend-authored JS**: replace JS islands with Rust where a fit exists. JS
-  stays only at the agent-program boundary (Pi, Claude Code, Codex, OpenCode),
-  inside Dioxus's own glue, and in sandboxed agent-authored board pages.
+  stays only at the agent-program boundary (Pi, Claude Code, Codex, OpenCode,
+  and the isolate's Bun child, so Tend's `agent`/`parallel`/`pipeline` shim for
+  workflows is allowed there; Brian 2026-10-28), inside Dioxus's own glue, and
+  in sandboxed agent-authored board pages.
 
 ## JS islands survey (2026-10-27)
 
@@ -141,7 +144,10 @@ Build order and parallelism: [`modules.md`](modules.md) splits the plan and the 
      [`port-rebuild.md`](port-rebuild.md).
 3. **App** — the catalog as one Rust enum rendered by one `match`; board,
    chat, desk, Tendy companion; then Dioxus mobile with pairing and the scanner.
-4. **Daemon in Rust** — same wire, feature by feature, gated by `tests/acceptance`.
+4. **Daemon in Rust** — same wire, feature by feature, gated by the Rust
+   acceptance crate (`dioxus/tests/acceptance`, module C9): one scenario per
+   known-issues group, written before the daemon is built. Today's Bun
+   `tests/acceptance` drives stations and cannot run against Rust.
 5. **Scarfs** — port Workers, PRs, Pantry; make them scarfs; then the rest of the
    base set.
 6. **Switch over** — the Dioxus app becomes the product; only then is the
