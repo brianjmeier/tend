@@ -158,7 +158,7 @@ spec filed`).
 | **Reviewer** | Reviews others' PRs, re-reviews, and runs self-review (a fresh holder each round; the plan board's "one agent per cell" makes this automatic). | `reviewBrief`/`rereviewBrief`/`selfReviewBrief` (`P/briefs.ts:189–224`): the landing judgment and `heldFor`; the verdict is APPROVE or REQUEST_CHANGES, never COMMENT; the held-explanation board sections; ask-shape bounds (`P/ask-shape.ts`); `REVIEW_STEPS` progress; "a person reads it first"; the delegated `/simplify` and leanness pass for self-review. **Removed:** claim and post mechanics, which are code. |
 | **Fixer** | Fixes what the PR owes on my PRs, including conflicts and a refused rebase. | `fixBrief` (`P/briefs.ts:121`): the owed items named by GitHub id; an ADR fix as `ready`, not pushed; landing = pushing; one progress step per plan item. Brian's words ride as his own turn, once per session. |
 | **Scout** | The two read-only judgments in landing: whether a queue ejection was flaky (`verdictBrief`, `P/briefs.ts:91`), and what follow-ups an approval asks for (`followupsBrief`, `P/briefs.ts:103`). | Both never commit, push or file. The Scout "hands to the asker", and the Lander acts on the answer. |
-| **Builder** | Owns the author side: self-review findings go back to the row's Builder, as today's revise lane does. | `revise` brief |
+| **Builder** | Owns the author side: the Reviewer sends self-review findings straight to the row's Builder, agent to agent inside the garden. | `revise` brief |
 
 **Landing and babysitting get no agent scarf.** Today the only judgments in
 them are the flaky verdict and the follow-ups (Scout). Everything else is the
@@ -226,7 +226,7 @@ Proposed drops:
   `B/lib/published-prs.ts`, the sidebar filing). The garden *is* the project
   filing, and the grid replaces the tiers.
 - **Cross-station requests:**
-  - revise requests and the Lead-Worker binding (`B/lib/revise-requests.ts`) become a hand-off to the row's Builder;
+  - revise requests and the Lead-Worker binding (`B/lib/revise-requests.ts`) are dropped: the Reviewer messages the row's Builder directly, and nothing moves a worker or a session to PRs, because the garden is the boundary;
   - flake and follow-up `file-and-spec` requests to Backlog become rows in a garden.
 - **The two-conversations-per-side bookkeeping** (`wokenOnItsSide`,
   `keepsConversations`). A cell's holder is the conversation, and the next
@@ -289,8 +289,9 @@ Must stay:
    ceiling (`B/lib/lanes/memory.ts:281`). *Recommend: one rule for every Tendy
    at 15 min, keeping the 2 h ceiling.* The ladder rungs stay the Lander's, and
    the last rung goes to the Home Tendy.
-7. **Self-review findings** go to the row's Builder, never the Fixer, as
-   today. *Recommend: keep.*
+7. **Self-review findings** go to the row's Builder, never the Fixer.
+   **Decided (Brian 2026-10-28):** as plain agent-to-agent messages inside the
+   garden. No "move the worker" or "move to PRs" steps: a garden is the boundary.
 8. **Drop leases?** PR leases, the lease book, the lock keeper and Safety's
    lease check exist because one project's work is spread across many
    stations. Each PR now lives in one garden, so none replaces them.
