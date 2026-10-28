@@ -368,6 +368,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-213 — Named ladders serve stations, station fences bound every route, and a spawn resolves its agent where it lands](upkeep/issues/213-named-ladders-serve-stations-inside-their-fences.md) | bug | done |
 | [UPK-214 — An approved PR's comments and threads go to follow-ups, never to a fixer whose push dismisses the approval](upkeep/issues/214-approved-pr-comments-go-to-follow-ups-not-a-fixer.md) | bug | done |
 | [UPK-215 — A shutdown's let-gos are noted as shutdown's, not filed as trouble](upkeep/issues/215-shutdown-let-gos-are-shutdown-notes-not-errors.md) | bug | done |
+| [UPK-216 — A sent New worker draft is finished: the next New worker press starts a new Worker](upkeep/issues/216-a-sent-new-worker-draft-is-finished.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
