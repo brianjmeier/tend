@@ -434,6 +434,8 @@ export type SessionAskAnswer = { ask: string; message: string }
 
 export type SessionDoubleAnswerInput = { ask: string; values: string[]; by: { kind: "session"; sessionId: string } }
 
+export type SessionWithdrawAskInput = { ask: string; why: string }
+
 export type SessionAnswerAskInput = { ask: string; values: string[]; source: AskAnswerSource }
 
 /** What follows a revive. `continue` speaks "Continue the interrupted work."
@@ -1349,6 +1351,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: ask the person questions without stopping work. The answer
      *  arrives later as a message from the person. */
     ask(id: string, input: SessionAskRequest): Promise<SessionAsk>
+    /** Verb: withdraw an open ask this station raised, saying why: it
+     *  leaves the person's Questions, the why kept in its history. */
+    withdrawAsk(id: string, input: SessionWithdrawAskInput): Promise<void>
     /** Verb, the person's: answer an ask with one value per question. A
      *  station answers only for the person's double, `by` a session it holds,
      *  and only an ask an agent raised. */

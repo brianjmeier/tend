@@ -41,7 +41,8 @@ import { hasGivenUp } from "./rules";
 import { pageInput, readSession, speakable, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
-import { makeStore, type Asker, type Sender, type Store } from "./store";
+import { askerOfLead } from "./lead-asker";
+import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
@@ -134,16 +135,6 @@ const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
 
-type BoardAsks = { readonly id: string; readonly refs?: readonly { kind: string }[]; readonly asks?: readonly { readonly id: string; readonly answer: { readonly values: readonly string[] } | null }[] };
-
-/** The ladder asks from the PRs lead's board, and reads Brian's answer there. */
-const askerOfLead = (isLead: (session: BoardAsks) => boolean) => (tend: Pick<Tend, "sessions">, sessions: readonly BoardAsks[]): Asker => ({
-	ask: async (request) => {
-		const lead = sessions.find(isLead);
-		return lead === undefined ? null : tend.sessions.ask(lead.id, request);
-	},
-	answerOf: (ask) => sessions.flatMap((session) => session.asks ?? []).find((each) => each.id === ask)?.answer?.values[0] ?? null,
-});
 
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, checkoutExists, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });

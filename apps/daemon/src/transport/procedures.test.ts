@@ -1486,7 +1486,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "stations.types", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["code.get", "code.list", "code.remove", "code.run", "code.save", "files.give", "reports.file", "sessions.archive", "sessions.ask", "sessions.await", "sessions.draw", "sessions.mailAmong", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "sessions.withdrawAsk", "stations.models", "stations.types", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -2769,6 +2769,22 @@ test("sessions.ask is the agent's own: its id input is ignored, and the person a
   await procedures["sessions.answerAsk"]!({ id: first, ask: asked.ask, values: ["A"], source: { kind: "verb" } })
   expect(sessionOf(first).asks[0]!.answer!.delivery.kind).toBe("delivered")
   expect(sessionOf(first).mail!.messages).toHaveLength(1)
+})
+
+test("sessions.withdrawAsk withdraws the calling agent's own ask, refuses another session's, and is no verb of the person's", async () => {
+  const { writer, procedures } = await openWorld()
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const first = await spawn("First")
+  const other = await spawn("Other")
+  const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
+  const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
+  const asked = await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }
+  await expect(procedures["sessions.withdrawAsk"]!({ ask: asked.ask, why: "no longer needed" }, as(other))).rejects.toThrow("That question is no longer open.")
+  await expect(procedures["sessions.withdrawAsk"]!({ id: first, ask: asked.ask, why: "no longer needed" })).rejects.toThrow("Only the one who asked withdraws a question.")
+  expect(sessionOf(first).asks[0]!.answer).toBeNull()
+  await procedures["sessions.withdrawAsk"]!({ ask: asked.ask, why: "no longer needed: settled" }, as(first))
+  expect(sessionOf(first).asks[0]!.answer).toMatchObject({ by: { kind: "asker" }, values: ["no longer needed: settled"] })
+  expect(sessionOf(first).mail?.messages ?? []).toEqual([])
 })
 
 test("sessions.openAsks lists this daemon's open questions by session for the person alone; an answered one leaves the list", async () => {

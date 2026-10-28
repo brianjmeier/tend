@@ -60,6 +60,7 @@ export type SessionAsks = {
   askAsAgent(sessionId: string, input: Record<string, unknown>): Promise<SessionAskAnswer>
   answer(sessionId: string, askId: string, values: unknown, by: AskAnswerer): Promise<void>
   close(sessionId: string, askId: string, values: readonly string[]): Promise<void>
+  withdraw(sessionId: string, askId: string, by: AskRaiser, why: string): Promise<void>
 }
 
 /** Where the full text of a long ask field is kept: a text file on the
@@ -91,6 +92,12 @@ export type SessionAsksOptions = {
 const refuse = (detail: string): never => speakably(detail)
 
 const PERSON: AskAnswerer = { kind: "person" }
+const ASKER: AskAnswerer = { kind: "asker" }
+
+const isRaisedBy = (raised: AskRaiser, by: AskRaiser): boolean => {
+  if (raised.kind === "station" && by.kind === "station") return raised.stationId === by.stationId
+  return raised.kind === "agent" && by.kind === "agent"
+}
 
 const sameValues = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((value, index) => value === right[index])
@@ -173,6 +180,16 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     await record(sessionId, askId, { kind: "delivered", at: options.now() })
   }
 
+  const withdraw = async (sessionId: string, askId: string, by: AskRaiser, why: string): Promise<void> => {
+    const ask = findAsk(options.read(sessionId), askId)
+    if (!isRaisedBy(ask.raisedBy, by)) refuse("Only the one who asked withdraws this question.")
+    if (ask.answer !== null) refuse("That question was already answered.")
+    const reason = why.trim()
+    if (reason === "") refuse("Say why the question is withdrawn.")
+    await settle(sessionId, askId, ask.questions.map(() => reason), ASKER)
+    await record(sessionId, askId, { kind: "delivered", at: options.now() })
+  }
+
   const answerSecret = async (sessionId: string, ask: SessionAsk, values: readonly string[]): Promise<void> => {
     if (ask.answer !== null) return
     const handler = options.handlers[ask.raisedBy.kind]
@@ -203,5 +220,5 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     await record(sessionId, askId, { kind: "delivered", at: options.now() })
   }
 
-  return { raise, askAsAgent, answer, close }
+  return { raise, askAsAgent, answer, close, withdraw }
 }

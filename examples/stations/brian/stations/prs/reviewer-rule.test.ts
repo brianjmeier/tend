@@ -37,7 +37,7 @@ test("a rule naming a project Backlog does not know, or a login GitHub could not
 	expect(tend.draw().reviewerRule).toBeNull();
 });
 
-const asking = (answer: string | null) => ({ ask: async () => ({ id: "ask-2" }), answerOf: (id: string) => (id === "ask-1" ? answer : null) });
+const asking = (answer: string | null) => ({ ask: async () => ({ id: "ask-2" }), answerOf: (id: string) => (id === "ask-1" ? answer : null), withdraw: null });
 const standingAsk = (tend: Tend, pr: number) => {
 	const head = tend.store().listed().find((each) => each.gh.number === pr)!.gh.head;
 	tend.writeLadder({ [pr]: { head, quietSince: null, stalledSince: null, tried: [], parkedUntil: null, asked: { id: "ask-1", head, at: 0, why: "no reviewer asked", answer: null, replaces: [] } } });

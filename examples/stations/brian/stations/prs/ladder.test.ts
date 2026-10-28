@@ -23,7 +23,7 @@ const prOf = (pull: Omit<WorldPull, "number">, ladder: Ladder = NO_LADDER): Pull
 
 const withMemory = (pr: PullRequest, memory: Partial<PullRequest["memory"]>): PullRequest => ({ ...pr, memory: { ...pr.memory, ...memory } })
 
-type Fake = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; saved: (n?: number) => Ladder; tick: (ms: number) => void; answer: (value: string, ask?: string) => void }
+type Fake = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; withdrawn: { ask: string; why: string }[]; saved: (n?: number) => Ladder; tick: (ms: number) => void; answer: (value: string, ask?: string) => void }
 const fakeIo = (): Fake => {
   let now = START
   const saved = new Map<number, Ladder>()
@@ -31,6 +31,7 @@ const fakeIo = (): Fake => {
   const answers = new Map<string, string>()
   const calls: string[] = []
   const asks: SessionAskRequest[] = []
+  const withdrawn: { ask: string; why: string }[] = []
   const did = (what: string) => async (n: number | PullRequest) => { calls.push(`${what} #${typeof n === "number" ? n : n.gh.number}`) }
   const io: LadderIo = {
     now: () => now,
@@ -46,6 +47,7 @@ const fakeIo = (): Fake => {
       return { id: `ask-${asks.length}` }
     },
     answerOf: (ask) => answers.get(ask) ?? answer,
+    withdraw: async (ask, why) => { withdrawn.push({ ask, why }) },
     answered: {
       fixer: async (n, words) => { calls.push(`answered: fixer #${n} ${words ?? ""}`.trim()) },
       ready: did("answered: mark ready"),
@@ -56,7 +58,7 @@ const fakeIo = (): Fake => {
     save: async (n, ladder) => { saved.set(n, ladder) },
     warn: () => {},
   }
-  return { io, calls, asks, saved: (n = 1) => saved.get(n) ?? NO_LADDER, tick: (ms) => { now += ms }, answer: (value, ask) => { if (ask === undefined) answer = value; else answers.set(ask, value) } }
+  return { io, calls, asks, withdrawn, saved: (n = 1) => saved.get(n) ?? NO_LADDER, tick: (ms) => { now += ms }, answer: (value, ask) => { if (ask === undefined) answer = value; else answers.set(ask, value) } }
 }
 
 /** Runs the ladder over the same PR facts for `passes` passes, 30s apart, carrying what it remembered. */
@@ -275,11 +277,11 @@ describe("Brian's reviewer rule", () => {
     return { ...pr, gh: { ...pr.gh, number: n } }
   }
 
-  type Many = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; ladders: Map<number, Ladder> }
+  type Many = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; withdrawn: Fake["withdrawn"]; ladders: Map<number, Ladder> }
   const manyIo = (): Many => {
     const one = fakeIo()
     const ladders = new Map<number, Ladder>()
-    return { io: { ...one.io, save: async (n, ladder) => { ladders.set(n, ladder) } }, calls: one.calls, asks: one.asks, ladders }
+    return { io: { ...one.io, save: async (n, ladder) => { ladders.set(n, ladder) } }, calls: one.calls, asks: one.asks, withdrawn: one.withdrawn, ladders }
   }
   const after = (prs: readonly PullRequest[], many: Many): PullRequest[] =>
     prs.map((pr) => ({ ...pr, climb: { ...pr.climb, ladder: many.ladders.get(pr.gh.number) ?? pr.climb.ladder } }))
@@ -337,7 +339,62 @@ describe("Brian's reviewer rule", () => {
     const covered = await climbFor(ruled(asked, TARUN), fake, 1)
     expect(fake.calls).toEqual(["request review from tarun #1"])
     expect(covered.climb.ladder.asked).toBeNull()
+    expect(fake.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed: #1 has review requested by your rule" }])
     expect(progressOf(covered, DEV, START)).toMatchObject({ kind: "waiting", reason: "review asked" })
+  })
+
+  const askedForBoth = async () => {
+    const many = manyIo()
+    const prs = [numbered(4067, readyGreen), numbered(4101, readyGreen)].map((pr) => ruled(pr, null))
+    await climb(prs, DEV, many.io)
+    await climb(after(prs, many), DEV, many.io)
+    expect(many.asks).toHaveLength(1)
+    for (const pr of after(prs, many)) expect(pr.climb.ladder.asked).toMatchObject({ id: "ask-1", why: NO_REVIEWER_ASKED, answer: null })
+    return { many, asked: after(prs, many) }
+  }
+
+  test("an open “no reviewer asked” question for two PRs: a reviewer requested on one by hand withdraws it and asks again for the other alone", async () => {
+    const { many, asked } = await askedForBoth()
+    const [first, second] = asked
+    const byHand = { ...first!, gh: { ...first!.gh, requestedReviewers: ["REDDITARUN"] } }
+    await climb([byHand, second!], DEV, many.io)
+    expect(many.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed: #4067 is no longer stalled: review asked" }])
+    expect(many.asks).toHaveLength(2)
+    expect(many.asks[1]!.questions[0]!.question).toStartWith("#4101 is stalled: no reviewer asked.")
+    expect(many.ladders.get(4067)!.asked).toBeNull()
+    expect(many.ladders.get(4101)!.asked).toMatchObject({ id: "ask-2", why: NO_REVIEWER_ASKED, answer: null, replaces: [] })
+  })
+
+  test("the head moves on a PR with an open question: the question is withdrawn", async () => {
+    const fake = fakeIo()
+    const asked = await climbFor(ruled(prOf(readyGreen), null), fake, 2)
+    expect(asked.climb.ladder.asked).toMatchObject({ id: "ask-1", answer: null })
+    const moved = { ...asked, gh: { ...asked.gh, head: "f00dfeed" } }
+    await climbFor(moved, fake, 1)
+    expect(fake.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed: #1's head moved to f00dfee" }])
+    expect(fake.saved().asked).toBeNull()
+  })
+
+  test("a withdrawn question takes the earlier questions it replaced with it, but not one another PR still stands on", async () => {
+    const fake = fakeIo()
+    const pr = ruled(numbered(4101, readyGreen), null)
+    const asked: Ladder = { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:612274d4", head: pr.gh.head, at: START, why: NO_REVIEWER_ASKED, answer: null, replaces: ["ask:65a216ba", "ask:1baa57b0"] } }
+    const other = ruled(numbered(4107, readyGreen), null)
+    const standing: Ladder = { ...NO_LADDER, head: other.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:1baa57b0", head: other.gh.head, at: START, why: NO_REVIEWER_ASKED, answer: null, replaces: [] } }
+    const reviewed = { ...pr, gh: { ...pr.gh, requestedReviewers: ["alanpog"] }, climb: { ...pr.climb, ladder: asked } }
+    await climb([reviewed, { ...other, climb: { ...other.climb, ladder: standing } }], DEV, fake.io)
+    expect(fake.withdrawn.map((each) => each.ask)).toEqual(["ask:612274d4", "ask:65a216ba"])
+    expect(fake.saved(4101).asked).toBeNull()
+  })
+
+  test("a Tend that cannot withdraw a question leaves it open, as before", async () => {
+    const { many, asked } = await askedForBoth()
+    const [first, second] = asked
+    const byHand = { ...first!, gh: { ...first!.gh, requestedReviewers: ["REDDITARUN"] } }
+    await climb([byHand, second!], DEV, { ...many.io, withdraw: null })
+    expect(many.withdrawn).toEqual([])
+    expect(many.asks).toHaveLength(1)
+    expect(many.ladders.get(4101)!.asked).toMatchObject({ id: "ask-1", answer: null })
   })
 
   test("a login that is the PR's author is skipped", async () => {

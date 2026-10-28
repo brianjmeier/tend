@@ -89,7 +89,7 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
-import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAskRequest, SessionDoubleAnswerInput, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
 import { ASK_PERSON_ONLY, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 export { sameJsonPaint, toJsonPaint }
 
@@ -128,6 +128,7 @@ export type SessionVerbs = {
   reveal(id: string, what: SessionRevealInput): Promise<void>
   ask(id: string, input: SessionAskRequest): Promise<SessionAsk>
   answerAsk(id: string, input: SessionDoubleAnswerInput): Promise<void>
+  withdrawAsk(id: string, input: SessionWithdrawAskInput): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
@@ -210,6 +211,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   reveal: () => notBuilt("reveal"),
   ask: () => notBuilt("ask"),
   answerAsk: () => notBuilt("answerAsk"),
+  withdrawAsk: () => notBuilt("withdrawAsk"),
   archive: () => notBuilt("archive"),
   restore: () => notBuilt("restore"),
   delete: () => notBuilt("delete"),
@@ -655,6 +657,10 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!("by" in input)) return speakably(ASK_PERSON_ONLY)
         return sessionVerbs.answerAsk(id, input)
+      },
+      withdrawAsk: async (id, input) => {
+        assertLive()
+        return sessionVerbs.withdrawAsk(id, input)
       },
       askOpen: async () => speakably("Only the person opens a sign-in page."),
       archive: async (id) => {

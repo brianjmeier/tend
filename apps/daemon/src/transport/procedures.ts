@@ -680,6 +680,13 @@ export const buildProcedures = (options: {
         .agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller))
         .ask(asked)
     },
+    "sessions.withdrawAsk": async (input, execution) => {
+      const { ask, why } = input as { ask: string; why: string }
+      if (execution?.caller?.kind !== "agent") speakably("Only the one who asked withdraws a question.")
+      await options.sessions
+        .agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller))
+        .withdrawAsk({ ask, why })
+    },
     "sessions.answerAsk": async (input, execution) => {
       requireUser(execution)
       const body = input as { id: string; ask: string; values: string[]; source: unknown }

@@ -30,6 +30,7 @@ const clipped = (text: string, max: number): string => (text.length > max ? `${t
 const clockOf = (stamp: string): string => `${stamp.slice(11, 16)} UTC`
 
 const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
+  if (answer.by.kind === "asker") return "withdrawn by the one who asked"
   if (answer.delivery.kind === "delivered") return "delivered"
   if (answer.delivery.kind === "pending") return "waiting to deliver"
   return `not delivered: ${answer.delivery.detail}`
@@ -86,8 +87,10 @@ const openHtml = (ask: SessionAsk): string => {
   return shown.length <= ASKS_WIDGET_BUDGET_CHARS ? shown : openHtmlFitting(ask, squeezed)
 }
 
-const answeredWords = (answer: NonNullable<SessionAsk["answer"]>): string =>
-  answer.by.kind === "session" ? `answered by ${answer.by.name}` : "answered"
+const answeredWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
+  if (answer.by.kind === "session") return `answered by ${answer.by.name}`
+  return answer.by.kind === "asker" ? "withdrawn" : "answered"
+}
 
 const answeredHtml = (ask: SessionAsk, answer: NonNullable<SessionAsk["answer"]>): string =>
   `<details><summary>${escaped(ask.questions[0]!.question)} · ${escaped(answeredWords(answer))} ${clockOf(answer.at)}</summary>` +

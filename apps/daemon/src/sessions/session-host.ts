@@ -53,7 +53,7 @@ const UNGATED_PROGRAM = "No checker gates this session's program; Tend's grants 
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
-import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
+import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "../../../../packages/tend/src/permissions"
@@ -433,6 +433,7 @@ export type AgentSessionVerbs = {
   draw(card: unknown): Promise<void>
   reveal(what: SessionRevealInput): Promise<void>
   ask(input: Record<string, unknown>): Promise<SessionAskAnswer>
+  withdrawAsk(input: SessionWithdrawAskInput): Promise<void>
 }
 
 export type AgentReach = Readonly<{ stationId: string; policy: SessionMailPolicy; grants: SessionGrant[] }>
@@ -4131,6 +4132,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         requireOwnership(id, requireSession(id).stationId, stationId, "a station asks only on its own sessions' boards")
         return asks.raise(id, { kind: "station", stationId }, askInputOf(input as unknown as Record<string, unknown>, (detail) => speakably(detail)))
       },
+      withdrawAsk: async (id, input) => {
+        lease?.assertLive()
+        requireOwnership(id, requireSession(id).stationId, stationId, "a station withdraws only its own asks")
+        await asks.withdraw(id, input.ask, { kind: "station", stationId }, input.why)
+      },
       answerAsk: async (id, input) => {
         lease?.assertLive()
         if (input.by.kind !== "session") speakably(ASK_PERSON_ONLY)
@@ -4278,6 +4284,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       ask: async (input) => {
         if (requireSession(sessionId).session.token !== token) speakably(CREDENTIAL_INVALID)
         return asks.askAsAgent(sessionId, input)
+      },
+      withdrawAsk: async (input) => {
+        if (requireSession(sessionId).session.token !== token) speakably(CREDENTIAL_INVALID)
+        await asks.withdraw(sessionId, input.ask, { kind: "agent" }, input.why)
       },
     }),
     wireFiles: (files) => {

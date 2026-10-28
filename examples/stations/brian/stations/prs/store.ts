@@ -39,7 +39,7 @@ const PROVIDER_WALL_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
 
 /** Who the ladder asks: the board's PRs lead, and the answers on its board. */
-export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"] }
+export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"]; withdraw: LadderIo["withdraw"] }
 const CHECKER_WALL_MS = 60 * 60_000
 
 const PUSH_DID_NOT_FINISH = "the push did not finish"
@@ -1767,6 +1767,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     startFixer: (n) => core.actions.press(n, "fix"),
     ask: asker.ask,
     answerOf: asker.answerOf,
+    withdraw: asker.withdraw,
     answered: {
       fixer: (n, words) => actions.fix(n, words, BRIAN, "user"),
       ready: (n) => setDraft(n, false),

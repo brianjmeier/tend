@@ -146,7 +146,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  share a ref with it — their list, their transcripts and the mail among
  *  them. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.types", "updates.status", "reports.file", "files.give",
+  "sessions.draw", "sessions.reveal", "sessions.ask", "sessions.withdrawAsk", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "stations.types", "updates.status", "reports.file", "files.give",
   "code.save", "code.list", "code.get", "code.remove", "code.run",
 ])
 
@@ -517,6 +517,22 @@ export const TEND_TOOL_DEFINITIONS = [
           description: "The work that relies on the assumption, one short entry each: files, PRs, slices, spec ids. The answer lists them to recheck.",
           items: { type: "string" },
         },
+      },
+    },
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.withdrawAsk",
+    kind: "verb",
+    description: "Withdraw an open question you asked the person with sessions.ask, once it no longer needs an answer: it leaves their Questions, and why stays in its history. Only the one who asked withdraws it.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "ask", "why"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        ask: nonEmptyStringToolSchema,
+        why: { type: "string", minLength: 1, description: "Why it no longer needs an answer, in plain words: \"no longer needed: the PR moved on\"." },
       },
     },
     agent: { omit: ["id"] },

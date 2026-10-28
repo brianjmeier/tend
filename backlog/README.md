@@ -346,6 +346,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-192 — A finding cut mid-emoji stays whole, and one PR's GitHub throw troubles that PR instead of failing every PRs pass](upkeep/issues/192-one-prs-github-throw-no-longer-fails-the-pass.md) | bug | done |
 | [UPK-186 — files.given stops waiting when its call is cancelled](upkeep/issues/186-files-given-stops-when-cancelled.md) | bug | done |
 | [UPK-193 — A fresh named Pantry lease is seeded like main and answers with its own env file](upkeep/issues/193-named-pantry-lease-seeded-with-env-file.md) | bug | done |
+| [UPK-194 — A stall question the PRs station asked is withdrawn once its PR no longer needs it](upkeep/issues/194-stall-questions-withdrawn-once-cleared.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
