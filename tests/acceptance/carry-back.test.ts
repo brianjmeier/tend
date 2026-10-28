@@ -26,6 +26,7 @@ import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
 import {launchEnvironmentOf} from ${module("runtime/launch-environment.ts")};
 import {startStationHosting} from ${module("stations/station-hosting.ts")};
+import {ALL_ACCOUNTS_HERE} from ${module("test-support/accounts.ts")};
 import {createStationChangeLog} from ${module("stations/station-change-log.ts")};
 import {MAXIMUM_RECENT_STATION_VIEWS} from ${JSON.stringify(resolve(import.meta.dir, "../../packages/protocol/src/station-view-surface.ts"))};
 import {NO_MODEL_DISCOVERY} from ${module("test-support/test-daemon.ts")};
@@ -50,7 +51,7 @@ const remote=createRemoteStationCoordinator({clock:realClock,log:{info:()=>{}},r
 collectSnapshot:directory=>collectStationTransferSnapshot(directory,runtime),
 gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaemon:async()=>client,wrapAttach:command=>command}),stop:async()=>{}}});
 let loads;
-const hosting=startStationHosting({timers:realTimers,recentViews:MAXIMUM_RECENT_STATION_VIEWS,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,leaseOpen:()=>false,writer,stateDirectory:paths.state,stationsRoot:paths.stations,carryRoots:[paths.setup],sessions,remoteStations:remote,changes,pollIntervalMs:0,
+const hosting=startStationHosting({accounts:ALL_ACCOUNTS_HERE,timers:realTimers,recentViews:MAXIMUM_RECENT_STATION_VIEWS,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,leaseOpen:()=>false,writer,stateDirectory:paths.state,stationsRoot:paths.stations,carryRoots:[paths.setup],sessions,remoteStations:remote,changes,pollIntervalMs:0,
 loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify,changes});

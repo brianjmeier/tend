@@ -34,6 +34,7 @@ import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
 import {launchEnvironmentOf} from ${module("runtime/launch-environment.ts")};
 import {startStationHosting} from ${module("stations/station-hosting.ts")};
+import {ALL_ACCOUNTS_HERE} from ${module("test-support/accounts.ts")};
 import {MAXIMUM_RECENT_STATION_VIEWS} from ${JSON.stringify(resolve(import.meta.dir, "../../packages/protocol/src/station-view-surface.ts"))};
 import {NO_MODEL_DISCOVERY} from ${module("test-support/test-daemon.ts")};
 import {createStationLoadService} from ${module("stations/station-load.ts")};
@@ -61,7 +62,7 @@ gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaem
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
 let loads;
-const hosting=startStationHosting({timers:realTimers,recentViews:MAXIMUM_RECENT_STATION_VIEWS,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,leaseOpen:()=>false,writer,stateDirectory:paths.state,stationsRoot:paths.stations,carryRoots:[],sessions,remoteStations:remote,pollIntervalMs:0,
+const hosting=startStationHosting({accounts:ALL_ACCOUNTS_HERE,timers:realTimers,recentViews:MAXIMUM_RECENT_STATION_VIEWS,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,leaseOpen:()=>false,writer,stateDirectory:paths.state,stationsRoot:paths.stations,carryRoots:[],sessions,remoteStations:remote,pollIntervalMs:0,
 loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});
