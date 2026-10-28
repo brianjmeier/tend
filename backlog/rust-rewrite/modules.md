@@ -39,6 +39,61 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | K13 | Pantry, Tunnels, Safety, Upkeep and Home | T1, T8, T10, T11, T12, T14, S13, S15, S17, S18, S19, S20 | high | K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work |
 | – | Integrator | R1, R2; runs C9 | high | Brian |
 
+## Build steps
+
+The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and reads this table from `backlog/rust-rewrite/build-plan.json`; no agent picks owners, order or reviewers. Reviewers are the two owners with the most crate and port edges into or out of the owner's modules in that step, one when every edge goes to one owner, ties broken by the owners table's order; K1 takes the two owners its contracts name most. The tracer is judged end to end.
+
+| Step | Owner | Builds | First | Reviewed by (edges) |
+|---|---|---|---|---|
+| 0 | K1 | C1, C2, C3, C4, C5, C6, C7, C8, C9 | yes | K9 (8), K2 (13) |
+| tracer | K2 | A4 | yes | – |
+| tracer | K3 | A10, A11 |  | – |
+| tracer | K5 | P2 |  | – |
+| tracer | K6 | D5 | yes | – |
+| tracer | K7 | D11 | yes | – |
+| tracer | K9 | D2, D8 |  | – |
+| tracer | K10 | D3 |  | – |
+| 1 | K2 | A1, A2, A3, A4, A5 | yes | K3 (24), K4 (2) |
+| 1 | K4 | N1, N2, N3, N4, P7 |  | K9 (4), K2 (1) |
+| 1 | K5 | P1, P2, P3, P4, P5, D6 |  | K6 (4), K7 (2) |
+| 1 | K6 | D5 | yes | K5 (4), K3 (2) |
+| 1 | K7 | D15, P6 | yes | K10 (1), K12 (1) |
+| 1 | K8 | D1, D7 | yes | K11 (3), K3 (1) |
+| 1 | K9 | D2, D8, D10 |  | K4 (2), K6 (2) |
+| 1 | K10 | D3, D4, D19, D28 |  | K13 (7), K12 (6) |
+| 1 | K12 | T2, T5, T6, T7, T13 |  | K10 (5), K3 (1) |
+| 1 | K13 | T1, T8, T10, T11, T12, T14, S19 |  | K10 (6), K12 (3) |
+| 2 | K2 | A6, A14 |  | K4 (1), K9 (1) |
+| 2 | K3 | A8, A9, A10, A11, A12, A13, A15, A25 |  | K2 (20), K6 (3) |
+| 2 | K4 | A16 |  | K8 (1) |
+| 2 | K6 | D26 |  | K7 (1), K8 (1) |
+| 2 | K7 | D11 | yes | K6 (4), K12 (4) |
+| 2 | K8 | D34 |  | K4 (2), K9 (1) |
+| 2 | K9 | D16, D17 |  | K4 (4), K3 (1) |
+| 2 | K11 | D13, D14, D30 |  | K8 (2), K3 (1) |
+| 2 | K12 | T3, S2, S11 |  | K7 (1), K10 (1) |
+| 2 | K13 | S13, S15, S17, S18, S20 |  | K7 (4), K10 (1) |
+| 3 | K2 | A18, A19, A24 |  | K11 (2), K4 (1) |
+| 3 | K3 | A17, A20, A21 |  | K2 (4), K4 (1) |
+| 3 | K4 | A22, A23 |  | K2 (3), K9 (2) |
+| 3 | K6 | D23, D27 |  | K7 (2), K3 (1) |
+| 3 | K7 | D24, D29 | yes | K3 (2), K10 (2) |
+| 3 | K11 | D20, D21, D33 |  | K2 (2), K7 (2) |
+| 3 | K12 | S3, S6, S8, S9, S10 |  | K7 (5), K13 (3) |
+| 4 | K8 | D32 | yes | K6 (2), K7 (2) |
+| 4 | K11 | D31 |  | K6 (2), K2 (1) |
+
+**Agent calls per step.** Always: one plan call (blocked modules only), one build per owner, one review per reviewer, one landing per owner. At most, on top: a rebuild after the contract lane and a finish round per owner, two fix rounds per reviewed owner, one recheck per reviewer asking for changes, a landing fix and a second landing per owner, and one contract-lane call per batch of requests. Only Opus 5.5 runs.
+
+| Step | Owners | Reviews | Always | At most |
+|---|---|---|---|---|
+| 0 | 1 | 2 | 5 | 16 |
+| tracer | 7 | 0 | 16 | 51 |
+| 1 | 10 | 20 | 41 | 151 |
+| 2 | 10 | 19 | 40 | 149 |
+| 3 | 7 | 14 | 29 | 106 |
+| 4 | 2 | 4 | 9 | 31 |
+
 ## Waves
 
 | Wave | What | Modules | Owners building |

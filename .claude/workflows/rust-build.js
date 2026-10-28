@@ -3,7 +3,7 @@ export const meta = {
   description: 'Build one step of the Rust rewrite: owners build their clusters test-first, neighbour owners review the edges, the integrator lands on main',
   whenToUse: 'Run once per step of backlog/rust-rewrite/modules.md: args.wave is "0", "tracer", "1", "2", "3" or "4". Run them in order; stop after "0" for Brian to review the SDK contract (C5).',
   phases: [
-    { title: 'Plan', detail: 'read modules.md: this step\'s modules per owner, priority, blocked modules and each owner\'s closest reviewers' },
+    { title: 'Plan', detail: 'owners, order and reviewers come from the generated step table; one agent checks which modules are blocked' },
     { title: 'Build', detail: 'each owner builds its cluster test-first in its own worktree' },
     { title: 'Review', detail: 'the closest neighbour owners write failing edge tests from the briefs first, then review the edges' },
     { title: 'Fix', detail: 'the owner takes the reviewers\' tests and findings, at most two rounds' },
@@ -29,34 +29,21 @@ const RULES = `Standing rules (Brian's, not up for change):
 
 const ledger = (k) => `dioxus/owners/${k}.md`
 
+// build-plan:start (generated from backlog/rust-rewrite/build-plan.json; never edit by hand)
+const STEPS = {"0":[{"id":"K1","name":"Contracts and acceptance","effort":"max","priority":0,"modules":["C1","C2","C3","C4","C5","C6","C7","C8","C9"],"crates":["crates/tend-link (port half)","crates/tend-programs","crates/tend-repo","crates/tend-sdk","crates/tend-terminal","crates/tend-view (types)","crates/tend-wire (src/gen/","crates/tend-wire (src/next/)","crates/tend-world","fixtures/)","fixtures/templates.json","tend-app/src/catalog/ stubs","tests/acceptance","xtask/"],"reviewers":["K9","K2"],"edges":["K9: C1 -> D2","K9: C3 -> D2","K9: C5 -> D2","K9: C1 -> D8","K9: C3 -> D8","K9: C2 -> D10","K9: C3 -> D10","K9: C7 -> D10","K2: C2 -> A2","K2: C3 -> A2","K2: C8 -> A2","K2: C2 -> A3","K2: C8 -> A3","K2: C2 -> A4","K2: C8 -> A4","K2: C8 -> A5","K2: C1 -> A6","K2: C3 -> A6","K2: C2 -> A14","K2: C1 -> A18","K2: C1 -> A19"]}],"tracer":[{"id":"K2","name":"App shell and board","effort":"high","priority":0,"modules":["A4"],"crates":["tend-app/src/board/"],"reviewers":[],"edges":[]},{"id":"K3","name":"App regions","effort":"mid","priority":1,"modules":["A10","A11"],"crates":["tend-app/src/catalog/conversation/composer.rs","tend-app/src/catalog/conversation/rows.rs"],"reviewers":[],"edges":[]},{"id":"K5","name":"Programs and models","effort":"high","priority":1,"modules":["P2"],"crates":["adapters/claude-code"],"reviewers":[],"edges":[]},{"id":"K6","name":"Conversations","effort":"high","priority":0,"modules":["D5"],"crates":["crates/tend-turns"],"reviewers":[],"edges":[]},{"id":"K7","name":"Sessions and worktrees","effort":"high","priority":0,"modules":["D11"],"crates":["crates/tend-sessions"],"reviewers":[],"edges":[]},{"id":"K9","name":"Link, serve and helper","effort":"high","priority":1,"modules":["D2","D8"],"crates":["crates/tend-helper (bin)","crates/tend-serve"],"reviewers":[],"edges":[]},{"id":"K10","name":"Runtime, admission and gate","effort":"high","priority":1,"modules":["D3"],"crates":["crates/tend-runtime"],"reviewers":[],"edges":[]}],"1":[{"id":"K2","name":"App shell and board","effort":"high","priority":0,"modules":["A1","A2","A3","A4","A5"],"crates":["assets/","crates/tend-view","src/tokens_test.rs","tend-app/src/board/","tend-app/src/catalog/{mod,layout,prose,chip,list,unknown}.rs","tend-app/src/face/","tend-app/tailwind.css"],"reviewers":["K3","K4"],"edges":["K3: A2 -> A8","K3: A3 -> A8","K3: A4 -> A8","K3: A5 -> A8","K3: A2 -> A9","K3: A3 -> A9","K3: A4 -> A9","K3: A3 -> A10","K3: A4 -> A10","K3: A4 -> A11","K3: A3 -> A12","K3: A4 -> A12","K3: A5 -> A12","K3: A4 -> A13","K3: A3 -> A25","K3: A4 -> A25","K3: A5 -> A25","K3: A3 -> A15","K3: A5 -> A15","K3: A3 -> A20","K3: A4 -> A20","K3: A3 -> A21","K3: A4 -> A21","K3: A1 -> A8","K4: A4 -> A22","K4: A4 -> A23"]},{"id":"K4","name":"Native crates, phone and ssh","effort":"mid","priority":1,"modules":["N1","N2","N3","N4","P7"],"crates":["adapters/ssh-iap","crates/tend-attach","crates/tend-line","crates/tend-supervise","crates/tend-update"],"reviewers":["K9","K2"],"edges":["K9: N2 -> D17","K9: P7 -> D10","K9: D2 -> N1","K9: N2 -> D17","K2: N1 -> A6"]},{"id":"K5","name":"Programs and models","effort":"high","priority":1,"modules":["P1","P2","P3","P4","P5","D6"],"crates":["adapters/claude-code","adapters/codex","adapters/opencode","adapters/pi","adapters/zellij","crates/tend-models"],"reviewers":["K6","K7"],"edges":["K6: P1 -> D5","K6: P2 -> D5","K6: P3 -> D5","K6: P4 -> D5","K7: D6 -> D11","K7: P5 -> D11"]},{"id":"K6","name":"Conversations","effort":"high","priority":0,"modules":["D5"],"crates":["crates/tend-turns"],"reviewers":["K5","K3"],"edges":["K5: P1 -> D5","K5: P2 -> D5","K5: P3 -> D5","K5: P4 -> D5","K3: D5 -> A10","K3: D5 -> A11"]},{"id":"K7","name":"Sessions and worktrees","effort":"high","priority":0,"modules":["D15","P6"],"crates":["adapters/git","crates/tend-worktrees"],"reviewers":["K10","K12"],"edges":["K10: P6 -> D3","K12: D15 -> T13"]},{"id":"K8","name":"State, boot and handover","effort":"high","priority":0,"modules":["D1","D7"],"crates":["crates/tend-diagnostics","crates/tend-state"],"reviewers":["K11","K3"],"edges":["K11: D1 -> D13","K11: D1 -> D14","K11: D1 -> D33","K3: D7 -> A8"]},{"id":"K9","name":"Link, serve and helper","effort":"high","priority":1,"modules":["D2","D8","D10"],"crates":["crates/tend-helper (bin)","crates/tend-link (actor)","crates/tend-serve"],"reviewers":["K4","K6"],"edges":["K4: P7 -> D10","K4: D2 -> N1","K6: D10 -> D26","K6: D10 -> D27"]},{"id":"K10","name":"Runtime, admission and gate","effort":"high","priority":1,"modules":["D3","D4","D19","D28"],"crates":["crates/tend-admission","crates/tend-gate","crates/tend-registry","crates/tend-runtime"],"reviewers":["K13","K12"],"edges":["K13: S17 -> D28","K13: T11 -> D3","K13: T12 -> D3","K13: T1 -> D3","K13: T8 -> D3","K13: T10 -> D3","K13: T14 -> D3","K12: T2 -> D3","K12: T3 -> D3","K12: T5 -> D3","K12: T6 -> D3","K12: T7 -> D3","K12: T13 -> D3"]},{"id":"K12","name":"PR work","effort":"mid","priority":1,"modules":["T2","T5","T6","T7","T13"],"crates":["tools/github","tools/plan","tools/push","tools/tickets","tools/unblock"],"reviewers":["K10","K3"],"edges":["K10: T2 -> D3","K10: T5 -> D3","K10: T6 -> D3","K10: T7 -> D3","K10: T13 -> D3","K3: T6 -> A15"]},{"id":"K13","name":"Pantry, Tunnels, Safety, Upkeep and Home","effort":"high","priority":1,"modules":["T1","T8","T10","T11","T12","T14","S19"],"crates":["scarves/upkeep","tools/databases","tools/hours","tools/overseer","tools/safety-rules","tools/tunnels","tools/verdicts"],"reviewers":["K10","K12"],"edges":["K10: T11 -> D3","K10: T12 -> D3","K10: T1 -> D3","K10: T8 -> D3","K10: T10 -> D3","K10: T14 -> D3","K12: T1 -> S6","K12: T8 -> S8","K12: T10 -> S8"]}],"2":[{"id":"K2","name":"App shell and board","effort":"high","priority":1,"modules":["A6","A14"],"crates":["tend-app/src/catalog/page.rs","tend-app/src/desktop/{shell,daemon}.rs"],"reviewers":["K4","K9"],"edges":["K4: N1 -> A6","K9: D2 -> A6"]},{"id":"K3","name":"App regions","effort":"mid","priority":1,"modules":["A8","A9","A10","A11","A12","A13","A15","A25"],"crates":["tend-app/src/catalog/conversation/composer.rs","tend-app/src/catalog/conversation/rows.rs","tend-app/src/catalog/desk.rs","tend-app/src/catalog/grid.rs","tend-app/src/catalog/workflow.rs","tend-app/src/catalog/{ask,time_left,asks_region}.rs","tend-app/src/catalog/{garden_card,code_tendies,standup,health}.rs","tend-app/src/catalog/{header,code_tendy}.rs"],"reviewers":["K2","K6"],"edges":["K2: A2 -> A8","K2: A3 -> A8","K2: A4 -> A8","K2: A5 -> A8","K2: A2 -> A9","K2: A3 -> A9","K2: A4 -> A9","K2: A3 -> A10","K2: A4 -> A10","K2: A4 -> A11","K2: A3 -> A12","K2: A4 -> A12","K2: A5 -> A12","K2: A4 -> A13","K2: A3 -> A25","K2: A4 -> A25","K2: A5 -> A25","K2: A3 -> A15","K2: A5 -> A15","K2: A1 -> A8","K6: D27 -> A9","K6: D5 -> A10","K6: D5 -> A11"]},{"id":"K4","name":"Native crates, phone and ssh","effort":"mid","priority":1,"modules":["A16"],"crates":["tend-app/src/desktop/updater.rs"],"reviewers":["K8"],"edges":["K8: D34 -> A16"]},{"id":"K6","name":"Conversations","effort":"high","priority":1,"modules":["D26"],"crates":["crates/tend-mail"],"reviewers":["K7","K8"],"edges":["K7: D11 -> D26","K8: D26 -> D32"]},{"id":"K7","name":"Sessions and worktrees","effort":"high","priority":0,"modules":["D11"],"crates":["crates/tend-sessions"],"reviewers":["K6","K12"],"edges":["K6: D11 -> D23","K6: D11 -> D27","K6: D5 -> D11","K6: D11 -> D26","K12: S8 -> D11","K12: S9 -> D11","K12: S10 -> D11","K12: S11 -> D11"]},{"id":"K8","name":"State, boot and handover","effort":"high","priority":1,"modules":["D34"],"crates":["crates/tend-handover"],"reviewers":["K4","K9"],"edges":["K4: D34 -> A16","K4: N3 -> D34","K9: D2 -> D34"]},{"id":"K9","name":"Link, serve and helper","effort":"high","priority":1,"modules":["D16","D17"],"crates":["crates/tend-machines","crates/tend-phone"],"reviewers":["K4","K3"],"edges":["K4: N2 -> D17","K4: D17 -> A22","K4: D17 -> A23","K4: N2 -> D17","K3: D16 -> A21"]},{"id":"K11","name":"Gardens, boards and workflows","effort":"high","priority":1,"modules":["D13","D14","D30"],"crates":["crates/tend-isolate","crates/tend-settings","crates/tend-templates"],"reviewers":["K8","K3"],"edges":["K8: D1 -> D13","K8: D1 -> D14","K3: D13 -> A20"]},{"id":"K12","name":"PR work","effort":"mid","priority":1,"modules":["T3","S2","S11"],"crates":["scarves/plan","scarves/spec-writer","tools/pr"],"reviewers":["K7","K10"],"edges":["K7: S11 -> D11","K10: T3 -> D3"]},{"id":"K13","name":"Pantry, Tunnels, Safety, Upkeep and Home","effort":"high","priority":1,"modules":["S13","S15","S17","S18","S20"],"crates":["scarves/home","scarves/pantry","scarves/safety-gate","scarves/safety-reviewer","scarves/tunnels"],"reviewers":["K7","K10"],"edges":["K7: S13 -> D24","K7: S15 -> D24","K7: S18 -> D11","K7: S20 -> D11","K10: S17 -> D28"]}],"3":[{"id":"K2","name":"App shell and board","effort":"high","priority":1,"modules":["A18","A19","A24"],"crates":["tend-app/src/catalog/comments/","tend-app/src/palette/","tend-app/src/windows/"],"reviewers":["K11","K4"],"edges":["K11: D31 -> A18","K11: D21 -> A19","K4: A24 -> A23"]},{"id":"K3","name":"App regions","effort":"mid","priority":1,"modules":["A17","A20","A21"],"crates":["tend-app/src/catalog/settings/{agents,models,accounts,secrets,appearance}.rs","tend-app/src/catalog/settings/{machines,updates,storage}.rs","tend-app/src/catalog/terminal.rs"],"reviewers":["K2","K4"],"edges":["K2: A3 -> A20","K2: A4 -> A20","K2: A3 -> A21","K2: A4 -> A21","K4: N4 -> A17"]},{"id":"K4","name":"Native crates, phone and ssh","effort":"mid","priority":1,"modules":["A22","A23"],"crates":["tend-app/src/mobile/","tend-app/src/pairing/"],"reviewers":["K2","K9"],"edges":["K2: A4 -> A22","K2: A4 -> A23","K2: A24 -> A23","K9: D17 -> A22","K9: D17 -> A23"]},{"id":"K6","name":"Conversations","effort":"high","priority":1,"modules":["D23","D27"],"crates":["crates/tend-asks","crates/tend-monitors"],"reviewers":["K7","K3"],"edges":["K7: D11 -> D23","K7: D11 -> D27","K3: D27 -> A9"]},{"id":"K7","name":"Sessions and worktrees","effort":"high","priority":0,"modules":["D24","D29"],"crates":["crates/tend-files","crates/tend-tendies"],"reviewers":["K3","K10"],"edges":["K3: D24 -> A8","K3: D29 -> A13","K10: D3 -> D24","K10: D4 -> D24"]},{"id":"K11","name":"Gardens, boards and workflows","effort":"high","priority":1,"modules":["D20","D21","D33"],"crates":["crates/tend-boards","crates/tend-gardens","crates/tend-workflows"],"reviewers":["K2","K7"],"edges":["K2: D21 -> A14","K2: D21 -> A19","K7: D11 -> D20","K7: D11 -> D21"]},{"id":"K12","name":"PR work","effort":"mid","priority":1,"modules":["S3","S6","S8","S9","S10"],"crates":["scarves/builder","scarves/github","scarves/lander","scarves/reviewer","scarves/scout"],"reviewers":["K7","K13"],"edges":["K7: S3 -> D24","K7: S6 -> D24","K7: S8 -> D11","K7: S9 -> D11","K7: S10 -> D11","K13: T1 -> S6","K13: T8 -> S8","K13: T10 -> S8"]}],"4":[{"id":"K8","name":"State, boot and handover","effort":"high","priority":0,"modules":["D32"],"crates":["crates/tend-boot"],"reviewers":["K6","K7"],"edges":["K6: D5 -> D32","K6: D26 -> D32","K7: D11 -> D32","K7: D24 -> D32"]},{"id":"K11","name":"Gardens, boards and workflows","effort":"high","priority":1,"modules":["D31"],"crates":["crates/tend-comments"],"reviewers":["K6","K2"],"edges":["K6: D26 -> D31","K6: D27 -> D31","K2: D31 -> A18"]}]}
+// build-plan:end
+
 const GATES_SCHEMA = { type: 'object', properties: Object.fromEntries(GATES.map((g) => [g, { type: 'boolean' }])), required: GATES }
 
-const PLAN_SCHEMA = {
+const BLOCKED_SCHEMA = {
   type: 'object',
   properties: {
-    owners: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          id: { type: 'string' },
-          name: { type: 'string' },
-          crates: { type: 'array', items: { type: 'string' } },
-          priority: { type: 'integer' },
-          modules: { type: 'array', items: { type: 'string' } },
-          reviewers: { type: 'array', items: { type: 'string' }, maxItems: 2 },
-          edges: { type: 'array', items: { type: 'string' } },
-        },
-        required: ['id', 'name', 'crates', 'priority', 'modules', 'reviewers', 'edges'],
-      },
-    },
     blocked: {
       type: 'array',
-      items: { type: 'object', properties: { owner: { type: 'string' }, module: { type: 'string' }, waitsOn: { type: 'string' } }, required: ['owner', 'module', 'waitsOn'] },
+      items: { type: 'object', properties: { module: { type: 'string' }, waitsOn: { type: 'string' } }, required: ['module', 'waitsOn'] },
     },
-    efforts: { type: 'object', additionalProperties: { type: 'string', enum: ['mid', 'high', 'max'] } },
   },
-  required: ['owners', 'blocked', 'efforts'],
+  required: ['blocked'],
 }
 
 const BUILD_SCHEMA = {
@@ -67,8 +54,14 @@ const BUILD_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { id: { type: 'string' }, done: { type: 'boolean' }, gates: GATES_SCHEMA, untraced: { type: 'array', items: { type: 'string' } } },
-        required: ['id', 'done', 'gates', 'untraced'],
+        properties: {
+          id: { type: 'string' },
+          done: { type: 'boolean' },
+          gates: GATES_SCHEMA,
+          untraced: { type: 'array', items: { type: 'string' } },
+          failures: { type: 'array', items: { type: 'object', properties: { gate: { type: 'string' }, output: { type: 'string' } }, required: ['gate', 'output'] } },
+        },
+        required: ['id', 'done', 'gates', 'untraced', 'failures'],
       },
     },
     contractRequests: { type: 'array', items: { type: 'string' } },
@@ -130,39 +123,38 @@ const contractNews = () => contractsLanded.length
   : ''
 
 phase('Plan')
-const plan = await agent(
+const step = STEPS[wave]
+const stepModules = step.flatMap((o) => o.modules)
+const { blocked } = await agent(
   `${RULES}
 
-You plan step "${wave}" of the Rust rewrite build. Read ${PLAN} whole: the waves table, the tracer row and the tracer bullet in "How agents build this" (the tracer has no module card), the owner clusters table (owners K1-K13, their modules, effort and neighbour clusters), forks F2 and F6, and each module card's owner and reviewers. Read backlog/rust-rewrite/issues/00-spikes.md.
-
-Return, for every owner with work in step "${wave}"${tracer ? ' (the thin slices the tracer bullet names, per owner)' : ''}:
-- id, name, crates (the crate paths its modules live in);
-- priority: 0 for owners holding a module on the critical path or F6's start-first list, 1 otherwise;
-- modules: the module ids it builds in this step, in dependency order;
-- reviewers: ${tracer ? 'empty (the tracer is judged end to end, not per owner)' : 'the closest neighbour owners for this step\'s modules, the ones with the most dependency or port edges into or out of them: two, or one when every edge goes to one owner; never the owner itself; for K1, from the contract reviewers the plan names'};
-- edges: each edge between this owner's modules and a reviewer's modules, prefixed with that reviewer's id, as "K3: A4 -> A14".
-blocked: every module of this step whose dependencies are not on main yet (check \`git fetch origin\`, \`git log origin/main\` and dioxus/ for the crates), and P1-P4 while spike 7 (blocking hooks and tools/list_changed per program) has no result in 00-spikes.md. A blocked module is left out of its owner's list.
-efforts: a map from every owner id that appears anywhere (builders and reviewers) to its effort from the clusters table.`,
-  { label: `plan:${wave}`, phase: 'Plan', schema: PLAN_SCHEMA, model: MODEL, effort: 'medium' },
+You check which modules of step "${wave}" cannot start yet. The step's modules: ${stepModules.join(', ')}. Read their cards in ${PLAN} for their dependencies, and backlog/rust-rewrite/issues/00-spikes.md.
+A module is blocked when a dependency is not on main yet (\`git fetch origin\`, \`git log origin/main\` and dioxus/ for the crates), and P1-P4 are blocked while spike 7 (blocking hooks and tools/list_changed per program) has no result in 00-spikes.md. Hand back only the blocked ones, each with what it waits on.`,
+  { label: `plan:${wave}`, phase: 'Plan', schema: BLOCKED_SCHEMA, model: MODEL, effort: 'medium' },
 )
-const owners = plan.owners.filter((o) => o.modules.length).sort((a, b) => a.priority - b.priority)
-log(`step ${wave}: ${owners.length} owners; blocked: ${plan.blocked.map((b) => `${b.module} (${b.waitsOn})`).join(', ') || 'none'}`)
-if (!owners.length) return { wave, landed: [], notLanded: [], needsBrian: [], blocked: plan.blocked }
+const isBlocked = new Set(blocked.map((b) => b.module))
+const owners = step
+  .map((o) => ({ ...o, modules: o.modules.filter((m) => !isBlocked.has(m)) }))
+  .filter((o) => o.modules.length)
+  .sort((a, b) => a.priority - b.priority)
+log(`step ${wave}: ${owners.length} owners; blocked: ${blocked.map((b) => `${b.module} (${b.waitsOn})`).join(', ') || 'none'}`)
+if (!owners.length) return { wave, landed: [], notLanded: [], needsBrian: [], blocked }
 
-const effortOf = (k) => EFFORT[plan.efforts[k] ?? 'high']
+const EFFORT_OF = Object.fromEntries(Object.values(STEPS).flat().map((o) => [o.id, o.effort]))
+const effortOf = (k) => EFFORT[EFFORT_OF[k]]
 const incomplete = (built) => built.modules.filter((m) => !m.done || m.untraced.length || GATES.some((g) => !m.gates[g]))
 
 const buildPrompt = (o, extra) => `${RULES}
 
 You are owner ${o.id} (${o.name}) of the Rust rewrite, building step "${wave}". You own these modules for the whole build; this step you build: ${o.modules.join(', ')}.
-Your memory across steps is ${ledger(o.id)}: read it first (and your reviewers' ledgers: ${o.reviewers.map(ledger).join(', ') || 'none'}), and before you finish write in yours what you built, the interfaces you agreed with neighbours, and what is still open.
+Your memory across steps is ${ledger(o.id)}: read it first (and your reviewers' ledgers: ${o.reviewers.map(ledger).join(', ') || 'none'}), and after each module's commit append to yours what you built, the interfaces you agreed with neighbours, and what is still open, committing it with the module.
 
 1. \`git fetch origin\`. Work on branch ${branchOf(o.id)}: if it exists, \`git switch --detach\` to its tip and \`git branch -f\` it as you commit; otherwise create it at origin/main.
 2. For each module in order: read its card in ${PLAN} and the known-issues it names. Write the failing tests first (every Must keep and Test bullet becomes a named test; every Must not migrate line becomes a test that would catch it), then the code, until the module's Done when holds.
 3. Run every gate per module; commit as you go on ${branchOf(o.id)}.
 ${extra ?? ''}
 ${contractNews()}
-Hand back: head sha of ${branchOf(o.id)}, per module done / gates / untraced, contractRequests (one paragraph each, for K1), and a short handback naming any brief you think is wrong.`
+Hand back: head sha of ${branchOf(o.id)}, per module done / gates / untraced / failures (each failing gate with the decisive lines of its output), contractRequests (one paragraph each, for K1), and a short handback naming any brief you think is wrong.`
 
 const reviewPrompt = (o, r, built, recheck) => `${RULES}
 
@@ -197,7 +189,7 @@ const land = (o, built, reviews, n) => onMain(() => agent(
 
 You are the integrator for step "${wave}". Land owner ${o.id}'s work at ${built.head} on main.
 1. \`git fetch origin\`, \`git switch -c ${landBranchOf(o.id, n)} ${built.head}\`, \`git rebase origin/main\`. Resolve only mechanical conflicts (Cargo.lock, the append-only tend-wire lib.rs, the workspace member list); anything else is a failure to hand back.
-2. Refuse the landing if any reviewer's first commit (${reviews.map((v) => v.testsCommit).join(', ') || 'none'}) touches anything but tests/ files, or if a new third-party crate appears outside [workspace.dependencies].
+2. Refuse the landing if any reviewer's first commit (${reviews.map((v) => v.testsCommit).join(', ') || 'none'}) touches anything but tests/ files, or if a new third-party crate appears outside [workspace.dependencies]. Cherry-pick each of those commits that is not already an ancestor of HEAD, so every reviewer's edge tests land with the work, and refuse if any \`edge_from_*.rs\` test is missing or ignored.
 3. Wire the new modules into the composition roots R1/R2 only where ${PLAN} says they plug in.
 4. Run every gate on the whole workspace, plus the acceptance crate (C9) against R2 (every scenario that exists) and the traceability check over every landed module.
 5. If all green: \`git push origin HEAD:main\`. If the push is refused because main moved, fetch, rebase and rerun the gates once.
@@ -249,6 +241,7 @@ const results = await pipeline(
       open = (await parallel(open.map((v) => () => review(o, v.by, built, v)))).filter(Boolean).filter((v) => v.verdict === 'changes')
     }
     if (open.length) return { o, outcome: 'needsBrian', built, findings: open }
+    if (reviews.length < o.reviewers.length) return { o, outcome: 'needsBrian', built, findings: [], note: 'a reviewer died' }
     return { o, outcome: 'reviewed', built, reviews }
   },
   async (step) => {
@@ -275,7 +268,7 @@ const summary = {
   landed: by('landed').map((r) => ({ owner: r.o.id, mainHead: r.mainHead, acceptance: r.acceptance, handback: r.built.handback })),
   notLanded: [...by('notLanded'), ...by('incomplete'), ...by('died')].map((r) => ({ owner: r.o.id, outcome: r.outcome, failure: r.failure, incomplete: r.built ? incomplete(r.built) : null })),
   needsBrian: by('needsBrian').map((r) => ({ owner: r.o.id, note: r.note ?? 'two fix rounds without approval', findings: r.findings })),
-  blocked: plan.blocked,
+  blocked,
   contractsLanded,
 }
 log(`step ${wave}: landed ${summary.landed.length}/${owners.length}; not landed ${summary.notLanded.length}; needs Brian ${summary.needsBrian.length}`)
