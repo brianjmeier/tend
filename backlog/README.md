@@ -349,6 +349,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-194 — A stall question the PRs station asked is withdrawn once its PR no longer needs it](upkeep/issues/194-stall-questions-withdrawn-once-cleared.md) | bug | done |
 | [UPK-195 — Pi gets Tend's presence like every other program, so its workers give files with files.give instead of pointing at a path on their machine](upkeep/issues/195-pi-gets-tends-presence-and-gives-files.md) | bug | done |
 | [UPK-196 — A Worker standing in a workflow node holds Workers' monitor actions](upkeep/issues/196-workflow-node-workers-hold-monitors.md) | bug | done |
+| [UPK-197 — A monitor's GitHub read is answered as it arrives, and a monitor can wake another session](upkeep/issues/197-monitor-gh-reads-answered-at-once-and-monitors-wake-sessions.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

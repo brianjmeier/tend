@@ -199,3 +199,35 @@ export const answerGitHubRequests = async (
 		await settleOnce(requests, request.id, answer);
 	}
 };
+
+export type GitHubAnswerer = {
+	answer(requests: Requests, runner: ManagedCommandRunner): Promise<void>;
+	watch(requests: Requests, runner: ManagedCommandRunner, signal: AbortSignal): Promise<void>;
+};
+
+export const gitHubAnswererOf = (
+	to: string,
+	policy: GitHubRequestPolicy,
+	io: { wait: (ms: number, signal: AbortSignal) => Promise<void>; warn: (line: string) => void },
+): GitHubAnswerer => {
+	let answering: Promise<void> = Promise.resolve();
+	const answerPending = async (requests: Requests, runner: ManagedCommandRunner): Promise<void> => {
+		const { requests: visible } = await requests.list();
+		const pending = visible.filter((request) => request.to === to && request.kind === GITHUB_REQUEST && request.outcome.state === "pending");
+		await answerGitHubRequests(requests, pending, runner, policy);
+	};
+	const answer: GitHubAnswerer["answer"] = (requests, runner) => {
+		const next = answering.then(() => answerPending(requests, runner));
+		answering = next.catch(() => undefined);
+		return next;
+	};
+	return {
+		answer,
+		watch: async (requests, runner, signal) => {
+			while (!signal.aborted) {
+				await answer(requests, runner).catch((error: unknown) => io.warn(`[prs] GitHub requests could not be answered: ${error instanceof Error ? error.message : String(error)}`));
+				await io.wait(POLL_MS, signal).catch(() => undefined);
+			}
+		},
+	};
+};

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { StationRequest, Tend } from "tend";
 import { requestTestKit } from "tend/testing";
 
-import { answerGitHubRequests, GITHUB_READS, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
+import { answerGitHubRequests, gitHubAnswererOf, GITHUB_READS, recoverGitHubRequests, routedGitHubRunner } from "./github-requests";
 import { type ManagedCommandRunner } from "./managed-command";
 
 const requestIo = () => {
@@ -253,5 +253,41 @@ describe("Workers' GitHub request to PRs", () => {
 		);
 		await expect(runner.run(view, { timeoutMs: 10_000 })).rejects.toThrow("GitHub request github-bounded is still pending after 10000 ms");
 		expect(now).toBe(10_000);
+	});
+	test("PRs answers a request as it arrives, without waiting for its next pass", async () => {
+		const kit = requestTestKit({ stations: ["workers", "prs"] });
+		const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+		const ran: string[][] = [];
+		const answerer = gitHubAnswererOf("prs", policy, { wait: turn, warn: () => {} });
+		const stop = new AbortController();
+		const watching = answerer.watch(kit.handle("prs"), { run: async (argv) => {
+			ran.push([...argv]);
+			return { exitCode: 0, stdout: "🚀 Preview live", stderr: "" };
+		} }, stop.signal);
+		const runner = routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("gh ran locally"); } }, { ...requestIo(), wait: turn });
+		expect(await runner.run(view, { timeoutMs: 40_000 })).toEqual({ exitCode: 0, stdout: "🚀 Preview live", stderr: "" });
+		expect(ran).toEqual([view]);
+		stop.abort();
+		await watching;
+		expect(kit.standing).toEqual([]);
+	});
+
+	test("a pass and the watcher never run the same request twice", async () => {
+		const kit = requestTestKit({ stations: ["workers", "prs"] });
+		const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+		const ran: string[][] = [];
+		const answerer = gitHubAnswererOf("prs", policy, { wait: turn, warn: () => {} });
+		const gh: ManagedCommandRunner = { run: async (argv) => {
+			ran.push([...argv]);
+			await turn();
+			return { exitCode: 0, stdout: "42", stderr: "" };
+		} };
+		await kit.handle("workers").open({ id: "github-once", to: "prs", kind: "github", input: { argv: view } });
+		const stop = new AbortController();
+		const watching = answerer.watch(kit.handle("prs"), gh, stop.signal);
+		await Promise.all([answerer.answer(kit.handle("prs"), gh), answerer.answer(kit.handle("prs"), gh)]);
+		stop.abort();
+		await watching;
+		expect(ran).toEqual([view]);
 	});
 });

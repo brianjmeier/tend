@@ -12,6 +12,8 @@ import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
 import { createMonitorStore, isCheckMonitor, MONITORS_FILE, type CheckMonitor, type MonitorResult } from "../lib/worker-monitors";
 import type { RosterEntry } from "../lib/worker-roster";
 import { createSessionMonitors } from "../lib/session-monitors";
+import { gitHubAnswererOf, routedGitHubRunner } from "../lib/github-requests";
+import { requestTestKit } from "tend/testing";
 import { createMonitorActions, type MonitorPolicyInput } from "./monitor-actions";
 import { createMonitorRunner, type MonitorTend } from "./monitor-runner";
 import { SLACK_LOGIN, slackWatchOfLink } from "./slack-watch";
@@ -35,7 +37,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
 
 type Call = { owner: string; operation: string; input: Record<string, unknown> };
 
-const world = () => {
+const world = (options: { commandsOf?: (clock: ReturnType<typeof testClock>) => ManagedCommandRunner } = {}) => {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "tend-monitors-")));
 	garbage.push(root);
 	const stateRoot = join(root, "workers");
@@ -94,7 +96,7 @@ const world = () => {
 			return verdicts.get(input.argv.join(" ")) ?? { verdict: "allowed", reason: "Matched gh pr *.", standing: true };
 		} },
 	} as unknown as MonitorTend;
-	const commands: ManagedCommandRunner = { run: async (argv, options) => {
+	const commands: ManagedCommandRunner = options.commandsOf?.(clock) ?? { run: async (argv, options) => {
 		ran.push({ argv, cwd: options?.cwd, timeoutMs: options?.timeoutMs });
 		return { exitCode: 0, stdout: "3 open", stderr: "" };
 	} };
@@ -140,6 +142,8 @@ const world = () => {
 		hang: () => { status = "hang"; return hanging.promise; },
 		fail: (error: Error) => { status = error; },
 		archive: () => { entries[0] = { ...entry, archived: true }; },
+		supervise: (supervisor: string) => { entries[0] = { ...entries[0]!, supervisor }; },
+		rostered: (sessionId: string, changes: Partial<RosterEntry>) => { entries.push({ ...entry, slot: sessionId, root: sessionId, sessionId, ...changes }); },
 		ok: () => { status = "ok"; },
 		answerWith: (next: () => Promise<unknown>) => { answer = next; },
 		loginsRead,
@@ -309,7 +313,7 @@ test("adding refuses an action that asks for confirmation, one the owner may not
 	const w = world();
 	await expect(w.add({ ...actOnce, then: { ...update, action: DELETE, input: '{"workerId":"s2"}' } })).rejects.toThrow(`${DELETE} would be refused: The action "delete" asks for confirmation; a station acting for a session cannot give it.`);
 	await expect(w.add({ ...actOnce, then: { ...update, action: "actions.prs.merge" } })).rejects.toThrow("actions.prs.merge would be refused: The Tend session credential has no current grant for that procedure.");
-	await expect(w.add({ ...actOnce, then: { kind: "mail", action: UPDATE } })).rejects.toThrow('then is { kind: "mail" } or { kind: "act", action, input }');
+	await expect(w.add({ ...actOnce, then: { kind: "mail", action: UPDATE } })).rejects.toThrow('then is { kind: "mail" }, { kind: "act", action, input } or { kind: "wake", to, body }');
 	await expect(w.add({ ...actOnce, then: { ...update, input: "[1]" } })).rejects.toThrow("then.input is not a JSON object");
 	await expect(w.add({ ...actOnce, when: "alert" })).rejects.toThrow('when is "change", "turns-alert", "every-alert" or "never"');
 	await expect(w.add({ when: "change", then: { kind: "mail" } } as never)).rejects.toThrow("once is true or false");
@@ -748,4 +752,64 @@ test("a PR watch's fact names its PRs and what they must reach in words, says wh
 		{ name: "green", status: "pending", when: "#12, #14 reach CI green at head and bot approval at head", then: "mail", next: null, recent: [], summary: "waits on CI green at head and bot approval at head" },
 		{ name: "open-green", status: "pending", when: "open PRs reach CI green at head", then: "mail", next: null, recent: [] },
 	]);
+});
+
+const PREVIEW_SOURCE = 'const read = await api.run(["gh", "pr", "view", "3580", "--json", "comments"], { timeoutMs: 40000 }); return { status: read.stdout.includes("Preview live") ? "alert" : "ok", summary: read.stdout };';
+
+test("a check whose gh read goes through PRs fits its budget when PRs answers as the request arrives", async () => {
+	const kit = requestTestKit({ stations: ["workers", "prs"] });
+	const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+	const stop = new AbortController();
+	const answered: string[][] = [];
+	const prs = gitHubAnswererOf("prs", { workers: "workers", repository: "brian/tend", repositories: ["brian/tend"] }, { wait: turn, warn: () => {} });
+	const answering = prs.watch(kit.handle("prs"), { run: async (argv) => {
+		answered.push([...argv]);
+		return { exitCode: 0, stdout: "🚀 Preview live", stderr: "" };
+	} }, stop.signal);
+	let started = 0;
+	const w = world({ commandsOf: (clock) => {
+		started = clock.now();
+		return routedGitHubRunner(kit.handle("workers"), "prs", { run: async () => { throw new Error("gh ran locally"); } }, { now: () => clock.now(), wait: async (ms) => { await turn(); await clock.advance(ms); }, newId: () => "preview" });
+	} });
+	const added = await w.actions.add(w.tend, { name: "preview-live", source: PREVIEW_SOURCE, timeoutSeconds: 60, when: "turns-alert", once: true, then: { kind: "mail" } }, { kind: "agent", sessionId: OWNER }, running);
+	stop.abort();
+	await answering;
+	expect(added.first).toMatchObject({ status: "alert", summary: "🚀 Preview live" });
+	expect(answered).toEqual([["gh", "pr", "view", "3580", "--repo", "brian/tend", "--json", "comments"]]);
+	expect(w.clock.now() - started).toBeLessThan(60_000);
+});
+
+const SUB_WORKER = "sess-sunny-jaguar";
+const wakeSub = { kind: "wake", to: SUB_WORKER, body: "The preview is live: run the smoke test." };
+
+test("a wake monitor delivers its body to the named sub-Worker when it fires, and mails its owner nothing", async () => {
+	const w = world();
+	w.rostered(SUB_WORKER, { role: "background", supervisor: OWNER });
+	expect(await w.add({ when: "turns-alert", once: true, then: wakeSub })).toMatchObject({ first: { status: "ok" } });
+	const runner = w.runner();
+	w.alert();
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
+	expect(w.mail).toHaveLength(1);
+	expect(w.mail[0]).toStartWith(`${SUB_WORKER}: `);
+	expect(w.mail[0]).toContain("The preview is live: run the smoke test.");
+	expect(await w.only()).toMatchObject({ enabled: false, then: wakeSub });
+	expect(await runner.tick(w.tend, running)).toMatchObject({ [OWNER]: [{ then: `wake ${SUB_WORKER}` }] });
+});
+
+test("a wake monitor is refused at add for a session its owner may not mail, and then.act with sessions.send points to then.wake", async () => {
+	const w = world();
+	w.rostered("sess-stranger", { role: "background", supervisor: "sess-someone-else" });
+	await expect(w.add({ when: "turns-alert", once: true, then: { ...wakeSub, to: "sess-stranger" } })).rejects.toThrow("sess-stranger");
+	await expect(w.add({ when: "turns-alert", once: true, then: { ...wakeSub, to: "sess-unknown" } })).rejects.toThrow("sess-unknown");
+	await expect(w.add({ when: "turns-alert", once: true, then: { kind: "act", action: "sessions.send", input: '{"id":"sess-sunny-jaguar","body":"go"}' } })).rejects.toThrow('{ kind: "wake", to, body }');
+	expect(await w.store.list()).toEqual([]);
+});
+
+test("a wake monitor may wake a Worker under the same supervisor as its owner", async () => {
+	const w = world();
+	w.rostered("sess-lead", { role: "frontline" });
+	w.rostered(SUB_WORKER, { role: "background", supervisor: "sess-lead" });
+	w.supervise("sess-lead");
+	expect(await w.add({ when: "turns-alert", once: true, then: wakeSub })).toMatchObject({ first: { status: "ok" } });
 });

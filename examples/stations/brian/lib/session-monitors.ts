@@ -121,6 +121,7 @@ export const createSessionMonitors = ({
 	};
 
 	const refusalToAct = async (owner: MonitorOwner, prs: number[] | "open", then: MonitorThen, check: MonitorActionCheck): Promise<string | null> => {
+		if (then.kind === "wake") return "A PR watch mails you or acts; only a check monitor wakes another session.";
 		if (then.kind !== "act") return null;
 		if (prs === "open") return 'A PR watch that acts names its PRs; watch ["open"] with a mail instead.';
 		for (const pr of prs) {

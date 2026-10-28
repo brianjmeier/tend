@@ -1030,7 +1030,7 @@ export const createWorkersStation = (
 
 			addMonitor: {
 				description:
-					'Add a monitor instead of polling. A check (kind "check", the default): Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest; keep it fast, idempotent and read-only, and choose when it fires — on a status change, when the check turns to alert, on every alert, or never — whether it fires only once, and then: mail you, or act — run an action you may call, as you (never one that asks for confirmation). A refused action pauses it and mails you; it pauses after three consecutive errors. A timer (kind "timer"): at and/or everyMinutes, the same as wakeAt. You may hold at most 5 monitors; remove one when the wait is over. A Worker\'s are deleted when it is archived.',
+					'Add a monitor instead of polling. A check (kind "check", the default): Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest; keep it fast, idempotent and read-only, and choose when it fires — on a status change, when the check turns to alert, on every alert, or never — whether it fires only once, and then: mail you, act — run an action you may call, as you (never one that asks for confirmation) — or wake — mail another session you may mail, such as your sub-Worker, and wake it. A refused action pauses it and mails you; it pauses after three consecutive errors. A timer (kind "timer"): at and/or everyMinutes, the same as wakeAt. You may hold at most 5 monitors; remove one when the wait is over. A Worker\'s are deleted when it is archived.',
 				access: "station",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>

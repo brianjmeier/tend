@@ -20,7 +20,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, NO_HANDBACK, registerBabysitter } from "./lib/babysit";
 import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { refuseUnread } from "./lib/request-pass";
-import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
+import { gitHubAnswererOf, GITHUB_REQUEST } from "./lib/github-requests";
 import { activationScopeOf } from "./lib/lane-session";
 import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
 import { keeperWorkdir, leaseIoOf, realLeaseFiles } from "./lease-io";
@@ -264,6 +264,23 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		managed: Object.entries(profile.repositories.catalog).filter(([, entry]) => GITHUB_ORIGIN.test(entry.origin)).map(([name]) => githubNameOf(name, profile.repositories.catalog)),
 	};
 	const reads = prReads(github);
+	const githubAnswerer = gitHubAnswererOf(stationId, {
+		workers: profile.state.stationId("workers"), repository, repositories: [...new Set([repository, ...github.managed])],
+	}, { wait: sleep, warn: (line) => console.warn(line) });
+	let answeringAsTheyArrive: AbortSignal | null = null;
+	const answerAsTheyArrive = ({ tend, ctx }: Activation): void => {
+		if (typeof tend.manage !== "function" || (answeringAsTheyArrive !== null && !answeringAsTheyArrive.aborted)) return;
+		const controller = new AbortController();
+		const signal = AbortSignal.any([ctx.signal, controller.signal]);
+		answeringAsTheyArrive = signal;
+		void Promise.resolve(tend.manage(() => ({
+			result: githubAnswerer.watch(tend.requests, githubRunnerOf({ tend, ctx }), signal),
+			teardown: () => controller.abort(),
+		}))).catch((error: unknown) => {
+			controller.abort();
+			console.warn(`[prs] GitHub requests are answered only on the loop again: ${error instanceof Error ? error.message : String(error)}`);
+		});
+	};
 	const gateOf: GateOf = async (repo, pr) => {
 		const gate = repo === repository ? openGateOf(await leases.book(), pr) : null;
 		return gate === null ? null : gateRefusal(pr, gate);
@@ -381,9 +398,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				const opened = await step("opening the store", standingOf());
 				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
 				const standing = opened.store;
-				await step("answering GitHub requests", answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf({ tend: tend as PrsTend, ctx }), {
-					workers: profile.state.stationId("workers"), repository, repositories: [...new Set([repository, ...github.managed])],
-				}));
+				answerAsTheyArrive(activationOf(tend, ctx));
+				await step("answering GitHub requests", githubAnswerer.answer(tend.requests, githubRunnerOf({ tend: tend as PrsTend, ctx })));
 				await step("advancing babysitting", babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,

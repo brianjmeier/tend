@@ -8,7 +8,8 @@ export type MonitorWhen = "change" | "turns-alert" | "every-alert" | "never";
 
 export type MonitorThen =
 	| { kind: "mail" }
-	| { kind: "act"; action: string; input: Record<string, unknown> };
+	| { kind: "act"; action: string; input: Record<string, unknown> }
+	| { kind: "wake"; to: string; body: string };
 
 export type MonitorAct =
 	| { state: "acting"; at: string }
@@ -140,10 +141,13 @@ export const withResult = <Held extends Pick<CheckMonitor, "recent" | "alertedAt
 	...(last.status === "alert" ? { alertedAt: last.at } : {}),
 });
 
-export type MonitorThenInput = { kind: string; action?: string; input?: string };
+export type MonitorThenInput = { kind: string; action?: string; input?: string; to?: string; body?: string };
 
 const THEN_SHAPE =
-	'then is { kind: "mail" } or { kind: "act", action, input }: action is an operation you may call (actions.<station>.<action>); input is its input as JSON object text.';
+	'then is { kind: "mail" }, { kind: "act", action, input } or { kind: "wake", to, body }: action is an operation you may call (actions.<station>.<action>); input is its input as JSON object text; to is the session id to wake and body the mail it gets.';
+
+const WAKE_NOT_ACT =
+	'then.act runs an action (actions.<station>.<action>), and sessions.send is not one: to wake another session, use then: { kind: "wake", to, body }.';
 
 const parsedOf = (json: string): unknown => {
 	try {
@@ -160,8 +164,11 @@ const actionInputOf = (json: string): Record<string, unknown> => {
 };
 
 export const monitorThenOf = (then: MonitorThenInput): MonitorThen => {
-	if (then.kind === "mail" && then.action === undefined && then.input === undefined) return { kind: "mail" };
-	if (then.kind === "act" && typeof then.action === "string" && typeof then.input === "string") return { kind: "act", action: then.action, input: actionInputOf(then.input) };
+	const { kind, action, input, to, body } = then;
+	if (kind === "mail" && action === undefined && input === undefined && to === undefined && body === undefined) return { kind: "mail" };
+	if (kind === "act" && action === "sessions.send") throw new Error(WAKE_NOT_ACT);
+	if (kind === "act" && typeof action === "string" && typeof input === "string" && to === undefined && body === undefined) return { kind: "act", action, input: actionInputOf(input) };
+	if (kind === "wake" && typeof to === "string" && to.length > 0 && typeof body === "string" && body.length > 0 && action === undefined && input === undefined) return { kind: "wake", to, body };
 	throw new Error(THEN_SHAPE);
 };
 
@@ -217,6 +224,10 @@ const exactThen = (value: unknown): MonitorThen => {
 	if (isRecord(value) && value.kind === "mail") {
 		exactly(value, ["kind"]);
 		return { kind: "mail" };
+	}
+	if (isRecord(value) && value.kind === "wake") {
+		const wake = exactly(value, ["kind", "to", "body"]);
+		return { kind: "wake", to: text(wake.to), body: text(wake.body) };
 	}
 	const act = exactly(value, ["kind", "action", "input"]);
 	if (act.kind !== "act" || !isRecord(act.input)) return shape();

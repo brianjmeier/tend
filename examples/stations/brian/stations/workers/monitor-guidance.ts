@@ -34,6 +34,14 @@ monitor off. It runs as you, so it is refused once you stand somewhere else. An
 action that asks for confirmation cannot be used. A refused action pauses the
 monitor and mails you the reason; a successful one mails nothing.
 
+## Waking another session
+
+To hand the next step to a sub-Worker, give \`then: { kind: "wake", to, body }\`:
+\`to\` is the session id to wake, \`body\` what it reads when the monitor
+fires. It may be you, your supervisor, a sub-Worker of yours, or a Worker
+under your own supervisor; any other is refused when you add the monitor.
+\`sessions.send\` is not an action, so \`then.act\` cannot call it.
+
 ## Waking at a time
 
 Nothing else wakes you while you rest. When the next step is due at a time

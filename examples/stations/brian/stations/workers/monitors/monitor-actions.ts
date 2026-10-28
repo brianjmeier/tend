@@ -101,6 +101,14 @@ const checkInputOf = (input: AddAnyMonitorInput): AddMonitorInput => {
 	return { name: input.name, ...opt("description", input.description), source, timeoutSeconds, when, once, then };
 };
 
+const refusalToWake = (entries: readonly RosterEntry[], owner: string, own: RosterEntry | undefined, to: string): string | null => {
+	if (to === owner || (own?.supervisor ?? null) === to) return null;
+	const target = entries.find((candidate) => candidate.sessionId === to && isLive(candidate));
+	const ownSupervisor = own?.supervisor ?? null;
+	if (target !== undefined && (target.supervisor === owner || (ownSupervisor !== null && target.supervisor === ownSupervisor))) return null;
+	return `A monitor wakes only a session you may mail: yourself, your supervisor, a sub-Worker of yours, or a Worker under your own supervisor. ${to} is none of these.`;
+};
+
 export const createMonitorActions = ({
 	store,
 	roster,
@@ -156,6 +164,10 @@ export const createMonitorActions = ({
 		const then = monitorThenOf(input.then);
 		const refusal = refusalToAdd(await store.list(), owner, name);
 		if (refusal !== null) throw new Error(refusal);
+		if (then.kind === "wake") {
+			const wakeRefusal = refusalToWake(await roster.entries(), owner.sessionId, entry, then.to);
+			if (wakeRefusal !== null) throw new Error(wakeRefusal);
+		}
 		if (then.kind === "act") {
 			const answer = await checkerFor(tend)(owner.sessionId, then.action, then.input);
 			if (!answer.ok) throw new Error(`A monitor acts only through an action you may call now; ${then.action} would be refused: ${answer.refusal}`);

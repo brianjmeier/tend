@@ -145,15 +145,17 @@ export const addMonitorInput = {
 	then: {
 		type: "object",
 		optional: true,
-		description: 'What firing does: { kind: "mail" } mails you, { kind: "act", action, input } runs an action as you.',
+		description: 'What firing does: { kind: "mail" } mails you, { kind: "act", action, input } runs an action as you, { kind: "wake", to, body } mails body to another session you may mail and wakes it.',
 		properties: {
-			kind: { type: "string", enum: ["mail", "act"] },
+			kind: { type: "string", enum: ["mail", "act", "wake"] },
 			action: {
 				type: "string",
 				optional: true,
 				description: 'For kind "act": an operation you may call, e.g. actions.backlog.update. Not one that asks for confirmation.',
 			},
 			input: { type: "string", optional: true, description: 'For kind "act": the action\'s input as JSON object text.' },
+			to: { type: "string", optional: true, description: 'For kind "wake": the session id to wake: yourself, your supervisor, a sub-Worker of yours, or a Worker under your own supervisor.' },
+			body: { type: "string", optional: true, description: 'For kind "wake": what that session reads when the monitor fires.' },
 		},
 	},
 } as const;

@@ -99,6 +99,12 @@ export const refusedMail = (record: Pick<CheckMonitor, "name">, action: string, 
 export const interruptedMail = (record: Pick<CheckMonitor, "name">, action: string): string =>
 	firingMail(`Monitor “${record.name}” fired, but ${action} may not have run`, `[monitor ${record.name}] ${action} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\n${MONITOR_HINT}`);
 
+export const wakeMail = (record: Pick<CheckMonitor, "name" | "sessionId">, body: string, last: MonitorLast): string =>
+	firingMail(`Monitor “${record.name}” of ${record.sessionId} fired: ${last.summary}`, `${body}\n[monitor ${record.name}] ${last.status}: ${last.summary}`);
+
+export const unwokenMail = (record: Pick<CheckMonitor, "name">, to: string, reason: string): string =>
+	firingMail(`Monitor “${record.name}” fired, but ${to} could not be woken`, `[monitor ${record.name}] fired, but ${to} could not be woken: ${monitorSummary(reason)}\n${MONITOR_HINT}`);
+
 export const slackAgainMail = (record: Pick<CheckMonitor, "name">): string =>
 	`[monitor ${record.name}] is watching Slack again: the station now reads your Slack login itself, so the refused command is gone.`;
 
@@ -148,7 +154,11 @@ const WHEN_WORDS: Readonly<Record<MonitorWhen, string>> = {
 	never: "never",
 };
 
-const thenWordsOf = (then: MonitorThen): string => (then.kind === "mail" ? "mail" : `run ${then.action.replace(/^actions\./, "")}`);
+const thenWordsOf = (then: MonitorThen): string => {
+	if (then.kind === "mail") return "mail";
+	if (then.kind === "wake") return `wake ${then.to}`;
+	return `run ${then.action.replace(/^actions\./, "")}`;
+};
 
 const checkWhenOf = (record: CheckMonitor): string => (record.once ? `${WHEN_WORDS[record.when]}, once` : WHEN_WORDS[record.when]);
 
@@ -355,6 +365,12 @@ export const createMonitorRunner = ({
 			...opt("firedAt", outcome.isTriggered ? at : current.firedAt),
 		}, outcome.last);
 		const then = record.then;
+		if (outcome.isTriggered && then.kind === "wake") {
+			await store.patchCheck(record.id, ran);
+			await tend.sessions.send({ id: then.to, body: wakeMail(record, then.body, outcome.last), delivery: "steer", when: "now", tags: [MONITOR_TAG], requestId: `monitor-wake-${record.id}-${started}` }).catch((error: unknown) =>
+				quietly(tend.sessions.send({ id: record.sessionId, body: unwokenMail(record, then.to, messageOf(error)), delivery: "steer", when: "now", tags: [MONITOR_TAG], requestId: `monitor-unwoken-${record.id}-${started}` })));
+			return;
+		}
 		if (!outcome.isTriggered || then.kind !== "act") {
 			await store.patchCheck(record.id, ran);
 			if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "steer", when: "now", tags: [MONITOR_TAG], requestId: `monitor-${record.id}-${started}` }));
