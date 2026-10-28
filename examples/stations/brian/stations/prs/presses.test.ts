@@ -422,6 +422,52 @@ describe("what Brian types reaches the worker", () => {
 	});
 });
 
+describe("Fix with words on a PR whose last fixer is recorded", () => {
+	const restingAtThisHead = async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		const fixer = started(tend)[0]!.session;
+		await tend.reports.fix(fixer, { pr: 3462, verdict: "already-fixed" });
+		tend.worker(fixer, "resting");
+		await tend.tick();
+		tend.github(3462, { threads: [{ by: "reviewer-alpha", in: "COMMENTED" }] });
+		await tend.refresh();
+		return { tend, fixer };
+	};
+
+	test("a fixer neither live nor archived is dropped: a new fixer starts and hears the words, and the lane names it", async () => {
+		const { tend, fixer } = await restingAtThisHead();
+		tend.daemonLoses(fixer);
+		await tend.refresh();
+		expect(await tend.press.fix(3462, "rebase onto main")).toEqual({ pr: 3462, status: "pending", says: `a new fix worker starts (the previous worker ${fixer} is gone)` });
+		await tend.tick();
+		const fresh = started(tend).at(-1)!;
+		expect(fresh.session).not.toBe(fixer);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: fresh.session, words: "rebase onto main" });
+		expect(spoken(tend).filter((event) => event.session === fixer && event.words === "rebase onto main")).toEqual([]);
+		expect((await tend.remembered(3462)).session).toBe(fresh.session);
+		expect(row(tend, 3462).refusal).toBeNull();
+	});
+
+	test("an archived fixer is brought back and hears the words; no new fixer starts", async () => {
+		const { tend, fixer } = await restingAtThisHead();
+		tend.daemonArchives(fixer);
+		await tend.refresh();
+		expect(await tend.press.fix(3462, "rebase onto main")).toEqual({ pr: 3462, status: "started", says: `brought back ${fixer}` });
+		expect(started(tend)).toHaveLength(1);
+		expect(tend.happened.filter((event) => event.kind === "restored")).toEqual([{ kind: "restored", session: fixer }]);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: fixer, words: "rebase onto main" });
+	});
+
+	test("a live fixer has the words relayed", async () => {
+		const { tend, fixer } = await restingAtThisHead();
+		expect(await tend.press.fix(3462, "rebase onto main")).toEqual({ pr: 3462, status: "started", says: `relayed to ${fixer}` });
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: fixer, words: "rebase onto main" });
+	});
+});
+
 describe("a Review that cannot start yet still keeps Brian's words", () => {
 	test("on a draft PR nothing starts, and the words wait for the day it is ready", async () => {
 		const tend = await standing({ prs: [theirs({ isDraft: true })] });

@@ -381,6 +381,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-226 — The PRs tick names its phase and pull request, and skips a PR whose wait never answers](upkeep/issues/226-prs-tick-names-its-phase-and-skips-a-stalled-pr.md) | bug | done |
 | [UPK-227 — A request timeout probes the devbox's link instead of marking it "reconnecting"](upkeep/issues/227-a-request-timeout-probes-the-link-instead-of-marking-the-machine.md) | bug | done |
 | [UPK-228 — Pantry pauses holders that are off the board or finished, and a waiting ask names its place and who holds the room](upkeep/issues/228-pantry-pauses-holders-off-the-board.md) | bug | done |
+| [UPK-229 — A fix press whose last fixer is gone starts a new fixer instead of refusing](upkeep/issues/229-a-gone-fixer-is-replaced-not-refused.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -12,10 +12,14 @@ export const isOnBoard = async (sessions: SessionSource, id: string): Promise<bo
 
 export const isNotArchived = (error: unknown): boolean => error instanceof Error && error.message.includes("is not in the archive")
 
+export class SessionGone extends Error {
+	constructor(readonly sessionId: string) { super(`The session "${sessionId}" is neither on the board nor in the archive.`) }
+}
+
 const isRestored = async (sessions: SessionSource, id: string, isKept: boolean): Promise<boolean> => {
 	try { await sessions.restore(id) }
 	catch (error) {
-		if (isKept && !isNotArchived(error)) throw error
+		if (isKept && !isNotArchived(error) && !(error instanceof SessionGone)) throw error
 		return false
 	}
 	return true

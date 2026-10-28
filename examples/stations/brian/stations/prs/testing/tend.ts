@@ -23,7 +23,7 @@ import type { CheapModel } from "../lib/cheap-model"
 import { pageOf } from "../page"
 import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
-import { findOrCreateSession } from "../lib/find-or-create-session"
+import { findOrCreateSession, isNotArchived, SessionGone } from "../lib/find-or-create-session"
 import { BY_TICKET_REF, stampTickets } from "../lib/projects/stamp"
 import type { Renaming } from "../lib/session-identity"
 import { memoryBoard } from "./memory-board"
@@ -440,6 +440,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     roster.set(session.id, { ...onBoard, running: false })
     happened.push({ kind: "restored", session: session.id })
   }
+  const restoreOrGone = async (session: Session) => {
+    try { await restoreFromArchive(session) }
+    catch (error) { throw isNotArchived(error) ? new SessionGone(session.id) : error }
+  }
 
   const spawnedRefs = new Map<string, readonly Ref[]>()
   const worn = new Map<string, readonly SessionRef[]>(Object.entries(world.refs ?? {}))
@@ -717,23 +721,23 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         }
         const sessions = {
           await: async ({ session }: SessionAwaitInput): Promise<SessionAwaitAnswer> => (isOnBoard(session!.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
-          restore: (id: string) => restoreFromArchive({ ...remembered!, id }),
+          restore: (id: string) => restoreOrGone({ ...remembered!, id }),
         }
         const provided = await findOrCreateSession(sessions, remembered?.id ?? null, create, { isKept: true })
         if (provided.how === "created") return { session: roster.get(provided.id)!, isNew: true }
         return sessionOfProvided(provided, remembered, nowMs)
       },
       send: async (session, body) => {
+        if (session.offBoard === true) await restoreOrGone(session)
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
-        if (session.offBoard === true) await restoreFromArchive(session)
         if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; mail is only delivered to a session on the board.`)
         happened.push({ kind: "spoken", session: session.id, words: body, from: "station" })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...atWork(live), lastActiveAt: nowMs })
       },
       relay: async (session, said) => {
+        if (session.offBoard === true) await restoreOrGone(session)
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
-        if (session.offBoard === true) await restoreFromArchive(session)
         if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; words reach only a session on the board.`)
         happened.push({ kind: "spoken", session: session.id, words: said.text, from: said.by })
         const live = roster.get(session.id)

@@ -14,6 +14,7 @@ import type { Mailbox } from "./lib/lanes/mailbox";
 import type { WorkerDelegation } from "./lib/worker-delegation";
 import type { Report } from "./memory";
 import { createDatabaseWrites } from "./lib/database-writes";
+import { SessionGone } from "./lib/find-or-create-session";
 
 test("a stack watch replaces a complete owner-only file and never follows an existing file symlink", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watch-"));
@@ -303,6 +304,15 @@ test("a restore the hook fails twice tells the sender plainly, naming the worker
 	await expect(sent).rejects.toThrow("Could not bring back the worker sess-w");
 	await expect(sent).rejects.toThrow("the hook did not answer within 60 seconds");
 	await expect(sent).rejects.toThrow("it is safe to retry");
+	expect(heard).toEqual(["restore sess-w", "restore sess-w"]);
+});
+
+test("a PR worker neither on the board nor in the archive answers as gone after one try, naming it, and nothing is sent", async () => {
+	const { io, heard } = restoringIo(async (id) => { throw new Error(`The session "${id}" is not in the archive.`); }, () => undefined);
+	const sent = io.workers.relay(archivedWorker, { by: "user", text: "Rebase onto main" });
+	await expect(sent).rejects.toBeInstanceOf(SessionGone);
+	await expect(sent).rejects.toMatchObject({ sessionId: "sess-w" });
+	await expect(io.workers.send(archivedWorker, "Rebase onto main", ["brief"], "r1")).rejects.toBeInstanceOf(SessionGone);
 	expect(heard).toEqual(["restore sess-w", "restore sess-w"]);
 });
 

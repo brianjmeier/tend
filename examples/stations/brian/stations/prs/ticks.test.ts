@@ -4185,7 +4185,7 @@ describe("a fixer that went to Workers", () => {
 
 	test("an agent's Fix on the conflicting draft its fixer left, with only a stopped self-review held, starts a rebase-only pass, never Pushing", async () => {
 		const tend = await withStoppedSelfReview();
-		expect(await tend.press.fix(9, "rebase onto main", "agent")).toEqual({ pr: 9, status: "pending" });
+		expect(await tend.press.fix(9, "rebase onto main", "agent")).toEqual({ pr: 9, status: "pending", says: "the fix lane starts on its next pass" });
 		await tend.tick();
 		const fixes = started(tend).filter((event) => event.goal.includes("Fix PR #9"));
 		expect(fixes).toHaveLength(2);
@@ -4195,7 +4195,7 @@ describe("a fixer that went to Workers", () => {
 
 	test("Brian's Fix on that draft asks for it, and a fixer starts", async () => {
 		const tend = await withStoppedSelfReview();
-		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending" });
+		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending", says: "the fix lane starts on its next pass" });
 		await tend.tick();
 		expect(started(tend).at(-1)).toMatchObject({ pr: 9, session: "sess-3", goal: expect.stringContaining("Fix PR #9") });
 		expect(row(tend, 9).headline).not.toContain("Pushing");
@@ -4209,7 +4209,7 @@ describe("a fixer that went to Workers", () => {
 		await tend.press.stop(9);
 		tend.worker("sess-2", "resting");
 		await tend.tick();
-		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending" });
+		expect(await tend.press.fix(9, "rebase onto main")).toEqual({ pr: 9, status: "pending", says: "the fix lane starts on its next pass" });
 		await expect(tend.press.fix(9, "rebase onto main", "agent")).rejects.toThrow("A fix press is already pending on #9.");
 	});
 });

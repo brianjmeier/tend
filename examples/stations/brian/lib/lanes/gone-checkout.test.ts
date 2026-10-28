@@ -111,7 +111,7 @@ describe("a kept worker whose checkout was freed", () => {
     expect(setup.memory().sessions.fix).toMatchObject({ id: "sess-new-1", checkout: "/workspaces/new-1/checkout" })
     expect(setup.memory().bindings.fix?.sessionId).toBe("sess-new-1")
     expect(setup.memory().actionError).toBeNull()
-    expect(setup.warnings()).toContain("fix for #101: its old worker's checkout was gone, so a new one starts")
+    expect(setup.warnings()).toContain("fix for #101: its old worker sess-old's checkout was gone, so a new worker starts")
   })
 
   test("a press with words does not relay them to the dead worker: a new worker starts and hears them", async () => {
@@ -132,7 +132,7 @@ describe("a kept worker whose checkout was freed", () => {
     expect(setup.memory().failures).toEqual({})
     expect(setup.memory().troubles).toEqual([])
     expect(setup.memory().actionError).toBeNull()
-    expect(setup.warnings()).toContain("fix for #101: its old worker's checkout was gone, so a new one starts")
+    expect(setup.warnings()).toContain("fix for #101: its old worker sess-old's checkout was gone, so a new worker starts")
   })
 
   test("a press with words that meets the daemon's refusal starts a new worker instead of failing the press", async () => {

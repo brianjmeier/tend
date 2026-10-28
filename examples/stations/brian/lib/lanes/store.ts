@@ -10,6 +10,7 @@ import { clockOf } from "../text"
 import { Refusal } from "../refusal"
 import { githubOutageOf } from "../errors"
 import { PhaseOverran, type PassWatch } from "../tick-watch"
+import { SessionGone } from "../find-or-create-session"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
@@ -17,6 +18,12 @@ const SESSION_TROUBLES: readonly TroubleKind[] = ["settle", "ack", "halt"]
 const GIVEN_UP_TROUBLES: readonly TroubleKind[] = ["worker", "report"]
 export const UNCERTAIN_WORD = "A post may have reached GitHub; Tend checks and finishes or retries it on its next pass."
 type Step = 0 | 1 | 2
+
+const startedSays = (lane: string, asked: Session, reached: Session, gone: string | null): string => {
+  if (gone !== null) return `started a new ${lane} worker (${gone})`
+  if (reached.id !== asked.id) return `started a new ${lane} worker`
+  return asked.offBoard === true ? `brought back ${asked.id}` : `relayed to ${asked.id}`
+}
 
 export const seededRefusal = (nextReadAt: number | null, now: number): string => {
   const due = nextReadAt === null || nextReadAt <= now ? "within a minute" : `at ${clockOf(nextReadAt)} (in ${Math.ceil((nextReadAt - now) / 60_000)} min)`
@@ -31,8 +38,8 @@ export class CannotRetry extends Refusal {}
 const CANNOT_RETRY_ADVICE = "Retrying cannot fix it."
 const isOversizedMessage = (why: string) => /A message body is at most \d+ KiB/.test(why)
 const isCheckoutGone = (why: string) => /The working directory .+ could not be resolved/.test(why)
-class CheckoutGone extends Error {}
-export type Pressed = { status: "pending" | "relayed" | "started" } | { status: "waiting"; why: string }
+class WorkerGone extends Error { constructor(why: string, readonly gone: string) { super(why) } }
+export type Pressed = { status: "pending" | "relayed" | "started"; says: string } | { status: "waiting"; why: string }
 export class NotOwed extends Refusal {
   constructor(label: string, lane: string) {
     super(`${label} needs no ${lane} now: nothing is owed`)
@@ -838,28 +845,39 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       release()
     }
   }
-  const forgetWorker = async (key: K, lane: L, sessionId: string) => {
+  const forgetWorker = async (key: K, sessionId: string, gone: string) => {
     const forgot = await commit((current) => {
       const memory = memoryIn(current, key)
-      if (memory.sessions[lane]?.id !== sessionId) return { next: current, result: false }
-      const reserved = current.engine.assignments.find((entry) => entry.id === memory.reserved[lane] && entry.status === "assigned")
-      const engine = reserved === undefined ? current.engine : abandonAssignment(current.engine, reserved, "closed")
-      const forgotten = { ...memory, sessions: without(memory.sessions, lane), bindings: without(memory.bindings, lane), heldBindings: without(memory.heldBindings, lane), reserved: without(memory.reserved, lane) }
-      return { next: withSubjectMemory({ ...current, engine }, key, forgotten), result: true }
+      const holding = sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => lane)
+      if (holding.length === 0) return { next: current, result: [] }
+      const forgotten = holding.reduce((standing, lane) => {
+        const reserved = standing.engine.assignments.find((entry) => entry.id === standing.memory.reserved[lane] && entry.status === "assigned")
+        const engine = reserved === undefined ? standing.engine : abandonAssignment(standing.engine, reserved, "closed")
+        const memory = { ...standing.memory, sessions: without(standing.memory.sessions, lane), bindings: without(standing.memory.bindings, lane), heldBindings: without(standing.memory.heldBindings, lane), reserved: without(standing.memory.reserved, lane) }
+        return { engine, memory }
+      }, { engine: current.engine, memory })
+      return { next: withSubjectMemory({ ...current, engine: forgotten.engine }, key, forgotten.memory), result: holding }
     })
-    if (forgot) io.warn(`${lane} for ${source.label(key)}: its old worker's checkout was gone, so a new one starts`)
+    for (const lane of forgot) io.warn(`${lane} for ${source.label(key)}: ${gone}, so a new worker starts`)
+  }
+  const checkoutGoneOf = (session: Session) => `its old worker ${session.id}'s checkout was gone`
+  const sessionGoneOf = (id: string) => `the previous worker ${id} is gone`
+  const goneOf = (error: unknown, kept: Session | undefined): { id: string; gone: string } | null => {
+    if (error instanceof SessionGone) return { id: error.sessionId, gone: sessionGoneOf(error.sessionId) }
+    if (kept !== undefined && isCheckoutGone(messageOf(error))) return { id: kept.id, gone: checkoutGoneOf(kept) }
+    return null
   }
   const forgetGoneCheckout = async (key: K, lane: L) => {
     const kept = memoryOf(key).sessions[lane]
     if (kept === undefined || kept.running || kept.checkout === "" || await io.file.exists(kept.checkout)) return
-    await forgetWorker(key, lane, kept.id)
+    await forgetWorker(key, kept.id, checkoutGoneOf(kept))
   }
-  const onceMore = async <T>(key: K, lane: L, attempt: () => Promise<T>): Promise<T> => {
+  const onceMore = async <T>(key: K, lane: L, attempt: (gone: string | null) => Promise<T>): Promise<T> => {
     await forgetGoneCheckout(key, lane)
-    try { return await attempt() }
+    try { return await attempt(null) }
     catch (error) {
-      if (!(error instanceof CheckoutGone)) throw error
-      return attempt()
+      if (!(error instanceof WorkerGone)) throw error
+      return attempt(error.gone)
     }
   }
 
@@ -893,8 +911,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       try { outcome = await work(captured.subject, io, handoff, captured.execution) }
       catch (error) {
         const why = messageOf(error)
-        const kept = captured.subject.memory.sessions[laneName]
-        if (kept !== undefined && isCheckoutGone(why)) { await forgetWorker(key, laneName, kept.id); throw new CheckoutGone(why) }
+        const gone = goneOf(error, captured.subject.memory.sessions[laneName])
+        if (gone !== null) { await forgetWorker(key, gone.id, gone.gone); throw new WorkerGone(why, gone.gone) }
         if (!isOversizedMessage(why)) { await refuseStart(lane, key, why, "Try again."); return null }
         await refuseStart(lane, key, why, CANNOT_RETRY_ADVICE)
         throw new CannotRetry(memoryOf(key).actionError ?? why)
@@ -1228,9 +1246,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   type PressHow = { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } }
   const press = (key: K, laneName: L, said: Said | null = null, how: PressHow = {}): Promise<Pressed> => exclusive(key, async () => {
     requireRead()
-    return onceMore(key, laneName, () => pressOnce(key, laneName, said, how))
+    return onceMore(key, laneName, (gone) => pressOnce(key, laneName, said, how, gone))
   })
-  const pressOnce = async (key: K, laneName: L, said: Said | null, how: PressHow): Promise<Pressed> => {
+  const reached = (session: Session) => session.offBoard === true ? `brought back ${session.id}` : `relayed to ${session.id}`
+  const pressOnce = async (key: K, laneName: L, said: Said | null, how: PressHow, gone: string | null): Promise<Pressed> => {
     const lane = laneNamed(laneName)
     const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: true } | { kind: "waiting"; why: string }>((current) => {
       const memory = memoryIn(current, key)
@@ -1305,11 +1324,12 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (result.kind === "relay") {
       try { await io.workers.relay(result.session, said!) }
       catch (error) {
-        if (!isCheckoutGone(messageOf(error))) throw error
-        await forgetWorker(key, laneName, result.session.id)
-        throw new CheckoutGone(messageOf(error))
+        const lost = goneOf(error, result.session)
+        if (lost === null) throw error
+        await forgetWorker(key, lost.id, lost.gone)
+        throw new WorkerGone(messageOf(error), lost.gone)
       }
-      return { status: "relayed" }
+      return { status: "relayed", says: reached(result.session) }
     }
     if (result.kind === "startedWithWords") {
       beforePress.set(key, result.previous)
@@ -1324,15 +1344,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           const now = io.now()
           const session = { ...result.session, running: true, reported: false, startedAt: now, lastActiveAt: now }
           await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"], `rebrief-${session.id}-${result.session.startedAt}-${result.assignment.id}`)
-          started = { kind: "started", session, stamp, relayed: persons }
+          const { offBoard: _, ...onBoard } = session
+          started = { kind: "started", session: onBoard, stamp, relayed: persons }
         }
         if (started.kind !== "started") throw new Error("Word-bearing work did not start a worker")
       } catch (error) {
-        if (result.isOwn && isCheckoutGone(messageOf(error))) {
+        const lost = goneOf(error, result.isOwn ? result.session : undefined)
+        if (lost !== null) {
           await commit((current) => ({ next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, result.assignment, "closed") }, key, result.previous), result: undefined }))
           beforePress.delete(key)
-          await forgetWorker(key, laneName, result.session.id)
-          throw new CheckoutGone(messageOf(error))
+          await forgetWorker(key, lost.id, lost.gone)
+          throw new WorkerGone(messageOf(error), lost.gone)
         }
         await refuseStart(lane, key, messageOf(error), "Try again.")
         throw error
@@ -1342,17 +1364,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const relayed = rebrief === null ? result.said : persons
       if (relayed !== null) await io.workers.relay(started.session, relayed)
       await update(key, (memory) => heardBy(memory, started.session.id, persons))
-      return { status: "started" }
+      return { status: "started", says: startedSays(laneName, result.session, started.session, gone) }
     }
     if (result.kind === "reopenedRelay") {
       if (how.reopen === undefined) throw new Error("Reopened work needs its relay")
       await how.reopen.relay(result.session, result.said, result.assignment, io)
-      return { status: "relayed" }
+      return { status: "relayed", says: reached(result.session) }
     }
     if (result.kind === "waiting") return { status: "waiting", why: result.why }
     beforePress.set(key, result.previous)
     quicken()
-    return { status: "pending" }
+    return { status: "pending", says: gone === null ? `the ${laneName} lane starts on its next pass` : `a new ${laneName} worker starts (${gone})` }
   }
 
   const say = (key: K, laneName: L, said: Said): Promise<void> => exclusive(key, async () => {
@@ -1365,7 +1387,13 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (toWake !== null) return { next: withSubjectMemory(current, key, touched({ ...memory, refusal: null }, toWake.id)), result: { kind: "relay" as const, session: toWake } }
       return { next: withSubjectMemory(current, key, { ...memory, instruction: said, refusal: null }), result: { kind: "held" as const } }
     })
-    if (result.kind === "relay") await io.workers.relay(result.session, said)
+    if (result.kind !== "relay") return
+    try { await io.workers.relay(result.session, said) }
+    catch (error) {
+      if (!(error instanceof SessionGone)) throw error
+      await forgetWorker(key, error.sessionId, sessionGoneOf(error.sessionId))
+      await update(key, (memory) => ({ ...memory, instruction: said, refusal: null }))
+    }
   })
 
   const tell = async (key: K, laneName: L, words: string) => {
