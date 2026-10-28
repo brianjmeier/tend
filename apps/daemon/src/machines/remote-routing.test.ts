@@ -76,7 +76,7 @@ const localPolicyHost = {
   machine: "local",
   local: true,
   default: { program: "claude-code", effort: "high" },
-  fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } },
+  ladders: { default: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: [] } },
   handoff: "compact-on-target",
   stations: [],
   accounts: [{ program: "claude-code", name: "own", state: "own" }],
@@ -3366,7 +3366,7 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
       {
         machine: "brian@dev.internal",
         local: false,
-        fallback: null,
+        ladders: {},
         handoff: "compact-on-target",
         stations: [{ stationId: "workers", title: "Workers", declared: "pi", programs: [] }],
         accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],

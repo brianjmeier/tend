@@ -652,6 +652,21 @@ const conversationHome: StateDocumentRung = {
   }))),
 }
 
+const namedLadders: StateDocumentRung = {
+  summary: "the one fallback becomes the ladder named default, serving every station; a station no ladder names has none",
+  apply: (raw) => {
+    const stationIds = Array.isArray(raw.stations) ? raw.stations.flatMap((station: unknown) => isRecord(station) && typeof station.id === "string" ? [station.id] : []) : []
+    return {
+      ...raw,
+      ...mapped(raw, "agents", ifRecord((agents) => {
+        if (!Object.hasOwn(agents, "fallback")) return agents
+        const { fallback, ...rest } = agents
+        return isRecord(fallback) ? { ...rest, ladders: { default: { ...fallback, stations: stationIds } } } : agents
+      })),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -685,6 +700,7 @@ const LADDER: readonly StateDocumentRung[] = [
   refusalFallback,
   piCredentials,
   conversationHome,
+  namedLadders,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

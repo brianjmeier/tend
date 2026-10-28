@@ -4,7 +4,7 @@ import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
-import type { AgentLaunchPreview, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentSignInStatus } from "../../../protocol/src/agents-wire"
+import { laddersEdited, type AgentLaunchPreview, type AgentPolicyChange, type AgentPolicyHost, type AgentPolicyListing, type AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort, TendStationDefaultsChange } from "../../../protocol/src/client"
 import { WAIT_DELAY_MS } from "../../../kit/src/loader"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
@@ -13,6 +13,8 @@ import { AgentSettings, READING_WORDS } from "./AgentSettings"
 afterEach(cleanup)
 
 const catalogOf = (models: ReadonlyArray<{ value: string; label: string }>) => ({ status: "ok", models: { models } })
+
+const SERVED = ["workers", "prs"]
 
 const STAYING = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
 
@@ -26,7 +28,7 @@ const HERE: AgentPolicyHost = {
   local: true,
   default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
   defaultPreview: preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "named", name: "medium" }),
-  fallback: { rungs: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }], rules: STAYING },
+  ladders: { default: { rungs: [{ program: "codex", effort: "high" }, { program: "claude-code", account: "work" }], rules: STAYING, stations: SERVED } },
   handoff: "compact-on-target",
   stations: [{
     stationId: "workers",
@@ -70,7 +72,7 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
         ...host,
         ...(change.default === undefined && defaultPreview !== undefined ? { defaultPreview } : {}),
         ...(change.default === null ? {} : { default: change.default ?? _default! }),
-        fallback: change.fallback === undefined ? host.fallback : change.fallback,
+        ladders: laddersEdited(host.ladders, change.ladders),
       }))(standing))
       return { hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] }
     },
@@ -147,7 +149,7 @@ test("every press on the page carries a glyph", async () => {
 })
 
 test("the default is chosen program, then model, then effort, and each choice is written to every machine", async () => {
-  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: {} }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const choice = await view.findByRole("group", { name: "Default" })
 
@@ -178,10 +180,10 @@ test("each machine keeps its own policy: its default is chosen from what that ma
     ...HERE,
     machine: "brian@mac",
     default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high", account: "work" },
-    fallback: null,
+    ladders: {},
     stations: HERE.stations.map((station) => ({ ...station, programs: station.programs.map((program) => (program.id === "codex" ? signedOut : program)) })),
   }
-  const devbox: AgentPolicyHost = { ...HERE, machine: "brian@dev-brian", local: false, default: mac.default, fallback: null }
+  const devbox: AgentPolicyHost = { ...HERE, machine: "brian@dev-brian", local: false, default: mac.default, ladders: {} }
   const { client, calls } = daemon({ hosts: [mac, devbox], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const onMac = within(await view.findByRole("region", { name: "brian@mac" })).getByRole("group", { name: "Default" })
@@ -284,7 +286,7 @@ test("a saved model reads by name, while a choice without one never guesses the 
     ...HERE,
     default: { program: "claude-code", model: { modelId: "claude-opus-4-8" } },
     defaultPreview: preview({ kind: "named", value: "claude-opus-4-8", name: "Opus 4.8" }, { kind: "unknown" }),
-    fallback: { rungs: [{ program: "claude-code", model: { modelId: "claude-sonnet-5" } }, { program: "claude-code" }], rules: STAYING },
+    ladders: { default: { rungs: [{ program: "claude-code", model: { modelId: "claude-sonnet-5" } }, { program: "claude-code" }], rules: STAYING, stations: SERVED } },
     stations: [{ ...HERE.stations[0]!, effective: { program: "claude-code", model: { modelId: "claude-opus-4-8" } }, launchPreview: preview({ kind: "named", value: "claude-opus-4-8", name: "Opus 4.8" }, { kind: "unknown" }) }],
   }
   const { client } = daemon({ hosts: [host], unreachable: [] })
@@ -325,12 +327,12 @@ test("the account a choice names by naming none reads as this machine's sign-in,
 
 test("a Pi rung offers this machine's Pi key tags, and choosing one writes it as the rung's account", async () => {
   const accounts = [...HERE.accounts, { program: "pi", name: "own", state: "own" as const }, { program: "pi", name: "tend-base", state: "tag" as const }]
-  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: { rungs: [{ program: "pi", account: "own" }], rules: STAYING }, accounts }], unreachable: [] })
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: { default: { rungs: [{ program: "pi", account: "own" }], rules: STAYING, stations: SERVED } }, accounts }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const account = await view.findByRole("group", { name: "Fallback 1 account" })
   fireEvent.click(within(account).getByRole("button", { name: "This machine's sign-in" }))
   fireEvent.click(view.getByRole("menuitem", { name: "tend-base" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi", account: "tend-base" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "pi", account: "tend-base" }], rules: STAYING, stations: SERVED } } }))
 })
 
 test("a program whose catalog cannot be read says why instead of offering models", async () => {
@@ -351,25 +353,48 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
 
   expect((view.getByRole("button", { name: "Move fallback 1 up" }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(view.getByRole("button", { name: "Move fallback 2 up" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }], rules: STAYING, stations: SERVED } } }))
 
   await waitFor(() => expect(within(view.getByRole("group", { name: "Fallback 1 account" })).getByText("work")).toBeDefined())
   fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING, stations: SERVED } } }))
 
   fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "claude-code", account: "work" }, { program: "pi" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "claude-code", account: "work" }, { program: "pi" }], rules: STAYING, stations: SERVED } } }))
 
   fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "pi" }], rules: STAYING, stations: SERVED } } }))
 
   fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: null }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: null } }))
   expect(await view.findByText("None — a spent agent waits for its limit to reset")).toBeDefined()
 })
 
+test("each ladder names the stations it serves: a station switched on moves to it in one write, and a new ladder is named before its first rung", async () => {
+  const prs = { rungs: [{ program: "pi", account: "tend-prs" }], rules: STAYING, stations: ["prs"] }
+  const workers = { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING, stations: ["workers"] }
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: { default: workers, prs } }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  await view.findByRole("group", { name: "prs fallback 1" })
+  expect(view.getByRole("group", { name: "default fallback 1" })).toBeDefined()
+  const servesPrs = view.getByRole("switch", { name: "default fallback serves PRs" })
+  expect(servesPrs.getAttribute("aria-checked")).toBe("false")
+  expect(view.getByRole("switch", { name: "prs fallback serves PRs" }).getAttribute("aria-checked")).toBe("true")
+  fireEvent.click(servesPrs)
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { prs: { ...prs, stations: [] }, default: { ...workers, stations: ["workers", "prs"] } } }))
+
+  const add = view.getByRole("button", { name: "Add ladder" }) as HTMLButtonElement
+  expect(add.disabled).toBe(true)
+  fireEvent.change(view.getByRole("textbox", { name: "New ladder name" }), { target: { value: "us-only" } })
+  fireEvent.click(add)
+  expect(await view.findByRole("group", { name: "us-only fallback 1" })).toBeDefined()
+  expect(configured(calls)).toHaveLength(1)
+  fireEvent.click(view.getByRole("button", { name: "Discard the us-only new fallback" }))
+  await waitFor(() => expect(view.queryByRole("group", { name: "us-only fallback 1" })).toBeNull())
+})
+
 test("with no fallback, Add fallback opens the first rung beside its rules, and nothing is written until every rule is chosen", async () => {
-  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: {} }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(await view.findByText("None — a spent agent waits for its limit to reset")).toBeDefined()
   expect(view.queryByRole("group", { name: "On a warning" })).toBeNull()
@@ -390,13 +415,13 @@ test("with no fallback, Add fallback opens the first rung beside its rules, and 
   fireEvent.click(within(view.getByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Go back when the limit resets" }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { machine: "brian@dev-brian", fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] } } },
+    { machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] }, stations: SERVED } } },
   ]))
   expect(await view.findByRole("button", { name: "Remove fallback 1" })).toBeDefined()
 })
 
 test("a new fallback can be discarded before it is written", async () => {
-  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: {} }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
   fireEvent.click(view.getByRole("button", { name: "Discard the new fallback" }))
@@ -411,7 +436,7 @@ test("a Pi default with no saved effort offers Pi's thinking levels and saves th
     ...HERE,
     default: { program: "pi" },
     defaultPreview: { program: { id: "pi", label: "Pi" }, model: { kind: "unknown" }, effort: { kind: "unknown" } },
-    fallback: null,
+    ladders: {},
     stations: [{ ...HERE.stations[0]!, programs: HERE.stations[0]!.programs.map((program) => (program.id === "pi" ? { ...program, efforts: piEfforts } : program)) }],
   }
   const { client, calls } = daemon({ hosts: [host], unreachable: [] })
@@ -425,8 +450,8 @@ test("a Pi default with no saved effort offers Pi's thinking levels and saves th
 test("a rung with no effort of its own reads the effort it would launch on", async () => {
   const { client } = daemon({ hosts: [{
     ...HERE,
-    fallback: { rungs: [{ program: "claude-code" }], rules: STAYING },
-    rungPreviews: [preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "named", name: "medium" })],
+    ladders: { default: { rungs: [{ program: "claude-code" }], rules: STAYING, stations: SERVED } },
+    ladderPreviews: { default: [preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "named", name: "medium" })] },
   }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(within(await view.findByRole("group", { name: "Fallback 1 effort" })).getByText("medium")).toBeDefined()
@@ -436,12 +461,12 @@ test("a rung with no effort of its own reads the effort it would launch on", asy
 
 test("changing a fallback rule keeps the probes the policy already names", async () => {
   const probes = [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }]
-  const probing = { ...HERE, fallback: { ...HERE.fallback!, rules: { ...HERE.fallback!.rules, probes } } }
+  const probing = { ...HERE, ladders: { default: { ...HERE.ladders.default!, rules: { ...HERE.ladders.default!.rules, probes }, stations: SERVED } } }
   const { client, calls } = daemon({ hosts: [probing], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   fireEvent.click(within(await view.findByRole("group", { name: "Compact from" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ machine: "brian@dev-brian", fallback: { rules: { compactFromPercent: 40, probes } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ machine: "brian@dev-brian", ladders: { default: { rules: { compactFromPercent: 40, probes }, stations: SERVED } } }))
 })
 
 test("the fallback's rules read as their chosen words, and each is written whole when changed", async () => {
@@ -454,23 +479,23 @@ test("the fallback's rules read as their chosen words, and each is written whole
 
   fireEvent.click(within(view.getByRole("group", { name: "On a warning" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Write a handoff, then move" }))
-  const rungs = HERE.fallback!.rungs
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } }))
+  const rungs = HERE.ladders.default!.rungs
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: SERVED } } }))
   expect(await within(view.getByRole("group", { name: "On a warning" })).findByText("Write a handoff, then move")).toBeDefined()
 
   fireEvent.click(within(view.getByRole("group", { name: "Compact from" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true, probes: [] } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true, probes: [] }, stations: SERVED } } }))
 
   fireEvent.click(within(await view.findByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Stay on the fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false, probes: [] } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false, probes: [] }, stations: SERVED } } }))
   expect(await within(view.getByRole("group", { name: "After the reset" })).findByText("Stay on the fallback")).toBeDefined()
 })
 
 test("the refusal fallback stands beside the ladder in the same chooser, keeps the ladder when changed, and its return rule is written whole", async () => {
   const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
-  const refusing = { ...HERE, fallback: { ...HERE.fallback!, onRefusal: kimi } }
+  const refusing = { ...HERE, ladders: { default: { ...HERE.ladders.default!, onRefusal: kimi, stations: SERVED } } }
   const { client, calls } = daemon({ hosts: [refusing], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const choice = await view.findByRole("group", { name: "On a refusal" })
@@ -478,25 +503,25 @@ test("the refusal fallback stands beside the ladder in the same chooser, keeps t
 
   fireEvent.click(within(choice).getByRole("button", { name: /^Provider: / }))
   fireEvent.click(view.getByRole("menuitemradio", { name: "Codex" }))
-  const { rungs, rules } = HERE.fallback!
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules, onRefusal: { program: "codex" } } }))
+  const { rungs, rules } = HERE.ladders.default!
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs, rules, onRefusal: { program: "codex" }, stations: SERVED } } }))
 
   fireEvent.click(within(view.getByRole("group", { name: "After a refusal" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Stay on the refusal fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { ...rules, returnAfterRefusal: "stay" }, onRefusal: { program: "codex" } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { ...rules, returnAfterRefusal: "stay" }, onRefusal: { program: "codex" }, stations: SERVED } } }))
 
   fireEvent.click(view.getByRole("button", { name: "Move fallback 2 up" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ fallback: { onRefusal: { program: "codex" } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ ladders: { default: { onRefusal: { program: "codex" }, stations: SERVED } } }))
 
   fireEvent.click(view.getByRole("button", { name: "Clear the refusal fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).not.toHaveProperty("fallback.onRefusal"))
+  await waitFor(() => expect(configured(calls).at(-1)).not.toHaveProperty("ladders.default.onRefusal"))
   expect(await view.findByText("None — a refused turn stops")).toBeDefined()
   fireEvent.click(view.getByRole("button", { name: "Set refusal fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ fallback: { onRefusal: { program: "pi" } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ ladders: { default: { onRefusal: { program: "pi" }, stations: SERVED } } }))
 })
 
 test("a rung's effort shows even when its program lists none", async () => {
-  const { client } = daemon({ hosts: [{ ...HERE, fallback: { rungs: [{ program: "pi", effort: "xhigh" }], rules: STAYING } }], unreachable: [] })
+  const { client } = daemon({ hosts: [{ ...HERE, ladders: { default: { rungs: [{ program: "pi", effort: "xhigh" }], rules: STAYING, stations: SERVED } } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(within(await view.findByRole("group", { name: "Fallback 1 effort" })).getByText("xhigh")).toBeDefined()
 })
@@ -596,7 +621,7 @@ test("each choice's program chip names the program beside its mark", async () =>
 })
 
 test("a row carries one remove control, and the model is cleared from its own picker", async () => {
-  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: {} }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const defaultRow = (await view.findByRole("group", { name: "Default" })).closest("[data-agent-default]") as HTMLElement
   expect(within(defaultRow).getAllByRole("button", { name: /^(Clear|Remove) / }).map((press) => press.getAttribute("aria-label"))).toEqual(["Clear the default"])
@@ -613,7 +638,7 @@ test("a row carries one remove control, and the model is cleared from its own pi
 })
 
 test("a fallback rung being drafted shows what is chosen, never a missing preview", async () => {
-  const { client } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
+  const { client } = daemon({ hosts: [{ ...HERE, ladders: {} }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
   const rung = () => view.getByRole("group", { name: "Fallback 1" })

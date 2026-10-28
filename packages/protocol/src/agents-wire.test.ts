@@ -15,7 +15,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
-      fallback: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap", key: "x" }, effort: "off", everyMinutes: 15, token: "leak" }], extra: 1 }, note: "x" },
+      ladders: { default: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap", key: "x" }, effort: "off", everyMinutes: 15, token: "leak" }], extra: 1 }, stations: ["workers"], note: "x" } },
       handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
@@ -39,7 +39,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high" },
-      fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] } },
+      ladders: { default: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] }, stations: ["workers"] } },
       handoff: "compact-on-target",
       stations: [{
         stationId: "workers",
@@ -63,20 +63,21 @@ test("a policy listing keeps the refusal fallback and its return rule", () => {
   const listing = decodeAgentPolicyListing({
     hosts: [{
       machine: "brian@dev-brian", local: true,
-      fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "on-next-prompt" }, onRefusal: { ...kimi, token: "leak" } },
+      ladders: { prs: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "on-next-prompt" }, onRefusal: { ...kimi, token: "leak" }, stations: ["prs"] } },
       handoff: "compact-on-target", stations: [], accounts: [],
     }],
     unreachable: [],
   })
-  expect(listing.hosts[0]!.fallback).toEqual({ rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "on-next-prompt" }, onRefusal: kimi })
+  expect(listing.hosts[0]!.ladders.prs).toEqual({ rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "on-next-prompt" }, onRefusal: kimi, stations: ["prs"] })
 })
 
 test("a policy listing that is not the shape is refused", () => {
-  const host = { machine: "local", local: true, fallback: null, handoff: "compact-on-target", stations: [], accounts: [] }
+  const host = { machine: "local", local: true, ladders: {}, handoff: "compact-on-target", stations: [], accounts: [] }
   expect(() => decodeAgentPolicyListing({ hosts: [host] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, default: { effort: "high" } }], unreachable: [] })).toThrow("The agents answer was refused.")
-  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, fallback: { rungs: [{ program: "pi" }] } }], unreachable: [] })).toThrow("The agents answer was refused.")
-  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, fallback: [] }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, ladders: { default: { rungs: [{ program: "pi" }], stations: [] } } }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, ladders: [] }], unreachable: [] })).toThrow("The agents answer was refused.")
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, ladders: undefined }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, accounts: [{ program: "codex", name: "own", state: "asleep" }] }], unreachable: [] }))
     .toThrow("The agents answer was refused.")
 })
@@ -84,12 +85,12 @@ test("a policy listing that is not the shape is refused", () => {
 test("a policy listing carries a resolved launch preview, refusing malformed or extra model facts", () => {
   const launchPreview = { program: { id: "codex", label: "Codex" }, model: { kind: "named", value: "gpt-5.6", name: "GPT 5.6" }, effort: { kind: "named", name: "high" } } as const
   const station = { stationId: "workers", title: "Workers", declared: "pi", effective: { program: "codex" }, launchPreview, programs: [] }
-  const host = { machine: "dev-brian", local: false, default: { program: "codex" }, defaultPreview: launchPreview, fallback: null, handoff: "compact-on-target", stations: [station], accounts: [] }
+  const host = { machine: "dev-brian", local: false, default: { program: "codex" }, defaultPreview: launchPreview, ladders: {}, handoff: "compact-on-target", stations: [station], accounts: [] }
   const listing = decodeAgentPolicyListing({ hosts: [host], unreachable: [] })
   expect(listing.hosts[0]?.defaultPreview).toEqual(launchPreview)
-  const laddered = decodeAgentPolicyListing({ hosts: [{ ...host, fallback: { rungs: [{ program: "codex" }, { program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } }, rungPreviews: [launchPreview, null] }], unreachable: [] })
-  expect(laddered.hosts[0]?.rungPreviews).toEqual([launchPreview, null])
-  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, rungPreviews: [{ ...launchPreview, model: { kind: "secret" } }] }], unreachable: [] })).toThrow("The agents answer was refused.")
+  const laddered = decodeAgentPolicyListing({ hosts: [{ ...host, ladders: { default: { rungs: [{ program: "codex" }, { program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: ["workers"] } }, ladderPreviews: { default: [launchPreview, null] } }], unreachable: [] })
+  expect(laddered.hosts[0]?.ladderPreviews).toEqual({ default: [launchPreview, null] })
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, ladderPreviews: { default: [{ ...launchPreview, model: { kind: "secret" } }] } }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(listing.hosts[0]?.stations[0]?.launchPreview).toEqual(launchPreview)
   const bad = { ...launchPreview, model: { ...launchPreview.model, token: "secret" } }
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [{ ...station, launchPreview: bad }] }], unreachable: [] })).toThrow("The agents answer was refused.")
@@ -117,7 +118,7 @@ test("a station's program keeps the efforts it accepts, and a choice may name a 
   const host = {
     machine: "local", local: true, handoff: "compact-on-target", accounts: [],
     default: { program: "claude-code", model: { modelId: "claude-opus-5-5" } },
-    fallback: null,
+    ladders: {},
     stations: [{ stationId: "workers", title: "Workers", declared: "codex", programs: [
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["low", "high"], catalog: null },
     ] }],
@@ -128,4 +129,16 @@ test("a station's program keeps the efforts it accepts, and a choice may name a 
   const withEfforts = (efforts: unknown) => ({ ...host, stations: [{ ...host.stations[0]!, programs: [{ ...host.stations[0]!.programs[0]!, efforts }] }] })
   expect(() => decodeAgentPolicyListing({ hosts: [withEfforts("high")], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentPolicyListing({ hosts: [withEfforts([""])], unreachable: [] })).toThrow("The agents answer was refused.")
+})
+
+test("a host still on one fallback reads as the ladder named default, serving every station it lists", () => {
+  const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
+  const host = {
+    machine: "brian@dev", local: false, handoff: "compact-on-target", accounts: [],
+    fallback: { rungs: [{ program: "pi", account: "tend-base" }], rules },
+    stations: [{ stationId: "workers", title: "Workers", declared: "pi", programs: [] }, { stationId: "prs", title: "PRs", declared: "pi", programs: [] }],
+  }
+  expect(decodeAgentPolicyListing({ hosts: [host], unreachable: [] }).hosts[0]!.ladders)
+    .toEqual({ default: { rungs: [{ program: "pi", account: "tend-base" }], rules, stations: ["workers", "prs"] } })
+  expect(decodeAgentPolicyListing({ hosts: [{ ...host, fallback: null }], unreachable: [] }).hosts[0]!.ladders).toEqual({})
 })

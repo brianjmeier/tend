@@ -2474,8 +2474,8 @@ describe("Settings › Agents procedures", () => {
   const workerStations: AgentStationsPort = {
     programForPreview: () => undefined,
     stationAgents: ({ stationId }) => stationId === "workers"
-      ? { stationId, declared: "pi", offered: ["pi", "codex"], models: undefined }
-      : { stationId, declared: undefined, offered: [], models: undefined },
+      ? { stationId, declared: "pi", offered: ["pi", "codex"], models: undefined, fence: {} }
+      : { stationId, declared: undefined, offered: [], models: undefined, fence: stationId === "fenced" ? { programs: ["pi"], credentials: { pi: ["tag"] } } : {} },
     stationPrograms: async ({ stationId }) => {
       if (stationId !== "workers") throw new Error(`The station "${stationId}" runs no agent.`)
       return {
@@ -2575,10 +2575,11 @@ describe("Settings › Agents procedures", () => {
 
     expect(await procedures["agents.configure"]!({ machine: "brian@dev-brian",
       default: { program: "codex", effort: "high" },
-      fallback: {
+      ladders: { default: {
         rungs: [{ program: "pi" }, { program: "codex", account: "work" }],
         rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] },
-      },
+        stations: ["workers"],
+      } },
       handoff: "compact-on-target",
     })).toEqual({ hosts: [{ machine: "brian@dev-brian", local: true }], unreachable: [] })
 
@@ -2587,18 +2588,19 @@ describe("Settings › Agents procedures", () => {
         machine: "brian@dev-brian",
         local: true,
         default: { program: "codex", effort: "high" },
-        fallback: {
+        ladders: { default: {
           rungs: [{ program: "pi" }, { program: "codex", account: "work" }],
           rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] },
-        },
-        rungPreviews: [null, null],
+          stations: ["workers"],
+        } },
+        ladderPreviews: { default: [null, null] },
         handoff: "compact-on-target",
         stations: [{
           stationId: "workers",
           title: "workers",
           declared: "pi",
           override: { effort: "low" },
-          effective: { program: "codex", effort: "low" },
+          effective: { program: "pi", effort: "low" },
           programs: [
             {
               id: "pi", label: "pi", state: "installed", available: true,
@@ -2632,21 +2634,21 @@ describe("Settings › Agents procedures", () => {
     expect(demanding!.stations[0]).not.toHaveProperty("effective")
 
     const rungs = [{ program: "pi" }]
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "move", compactFromPercent: 30, returnOnReset: false, probes: [] } } })).rejects.toThrow(/rules\.onWarning/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 101, returnOnReset: true, probes: [] } } })).rejects.toThrow(/percent from 0 to 100/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs } })).rejects.toThrow(/fallback/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })).rejects.toThrow(/rules is missing "probes"/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, effort: "off", everyMinutes: 0 }] } } })).rejects.toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", everyMinutes: 5 }] } } })).rejects.toThrow(/probes\[0\]/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 15 }] } } })).rejects.toThrow(/probes\[0\] is missing "effort"/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs: [], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/rungs must be a non-empty array/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "move", compactFromPercent: 30, returnOnReset: false, probes: [] }, stations: [] } } })).rejects.toThrow(/rules\.onWarning/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "stay", compactFromPercent: 101, returnOnReset: true, probes: [] }, stations: [] } } })).rejects.toThrow(/percent from 0 to 100/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, stations: [] } } })).rejects.toThrow(/ladders\.default is missing "rules"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }, stations: [] } } })).rejects.toThrow(/rules is missing "probes"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, effort: "off", everyMinutes: 0 }] }, stations: [] } } })).rejects.toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", everyMinutes: 5 }] }, stations: [] } } })).rejects.toThrow(/probes\[0\]/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 15 }] }, stations: [] } } })).rejects.toThrow(/probes\[0\] is missing "effort"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs: [], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: [] } } })).rejects.toThrow(/rungs must be a non-empty array/)
     const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
     const refusalRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [], returnAfterRefusal: "stay" }
-    await procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: refusalRules, onRefusal: kimi } })
-    expect(writer.current().agents?.fallback).toEqual({ rungs, rules: refusalRules, onRefusal: kimi } as never)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: refusalRules, onRefusal: { model: kimi.model } } })).rejects.toThrow(/onRefusal\.program/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { ...refusalRules, returnAfterRefusal: "later" } } })).rejects.toThrow(/rules\.returnAfterRefusal/)
-    await procedures["agents.configure"]!({ machine: "brian@dev-brian", default: null, fallback: null, handoff: null })
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: refusalRules, onRefusal: kimi, stations: ["workers"] } } })
+    expect(writer.current().agents?.ladders).toEqual({ default: { rungs, rules: refusalRules, onRefusal: kimi, stations: ["workers"] } } as never)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: refusalRules, onRefusal: { model: kimi.model }, stations: [] } } })).rejects.toThrow(/onRefusal\.program/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs, rules: { ...refusalRules, returnAfterRefusal: "later" }, stations: [] } } })).rejects.toThrow(/rules\.returnAfterRefusal/)
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", default: null, ladders: { default: null }, handoff: null })
     expect("agents" in writer.current()).toBe(false)
     await runtime.dispose(); await writer.close()
   })
@@ -2685,8 +2687,37 @@ describe("Settings › Agents procedures", () => {
     expect(applied).toEqual(file)
     await procedures["agents.configure"]!({ machine: "brian@dev-brian", ...file })
     expect(writer.current().agents).toEqual(applied)
-    const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ default: unknown; fallback: unknown }> }).hosts
-    expect(shown).toMatchObject({ default: applied!.default, fallback: applied!.fallback })
+    const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ default: unknown; ladders: unknown }> }).hosts
+    expect(shown).toMatchObject({ default: applied!.default, ladders: applied!.ladders })
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a ladder written to serve a fenced station it crosses is refused, naming the station, and nothing is written", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const TEND_PRS = { program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "claude-code", account: "work" }, TEND_PRS], rules, stations: ["workers", "fenced"] } } }))
+      .rejects.toThrow('The ladder "default" serves the station "fenced", whose fence it crosses: its rung 1 crosses it: the agent "claude-code" is outside its fence.')
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { prs: { rungs: [TEND_PRS], rules, onRefusal: { program: "pi", account: "own" }, stations: ["fenced"] } } }))
+      .rejects.toThrow("its refusal route crosses it: pi on its own sign-in is outside its fence")
+    expect(writer.current().agents).toBeUndefined()
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { prs: { rungs: [TEND_PRS], rules, stations: ["fenced"] }, default: { rungs: [{ program: "claude-code", account: "work" }], rules, stations: ["workers"] } } })
+    expect(Object.keys(writer.current().agents?.ladders ?? {})).toEqual(["prs", "default"])
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { other: { rungs: [TEND_PRS], rules, stations: ["fenced"] } } }))
+      .rejects.toThrow('The station "fenced" is served by the ladders "prs" and "other"; name it on one.')
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a refusal route on another program than a rung's names its credential, or the ladder is refused", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const kimi = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "claude-code", account: "work" }], rules, onRefusal: kimi, stations: ["workers"] } } }))
+      .rejects.toThrow('The ladder "default" moves a refused turn to pi without naming its credential, and its rungs run other programs: name the credential pi runs on.')
+    expect(writer.current().agents).toBeUndefined()
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "claude-code", account: "work" }], rules, onRefusal: { ...kimi, account: "tend-base" }, stations: ["workers"] } } })
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { prs: { rungs: [{ program: "pi", account: "tend-prs" }], rules, onRefusal: kimi, stations: ["fenced"] } } })
+    expect(writer.current().agents?.ladders?.prs?.onRefusal).toEqual(kimi)
     await runtime.dispose(); await writer.close()
   })
 
@@ -2699,12 +2730,13 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure refuses a change it cannot read", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, ladders, a handoff, a release or permissions.")
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: [{ program: "pi" }] })).rejects.toThrow(/fallback must be an object/)
-    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi", temperature: 1 }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/unknown key "temperature"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi" }] } })).rejects.toThrow(/fallback/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: [{ program: "pi" }] } })).rejects.toThrow(/ladders\.default must be an object/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "pi", temperature: 1 }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: [] } } })).rejects.toThrow(/unknown key "temperature"/)
     await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { program: "pi" }, ladder: [] })).rejects.toThrow(/does not know the key "ladder"/)
     await expect(procedures["agents.policy"]!({ all: true })).rejects.toThrow("agents.policy takes no input.")
     expect(writer.current().agents).toBeUndefined()

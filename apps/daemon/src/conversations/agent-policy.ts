@@ -1,11 +1,12 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
-import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe, ProgramEffort } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentLadder, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe, ProgramEffort } from "../../../../packages/tend/src/index"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
 import { catalogRowOf, choiceRefusal, isDeclaredDefaultUsable, type StationModelGate } from "./model-limits"
+import { allowed, type Fence } from "./agent-fence"
 
 export type AgentLayers = {
   readonly explicit: AgentOverride
@@ -59,6 +60,7 @@ export type StationAgents = {
   readonly declared: string | undefined
   readonly offered: readonly string[]
   readonly models: StationModelGate | undefined
+  readonly fence: Fence
 }
 
 export const offeredProgramsOf = <Program extends { readonly id: string }>(
@@ -74,11 +76,13 @@ export const stationAgentsOf = (
   declared: { readonly id: string } | undefined,
   catalog: readonly { readonly id: string }[],
   models: StationModelGate | undefined,
+  fence: Fence,
 ): StationAgents => ({
   stationId,
   declared: declared?.id,
   offered: offeredProgramsOf(declared, catalog).map((program) => program.id),
   models,
+  fence,
 })
 
 export type StationLaunch = { readonly choice: AgentChoice; readonly replaced?: string }
@@ -103,16 +107,28 @@ export const resolveStationChoice = (
   explicit: AgentOverride,
 ): AgentChoice | undefined => resolveStationLaunch(document, station, explicit)?.choice
 
+/** Where a spawn lands: the choice its layers resolve, on the credential
+ *  of its station's ladder's first rung on that program when it names none,
+ *  refused when the station's fence forbids it. */
 export const resolveStationLaunch = (
   document: StateDocument,
   station: StationAgents,
   explicit: AgentOverride,
 ): StationLaunch | undefined => {
   const choice = resolveUncappedChoice(document, station, explicit)
-  return station.models === undefined
+  const launch = station.models === undefined
     ? choice === undefined ? undefined : { choice }
     : launchWithin(station.models, choice, explicit)
+  if (launch === undefined) return undefined
+  const account = launch.choice.account ?? stationLadderOf(document.agents, station.stationId)?.rungs.find(rung => rung.program === launch.choice.program)?.account
+  const resolved = account === undefined ? launch.choice : { ...launch.choice, account }
+  const refusal = allowed(station.fence, resolved)
+  if (refusal !== undefined) speakably(`The station "${stationTitleOf(document, station)}" may not run ${choiceWordsOf(resolved)}: ${refusal}.`)
+  return { ...launch, choice: resolved }
 }
+
+const stationTitleOf = (document: StateDocument, station: StationAgents): string =>
+  document.stations.find((candidate) => candidate.id === station.stationId)?.title ?? station.stationId
 
 const resolveUncappedChoice = (
   document: StateDocument,
@@ -121,7 +137,7 @@ const resolveUncappedChoice = (
 ): AgentChoice | undefined => {
   const record = document.stations.find((candidate) => candidate.id === station.stationId)
   const stationOverride = record?.defaults?.agent ?? NO_AGENT_OVERRIDE
-  const preferred = document.agents?.default
+  const preferred = stationLadderOf(document.agents, station.stationId)?.rungs[0] ?? document.agents?.default
   const global = preferred !== undefined && station.offered.includes(preferred.program) && station.models === undefined ? preferred : NO_AGENT_OVERRIDE
   const isProgramNamed = [explicit, stationOverride, global].some((layer) => layer.program !== undefined)
   if (station.declared === undefined && !isProgramNamed) return undefined
@@ -131,7 +147,7 @@ const resolveUncappedChoice = (
     global,
     declared: station.declared ?? "",
     offered: station.offered,
-    stationTitle: record?.title ?? station.stationId,
+    stationTitle: stationTitleOf(document, station),
   })
 }
 
@@ -175,8 +191,14 @@ export const resolveLaunchPreview = (
     effort: shownEffort,
   }
 }
-export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
-  policy?.fallback?.rungs ?? []
+/** The ladder serving a station, by its name; none when no ladder names it. */
+export const stationLadderNamed = (policy: AgentPolicyRecord | undefined, stationId: string): { readonly name: string; readonly ladder: AgentLadder } | undefined => {
+  const found = Object.entries(policy?.ladders ?? {}).find(([, ladder]) => ladder.stations.includes(stationId))
+  return found === undefined ? undefined : { name: found[0], ladder: found[1] }
+}
+
+export const stationLadderOf = (policy: AgentPolicyRecord | undefined, stationId: string): AgentLadder | undefined =>
+  stationLadderNamed(policy, stationId)?.ladder
 
 export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

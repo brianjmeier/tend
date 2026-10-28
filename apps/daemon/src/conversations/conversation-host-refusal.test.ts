@@ -14,6 +14,7 @@ import { PERSON, type ConversationPolicy } from "./conversation-host"
 import { manualTimers } from "./test-support/manual-timers"
 import { until } from "./test-support/waits"
 import { cleanUpConversationWorlds, notesOf, runOf, said, spawnSettled, world } from "./test-support/conversation-host-world"
+import { ALLOW_EVERYTHING } from "./agent-fence"
 
 afterEach(cleanUpConversationWorlds)
 
@@ -45,13 +46,13 @@ describe("a provider refusal", () => {
       overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
     },
     programOf: (_stationId, programId) => programs.find(program => program.id === programId),
-    modelGate: () => undefined,
+    modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
     strategies: () => [],
     signedOut: async () => {},
   })
 
   const governedBy = async (writer: StateWriter, onRefusal: AgentChoice | undefined, rules: FallbackRules = RULES): Promise<void> => {
-    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-c" }], rules, ...(onRefusal === undefined ? {} : { onRefusal }) } } }))
+    await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-c" }], rules, ...(onRefusal === undefined ? {} : { onRefusal }), stations: ["workers"] } } } }))
   }
 
   const worldOf = (programs: readonly AgentProgram[]) => {

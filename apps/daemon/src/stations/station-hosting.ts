@@ -90,7 +90,8 @@ import {
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
-import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, stationAgentsOf } from "../conversations/agent-policy"
+import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, stationAgentsOf, stationLadderOf } from "../conversations/agent-policy"
+import { ALLOW_EVERYTHING, type Fence } from "../conversations/agent-fence"
 import {
   cloneRefs,
   declaredAgentFieldsOf,
@@ -554,6 +555,7 @@ export type StationHost = {
   agentProgram(stationId: string): AgentProgram | undefined
   agentPrograms(stationId: string): readonly AgentProgram[]
   modelGate(stationId: string): StationModelGate | undefined
+  fenceOf(stationId: string): Fence
   resolvesAs(stationId: string): string
   handoffStrategies(): readonly HandoffStrategy[]
   catalogGeneration(stationId: string): object | undefined
@@ -746,7 +748,7 @@ export const startStationHosting = (options: {
       })),
       requests: pendingRequestsFor(document, config.id),
       asked: requestsAskedBy(document, config.id),
-      fallback: document.agents?.fallback ?? null,
+      fallback: stationLadderOf(document.agents, config.id) ?? null,
     }
   }
   const propsOf = (activation: Activation): StationProps => ({ ...stationProps(activation.config)(), signal: activation.signal })
@@ -1037,12 +1039,14 @@ export const startStationHosting = (options: {
     return config === undefined ? undefined : modelGateOf(config)
   }
 
+  const fenceOf = (stationId: string): Fence => runsOn(stationId)?.config.agents ?? ALLOW_EVERYTHING
+
   const agentFieldsOf = (stationId: string, spawning: StationConfig<unknown, unknown> | undefined, document: StateDocument): Pick<StationRecord, "agent" | "agentLabel" | "agentIcon" | "launchPreview"> => {
     const agent = spawning?.machine.agent
     const declared = agent === undefined ? {} : declaredAgentOf(agent)
     if (spawning === undefined) return declared
     const programs = agentProgramsFor(spawning.machine)
-    const station = stationAgentsOf(stationId, agent, programs, modelGateOf(spawning))
+    const station = stationAgentsOf(stationId, agent, programs, modelGateOf(spawning), spawning.agents ?? ALLOW_EVERYTHING)
     try {
       const choice = resolveStationChoice(document, station, NO_AGENT_OVERRIDE)
       const selected = programs.find(program => program.id === choice?.program)
@@ -1368,7 +1372,7 @@ export const startStationHosting = (options: {
     const spawning = runsOn(stationId)?.config
     if (spawning !== undefined) {
       const programs = agentProgramsFor(spawning.machine)
-      const station = stationAgentsOf(resolvesAs(stationId), spawning.machine.agent, programs, modelGateOf(spawning))
+      const station = stationAgentsOf(resolvesAs(stationId), spawning.machine.agent, programs, modelGateOf(spawning), spawning.agents ?? ALLOW_EVERYTHING)
       try {
         const choice = resolveStationChoice(writer.current(), station, start === undefined ? NO_AGENT_OVERRIDE : start)
         if (choice !== undefined) {
@@ -4373,6 +4377,7 @@ export const startStationHosting = (options: {
     agentProgram,
     agentPrograms,
     modelGate,
+    fenceOf,
     resolvesAs,
     handoffStrategies,
     sessionCapabilityGeneration,

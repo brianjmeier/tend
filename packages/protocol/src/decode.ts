@@ -22,10 +22,11 @@ import {
   type ConversationAskOption,
   type ConversationQuestion,
   type WireSessionRef,
+  isStationId,
 } from "./wire-vocabulary"
 import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
-import { REFUSAL_RETURNS, RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
+import { REFUSAL_RETURNS, RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentLadder, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
 import { PERMISSION_LIMIT_MAX, type AgentPermissions } from "../../tend/src/permissions"
 
 export type Refuse = (detail: string) => never
@@ -238,6 +239,32 @@ export const decodeAgentFallback = (value: unknown, where: string, refuse: Refus
     rules: decodeFallbackRules(fallback.rules, `${where}.rules`, refuse),
     ...(Object.hasOwn(fallback, "onRefusal") ? { onRefusal: decodeAgentChoice(fallback.onRefusal, `${where}.onRefusal`, refuse) } : {}),
   }
+}
+
+export const decodeAgentLadder = (value: unknown, where: string, refuse: Refuse): AgentLadder => {
+  const ladder = expectRecord(value, where, refuse)
+  expectKeys(ladder, ["rungs", "rules", "stations"], ["onRefusal"], where, refuse)
+  const { stations, ...fallback } = ladder
+  if (!Array.isArray(stations) || !stations.every(isStationId) || new Set(stations).size !== stations.length) {
+    refuse(`${where}.stations must be an array of station ids, each named once`)
+  }
+  return { ...decodeAgentFallback(fallback, where, refuse), stations: [...stations] }
+}
+
+/** The named ladders, each station served by one at most. */
+export const decodeAgentLadders = (value: unknown, where: string, refuse: Refuse): Record<string, AgentLadder> => {
+  const record = expectRecord(value, where, refuse)
+  const servedBy = new Map<string, string>()
+  return Object.fromEntries(Object.entries(record).map(([name, entry]) => {
+    if (name.trim() === "") refuse(`${where} names a ladder with no name`)
+    const ladder = decodeAgentLadder(entry, `${where}.${name}`, refuse)
+    for (const stationId of ladder.stations) {
+      const other = servedBy.get(stationId)
+      if (other !== undefined) refuse(`${where}: the station "${stationId}" is served by the ladders "${other}" and "${name}"; name it on one`)
+      servedBy.set(stationId, name)
+    }
+    return [name, ladder]
+  }))
 }
 
 export const decodeAgentOverride = (

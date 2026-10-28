@@ -2,12 +2,13 @@
 import {
   compactOnTarget,
   type AgentChoice,
+  type AgentLadder,
   type AgentModelCatalog,
   type AgentProgram,
   type ConversationAgentInfoAnswer,
   type ConversationProgramsAnswer,
 } from "../../../../packages/tend/src/index"
-import { messageOf } from "../../../../packages/protocol/src/errors"
+import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import type {
   AgentLaunchPreview,
   AgentPolicyEdit,
@@ -15,10 +16,12 @@ import type {
   AgentStationProgram,
   AgentStationRow,
 } from "../../../../packages/protocol/src/agents-wire"
+import { laddersEdited } from "../../../../packages/protocol/src/agents-wire"
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { ladderCrossing } from "./agent-fence"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "schedule" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -90,8 +93,11 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyEdit): Age
   const next: AgentPolicyRecord = { ...current }
   if (change.default === null) delete next.default
   if (change.default !== undefined && change.default !== null) next.default = change.default
-  if (change.fallback === null) delete next.fallback
-  if (change.fallback !== undefined && change.fallback !== null) next.fallback = change.fallback
+  if (change.ladders !== undefined) {
+    const ladders = laddersEdited(current.ladders ?? {}, change.ladders)
+    if (Object.keys(ladders).length === 0) delete next.ladders
+    else next.ladders = { ...ladders }
+  }
   if (change.handoff === null) delete next.handoff
   if (change.handoff !== undefined && change.handoff !== null) next.handoff = change.handoff
   if (change.release === null) delete next.release
@@ -99,6 +105,26 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyEdit): Age
   if (change.permissions === null) delete next.permissions
   if (change.permissions !== undefined && change.permissions !== null) next.permissions = change.permissions
   return next
+}
+
+/** A ladder whose refusal route runs another program than one of its rungs
+ *  cannot inherit that rung's credential, so it names its own. */
+const refusalCredentialRefusal = (name: string, ladder: AgentLadder): string | undefined => {
+  const target = ladder.onRefusal
+  if (target === undefined || target.account !== undefined || ladder.rungs.every(rung => rung.program === target.program)) return undefined
+  return `The ladder "${name}" moves a refused turn to ${target.program} without naming its credential, and its rungs run other programs: name the credential ${target.program} runs on.`
+}
+
+const servedTwice = (ladders: Readonly<Record<string, AgentLadder>>): string | undefined => {
+  const servedBy = new Map<string, string>()
+  for (const [name, ladder] of Object.entries(ladders)) {
+    for (const stationId of ladder.stations) {
+      const other = servedBy.get(stationId)
+      if (other !== undefined) return `The station "${stationId}" is served by the ladders "${other}" and "${name}"; name it on one.`
+      servedBy.set(stationId, name)
+    }
+  }
+  return undefined
 }
 
 const withPolicy = (document: StateDocument, policy: AgentPolicyRecord): StateDocument => {
@@ -181,8 +207,10 @@ export const createAgentSettings = (options: {
       local: true,
       ...(record.default === undefined ? {} : { default: record.default }),
       ...(commonDefault === undefined ? {} : { defaultPreview: commonDefault }),
-      fallback: record.fallback ?? null,
-      ...(record.fallback === undefined ? {} : { rungPreviews: record.fallback.rungs.map(rung => commonPreviewOf(rung) ?? null) }),
+      ladders: record.ladders ?? {},
+      ...(record.ladders === undefined ? {} : {
+        ladderPreviews: Object.fromEntries(Object.entries(record.ladders).map(([name, ladder]) => [name, ladder.rungs.map(rung => commonPreviewOf(rung) ?? null)])),
+      }),
       handoff: record.handoff ?? compactOnTarget.id,
       ...(record.release === undefined ? {} : { release: record.release }),
       ...(record.permissions === undefined ? {} : { permissions: record.permissions }),
@@ -191,8 +219,26 @@ export const createAgentSettings = (options: {
     }
   }
 
+  const crossingOf = (document: StateDocument, name: string, ladder: AgentLadder): string | undefined => {
+    for (const stationId of ladder.stations) {
+      const crossing = ladderCrossing(options.stations.stationAgents({ stationId }).fence, ladder)
+      const title = document.stations.find(station => station.id === stationId)?.title ?? stationId
+      if (crossing !== undefined) return `The ladder "${name}" serves the station "${title}", whose fence it crosses: ${crossing}.`
+    }
+    return undefined
+  }
+
   const configure = async (change: AgentPolicyEdit): Promise<void> => {
-    await options.writer.write((document) => withPolicy(document, changedPolicy(document.agents ?? {}, change)))
+    await options.writer.write((document) => {
+      const next = changedPolicy(document.agents ?? {}, change)
+      for (const [name, ladder] of Object.entries(change.ladders ?? {})) {
+        const refusal = ladder === null ? undefined : refusalCredentialRefusal(name, ladder) ?? crossingOf(document, name, ladder)
+        if (refusal !== undefined) speakably(refusal)
+      }
+      const twice = servedTwice(next.ladders ?? {})
+      if (twice !== undefined) speakably(twice)
+      return withPolicy(document, next)
+    })
   }
 
   return { machine: options.machine, accounts: options.accounts, policy, configure }

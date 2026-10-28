@@ -507,6 +507,7 @@ const boot = bootDaemonWithRollback({
         accounts: agentAccounts,
         programOf: (stationId, programId) => hosting.agentPrograms(stationId).find((program) => program.id === programId),
         modelGate: (stationId) => hosting.modelGate(stationId),
+        fenceOf: (stationId) => hosting.fenceOf(stationId),
         strategies: () => hosting.handoffStrategies(),
         signedOut: (notice) => sessions.signedOut(notice),
       },

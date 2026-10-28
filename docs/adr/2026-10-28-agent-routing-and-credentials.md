@@ -39,12 +39,30 @@ injected clock.
   `signed_out`, or a provider `refusal`. `markLeft` turns a reason into the
   mark to commit; the host is the only ledger writer.
 - **Ladder**: the ordered routes a conversation walks, with the rules that
-  walk them. Rank is a route's index on it.
+  walk them. Rank is a route's index on it. Ladders are named in the agent
+  policy, `ladders: Record<name, { rungs, rules, onRefusal?, stations }>`,
+  and each names the stations it serves; a station serves under one ladder
+  at most, and a station no ladder names has no fallback. Station code never
+  names a ladder. A refusal route on another program than one of its rungs
+  names its credential, or the ladder is refused when written.
 - **Fence**: what a station may run on, a workflow invariant in trusted
-  station code; `allowed(fence, route)` answers a refusal or nothing. Until
-  fences are declared (fallback case 4), every station has the
-  allow-everything fence, plus today's checks that the station offers the
-  program and its model is within the station's price cap.
+  station code, `defineStation({ agents: { programs, credentials?,
+  providers?: { deny? } } })`: the programs, per program the kinds of
+  credential (`home`, `tag`, `own`), and the model providers it never runs.
+  `allowed(fence, route)` (`agent-fence.ts`, re-exported by
+  `agent-routing.ts`) answers a refusal or nothing; with the checks that the
+  station offers the program and that its model is within the price cap it
+  decides every rung a walk may take. It is checked when a ladder is written
+  (a ladder serving a station it crosses is refused, naming the station), at
+  every walk, at spawn, and, once the pin lands, at a pin. A station that
+  declares none has the allow-everything fence.
+- **Resolution at the boundary**: a spawn is resolved once, where it lands
+  (`resolveStationLaunch`). Naming a program but no credential, it takes the
+  credential of its station's ladder's first rung on that program (`own`
+  when there is none); naming no program, it starts on its station's
+  ladder's first rung, never the policy's `default` for a station a ladder
+  names. The fence then checks the result, and a crossing spawn is refused
+  naming the station.
 - **Home**: the ladder a conversation walks back up, recorded on its run as
   `home { kind: "ladder" }` once a limit moves it below the top. A **pin**
   (fallback case 5) will name a ladder chosen by hand and hold it until
@@ -76,6 +94,8 @@ in the host adapter.
   seen on two conversations, not on all of them.
 - Until the pin lands, a hand move keeps `home`, and the conversation still
   moves up when a higher rung frees.
-- Ladders per station, fences declared in station code, and the pin are
-  fallback cases 4 to 6; each fills one of these words without a new
-  mechanism.
+- A single `fallback` written before named ladders became the ladder
+  `default`, serving every station the document held (state rung 32 → 33);
+  every station walks it as it walked the fallback.
+- The pin and Brian's own ladders and fences are fallback cases 5 and 6;
+  each fills one of these words without a new mechanism.

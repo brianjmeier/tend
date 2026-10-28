@@ -12,6 +12,7 @@ import { applyOpsLocally } from "../../../packages/renderer/src/boards/apply-ops
 import { boxOf } from "../../../packages/renderer/src/boards/board-comment-layout"
 import type { BoardOp } from "../../../packages/tend/src/index"
 import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram } from "../../../packages/protocol/src/agents-wire"
+import { laddersEdited } from "../../../packages/protocol/src/agents-wire"
 import { mailDeliveryText, readMail, type Letter, type Said } from "../../../packages/protocol/src/conversation-pages"
 import { commentBatchMessage } from "../../../packages/protocol/src/board-comment-letters"
 import type {
@@ -2856,7 +2857,7 @@ const agentsClient: FakeTendClientOptions = (() => {
     machine,
     local,
     default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" },
-    fallback: null,
+    ladders: {},
     handoff: "compact-on-target",
     stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" }, programs }],
     accounts: [{ program: "claude-code", name: "own", state: "own" }, { program: "codex", name: "own", state: "own" }],
@@ -2874,7 +2875,7 @@ const agentsClient: FakeTendClientOptions = (() => {
           ...listing,
           hosts: listing.hosts.map(({ default: held, ...rest }) => {
             const next = change.default === undefined ? held : change.default
-            return { ...rest, ...(next === null || next === undefined ? {} : { default: next }), fallback: change.fallback === undefined ? rest.fallback : change.fallback }
+            return { ...rest, ...(next === null || next === undefined ? {} : { default: next }), ladders: laddersEdited(rest.ladders, change.ladders) }
           }),
         }
         return answered()

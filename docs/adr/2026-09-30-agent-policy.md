@@ -106,9 +106,11 @@ the state document, per hosting daemon.
 
    **The ladder is the person's configuration, in one place** (rulings of
    2026-10-01). Tend ships no ladder: a built-in default is configuration,
-   and configuration does not live in the daemon. The ladder is the
-   policy's `fallback`, edited in Settings › Agents and nowhere else; no
-   ladder written is no fallback (`fallbackLadderOf`). The write is
+   and configuration does not live in the daemon. The ladders are the
+   policy's `ladders`, each named and naming the stations it serves (amended
+   2026-10-28, fallback case 4: `2026-10-28-agent-routing-and-credentials.md`),
+   edited in Settings › Agents and nowhere else; a station no ladder names
+   has no fallback (`stationLadderOf`). The write is
    `agents.configure`, which names its machine and lands on that machine
    alone (amended 2026-10-09: each machine keeps its own policy, because
    what a program means differs by machine — the Mac's Pi is signed in to
@@ -342,12 +344,12 @@ the state document, per hosting daemon.
    D6, 2026-10-01; amended the same day so the floor is a setting):
    `isWorthCompacting(contextPercent, floorPercent)` in
    `packages/tend/src/handoff.ts`, against one floor — the agent policy's
-   `fallback.rules.compactFromPercent`. A conversation whose fill is unknown
+   `fallback.rules.compactFromPercent` of the ladder serving the station. A conversation whose fill is unknown
    or under it is not; `compactOnTarget` then skips the compaction and says
    so on the lane. A station that compacts on its own — the prs station's
    cold compaction — reads the same floor from its props: `StationProps
-   .fallback` is the policy's fallback on the station's daemon (a read is a
-   prop, §5), null when none is written, and then cold compaction is off.
+   .fallback` is the ladder serving that station on its daemon (a read is a
+   prop, §5), null when no ladder names it, and then cold compaction is off.
    There is no other floor and no constant for one. A target that refuses to compact — pi throws "Nothing to
    compact" or "Already compacted" under its floor — is noted on the lane
    (`operations.note`) and skipped; the failed prompt is still re-sent.

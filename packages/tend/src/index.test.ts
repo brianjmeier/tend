@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test"
 
 import {
   CHECKER_HOOKS,
+  STATION_AGENTS_KEYS,
   STATION_MODELS_KEYS,
   defineStation,
   decodeTendToolInput,
@@ -1262,6 +1263,17 @@ describe("the definition's icon and titled actions (ledger 177)", () => {
     expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "mend" } })).toThrow(refusal)
     expect(() => defineStation({ ...minimalConfig(), actions: { fix: { ...fix, access: "all" } }, offers: { stationFailure: "fix" } })).toThrow(refusal)
     expect(() => defineStation({ ...minimalConfig(), actions: { fix }, offers: { stationFailure: "fix", also: "x" } } as never)).toThrow(/offers/)
+  })
+
+  test("a station may fence the programs, credentials and providers its agents run on", () => {
+    expect(STATION_AGENTS_KEYS).toEqual(["programs", "credentials", "providers"])
+    const fence = { programs: ["pi"], credentials: { pi: ["tag" as const] }, providers: { deny: ["openai"] } }
+    expect(defineStation({ ...minimalConfig(), agents: fence }).agents).toEqual(fence)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: [] } })).toThrow(/agents.programs must list/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], credentials: { claude: ["own"] } } })).toThrow(/agents.credentials names "claude"/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], credentials: { pi: ["key"] } } } as never)).toThrow(/agents.credentials.pi must list kinds/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], providers: { allow: ["x"] } } } as never)).toThrow(/agents.providers/)
+    expect(() => defineStation({ ...minimalConfig(), agents: { programs: ["pi"], ladder: "default" } } as never)).toThrow(/agents/)
   })
 
   test("a station may cap its model price per 1M input tokens and name the in-cap choices a launch falls to", () => {

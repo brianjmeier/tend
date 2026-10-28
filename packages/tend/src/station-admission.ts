@@ -17,8 +17,10 @@ import type {
   CheckerSection,
   StationConfig,
   StationMailSection,
+  StationAgentsFence,
   StationModels,
 } from "./station-config"
+import { ROUTE_CREDENTIAL_KINDS } from "./program-accounts"
 import { joinMessageTags } from "./mail-tags"
 import type { StationActionListing } from "./handle"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
@@ -59,6 +61,7 @@ const CONFIG_KEYS = Object.keys({
   mail: true,
   offers: true,
   models: true,
+  agents: true,
 } satisfies Record<keyof StationConfig, true>)
 const LOOP_KEYS = Object.keys({ every: true, run: true } satisfies Record<keyof LoopSection<unknown, unknown>, true>)
 const ACTION_KEYS = Object.keys({
@@ -384,6 +387,37 @@ export const admitStation = (config: unknown): void => {
   if (config.mail !== undefined) expectMailSection(config.mail)
   if (config.offers !== undefined) expectOffers(config.offers, config.actions as StationConfig["actions"])
   if (config.models !== undefined) expectModels(config.models)
+  if (config.agents !== undefined) expectAgentsFence(config.agents)
+}
+
+/** The `agents` keys this SDK admits: station code feature-detects the
+ *  fence by this export before declaring it. */
+export const STATION_AGENTS_KEYS = ["programs", "credentials", "providers"] as const satisfies readonly (keyof StationAgentsFence)[]
+
+const isNamedList = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.length > 0 && value.every(entry => typeof entry === "string" && entry.trim() !== "") && new Set(value).size === value.length
+
+const expectAgentsFence = (agents: unknown): void => {
+  if (!isNonNullObject(agents)) speakably('agents must be an object: { programs: ["pi"], credentials?, providers? }.')
+  refuseUnknownKeys(agents, STATION_AGENTS_KEYS, "agents")
+  const programs = agents.programs
+  if (!isNamedList(programs)) speakably("agents.programs must list the programs this station runs, each named once.")
+  const credentials = agents.credentials
+  if (credentials !== undefined) {
+    if (!isNonNullObject(credentials)) speakably('agents.credentials must be an object keyed by program: { pi: ["tag"] }.')
+    for (const [program, kinds] of Object.entries(credentials)) {
+      if (!programs.includes(program)) speakably(`agents.credentials names "${program}", which agents.programs does not list.`)
+      if (!isNamedList(kinds) || !kinds.every(kind => (ROUTE_CREDENTIAL_KINDS as readonly string[]).includes(kind))) {
+        speakably(`agents.credentials.${program} must list kinds of credential, each once: ${ROUTE_CREDENTIAL_KINDS.map(kind => `"${kind}"`).join(", ")}.`)
+      }
+    }
+  }
+  const providers = agents.providers
+  if (providers !== undefined) {
+    if (!isNonNullObject(providers)) speakably('agents.providers must be an object: { deny: ["litellm"] }.')
+    refuseUnknownKeys(providers, ["deny"], "agents.providers")
+    if (providers.deny !== undefined && !isNamedList(providers.deny)) speakably("agents.providers.deny must list model providers, each named once.")
+  }
 }
 
 /** The `models` keys this SDK admits: station code feature-detects the

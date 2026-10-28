@@ -4,7 +4,7 @@ import type { FallbackRules, UsageLimit } from "../../../../packages/tend/src/in
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { freeAt, RATE_LIMIT_HOLD_MS } from "./agent-availability"
 import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
-import { ALLOW_EVERYTHING, allowed, decide, markLeft, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type Route, type RoutingEvent, type Standing } from "./agent-routing"
+import { ALLOW_EVERYTHING, allowed, decide, ladderCrossing, markLeft, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type Route, type RoutingEvent, type Standing } from "./agent-routing"
 
 const RULES: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
 const BUDGET_AT_MIDNIGHT_UTC: readonly CredentialAvailability[] = [{ kind: "scheduled", window: "budget", at: "00:00", zone: "UTC" }]
@@ -126,11 +126,41 @@ describe("decide", () => {
 
   test("a fence keeps a conversation off the rungs it crosses", () => {
     const piOnly: Fence = { programs: ["pi"] }
-    expect(allowed(piOnly, WORK)).toBe('The agent "claude-code" is outside this station\'s fence.')
+    expect(allowed(piOnly, WORK)).toBe('the agent "claude-code" is outside its fence')
     expect(allowed(piOnly, TEND_BASE)).toBeUndefined()
     expect(allowed(ALLOW_EVERYTHING, WORK)).toBeUndefined()
     expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "idle" }, ladder: WORKERS, fence: piOnly, ledger: ledgerOf([], NOW) }))
       .toEqual({ kind: "move", to: TEND_BASE, why: { kind: "freed" } })
+  })
+
+  test("a walk skips the rungs whose credential kind or provider the fence forbids", () => {
+    const PI_OWN: Route = { program: "pi", model: { provider: "openai-codex", modelId: "gpt-6-luna" } }
+    const tagsOnly: Fence = { programs: ["pi"], credentials: { pi: ["tag"] } }
+    expect(allowed(tagsOnly, PI_OWN)).toBe("pi on its own sign-in is outside its fence")
+    expect(allowed(tagsOnly, TEND_BASE)).toBeUndefined()
+    const noLiteLLM: Fence = { programs: ["claude-code", "pi"], providers: { deny: ["litellm"] } }
+    expect(allowed(noLiteLLM, TEND_BASE)).toBe('the provider "litellm" is outside its fence')
+    expect(allowed(noLiteLLM, PI_OWN)).toBeUndefined()
+    const ladder: Ladder = { rungs: [WORK, TEND_BASE, PI_OWN], rules: RULES }
+    const spentWork = ledgerOf([{ program: "claude-code", account: "work", window: "five_hour", until: null }], NOW)
+    expect(decide({ standing: { route: WORK, home: undefined }, event: { kind: "limit", limit: spent("five_hour") }, ladder, fence: noLiteLLM, ledger: spentWork }))
+      .toEqual({ kind: "move", to: PI_OWN, why: { kind: "left", limit: spent("five_hour") } })
+  })
+
+  test("a ladder crosses a fence at its first forbidden rung or its refusal route", () => {
+    const tagsOnly: Fence = { programs: ["pi"], credentials: { pi: ["tag"] } }
+    expect(ladderCrossing(tagsOnly, WORKERS)).toBe('its rung 1 crosses it: the agent "claude-code" is outside its fence')
+    expect(ladderCrossing(tagsOnly, { rungs: [TEND_BASE] })).toBeUndefined()
+    expect(ladderCrossing(tagsOnly, { rungs: [TEND_BASE], onRefusal: { program: "pi", account: "own" } })).toBe("its refusal route crosses it: pi on its own sign-in is outside its fence")
+  })
+
+  test("a refusal route naming no credential keeps the current one on the same program, so it stays inside the fence its rungs do", () => {
+    const tagsOnly: Fence = { programs: ["pi"], credentials: { pi: ["tag"] } }
+    const kimi: Route = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } }
+    expect(refusalRouteOf(kimi, TEND_BASE)).toEqual({ ...kimi, account: TEND_BASE.account })
+    expect(refusalRouteOf(kimi, WORK)).toEqual(kimi)
+    expect(refusalRouteOf({ ...kimi, account: "own" }, TEND_BASE)).toEqual({ ...kimi, account: "own" })
+    expect(ladderCrossing(tagsOnly, { rungs: [TEND_BASE], onRefusal: kimi })).toBeUndefined()
   })
 })
 

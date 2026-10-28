@@ -202,7 +202,7 @@ const program = (id: string, label: string) => ({ id, label, state: "ready" as c
 const AGENT_HOST: AgentPolicyHost = {
   machine: "brian@dev-brian",
   local: false,
-  fallback: null,
+  ladders: {},
   handoff: "compact-on-target",
   stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", programs: [program("claude-code", "Claude Code"), program("codex", "Codex")] }],
   accounts: [

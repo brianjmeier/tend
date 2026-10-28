@@ -14,12 +14,13 @@ import {
   ProgramTrigger,
   refusalOf,
   StateDot,
+  Switch,
   useDismiss,
   Wait,
 } from "../../../kit/src/index"
 import type { AgentAccountRow, AgentLaunchPreview, AgentPolicyEdit, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
-import type { AgentChoice, AgentModel, AgentOverride } from "../../../tend/src/index"
+import type { AgentChoice, AgentLadder, AgentModel, AgentOverride } from "../../../tend/src/index"
 import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { REFUSAL_RETURNS, WARNING_MOVES, refusalReturnOf, type FallbackRules, type RefusalReturn, type WarningMove } from "../../../tend/src/handoff"
 import { ModelMenu } from "../sessions/model-menu"
@@ -51,7 +52,9 @@ const UNCHOSEN = "Choose…"
 const MODEL_PLACEHOLDER = "Model"
 const EFFORT_PLACEHOLDER = "Effort"
 
-type FallbackDraft = { readonly rung: AgentChoice; readonly rules: Partial<FallbackRules> }
+type FallbackDraft = { readonly name: string; readonly stations: readonly string[]; readonly rung: AgentChoice; readonly rules: Partial<FallbackRules> }
+
+const FIRST_LADDER = "default"
 
 const completeRules = (draft: Partial<FallbackRules>): FallbackRules | undefined =>
   draft.onWarning === undefined || draft.compactFromPercent === undefined || draft.returnOnReset === undefined
@@ -242,6 +245,7 @@ export function AgentSettings({
   const [writeFailure, setWriteFailure] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState<FallbackDraft | null>(null)
+  const [newLadder, setNewLadder] = useState("")
 
   const read = () =>
     client.agents.policy().then(
@@ -287,29 +291,175 @@ export function AgentSettings({
       firstProgram === undefined ? null : (
         <Press kind="quiet" size={pressSize} icon="plus" onClick={() => act(firstProgram)}>{words}</Press>
       )
-    const fallback = held.fallback
-    const rungs = fallback?.rungs ?? []
-    const withRungs = (next: readonly AgentChoice[]): AgentPolicyEdit =>
-      fallback === null || next.length === 0 ? { fallback: null } : { fallback: { ...fallback, rungs: next } }
-    const withRung = (index: number, rung: AgentChoice) => withRungs(rungs.map((each, at) => (at === index ? rung : each)))
-    const moved = (index: number, by: -1 | 1) => {
-      const next = [...rungs]
-      const [rung] = next.splice(index, 1)
-      next.splice(index + by, 0, rung!)
-      return withRungs(next)
-    }
-    const drafting = fallback === null ? draft : null
-    const shownRules: Partial<FallbackRules> = fallback === null ? drafting?.rules ?? {} : fallback.rules
+    const ladders = held.ladders
+    const names = Object.keys(ladders).sort((left, right) => (left === FIRST_LADDER ? -1 : right === FIRST_LADDER ? 1 : left.localeCompare(right)))
+    const drafting = draft !== null && !Object.hasOwn(ladders, draft.name) ? draft : null
+    const isOneOfMany = names.length + (drafting === null ? 0 : 1) > 1
+    const named = (name: string, words: string) => (isOneOfMany ? `${name} ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words)
     const redraft = (next: FallbackDraft) => {
       const rules = completeRules(next.rules)
       setDraft(next)
       if (rules === undefined) return
-      write(() => client.agents.configure({ machine: held.machine, fallback: { rungs: [next.rung], rules } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
+      write(() => client.agents.configure({ machine: held.machine, ladders: { [next.name]: { rungs: [next.rung], rules, stations: next.stations } } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
     }
-    const chooseRule = (change: Partial<FallbackRules>) => {
-      if (fallback !== null) configure({ fallback: { ...fallback, rules: { ...fallback.rules, ...change } } })
-      else if (drafting !== null) redraft({ ...drafting, rules: { ...drafting.rules, ...change } })
+    const servesRow = (name: string, stations: readonly string[], change: (stationId: string, on: boolean) => void) => (
+      <div className={cx(row, inset)} data-agent-serves={name}>
+        <span className="w-[72px] flex-none text-muted">Serves</span>
+        {held.stations.length === 0 ? <span className="min-w-0 flex-1 truncate text-muted">No station here runs an agent</span> : (
+          <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+            {held.stations.map((station) => (
+              <Switch key={station.stationId} label={station.title} title={`${named(name, "Fallback")} serves ${station.title}`} on={stations.includes(station.stationId)} onFlip={(on) => change(station.stationId, on)} />
+            ))}
+          </span>
+        )}
+      </div>
+    )
+    const rulesRows = (name: string, shownRules: Partial<FallbackRules>, chooseRule: (change: Partial<FallbackRules>) => void, refusal: FallbackRules | undefined) => (
+      <>
+        <div className={cx(row, inset)} data-agent-rule="warning">
+          <span className="w-[72px] flex-none text-muted">Warning</span>
+          <span role="group" aria-label={named(name, "On a warning")} className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="bolt"
+              value={shownRules.onWarning === undefined ? UNCHOSEN : WARNING_WORDS[shownRules.onWarning]}
+              options={WARNING_MOVES.map((move) => ({ label: WARNING_WORDS[move], value: move }))}
+              onChoose={(move) => {
+                const chosen = WARNING_MOVES.find((each) => each === move)
+                if (chosen !== undefined) chooseRule({ onWarning: chosen })
+              }}
+            />
+          </span>
+        </div>
+        <div className={cx(row, inset)} data-agent-rule="compaction">
+          <span className="w-[72px] flex-none text-muted">Compact</span>
+          <span role="group" aria-label={named(name, "Compact from")} className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="package"
+              value={shownRules.compactFromPercent === undefined ? UNCHOSEN : `from ${String(shownRules.compactFromPercent)}% full`}
+              options={COMPACTION_FLOORS.map((percent) => ({ label: `from ${String(percent)}% full`, value: String(percent) }))}
+              onChoose={(percent) => chooseRule({ compactFromPercent: Number(percent) })}
+            />
+          </span>
+        </div>
+        <div className={cx(row, inset)} data-agent-rule="return">
+          <span className="w-[72px] flex-none text-muted">Return</span>
+          <span role="group" aria-label={named(name, "After the reset")} className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="refresh"
+              value={shownRules.returnOnReset === undefined ? UNCHOSEN : shownRules.returnOnReset ? RETURN_WORDS.back : RETURN_WORDS.stay}
+              options={[{ label: RETURN_WORDS.back, value: "back" }, { label: RETURN_WORDS.stay, value: "stay" }]}
+              onChoose={(choice) => chooseRule({ returnOnReset: choice === "back" })}
+            />
+          </span>
+        </div>
+        {refusal === undefined ? null : (
+          <div className={cx(row, inset)} data-agent-rule="refusal-return">
+            <span className="w-[72px] flex-none text-muted">Back</span>
+            <span role="group" aria-label={named(name, "After a refusal")} className="min-w-0 flex-1">
+              <IntakeChoice
+                icon="refresh"
+                value={REFUSAL_RETURN_WORDS[refusalReturnOf(refusal)]}
+                options={REFUSAL_RETURNS.map((move) => ({ label: REFUSAL_RETURN_WORDS[move], value: move }))}
+                onChoose={(move) => {
+                  const chosen = REFUSAL_RETURNS.find((each) => each === move)
+                  if (chosen !== undefined) chooseRule({ returnAfterRefusal: chosen })
+                }}
+              />
+            </span>
+          </div>
+        )}
+      </>
+    )
+    const ladderBlock = (name: string, ladder: AgentLadder) => {
+      const writeLadder = (next: AgentLadder | null) => configure({ ladders: { [name]: next } })
+      const rungs = ladder.rungs
+      const withRungs = (next: readonly AgentChoice[]) => writeLadder(next.length === 0 ? null : { ...ladder, rungs: next })
+      const withRung = (index: number, rung: AgentChoice) => withRungs(rungs.map((each, at) => (at === index ? rung : each)))
+      const moved = (index: number, by: -1 | 1) => {
+        const next = [...rungs]
+        const [rung] = next.splice(index, 1)
+        next.splice(index + by, 0, rung!)
+        withRungs(next)
+      }
+      const serve = (stationId: string, on: boolean) => {
+        if (!on) {
+          writeLadder({ ...ladder, stations: ladder.stations.filter((id) => id !== stationId) })
+          return
+        }
+        const others = Object.fromEntries(Object.entries(ladders)
+          .filter(([other, each]) => other !== name && each.stations.includes(stationId))
+          .map(([other, each]) => [other, { ...each, stations: each.stations.filter((id) => id !== stationId) }]))
+        configure({ ladders: { ...others, [name]: { ...ladder, stations: [...ladder.stations, stationId] } } })
+      }
+      const onRefusal = ladder.onRefusal
+      return (
+        <div key={name} data-agent-ladder={name}>
+          {isOneOfMany ? (
+            <div className={cx(row, inset)}>
+              <span className="w-[72px] flex-none text-muted">Ladder</span>
+              <span className="min-w-0 flex-1 truncate font-mono">{name}</span>
+              <IconButton name="trash" label={`Remove the ladder ${name}`} size={13} box={24} tone="faint" onClick={() => writeLadder(null)} />
+            </div>
+          ) : null}
+          {servesRow(name, ladder.stations, serve)}
+          {rungs.map((rung, index) => (
+            <div key={`${index}:${rung.program}`} className={cx(row, inset)} data-agent-rung={index + 1}>
+              <span className="w-[72px] flex-none text-muted">{index === 0 ? "Fallback" : ""} <span className="font-mono text-fact">{index + 1}</span></span>
+              <div className="min-w-0 flex-1">
+                <AgentChoiceEditor label={named(name, `Fallback ${index + 1}`)} value={rung} {...withPreview(held.ladderPreviews?.[name]?.[index])} programs={programs} accounts={accounts} onChange={(next) => withRung(index, { ...next, program: next.program ?? rung.program })} />
+              </div>
+              <IconButton name="chevron_d" label={`Move ${named(name, "fallback")} ${index + 1} up`} size={13} box={24} tone="faint" className="rotate-180" disabled={index === 0} onClick={() => moved(index, -1)} />
+              <IconButton name="chevron_d" label={`Move ${named(name, "fallback")} ${index + 1} down`} size={13} box={24} tone="faint" disabled={index === rungs.length - 1} onClick={() => moved(index, 1)} />
+              <IconButton name="trash" label={`Remove ${named(name, "fallback")} ${index + 1}`} size={13} box={24} tone="faint" onClick={() => withRungs(rungs.filter((_, at) => at !== index))} />
+            </div>
+          ))}
+          <div className={cx(row, inset)}>
+            <span className="w-[72px] flex-none" />
+            <span className="min-w-0 flex-1" />
+            {offer(named(name, "Add fallback"), (program) => writeLadder({ ...ladder, rungs: [...rungs, { program }] }))}
+          </div>
+          <div className={cx(row, inset)} data-agent-refusal="">
+            <span className="w-[72px] flex-none text-muted">Refused</span>
+            {onRefusal === undefined ? (
+              <>
+                <span className="min-w-0 flex-1 truncate text-muted">None — a refused turn stops</span>
+                {offer(named(name, "Set refusal fallback"), (program) => writeLadder({ ...ladder, onRefusal: { program } }))}
+              </>
+            ) : (
+              <>
+                <div className="min-w-0 flex-1">
+                  <AgentChoiceEditor label={named(name, "On a refusal")} value={onRefusal} programs={programs} accounts={accounts} onChange={(next) => writeLadder({ ...ladder, onRefusal: { ...next, program: next.program ?? onRefusal.program } })} />
+                </div>
+                <IconButton name="x" label={`Clear the ${named(name, "refusal fallback")}`} size={13} box={24} tone="faint" onClick={() => writeLadder({ rungs: ladder.rungs, rules: ladder.rules, stations: ladder.stations })} />
+              </>
+            )}
+          </div>
+          {rulesRows(name, ladder.rules, (change) => writeLadder({ ...ladder, rules: { ...ladder.rules, ...change } }), onRefusal === undefined ? undefined : ladder.rules)}
+        </div>
+      )
     }
+    const draftBlock = (drafted: FallbackDraft) => (
+      <div data-agent-ladder={drafted.name}>
+        {isOneOfMany ? (
+          <div className={cx(row, inset)}>
+            <span className="w-[72px] flex-none text-muted">Ladder</span>
+            <span className="min-w-0 flex-1 truncate font-mono">{drafted.name}</span>
+          </div>
+        ) : null}
+        {servesRow(drafted.name, drafted.stations, (stationId, on) =>
+          setDraft({ ...drafted, stations: on ? [...drafted.stations, stationId] : drafted.stations.filter((id) => id !== stationId) }))}
+        <div className={cx(row, inset)} data-agent-rung="1">
+          <span className="w-[72px] flex-none text-muted">Fallback <span className="font-mono text-fact">1</span></span>
+          <div className="min-w-0 flex-1">
+            <AgentChoiceEditor label={named(drafted.name, "Fallback 1")} value={drafted.rung} programs={programs} accounts={accounts} onChange={(next) => redraft({ ...drafted, rung: { ...next, program: next.program ?? drafted.rung.program } })} />
+          </div>
+          <IconButton name="x" label={`Discard the ${named(drafted.name, "new fallback")}`} size={13} box={24} tone="faint" onClick={() => setDraft(null)} />
+        </div>
+        {rulesRows(drafted.name, drafted.rules, (change) => redraft({ ...drafted, rules: { ...drafted.rules, ...change } }), undefined)}
+      </div>
+    )
+    const typedName = newLadder.trim()
+    const canAdd = typedName !== "" && !Object.hasOwn(ladders, typedName) && drafting === null
     return (
       <div data-agent-policy={held.machine}>
         <div className={cx(row, inset)} data-agent-default="">
@@ -328,113 +478,35 @@ export function AgentSettings({
             </>
           )}
         </div>
-        {rungs.map((rung, index) => (
-          <div key={`${index}:${rung.program}`} className={cx(row, inset)} data-agent-rung={index + 1}>
-            <span className="w-[72px] flex-none text-muted">{index === 0 ? "Fallback" : ""} <span className="font-mono text-fact">{index + 1}</span></span>
-            <div className="min-w-0 flex-1">
-              <AgentChoiceEditor label={`Fallback ${index + 1}`} value={rung} {...withPreview(held.rungPreviews?.[index])} programs={programs} accounts={accounts} onChange={(next) => configure(withRung(index, { ...next, program: next.program ?? rung.program }))} />
-            </div>
-            <IconButton name="chevron_d" label={`Move fallback ${index + 1} up`} size={13} box={24} tone="faint" className="rotate-180" disabled={index === 0} onClick={() => configure(moved(index, -1))} />
-            <IconButton name="chevron_d" label={`Move fallback ${index + 1} down`} size={13} box={24} tone="faint" disabled={index === rungs.length - 1} onClick={() => configure(moved(index, 1))} />
-            <IconButton name="trash" label={`Remove fallback ${index + 1}`} size={13} box={24} tone="faint" onClick={() => configure(withRungs(rungs.filter((_, at) => at !== index)))} />
-          </div>
-        ))}
-        {drafting === null ? null : (
-          <div className={cx(row, inset)} data-agent-rung="1">
-            <span className="w-[72px] flex-none text-muted">Fallback <span className="font-mono text-fact">1</span></span>
-            <div className="min-w-0 flex-1">
-              <AgentChoiceEditor label="Fallback 1" value={drafting.rung} programs={programs} accounts={accounts} onChange={(next) => redraft({ ...drafting, rung: { ...next, program: next.program ?? drafting.rung.program } })} />
-            </div>
-            <IconButton name="x" label="Discard the new fallback" size={13} box={24} tone="faint" onClick={() => setDraft(null)} />
-          </div>
-        )}
-        {fallback === null && drafting === null ? (
+        {names.map((name) => ladderBlock(name, ladders[name]!))}
+        {drafting === null ? null : draftBlock(drafting)}
+        {names.length === 0 && drafting === null ? (
           <div className={cx(row, inset)}>
             <span className="w-[72px] flex-none text-muted">Fallback</span>
             <span className="min-w-0 flex-1 truncate text-muted">None — a spent agent waits for its limit to reset</span>
-            {offer("Add fallback", (program) => setDraft({ rung: { program }, rules: {} }))}
+            {offer("Add fallback", (program) => setDraft({ name: FIRST_LADDER, stations: held.stations.map((station) => station.stationId), rung: { program }, rules: {} }))}
           </div>
         ) : null}
-        {fallback === null ? null : (
-          <>
-            <div className={cx(row, inset)}>
-              <span className="w-[72px] flex-none" />
-              <span className="min-w-0 flex-1" />
-              {offer("Add fallback", (program) => configure({ fallback: { ...fallback, rungs: [...rungs, { program }] } }))}
-            </div>
-            <div className={cx(row, inset)} data-agent-refusal="">
-              <span className="w-[72px] flex-none text-muted">Refused</span>
-              {fallback.onRefusal === undefined ? (
-                <>
-                  <span className="min-w-0 flex-1 truncate text-muted">None — a refused turn stops</span>
-                  {offer("Set refusal fallback", (program) => configure({ fallback: { ...fallback, onRefusal: { program } } }))}
-                </>
-              ) : (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <AgentChoiceEditor label="On a refusal" value={fallback.onRefusal} programs={programs} accounts={accounts} onChange={(next) => configure({ fallback: { ...fallback, onRefusal: { ...next, program: next.program ?? fallback.onRefusal!.program } } })} />
-                  </div>
-                  <IconButton name="x" label="Clear the refusal fallback" size={13} box={24} tone="faint" onClick={() => configure({ fallback: { rungs: fallback.rungs, rules: fallback.rules } })} />
-                </>
-              )}
-            </div>
-          </>
-        )}
-        {fallback === null && drafting === null ? null : (
-          <>
-            <div className={cx(row, inset)} data-agent-rule="warning">
-              <span className="w-[72px] flex-none text-muted">Warning</span>
-              <span role="group" aria-label="On a warning" className="min-w-0 flex-1">
-                <IntakeChoice
-                  icon="bolt"
-                  value={shownRules.onWarning === undefined ? UNCHOSEN : WARNING_WORDS[shownRules.onWarning]}
-                  options={WARNING_MOVES.map((move) => ({ label: WARNING_WORDS[move], value: move }))}
-                  onChoose={(move) => {
-                    const chosen = WARNING_MOVES.find((each) => each === move)
-                    if (chosen !== undefined) chooseRule({ onWarning: chosen })
-                  }}
-                />
-              </span>
-            </div>
-            <div className={cx(row, inset)} data-agent-rule="compaction">
-              <span className="w-[72px] flex-none text-muted">Compact</span>
-              <span role="group" aria-label="Compact from" className="min-w-0 flex-1">
-                <IntakeChoice
-                  icon="package"
-                  value={shownRules.compactFromPercent === undefined ? UNCHOSEN : `from ${String(shownRules.compactFromPercent)}% full`}
-                  options={COMPACTION_FLOORS.map((percent) => ({ label: `from ${String(percent)}% full`, value: String(percent) }))}
-                  onChoose={(percent) => chooseRule({ compactFromPercent: Number(percent) })}
-                />
-              </span>
-            </div>
-            <div className={cx(row, inset)} data-agent-rule="return">
-              <span className="w-[72px] flex-none text-muted">Return</span>
-              <span role="group" aria-label="After the reset" className="min-w-0 flex-1">
-                <IntakeChoice
-                  icon="refresh"
-                  value={shownRules.returnOnReset === undefined ? UNCHOSEN : shownRules.returnOnReset ? RETURN_WORDS.back : RETURN_WORDS.stay}
-                  options={[{ label: RETURN_WORDS.back, value: "back" }, { label: RETURN_WORDS.stay, value: "stay" }]}
-                  onChoose={(choice) => chooseRule({ returnOnReset: choice === "back" })}
-                />
-              </span>
-            </div>
-            {fallback?.onRefusal === undefined ? null : (
-              <div className={cx(row, inset)} data-agent-rule="refusal-return">
-                <span className="w-[72px] flex-none text-muted">Back</span>
-                <span role="group" aria-label="After a refusal" className="min-w-0 flex-1">
-                  <IntakeChoice
-                    icon="refresh"
-                    value={REFUSAL_RETURN_WORDS[refusalReturnOf(fallback.rules)]}
-                    options={REFUSAL_RETURNS.map((move) => ({ label: REFUSAL_RETURN_WORDS[move], value: move }))}
-                    onChoose={(move) => {
-                      const chosen = REFUSAL_RETURNS.find((each) => each === move)
-                      if (chosen !== undefined) chooseRule({ returnAfterRefusal: chosen })
-                    }}
-                  />
-                </span>
-              </div>
+        {names.length === 0 ? null : (
+          <div className={cx(row, inset)} data-agent-new-ladder="">
+            <span className="w-[72px] flex-none text-muted">Ladder</span>
+            <span className="min-w-0 flex-1">
+              <input
+                type="text"
+                aria-label="New ladder name"
+                placeholder="ladder name"
+                value={newLadder}
+                onChange={(event) => setNewLadder(event.target.value)}
+                className="h-6 w-[200px] min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none"
+              />
+            </span>
+            {firstProgram === undefined ? null : (
+              <Press kind="quiet" size={pressSize} icon="plus" disabled={!canAdd} onClick={() => {
+                setDraft({ name: typedName, stations: [], rung: { program: firstProgram }, rules: {} })
+                setNewLadder("")
+              }}>Add ladder</Press>
             )}
-          </>
+          </div>
         )}
         <div className={cx(row, inset)} data-agent-release="">
           <span className="w-[72px] flex-none text-muted">Release</span>

@@ -68,8 +68,10 @@ the fallback ladder (that same Claude Code, then Pi on `litellm` /
 `anthropic/us/claude-opus-5-5` at medium) and the fallback's rules (a usage
 warning changes nothing; a spent limit moves the conversation; compaction
 from 20% full — also the floor the PRs station's cold compaction reads; back
-when the limit resets), written together as one
-`fallback`: a ladder never stands without its rules. Its `permissions` name
+when the limit resets), written together as the ladder `default` under
+`ladders`, which names the stations it serves (every station here): a ladder
+never stands without its rules, and a station no ladder names has no
+fallback. Its `permissions` name
 the Safety station as the checker of Tend's permission gate and gate the
 `tend` door; add `claude-code`, `codex`, `opencode` or `pi` to `gated` to
 have those programs' own tool calls judged too. It is not

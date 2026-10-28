@@ -365,6 +365,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-210 — A hosted station whose source moves on mid-transfer, or whose machine's channel drops, syncs again instead of showing "refused"](upkeep/issues/210-a-moved-source-or-down-channel-retries-the-hosted-sync.md) | bug | done |
 | [UPK-211 — A PR lease follows its holder's handoff to Pull Requests, so a waiting asker gets it](upkeep/issues/211-a-pr-lease-follows-its-handoff-to-pull-requests.md) | bug | done |
 | [UPK-212 — A large PRs ledger no longer saturates the daemon's main thread](upkeep/issues/212-a-large-prs-ledger-no-longer-saturates-the-daemon.md) | bug | done |
+| [UPK-213 — Named ladders serve stations, station fences bound every route, and a spawn resolves its agent where it lands](upkeep/issues/213-named-ladders-serve-stations-inside-their-fences.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

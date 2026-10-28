@@ -1,5 +1,6 @@
 import type { AgentChoice, FallbackRules, UsageLimit } from "../../../../packages/tend/src/index"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
+import { allowed, type Fence } from "./agent-fence"
 import { freeAt, markEndOf, RATE_LIMIT_HOLD_MS } from "./agent-availability"
 import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
 
@@ -13,11 +14,6 @@ export type Standing = { readonly route: Route; readonly home: Home | undefined 
 
 export type Ladder = { readonly rungs: readonly Route[]; readonly rules: FallbackRules }
 
-/** What a station may run on; a fence that names no programs allows them all. */
-export type Fence = { readonly programs?: readonly string[] }
-
-export const ALLOW_EVERYTHING: Fence = Object.freeze({})
-
 export type RoutingEvent =
   | { readonly kind: "limit"; readonly limit: UsageLimit }
   | { readonly kind: "wake" }
@@ -28,12 +24,11 @@ export type Decision =
   | { readonly kind: "move"; readonly to: Route; readonly why: { readonly kind: "left"; readonly limit: UsageLimit } | { readonly kind: "freed" } }
   | { readonly kind: "hold"; readonly until: number | null }
 
+export { ALLOW_EVERYTHING, allowed, ladderCrossing, refusalRouteOf, type Fence } from "./agent-fence"
+
 export type Mark = { readonly program: string; readonly account?: string; readonly window: string; readonly until: string | null }
 
 const STAY: Decision = Object.freeze({ kind: "stay" })
-
-export const allowed = (fence: Fence, route: Route): string | undefined =>
-  fence.programs === undefined || fence.programs.includes(route.program) ? undefined : `The agent "${route.program}" is outside this station's fence.`
 
 /** The first moment one of these spent routes is free, `null` when only a
  *  probe or a sign-in can tell. */

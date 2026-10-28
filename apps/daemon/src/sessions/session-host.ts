@@ -11,6 +11,7 @@ import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, 
 import type { PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
+import { ALLOW_EVERYTHING, type Fence } from "../conversations/agent-fence"
 import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelGate } from "../conversations/model-limits"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
@@ -457,6 +458,7 @@ export type HostingPort = {
   agentProgram(stationId: string): AgentProgram | undefined
   agentPrograms(stationId: string): readonly AgentProgram[]
   modelGate?(stationId: string): StationModelGate | undefined
+  fenceOf?(stationId: string): Fence
   resolvesAs?(stationId: string): string
   catalogGeneration?(stationId: string): object | undefined
   catalogReadScope?(stationId: string, generation: object): DaemonScope | undefined
@@ -1887,6 +1889,7 @@ export const createSessionHost = (options: {
       hostingPort?.agentProgram(input.stationId),
       hostingPort?.agentPrograms?.(input.stationId) ?? [],
       hostingPort?.modelGate?.(input.stationId),
+      hostingPort?.fenceOf?.(input.stationId) ?? ALLOW_EVERYTHING,
     )
 
   const replacedLaunchesReported = new Set<string>()

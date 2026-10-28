@@ -22,7 +22,7 @@ test("owned agent settings use the real private policy writer with an explicit m
     const unknown = await prepareOwnedAgentPolicy(world, "configured", "unknown")
     expect((await unknown.policy()).stations[0]!.programs[0]!.catalog).toMatchObject({ status: "unavailable" })
     const fallback = await prepareOwnedAgentPolicy(world, "fallback")
-    expect((await fallback.policy()).fallback?.rungs).toHaveLength(2)
+    expect((await fallback.policy()).ladders.default?.rungs).toHaveLength(2)
     expect(world.writer.current().stations[0]!.sessions).toEqual([])
   } finally { await closeWorlds() }
 }, 60000)

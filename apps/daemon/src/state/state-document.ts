@@ -32,8 +32,8 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ProviderRefusal } from "../../../../packages/tend/src/index"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { CONTENT_FILTERED, MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, REQUEST_PROGRESS_MAX_LENGTH, isRequestProgressNote, LINE_BREAK, type MessageMeta, type MessageParty, type SendWhen, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentLadder, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem, type ProviderRefusal } from "../../../../packages/tend/src/index"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadders, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
@@ -306,7 +306,7 @@ export type StationDefaults = {
 
 export type AgentPolicyRecord = {
   default?: AgentChoice
-  fallback?: AgentFallback
+  ladders?: Record<string, AgentLadder>
   handoff?: string
   release?: AgentRelease
   permissions?: AgentPermissions
@@ -1472,10 +1472,10 @@ const decodeView = (
 
 export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["default", "fallback", "handoff", "release", "permissions"], where)
+  expectKeys(value, [], ["default", "ladders", "handoff", "release", "permissions"], where)
   return {
     ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`, refuse) } : {}),
-    ...(Object.hasOwn(value, "fallback") ? { fallback: decodeAgentFallback(value.fallback, `${where}.fallback`, refuse) } : {}),
+    ...(Object.hasOwn(value, "ladders") ? { ladders: decodeAgentLadders(value.ladders, `${where}.ladders`, refuse) } : {}),
     ...(Object.hasOwn(value, "handoff") ? { handoff: expectString(value.handoff, `${where}.handoff`) } : {}),
     ...(Object.hasOwn(value, "release") ? { release: decodeAgentRelease(value.release, `${where}.release`, refuse) } : {}),
     ...(Object.hasOwn(value, "permissions") ? { permissions: decodeAgentPermissions(value.permissions, `${where}.permissions`, refuse) } : {}),

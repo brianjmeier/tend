@@ -1,4 +1,5 @@
 import { testIds } from "../test-support/ids"
+import { ALLOW_EVERYTHING } from "./agent-fence"
 import { createSessionHost } from "../sessions/session-host"
 import { afterEach, describe, expect, test } from "bun:test"
 import { chmod } from "node:fs/promises"
@@ -102,7 +103,7 @@ describe("a usage limit", () => {
         availabilityOf: () => availability,
         overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
       },
-      programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined,
+      programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => strategies,
       signedOut: async (notice) => { notices.push(notice) },
     }
@@ -115,7 +116,7 @@ describe("a usage limit", () => {
   const STAYING: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
 
   const governedBy = async (writer: StateWriter, fallback: AgentChoice[], handoff?: string): Promise<void> => {
-    await writer.write(document => ({ ...document, agents: { fallback: { rungs: fallback, rules: STAYING }, ...(handoff === undefined ? {} : { handoff }) } }))
+    await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: fallback, rules: STAYING, stations: ["workers"] } }, ...(handoff === undefined ? {} : { handoff }) } }))
   }
 
   const settledAfterMove = async (host: ConversationHost, writer: StateWriter, id: string, message: string): Promise<void> => {
@@ -599,7 +600,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
-    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } } }))
+    await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: ["workers"] } } } }))
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Handed", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
@@ -671,7 +672,7 @@ describe("a usage limit", () => {
 
     test("rules that do not go back keep a moved conversation on the fallback after the reset", async () => {
       const { host, writer, id, passReset } = await movedBeforeReset()
-      await writer.write(document => ({ ...document, agents: { ...document.agents, fallback: { ...document.agents!.fallback!, rules: { ...STAYING, returnOnReset: false, probes: [] } } } }))
+      await writer.write(document => ({ ...document, agents: { ...document.agents, ladders: { default: { ...document.agents!.ladders!.default!, rules: { ...STAYING, returnOnReset: false, probes: [] } } } } }))
       await passReset()
       await settledAfterMove(host, writer, id, "still here")
       expect(runOf(writer, id).program).toBe("fake-b")
@@ -988,7 +989,7 @@ describe("a usage limit", () => {
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
       const launches: ChildSpawn[] = []
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED), spawnProcess: spawnCapturing((input) => launches.push(input)) })
-      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING } } }))
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING, stations: ["workers"] } } } }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Probed", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await sessionLinesOf(writer, id, "fake-b", 5)
@@ -1011,7 +1012,7 @@ describe("a usage limit", () => {
       const source = limitedAgent("fake-a", UNTIMED, true, 40, [CUE, "Reply with one word."])
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
-      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING } } }))
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING, stations: ["workers"] } } } }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Still spent", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await sessionLinesOf(writer, id, "fake-b", 5)
@@ -1033,7 +1034,7 @@ describe("a usage limit", () => {
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
       marks.push(...marked)
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
-      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules } } }))
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules, stations: ["workers"] } } } }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Held", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
@@ -1075,7 +1076,7 @@ describe("a usage limit", () => {
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
       marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
-      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING, stations: ["workers"] } } } }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Home first", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
       await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
@@ -1106,7 +1107,7 @@ describe("a usage limit", () => {
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
       marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
-      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING, stations: ["workers"] } } } }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Glance first", program: source }, "first attempt")
       glance = () => runOf(writer, id).summary.waitingForAgent
       await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
@@ -1136,7 +1137,7 @@ describe("a usage limit", () => {
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
       marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
       const { host, writer } = await world({ policy, report: (label) => { reported.push(label) }, ...turnedBy(clock, STARTED) })
-      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
+      await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING, stations: ["workers"] } } } }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Back mid-turn", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
       await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
@@ -1210,7 +1211,7 @@ describe("a usage limit", () => {
         clock: realClock,
       })
       const notices: SignedOutNotice[] = []
-      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, strategies: () => [], signedOut: async (notice) => { notices.push(notice) } }
+      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, strategies: () => [], signedOut: async (notice) => { notices.push(notice) } }
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       accounts.onSignedIn((program, account) => { host.accountSignedIn(program, account) })
       await governedBy(writer, [{ program: "claude-code" }, { program: "fake-gone" }])
@@ -1271,7 +1272,7 @@ describe("a usage limit", () => {
       let sessions: ReturnType<typeof createSessionHost> | undefined
       const policy: ConversationPolicy = {
         accounts,
-        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined,
+        programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
         strategies: () => [],
         signedOut: (notice) => sessions!.signedOut(notice),
       }

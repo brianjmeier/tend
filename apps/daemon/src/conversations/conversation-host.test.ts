@@ -1,4 +1,5 @@
 import { plentyOfMemory } from "../test-support/memory"
+import { ALLOW_EVERYTHING } from "./agent-fence"
 import { createMemoryAdmission, GIB, WAITING_RECHECK_MS } from "../machines/memory-admission"
 import { testIds } from "../test-support/ids"
 import { STATION_CLOSURE } from "../sessions/session-mail"
@@ -1989,7 +1990,7 @@ describe("configured agent launch storage", () => {
     }
     const policy: ConversationPolicy = {
       accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [] },
-      programOf: () => undefined, modelGate: () => undefined,
+      programOf: () => undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},
     }
@@ -2023,6 +2024,46 @@ describe("configured agent launch storage", () => {
     await host.rest(id, "person")
   })
 
+  test("a PRs spawn naming pi lands on tend-prs: the ladder serving the station names the key tag, and Pi launches with LITELLM_KEY_TAG=tend-prs", async () => {
+    const launches: ChildSpawn[] = []
+    const policy: ConversationPolicy = {
+      accounts: {
+        overlayOf: (_program: string, account?: string): Record<string, string> => account === undefined || account === "own" ? {} : { LITELLM_KEY_TAG: account },
+        markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [],
+      },
+      programOf: (_stationId, programId) => programId === fakeProgram.id ? fakeProgram : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
+      strategies: () => [],
+      signedOut: async () => {},
+    }
+    const { host, writer, runtime, directory } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
+    const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    sessions.wireConversations(host)
+    sessions.wireHosting({
+      declaredFacts: () => ({ machine: "local", terminal: "unused", agent: fakeProgram.id }),
+      agentProgram: () => fakeProgram,
+      agentPrograms: () => [fakeProgram],
+      runArrival: async () => {},
+      runPrompted: async () => {},
+      declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {},
+      runSessionRestore: async () => {},
+      mailRelations: () => [],
+    })
+    const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    await writer.write(document => ({
+      ...document,
+      stations: [...document.stations, { ...document.stations[0]!, id: "prs", title: "PRs", sessions: [] }],
+      agents: { ladders: {
+        workers: { rungs: [{ program: "claude-code", account: "work" }, { program: fakeProgram.id, account: "tend-base" }], rules, stations: ["workers"] },
+        prs: { rungs: [{ program: fakeProgram.id, account: "tend-prs" }], rules, stations: ["prs"] },
+      } },
+    }))
+    const { id } = await sessions.userVerbs().spawnInto("prs", { displayName: "Lock keeper", conversation: { keepAlive: false, program: fakeProgram.id } })
+    expect(launches[0]!.env!.LITELLM_KEY_TAG).toBe("tend-prs")
+    expect(runOf(writer, id).configured).toMatchObject({ account: "tend-prs" })
+    await host.rest(id, "person")
+  })
+
   test("configuring effort on a program that wears it on relaunch relaunches the conversation wearing the new effort", async () => {
     const commands: unknown[] = []
     const base = fakeAgent({ executable: process.execPath })
@@ -2036,7 +2077,7 @@ describe("configured agent launch storage", () => {
     }
     const policy: ConversationPolicy = {
       accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [] },
-      programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined,
+      programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},
     }

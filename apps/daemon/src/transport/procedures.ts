@@ -76,7 +76,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages/tend/src/index"
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentLadder, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { decodePageName, decodeStoredFilter } from "../../../../packages/protocol/src/page-filters"
@@ -1502,16 +1502,17 @@ export const buildProcedures = (options: {
     },
     "agents.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "agents.configure", ["machine", "default", "fallback", "handoff", "release", "permissions"])
+      const body = expectOnly(input, "agents.configure", ["machine", "default", "ladders", "handoff", "release", "permissions"])
       const machine = expectString(body.machine, "agents.configure machine")
       if (Object.keys(body).length === 1) {
-        speakably("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
+        speakably("agents.configure takes a default, ladders, a handoff, a release or permissions.")
       }
       const agents = requireAgents()
       if (machine !== agents.machine) speakably(`This daemon keeps the agent policy of ${agents.machine}, not ${machine}.`)
       await agents.configure({
         ...(body.default === undefined ? {} : { default: nullOr(body.default, (choice) => decodeAgentChoice(choice, "default", refuseProcedure)) }),
-        ...(body.fallback === undefined ? {} : { fallback: nullOr(body.fallback, (fallback) => decodeAgentFallback(fallback, "fallback", refuseProcedure)) }),
+        ...(body.ladders === undefined ? {} : { ladders: Object.fromEntries(Object.entries(expectRecord(body.ladders, "ladders")).map(([name, ladder]) =>
+          [name, nullOr(ladder, (written) => decodeAgentLadder(written, `ladders.${name}`, refuseProcedure))])) }),
         ...(body.handoff === undefined ? {} : { handoff: nullOr(body.handoff, (handoff) => expectString(handoff, "handoff")) }),
         ...(body.release === undefined ? {} : { release: nullOr(body.release, (release) => decodeAgentRelease(release, "release", refuseProcedure)) }),
         ...(body.permissions === undefined ? {} : { permissions: nullOr(body.permissions, (permissions) => decodeAgentPermissions(permissions, "permissions", refuseProcedure)) }),

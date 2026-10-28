@@ -21,6 +21,8 @@ import {
   StateDocumentNewerError,
 } from "./state-document-version"
 import { versionsFrom } from "../test-support/state-ladder"
+import { stationLadderOf } from "../conversations/agent-policy"
+import { ALLOW_EVERYTHING, decide, type Ladder, type RoutingEvent, type Standing } from "../conversations/agent-routing"
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 const BUILD = "0.0.1-alpha.16"
@@ -942,9 +944,12 @@ describe("the agent-policy rung", () => {
     document.stations[0]!.defaults = { agent: { program: "codex", effort: "high" } }
     document.agents = {
       default: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, effort: "medium" },
-      fallback: {
-        rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }],
-        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [] },
+      ladders: {
+        default: {
+          rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }],
+          rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [] },
+          stations: ["workers"],
+        },
       },
       handoff: "compact-on-target",
     }
@@ -988,15 +993,63 @@ describe("the agent-policy rung", () => {
     const bad = (agents: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents })
     expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program must be a non-empty string/)
     const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
-    expect(() => restore(bad({ fallback: [{ program: "codex" }] }))).toThrow(/agents\.fallback must be an object/)
-    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }] } }))).toThrow(/agents\.fallback/)
-    expect(() => restore(bad({ fallback: { rungs: [], rules } }))).toThrow(/agents\.fallback\.rungs must be a non-empty array/)
-    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex", wear: "x" }], rules } }))).toThrow(/"wear"/)
+    const ladder = (value: unknown) => bad({ ladders: { default: value } })
+    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }], rules } }))).toThrow(/"fallback"/)
+    expect(() => restore(bad({ ladders: [] }))).toThrow(/agents\.ladders must be an object/)
+    expect(() => restore(ladder([{ program: "codex" }]))).toThrow(/agents\.ladders\.default must be an object/)
+    expect(() => restore(ladder({ rungs: [{ program: "codex" }], stations: [] }))).toThrow(/agents\.ladders\.default/)
+    expect(() => restore(ladder({ rungs: [], rules, stations: [] }))).toThrow(/agents\.ladders\.default\.rungs must be a non-empty array/)
+    expect(() => restore(ladder({ rungs: [{ program: "codex", wear: "x" }], rules, stations: [] }))).toThrow(/"wear"/)
+    expect(() => restore(ladder({ rungs: [{ program: "codex" }], rules, stations: "prs" }))).toThrow(/agents\.ladders\.default\.stations must be an array of station ids/)
+    expect(() => restore(bad({ ladders: { a: { rungs: [{ program: "codex" }], rules, stations: ["prs"] }, b: { rungs: [{ program: "pi" }], rules, stations: ["prs"] } } })))
+      .toThrow(/the station "prs" is served by the ladders "a" and "b"/)
     expect(() => restore(bad({ default: { program: "" } }))).toThrow(/agents\.default\.program must be a non-empty string/)
     expect(() => restore(bad({ ladder: [] }))).toThrow(/"ladder"/)
     expect(() => restore(bad({ rules }))).toThrow(/"rules"/)
-    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20 } } }))).toThrow(/agents\.fallback\.rules/)
-    expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }], rules: { ...rules, onWarning: "later" } } }))).toThrow(/agents\.fallback\.rules\.onWarning/)
+    expect(() => restore(ladder({ rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20 }, stations: [] }))).toThrow(/agents\.ladders\.default\.rules/)
+    expect(() => restore(ladder({ rungs: [{ program: "codex" }], rules: { ...rules, onWarning: "later" }, stations: [] }))).toThrow(/agents\.ladders\.default\.rules\.onWarning/)
+  })
+})
+
+describe("the named-ladders rung", () => {
+  const laddersRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("the one fallback becomes the ladder named default"))
+  const WORK = { program: "claude-code", account: "work" }
+  const PERSONAL = { program: "claude-code", account: "personal" }
+  const TEND_BASE = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }
+  const fallback = {
+    rungs: [WORK, PERSONAL, TEND_BASE],
+    rules: { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] },
+    onRefusal: { program: "pi", account: "own", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } },
+  }
+
+  test("is the last rung", () => {
+    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("the one fallback becomes ladders.default serving every station, and every station walks it as it walked the fallback", () => {
+    const legacy = documentOf([configuredSession("talk")])
+    legacy.stations.push({ id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] })
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.schemaVersion = laddersRung
+    raw.agents = { default: WORK, fallback, release: { afterIdleMinutes: 15 } }
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(laddersRung))
+    expect(restored.document.agents).toEqual({ default: WORK, ladders: { default: { ...fallback, stations: ["workers", "prs"] } }, release: { afterIdleMinutes: 15 } })
+    const ledger = { at: NOW, marks: [{ program: "claude-code", account: "work" }] }
+    const events: readonly RoutingEvent[] = [{ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "rejected" } }, { kind: "wake" }, { kind: "idle" }]
+    const standings: readonly Standing[] = [WORK, PERSONAL, TEND_BASE].map((route) => ({ route, home: { kind: "ladder" } }))
+    const walks = (ladder: Ladder) => standings.flatMap((standing) => events.map((event) => decide({ standing, event, ladder, fence: ALLOW_EVERYTHING, ledger })))
+    for (const stationId of ["workers", "prs"]) {
+      expect(walks(stationLadderOf(restored.document.agents, stationId)!)).toEqual(walks(fallback))
+    }
+    expect(stationLadderOf(restored.document.agents, "shells")).toBeUndefined()
+  })
+
+  test("a document with no fallback names no ladder", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([]), BUILD))
+    raw.schemaVersion = laddersRung
+    raw.agents = { default: WORK }
+    expect(restore(raw).document.agents).toEqual({ default: WORK })
   })
 })
 
@@ -1123,7 +1176,7 @@ describe("the bare-model rung", () => {
     expect(restored.document.archived[0]!.session.run).toMatchObject({ configured: { model: { provider: "litellm", modelId: "sol" } } })
     expect(restored.document.agents).toEqual({
       default: bareOpus,
-      fallback: { rungs: [bareOpus, { ...kimi, account: "own" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, onRefusal: { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, account: "own" } },
+      ladders: { default: { rungs: [bareOpus, { ...kimi, account: "own" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, onRefusal: { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, account: "own" }, stations: ["workers"] } },
     })
     expect(restored.document.composer).toEqual({ recents: [{ modelId: "opus" }, { provider: "litellm", modelId: "sol" }] })
     const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
@@ -1262,7 +1315,7 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 9)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
@@ -1298,17 +1351,17 @@ describe("the probes rung", () => {
   test("a ladder written before it carries no probes", () => {
     const restored = restore(atVersionBefore({ fallback: { rungs: [{ program: "codex" }], rules }, handoff: "compact-on-target" }))
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(probesRung))
-    expect(restored.document.agents as unknown).toMatchObject({ fallback: { rungs: [{ program: "codex" }], rules: { ...rules, probes: [] } }, handoff: "compact-on-target" })
+    expect(restored.document.agents as unknown).toMatchObject({ ladders: { default: { rungs: [{ program: "codex" }], rules: { ...rules, probes: [] } } }, handoff: "compact-on-target" })
     expect(restore(atVersionBefore({ default: { program: "codex" } })).document.agents).toEqual({ default: { program: "codex" } })
   })
 
   test("a current ladder keeps its probes, and a malformed probe is refused for what it is", () => {
     const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
-    const document = { ...emptyStateDocument(), agents: { fallback: { rungs: [{ program: "pi" }], rules: { ...rules, onWarning: "stay" as const, probes: [probe] } } } }
+    const document = { ...emptyStateDocument(), agents: { ladders: { default: { rungs: [{ program: "pi" }], rules: { ...rules, onWarning: "stay" as const, probes: [probe] }, stations: [] } } } }
     const again = restore(JSON.parse(encodeStateDocumentFile(document, BUILD)))
     expect(again.migrations).toEqual([])
     expect(again.document.agents).toEqual(document.agents)
-    const bad = (probes: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents: { fallback: { rungs: [{ program: "pi" }], rules: { ...rules, probes } } } })
+    const bad = (probes: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents: { ladders: { default: { rungs: [{ program: "pi" }], rules: { ...rules, probes }, stations: [] } } } })
     expect(() => restore(bad([{ ...probe, everyMinutes: 0 }]))).toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
     expect(() => restore(bad([{ program: "pi", everyMinutes: 15 }]))).toThrow(/probes\[0\]/)
     expect(() => restore(bad({}))).toThrow(/probes must be an array/)
@@ -1328,17 +1381,17 @@ describe("the refusal-fallback rung", () => {
   test("a ladder written before it is seeded once with Kimi K3 on Pi through litellm", () => {
     const restored = restore(atVersionBefore({ fallback: { rungs: [{ program: "codex" }], rules }, handoff: "compact-on-target" }))
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(refusalRung))
-    expect(restored.document.agents).toEqual({ fallback: { rungs: [{ program: "codex" }], rules, onRefusal: { ...kimi, account: "own" } }, handoff: "compact-on-target" } as never)
+    expect(restored.document.agents).toEqual({ ladders: { default: { rungs: [{ program: "codex" }], rules, onRefusal: { ...kimi, account: "own" }, stations: [] } }, handoff: "compact-on-target" } as never)
   })
 
   test("a refusal fallback already written is kept, a policy without a ladder gains none, and a current document is not seeded again", () => {
     const codex = { program: "codex", effort: "high" }
-    expect(restore(atVersionBefore({ fallback: { rungs: [{ program: "pi" }], rules, onRefusal: codex } })).document.agents?.fallback?.onRefusal).toEqual(codex)
+    expect(restore(atVersionBefore({ fallback: { rungs: [{ program: "pi" }], rules, onRefusal: codex } })).document.agents?.ladders?.default?.onRefusal).toEqual(codex)
     expect(restore(atVersionBefore({ default: { program: "codex" } })).document.agents).toEqual({ default: { program: "codex" } })
-    const document = { ...emptyStateDocument(), agents: { fallback: { rungs: [{ program: "pi" }], rules: { ...rules, onWarning: "stay" as const } } } }
+    const document = { ...emptyStateDocument(), agents: { ladders: { default: { rungs: [{ program: "pi" }], rules: { ...rules, onWarning: "stay" as const }, stations: [] } } } }
     const again = restore(JSON.parse(encodeStateDocumentFile(document, BUILD)))
     expect(again.migrations).toEqual([])
-    expect(again.document.agents?.fallback?.onRefusal).toBeUndefined()
+    expect(again.document.agents?.ladders?.default?.onRefusal).toBeUndefined()
   })
 })
 
@@ -1353,7 +1406,7 @@ describe("the Pi credential rung", () => {
   }
 
   test("comes just before the conversation-home rung", () => {
-    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 2)
+    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 3)
   })
 
   test("a Pi rung or choice with no account runs on credential own; one with an account and other programs are kept", () => {
@@ -1367,7 +1420,7 @@ describe("the Pi credential rung", () => {
     const own = { ...plan, account: "own" }
     expect(restored.document.agents).toEqual({
       default: own,
-      fallback: { rungs: [{ program: "claude-code" }, own, tagged], rules: { ...rules, probes: [{ ...probe, account: "own" }] }, onRefusal: own },
+      ladders: { default: { rungs: [{ program: "claude-code" }, own, tagged], rules: { ...rules, probes: [{ ...probe, account: "own" }] }, onRefusal: own, stations: ["workers"] } },
     } as never)
     expect(restored.document.stations[0]!.defaults).toEqual({ agent: { program: "pi", account: "own" } })
     const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
@@ -1406,7 +1459,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 12)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 13)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1433,7 +1486,7 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 11)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 12)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
@@ -1450,7 +1503,7 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 10)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 11)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
@@ -1489,7 +1542,7 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 9)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 10)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
@@ -1523,7 +1576,7 @@ describe("the mail-when rung", () => {
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
   test("comes just before the conversation-rest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
@@ -1556,7 +1609,7 @@ describe("the conversation-rest rung", () => {
   }
 
   test("is the newest rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 7)
   })
 
   test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
@@ -1647,7 +1700,7 @@ describe("the questions a session asked the person", () => {
 
   test("are none in a document written before sessions kept them", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
-    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 5, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
+    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 6, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
     expect(restoreStateDocument(older, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.asks).toEqual([])
   })
 })
@@ -1656,9 +1709,9 @@ describe("the session-moves rung", () => {
   const movesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the stations it moved away from"))
 
   test("comes just before the refusal-fallback rung, and a document from before it climbs with its sessions unmoved", () => {
-    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { schemaVersion: number }
-    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 4 }, { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 5 }, { now: NOW, buildId: BUILD })
     expect(restored.document.stations[0]!.sessions[0]!.movedFrom).toBeUndefined()
   })
 
@@ -1683,8 +1736,8 @@ describe("the conversation-home rung", () => {
     return { ...written, schemaVersion: homeRung }
   }
 
-  test("is the last rung", () => {
-    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the named-ladders rung", () => {
+    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("turns where a limit moved a conversation from into its home ladder, keeping where it left from for the lane", () => {

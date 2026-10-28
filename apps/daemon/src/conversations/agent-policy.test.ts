@@ -5,7 +5,7 @@ import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
 import { ALLOW_EVERYTHING, decide } from "./agent-routing"
-import { NO_AGENT_OVERRIDE, fallbackLadderOf, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, stationAgentsOf, type AgentLayers, type ExhaustionLedger } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, resolveStationChoice, stationAgentsOf, stationLadderOf, type AgentLayers, type ExhaustionLedger, type StationAgents } from "./agent-policy"
 
 const leaveFor = (rungs: readonly AgentChoice[], current: AgentChoice, ledger: ExhaustionLedger): AgentChoice | undefined => {
   const decision = decide({
@@ -176,7 +176,7 @@ test("Settings reports the station's and machine default's actual policy choice 
     machine: "dev-brian", accounts,
     writer: { current: () => document, write: async update => { document = update(document); return document } },
     stations: {
-      stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["codex", "claude-code"], models: undefined }),
+      stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["codex", "claude-code"], models: undefined, fence: ALLOW_EVERYTHING }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: programs.map(program => ({ id: program.id, label: program.label ?? program.id, state: "installed" as const, available: true })) }),
       programForPreview: ({ program }) => programs.find(candidate => candidate.id === program),
       models: async ({ program }) => ({ status: "ok" as const, sourceProgram: program, commands: { commands: [] }, thinkingLevels: { levels: [] }, stats: null,
@@ -193,10 +193,10 @@ test("Settings reports the station's and machine default's actual policy choice 
   const changed = await settings.policy()
   expect(changed.stations[0]?.launchPreview).toMatchObject({ program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", name: "Opus 5.5" }, effort: { kind: "named", name: "max" } })
   expect(changed.defaultPreview).toEqual(changed.stations[0]?.launchPreview)
-  expect(changed.rungPreviews).toBeUndefined()
-  await settings.configure({ fallback: { rungs: [{ program: "codex" }, { program: "claude-code", effort: "low" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })
+  expect(changed.ladderPreviews).toBeUndefined()
+  await settings.configure({ ladders: { default: { rungs: [{ program: "codex" }, { program: "claude-code", effort: "low" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }, stations: ["workers"] } } })
   const laddered = await settings.policy()
-  expect(laddered.rungPreviews).toMatchObject([
+  expect(laddered.ladderPreviews?.default).toMatchObject([
     { program: { id: "codex" }, model: { kind: "named", name: "GPT Configured" }, effort: { kind: "named", name: "medium" } },
     { program: { id: "claude-code" }, effort: { kind: "named", name: "low" } },
   ])
@@ -213,7 +213,7 @@ test("two machines preview their own configured program variants, not a shared s
       writer: { current: () => document, write: async () => document },
       accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
       stations: {
-        stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"], models: undefined }),
+        stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"], models: undefined, fence: ALLOW_EVERYTHING }),
         stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
         programForPreview: () => configured,
         models: async () => ({ status: "ok", sourceProgram: "claude-code", commands: { commands: [] }, models: { models: [{ value: "opus", label: "Opus 5.5" }, { value: "sonnet", label: "Sonnet 5.5" }] }, thinkingLevels: { levels: [] }, stats: null }),
@@ -237,7 +237,7 @@ test("a machine with different station variants does not pretend its global defa
     machine: "devbox", writer: { current: () => document, write: async () => document },
     accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
     stations: {
-      stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"], models: undefined }),
+      stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"], models: undefined, fence: ALLOW_EVERYTHING }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
       programForPreview: ({ stationId }) => programs[stationId as keyof typeof programs],
       models: async () => ({ status: "ok", sourceProgram: "claude-code", commands: { commands: [] }, models: { models: [{ value: "opus", label: "Opus 5.5" }, { value: "sonnet", label: "Sonnet 5.5" }] }, thinkingLevels: { levels: [] }, stats: null }),
@@ -250,9 +250,9 @@ test("a machine with different station variants does not pretend its global defa
 
 describe("stationAgentsOf", () => {
   test("the station's declared agent is offered beside its machine's catalog, even where the catalog lacks it", () => {
-    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }], undefined)).toEqual({ stationId: "dir:gone", declared: "repair", offered: ["pi", "repair"], models: undefined })
-    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }], undefined)).toEqual({ stationId: "workers", declared: "pi", offered: ["pi", "codex"], models: undefined })
-    expect(stationAgentsOf("shells", undefined, [], undefined)).toEqual({ stationId: "shells", declared: undefined, offered: [], models: undefined })
+    expect(stationAgentsOf("dir:gone", { id: "repair" }, [{ id: "pi" }], undefined, ALLOW_EVERYTHING)).toEqual({ stationId: "dir:gone", declared: "repair", offered: ["pi", "repair"], models: undefined, fence: ALLOW_EVERYTHING })
+    expect(stationAgentsOf("workers", { id: "pi" }, [{ id: "pi" }, { id: "codex" }], undefined, ALLOW_EVERYTHING)).toEqual({ stationId: "workers", declared: "pi", offered: ["pi", "codex"], models: undefined, fence: ALLOW_EVERYTHING })
+    expect(stationAgentsOf("shells", undefined, [], undefined, { programs: ["pi"] })).toEqual({ stationId: "shells", declared: undefined, offered: [], models: undefined, fence: { programs: ["pi"] } })
   })
 })
 
@@ -308,10 +308,14 @@ describe("the fallback ladder", () => {
   const piRung: AgentChoice = { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" }
   const ladder = [claudeRung, piRung]
 
-  test("the ladder is the one written in Settings; none written is no fallback", () => {
-    expect(fallbackLadderOf({ fallback: { rungs: ladder, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).toEqual(ladder)
-    expect(fallbackLadderOf(undefined)).toEqual([])
-    expect(fallbackLadderOf({ handoff: "compact-on-target" })).toEqual([])
+  test("a station walks the ladder that names it; a station no ladder names has no fallback", () => {
+    const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const policy = { ladders: { workers: { rungs: ladder, rules, stations: ["workers", "backlog"] }, prs: { rungs: [piRung], rules, stations: ["prs"] } } }
+    expect(stationLadderOf(policy, "backlog")?.rungs).toEqual(ladder)
+    expect(stationLadderOf(policy, "prs")?.rungs).toEqual([piRung])
+    expect(stationLadderOf(policy, "shells")).toBeUndefined()
+    expect(stationLadderOf(undefined, "workers")).toBeUndefined()
+    expect(stationLadderOf({ handoff: "compact-on-target" }, "workers")).toBeUndefined()
   })
 
   test("a spent Claude subscription moves to Pi, and Pi spent moves back to Claude once its reset has come", () => {
@@ -326,6 +330,50 @@ describe("the fallback ladder", () => {
     const marks = [{ program: "claude-code", until: "2026-10-01T14:00:00Z" }]
     expect(leaveFor([claudeRung, second, piRung], claudeRung, { at: AT, marks })).toEqual(second)
     expect(leaveFor([claudeRung, second, piRung], second, { at: AT, marks: [...marks, { program: "claude-code", account: "second" }] })).toEqual(piRung)
+  })
+})
+
+describe("a spawn resolves at the boundary", () => {
+  const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+  const WORK: AgentChoice = { program: "claude-code", account: "work", model: { modelId: "claude-opus-5-5" }, effort: "medium" }
+  const TEND_PRS: AgentChoice = { program: "pi", account: "tend-prs", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
+  const TEND_BASE: AgentChoice = { ...TEND_PRS, account: "tend-base" }
+  const document: StateDocument = {
+    ...emptyStateDocument(),
+    stations: ["workers", "prs", "shells"].map((id) => ({ id, title: id === "prs" ? "PRs" : id, updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] })),
+    agents: {
+      default: WORK,
+      ladders: {
+        workers: { rungs: [WORK, TEND_BASE], rules, stations: ["workers"] },
+        prs: { rungs: [TEND_PRS], rules, stations: ["prs"] },
+      },
+    },
+  }
+  const station = (stationId: string, fence: StationAgents["fence"] = ALLOW_EVERYTHING): StationAgents =>
+    stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }, { id: "claude-code" }], undefined, fence)
+
+  test("a spawn naming a program but no credential takes the credential of its station's ladder's first rung on that program", () => {
+    expect(resolveStationChoice(document, station("prs"), { program: "pi" })).toEqual(TEND_PRS)
+    expect(resolveStationChoice(document, station("workers"), { program: "pi" })).toEqual({ program: "pi", account: "tend-base" })
+    expect(resolveStationChoice(document, station("workers"), { program: "pi", account: "own" })).toEqual({ program: "pi", account: "own" })
+  })
+
+  test("a station no ladder names spawns a named program on its own sign-in", () => {
+    expect(resolveStationChoice(document, station("shells"), { program: "pi" })).toEqual({ program: "pi" })
+  })
+
+  test("a spawn naming no program lands on its station's ladder's first rung, never the policy's default", () => {
+    expect(resolveStationChoice(document, station("prs"), NO_AGENT_OVERRIDE)).toEqual(TEND_PRS)
+    expect(resolveStationChoice(document, station("shells"), NO_AGENT_OVERRIDE)).toEqual(WORK)
+  })
+
+  test("a spawn the station's fence forbids is refused, naming the station", () => {
+    const fence = { programs: ["pi"], credentials: { pi: ["tag" as const] } }
+    expect(resolveStationChoice(document, station("prs", fence), { program: "pi" })).toEqual(TEND_PRS)
+    expect(() => resolveStationChoice(document, station("prs", fence), { program: "claude-code" }))
+      .toThrow('The station "PRs" may not run claude-code: the agent "claude-code" is outside its fence.')
+    expect(() => resolveStationChoice(document, station("prs", fence), { program: "pi", account: "own" }))
+      .toThrow('The station "PRs" may not run pi · litellm/anthropic/us/claude-opus-5-5 · medium: pi on its own sign-in is outside its fence.')
   })
 })
 

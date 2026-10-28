@@ -5,6 +5,12 @@ export type CredentialKind = "home" | "tag"
 
 export const OWN_ACCOUNT = "own"
 
+/** How a route reaches its credential: a home, a key tag, or the program's
+ *  own sign-in. */
+export type RouteCredentialKind = CredentialKind | typeof OWN_ACCOUNT
+
+export const ROUTE_CREDENTIAL_KINDS: readonly RouteCredentialKind[] = ["home", "tag", OWN_ACCOUNT]
+
 /** When a credential's spent window frees again without the provider saying:
  *  a daily reset at `at` (HH:MM) in the IANA `zone`. */
 export type CredentialAvailability = { readonly kind: "scheduled"; readonly window: string; readonly at: string; readonly zone: string }
@@ -72,3 +78,6 @@ export const PROGRAM_ACCOUNTS: readonly ProgramAccounts[] = [CLAUDE_CODE_ACCOUNT
 
 export const credentialKindOf = (program: string): CredentialKind | undefined =>
   PROGRAM_ACCOUNTS.find((each) => each.program === program)?.kind
+
+export const routeCredentialKindOf = (program: string, account: string | undefined): RouteCredentialKind | undefined =>
+  account === undefined || account === OWN_ACCOUNT ? OWN_ACCOUNT : credentialKindOf(program)

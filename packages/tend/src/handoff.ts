@@ -170,6 +170,10 @@ export type AgentFallback = {
   readonly onRefusal?: AgentChoice
 }
 
+/** A ladder the agent policy names, and the stations it serves: a station
+ *  no ladder names has no fallback. */
+export type AgentLadder = AgentFallback & { readonly stations: readonly string[] }
+
 /** Whether a conversation is worth compacting, by the glance's
  *  `contextPercent` against the fallback's `compactFromPercent` — the one
  *  floor every compaction reads: an unknown fill is not. */

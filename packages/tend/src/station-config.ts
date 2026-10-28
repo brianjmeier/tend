@@ -9,6 +9,7 @@ import type { HandoffStrategy } from "./handoff"
 import type { CallVerdict, CheckedCall, CheckRequest, GatedSession } from "./permissions"
 import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
+import type { RouteCredentialKind } from "./program-accounts"
 
 export type StationConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11): letters, digits, hyphens or
@@ -86,6 +87,19 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   offers?: StationOffers
   /** A price ceiling on every model this station's sessions run. */
   models?: StationModels
+  /** What this station's sessions may run on, whatever the agent policy's
+   *  ladders say. A ladder serving it that crosses it is refused when
+   *  written, a walk skips the rungs it forbids, and a spawn outside it is
+   *  refused. Absent = everything the station offers. */
+  agents?: StationAgentsFence
+}
+
+/** The programs a station runs, per program the kinds of credential it may
+ *  run them on (unnamed = any), and the model providers it never runs. */
+export type StationAgentsFence = {
+  readonly programs: readonly string[]
+  readonly credentials?: Readonly<Record<string, readonly RouteCredentialKind[]>>
+  readonly providers?: { readonly deny?: readonly string[] }
 }
 
 /** `maxInputPerMillion` is USD per 1M input tokens, the unit of a catalog
@@ -103,7 +117,7 @@ export type StationModels = {
 /** USD per 1M input and output tokens. */
 export type ModelPrice = { readonly input: number; readonly output: number }
 
-export { STATION_MODELS_KEYS } from "./station-admission"
+export { STATION_AGENTS_KEYS, STATION_MODELS_KEYS } from "./station-admission"
 
 export type StationOffers = { readonly stationFailure: string }
 
