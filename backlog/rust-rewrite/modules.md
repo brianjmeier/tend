@@ -2,7 +2,7 @@
 
 This file owns the rewrite's build order and parallelism. It splits the plan ([gardens-build-plan.md](gardens-build-plan.md)) and every port verdict ([port-rebuild.md](port-rebuild.md)) into modules that separate agents build at the same time. The model is [README "The model"](README.md#the-model-decided-by-brian-2026-10-28); the shape rules are the module-design skill. Nothing here re-decides a verdict.
 
-**94 modules** in six waves, plus two composition roots. Up to **38 agents** can run in wave 1. The critical path is C3 → C7 → D15 → D11 → D26 → D32 → R2 (the world, the repository port, worktrees, sessions, mail, boot and handover, then the Rust daemon passing `tests/acceptance`).
+**96 modules** in six waves, plus two composition roots. Up to **38 agents** can run in wave 1. The critical path is C3 → C7 → D15 → D11 → D26 → D32 → R2 (the world, the repository port, worktrees, sessions, mail, boot and handover, then the Rust daemon passing `tests/acceptance`).
 
 ## How agents build this
 
@@ -21,9 +21,9 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | 0a | Bottom contracts: the wire, the world ports, the boundary checks | C1, C2, C3, C4 | 4 (4 contract) |
 | 0b | The SDK, program and machine ports, the app's view contract | C5, C6, C7, C8 | 4 (4 contract) |
 | 1 | Everything that needs only contracts: app foundation, native crates, adapters, the first core modules, most tools | A1, A2, A3, A4, A5, N1, N2, N3, N4, P1, P2, P3, P4, P5, P6, P7, D1, D2, D3, D4, D5, D6, D7, D8, D10, D15, T1, T2, T5, T6, T7, T8, T10, T11, T12, T13, T14, S19 | 38 (5 app, 4 native crate, 7 adapter, 10 core, 11 tool, 1 scarf) |
-| 2 | App regions and the desktop shell, sessions and the stores built on state, the PR tool, the scarves whose tools are ready | A6, A8, A9, A10, A11, A12, A13, A14, A15, A16, D11, D13, D14, D16, D17, T3, S2, S11, S13, S15, S17, S18, S20 | 23 (10 app, 5 core, 1 tool, 7 scarf) |
+| 2 | App regions and the desktop shell, sessions and the stores built on state, the PR tool, the scarves whose tools are ready | A6, A8, A9, A10, A11, A12, A13, A14, A25, A15, A16, D11, D13, D14, D16, D17, T3, S2, S11, S13, S15, S17, S18, S20 | 24 (11 app, 5 core, 1 tool, 7 scarf) |
 | 3 | App screens that sit on regions, the core that sits on sessions, the scarves that pick wave 2 tools | A24, A17, A18, A19, A20, A21, A22, A23, D19, D20, D21, D24, D26, D27, D28, D29, D30, S3, S6, S8, S9, S10 | 22 (8 app, 9 core, 5 scarf) |
-| 4 | Monitors (they wake through mail), comments, and boot with the blue-green handover | D23, D31, D32 | 3 (3 core) |
+| 4 | Monitors (they wake through mail), comments, and boot with the blue-green handover | D23, D33, D31, D32 | 4 (4 core) |
 | roots | One integrator per wave edits only R1 and R2 | R1, R2 | 1 |
 
 Wave 0 runs in two steps because the SDK re-exports the wire's shared values (`View`, `Answer`, `Address`) and the world ports.
@@ -101,6 +101,7 @@ flowchart LR
     A12["A12 agent-header"]
     A13["A13 desk"]
     A14["A14 pages"]
+    A25["A25 workflow"]
     A15["A15 plan-grid"]
     A16["A16 updater"]
     D11["D11 sessions"]
@@ -145,6 +146,7 @@ flowchart LR
   subgraph W4["Wave 4"]
     direction TB
     D23["D23 monitors"]
+    D33["D33 workflows"]
     D31["D31 comments"]
     D32["D32 boot"]
   end
@@ -174,6 +176,9 @@ flowchart LR
   A5 --> A12
   A4 --> A13
   A4 --> A14
+  A3 --> A25
+  A4 --> A25
+  A5 --> A25
   A3 --> A15
   A5 --> A15
   N3 --> A16
@@ -225,6 +230,9 @@ flowchart LR
   D11 --> D28
   D11 --> D29
   D11 --> D30
+  D30 --> D33
+  D20 --> D33
+  D11 --> D33
   D21 --> D31
   D26 --> D31
   D27 --> D31
@@ -270,10 +278,10 @@ flowchart LR
   classDef t fill:#f4e9eb,stroke:#ac606d,color:#292430
   classDef r fill:#f6e8e6,stroke:#a64743,color:#292430
   class C1,C2,C3,C4,C5,C6,C7,C8 c
-  class A1,A2,A3,A4,A5,A6,A24,A8,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
+  class A1,A2,A3,A4,A5,A6,A24,A8,A9,A10,A11,A12,A13,A14,A25,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
   class N1,N2,N3,N4 a
   class P1,P2,P3,P4,P5,P6,P7 p
-  class D1,D2,D3,D4,D5,D6,D7,D8,D10,D11,D13,D14,D15,D16,D17,D19,D20,D21,D23,D24,D26,D27,D28,D29,D30,D31,D32 k
+  class D1,D2,D3,D4,D5,D6,D7,D8,D10,D11,D13,D14,D15,D16,D17,D19,D20,D21,D23,D24,D26,D27,D28,D29,D30,D33,D31,D32 k
   class T1,T2,T3,T5,T6,T7,T8,T10,T11,T12,T13,T14 t
   class S2,S3,S6,S8,S9,S10,S11,S13,S15,S17,S18,S19,S20 s
   class R1,R2 r
@@ -306,6 +314,7 @@ flowchart LR
 | A12 | `agent-header` | App | M | 2 | A3, A4, A5, C1 |
 | A13 | `desk` | App | M | 2 | A4, C1 |
 | A14 | `pages` | App | M | 2 | A4, C2 |
+| A25 | `workflow` | App | M | 2 | A3, A4, A5 |
 | A15 | `plan-grid` | App | M | 2 | A3, A5 |
 | A16 | `updater` | App | M | 2 | N3 |
 | A17 | `take-over` | App | M | 3 | N4, A10, A11 |
@@ -351,6 +360,7 @@ flowchart LR
 | D28 | `gate` | Core | M | 3 | D3, D5, D11 |
 | D29 | `files` | Core | S | 3 | D11 |
 | D30 | `isolate` | Core | S | 3 | D11, C3 |
+| D33 | `workflows` | Core | M | 4 | D30, D20, D11 |
 | D31 | `comments` | Core | M | 4 | D21, D26, D27 |
 | D32 | `boot` | Core | M | 4 | D1, D11, D5, D26, D24 |
 | T1 | `hours` | Tool | S | 1 | C5 |
@@ -723,6 +733,18 @@ A region filled with a sandboxed HTML page or markdown, Mermaid inside a page th
 - Adapters and fakes: Fixture pages; WebKit fills the region at both widths.
 - Ports: `renderer/boards/HtmlShape.tsx:168`, `page-bridge-script.ts`, `packages/boards/src/page-policy.ts`, `renderer/boards/MermaidShape.tsx:97`, `renderer/chat/DiffAnnotation.tsx:92` · rows fix-pages, rebuild-mermaid, rebuild-diff-notes, rebuild-canvas
 - Must not migrate: The SVG shape canvas, `board.patch` shape ops, the arrow router
+
+#### A25 `workflow` · core · M · wave 2
+
+The workflow region: the phases as columns, each node a Tendy face in its scarf's ring with its state, edges for hand-offs, ticket dependencies, PR reviews and fix rounds. A press on a node opens that Tendy's board, by the open rules of A24. Drawn only from `WorkflowView`; nothing on it is edited by hand.
+
+```rust
+#[component] pub fn Workflow(view: WorkflowView) -> Element;
+```
+
+- `tend-app/src/catalog/workflow.rs` · depends on A3, A4, A5 · old app slice 9
+- Adapters and fakes: Fixture `WorkflowView`s from C8 at 1280 and 390 px; a node press yields the Tendy's board path.
+- Ports: None: rebuilt · rows rebuild-workflows
 
 #### A15 `plan-grid` · core · M · wave 2
 
@@ -1370,6 +1392,19 @@ pub struct Isolate; impl Isolate { pub fn new(w: World, bun: PathBuf) -> Self; p
 - Adapters and fakes: Fake `Processes` from C3 scripts the Bun child; a manual lane runs real Bun.
 - Ports: `D/isolate/isolate-runner.ts:25`, `C:1529-1571`, `D/sessions/saved-code.ts`, `code-run.ts` · rows port-isolate
 - Must not migrate: A runner port with one adapter
+
+#### D33 `workflows` · core · M · wave 4
+
+Workflows as code, the way Claude Code writes them: a script with a pure-literal `meta` (name, phases) and a body of `agent({scarf, brief})`, `parallel`, `pipeline` and `phase`, run by the isolate (D30) in a garden. Each `agent()` starts a Tendy wearing the named scarf in that garden, through the garden's hand-off rule (D20); its answer is the step's result. The workflow's shape is derived, never drawn: the phases come from `meta`, the live nodes and edges from the run, and the person or an agent changes a workflow only by editing its code.
+
+```rust
+pub struct Workflows; impl Workflows { pub async fn run(&self, g: &GardenId, src: Source, args: Value) -> RunId; pub fn view(&self, r: &RunId) -> WorkflowView; pub fn stop(&self, r: &RunId) -> Answer; }   pub struct WorkflowView { pub phases: Vec<Phase>, pub nodes: Vec<Node>, pub edges: Vec<(NodeId, NodeId)> }   // a node names its Tendy, scarf, state and board path
+```
+
+- `crates/tend-workflows` · depends on D30, D20, D11
+- Adapters and fakes: Fake isolate scripts from D30; a real garden (D20) over sessions driven by `FakeProgram`; the view of a fixture script matches its `meta` before it runs and its run after.
+- Ports: None: rebuilt, nothing ported from today's workflows; Claude Code's workflow script shape is the reference · rows rebuild-workflows
+- Must not migrate: A workflow shape kept apart from its code, so a deleted step keeps spawning (devbox report 15)
 
 #### D31 `comments` · core · M · wave 4
 

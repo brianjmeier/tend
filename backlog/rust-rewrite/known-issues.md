@@ -168,9 +168,9 @@ rewrite should build it differently (**redo**).
 - **Covers:** UPK-51, UPK-52, UPK-53, UPK-55, UPK-93, UPK-98; devbox report 57.
 - **Rust:** redo. TS sweeps per station after the fact (270 clones once, 262 GB another time). Tie clone lifetime to the session record in core (a drop-guarded owner), so scarfs do not each reimplement reclamation.
 
-### 25. Boards and workflow arrows
-- **Invariant:** The board is the source of truth. An erased arrow is removed and `next` respects it. A worker started along an arrow gets its stage brief and handoff, on the previous stage's branch. A draw that clashes on revision re-reads and redraws. Page elements can link to sessions. Pages reflow and never render as an empty image.
-- **Where:** core, boards; Workers (arrows).
+### 25. Boards and workflows
+- **Invariant:** A workflow is code, and its widget is drawn from that code and its run, never edited as a separate shape, so a deleted step can never keep spawning (D33, A25). A Tendy started by a workflow step gets its stage brief and hand-off, on the previous stage's branch. A draw that clashes on revision re-reads and redraws. Page elements can link to sessions. Pages reflow and never render as an empty image.
+- **Where:** core, boards, workflows.
 - **Covers:** UPK-16, UPK-17, UPK-22, UPK-99, UPK-110, UPK-189; devbox report 15.
 - **Rust:** keep.
 
