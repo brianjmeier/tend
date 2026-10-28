@@ -65,7 +65,8 @@ export const watchHeard = <T>(options: {
     timers: options.timers,
     overrun: "released" as const,
     work: `The ${stationId} ${options.what} run`,
-    report: (unjoined: Error) => options.report(`[tend] a ${options.what} run ignored its stop signal and was let go:`, unjoined),
+    report: (unjoined: Error) => scope.letGo({ what: `${stationId} ${options.what} run`, boundMs: OWNER_STOP_BOUND_MS },
+      () => options.report(`[tend] a ${options.what} run ignored its stop signal and was let go:`, unjoined)),
   }
   let heard: string | null = null
   const once = foreignPromise(async (signal) => {

@@ -270,7 +270,8 @@ export const startHomeMailCourier = (options: {
         }
       }
     }, { boundMs: OWNER_STOP_BOUND_MS, timers, overrun: "released", work: `Mail collection from ${machineId}`,
-      report: (unjoined) => options.report(`[tend] mail collection from ${machineId} ignored its stop signal and was let go:`, unjoined) })
+      report: (unjoined) => scope.letGo({ what: `mail collection from ${machineId}`, boundMs: OWNER_STOP_BOUND_MS },
+        () => options.report(`[tend] mail collection from ${machineId} ignored its stop signal and was let go:`, unjoined)) })
   }
   let tick: unknown = null
   const reconcile = (): void => {

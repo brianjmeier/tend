@@ -130,3 +130,23 @@ test("a group keeps twenty subjects and counts the rest as more", async () => {
   expect(group!.subjects).toHaveLength(20)
   expect(group!.moreSubjects).toBe(5)
 })
+
+test("a shutdown's let-gos are not grouped as trouble, while a let-go mid-run still is (R-321)", async () => {
+  const log = memoryLog()
+  log.append([
+    `${at(1)} error [tend] a call ignored the stop and was let go:`,
+    `    ForeignWorkUnjoinedError: The actions.prs.find call did not end within 1000 ms of its cancellation.`,
+    `${at(10)} info  SIGTERM received; draining services.`,
+    `${at(11)} warn  [tend] shutdown let go of the actions.upkeep.writeSpec call after 1 s.`,
+    `${at(11)} warn  [tend] shutdown let go of the upkeep loop pass after 1 s.`,
+    `${at(12)} warn  [tend] shutdown let go of the mail collection from devbox after 1 s.`,
+    `${at(13)} error Shutdown did not finish cleanly.`,
+    `    AggregateError: Daemon cleanup did not finish cleanly in the services phase.`,
+    `${at(16)} info  Tend daemon 0.0.1-alpha.183 starting: pid 4243, machine local`,
+    "",
+  ].join("\n"))
+  const groups = await createLogGroups({ path: "/state/daemon.log", file: log.file }).read()
+  expect(groups.filter((group) => group.message.includes("let go")).map((group) => [group.count, group.message])).toEqual([
+    [1, "[tend] a call ignored the stop and was let go:"],
+  ])
+})

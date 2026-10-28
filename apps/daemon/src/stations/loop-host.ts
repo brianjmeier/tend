@@ -106,7 +106,8 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
     timers,
     overrun: "released" as const,
     work: `The ${stationId} loop run`,
-    report: (unjoined: Error) => reportFailure("[tend] a loop pass ignored its stop signal and was let go:", unjoined),
+    report: (unjoined: Error) => scope.letGo({ what: `${stationId} loop pass`, boundMs: OWNER_STOP_BOUND_MS },
+      () => reportFailure("[tend] a loop pass ignored its stop signal and was let go:", unjoined)),
   }
   const deadlineMs = loopPassDeadlineMs(everyMs)
   const run = (): Effect.Effect<number, unknown> => foreignPromise(async (signal) => {

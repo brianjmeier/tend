@@ -1,4 +1,5 @@
 import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
+import { caution, type Report } from "./report"
 import { PHASE_BUDGET_MS } from "./shutdown-budget"
 import type { Timers } from "./timers"
 
@@ -21,6 +22,9 @@ export type DaemonScope = {
    *  A stop under way with the "ordinary" reason uses it to switch to its
    *  shutdown bounds. Needs no admission; returns the way to stop listening. */
   onShutdown(listener: () => void): () => void
+  /** Says work that ignored its stop was let go after `boundMs`: a running
+   *  daemon calls `running`, a shutting-down one notes it as shutdown's. */
+  letGo(work: { readonly what: string; readonly boundMs: number }, running: () => void): void
   readonly activeChildren: number
   readonly accepting: boolean
 }
@@ -67,7 +71,7 @@ export class DaemonStartupInterrupted extends Error {
   }
 }
 
-export const createDaemonRuntime = () => {
+export const createDaemonRuntime = (options: { readonly note: Report } = { note: caution }) => {
   const runtime = Effect.runSync(Effect.runtime<never>())
   const sync = Runtime.runSync(runtime)
   const fork = Runtime.runFork(runtime)
@@ -105,6 +109,10 @@ export const createDaemonRuntime = () => {
     }
     shutdownListeners.add(listener)
     return () => { shutdownListeners.delete(listener) }
+  }
+  const letGo: DaemonScope["letGo"] = ({ what, boundMs }, running) => {
+    if (stopping) options.note(`[tend] shutdown let go of the ${what} after ${boundMs / 1000} s.`)
+    else running()
   }
   const announceShutdown = (): unknown[] => {
     const heard = [...shutdownListeners]
@@ -214,6 +222,7 @@ export const createDaemonRuntime = () => {
       },
       close,
       onShutdown,
+      letGo,
       get activeChildren() { return children.size },
       get accepting() { return closing === undefined && !stopping && parentAccepting() },
     }

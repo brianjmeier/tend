@@ -1459,7 +1459,8 @@ export const startDaemonServer = async (options: {
     owner.runFork(Effect.promise(async () => {
       const serving = serve()
       if (await Promise.race([serving, released.promise]) !== "let go") return
-      report("[tend] a call ignored the stop and was let go:", new ForeignWorkUnjoinedError(OWNER_STOP_BOUND_MS, `The ${procedureName} call`))
+      owner.letGo({ what: `${procedureName} call`, boundMs: OWNER_STOP_BOUND_MS },
+        () => report("[tend] a call ignored the stop and was let go:", new ForeignWorkUnjoinedError(OWNER_STOP_BOUND_MS, `The ${procedureName} call`)))
       reply.resolve(infrastructureResponse())
       void serving.catch((error: unknown) => report("[tend] a call that was let go did not end cleanly:", error))
     }).pipe(Effect.uninterruptible))

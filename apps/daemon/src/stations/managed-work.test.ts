@@ -390,6 +390,7 @@ test("completed managed jobs detach while their activation remains open", async 
     runFork: (effect, closeAdmission) => parent.runFork(effect, closeAdmission),
     close: () => parent.close(),
     onShutdown: listener => parent.onShutdown(listener),
+    letGo: (work, running) => parent.letGo(work, running),
     get activeChildren() { return parent.activeChildren },
     get accepting() { return parent.accepting },
   }

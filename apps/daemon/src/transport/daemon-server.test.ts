@@ -1131,8 +1131,11 @@ describe("POST /v1/rpc/<name>", () => {
     expect(stopped).toBe(true)
   })
 
-  test("a shutdown lets go of a call whose work only a later phase ends, so the services phase drains clean", async () => {
+  test("a shutdown lets go of a call whose work only a later phase ends as a shutdown note, so the services phase drains clean", async () => {
     const clock = testClock({ startsAt: 0 })
+    const noted: string[] = []
+    await runtime.dispose()
+    runtime = createDaemonRuntime({ note: (message) => { noted.push(message) } })
     const retired = Promise.withResolvers<void>()
     runtime.own(() => { retired.resolve() }, "hosting")
     const entered = Promise.withResolvers<void>()
@@ -1155,10 +1158,8 @@ describe("POST /v1/rpc/<name>", () => {
     await clock.advance(1)
     expect(await stopping).toBe("clean")
     expect(await answered).toBe("closed")
-    expect(reports).toEqual([{
-      message: "[tend] a call ignored the stop and was let go:",
-      error: expect.objectContaining({ message: `The actions.workers.archive call did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.` }),
-    }])
+    expect(reports).toEqual([])
+    expect(noted).toEqual(["[tend] shutdown let go of the actions.workers.archive call after 1 s."])
   })
 
   test("a shutdown stops a station action call inside the bound, so nothing is let go", async () => {

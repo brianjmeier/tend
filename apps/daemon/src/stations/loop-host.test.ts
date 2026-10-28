@@ -357,10 +357,11 @@ describe("startLoopHost", () => {
     await writer.close()
   })
 
-  test("a pass that ignores its signal is let go at the owner stop bound and logged by station, and the shutdown stays clean", async () => {
+  test("a pass that ignores its signal during shutdown is let go at the owner stop bound as a shutdown note, not an error, and the shutdown stays clean", async () => {
     const { writer, handle, props } = await openLoopWorld()
     const clock = testClock({ startsAt: 0 })
-    const stopping = createDaemonRuntime()
+    const noted: string[] = []
+    const stopping = createDaemonRuntime({ note: (message) => { noted.push(message) } })
     const logged: [string, unknown][] = []
     startLoopHost({ scope: stopping.scope("hosting"),
       stationId: "c",
@@ -382,9 +383,36 @@ describe("startLoopHost", () => {
 
     await clock.advance(1)
     await drained
+    expect(logged).toEqual([])
+    expect(noted).toEqual(["[tend] shutdown let go of the c loop pass after 1 s."])
+    await writer.close()
+  })
+
+  test("a pass that ignores its signal while the daemon runs is let go at the owner stop bound and logged as an error by station", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const noted: string[] = []
+    const running = createDaemonRuntime({ note: (message) => { noted.push(message) } })
+    const logged: [string, unknown][] = []
+    const host = startLoopHost({ scope: running.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: () => new Promise<never>(() => {}),
+      handle,
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+      report: (message, detail) => { logged.push([message, detail]) },
+    })
+    const stopped = host.stop()
+    await clock.whenPending((pending) => pending.includes(OWNER_STOP_BOUND_MS))
+    await clock.advance(OWNER_STOP_BOUND_MS)
+    await stopped
+    expect(noted).toEqual([])
     expect(logged.map(([message, detail]) => `${message} ${String(detail)}`)).toEqual([
       `[tend] a loop pass ignored its stop signal and was let go: ForeignWorkUnjoinedError: The c loop run did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.`,
     ])
+    await running.dispose()
     await writer.close()
   })
 
