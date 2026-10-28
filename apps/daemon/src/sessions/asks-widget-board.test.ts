@@ -271,6 +271,27 @@ test("a redraw that loses to a concurrent patch tries again on the new revision"
   expect(held().plan!.shapes.map((shape) => shape.id).sort()).toEqual(["late", ASKS_WIDGET_SHAPE].sort())
 })
 
+test("a redraw that loses to a patch still queued behind the writer tries again once the queue is saved", async () => {
+  const { host, writer, held, widgetOf, rewrite } = await world({ plan: { revision: 1, shapes: [] } })
+  await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })
+  await rewrite((boards) => ({ plan: { ...boards.plan!, shapes: [] } }))
+  const queued: Promise<unknown>[] = []
+  const late = (id: string) => host.boards.patch({ board: "plan", ops: [{ op: "add", shape: { id, kind: "rect", x: 0, y: 0, w: 10, h: 10 } }] }, AGENT)
+  const racing = {
+    patch: (input: unknown, caller: Parameters<typeof host.boards.patch>[1]) => {
+      if (queued.length === 0) queued.push(late("ahead"))
+      const drawn = host.boards.patch(input, caller)
+      queued.push(late(`behind-${queued.length}`))
+      return drawn
+    },
+  }
+  const widget = createAsksWidget({ writer, boards: racing, mintBoardId: () => "b-unused", report: () => {} })
+  await widget.keep("s1", { board: "plan" })
+  await Promise.all(queued)
+  expect(widgetOf()).toHaveLength(1)
+  expect(held().plan!.shapes.map((shape) => shape.id)).toContain(ASKS_WIDGET_SHAPE)
+})
+
 test("a widget answer to a changed page whose redraw fails is still refused with the same words, and the failure is logged", async () => {
   const { host, writer, held, tampered } = await world(undefined)
   const asked = await host.agentVerbs("s1", TOKEN).ask({ context: "c", questions: [question], waits: true })

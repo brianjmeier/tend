@@ -191,6 +191,7 @@ export const createAsksWidget = (options: {
       return await draw(sessionId, placing)
     } catch (error) {
       if (tries <= 1 || !isBoardRevisionClash(error)) throw error
+      await options.writer.writeIfChanged(() => undefined)
       return drawWithin(sessionId, placing, tries - 1)
     }
   }

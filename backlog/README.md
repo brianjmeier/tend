@@ -340,6 +340,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-186 — An agent can request the reviewer Brian named in its own conversation, checked by its Safety reviewer against his words](upkeep/issues/186-request-review-on-brians-words.md) | bug | done |
 | [UPK-187 — A self-review is told not to report progress, and a stray call is answered quietly](upkeep/issues/187-self-review-keeps-no-progress-quietly.md) | bug | done |
 | [UPK-188 — files.given stops waiting when its call is cancelled](upkeep/issues/188-files-given-stops-when-cancelled.md) | bug | done |
+| [UPK-189 — The questions widget's retry waits for queued board patches before it re-reads](upkeep/issues/189-questions-widget-retry-waits-for-the-writer-queue.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
