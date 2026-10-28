@@ -161,6 +161,8 @@ const edgesOf = (o, r) => o.edges.filter((e) => e.startsWith(`${r}:`)).map((e) =
 
 const reviewPrompt = (o, r, built, recheck) => `${RULES}
 
+Before you start, load the rust-skills skill (.claude/skills/rust-skills) and the simplify and leanness-review skills. Review with all three: idiomatic Rust per rust-skills, and the leanest code that does the job. Over-built code across the edge (an abstraction, option or layer nothing needs, code the repo, a workspace crate or std already has) is a finding like any other, with the simpler shape named.
+
 You are owner ${r}, reviewing your neighbour ${o.id} (${o.name}) on step "${wave}". You build the modules on the other side of these edges, so you must live with this interface: ${edgesOf(o, r)}.
 Their modules: ${o.modules.join(', ')}; their crates: ${o.crates.join(', ')}; their head: ${built.head}. Read both ledgers, ${ledger(r)} and ${ledger(o.id)}, for interfaces already agreed.
 
@@ -168,11 +170,11 @@ ${recheck
   ? `This is the one recheck after the peer reviews, for every reviewer who asked for changes, yours included: ${recheck.map((v) => `${v.by} (edges ${edgesOf(o, v.by)}; tests ${v.testsCommit}): ${JSON.stringify(v.findings)}`).join(' | ')}. \`git switch --detach ${built.head}\`. Confirm each finding is fixed and every edge test from those commits passes there. Then re-read each edge a finding names, on either reviewer's side, for a fix that passes its test but moves a responsibility to the wrong module. Return your own review's testsBranch, testsCommit and edgeTests.`
   : `1. BEFORE reading their implementation: \`git switch --detach ${built.head}\`, then \`git switch -c ${reviewBranchOf(o.id, r)}\`. Write failing edge tests from the briefs alone, in ${o.crates.map((c) => `${c}/tests/edge_from_${r}.rs`).join(' or ')}, using only the signatures on their module cards: what your side needs from theirs (interface, behaviour, errors, who owns which responsibility) and the Must keep / Test bullets of their modules that touch the edge. Commit only those test files, as the first commit on ${reviewBranchOf(o.id, r)}, with the subject \`test(edge): ${o.id} edges from ${r}\`; that sha is testsCommit. Run the edgeTests gate on your branch and report it as edgeTests.
 2. Then run them and read their code across the edges.
-3. Review only the connection: does the interface match the card and what your side needs; does each responsibility sit with the module the plan gives it; are fakes faithful to the real adapter; do their tests prove the edge or only restate the code.`}
+3. Review only the connection: does the interface match the card and what your side needs; is it the simplest interface and code that serve both sides (simplify, leanness-review) and idiomatic per rust-skills; does each responsibility sit with the module the plan gives it; are fakes faithful to the real adapter; do their tests prove the edge or only restate the code.`}
 
 A test of yours that fails on their head is a finding, unless the interface on the card is itself in question: then it is a contract request. Verdict "approve" only if your edge tests pass and nothing blocks; otherwise "changes" with findings (module, edge, problem, and the named test that shows it). Never commit anything but test files, and never to their branch.`
 
-const fixPrompt = (o, built, reviews, lane) => `${buildPrompt(o, `This is a fix round after your neighbours' review. First merge each reviewer's edge-test branch into ${branchOf(o.id)}: ${reviews.map((v) => v.testsBranch).join(', ')} (they are based on your head ${built.head}). Then fix the findings until every edge test and every gate passes.
+const fixPrompt = (o, built, reviews, lane) => `${buildPrompt(o, `This is a fix round after your neighbours' review. First merge each reviewer's edge-test branch into ${branchOf(o.id)}: ${reviews.map((v) => v.testsBranch).join(', ')} (they are based on your head ${built.head}). Then fix the findings until every edge test and every gate passes. Load rust-skills and simplify first; fix toward less code, never around it, and before handing back run the simplify skill over everything you changed in this round.
 Findings: ${JSON.stringify(reviews.flatMap((v) => v.findings))}
 ${lane ? `The contract lane answered: landed ${JSON.stringify(lane.landed)}; refused ${JSON.stringify(lane.refused)}.` : ''}`)}`
 
