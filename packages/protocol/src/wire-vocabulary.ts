@@ -182,7 +182,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 
 export const WIRE_PROTOCOL_VERSION = 1
 
-export const TEND_BUILD_VERSION = "0.0.1-alpha.185"
+export const TEND_BUILD_VERSION = "0.0.1-alpha.186"
 
 export const TEND_CUTOVER_FLOOR = "0.0.1-alpha.111"
 
