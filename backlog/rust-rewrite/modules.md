@@ -477,6 +477,7 @@ pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool
 - `crates/tend-sdk` · depends on C2, C3
 - Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3.
 - Ports: `packages/tend/src/` (handle.ts, station-config.ts, skills.ts, request-rules.ts), `lib/rules-engine/`, `lib/lanes/` · rows rebuild-core (the capability list), fix-grants, fix-secrets, fix-lanes (park outcome), dec-handoff, dec-models-scarf
+- Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
 - Must not migrate: KI-3 `{}` success; KI-7 opt-in `ctx.signal`; KI-11 actions that block; KI-15 parks counted as failures; KI-B reading another scarf's files; a budget primitive
 
 #### C6 `program-ports` · core · M · wave 0b
@@ -501,6 +502,7 @@ pub mod contract { pub async fn program(p: &dyn Program, w: &World); pub async f
 - Must keep: Every adapter's launch carries Tend's guidance where its model reads it (Pi through an appended system prompt file); `files.give` names its trigger: whenever you would point the person at a path on your machine, give the file instead (UPK-195).
 - Test: Contract: the guidance names the tools' place as the program's own setup reports it, for every adapter (f146f7ca7, UPK-232).
 - Test: Contract: each adapter's delivered launch carries every guidance item, including the `files.give` trigger (UPK-195).
+- Test: Contract: a launch carries the same MCP server whatever model or provider the session runs on, and a relaunch after a first turn that never started carries it again (devbox reports 133, 137).
 - Must not migrate: KI-F: guidance only in MCP server instructions; the carry rewiring Pi's and Claude Code's setup; a tool path or transport particular to one program; more than one hook per program
 
 #### C7 `machine-ports` · core · M · wave 0b
@@ -1093,6 +1095,7 @@ pub struct Models; impl Models { pub fn resolve_spawn(&self, scarf: &ScarfId, pr
 - Must keep: Credentials are named per machine with a kind (`home`, `tag`, `own`) and per-window reset schedules; a spent tag walks to the next rung and returns at its reset (46b45d128, UPK-221).
 - Must keep: `sessions.pin {id, ladder}` records `pinned {ladder, by, at}` on the run (D11); a pinned conversation walks only that ladder's rungs until `sessions.unpin`; either moves it at its next idle; a hand move, a model change or configure never pins or unpins; the person always may pin, an agent only through a tool its scarf picks; the ladders a pin may name are the hosting machine's, read there and carried unchanged across the link (30f8dc18c, e20e1fd6c, UPK-218, UPK-219).
 - Must keep: Fences (F9): `decide`, pins and spawn resolution take the scarf's fence from Home settings; no rung outside it is ever walked, pinned or spawned on (46b45d128, 22c6bf747).
+- Must keep: A rung whose credential this machine does not have is passed over; a start that every rung refuses is held once, naming the setting that refuses it, until the settings change, and is never retried as a new failure (526a7c0f4; devbox reports 139, 140).
 - Test: A weekly mark survives a later five-hour mark on the same credential (8c567f7c3, UPK-201).
 - Test: A ladder written across a scarf's fence is refused naming the scarf, ladder, rung and why; the same crossing found at boot or after a migration rung shows on the scarf's Tendy and in Settings › Models (UPK-233).
 - Test: Configuring a scarf onto a ladder takes it off the seeded default ladder; re-applying the same configuration succeeds and changes nothing (report 203).
@@ -1159,6 +1162,7 @@ pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), Fil
 - Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; fake processes; manual clock.
 - Ports: `D/sessions/session-host.ts` (incl. :3445), `D/state/callsign.ts:41`, `D/sessions/session-peers.ts`, `C:368,410,613,631,653`, `lib/finished-pr-archive.ts`, `lib/worker-retirement.ts`, `stations/upkeep/clones.ts`, Backlog `io.ts` · rows port-callsigns, port-rename, port-peers, port-session-verbs, dec-handed-off, rebuild-lifecycle, rebuild-archive-page
 - Must keep: The run records `home`, `left_from` and `pinned {ladder, by, at}` (80559029c, 30f8dc18c, UPK-203, UPK-218).
+- Test: A delegated child is in its supervisor's tree from the moment the delegate answers: the supervisor reads its state, transcript and report and can cancel it, whatever scarf the child wears; a child that ends without reporting reaches the supervisor as ended without a report, with its last words (devbox reports 46, 47, 51, 53).
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-station sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2
@@ -1198,6 +1202,7 @@ pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World)
 - `crates/tend-worktrees` · depends on C3, C7
 - Adapters and fakes: `FakeRepo` from C7; P6's contract suite on temp repos.
 - Ports: `lib/workspace-checkout.ts:54`, `lib/clone-{disposal,retention,services,transfer}.ts`, `lib/managed-workspaces.ts` · rows rebuild-worktrees, rebuild-clones
+- Must keep: The worktree root's path has no dot-folder segment, so ignore rules a repository writes for its own tree (`.local/`, `.cache/`) never match a worktree's absolute paths and its tools see the same files as in a plain clone (devbox report 57).
 - Must not migrate: Shallow clones; `gitNotDirectory`; a holdings table beside the repositories
 
 #### D16 `machines` · core · M · wave 2
@@ -1338,6 +1343,7 @@ pub struct Gate; impl Gate { pub async fn judge(&self, c: GatedCall) -> Verdict;
 - `crates/tend-gate` · depends on D3, D5, D11
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; a checker rule from `tend_sdk::testing`; manual clock.
 - Ports: `D/permissions/call-gate.ts:103-351`, `gated-asks.ts:24`, `gated-sessions.ts`, `D/sessions/session-host.ts:1386-1536` · rows dec-safety (gate half), dec-gate-asks
+- Must keep: A repeat refusal and the refusal count hold only within one stretch of the person's words: a call refused before the person's next message in that session is judged again after it (devbox report 31).
 - Must not migrate: The PR lease check; the lead's own word
 
 #### D29 `files` · core · S · wave 3
@@ -1409,6 +1415,8 @@ pub async fn now(cx: &Cx) -> Result<Hours, Refusal>;   // Hours { working: bool,
 - Used by: S6 `lander`, S17 `safety-gate`
 - Adapters and fakes: `tend_sdk::testing::Garden` with a manual clock.
 - Ports: `lib/working-hours.ts:13` · rows fix-hours
+- Must keep: `hours.now` answers the person's local date, time and zone, and agents' guidance carries them; a day-scoped rule ends at the person's local midnight, never at the UTC date change (devbox report 81).
+- Test: At 21:50 local on a Sunday, with the UTC date already Monday, `hours.now` answers Sunday and a Sunday-only rule still applies (devbox report 81).
 - Must not migrate: Hours in station config
 
 #### T2 `github` · tool · M · wave 1
@@ -1520,6 +1528,8 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release
 - Must keep: `releaseDatabase` gives back a lease only for its holder, the holder's supervisor or the person; anyone else is refused, naming who may. A start waiting for room answers its place in line and every lease holding a running database (holder or "off the board · <id>", working or paused, since when) (6469ce24e, UPK-228).
 - Must keep: A fresh named lease is seeded like main, in the background (the call answers "seeding", ready arrives by mail); its connection is written to `.pantry/<lease>.env` in the caller's worktree, a folder that ignores itself; a seed failing twice gives the lease back and removes the file; a release removes it (UPK-193).
 - Must keep: The disk wait frees, after stopped databases, a running database nobody leases, longest idle first; a failed start's refusal names the cause and the pool (running, leased to whom, free disk and memory) (UPK-190).
+- Must keep: A request that fails leaves the caller's existing database and its `.env` as they were; nothing is torn down or rewritten before the new database is ready (devbox reports 11, 64).
+- Must keep: A shared lease's answer names any migrations the database holds that the caller's checkout lacks, and points to `fresh` (devbox report 44).
 - Must not migrate: Legacy pool readers; pre-2.17 `inbucket`; a protocol between the pool and the database tools (`B/lib/pantry-protocol.ts`); the renew protocol and Workers' grace clock
 
 #### T10 `tunnels` · tool · S · wave 1
@@ -1734,6 +1744,7 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Ports: `stations/safety/station.ts:210-380`, `reviewer.ts`, `outage.ts` · rows dec-safety
 - Must keep: An agent's request review passes when its own Safety reviewer finds Brian's typed words in that agent's conversation naming those reviewers for that PR; the answer cites them (`Brian, in words to <callsign>: “…”`); mail, another agent's paraphrase or a goal never count; otherwise it is refused, pointing to an ask (UPK-186).
 - Must keep: A child session's calls are judged with its delegation brief and Brian's words in each ancestor session, up to the one he talks in, read from the session tree; a child Brian never spoke to is not judged as if nobody asked (report 27).
+- Must keep: Brian's standing words reach the reviewer whole: past the inline limit they travel as an attachment (KI-9), never cut oldest first, so compaction or a long conversation never hides a line he gave (devbox report 101).
 - Must not migrate: The lease check; the lead's word; the 30-minute wait; the price ceiling
 
 #### S18 `safety-reviewer` · scarf · S · wave 2

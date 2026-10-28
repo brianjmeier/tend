@@ -39,19 +39,19 @@ rewrite should build it differently (**redo**).
 ### 3. Presses answer what actually happened
 - **Invariant:** No press answers an empty success. A press that cannot run now says why, and names the PR state (merged, untracked) or the holder. A refusal is reported upstream as a refusal, never as "working". A press whose hand-off holder is gone starts a new holder or revives an archived one, never a standing refusal.
 - **Where:** scarf runtime action contract; PRs.
-- **Covers:** UPK-09, UPK-11, UPK-25, UPK-77, UPK-125, UPK-229.
+- **Covers:** UPK-09, UPK-11, UPK-25, UPK-77, UPK-125, UPK-229; devbox report 134.
 - **Rust:** redo. Make an action's return type `Done(..) | Queued(cond) | Refused(reason)` with no unit-like success, so `{}` cannot be returned.
 
 ### 4. Session moves, program switches and grant loss
-- **Invariant:** A session's tool list and grants come from its *current* station, program and grants, resolved when the call arrives. A move, a program switch, a freed-then-restored clone or a declaration that a move overtook never leaves the session with only the base tools. A call that races a move is judged against the station that holds the session, and is not logged as a stuck session. Two grant lists for one kind of session (a Worker and a workflow node's sub-Worker) cannot drift: monitors belong to every Tendy.
+- **Invariant:** A session's tool list and grants come from its *current* station, program and grants, resolved when the call arrives. A move, a program switch, a freed-then-restored clone or a declaration that a move overtook never leaves the session with only the base tools. A call that races a move is judged against the station that holds the session, and is not logged as a stuck session. Two grant lists for one kind of session (a Worker and a workflow node's sub-Worker) cannot drift: monitors belong to every Tendy. A brief names only tools the session it goes to is served. A session gets the same tools whatever model or provider it runs on, and a relaunch after a first turn that never started gets them again.
 - **Where:** core, capabilities; Workers (worker record restore, UPK-171); PRs/Upkeep grant lists.
-- **Covers:** UPK-02, UPK-05, UPK-07, UPK-12, UPK-65, UPK-138, UPK-140, UPK-141, UPK-170, UPK-171, UPK-196, UPK-206; reports 5, 6, 8, 11.
+- **Covers:** UPK-02, UPK-05, UPK-07, UPK-12, UPK-65, UPK-138, UPK-140, UPK-141, UPK-170, UPK-171, UPK-196, UPK-206; reports 5, 6, 8, 11; devbox reports 8, 9, 10, 16, 24, 28, 29, 42, 45, 133, 135, 137, 141.
 - **Rust:** redo. TS caches a declaration per issuer, then patches races with `movedFrom`, `holderFor`, `declareAfterMoves` and `agentReach` retries (five tickets for one cause). Derive capabilities on each call from the session registry, with no cached declaration. Grant lists come from the station that briefs the session, not a hard-coded allowlist (UPK-02, UPK-65).
 
 ### 5. Authority is read from owner state, never from caller input
-- **Invariant:** What a call may touch is decided from state its owner holds: the session tree (children and grandchildren), the named folder or root, the managed repository, the PR's own threads, Safety's push limits, Brian's reviewer choice. Caller text, search qualifiers and files the caller can rewrite never decide it. A project or workflow file never grants a Worker the PRs station's jobs. A peer daemon's admission of a forwarded call is final.
+- **Invariant:** What a call may touch is decided from state its owner holds: the session tree (children and grandchildren), the named folder or root, the managed repository, the PR's own threads, Safety's push limits, Brian's reviewer choice. Caller text, search qualifiers and files the caller can rewrite never decide it. A project or workflow file never grants a Worker the PRs station's jobs. A peer daemon's admission of a forwarded call is final. A supervisor reaches every session in its tree whatever scarf each wears: it reads each one's state, transcript and report, and can cancel it; a child that ends without reporting reaches its supervisor as ended without a report.
 - **Where:** core, admission; Safety (push limit); PRs (find, resolve, reviewers); Workers (tree reach).
-- **Covers:** UPK-13, UPK-21, UPK-31, UPK-59, UPK-64, UPK-106, UPK-166, UPK-172; report 43.
+- **Covers:** UPK-13, UPK-21, UPK-31, UPK-59, UPK-64, UPK-106, UPK-166, UPK-172; report 43; devbox reports 1, 21, 46, 47, 51, 53.
 - **Rust:** keep the rules; redo the shape. Put one admission function per verb class that takes typed owner state, so a verb cannot skip scoping (UPK-64 was the one verb that forgot).
 
 ### 6. Cross-machine connection drops and retries
@@ -69,13 +69,13 @@ rewrite should build it differently (**redo**).
 ### 8. Restart, boot revive and rest
 - **Invariant:** After a daemon restart, each session returns to its prior state. Resting builders are revived at once, released conversations go home only after hosting is up, and a session removed before its revive turn is skipped quietly. A daemon-caused stop is never reported as the agent's failure or as "finished". Rest notices say finished only for a report, interrupted for a restart, and never repeat.
 - **Where:** core, sessions lifecycle; Upkeep (builders); Safety (reviewers, group 13).
-- **Covers:** UPK-10, UPK-88, UPK-128, UPK-158.
+- **Covers:** UPK-10, UPK-88, UPK-128, UPK-158; devbox reports 17, 20.
 - **Rust:** redo. Write the boot order down as explicit phases (hosting ready → revive → release), not module init order (UPK-88 was a TDZ `z`). Give "stopped by the daemon" its own session state.
 
 ### 9. Long text and large output
 - **Invariant:** No text is refused for length: not a message, mail, brief, ask, answer or keeper hand-off. Past the inline limit it travels as an attachment with a preview. External output over its cap is read from its tail, and terminal escape codes are stripped, not refused. A field with a display cap (an ask option's label or consequence) is clipped at a character boundary by its constructor, the full text kept; it never refuses the ask.
 - **Where:** core, mail/wire (one "long" owner); Backlog/Upkeep briefs; PRs `checkLogs`.
-- **Covers:** UPK-27, UPK-39, UPK-107, UPK-127, UPK-87; reports 79, 94, 96, 100, 101.
+- **Covers:** UPK-27, UPK-39, UPK-107, UPK-127, UPK-87; reports 79, 94, 96, 100, 101; devbox report 62.
 - **Rust:** keep UPK-107's design (one owner of "long", attach at the one message seam). Build it into the message type from day one so no surface ever has its own cap.
 
 ### 10. Log and report classification and folding
@@ -87,31 +87,31 @@ rewrite should build it differently (**redo**).
 ### 11. Action calls answer within the agent's tool timeout
 - **Invariant:** Every action answers well inside the MCP client's 120 s limit. Slow work (seeds, restore hooks, Pantry waits) runs outside the call, its result arrives by mail, and a repeat ask returns the pending ask's state.
 - **Where:** scarf runtime action contract; Pantry/Workers `database`; PRs restore hook.
-- **Covers:** UPK-04, UPK-41, UPK-89.
+- **Covers:** UPK-04, UPK-41, UPK-89; devbox reports 6, 32, 41, 49.
 - **Rust:** keep (receipt now, mail later). Put a deadline in the action contract that the runtime enforces, so a scarf cannot block past it.
 
 ### 12. Program fallback, usage limits and model choice
-- **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by (credential, window), where a credential is `home`, `tag` or `own`; the provider belongs to the model, never the credential. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it.. Each reason to leave has its own way back: a budget 429 waits for the credential's declared reset, a plain 429 five minutes, a 401 a sign-in. A conversation moves up to the best rung that frees, not only the one it left; at a reset, moves go two at a time per credential. A pin holds a conversation on one ladder. Fences stay as Home config: a ladder serves a scarf only inside that scarf's fence, checked at write, boot, migration and spawn (modules F9).
+- **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by (credential, window), where a credential is `home`, `tag` or `own`; the provider belongs to the model, never the credential. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it.. Each reason to leave has its own way back: a budget 429 waits for the credential's declared reset, a plain 429 five minutes, a 401 a sign-in. A conversation moves up to the best rung that frees, not only the one it left; at a reset, moves go two at a time per credential. A pin holds a conversation on one ladder. Fences stay as Home config: a ladder serves a scarf only inside that scarf's fence, checked at write, boot, migration and spawn (modules F9). A rung whose credential this machine does not have is passed over; a start every rung refuses is held once, naming the setting, until the settings change, and is never retried.
 - **Where:** core, conversations/agent policy.
-- **Covers:** UPK-08, UPK-29, UPK-42, UPK-43, UPK-48, UPK-62, UPK-124, UPK-142, UPK-178, UPK-201, UPK-202, UPK-203, UPK-213, UPK-218, UPK-219, UPK-221; reports 15, 24, 193, 203.
+- **Covers:** UPK-08, UPK-29, UPK-42, UPK-43, UPK-48, UPK-62, UPK-124, UPK-142, UPK-178, UPK-201, UPK-202, UPK-203, UPK-213, UPK-218, UPK-219, UPK-221; reports 15, 24, 193, 203; devbox reports 5, 36, 37, 48, 52, 60, 136, 139, 140.
 - **Rust:** keep the rulings. Carry them as one landing record (`requested`, `landed`, `reason`, `until`) that every surface renders, instead of re-deriving the wording per surface (three tickets on wording alone).
 
 ### 13. Safety: verdict delivery and reviewer liveness
 - **Invariant:** A check resolves on its verdict whenever it arrives before the caller's deadline; a failed prompt does not drop it. Each gated session gets its own reviewer. A reviewer that cannot answer (model error, no verdict tool, stopped by the daemon) is replaced at once, and its check answers "unavailable" right away, not after a 30-minute wait. A retired reviewer is deleted. Quoted greps are allowed by rule.
 - **Where:** Safety scarf.
-- **Covers:** UPK-03, UPK-40, UPK-45, UPK-46, UPK-49, UPK-50, UPK-63; report 25.
+- **Covers:** UPK-03, UPK-40, UPK-45, UPK-46, UPK-49, UPK-50, UPK-63; report 25; devbox reports 7, 35, 68, 69, 70, 72, 73, 76.
 - **Rust:** keep. One reviewer per session with verdict-only resolution is the right design. Port it with reviewer health as an explicit state, not inferred from session `failed`.
 
 ### 14. Safety: whose word counts
-- **Invariant:** A reviewer judges with Brian's standing words: all of them in its own session when it is fresh, and those in the session a call cites, with what each reply answered. A call that serves an order Brian gave elsewhere passes. The cited session is found from the label Safety itself prints. Brian's typed words in an agent's own conversation naming a PR's reviewers let that agent request them. A child session's calls are judged with its delegation brief and Brian's words in each ancestor session up to the one he talks in.
-- **Where:** Safety scarf.
-- **Covers:** UPK-75, UPK-80, UPK-91, UPK-112, UPK-122, UPK-186; report 27.
+- **Invariant:** A reviewer judges with Brian's standing words: all of them in its own session when it is fresh, and those in the session a call cites, with what each reply answered. A call that serves an order Brian gave elsewhere passes. The cited session is found from the label Safety itself prints. Brian's typed words in an agent's own conversation naming a PR's reviewers let that agent request them. A child session's calls are judged with its delegation brief and Brian's words in each ancestor session up to the one he talks in. Brian's standing words reach the reviewer whole: past the inline limit they go as an attachment, never cut oldest first. A repeat refusal holds only until Brian's next message in that session; a call refused before it is judged again after.
+- **Where:** Safety scarf; core gate (repeat refusals).
+- **Covers:** UPK-75, UPK-80, UPK-91, UPK-112, UPK-122, UPK-186; report 27; devbox reports 31, 79, 80, 97, 101.
 - **Rust:** keep. Cite sessions by id, not by a printed label to be parsed back (UPK-91).
 
 ### 15. Failures outside the worker's reach do not count against the work
 - **Invariant:** A failure the worker cannot fix (checker down, usage limit, unmerged dependency, freed checkout, orphaned assignment, refused findings) parks the assignment on a condition the station can check. It never counts toward give-up, never re-sends the same brief, and is handed over once.
 - **Where:** lanes lib (PRs, Backlog, Workers).
-- **Covers:** UPK-14, UPK-44, UPK-47, UPK-71, UPK-94, UPK-152; report 53.
+- **Covers:** UPK-14, UPK-44, UPK-47, UPK-71, UPK-94, UPK-152; report 53; devbox reports 39, 40, 43, 67, 77.
 - **Rust:** keep. Make "park on a condition" a lane outcome next to success and failure, so the give-up counter only ever sees the worker's own failures.
 
 ### 16. PR lease and gates
@@ -123,13 +123,13 @@ rewrite should build it differently (**redo**).
 ### 17. PR progress and stalls
 - **Invariant:** Every one of Brian's PRs either moves or asks him, once per reason. The recorded head and state match GitHub: a rebase before the station saw the merge is detected, auto-merge GitHub dropped comes back once the PR is ready, and an empty fix round leaves the head alone. A finished review is kept as the record after a merge or its own push. "Running" means a worker is on the PR.
 - **Where:** PRs scarf.
-- **Covers:** UPK-26, UPK-66, UPK-74, UPK-150, UPK-153, UPK-157, UPK-159, UPK-204, UPK-214.
+- **Covers:** UPK-26, UPK-66, UPK-74, UPK-150, UPK-153, UPK-157, UPK-159, UPK-204, UPK-214; devbox reports 27, 78.
 - **Rust:** keep UPK-157's progress invariant and unblock ladder. Port it as the scarf's main property test, not as a late add-on.
 
 ### 18. Brian's standing rulings live in code
-- **Invariant:** Each ruling is a declared setting the scarf reads, shown where it applies: working hours, which bots review, due-date asks only on projects he leads, reviewer rule, approval-only hold, squash and force-with-lease pushes not held, builders at once, cheap-model triage of stray comments. A review bot's comment never starts a fix, and nothing rebases or force-pushes except for a conflict, a stack promotion or a refused rebase.
+- **Invariant:** Each ruling is a declared setting the scarf reads, shown where it applies: working hours, which bots review, due-date asks only on projects he leads, reviewer rule, approval-only hold, squash and force-with-lease pushes not held, builders at once, cheap-model triage of stray comments. A review bot's comment never starts a fix, and nothing rebases or force-pushes except for a conflict, a stack promotion or a refused rebase. Day-scoped rulings follow the person's local day: agents are told his local date, time and zone, and "today" never turns over at the UTC date change.
 - **Where:** PRs, Backlog and Upkeep scarfs; shared cheap-model seam.
-- **Covers:** UPK-19, UPK-68, UPK-101, UPK-105, UPK-129, UPK-148, UPK-160; reports 44, 45.
+- **Covers:** UPK-19, UPK-68, UPK-101, UPK-105, UPK-129, UPK-148, UPK-160; reports 44, 45; devbox reports 4, 81, 100.
 - **Rust:** keep. These are product rulings: port them as scarf config with tests, and drop none silently (README: removing a feature is a proposal to Brian).
 
 ### 19. PRs offers every PR verb
@@ -147,37 +147,37 @@ rewrite should build it differently (**redo**).
 ### 21. External reads degrade per item, not per pass
 - **Invariant:** One bad read degrades only its own item, and the loop keeps the last good read. This holds for a head that moved mid-read, garbled gh JSON, a session gone mid-tick, and a failed bot answer; a CodeRabbit nudge is retried, and resolves on a rate limit. A read that stalls skips its own item for the pass, and the log names the step and item it stalled on. Text is clipped at a character boundary, so an emoji at the cut never reaches gh as a broken string.
 - **Where:** PRs scarf (store/tick).
-- **Covers:** UPK-01, UPK-92, UPK-146, UPK-168, UPK-226, UPK-236, UPK-192.
+- **Covers:** UPK-01, UPK-92, UPK-146, UPK-168, UPK-226, UPK-236, UPK-192; devbox report 131.
 - **Rust:** keep. Make the tick `fold` over per-item results, so one `Err` cannot fail the pass by construction.
 
 ### 22. Monitors
 - **Invariant:** A monitor can wake a resting session at a time, on a schedule or per PR head. Its commands go through the agent's admission: a refusal names what is allowed, and `timeoutMs` also bounds Safety's judgement. Credentials are read in the station, not through a shell Safety refuses. Active monitors show on the worker's board, and a firing shows as one quiet line.
 - **Where:** core monitors; Workers.
-- **Covers:** UPK-18, UPK-113, UPK-119, UPK-174, UPK-197.
+- **Covers:** UPK-18, UPK-113, UPK-119, UPK-174, UPK-197; devbox reports 22, 38, 55, 94, 95, 96, 128.
 - **Rust:** keep.
 
 ### 23. Pantry databases
-- **Invariant:** A leased database is usable and owned. Template files are readable by the services, the seed runs in the worker's own shell environment, port blocks are probed and skipped when taken, a session holds up to 3 named leases (`fresh` gives a clean seed), a gone holder's database stops after a grace and its lease is released, and failed databases are cleaned. The page shows only real database trouble. A lease whose holder Tend confirms gone is released, and the disk wait may free a running database nobody leases. A fresh named lease is seeded like main and answers with its own env file. A failed start names its cause and the pool's state.
+- **Invariant:** A leased database is usable and owned. Template files are readable by the services, the seed runs in the worker's own shell environment, port blocks are probed and skipped when taken, a session holds up to 3 named leases (`fresh` gives a clean seed), a gone holder's database stops after a grace and its lease is released, and failed databases are cleaned. The page shows only real database trouble. A lease whose holder Tend confirms gone is released, and the disk wait may free a running database nobody leases. A fresh named lease is seeded like main and answers with its own env file. A failed start names its cause and the pool's state. A request that fails leaves the caller's existing database and its env file as they were. A shared lease's answer names any migrations it holds that the caller's checkout lacks, and points to `fresh`.
 - **Where:** Pantry scarf.
-- **Covers:** UPK-06, UPK-15, UPK-28, UPK-95, UPK-100, UPK-102, UPK-190, UPK-193, UPK-228.
+- **Covers:** UPK-06, UPK-15, UPK-28, UPK-95, UPK-100, UPK-102, UPK-190, UPK-193, UPK-228; devbox reports 11, 33, 44, 50, 56, 64, 74, 118, 132.
 - **Rust:** keep. Pantry's lease release on a gone holder (UPK-95) should subscribe to session end, not poll.
 
 ### 24. Clones and disk reclamation
-- **Invariant:** Every clone has a live owner or is freed. Clones of archived, ended, merged or unnamed workers are freed; tool output does not count as the owner's. Interrupted temp folders are swept. A kept clone names the path that kept it, and one Tend cannot verify is kept with its reason.
+- **Invariant:** Every clone has a live owner or is freed. Clones of archived, ended, merged or unnamed workers are freed; tool output does not count as the owner's. Interrupted temp folders are swept. A kept clone names the path that kept it, and one Tend cannot verify is kept with its reason. The worktree root has no dot-folder in its path, so a repository's own ignore rules never match a clone's absolute paths.
 - **Where:** core, workspaces; Workers, PRs and Upkeep archive on merge or finish.
-- **Covers:** UPK-51, UPK-52, UPK-53, UPK-55, UPK-93, UPK-98.
+- **Covers:** UPK-51, UPK-52, UPK-53, UPK-55, UPK-93, UPK-98; devbox report 57.
 - **Rust:** redo. TS sweeps per station after the fact (270 clones once, 262 GB another time). Tie clone lifetime to the session record in core (a drop-guarded owner), so scarfs do not each reimplement reclamation.
 
 ### 25. Boards and workflow arrows
 - **Invariant:** The board is the source of truth. An erased arrow is removed and `next` respects it. A worker started along an arrow gets its stage brief and handoff, on the previous stage's branch. A draw that clashes on revision re-reads and redraws. Page elements can link to sessions. Pages reflow and never render as an empty image.
 - **Where:** core, boards; Workers (arrows).
-- **Covers:** UPK-16, UPK-17, UPK-22, UPK-99, UPK-110, UPK-189.
+- **Covers:** UPK-16, UPK-17, UPK-22, UPK-99, UPK-110, UPK-189; devbox report 15.
 - **Rust:** keep.
 
 ### 26. Questions for Brian
 - **Invariant:** Every question to Brian is a board ask that carries enough to backtrack. Asks and half-typed answers survive a dropped connection. Each ask opens its agent and board, and filters through ⌘K. A sign-in address shows a link, and a failed auto-open is not final. Every press on a card works or names why the asker is gone, replaced or out of reach. An ask its raiser no longer needs is withdrawn by that raiser, with why; answers drafted on a board go out with its comments in one Send.
 - **Where:** core asks + app.
-- **Covers:** UPK-97, UPK-132, UPK-134, UPK-145, UPK-164, UPK-175, UPK-194, UPK-217.
+- **Covers:** UPK-97, UPK-132, UPK-134, UPK-145, UPK-164, UPK-175, UPK-194, UPK-217; devbox report 116.
 - **Rust:** keep. Render client state as last-known-good plus a connection flag. Never swap the surface to `failed` on a read error (UPK-132).
 
 ### 27. App surfaces
@@ -201,13 +201,13 @@ rewrite should build it differently (**redo**).
 ### 30. Who holds a work item is read from state, not from a moment seen
 - **Invariant:** A spawn and the record of its holder are one step, written even if the pass is cancelled after the spawn; a live session already named for the item is adopted, never doubled. A holder that went idle without reporting is settled from what is true now (idle, unreported, quiet for 10 minutes): a push after its brief settles as pushed, an unmoved head asks Brian once and stops further briefs.
 - **Where:** plan tools (T6) and the unblock ladder (T5).
-- **Covers:** UPK-179, UPK-180.
+- **Covers:** UPK-179, UPK-180; devbox report 71.
 - **Rust:** redo. TS settled a worker only when the roster read caught its running→idle edge, and wrote the holder only when the pass was still live. Make settle a function of the current state evaluated every pass, and make spawn-and-record one transition.
 
 ### 31. Stored records are valid by construction
 - **Invariant:** What a store keeps is the value it sends (a filing's title clipped to the limit, not the raw request). One unreadable record is dropped with one warning; only a wrong version or file shape refuses the file.
 - **Where:** tickets tool (T7); every store over D1.
-- **Covers:** UPK-191.
+- **Covers:** UPK-191; devbox reports 123, 127.
 - **Rust:** redo. Build the stored value only through its validating constructor, and decode a collection item by item, so one bad record cannot take the store (and every call behind it) down.
 
 ### 32. The hot path reads each thing once
@@ -264,10 +264,12 @@ Covered means a ticket's fix answers the report and the report was filed before 
 
 A second pass on 2026-10-28 read the 47 reports no Upkeep ticket references (builds alpha.90 to alpha.189). Each is now named on the Covers line of the group that prevents it, in groups A–D below, or in the TS-only table at the end. Where a report showed a gap, that group's invariant grew by a sentence and the owning module in `modules.md` got the matching Must keep or Test.
 
+A third pass on 2026-10-28 read the devbox's 141 reports (builds alpha.97 to alpha.189). Each machine numbers its reports from 1, so the devbox's are cited as "devbox report N"; a bare "report N" above is the Mac's. Upkeep tickets already answer 53 of them. The other 88 are named the same way: on a group's Covers line (often with a new sentence in its invariant and a Must keep or Test in `modules.md`), in group A, or in the table at the end. Some reports carry filings about other failures, folded in before UPK-73 (devbox reports 12 and 50); each filing was read on its own.
+
 ### A. Mail addressed to something that is not a session
 - **Invariant:** `to` resolves through one resolver that knows sessions (id or callsign, on any machine), station roles and the person. A role ("prs", "prs-lead") goes to whoever holds that role, or waits until someone does, and the person's name becomes an ask. A stale, removed or truncated id is refused once with a typed reason (`Unknown`, `Unreachable`, `Gone`) and the live candidates closest to it. The same refused send from the same sender is one log group with a count, not a new failure each time. Test: send to a role, a removed id and a truncated id 50 times each; the role send is delivered, and each of the other two leaves one group with count 50.
 - **Where:** core, mail.
-- **Reports:** 7, 129, 143, 156, 163 (5). They span alpha.127 to alpha.174 and continued after UPK-20 and UPK-151; UPK-182 covers only the remote half of 156.
+- **Reports:** 7, 129, 143, 156, 163 (5). They span alpha.127 to alpha.174 and continued after UPK-20 and UPK-151; UPK-182 covers only the remote half of 156. Devbox report 23 is the same gap from the other side: a Worker could not find the lead by role.
 - **Rust:** redo. Make the address an enum (`Session(Id) | Role(StationRole) | Person`) parsed at the edge, so a station or person name is never looked up as a session.
 
 ### B. One bad read still fails the whole pass
@@ -310,3 +312,8 @@ A second pass on 2026-10-28 read the 47 reports no Upkeep ticket references (bui
 | 147 | Builders' station sync into the setup checkout left new shared files uncommitted. Station sync and the setup carry are dropped; scarves compile into the daemon. |
 | 188 | The Retrospective loop ignoring its stop signal. Retrospective is dropped (fix-retro); the cancel rule for every other loop is group 7. |
 | 201 | A ladder-crossing write after a station reload broke the TS atomic-reload test. Station reload is dropped; one atomic write is D1's commit (as UPK-235). |
+| devbox 25 | Not a Tend fault: an ADR review verdict filed through `reports.file` as its output. Nothing to carry. |
+| devbox 59 | Station code called a session verb the running daemon did not have yet, as Mac report 85. Ported scarves compile into the daemon. |
+| devbox 106 | A PR lease still held after an accepted `pushed` report. PR leases are dropped (drop-leases); a holder settled from current state is group 30, and a Tendy wears one scarf, so it shows under one owner. |
+| devbox 108 | A held fix that could not be pushed because the lease sat with another session. PR leases are dropped (drop-leases). |
+| devbox 129 | A PR lease stuck after a hand-off to Pull Requests, as UPK-211. PR leases and the lock keeper are dropped (drop-leases). |
