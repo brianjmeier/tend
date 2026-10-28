@@ -595,11 +595,11 @@ describe("a usage limit", () => {
     await host.rest(id, "person")
   }, 20_000)
 
-  test("a warning under rules that move waits for its turn to end, has the same agent write the handoff, starts the next rung from that alone, and records the way back", async () => {
+  test("a warning under rules that move waits for its turn to end, has the same agent write the handoff, starts the next rung from that alone, and marks the warned window until its reset", async () => {
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
-    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } } }))
+    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } } }))
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Handed", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
@@ -607,9 +607,10 @@ describe("a usage limit", () => {
     expect(handed!.text).toEndWith(`because fake-a nearly reached its seven-day usage limit. ${HANDOFF_FROM_SOURCE}\n\nYou said: ${HANDOFF_REQUEST}`)
     expect(handed!.text).not.toContain("first attempt")
     expect(said(host, id)).toContain(`You said: ${CUE}`)
-    expect(marks).toEqual([])
     await until(() => runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the handoff counted as handed over")
-    expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+    expect(runOf(writer, id)).toMatchObject({ home: { kind: "ladder" }, leftFrom: { choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS } })
+    await until(() => marks.length > 0 ? true : undefined, "the warned window marked")
+    expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     await settledAfterMove(host, writer, id, "after the move")
     const lines = await sessionLinesOf(writer, id, "fake-b", 4)
     expect(lines[2]!.text).toBe("after the move")
@@ -655,14 +656,14 @@ describe("a usage limit", () => {
 
     test("a conversation a spent limit moved remembers where it came from, and goes back once that limit resets, through the handoff strategy, saying why", async () => {
       const { host, writer, id, passReset } = await movedBeforeReset()
-      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(runOf(writer, id).leftFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       await passReset()
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
       const lines = await sessionLinesOf(writer, id, "fake-a", 2)
       expect(lines[0]!.text.startsWith(HANDOFF_OPEN)).toBe(true)
       expect(lines[0]!.text).toContain("The conversation moved to you, fake-a; carry on where it left off.")
       expect(lines[0]!.text.endsWith(RETURN_END)).toBe(true)
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await until(() => notesSaying(host, id, "seven_day limit has reset; switched to fake-a.").length > 0 ? true : undefined, "the note saying why")
       await settledAfterMove(host, writer, id, "home again")
       await host.rest(id, "person")
@@ -689,35 +690,93 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
     }, 20_000)
 
-    test("a conversation the person moved after a fallback still goes back once the limit resets: the ladder governs, not the touch", async () => {
+    test("a conversation the person moved after a fallback still moves up to the best free rung once one frees; a pin that holds a hand move comes with fallback case 5", async () => {
       const { host, writer, runtime, id, target, passReset, reports, clock } = await movedBeforeReset()
       await host.relaunch(id, target, { account: "work" })
-      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(runOf(writer, id).leftFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       await passReset()
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
       expect(runOf(writer, id).configured?.account).toBeUndefined()
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await host.rest(id, "person")
       await runtime.dispose()
       expect(reports).toEqual([])
       expect(clock.pending()).toEqual([])
     }, 20_000)
 
+    test("a conversation moves up to whichever higher rung frees first, not merely back to the rung it left first", async () => {
+      const clock = manualTimers({ startsAt: 0 })
+      const first: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + 2 * HOUR).toISOString(), exhausted: true, detail: "rejected" }
+      const second: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + HOUR).toISOString(), exhausted: true, detail: "rejected" }
+      const { policy } = policyOf([limitedAgent("fake-a", first), limitedAgent("fake-b", second), plainAgent("fake-c")])
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }, { program: "fake-c" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Climbing", program: limitedAgent("fake-a", first) }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).program === "fake-c" && host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the walk down to fake-c")
+      expect(runOf(writer, id)).toMatchObject({ home: { kind: "ladder" }, leftFrom: { choice: { program: "fake-a" } } })
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR)
+      await until(() => runOf(writer, id).program === "fake-b" ? true : undefined, "the move up to fake-b, which freed first")
+      await until(() => notesSaying(host, id, "fake-b is free again").length > 0 ? true : undefined, "the note saying why")
+      await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move up")
+      expect(runOf(writer, id).home).toEqual({ kind: "ladder" })
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR)
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move up to fake-a")
+      await until(() => runOf(writer, id).home === undefined && runOf(writer, id).leftFrom === undefined ? true : undefined, "home at the top of the ladder")
+      await host.rest(id, "person")
+    }, 30_000)
+
+    test("at a reset, six conversations on one credential move back at most two at a time", async () => {
+      const clock = manualTimers({ startsAt: 0 })
+      const source = limitedAgent("fake-a", SPENT)
+      const { policy } = policyOf([source, plainAgent("fake-b")])
+      let isReset = false
+      let spawnedAfterReset = 0
+      let mostAtOnce = 0
+      const ids: string[] = []
+      const { host, writer } = await world({ policy, ...turnedBy(clock, RESET_AT - HOUR), spawnProcess: spawnCapturing(() => {
+        if (!isReset) return
+        spawnedAfterReset += 1
+        const home = ids.filter(each => runOf(writer, each).program === "fake-a").length
+        mostAtOnce = Math.max(mostAtOnce, spawnedAfterReset - home)
+      }) })
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "First", program: source }, "first attempt")
+      ids.push(id)
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => runOf(writer, id).program === "fake-b" && host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the first move")
+      for (const name of ["Second", "Third", "Fourth", "Fifth", "Sixth"]) {
+        const landed = await spawnSettled(host, writer, { keepAlive: false, displayName: name, program: source }, "on the fallback")
+        ids.push(landed.id)
+      }
+      expect(ids.map(each => runOf(writer, each).program)).toEqual(Array(6).fill("fake-b"))
+      expect(ids.every(each => runOf(writer, each).home !== undefined)).toBe(true)
+      await clock.whenPending(pending => pending.includes(HOUR))
+      isReset = true
+      await clock.advance(HOUR + 1_000)
+      await until(() => ids.every(each => runOf(writer, each).program === "fake-a" && host.transcript(each)?.status === "idle") ? true : undefined, "all six back on fake-a", 25_000)
+      expect(spawnedAfterReset).toBe(6)
+      expect(mostAtOnce).toBeLessThanOrEqual(2)
+      for (const each of ids) await host.rest(each, "person")
+    }, 40_000)
+
     test("a conversation the person moves back onto the agent it came from is home: nothing is left to return to", async () => {
       const { host, writer, id } = await movedBeforeReset()
       await host.relaunch(id, limitedAgent("fake-a", SPENT))
       expect(runOf(writer, id).program).toBe("fake-a")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await host.rest(id, "person")
     }, 20_000)
 
-    test("an agent that is still spent when the conversation goes back keeps it on the fallback, and is not tried again until its next reset", async () => {
+    test("an agent that is still spent when the conversation goes back keeps it on the fallback, and a reset it reports as past holds it a short while, not for good", async () => {
       const source = limitedAgent("fake-a", SPENT, true, 40, [CUE, RETURN_END])
       const { host, writer, id, passReset } = await movedBeforeReset(source)
       await passReset()
       await until(() => notesSaying(host, id, "seven_day limit has reset").length > 0 ? true : undefined, "the try")
       await until(() => runOf(writer, id).program === "fake-b" && host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the conversation back on fake-b")
-      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(runOf(writer, id).leftFrom).toMatchObject({ choice: { program: "fake-a" }, window: "seven_day" })
       await settledAfterMove(host, writer, id, "still on b")
       await settledAfterMove(host, writer, id, "and again")
       expect(runOf(writer, id).program).toBe("fake-b")
@@ -741,7 +800,7 @@ describe("a usage limit", () => {
       programs[0] = home
       await clock.advance(2 * MINUTE)
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the return that stood")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await host.rest(id, "person")
     }, 20_000)
 
@@ -770,7 +829,7 @@ describe("a usage limit", () => {
       const resting = recordOf(writer, id)?.inputRevision ?? 0
       await host.revive(id, { by: "person", then: "continue", program: target, expectedInputRevision: resting })
       expect(runOf(writer, id).program).toBe("fake-a")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       expect(recordOf(writer, id)?.inputRevision).toBe(resting + 1)
       expect(childExits).toHaveLength(launched + 1)
       await host.prompt(id, { delivery: "queue", recall: null, message: "home first" }, PERSON)
@@ -788,7 +847,7 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
       await host.revive(id, { by: "person", then: "continue", program: target })
       expect(runOf(writer, id).program).toBe("fake-b")
-      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(runOf(writer, id).leftFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       await host.rest(id, "person")
     }, 20_000)
 
@@ -854,7 +913,7 @@ describe("a usage limit", () => {
       const { host, writer, id, passReset } = await releasedOnFallback(HOUR)
       await passReset()
       await until(() => recordOf(writer, id)?.alive === true && runOf(writer, id).program === "fake-a" ? true : undefined, "the revival at home")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       const lines = await sessionLinesOf(writer, id, "fake-a", 2)
       expect(lines.filter(line => line.who === "user" && line.text.endsWith(returnWordsOf("fake-a")))).toHaveLength(1)
       await host.rest(id, "person")
@@ -890,7 +949,7 @@ describe("a usage limit", () => {
       isHosted = true
       rebooted.host.armReleasedReturns()
       await until(() => recordOf(rebooted.writer, id)?.alive === true && runOf(rebooted.writer, id).program === "fake-a" ? true : undefined, "the revival at home after the boot")
-      expect(runOf(rebooted.writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(rebooted.writer, id).leftFrom).toBeUndefined()
       expect(reports).toEqual([])
       await rebooted.host.rest(id, "person")
     }, 20_000)
@@ -935,7 +994,7 @@ describe("a usage limit", () => {
       await sessionLinesOf(writer, id, "fake-b", 5)
       await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
       expect(marks).toEqual([{ program: "fake-a", account: "own", window: "usage", until: null }])
-      expect(runOf(writer, id).fallbackFrom).toMatchObject({ choice: { program: "fake-a" }, window: "usage" })
+      expect(runOf(writer, id).leftFrom).toMatchObject({ choice: { program: "fake-a" }, window: "usage" })
       await clock.whenPending(pending => pending.includes(15 * MINUTE))
       const spawnedBefore = launches.length
       await clock.advance(15 * MINUTE)
@@ -943,7 +1002,7 @@ describe("a usage limit", () => {
       expect(launches.length).toBeGreaterThan(spawnedBefore)
       expect(launches[spawnedBefore]!.cwd).toContain("sess-probe-")
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await host.rest(id, "person")
     }, 20_000)
 
@@ -990,7 +1049,7 @@ describe("a usage limit", () => {
       await clock.advance(2 * HOUR)
       const lines = await sessionLinesOf(writer, id, "fake-b", 5)
       expect(lines.filter(line => line.who === "user").at(-1)!.text).toBe(CUE)
-      expect(runOf(writer, id).fallbackFrom).toMatchObject({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(runOf(writer, id).leftFrom).toMatchObject({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       expect(notesOf(host.transcript(id)?.items).some(note => note.includes("fake-b is free again"))).toBe(true)
       expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
       await host.rest(id, "person")
@@ -1332,7 +1391,7 @@ describe("a usage limit", () => {
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Spent at start", program: source }, "first attempt")
       expect(runOf(writer, id).program).toBe("fake-b")
-      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(runOf(writer, id).leftFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       await host.rest(id, "person")
     }, 20_000)
 
@@ -1389,7 +1448,7 @@ describe("a usage limit", () => {
       await clock.whenPending(pending => pending.includes(HOUR))
       await clock.advance(HOUR + 1_000)
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await settledAfterMove(host, writer, id, "home again")
       await host.rest(id, "person")
     }, 20_000)
@@ -1398,7 +1457,7 @@ describe("a usage limit", () => {
       const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Spent at start", program: source }, "first attempt")
       expect(runOf(writer, id).program).toBe("fake-a")
-      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(runOf(writer, id).leftFrom).toBeUndefined()
       await host.rest(id, "person")
     }, 20_000)
   })

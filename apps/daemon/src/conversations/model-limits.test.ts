@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import type { AgentChoice, AgentModelCatalog } from "../../../../packages/tend/src/index"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
-import { NO_AGENT_OVERRIDE, nextFallback, resolveStationChoice, resolveStationLaunch, stationAgentsOf } from "./agent-policy"
+import { ALLOW_EVERYTHING, decide } from "./agent-routing"
+import { NO_AGENT_OVERRIDE, resolveStationChoice, resolveStationLaunch, stationAgentsOf } from "./agent-policy"
 import { choiceRefusal, markRefusedModels, modelAllowedFor, type StationModelGate } from "./model-limits"
 
 const LUNA = { provider: "litellm", modelId: "openai/us/gpt-5.6-luna" }
@@ -146,7 +147,10 @@ describe("a capped station's fallback", () => {
     const capped = gate()
     const ladder = [{ program: "pi", model: FABLE }, { program: "pi", model: DEEPSEEK }]
     const offered = ladder.filter((rung) => choiceRefusal(capped, rung) === undefined)
-    expect(nextFallback(offered, { program: "claude-code" }, { at: 0, marks: [] })).toEqual({ program: "pi", model: DEEPSEEK })
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
+    const limit = { window: "five_hour", exhausted: true, detail: "rejected" }
+    expect(decide({ standing: { route: { program: "claude-code" }, home: undefined }, event: { kind: "limit", limit }, ladder: { rungs: offered, rules }, fence: ALLOW_EVERYTHING, ledger: { at: 0, marks: [] } }))
+      .toMatchObject({ kind: "move", to: { program: "pi", model: DEEPSEEK } })
   })
 })
 

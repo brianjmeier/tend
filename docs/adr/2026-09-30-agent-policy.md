@@ -95,8 +95,9 @@ the state document, per hosting daemon.
    catalog, which is the owner's.
 
 4. **Fallback.** The ladder is ordered `AgentChoice`s. Exhaustion is keyed by
-   `(program, account)`: `nextFallback` answers the first rung on another key
-   that is not exhausted at the ledger's instant. A spent limit marks its key
+   `(program, account)`: on a reason to leave, `decide`
+   (`conversations/agent-routing.ts`, amended 2026-10-28, R-303) answers the
+   first rung on another key that is not exhausted at the ledger's instant. A spent limit marks its key
    until the `resetsAt` the program named; a limit that names none holds for
    its window's length when the window's name measures one (Claude's
    `five_hour`, `seven_day`; Codex's `7_day` from `window_minutes`), else
@@ -167,8 +168,8 @@ the state document, per hosting daemon.
    carried conversation, a takeover line "<agent> refused (content filter);
    continuing on <target>", compaction past the floor, then the refused
    prompt once. A refusal on `onRefusal` itself stops there with one note.
-   The move records `fallbackFrom { …, refusal }`; the reset timers never
-   bring it back — by `returnAfterRefusal`, the person's next prompt does,
+   The move records `leftFrom { …, refusal }` and no home ladder; the reset
+   timers never bring it back — by `returnAfterRefusal`, the person's next prompt does,
    handed over as the return's prompt. Rung 29 → 30 seeds `onRefusal` once
    into a ladder stored without one: Pi on litellm `modal/us/kimi-k3`.
 
@@ -177,8 +178,33 @@ the state document, per hosting daemon.
    warning, compact from 20%, go back at reset — so no code supplies them;
    an empty stored ladder was no fallback and is dropped.
 
+   **Move up to the best free rung** (amended 2026-10-28, R-303, Brian's
+   ruling "move up at every freed higher rung"; this replaces "go back to
+   the first rung left" below). A conversation a limit moved records its
+   home, `ConversationRunRecord.home { kind: "ladder" }`, and where it left
+   from, `leftFrom { choice, window, resetsAt }`, which only the lane reads.
+   Whenever a rung ranked above where it stands is free, at its next idle
+   or wake it moves to the best free rung of its ladder, not merely the one
+   it left first: if account 2 frees before account 1, it moves to account
+   2, then to account 1. Reaching the ladder's top clears both. One pure
+   module decides every leave, wake, released return and idle
+   (`decide`, `markLeft`, `allowed` in `agent-routing.ts`; the host is the
+   only ledger writer and commits the mark `markLeft` returns). Held,
+   released and running conversations share one host timer, armed at the
+   next moment a credential frees or a failed move retries. A reset frees
+   many conversations at once, so moves go through one queue per target
+   credential, two at a time. A reported reset already past when the
+   credential refuses again holds `RATE_LIMIT_HOLD_MS`; a move that does
+   not stand retries on a growing wait (one minute, doubling, at most 30).
+   A warning move under rules that move marks the warned window until its
+   reset, so the conversation does not climb straight back. Rung 31 → 32
+   turns a stored `fallbackFrom` into `home` and `leftFrom` (a refusal's
+   into `leftFrom` alone). The text that follows is the history this
+   replaced.
+
    **Switch back when the limit resets** (ruling D7, 2026-10-01; this
-   replaces "no switch back"; `rules.returnOnReset` turns it off). A move the ladder makes records on the
+   replaces "no switch back"; `rules.returnOnReset` turns it off;
+   superseded 2026-10-28 above). A move the ladder makes records on the
    conversation where it came from — `ConversationRunRecord.fallbackFrom
    { choice, window, resetsAt }`, written in the same commit as the move,
    in rung 8 → 9, so it survives a daemon restart. A later fallback keeps
@@ -251,7 +277,10 @@ the state document, per hosting daemon.
    restart rests the conversation as usual and drops it.
 
    **The ladder governs, not the touch** (ruling of 2026-10-01; this
-   replaces "a move the person makes clears it"). The fallback and the way
+   replaces "a move the person makes clears it"; to be replaced by the pin,
+   per Brian 2026-10-28: a pin names a ladder and holds until unpinned. The
+   pin lands with fallback case 5; until then a hand move keeps `home` and
+   the conversation still moves up to the best free rung). The fallback and the way
    back are a deterministic rule, so the work keeps moving: a move the
    person makes after a fallback — another program, account, model or
    effort, through `relaunch` or `switchProgram` — keeps `fallbackFrom`,
@@ -369,7 +398,12 @@ the state document, per hosting daemon.
 
 7. **Accounts.** An account is a field of `AgentChoice`, handed to the
    program as an environment overlay (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) in the
-   derived slot; no adapter learns the word. They are managed in Settings ›
+   derived slot; no adapter learns the word. (Amended 2026-10-28: a
+   credential is a home, overlaid as above, or a Pi key tag, handed over as
+   `LITELLM_KEY_TAG`; `own` is the program's own sign-in. The ledger keeps
+   one mark per (credential, window), and a credential is free only once
+   every one of its marks has cleared. Vocabulary in
+   `2026-10-28-agent-routing-and-credentials.md`.) They are managed in Settings ›
    Agents only this round. A Codex shadow home must be proven to resume a
    thread before it is relied on; until then a Codex account fallback is a
    handoff like Claude's.

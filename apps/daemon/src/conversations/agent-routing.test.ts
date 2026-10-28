@@ -1,0 +1,206 @@
+import { describe, expect, test } from "bun:test"
+
+import type { FallbackRules, UsageLimit } from "../../../../packages/tend/src/index"
+import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
+import { freeAt, RATE_LIMIT_HOLD_MS } from "./agent-availability"
+import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
+import { ALLOW_EVERYTHING, allowed, decide, markLeft, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type Route, type RoutingEvent, type Standing } from "./agent-routing"
+
+const RULES: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
+const BUDGET_AT_MIDNIGHT_UTC: readonly CredentialAvailability[] = [{ kind: "scheduled", window: "budget", at: "00:00", zone: "UTC" }]
+
+const WORK: Route = { program: "claude-code", account: "work", model: { modelId: "claude-opus-5-5" }, effort: "medium" }
+const PERSONAL: Route = { program: "claude-code", account: "personal", model: { modelId: "claude-opus-5-5" }, effort: "medium" }
+const TEND_BASE: Route = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
+const TEND_BACKUP: Route = { program: "pi", account: "tend-backup", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
+const WORKERS: Ladder = { rungs: [WORK, PERSONAL, TEND_BASE, TEND_BACKUP], rules: RULES }
+
+const inBuenosAires = (wall: string): number => Date.parse(`${wall}-03:00`)
+const iso = (ms: number): string => new Date(ms).toISOString()
+
+const ledgerOf = (marks: readonly Mark[], nowMs: number): ExhaustionLedger => ({
+  at: nowMs,
+  marks: marks.map((mark) => ({ program: mark.program, ...(mark.account === undefined ? {} : { account: mark.account }), ...(mark.until === null ? {} : { until: mark.until }) })),
+})
+
+const spent = (window: string, resetsAt?: string): UsageLimit => ({ window, exhausted: true, detail: "rejected", ...(resetsAt === undefined ? {} : { resetsAt }) })
+
+const availabilityOf = (route: Route): readonly CredentialAvailability[] => route.program === "pi" ? BUDGET_AT_MIDNIGHT_UTC : []
+
+describe("a Workers conversation's day", () => {
+  const walk = () => {
+    let standing: Standing = { route: WORK, home: { kind: "ladder" } }
+    const marks: Mark[] = []
+    const at = (nowMs: number, event: RoutingEvent): Decision => {
+      if (event.kind === "limit") marks.push(markLeft(standing.route, event.limit, nowMs, availabilityOf(standing.route), false))
+      const decision = decide({ standing, event, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, nowMs) })
+      if (decision.kind === "move") standing = { ...standing, route: decision.to }
+      return decision
+    }
+    return { at, marks, route: () => standing.route }
+  }
+
+  test("work, personal, tend-base, tend-backup, back to work at its five-hour reset, and still on work at 21:00", () => {
+    const day = walk()
+    expect(day.at(inBuenosAires("2026-10-28T09:00"), { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(day.route()).toEqual(WORK)
+
+    const workResets = iso(inBuenosAires("2026-10-28T16:30"))
+    expect(day.at(inBuenosAires("2026-10-28T11:30"), { kind: "limit", limit: spent("five_hour", workResets) })).toMatchObject({ kind: "move", to: PERSONAL })
+    expect(day.marks.at(-1)).toEqual({ program: "claude-code", account: "work", window: "five_hour", until: workResets })
+
+    const personalResets = iso(inBuenosAires("2026-11-02T02:00"))
+    expect(day.at(inBuenosAires("2026-10-28T13:00"), { kind: "limit", limit: spent("seven_day", personalResets) })).toMatchObject({ kind: "move", to: TEND_BASE })
+
+    expect(day.at(inBuenosAires("2026-10-28T15:10"), { kind: "limit", limit: spent("budget") })).toMatchObject({ kind: "move", to: TEND_BACKUP })
+    expect(day.marks.at(-1)).toEqual({ program: "pi", account: "tend-base", window: "budget", until: "2026-10-29T00:00:00.000Z" })
+
+    expect(day.at(inBuenosAires("2026-10-28T16:00"), { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(day.at(inBuenosAires("2026-10-28T16:30"), { kind: "idle" })).toEqual({ kind: "move", to: WORK, why: { kind: "freed" } })
+    expect(day.at(inBuenosAires("2026-10-28T21:00"), { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(day.route()).toEqual(WORK)
+  })
+
+  test("work spent in two windows is free only once both clear", () => {
+    const day = walk()
+    day.at(inBuenosAires("2026-10-28T10:00"), { kind: "limit", limit: spent("seven_day", iso(inBuenosAires("2026-10-30T10:00"))) })
+    day.marks.push({ program: "claude-code", account: "work", window: "five_hour", until: iso(inBuenosAires("2026-10-28T16:30")) })
+    expect(day.at(inBuenosAires("2026-10-28T16:31"), { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(day.route()).toEqual(PERSONAL)
+  })
+
+  test("a conversation on tend-base whose account 2 frees before account 1 moves up to account 2, then to account 1", () => {
+    const standing: Standing = { route: TEND_BASE, home: { kind: "ladder" } }
+    const marks: Mark[] = [
+      { program: "claude-code", account: "work", window: "five_hour", until: iso(inBuenosAires("2026-10-28T18:00")) },
+      { program: "claude-code", account: "personal", window: "five_hour", until: iso(inBuenosAires("2026-10-28T16:00")) },
+    ]
+    const at = (nowMs: number) => decide({ standing, event: { kind: "idle" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, nowMs) })
+    expect(at(inBuenosAires("2026-10-28T16:05"))).toEqual({ kind: "move", to: PERSONAL, why: { kind: "freed" } })
+    expect(decide({ standing: { ...standing, route: PERSONAL }, event: { kind: "idle" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, inBuenosAires("2026-10-28T18:05")) }))
+      .toEqual({ kind: "move", to: WORK, why: { kind: "freed" } })
+  })
+})
+
+describe("decide", () => {
+  const NOW = Date.parse("2026-10-28T12:00:00.000Z")
+
+  test("a conversation with no home stays where it was put, even when a higher rung is free", () => {
+    expect(decide({ standing: { route: TEND_BASE, home: undefined }, event: { kind: "idle" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) })).toEqual({ kind: "stay" })
+  })
+
+  test("rules that do not go back never move a conversation up", () => {
+    const ladder: Ladder = { ...WORKERS, rules: { ...RULES, returnOnReset: false } }
+    expect(decide({ standing: { route: TEND_BASE, home: { kind: "ladder" } }, event: { kind: "idle" }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) })).toEqual({ kind: "stay" })
+  })
+
+  test("nothing free holds until the first rung frees, or until a probe or a sign-in tells when no rung has a time", () => {
+    const marks: Mark[] = [
+      { program: "claude-code", account: "work", window: "five_hour", until: iso(NOW + 3_600_000) },
+      { program: "claude-code", account: "personal", window: "five_hour", until: iso(NOW + 600_000) },
+      { program: "pi", account: "tend-base", window: "budget", until: null },
+      { program: "pi", account: "tend-backup", window: "budget", until: iso(NOW + 7_200_000) },
+    ]
+    expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "limit", limit: spent("budget") }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW) }))
+      .toEqual({ kind: "hold", until: NOW + 600_000 })
+    const untimed = marks.map((mark) => ({ ...mark, until: null }))
+    expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "wake" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(untimed, NOW) }))
+      .toEqual({ kind: "hold", until: null })
+  })
+
+  test("a held conversation whose own rung frees first stays and goes on; one whose higher rung frees moves there", () => {
+    const marks: Mark[] = [{ program: "claude-code", account: "work", window: "five_hour", until: iso(NOW + 600_000) }]
+    expect(decide({ standing: { route: PERSONAL, home: { kind: "ladder" } }, event: { kind: "wake" }, ladder: { ...WORKERS, rungs: [WORK, PERSONAL] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW) }))
+      .toEqual({ kind: "stay" })
+    expect(decide({ standing: { route: PERSONAL, home: { kind: "ladder" } }, event: { kind: "wake" }, ladder: { ...WORKERS, rungs: [WORK, PERSONAL] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW + 600_001) }))
+      .toEqual({ kind: "move", to: WORK, why: { kind: "freed" } })
+  })
+
+  test("a warning offers the next free rung; whether it moves is the strategy's", () => {
+    const warned: UsageLimit = { window: "seven_day", exhausted: false, detail: "allowed_warning" }
+    expect(decide({ standing: { route: WORK, home: undefined }, event: { kind: "limit", limit: warned }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) }))
+      .toEqual({ kind: "move", to: PERSONAL, why: { kind: "left", limit: warned } })
+    expect(decide({ standing: { route: WORK, home: undefined }, event: { kind: "limit", limit: warned }, ladder: { ...WORKERS, rungs: [WORK] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) }))
+      .toEqual({ kind: "stay" })
+  })
+
+  test("a fence keeps a conversation off the rungs it crosses", () => {
+    const piOnly: Fence = { programs: ["pi"] }
+    expect(allowed(piOnly, WORK)).toBe('The agent "claude-code" is outside this station\'s fence.')
+    expect(allowed(piOnly, TEND_BASE)).toBeUndefined()
+    expect(allowed(ALLOW_EVERYTHING, WORK)).toBeUndefined()
+    expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "idle" }, ladder: WORKERS, fence: piOnly, ledger: ledgerOf([], NOW) }))
+      .toEqual({ kind: "move", to: TEND_BASE, why: { kind: "freed" } })
+  })
+})
+
+describe("markLeft", () => {
+  const NOW = Date.parse("2026-10-28T17:20:00.000Z")
+
+  test("marks the window it was told, until its reported reset, else the credential's schedule", () => {
+    expect(markLeft(WORK, spent("five_hour", "2026-10-28T19:30:00.000Z"), NOW, [], false)).toEqual({ program: "claude-code", account: "work", window: "five_hour", until: "2026-10-28T19:30:00.000Z" })
+    expect(markLeft(TEND_BASE, spent("budget"), NOW, BUDGET_AT_MIDNIGHT_UTC, false)).toEqual({ program: "pi", account: "tend-base", window: "budget", until: "2026-10-29T00:00:00.000Z" })
+  })
+
+  test("a reported reset that has already passed is not yet effective: a short hold", () => {
+    expect(markLeft(WORK, spent("seven_day", "2026-10-28T17:00:00.000Z"), NOW, [], false).until).toBe(iso(NOW + RATE_LIMIT_HOLD_MS))
+  })
+})
+
+describe("over any day of reasons and resets", () => {
+  const seeded = (seed: number) => {
+    let state = seed >>> 0
+    return (bound: number): number => {
+      state = (state + 0x6d2b79f5) >>> 0
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
+      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)
+      return (((mixed ^ (mixed >>> 14)) >>> 0) % bound)
+    }
+  }
+  const WINDOWS = ["five_hour", "seven_day", "budget", "rate_limited"] as const
+  const FENCES: readonly Fence[] = [ALLOW_EVERYTHING, { programs: ["pi"] }, { programs: ["claude-code"] }]
+
+  test("after every idle the conversation is on the best free allowed rung, or held until the first rung frees", () => {
+    const random = seeded(303)
+    for (let day = 0; day < 200; day += 1) {
+      const fence = FENCES[random(FENCES.length)]!
+      const rungs = WORKERS.rungs.filter((rung) => allowed(fence, rung) === undefined)
+      let nowMs = Date.parse("2026-10-28T12:00:00.000Z")
+      let standing: Standing = { route: rungs[0]!, home: { kind: "ladder" } }
+      let isHeld = false
+      const marks: Mark[] = []
+      for (let step = 0; step < 40; step += 1) {
+        const roll = random(3)
+        if (roll === 0 && !isHeld) {
+          const window = WINDOWS[random(WINDOWS.length)]!
+          const resetsAt = random(2) === 0 ? undefined : iso(nowMs + (1 + random(600)) * 1000)
+          const limit = spent(window, resetsAt)
+          marks.push(markLeft(standing.route, limit, nowMs, availabilityOf(standing.route), false))
+          const decision = decide({ standing, event: { kind: "limit", limit }, ladder: WORKERS, fence, ledger: ledgerOf(marks, nowMs) })
+          if (decision.kind === "move") standing = { ...standing, route: decision.to }
+          isHeld = decision.kind === "hold"
+          continue
+        }
+        if (roll === 1) {
+          nowMs += (1 + random(900)) * 1000
+          continue
+        }
+        const ledger = ledgerOf(marks, nowMs)
+        const decision = decide({ standing, event: isHeld ? { kind: "wake" } : { kind: "idle" }, ladder: WORKERS, fence, ledger })
+        if (decision.kind === "move") standing = { ...standing, route: decision.to }
+        isHeld = decision.kind === "hold"
+        const best = rungs.find((rung) => !isExhausted(rung, ledger))
+        expect(allowed(fence, standing.route)).toBeUndefined()
+        if (decision.kind === "hold") {
+          expect(best).toBeUndefined()
+          const ends = rungs.flatMap((rung) => isExhausted(rung, ledger) ? [freeAt(rung, ledger)] : []).filter((end): end is number => end !== null)
+          expect(decision.until).toBe(ends.length === 0 ? null : Math.min(...ends))
+          expect(soonestFreeAt(rungs, ledger)).toBe(decision.until)
+        } else {
+          expect(best).toBeDefined()
+          expect(isSameAccount(standing.route, best!)).toBe(true)
+        }
+      }
+    }
+  })
+})

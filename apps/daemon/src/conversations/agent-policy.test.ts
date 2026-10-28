@@ -4,8 +4,19 @@ import type { AgentChoice, AgentProgram, ProgramEffort } from "../../../../packa
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
-import { returnDueAt } from "./agent-availability"
-import { NO_AGENT_OVERRIDE, fallbackLadderOf, isExhausted, nextFallback, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { ALLOW_EVERYTHING, decide } from "./agent-routing"
+import { NO_AGENT_OVERRIDE, fallbackLadderOf, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, stationAgentsOf, type AgentLayers, type ExhaustionLedger } from "./agent-policy"
+
+const leaveFor = (rungs: readonly AgentChoice[], current: AgentChoice, ledger: ExhaustionLedger): AgentChoice | undefined => {
+  const decision = decide({
+    standing: { route: current, home: undefined },
+    event: { kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "rejected" } },
+    ladder: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } },
+    fence: ALLOW_EVERYTHING,
+    ledger,
+  })
+  return decision.kind === "move" ? decision.to : undefined
+}
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -245,7 +256,7 @@ describe("stationAgentsOf", () => {
   })
 })
 
-describe("nextFallback", () => {
+describe("a leave", () => {
   const AT = Date.parse("2026-09-30T12:00:00Z")
   const claude: AgentChoice = { program: "claude-code", model: OPUS }
   const claudeWork: AgentChoice = { program: "claude-code", account: "work" }
@@ -253,41 +264,41 @@ describe("nextFallback", () => {
   const ladder = [claude, claudeWork, codex]
 
   test("the first rung on another program or account is next", () => {
-    expect(nextFallback(ladder, claude, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(claudeWork)
+    expect(leaveFor(ladder, claude, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(claudeWork)
   })
 
   test("a rung on the current program and account is never next, whatever its model", () => {
-    expect(nextFallback([{ program: "claude-code", model: SONNET }, codex], claude, { at: AT, marks: [] })).toEqual(codex)
+    expect(leaveFor([{ program: "claude-code", model: SONNET }, codex], claude, { at: AT, marks: [] })).toEqual(codex)
   })
 
   test("an exhausted rung is skipped until its reset, then offered again", () => {
     const marks = [{ program: "claude-code", account: "work", until: "2026-09-30T14:00:00Z" }]
-    expect(nextFallback(ladder, claude, { at: AT, marks })).toEqual(codex)
-    expect(nextFallback(ladder, claude, { at: Date.parse("2026-09-30T14:00:00Z"), marks })).toEqual(claudeWork)
+    expect(leaveFor(ladder, claude, { at: AT, marks })).toEqual(codex)
+    expect(leaveFor(ladder, claude, { at: Date.parse("2026-09-30T14:00:00Z"), marks })).toEqual(claudeWork)
   })
 
   test("a mark without a reset holds until it is cleared", () => {
-    expect(nextFallback(ladder, claude, { at: AT + 1e12, marks: [{ program: "claude-code", account: "work" }] })).toEqual(codex)
+    expect(leaveFor(ladder, claude, { at: AT + 1e12, marks: [{ program: "claude-code", account: "work" }] })).toEqual(codex)
   })
 
   test("a rung already passed is offered again once its reset has come", () => {
     const marks = [{ program: "claude-code", until: "2026-09-30T11:00:00Z" }, { program: "claude-code", account: "work" }]
-    expect(nextFallback(ladder, codex, { at: AT, marks })).toEqual(claude)
+    expect(leaveFor(ladder, codex, { at: AT, marks })).toEqual(claude)
   })
 
   test("\"own\" and no account are the one account the program signs in with", () => {
     const own: AgentChoice = { program: "claude-code", account: "own" }
     const unnamed: AgentChoice = { program: "claude-code" }
-    expect(nextFallback([own, codex], unnamed, { at: AT, marks: [] })).toEqual(codex)
-    expect(nextFallback([unnamed, codex], own, { at: AT, marks: [] })).toEqual(codex)
-    expect(nextFallback([own, codex], claudeWork, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(codex)
-    expect(nextFallback([unnamed, codex], claudeWork, { at: AT, marks: [{ program: "claude-code", account: "own" }] })).toEqual(codex)
+    expect(leaveFor([own, codex], unnamed, { at: AT, marks: [] })).toEqual(codex)
+    expect(leaveFor([unnamed, codex], own, { at: AT, marks: [] })).toEqual(codex)
+    expect(leaveFor([own, codex], claudeWork, { at: AT, marks: [{ program: "claude-code" }] })).toEqual(codex)
+    expect(leaveFor([unnamed, codex], claudeWork, { at: AT, marks: [{ program: "claude-code", account: "own" }] })).toEqual(codex)
   })
 
   test("no rung left answers nothing", () => {
     const marks = [{ program: "claude-code", account: "work" }, { program: "codex" }]
-    expect(nextFallback(ladder, claude, { at: AT, marks })).toBeUndefined()
-    expect(nextFallback([], claude, { at: AT, marks: [] })).toBeUndefined()
+    expect(leaveFor(ladder, claude, { at: AT, marks })).toBeUndefined()
+    expect(leaveFor([], claude, { at: AT, marks: [] })).toBeUndefined()
   })
 })
 
@@ -305,16 +316,16 @@ describe("the fallback ladder", () => {
 
   test("a spent Claude subscription moves to Pi, and Pi spent moves back to Claude once its reset has come", () => {
     const marks = [{ program: "claude-code", until: "2026-10-01T14:00:00Z" }]
-    expect(nextFallback(ladder, claudeRung, { at: AT, marks })).toEqual(piRung)
-    expect(nextFallback(ladder, piRung, { at: AT, marks: [...marks, { program: "pi" }] })).toBeUndefined()
-    expect(nextFallback(ladder, piRung, { at: Date.parse("2026-10-01T14:00:00Z"), marks })).toEqual(claudeRung)
+    expect(leaveFor(ladder, claudeRung, { at: AT, marks })).toEqual(piRung)
+    expect(leaveFor(ladder, piRung, { at: AT, marks: [...marks, { program: "pi" }] })).toBeUndefined()
+    expect(leaveFor(ladder, piRung, { at: Date.parse("2026-10-01T14:00:00Z"), marks })).toEqual(claudeRung)
   })
 
   test("another Claude subscription is just another rung, tried before Pi", () => {
     const second: AgentChoice = { ...claudeRung, account: "second" }
     const marks = [{ program: "claude-code", until: "2026-10-01T14:00:00Z" }]
-    expect(nextFallback([claudeRung, second, piRung], claudeRung, { at: AT, marks })).toEqual(second)
-    expect(nextFallback([claudeRung, second, piRung], second, { at: AT, marks: [...marks, { program: "claude-code", account: "second" }] })).toEqual(piRung)
+    expect(leaveFor([claudeRung, second, piRung], claudeRung, { at: AT, marks })).toEqual(second)
+    expect(leaveFor([claudeRung, second, piRung], second, { at: AT, marks: [...marks, { program: "claude-code", account: "second" }] })).toEqual(piRung)
   })
 })
 
@@ -328,7 +339,7 @@ describe("a Pi pick's credential is its key tag, never its provider", () => {
     const marks = [{ program: "pi", account: "tend-base" }]
     expect(isExhausted(base, { at: AT, marks })).toBe(true)
     expect(isExhausted(backup, { at: AT, marks })).toBe(false)
-    expect(nextFallback([base, backup], base, { at: AT, marks })).toEqual(backup)
+    expect(leaveFor([base, backup], base, { at: AT, marks })).toEqual(backup)
   })
 
   test("a Pi pick without a credential is on its own sign-in, whatever its provider", () => {
@@ -353,20 +364,5 @@ describe("probeOf", () => {
     expect(probeOf([probe, workProbe], { program: "claude-code", account: "work" })).toEqual(workProbe)
     expect(probeOf([probe, workProbe], { program: "claude-code" })).toBeUndefined()
     expect(probeOf([], { program: "pi" })).toBeUndefined()
-  })
-})
-
-describe("returnDueAt", () => {
-  const from = { choice: { program: "claude-code", account: "work" }, resetsAt: "2026-10-01T14:10:00.000Z" }
-  const at = Date.parse("2026-10-01T12:00:00.000Z")
-
-  test("a moved conversation may go back at its origin's recorded reset", () => {
-    expect(returnDueAt(from, { at, marks: [] })).toBe(Date.parse(from.resetsAt))
-    expect(returnDueAt(from, { at, marks: [{ program: "claude-code", until: "2026-10-09T00:00:00.000Z" }] })).toBe(Date.parse(from.resetsAt))
-  })
-
-  test("a later mark on the same program and account holds it back until that mark resets; one without a reset holds it for good", () => {
-    expect(returnDueAt(from, { at, marks: [{ program: "claude-code", account: "work", until: "2026-10-02T09:00:00.000Z" }] })).toBe(Date.parse("2026-10-02T09:00:00.000Z"))
-    expect(returnDueAt(from, { at, marks: [{ program: "claude-code", account: "work" }] })).toBe(Number.POSITIVE_INFINITY)
   })
 })

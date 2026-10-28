@@ -156,7 +156,12 @@ export type TranscriptAccessRecord = {
   readonly roots: readonly TranscriptRootDescriptor[]
 }
 
-export type ConversationFallbackFrom = {
+/** The ladder a conversation walks back up whenever a higher rung frees. */
+export type ConversationHome = { readonly kind: "ladder" }
+
+/** Where a conversation left from and until when, as the lane says it;
+ *  a refusal's move also names the route it goes back to on the next prompt. */
+export type ConversationLeftFrom = {
   choice: AgentChoice
   window: string
   resetsAt: string
@@ -185,7 +190,8 @@ export type ConversationRunRecord = {
   draft?: string
   sent?: readonly string[]
   configured?: ConversationConfigured
-  fallbackFrom?: ConversationFallbackFrom
+  home?: ConversationHome
+  leftFrom?: ConversationLeftFrom
   retired?: readonly string[]
   handoff?: ConversationHandoffRecord
   transcriptAccess?: TranscriptAccessRecord
@@ -435,7 +441,7 @@ export const programLabelOf = (
 /** A conversation's summary as every view reads it: a move a usage limit
  *  made is said in its glance line until the conversation goes home. */
 export const glanceSummaryOf = (run: ConversationRunRecord): ConversationSummary => {
-  const from = run.fallbackFrom
+  const from = run.leftFrom
   if (from === undefined) return run.summary
   const movedFor = { from: programLabelOf({ program: from.choice.program }), until: from.resetsAt }
   const statusLine = from.refusal === undefined ? movedLineOf(movedFor, programLabelOf(run)) : refusedLineOf(movedFor, programLabelOf(run))
@@ -1044,7 +1050,14 @@ const decodeProviderRefusal = (value: unknown, where: string): ProviderRefusal =
   return CONTENT_FILTERED
 }
 
-const decodeFallbackFrom = (value: unknown, where: string): ConversationFallbackFrom => {
+const decodeHome = (value: unknown, where: string): ConversationHome => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["kind"], where)
+  if (value.kind !== "ladder") refuse(`${where}.kind must be "ladder"`)
+  return { kind: "ladder" }
+}
+
+const decodeLeftFrom = (value: unknown, where: string): ConversationLeftFrom => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["choice", "window", "resetsAt"], ["refusal"], where)
   const resetsAt = expectString(value.resetsAt, `${where}.resetsAt`)
@@ -1100,7 +1113,8 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "retired",
         "programLabel",
         "programIcon",
-        "fallbackFrom",
+        "home",
+        "leftFrom",
       ],
       where,
     )
@@ -1183,8 +1197,11 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
       ...(Object.hasOwn(record, "retired")
         ? { retired: decodeRetired(record.retired, `${where}.retired`) }
         : {}),
-      ...(Object.hasOwn(record, "fallbackFrom")
-        ? { fallbackFrom: decodeFallbackFrom(record.fallbackFrom, `${where}.fallbackFrom`) }
+      ...(Object.hasOwn(record, "home")
+        ? { home: decodeHome(record.home, `${where}.home`) }
+        : {}),
+      ...(Object.hasOwn(record, "leftFrom")
+        ? { leftFrom: decodeLeftFrom(record.leftFrom, `${where}.leftFrom`) }
         : {}),
       ...(record.configured === undefined
         ? {}

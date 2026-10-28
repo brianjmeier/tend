@@ -182,13 +182,6 @@ export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): bool
   ledger.marks.some((mark) =>
     isSameAccount(mark, choice) && (mark.until === undefined || Date.parse(mark.until) > ledger.at))
 
-export const nextFallback = (
-  ladder: readonly AgentChoice[],
-  current: AgentChoice,
-  ledger: ExhaustionLedger,
-): AgentChoice | undefined =>
-  ladder.find((rung) => !isSameAccount(rung, current) && !isExhausted(rung, ledger))
-
 const modelOf = (choice: AgentChoice): string | undefined => choice.model === undefined ? undefined : modelValueOf(choice.model)
 
 export const isSameChoice = (left: AgentChoice, right: AgentChoice): boolean =>

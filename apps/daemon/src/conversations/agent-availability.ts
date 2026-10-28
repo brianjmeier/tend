@@ -1,5 +1,4 @@
 import { RATE_LIMITED_WINDOW, SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
-import type { AgentChoice } from "../../../../packages/tend/src/index"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { isSameAccount, type ExhaustionLedger } from "./agent-policy"
 
@@ -89,8 +88,3 @@ export const freeAt = (credential: { readonly program: string; readonly account?
   if (ends.includes(null)) return null
   return Math.max(ledger.at, ...(ends as number[]))
 }
-
-export const returnDueAt = (
-  from: { readonly choice: AgentChoice; readonly resetsAt: string },
-  ledger: ExhaustionLedger,
-): number => Math.max(Date.parse(from.resetsAt), freeAt(from.choice, ledger) ?? Number.POSITIVE_INFINITY)

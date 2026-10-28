@@ -640,6 +640,18 @@ const sessionAsks: StateDocumentRung = {
   apply: (raw) => everySession(raw, ifRecord((session) => ({ asks: [], ...session }))),
 }
 
+const conversationHome: StateDocumentRung = {
+  summary: "a conversation a limit moved walks its ladder back up to the best free rung; where it left from stays for the lane, and a refusal's way back keeps its route",
+  apply: (raw) => everySession(raw, ifRecord((session) => ({
+    ...session,
+    ...mapped(session, "run", ifRecord((run) => {
+      if (!isRecord(run.fallbackFrom)) return run
+      const { fallbackFrom, ...rest } = run
+      return Object.hasOwn(fallbackFrom, "refusal") ? { ...rest, leftFrom: fallbackFrom } : { ...rest, home: { kind: "ladder" }, leftFrom: fallbackFrom }
+    })),
+  }))),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -672,6 +684,7 @@ const LADDER: readonly StateDocumentRung[] = [
   sessionMoves,
   refusalFallback,
   piCredentials,
+  conversationHome,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(
