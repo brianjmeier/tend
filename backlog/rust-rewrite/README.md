@@ -52,9 +52,12 @@ component. Home's board is the most powerful and its template is fixed, but it
 is just a template, not a special case: no code path branches on "is Home". The
 templates are Home, Garden, Agent, Code Tendy and Settings. Settings, Pantry,
 Tunnels, gardens and asks all live on boards: an ask is a card region on the
-asking agent's board, and Home's asks region collects them. Chat is a region
-everywhere. The phone renders the same boards with the regions stacked in one
-column. Navigation opens boards, and the breadcrumb is the board path.
+asking agent's board, and Home's asks region collects them. Chat is a region,
+never an overlay. Every board is a fitted grid of regions, including what agents
+draw; there is no pan/zoom canvas. Templates are user config kept in the daemon;
+Home's ships with Tend and is locked, but is stored like the others. The phone
+renders the same boards with the regions stacked in one column. Navigation
+opens boards, and the breadcrumb is the board path.
 
 **Gone as concepts:** "core" (the runtime is just Tend; the part an agent
 reaches is the tools every Tendy has), "utility", "machine service", "garden

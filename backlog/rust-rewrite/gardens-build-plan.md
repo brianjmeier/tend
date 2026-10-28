@@ -9,9 +9,12 @@ the daemon lacks, the gap is listed under "Data the daemon lacks".
 **All UI is on a board** (D19, README "The model"). The app has one kind of
 screen: a board, drawn from a template that places regions. Each region shows
 one catalog `View` (§5). Home, a garden, an agent, a code Tendy and Settings are
-five templates rendered by the same `Board` component. Home's template is fixed
-and ships with Tend, but it is a value like the others, not its own component
-tree. No code path branches on "is Home".
+five templates rendered by the same `Board` component. Every board is a fitted
+grid of regions, including what agents draw; there is no pan/zoom canvas
+anywhere. Templates are user config kept in the daemon, so they can be
+customised. Home's template ships with Tend and is locked, but it is stored and
+served like every other template, not its own component tree. No code path
+branches on "is Home".
 
 ## 1. Architecture
 
@@ -21,16 +24,17 @@ tree. No code path branches on "is Home".
 |---|---|---|
 | `tend-wire` | Wire types generated from the catalogue and the app procedures | Types and their serde |
 | `tend-client` | The daemon connection, the board stream, procedure calls | `Client::call`, `Client::follow` |
-| `tend-app::template` | The five templates as constants: which regions, their desktop area, their order when stacked | `Template`, `Region`, the constants `HOME`, `GARDEN`, `AGENT`, `CODE_TENDY`, `SETTINGS` |
-| `tend-app::fill` | Turns a subject (what board is open) plus the daemon's data into a filled board: one `View` per region. Holds every view-model rule (state roll-up, pose, word). Takes an injected clock. | `fill(subject, data, now) -> Filled` |
+| `tend-wire::template` | The template shape on the wire: which regions, their desktop area, their order when stacked, and whether the template is locked. Read with `templates.list`. | `Template`, `Region`, `Area`, `Source` |
+| `tend-app::templates` | The templates the daemon serves, kept current from `templates.list`. Until the daemon serves them, it loads a fixture file with the five shipped templates in the same wire shape. | `Templates::for_subject(&Subject) -> &Template` |
+| `tend-app::fill` | Turns a subject (what board is open), its template and the daemon's data into a filled board: one `View` per region. Holds every view-model rule (state roll-up, pose, word). Takes an injected clock. | `fill(subject, template, data, now) -> Filled` |
 | `tend-app::board` | **The one renderer.** Lays regions out on a CSS grid on desktop and stacks them in one column under 640 px (container query, so the DOM is the same at both widths). An empty region takes no space. An unknown region kind draws the "can't show this" box. | `#[component] Board(board: Filled)` |
 | `tend-app::catalog` | `enum View` and its one `match`. Every region is a catalog component. | `#[component] Show(view: View)` |
 | `tend-app::nav` | The board path: open pushes, rise (Esc, or a breadcrumb step) pops. The breadcrumb draws the path. | `BoardPath`, `open`, `rise` |
 | `tend-app::face` | Sprite, scarf ring and state dot (§4) | `#[component] Face(...)` |
 
 The `board` module is deep: callers hand it a `Filled` and learn nothing about
-grid areas, container queries, stacking order or empty regions. The `template`
-module is data only. `fill` is the one place that knows what a region's source
+grid areas, container queries, stacking order or empty regions. A template is
+data only, owned by the daemon. `fill` is the one place that knows what a region's source
 reads, so a new region kind is one `Source` arm in `fill` and, if it needs one,
 one `View` arm in `catalog`. The POC's fixed three-column `Screen` is deleted
 once slice 2 lands; its board and chat become the Agent template's regions.
@@ -38,48 +42,54 @@ once slice 2 lands; its board and chat become the Agent template's regions.
 ### Type sketch
 
 ```rust
-// tend-app::template: values, no components.
-pub struct Template { pub name: &'static str, pub regions: &'static [Region] }
-pub struct Region { pub id: &'static str, pub source: Source, pub area: Area, pub stacked: u8 }
-pub struct Area { pub columns: (u8, u8), pub rows: (u8, u8) }
-pub enum Source {
+// tend-wire::template: owned data from the daemon (serde), no components.
+#[derive(Deserialize, Serialize)] pub struct Template { pub id: TemplateId, pub name: String, pub locked: bool, pub regions: Vec<Region> }
+#[derive(Deserialize, Serialize)] pub struct Region { pub id: String, pub source: Source, pub area: Area, pub stacked: u8 }
+#[derive(Deserialize, Serialize)] pub struct Area { pub columns: (u8, u8), pub rows: (u8, u8) }
+#[derive(Deserialize, Serialize)] pub enum Source {
     Standup, Gardens, CodeTendies, Asks(AskScope), Chat, SettingsBand,   // Home
     PlanGrid, Roster, Notes,                                              // Garden
-    Header, Drawn, Desk,                                                  // Agent (Chat, Asks too)
+    Header, Drawn(String), Desk,                                          // Agent (Chat, Asks too); Drawn names the region the agent fills
     State, Log, Buttons,                                                  // Code Tendy
     Section(SettingsSection),                                             // Settings
 }
-pub const HOME: Template;  pub const GARDEN: Template;  pub const AGENT: Template;
-pub const CODE_TENDY: Template;  pub const SETTINGS: Template;
+// procedure: templates.list -> Vec<Template>  (Home's arrives with locked: true)
 
-// tend-app::fill
+// tend-app::templates and tend-app::fill
 pub enum Subject { Home, Garden(StationId), Agent(SessionId), CodeTendy(StationId), Settings }
-pub struct Filled { pub template: &'static Template, pub views: Vec<(&'static str, View)> }
-pub fn template_of(subject: &Subject) -> &'static Template;
-pub fn fill(subject: &Subject, data: &Data, now: Instant) -> Filled;
+pub struct Templates { /* from templates.list, or the fixture until it exists */ }
+impl Templates { pub fn for_subject(&self, subject: &Subject) -> &Template; }
+pub struct Filled { pub template: Template, pub views: Vec<(String, View)> }
+pub fn fill(subject: &Subject, template: &Template, data: &Data, now: Instant) -> Filled;
 
 // tend-app::board and tend-app::nav
 #[component] pub fn Board(board: Filled) -> Element;
 pub struct BoardPath(Vec<Subject>);
 ```
 
-`template_of` is a table from subject to template, not a branch on Home: Home's
-board goes through `fill` and `Board` exactly as a garden's does. `Subject`
-uses station ids while stations stand in for gardens and code Tendies (D8).
+`for_subject` looks the template up, not a branch on Home: Home's board goes
+through `fill` and `Board` exactly as a garden's does. `locked` is the only thing
+that marks Home's template, and only the daemon's write procedure reads it (the
+app never edits a template at launch). `Subject` uses station ids while stations
+stand in for gardens and code Tendies (D8).
 
 ### The five templates
 
 | Template | Regions | Who places them |
 |---|---|---|
-| **Home** | Stand-up (with the clock), garden cards, Home's code Tendies card, asks (collected from every agent's board), Tendy chat, settings band | Fixed, shipped with Tend |
-| **Garden** | Plan grid, roster (faces by scarf), notes ("Tendy stepped in", refusals) | From the garden's scarves; no rearranging at launch |
-| **Agent** | Header (state, presses, context), chat (the composer, or the terminal while taken over), the agent's asks, the regions the agent draws (its card and boards), desk | Fixed regions; the agent's drawn regions fill the drawn area in order |
+| **Home** | Stand-up (with the clock), garden cards, Home's code Tendies card, asks (collected from every agent's board), Tendy chat, settings band | Shipped with Tend, locked |
+| **Garden** | Plan grid, roster (faces by scarf), notes ("Tendy stepped in", refusals). No Tendy chat region. | From the garden's scarves; no rearranging at launch |
+| **Agent** | Header (state, presses, context), chat (the composer, or the terminal while taken over), the agent's asks, the drawn regions the agent fills (its card and boards), desk | The template places every region, the drawn ones included; the agent fills a drawn region by its id |
 | **Code Tendy** | State, log, buttons. No chat. Used by Pantry, Tunnels, GitHub, the Safety gate and the Lander | Fixed |
 | **Settings** | One region per section; opened from Home's settings band | Fixed |
 
 Only the **top bar** sits outside a board: the breadcrumb (the board path), the
-asks count and "N agents moving" (pressing the count opens Home), ⌘K, and the
-toasts. It is the same on every board.
+asks count (pressing it opens Home's asks region), "N working" (agents in the
+working state, rolled up across gardens), ⌘K, and the toasts. It is on every
+board and the same everywhere.
+
+Regions carry no header naming their component kind; a region shows only its
+own content.
 
 ## 2. Component map
 
@@ -90,7 +100,7 @@ below is a region kind (a catalog `View`) or part of one, except the top bar.
 | Design element | Built from | Why own, where own |
 |---|---|---|
 | **Board renderer** (every screen) | Own `Board`: CSS grid areas from each region's `Area`, a container query under 640 px that stacks regions in `stacked` order, empty regions dropped. | No layout primitive fits; it is a few dozen lines of CSS generation. |
-| Top bar (breadcrumb, asks count, agents moving) | dx `badge` and an own row. The breadcrumb is own markup over `BoardPath`. | |
+| Top bar (breadcrumb, asks count, N working) | dx `badge` and an own row. The breadcrumb is own markup over `BoardPath`. | |
 | Stand-up and "Tendy stepped in" notes | Catalog `Prose` and `Note` inside dx `card` | Agent-drawn content |
 | **Garden card** (Home region) | dx `card`, dx `badge` (state chip), a row of `Face`s with primitive `tooltip`, and dx `button` presses for "end met" (Confirm and close / Keep it open) and the suggested garden (Create it / Not now). Pressing the card opens the garden's board. | |
 | **Home's code Tendies card** | dx `card` with one row per code Tendy: `Face` (grey ring), name, one line of state. A row opens that code Tendy's board. | |
@@ -99,7 +109,7 @@ below is a region kind (a catalog `View`) or part of one, except the top bar.
 | **Agent header** | Own `Face` (sprite, scarf ring, state dot; §4) wrapped in primitive `tooltip`, dx `badge`, dx `button`s (Take over, Restart now, Open PR), primitive `progress` (context), and read-only `checkbox` for findings. | The face is art, not a control. |
 | **Chat region** (Agent and Home) | The POC's chat. The composer is a dx `textarea` that sends with `sessions.prompt`, the person's own turn and never mail, plus primitive `dropdown_menu` for the program and model menu. Home's chat region is bound to the Home Tendy (a chosen session until Tendy is on `main`). | Built in the POC. |
 | Take over | dxterm `TerminalView` over `sessions.attach`, drawn in the chat region in place of the conversation | Spike 4. No primitive. |
-| **Drawn region** (Agent) | The POC's SVG board inside an own `Camera`: CSS-transform pan/zoom, wheel, pinch, one camera per board, remembered per board. The agent's card (`sessions.draw`) is its own region beside it. | No pan/zoom primitive exists. Spike 6 measured this at 60 fps with the stream on. |
+| **Drawn regions** (Agent) | Each is a region in the board's grid, filled by the agent. A drawn board is the POC's SVG fitted to the region's width (its `viewBox` scales), scrolling inside the region when taller. No pan or zoom. The agent's card (`sessions.draw`) fills a drawn region too. | Fitting an SVG needs no primitive. |
 | Desk region (files, editor, reveal) | Primitive `collapsible` tree rows, CodeMirror kept as a web island (README), and a reveal chip in dx `badge` | No tree or editor primitive. |
 | **Ask card** (Agent region; collected by Home's asks region) | Own `AskCard`: options as dx `button`s showing label, consequence and the lean mark, a `radio_group` per question when there are several, a `textarea` for the person's own words, and an own `TimeLeft` hairline (a port of the kit's CSS keyframe). It answers through `sessions.answerAsk` optimistically, and a refusal rolls it back with its reason beside the card. Home's asks region groups by `wait` (blocks / assumption), and answered rows carry Undo. In a container under 640 px the asks region shows one card at a time: pointer swipe plus visible Previous/Next buttons, "1 of 4", and "Read the whole ask". A new ask raises a primitive `toast` with an Answer press that opens the asking agent's board. | Composition. One ask shape everywhere. No swipe primitive exists. |
 | **Code Tendy regions** | State: `Face` and the state word. Log: catalog `List` of rows. Buttons: catalog `Press` entries as dx `button`s. | |
@@ -140,8 +150,8 @@ Each state resolves once, in `fill`, to a **dot** (`none`, `you`, `stall`), a
 | Template · region | Working | Stalled | Waiting on you | Done |
 |---|---|---|---|---|
 | **Face** (every template) | Working pose, no dot | Quiet pose, red dot | Attentive pose, amber dot | Presenting once, no dot |
-| **Top bar** | "14 agents moving" | Not counted until Tendy hands it on | "4 asks" in amber | Shown in the stand-up |
-| **Home · garden card** | "on track", "2 of 6 shipped", spend, faces | "1 stalled" in red, Tendy's line under it | "2 asks" in amber | **End met**: "Confirm and close" and "Keep it open" presses |
+| **Top bar** | "14 working" | Not counted until Tendy hands it on | "4 asks" in amber | Shown in the stand-up |
+| **Home · garden card** | "on track", "2 of 6 shipped", faces | "1 stalled" in red, Tendy's line under it | "2 asks" in amber | **End met**: "Confirm and close" and "Keep it open" presses |
 | **Home · code Tendies card** | One line of state ("3 databases") | The row's word in red ("disk low", "devbox unreachable") | The row also comes up in the asks region | n/a |
 | **Home · asks** | n/a | n/a | Grouped "it blocks" / "carrying on with an assumption". Options carry a consequence line and the agent's **lean**, plus "your own words". TimeLeft runs to `answerBy`. Stacked: "1 of 4" with Previous/Next. | "Answered today" (by Tendy or by you), with **Undo** while its bar runs |
 | **Garden · plan grid cell** (desktop) | Face, verb, callsign ("reading quiet-heron") | Face, "silent 18 min · Tendy restarting" | "asked you 10:02" in amber | "done", "2 rounds" or "merged Mon", muted, no face |
@@ -232,7 +242,7 @@ renderer resolves `WorkState` to dot, pose and word, so a draw cannot pick its
 own colour) ·
 `Grid { columns, rows: [{ header, cells }] }` (the plan grid) · `Ask { session,
 ask }` (embeds the live ask) · `Note { by, at, text }` (stepped in, refused) ·
-`Progress` · `Board { session, board }` (a drawn board in its camera) ·
+`Progress` · `Board { session, board }` (a drawn board fitted to its region) ·
 `Conversation { session }` (chat and composer) · `Terminal { session }` (Take
 over) · `Desk { session }` · `Setting { id, label, value, control }` (a select,
 toggle, text or secret field; one write procedure per id) ·
@@ -241,14 +251,13 @@ toggle, text or secret field; one write procedure per id) ·
 
 The top bar (breadcrumb, counts, ⌘K, toasts) is the only app chrome. The map,
 the settings band, the Tendy tray and the asks queue are no longer chrome: the
-first is gone, and the rest are regions.
+map and its pan/zoom camera are gone, and the rest are regions.
 
 ## 6. Gaps in dioxus-primitives
 
 | Gap | Options | Plan |
 |---|---|---|
 | Region layout that stacks on the phone | (a) own: CSS grid areas plus a container query and `order` (b) a Rust branch on window width | **a**. One DOM at every width, so WebKit tests both by resizing. |
-| Zoomable canvas inside a drawn region (pan, pinch, wheel, per-board camera) | (a) own CSS-transform camera (b) a canvas/WebGPU renderer | **a**. Spike 6 measured 60 fps. |
 | 2-D grid with keyboard navigation | (a) own `role=grid` with roving tabindex (b) a table plus `virtual_list` rows | **a**. Add (b) if a garden passes ~200 tickets. |
 | Free drag (move regions or cards) | (a) none: templates place regions and code lays out plan grids (b) own drag on `move_interaction` (c) `drag_and_drop_list` (1-D reorder only) | **a** at launch (D6). |
 | Swipe through the asks region when stacked | (a) own pointer swipe with buttons as the accessible path (b) buttons only | **a**. |
@@ -276,6 +285,7 @@ slice 0. The procedures each slice calls:
 | Slice | Procedures |
 |---|---|
 | 0 | board stream, `sessions.transcript` (already), the `hello` build id |
+| 2 | `templates.list` (once the daemon has it; the fixture file until then) |
 | 4 | `stations.press` (stand-in garden presses) |
 | 5 | `sessions.openAsks`, `sessions.answerAsk`, `sessions.askOpen`, `sessions.withdrawAsk` |
 | 6 | `sessions.prompt`, `sessions.steer`, `sessions.abort`, `sessions.withdraw`, `sessions.recall`, `sessions.revive`, `sessions.rest`, `sessions.restart`, `sessions.rename`, `sessions.configure`, `files.give` |
@@ -301,18 +311,23 @@ slice 0. The procedures each slice calls:
    *Proof:* SSR render of JSON fixtures. An unknown kind renders the box. A table
    test covers each state → dot, word and pose, and the roll-up (one stalled
    cell makes the garden red and leaves the Home count unchanged).
-2. **Board renderer, templates and the board path.** Add `Template`, `Region`,
-   `Source`, `fill`, the `Board` renderer and `BoardPath` with the top bar's
-   breadcrumb. Open pushes onto the path; Esc and the breadcrumb rise. The POC's
-   board and chat become the Agent template's drawn and chat regions, and the
-   POC's `Screen` is deleted. Home's template is added as a constant with its
-   regions filled from fixtures.
-   *Proof:* SSR renders a fixture template and each region lands in its grid
-   area. WebKit at 1280 px and 390 px: the same DOM, regions placed on desktop
-   and stacked in `stacked` order on the phone, an empty region takes no space,
-   an unknown region kind draws the box. Home, Agent and a test-only template all
-   render through `Board` (the app has one route component). Opening and rising
-   update the breadcrumb.
+2. **Board renderer, templates and the board path.** Add the wire `Template`,
+   `Region` and `Source` types, `Templates`, `fill`, the `Board` renderer and
+   `BoardPath` with the top bar's breadcrumb. Open pushes onto the path; Esc and
+   the breadcrumb rise. The POC's board and chat become the Agent template's
+   drawn and chat regions, and the POC's `Screen` is deleted. The five shipped
+   templates are a fixture file in the wire shape (Home with `locked: true`),
+   which `Templates` loads until the daemon serves `templates.list`; then the
+   fixture becomes the test of that procedure. Region contents come from
+   fixtures where the daemon has no read.
+   *Proof:* the template fixture round-trips through the wire types. SSR renders
+   a fixture template and each region lands in its grid area. WebKit at 1280 px
+   and 390 px: the same DOM, regions placed on desktop and stacked in `stacked`
+   order on the phone, an empty region takes no space, an unknown region kind
+   draws the box, and no region shows a component-kind header. Home, Agent and
+   a test-only template all render through `Board` (the app has one route
+   component). Editing the fixture's Agent template moves its regions with no
+   code change. Opening and rising update the breadcrumb.
 3. **Face.** Add the scaled atlas, the generated keyframes, reduced motion,
    the scarf ring in its D2 slot colour, and the state dot. The mask tint (D3)
    replaces the ring when the atlas lands. First, the kit's contrast test gains
@@ -323,8 +338,9 @@ slice 0. The procedures each slice calls:
    "<callsign>, <scarf>, <word>".
 4. **Home and Garden templates, first cut.** Home's garden cards region with
    stations as stand-in gardens (D8), the code Tendies card, the stand-up and
-   the top bar counts. A garden card opens the Garden template with its roster
-   (faces by scarf) and notes; the plan grid region draws the "can't show this"
+   the top bar's "N working" (agents in the working state, rolled up across
+   gardens). A garden card opens the Garden template with its roster (faces by
+   scarf) and notes, and no Tendy chat region; the plan grid region draws the "can't show this"
    box until slice 12. A stand-in garden draws no colour of its own (D4). Its
    station's authored React region is not rendered: it shows the catalog draw
    if the station emits one, else the box.
@@ -333,7 +349,7 @@ slice 0. The procedures each slice calls:
    a station colour. At 390 px the same regions stack.
 5. **Asks.** Add `AskCard` and `TimeLeft` as the Agent template's asks region,
    Home's asks region collecting every open ask, optimistic answering, and the
-   top bar count. Also: secret (masked) answers, "Read the whole ask" through
+   top bar's asks count, which opens Home's asks region. Also: secret (masked) answers, "Read the whole ask" through
    `askOpen` (long fields, sign-in links), and a withdrawn ask or a gone asker
    shown as closed. A permission-gate ask shows its command. A new ask raises an
    in-app notice and a native notification; Answer opens the asking agent's
@@ -371,13 +387,14 @@ slice 0. The procedures each slice calls:
    the editor, per the README.
    *Proof:* a daemon test where an agent's reveal opens the file once and the chip
    shows it again. An edit in the file shows on the next read.
-10. **Drawn region: camera and drawing.** The camera (pan, zoom, pinch, per-board
-    memory) inside the drawn region. Pen, shapes, arrows, text and eraser through
-    `board.patch`. Comments: pins, threads, resolve and drafts. Sandboxed HTML
-    pages. Mermaid as SVG rendered by the daemon (spike 5). The agent's card
-    (`sessions.draw`) is its own region beside the boards.
-    *Proof:* unit tests of the camera math. WebKit: leaving and reopening the
-    agent's board restores its camera, a drawing round-trips into the daemon's
+10. **Drawn regions and drawing.** Each drawn region is a grid region the agent
+    fills: a drawn board is fitted to the region's width and scrolls inside it
+    when taller, with no pan or zoom. Pen, shapes, arrows, text and eraser
+    through `board.patch`. Comments: pins, threads, resolve and drafts. Sandboxed
+    HTML pages. Mermaid as SVG rendered by the daemon (spike 5). The agent's
+    card (`sessions.draw`) fills a drawn region too.
+    *Proof:* WebKit: a drawn board fills its region's width at 1280 px and at
+    390 px with no pan or zoom control, a drawing round-trips into the daemon's
     board, and a comment thread resolves from the app.
 11. **⌘K and keys.** Search gardens, agents, code Tendies and asks by name; Enter
     opens that board. Run verbs and station actions, use filters saved per
@@ -429,17 +446,22 @@ port, the lead jobs, and every coverage-check "drop?" row.
 
 ## Data the daemon lacks
 
-- **Templates.** Nothing at launch: the five templates are Rust constants in
-  the app (D19), and the Garden template's roster comes from the snapshot. Once
-  gardens carry their own scarves, the daemon must say which scarves a garden
-  has so `fill` can build its roster.
+- **Templates.** Templates are user config, so the daemon owns them (D19). It
+  has no template storage, no `templates.list` read, no write procedure to
+  customise one, and no `locked` flag that makes the write refuse Home's
+  template. Home's template ships with Tend and is stored and served like the
+  others. Until the read exists, the app loads the five shipped templates from a
+  fixture file in the wire shape (slice 2). Once gardens carry their own
+  scarves, the daemon must also say which scarves a garden has so `fill` can
+  build its roster.
 - **Region data.** Every region names the read that fills it in `fill`. Regions
   with no read today render from fixtures: the stand-up, "stepped in" notes, the
   code Tendies' state lines and logs, and a garden's notes.
-- **Agent-drawn regions.** `sessions.draw` gives a session one card and its
-  boards come through `board.patch`. An agent cannot draw several catalog
-  regions on its board. Until it can, the agent's drawn area holds its card and
-  its boards, in that order.
+- **More than one drawn region per session.** The agent fills drawn regions of
+  its board's template by region id. Today `sessions.draw` gives a session one
+  card, and its boards come through `board.patch`. The daemon needs a session to
+  draw into several regions, each named by its region id. Until then, the card
+  fills the first drawn region and each open board fills the next.
 - **Board identity for gardens and code Tendies.** A board opens by subject.
   Sessions and stations have ids; gardens and code Tendies have none, so
   stations stand in (D8).
@@ -466,8 +488,8 @@ port, the lead jobs, and every coverage-check "drop?" row.
 - **Ask deadline.** Asks have no answer-by time today; the design adds it. The
   wire ask has only `wait` (`waits` or `assumption`), so it needs an `answerBy`
   field. Expiry behaviour is D9.
-- **Spend.** There is no spend per garden ("$9.10 today") and no cost so far
-  per agent. Budgets are held for Brian.
+- **Spend.** Tend tracks no spend, so the garden card shows no cost (Brian
+  2026-10-28). Budgets are held for Brian.
 - **Account-wide usage window.** Each conversation has `usageLimit`
   (`conversation-wire.ts:466`, utilisation), which slice 13 reads. There is no
   per-account read of the window or its reset time, and nothing shows "takes
@@ -520,8 +542,8 @@ Tendy (Q7). One scarf per Tendy; Home holds every tool and a scarf combines
 any of them. Settings are set once in Home and every new garden starts with
 them. Code Tendies wear a grey scarf ring.
 
-**D6. Dragging on the map.** None at launch. Code lays out plan boards, and
-Tendy tidies the map.
+**D6. Fitted grids, no dragging.** Every board is a fitted grid of regions
+placed by its template, which is user config (D19). Nothing is dragged.
 
 **D7. Talking to Tendy.** Tend does no voice. OS dictation on the Mac and the
 phone types into the composer.
@@ -547,7 +569,16 @@ scarves; no rearranging at launch), Agent (chat plus the regions the agent
 draws), Code Tendy (log, buttons and state; no chat; Pantry, Tunnels, GitHub,
 the Safety gate, the Lander) and Settings (fixed, opened from Home's band; its
 sections are regions). Asks are card regions on the asking agent's board, and
-Home's asks region collects them; there is no asks screen. Chat is a region
-everywhere; there is no overlay tray. The phone renders the same boards with
-regions stacked in one column. Navigation opens boards, and the breadcrumb is
-the board path.
+Home's asks region collects them; there is no asks screen. Chat is a region,
+never an overlay tray; Garden boards have no Tendy chat region. The phone
+renders the same boards with regions stacked in one column. Navigation opens
+boards, and the breadcrumb is the board path.
+
+Follow-up rulings (Brian 2026-10-28): every board is a fitted grid of regions,
+including what agents draw; there is no pan/zoom canvas anywhere. Templates are
+user config kept in the daemon so they can be customised; Home's ships with Tend
+and is locked, but is stored and served like the others. An agent fills regions
+of its board's template. The top bar is on every board and the same everywhere:
+the asks count opens Home's asks region, and "N working" counts agents in the
+working state across gardens. Regions carry no component-kind header. The garden
+card shows no cost; Tend tracks no spend.
