@@ -826,8 +826,14 @@ const boot = bootDaemonWithRollback({
       ],
     })
     await downloads?.start()
+    const agentToolInputs = agentToolInputsOf({
+      surfaceOf: sessions.toolSurfaceOf,
+      actionToolsRevision: hosting.actionToolsRevision,
+      snapshots: snapshotProjections.desktop,
+    })
     const localProcedures = buildProcedures({
       sessions,
+      agentToolInputs,
       savedPrograms: { isolate, clock: realClock, report: daemonReport },
       agents,
       diagnostics: { logPath: daemonLog.path, traces: () => traces.read() },
@@ -967,11 +973,7 @@ const boot = bootDaemonWithRollback({
       gatewaySnapshots: snapshotProjections.phone,
       subscribeToolChanges: sessions.subscribeToolChanges,
       subscribeRelists: sessions.subscribeRelists,
-      agentToolInputs: agentToolInputsOf({
-        surfaceOf: sessions.toolSurfaceOf,
-        actionToolsRevision: hosting.actionToolsRevision,
-        snapshots: snapshotProjections.desktop,
-      }),
+      agentToolInputs,
       procedures: servedProcedures,
       views: {
         get: (stationId, fingerprint) => {

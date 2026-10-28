@@ -120,7 +120,8 @@ const world = (options?: {
   const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
   remoteMachine.registerStation("workers", "Workers")
-  remoteMachine.beginStream("daemon", "stream").publish({
+  const remoteStream = remoteMachine.beginStream("daemon", "stream")
+  const remoteSnapshot = {
     revision: 4,
     stations: [
       {
@@ -145,7 +146,14 @@ const world = (options?: {
         frame: null,
       },
     ],
-  })
+  }
+  remoteStream.publish(remoteSnapshot)
+  let remoteReloads = 0
+  const reloadRemote = (): void => {
+    remoteReloads += 1
+    remoteStream.publish({ ...remoteSnapshot, revision: remoteSnapshot.revision + remoteReloads,
+      stations: remoteSnapshot.stations.map((station) => ({ ...station, actionsFingerprint: `workers-${String(remoteReloads)}` })) })
+  }
   const remoteCalls: Array<{
     name: string
     input: Record<string, unknown>
@@ -319,7 +327,7 @@ const world = (options?: {
     localFacts: (stationId) =>
       stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
   })
-  return { localCalls, merger, remote, remoteCalls, routed }
+  return { localCalls, merger, reloadRemote, remote, remoteCalls, routed }
 }
 
 test("agent discovery narrows remote actions with the local daemon's exact current grants", async () => {
@@ -360,7 +368,7 @@ test("an unavailable remote catalogue leaves local discovery usable and reports 
   const reports: unknown[] = []
   let reachable = false
   const localTools = [{ name: "sessions.archive", description: "Archive this session.", input: { type: "object", properties: {}, required: [] } }]
-  const { routed, merger } = world({
+  const { routed, merger, reloadRemote } = world({
     localTools,
     remoteRpc: async name => {
       if (!reachable) throw new Error("remote unavailable")
@@ -377,6 +385,7 @@ test("an unavailable remote catalogue leaves local discovery usable and reports 
   reachable = true
   await routed.procedures.tools!({}, caller)
   reachable = false
+  reloadRemote()
   await routed.procedures.tools!({}, caller)
   expect(reports).toHaveLength(2)
   merger.stop()
@@ -458,11 +467,25 @@ const rememberedWorld = (options?: { readonly additionalMachineIds?: string[] })
   }
 }
 
+test("agent listings against an unchanged machine read its catalogue once, and its next published reload reads it again", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  await expect(remembered.listed()).resolves.toEqual(good)
+  await expect(remembered.listed()).resolves.toEqual(good)
+  expect(remembered.remoteCalls.filter(({ name }) => name === "tools" || name === "stations.actions")).toHaveLength(2)
+  remembered.withdraw()
+  remembered.reloadRemote()
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+  expect(remembered.remoteCalls.filter(({ name }) => name === "tools" || name === "stations.actions")).toHaveLength(4)
+  remembered.merger.stop()
+})
+
 test("a catalogue read that times out long after the last good read keeps the station's actions", async () => {
   const remembered = rememberedWorld()
   const good = await remembered.listed()
   expect(good).toEqual({ tools: [{ ...remembered.tool, grantFor: "session" }] })
   remembered.fail(new Error("The operation timed out"))
+  remembered.reloadRemote()
   await remembered.clock.advance(15 * 60_000)
   await expect(remembered.listed()).resolves.toEqual(good)
   await remembered.clock.advance(24 * 60 * 60_000)
@@ -516,6 +539,7 @@ test("a machine that answers without the action drops it", async () => {
   await expect(remembered.listed()).resolves.toEqual(good)
   remembered.failDiscovery(undefined)
   remembered.withdraw()
+  remembered.reloadRemote()
   await expect(remembered.listed()).resolves.toEqual({ tools: [] })
   remembered.failDiscovery(new Error("The connection was closed"))
   await expect(remembered.listed()).resolves.toEqual({ tools: [] })

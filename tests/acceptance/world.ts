@@ -39,6 +39,7 @@ import { labBunRuntime } from "../../tooling/verification/rules-engine-lab/runti
 
 import { lifecycleStore, type Worker } from "./fixtures/lifecycle/store"
 import type { Scenario } from "./fixtures/lifecycle/scenario-program"
+import { hostedAgentToolInputs } from "../../apps/daemon/src/sessions/agent-tool-inputs"
 
 const HERE = dirname(Bun.fileURLToPath(import.meta.url))
 export const EXAMPLE_STATIONS = join(HERE, "../../examples/stations")
@@ -155,6 +156,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     const local = buildProcedures({
       sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      agentToolInputs: hostedAgentToolInputs(sessions.toolSurfaceOf, host.actionToolsRevision),
       loadStation: input => loads.load({ kind: "user" }, input),
       machineFiles,
       drawStation: (stationId, view) => host.drawStation(stationId, view),

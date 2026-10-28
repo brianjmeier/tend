@@ -8,6 +8,7 @@ import { openWorld, type World } from "../../../tests/acceptance/world"
 import { hostProcessTimers, privateProcesses } from "../../../tests/acceptance/private-process"
 import { createOwnedAgentSettings } from "./agent-settings-fixture"
 import { createOwnedGateway } from "./gateway-fixture"
+import { hostedAgentToolInputs } from "../../../apps/daemon/src/sessions/agent-tool-inputs"
 
 export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettings?: boolean; gateway?: boolean } = {}): Promise<World> {
   let world!: World
@@ -17,6 +18,7 @@ export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettin
   const settingsProcedures = () => settings ??= buildProcedures({
     sessions: world.sessions,
     sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) }),
+    agentToolInputs: hostedAgentToolInputs(world.sessions.toolSurfaceOf, world.host.actionToolsRevision),
     drawStation: (station, draw) => world.host.drawStation(station, draw),
     actionTools: audience => world.host.actionTools(audience),
     reloadStation: (station, fingerprint, retainedInvocationId) => world.host.reload(station, fingerprint, retainedInvocationId),

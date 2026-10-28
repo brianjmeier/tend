@@ -16,6 +16,7 @@ import { buildProcedures, makeActionProcedureResolver } from "../transport/proce
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "./launch-environment"
+import { hostedAgentToolInputs } from "../sessions/agent-tool-inputs"
 
 const root = process.argv[2]
 if (!root) throw new Error("An isolated proof root is required.")
@@ -38,6 +39,7 @@ try {
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       drawStation: (id, draw) => host.drawStation(id, draw),
       actionTools: (audience) => host.actionTools(audience),
+      agentToolInputs: hostedAgentToolInputs(sessions.toolSurfaceOf, host.actionToolsRevision),
       releaseMachinePin: async () => {},
       restartStation: async () => {},
       reloadStation: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),

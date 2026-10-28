@@ -96,6 +96,7 @@ const openWorld = async (heard: "never" | "at once") => {
   const procedures = buildProcedures({
     sessions,
     sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+    agentToolInputs: sessions.toolSurfaceOf,
     drawStation: async () => {},
     actionTools: () => [],
     releaseMachinePin: async () => {},

@@ -660,6 +660,7 @@ describe("the conversation host", () => {
     const procedures = buildProcedures({
       sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
       releaseMachinePin: async () => {}, restartStation: async () => {},

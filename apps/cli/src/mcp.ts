@@ -165,6 +165,8 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   let shown: readonly CatalogueEntry[] = []
   let shownScope: string | undefined
   let owed = false
+  let isCurrent = false
+  let changes = 0
   let chases = 0
   let stopChase: (() => void) | undefined
 
@@ -209,11 +211,14 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   }
 
   const listTools: ListTools = async (signal) => {
+    if (isCurrent) return shown
+    const readFrom = changes
     const patience = new AbortController()
     const stopPatience = io.startTimer(TOOL_LIST_PATIENCE_MS, () => patience.abort())
     try {
       const entries = await settledCatalogue(api, io, AbortSignal.any([signal, patience.signal]))
       owed = false
+      isCurrent = readFrom === changes
       return show(entries)
     } catch (error) {
       if (signal.aborted) throw error
@@ -231,6 +236,8 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
 
   const onBoardChanged = (reconcile: boolean): void => {
     if (stopped) return
+    isCurrent = false
+    changes += 1
     if (reconcile) {
       stopPace?.()
       stopPace = undefined

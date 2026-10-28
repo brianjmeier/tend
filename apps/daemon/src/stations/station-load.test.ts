@@ -28,6 +28,7 @@ import { bootTestHosting, createTestStationLoads, startTestHosting } from "../te
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { hostedAgentToolInputs } from "../sessions/agent-tool-inputs"
 
 const temporary = temporaryDirectories()
 
@@ -666,7 +667,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: agentSession, stationId: "author", callsign: "far-otter" })
   const socketPath = join(setup.root, "rpc.sock")
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
-  const procedures = buildProcedures({ sessions, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
+  const procedures = buildProcedures({ sessions, agentToolInputs: hostedAgentToolInputs(sessions.toolSurfaceOf, owner.hosting.actionToolsRevision), sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
     drawStation: (id, draw) => owner.hosting.drawStation(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, restartStation: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
@@ -711,7 +712,7 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
   }
   const socketPath = join(setup.root, "retry.sock")
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
-  const procedures = buildProcedures({ sessions, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
+  const procedures = buildProcedures({ sessions, agentToolInputs: sessions.toolSurfaceOf, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
     drawStation: async () => {}, actionTools: () => [], releaseMachinePin: async () => {}, restartStation: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const token = "a".repeat(32)

@@ -484,6 +484,7 @@ const startSessionDaemon = async (
     procedures: buildProcedures({
       sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [],
       releaseMachinePin: async () => {}, restartStation: async () => {},
@@ -1216,6 +1217,7 @@ describe("POST /v1/rpc/<name>", () => {
     const { socketPath } = await startTestDaemon(buildProcedures({
       sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [],
       releaseMachinePin: async () => {}, restartStation: async () => {},
@@ -1257,6 +1259,7 @@ describe("POST /v1/rpc/<name>", () => {
     const { socketPath } = await startTestDaemon(buildProcedures({
       sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [],
       releaseMachinePin: async () => {}, restartStation: async () => {},
@@ -4043,6 +4046,7 @@ describe("board comments over the wire", () => {
       procedures: buildProcedures({
         sessions,
         sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+        agentToolInputs: sessions.toolSurfaceOf,
         drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {}, restartStation: async () => {},

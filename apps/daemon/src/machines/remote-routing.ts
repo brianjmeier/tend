@@ -39,6 +39,8 @@ import type { AdmitRemoteAgentMail } from "../transport/procedures"
 import { isForwardedAgentProcedure } from "../transport/daemon-forwarded-agent"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
+import { agentToolSourcesOf } from "../sessions/agent-tool-inputs"
+import { countLoad } from "../runtime/main-thread-watch"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { messageOf } from "../../../../packages/protocol/src/errors"
@@ -303,7 +305,11 @@ export const createRemoteProcedureRouter = (options: {
     discoveryStates.set(machineId, state)
     return state
   }
-  const lastDiscovery = new Map<string, { readonly catalogue: unknown; readonly metadata: unknown }>()
+  const lastDiscovery = new Map<string, { readonly catalogue: unknown; readonly metadata: unknown; readonly sources: string | undefined }>()
+  const discoverySourcesOf = (machineId: string): string => agentToolSourcesOf(options.view.current().stations.filter((station) => {
+    const owner = options.view.stationOwner(station.id)
+    return owner.kind === "machine" && owner.machineId === machineId
+  }))
   let collectArchived:
     | ((
         input: unknown,
@@ -866,6 +872,7 @@ export const createRemoteProcedureRouter = (options: {
         }
         const candidates = await Promise.all(machineIds.map(async machineId => {
           const client = options.remote.clientForMachine(machineId)
+          const sources = discoverySourcesOf(machineId)
           const lastKnown = () => {
             const remembered = lastDiscovery.get(machineId)
             return remembered === undefined ? [] : candidatesOf(machineId, remembered.catalogue, remembered.metadata)
@@ -874,6 +881,8 @@ export const createRemoteProcedureRouter = (options: {
             discoveryState(machineId).note("[tend] remote action discovery kept an unavailable machine's last-known actions, marked stale.", { machineId })
             return lastKnown()
           }
+          if (lastDiscovery.get(machineId)?.sources === sources) return lastKnown()
+          countLoad("remote catalogue reads")
           const deadline = new AbortController()
           const timer = discovery.clock.setTimeout(() => deadline.abort(), REMOTE_DISCOVERY_DEADLINE_MS)
           try {
@@ -883,11 +892,13 @@ export const createRemoteProcedureRouter = (options: {
               client.rpc(STATION_ACTIONS_PROCEDURE, {}, { signal }),
             ])
             const fresh = candidatesOf(machineId, catalogue, metadata)
-            lastDiscovery.set(machineId, { catalogue, metadata })
+            lastDiscovery.set(machineId, { catalogue, metadata, sources })
             discoveryState(machineId).settled()
             return fresh
           } catch {
             if (execution.signal?.aborted) return []
+            const remembered = lastDiscovery.get(machineId)
+            if (remembered !== undefined) lastDiscovery.set(machineId, { ...remembered, sources: undefined })
             discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue; its last-known actions stay listed, marked stale.", { machineId })
             return lastKnown()
           } finally {

@@ -1,6 +1,7 @@
 
 import { callerOf, type Caller } from "./caller"
 import type { Procedure, ProcedureCaller, ProcedureExecutionContext } from "./daemon-server"
+import { countLoad } from "../runtime/main-thread-watch"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { StationLoadPendingError } from "../stations/station-load"
 import { decodePageShots } from "../boards/page-captures"
@@ -170,6 +171,13 @@ const expectString = (value: unknown, what: string): string => {
     speakably(`${what} must be a non-empty string.`)
   }
   return value
+}
+
+type AgentCatalogue = {
+  readonly holder: string
+  readonly declared: readonly string[]
+  readonly discovered: readonly string[]
+  readonly tools: readonly unknown[]
 }
 
 type GrantScope = {
@@ -502,6 +510,7 @@ export const buildProcedures = (options: {
   sessionFiles: SessionFiles
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
+  agentToolInputs(sessionId: string): string | undefined
   stationActions?: () => StationActionListing[]
   startAction?(stationId: string, action: string, input: unknown, start: AgentOverride & { readonly program: string }): Promise<unknown>
   pressAction?(stationId: string, action: string, input: unknown, page: string): Promise<unknown>
@@ -1181,128 +1190,142 @@ export const buildProcedures = (options: {
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
-      const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId, execution?.signal)
-      const discoveredAgentTools = agentTools.flatMap((tool) => {
-        const name = tool.name as TendToolName
-        const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
-        const resources = name === "sessions.send" && mailPolicy === "granted"
-          ? unique(grants.filter(grant => grant.operations.includes(name) && (grant.for === "session" || grant.review !== undefined))
-            .flatMap(grant => grant.resources)).filter(resource => !blockedReviewedMailTargets(grants).includes(resource))
-          : grantedResourcesFor(grants, name, "session")
-        const targetResources = resources.filter((resource) => resource !== AGENT_TOOL_RESOURCE && resource !== "@action")
-        const hasToolResource = resources.includes(AGENT_TOOL_RESOURCE)
-        const paths = agentToolResourcePaths(name)
-        const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailPolicy === "base")
-        const baseDefault = name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
-        const ownPaths = agentToolOwnTargetPaths(name)
-        const ownValues = name === "stations.models" ? [caller.stationId]
-          : name === "sessions.messages" || name === "sessions.await" ? [caller.sessionId]
-          : []
-        const scopedPaths = paths.map((path) => {
-          const ownTarget = ownPaths.some((ownPath) => ownPath.length === path.length && ownPath.every((part, index) => part === path[index]))
-          const values = name === "sessions.messages" ? ownValues
-            : ownTarget ? unique([...targetResources, ...ownValues])
-            : name === "requests.list" && path[0] === "stationId"
-              ? (targetResources.includes(caller.stationId) ? [caller.stationId] : [])
-              : targetResources
-          return { path, values }
-        })
-        const defaultable = paths.some((path) => !schemaPathHasRequiredRoot(definition.input as unknown as Record<string, unknown>, path))
-        const isUsable = base || (paths.length === 0
-          ? hasToolResource
-          : scopedPaths.some(({ values }) => values.length > 0) || (hasToolResource && defaultable))
-        if (!isUsable) return []
-
-        let projectedInput = tool.input as unknown as Record<string, unknown>
-        if (paths.length > 0 && name !== "sessions.transcript" && (name !== "sessions.send" || mailPolicy === "granted")) {
-          for (const { path, values } of scopedPaths) {
-            const scoped = scopedInputOf(projectedInput, [path], values)
-            if (scoped === undefined) return []
-            projectedInput = scoped
-          }
-        }
-        const ownOnlyPaths = ownPaths.filter((ownPath) => !paths.some((path) => path.length === ownPath.length && path.every((part, index) => part === ownPath[index])))
-        if (ownOnlyPaths.length > 0) {
-          const scoped = scopedInputOf(projectedInput, ownOnlyPaths, ownValues)
-          if (scoped === undefined) return []
-          projectedInput = scoped
-        }
-        const defaultAllowed = hasToolResource || baseDefault
-        const usablePaths = scopedPaths.filter(({ path }) => {
-          const projected = schemaAtPath(projectedInput, path)
-          return projected !== undefined && Array.isArray(projected.enum) && projected.enum.length > 0
-        })
-        if (!base && !defaultAllowed && paths.length > 0 && usablePaths.length === 0) return []
-        if (!defaultAllowed && usablePaths.length === 1 && !schemaPathHasRequiredRoot(projectedInput, usablePaths[0]!.path)) {
-          const targetField = usablePaths[0]!.path[0]!
-          const required = Array.isArray(projectedInput.required) ? projectedInput.required.filter((value): value is string => typeof value === "string") : []
-          projectedInput = { ...projectedInput, required: unique([...required, targetField]) }
-        } else if (!defaultAllowed && usablePaths.length > 1) {
-          const fields = unique(usablePaths.map(({ path }) => path[0]!))
-          projectedInput = appendSchemaDescription(
-            projectedInput,
-            `Supply at least one of ${fields.map((field) => `\`${field}\``).join(" or ")} to select the granted resource scope.`,
-          )
-        }
-        if (name.startsWith("board.") && paths.length > 1) {
-          const ownerFields = paths.map((path) => path[0]!).filter((field) => isRecord(projectedInput.properties) && Object.hasOwn(projectedInput.properties, field))
-          if (ownerFields.length > 1) {
-            projectedInput = appendSchemaDescription(
-              projectedInput,
-              defaultAllowed
-                ? "When naming an owner, provide only one of session or station; omit both to use the default scope."
-                : "Provide one of session or station as the owner; do not provide both.",
-            )
-          }
-        }
-        let description: string = tool.description
-        if (name === "sessions.send" && mailPolicy === "granted") {
-          const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
-          const id = isRecord(properties.id) ? properties.id : {}
-          const ids = Array.isArray(id.enum) ? id.enum.filter((value): value is string => typeof value === "string") : []
-          const named = ids.flatMap((sessionId) => {
-            const callsign = options.sessions.callsignOf(sessionId)
-            return callsign === undefined ? [] : [{ sessionId, callsign }]
-          })
-          projectedInput = {
-            ...projectedInput,
-            properties: { ...properties, id: { ...id, enum: unique([...ids, ...named.map(({ callsign }) => callsign)]) } },
-          }
-          description = description.replace(
-            "any session on this daemon, named by its id or its callsign.",
-            `a session named by its id or its callsign. You may mail only: ${named.map(({ sessionId, callsign }) => `${callsign} (${sessionId})`).join(", ")}; others through the station that holds them.`,
-          )
-        }
-        if (name === "sessions.send") {
-          const blocked = blockedReviewedMailTargets(grants)
-          if (blocked.length > 0) {
-            const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
-            const id = isRecord(properties.id) ? properties.id : {}
-            const previousPattern = typeof id.pattern === "string" ? `(?=[\\s\\S]*(?:${id.pattern}))` : ""
-            const pattern = `^(?!(?:${blocked.map(regexLiteral).join("|")})$)${previousPattern}[\\s\\S]*$`
-            projectedInput = {
-              ...projectedInput,
-              properties: { ...properties, id: { ...id, pattern } },
-            }
-          }
-        }
-        return [{ ...tool, description: `${description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
-      })
-      const declaredActions = options.actionTools({ kind: "agent", stationId: holder })
-      const discoveredActions = projectAgentActionTools(declaredActions, grants)
+      const inputs = options.agentToolInputs(caller.sessionId)
+      const key = inputs === undefined ? undefined : `${caller.stationId}\n${inputs}`
+      const held = agentCatalogues.get(caller.sessionId)
+      const catalogue = key !== undefined && held?.key === key ? held : await (async () => {
+        countLoad("catalogue builds")
+        const built = { key, ...await agentCatalogueOf(caller, execution?.signal) }
+        if (key === undefined) agentCatalogues.delete(caller.sessionId)
+        else agentCatalogues.set(caller.sessionId, built)
+        return built
+      })()
       if (isShown) {
         options.sessions.noteToolsListed(caller.sessionId)
-        options.sessions.noteActionsListed(caller.sessionId, holder, declaredActions.map(({ name }) => name), discoveredActions.map(({ name }) => name))
+        options.sessions.noteActionsListed(caller.sessionId, catalogue.holder, catalogue.declared, catalogue.discovered)
       }
-      return {
-        tools: [
-          ...discoveredAgentTools,
-          ...discoveredActions,
-        ],
-      }
+      return { tools: [...catalogue.tools] }
     }
     return {
       tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
+    }
+  }
+  const agentCatalogues = new Map<string, AgentCatalogue & { readonly key: string | undefined }>()
+  const agentCatalogueOf = async (caller: Extract<ProcedureCaller, { kind: "agent" }>, signal: AbortSignal | undefined): Promise<AgentCatalogue> => {
+    const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId, signal)
+    const discoveredAgentTools = agentTools.flatMap((tool) => {
+      const name = tool.name as TendToolName
+      const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
+      const resources = name === "sessions.send" && mailPolicy === "granted"
+        ? unique(grants.filter(grant => grant.operations.includes(name) && (grant.for === "session" || grant.review !== undefined))
+          .flatMap(grant => grant.resources)).filter(resource => !blockedReviewedMailTargets(grants).includes(resource))
+        : grantedResourcesFor(grants, name, "session")
+      const targetResources = resources.filter((resource) => resource !== AGENT_TOOL_RESOURCE && resource !== "@action")
+      const hasToolResource = resources.includes(AGENT_TOOL_RESOURCE)
+      const paths = agentToolResourcePaths(name)
+      const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailPolicy === "base")
+      const baseDefault = name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
+      const ownPaths = agentToolOwnTargetPaths(name)
+      const ownValues = name === "stations.models" ? [caller.stationId]
+        : name === "sessions.messages" || name === "sessions.await" ? [caller.sessionId]
+        : []
+      const scopedPaths = paths.map((path) => {
+        const ownTarget = ownPaths.some((ownPath) => ownPath.length === path.length && ownPath.every((part, index) => part === path[index]))
+        const values = name === "sessions.messages" ? ownValues
+          : ownTarget ? unique([...targetResources, ...ownValues])
+          : name === "requests.list" && path[0] === "stationId"
+            ? (targetResources.includes(caller.stationId) ? [caller.stationId] : [])
+            : targetResources
+        return { path, values }
+      })
+      const defaultable = paths.some((path) => !schemaPathHasRequiredRoot(definition.input as unknown as Record<string, unknown>, path))
+      const isUsable = base || (paths.length === 0
+        ? hasToolResource
+        : scopedPaths.some(({ values }) => values.length > 0) || (hasToolResource && defaultable))
+      if (!isUsable) return []
+
+      let projectedInput = tool.input as unknown as Record<string, unknown>
+      if (paths.length > 0 && name !== "sessions.transcript" && (name !== "sessions.send" || mailPolicy === "granted")) {
+        for (const { path, values } of scopedPaths) {
+          const scoped = scopedInputOf(projectedInput, [path], values)
+          if (scoped === undefined) return []
+          projectedInput = scoped
+        }
+      }
+      const ownOnlyPaths = ownPaths.filter((ownPath) => !paths.some((path) => path.length === ownPath.length && path.every((part, index) => part === ownPath[index])))
+      if (ownOnlyPaths.length > 0) {
+        const scoped = scopedInputOf(projectedInput, ownOnlyPaths, ownValues)
+        if (scoped === undefined) return []
+        projectedInput = scoped
+      }
+      const defaultAllowed = hasToolResource || baseDefault
+      const usablePaths = scopedPaths.filter(({ path }) => {
+        const projected = schemaAtPath(projectedInput, path)
+        return projected !== undefined && Array.isArray(projected.enum) && projected.enum.length > 0
+      })
+      if (!base && !defaultAllowed && paths.length > 0 && usablePaths.length === 0) return []
+      if (!defaultAllowed && usablePaths.length === 1 && !schemaPathHasRequiredRoot(projectedInput, usablePaths[0]!.path)) {
+        const targetField = usablePaths[0]!.path[0]!
+        const required = Array.isArray(projectedInput.required) ? projectedInput.required.filter((value): value is string => typeof value === "string") : []
+        projectedInput = { ...projectedInput, required: unique([...required, targetField]) }
+      } else if (!defaultAllowed && usablePaths.length > 1) {
+        const fields = unique(usablePaths.map(({ path }) => path[0]!))
+        projectedInput = appendSchemaDescription(
+          projectedInput,
+          `Supply at least one of ${fields.map((field) => `\`${field}\``).join(" or ")} to select the granted resource scope.`,
+        )
+      }
+      if (name.startsWith("board.") && paths.length > 1) {
+        const ownerFields = paths.map((path) => path[0]!).filter((field) => isRecord(projectedInput.properties) && Object.hasOwn(projectedInput.properties, field))
+        if (ownerFields.length > 1) {
+          projectedInput = appendSchemaDescription(
+            projectedInput,
+            defaultAllowed
+              ? "When naming an owner, provide only one of session or station; omit both to use the default scope."
+              : "Provide one of session or station as the owner; do not provide both.",
+          )
+        }
+      }
+      let description: string = tool.description
+      if (name === "sessions.send" && mailPolicy === "granted") {
+        const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
+        const id = isRecord(properties.id) ? properties.id : {}
+        const ids = Array.isArray(id.enum) ? id.enum.filter((value): value is string => typeof value === "string") : []
+        const named = ids.flatMap((sessionId) => {
+          const callsign = options.sessions.callsignOf(sessionId)
+          return callsign === undefined ? [] : [{ sessionId, callsign }]
+        })
+        projectedInput = {
+          ...projectedInput,
+          properties: { ...properties, id: { ...id, enum: unique([...ids, ...named.map(({ callsign }) => callsign)]) } },
+        }
+        description = description.replace(
+          "any session on this daemon, named by its id or its callsign.",
+          `a session named by its id or its callsign. You may mail only: ${named.map(({ sessionId, callsign }) => `${callsign} (${sessionId})`).join(", ")}; others through the station that holds them.`,
+        )
+      }
+      if (name === "sessions.send") {
+        const blocked = blockedReviewedMailTargets(grants)
+        if (blocked.length > 0) {
+          const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
+          const id = isRecord(properties.id) ? properties.id : {}
+          const previousPattern = typeof id.pattern === "string" ? `(?=[\\s\\S]*(?:${id.pattern}))` : ""
+          const pattern = `^(?!(?:${blocked.map(regexLiteral).join("|")})$)${previousPattern}[\\s\\S]*$`
+          projectedInput = {
+            ...projectedInput,
+            properties: { ...properties, id: { ...id, pattern } },
+          }
+        }
+      }
+      return [{ ...tool, description: `${description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
+    })
+    const declaredActions = options.actionTools({ kind: "agent", stationId: holder })
+    const discoveredActions = projectAgentActionTools(declaredActions, grants)
+    return {
+      holder,
+      declared: declaredActions.map(({ name }) => name),
+      discovered: discoveredActions.map(({ name }) => name),
+      tools: [...discoveredAgentTools, ...discoveredActions],
     }
   }
   Object.assign(procedures, {

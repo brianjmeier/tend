@@ -28,6 +28,7 @@ import { buildProcedures, makeActionProcedureResolver } from "../transport/proce
 import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "./launch-environment"
+import { hostedAgentToolInputs } from "../sessions/agent-tool-inputs"
 
 type HostingOptions = Parameters<typeof startStationHosting>[0]
 type LoadOptions = Parameters<typeof createStationLoadService>[0]
@@ -134,6 +135,7 @@ export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<Proc
     sessionFiles,
     drawStation: (stationId, view) => world.host.drawStation(stationId, view),
     actionTools: (audience) => world.host.actionTools(audience),
+    agentToolInputs: hostedAgentToolInputs(world.sessions.toolSurfaceOf, world.host.actionToolsRevision),
     releaseMachinePin: async () => {},
     restartStation: async () => {},
     reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>

@@ -22,6 +22,7 @@ import { buildProcedures } from "../../daemon/src/transport/procedures"
 import { createUpdateLine } from "../../daemon/src/transport/update-status"
 import type { ActionTool } from "../../daemon/src/stations/station-hosting"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../../daemon/src/test-support/launch-environment"
+import { hostedAgentToolInputs } from "../../daemon/src/sessions/agent-tool-inputs"
 
 const TOKEN = "0123456789abcdef0123456789abcdef"
 const ROTATED = "fedcba9876543210fedcba9876543210"
@@ -151,6 +152,7 @@ describe("tend mcp", () => {
       ...(action === "triage" ? { grantResource: "workerId" } : {}),
       input: inputs[action] ?? { type: "object", additionalProperties: false, properties: {} },
     })
+    let activations = 0
     const actionsOf = (stationId: string): ActionTool[] => offered[stationId]!.map((action) => actionOf(stationId, action))
     const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
       clock: realClock, randomId: () => crypto.randomUUID(),
@@ -161,6 +163,7 @@ describe("tend mcp", () => {
       procedures: buildProcedures({
         sessions,
         sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+        agentToolInputs: hostedAgentToolInputs(sessions.toolSurfaceOf, () => String(activations)),
         updateLine: createUpdateLine({ state: async () => null, install: async () => null, switchNow: async () => null }),
         drawStation: async () => {},
         actionTools: (audience) => audience.kind === "agent" ? actionsOf(audience.stationId) : [...actionsOf("workers"), ...actionsOf("prs")],
@@ -193,10 +196,12 @@ describe("tend mcp", () => {
     }))
     const reloadWorkersOffering = async (action: string) => {
       offered.workers = [action]
+      activations += 1
       await reloadWorkers()
     }
     const reloadWorkersInput = async (action: string, input: ActionTool["input"]) => {
       inputs[action] = input
+      activations += 1
       await reloadWorkers()
     }
     return { socketPath, moveTo, rotate, reloadWorkersOffering, reloadWorkersInput, grantStore, writer, sessions }
@@ -375,6 +380,26 @@ describe("tend mcp", () => {
     expect(await unknown.exited).toBe(1)
     expect(unknown.stderr()).toBe("tend mcp: The Tend session credential is invalid.\n")
     expect(unknown.stderr()).not.toContain(ROTATED)
+  })
+
+  test("a turn of tool calls and re-lists in an unchanged world reads the catalogue from the daemon once, and the next change reads it again", async () => {
+    const { socketPath, reloadWorkersOffering } = await daemon()
+    const { client, requests } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const listings = () => requests.filter(({ path }) => path === "/v1/rpc/tools").length
+    while (listings() < 2) await new Promise((resolve) => setImmediate(resolve))
+    const first = await client.request("tools/list", {})
+    const settled = listings()
+    for (let turn = 0; turn < 5; turn += 1) {
+      await client.request("tools/call", { name: "sessions.messages", arguments: {} })
+      expect((await client.request("tools/list", {})).result?.tools).toEqual(first.result?.tools)
+    }
+    expect(listings()).toBe(settled)
+    await reloadWorkersOffering("triage")
+    await client.notice("notifications/tools/list_changed")
+    const names = ((await client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(names).toContain("actions.workers.triage")
   })
 
   test("a legacy client lists this session's catalogue and calls it with the shell's answers and refusals", async () => {

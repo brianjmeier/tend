@@ -117,6 +117,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     pins,
     procedures: buildProcedures({
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+      agentToolInputs: sessions.toolSurfaceOf,
       ...extra,
       sessions,
       machineFiles: {
@@ -1224,7 +1225,7 @@ test("grant-only mail follows current exact grants and never regains base send a
   const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
   let policy: unknown = "granted"
   sessions.wireHosting({
-    sessionCapabilityGeneration: () => "activation-one",
+    sessionCapabilityGeneration: () => `activation-${String(policy)}`,
     runSessionCapabilities: async () => [],
     runSessionMailPolicy: async () => policy,
     runGrantReview: async () => ({ allow: true }),
@@ -1698,7 +1699,53 @@ test("agent discovery refreshes station capabilities before projecting action to
   await runtime.dispose(); await writer.close()
 })
 
-test("a tools read routed across machines declares the session's capabilities once: the remote actions are projected on the grants the local read committed", async () => {
+test("a session listing its tools twice in an unchanged world builds its catalogue once, and a station reload shows in the next listing", async () => {
+  const delegate = { name: "actions.workers.delegate", description: "Start work.", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const }
+  const reloaded = { ...delegate, name: "actions.workers.review", description: "Review work." }
+  let tools = [delegate]
+  let activation = "workers-1"
+  let builds = 0
+  let surfaceOf: (sessionId: string) => string | undefined = () => undefined
+  const { writer, procedures, sessions } = await openWorld({
+    actionTools: () => { builds += 1; return tools as never },
+    agentToolInputs: (sessionId) => { const surface = surfaceOf(sessionId); return surface === undefined ? undefined : `${surface}\n${activation}` },
+  }, true)
+  surfaceOf = sessions.toolSurfaceOf
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+  let declarations = 0
+  sessions.wireHosting({
+    declaredFacts: () => ({ machine: "local", terminal: "quiet" }),
+    sessionCapabilityGeneration: () => "workers-generation",
+    runSessionCapabilities: async () => {
+      declarations += 1
+      return [{ resources: ["@action"], operations: ["actions.workers.delegate", "actions.workers.review"] }]
+    },
+    runSessionMailPolicy: async () => "base",
+    agentProgram: () => undefined,
+    agentPrograms: () => [],
+    runArrival: async () => {},
+    runPrompted: async () => {},
+    declaresSessionLifecycle: () => false,
+    runSessionRemoval: async () => {},
+    runSessionRestore: async () => {},
+    mailRelations: () => [],
+  })
+  const caller = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const names = async () => (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
+  await names()
+  await names()
+  const settled = { builds, declarations }
+  expect(await names()).toContain("actions.workers.delegate")
+  expect(await names()).not.toContain("actions.workers.review")
+  expect({ builds, declarations }).toEqual(settled)
+  tools = [delegate, reloaded]
+  activation = "workers-2"
+  expect(await names()).toContain("actions.workers.review")
+  expect(builds).toBe(settled.builds + 1)
+  await runtime.dispose(); await writer.close()
+})
+
+test("a tools read routed across machines declares the session's capabilities once:the remote actions are projected on the grants the local read committed", async () => {
   const tools = [
     { name: "actions.workers.delegate", description: "Start work.", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const },
   ]
@@ -2581,6 +2628,7 @@ describe("Settings › Agents procedures", () => {
       agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts, probes: options.probes ?? NO_PROBES }),
       drawStation: async () => {},
       actionTools: () => [],
+      agentToolInputs: world.sessions.toolSurfaceOf,
       reloadStation: async () => ({ fingerprint: "f", revision: 1 }),
       releaseMachinePin: async () => {}, restartStation: async () => {},
     })

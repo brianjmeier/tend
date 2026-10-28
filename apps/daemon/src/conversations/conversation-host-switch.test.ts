@@ -591,6 +591,7 @@ test("a program switch starts the new program on a credential its Tend MCP can u
   const procedures = buildProcedures({
     sessions,
     sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
+    agentToolInputs: sessions.toolSurfaceOf,
     drawStation: async () => {},
     actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
     releaseMachinePin: async () => {}, restartStation: async () => {},
@@ -659,6 +660,7 @@ const declaredGrantsWorld = async () => {
   const procedures = buildProcedures({
     sessions: created,
     sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(created, process.cwd()) }),
+    agentToolInputs: created.toolSurfaceOf,
     drawStation: async () => {},
     actionTools: (audience) => (audience.kind === "agent" ? STATION_GRANTS[audience.stationId] ?? [] : []).map(action),
     releaseMachinePin: async () => {}, restartStation: async () => {},
