@@ -137,6 +137,7 @@ import { FRAME_TRAITS, TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprin
 import { LOCAL_CARRIES_REFUSAL } from "../../../../packages/tend/src/station-admission"
 import { CREDENTIAL_CANNOT_REACH, stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { actionFailureLine } from "./action-failure-line"
 
@@ -611,6 +612,7 @@ export const startStationHosting = (options: {
   changes?: StationChangeLog
   machineId?: string
   timers: Timers
+  mainThread?: MainThreadWatch
   randomId: () => string
   modelDiscovery: ModelDiscovery
   pollIntervalMs?: number
@@ -861,6 +863,7 @@ export const startStationHosting = (options: {
                 writer,
                 stationProps: stationProps(config),
                 timers,
+                mainThread: options.mainThread ?? UNWATCHED,
                 deferFirstRun: true,
                 report: (message, detail) => {
                   state.failureStack = stationStackOf(detail, config, state.name)

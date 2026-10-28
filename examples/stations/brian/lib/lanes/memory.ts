@@ -289,8 +289,33 @@ export const isStalled = (session: Session, now: number) =>
 export type Switches<W extends string> = Record<W, Mode>
 export type PersistedState<D, W extends string> = { version: number; switches: Switches<W>; memories: Record<string, Memory<D>>; engine: Ledger }
 
+const INDENT = "  "
+const textsAt = new Map<number, WeakMap<object, string>>()
+const textAt = (value: unknown, depth: number): string => {
+  if (typeof value !== "object" || value === null) return JSON.stringify(value)
+  const texts = textsAt.get(depth) ?? new WeakMap<object, string>()
+  textsAt.set(depth, texts)
+  const known = texts.get(value)
+  if (known !== undefined) return known
+  const text = JSON.stringify(value, null, INDENT).replaceAll("\n", `\n${INDENT.repeat(depth)}`)
+  texts.set(value, text)
+  return text
+}
+const objectText = (entries: readonly (readonly [string, string])[], depth: number): string => entries.length === 0
+  ? "{}"
+  : `{\n${entries.map(([key, text]) => `${INDENT.repeat(depth + 1)}${JSON.stringify(key)}: ${text}`).join(",\n")}\n${INDENT.repeat(depth)}}`
+const arrayText = (items: readonly object[], depth: number): string => items.length === 0
+  ? "[]"
+  : `[\n${items.map((item) => `${INDENT.repeat(depth + 1)}${textAt(item, depth + 1)}`).join(",\n")}\n${INDENT.repeat(depth)}]`
+const memoriesText = <D>(memories: Map<Key, Memory<D>>): string => {
+  const byKey = new Map([...memories].map(([key, memory]) => [String(key), memory] as const))
+  return objectText(Object.keys(Object.fromEntries(byKey)).map((key) => [key, textAt(byKey.get(key), 2)] as const), 1)
+}
+const engineText = (engine: Ledger): string =>
+  objectText(Object.entries(engine).map(([key, value]) => [key, key === "assignments" || key === "receipts" ? arrayText(value as readonly object[], 2) : textAt(value, 2)] as const), 1)
+
 export const encodeState = <D, W extends string>(version: number, memories: Map<Key, Memory<D>>, switches: Switches<W>, engine: Ledger): string =>
-  JSON.stringify({ version, switches, memories: Object.fromEntries(memories), engine } satisfies PersistedState<D, W>, null, 2)
+  objectText([["version", JSON.stringify(version)], ["switches", textAt(switches, 1)], ["memories", memoriesText(memories)], ["engine", engineText(engine)]], 0)
 
 const modeOf = (value: unknown): Mode => (value === "on" ? "on" : "off")
 

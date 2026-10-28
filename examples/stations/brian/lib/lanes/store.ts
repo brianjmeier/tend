@@ -1,7 +1,7 @@
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
-import { emptyLedger, generationOf, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
+import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
 import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
@@ -118,7 +118,7 @@ const standingAssignment = (engine: Ledger, id: string | undefined): Assignment 
 }
 
 const standingAt = (engine: Ledger, at: Location): Assignment | undefined =>
-  engine.assignments.find((entry) => entry.route === at.route && entry.scope === at.scope && entry.generation === generationOf(engine, at.route) && entry.status === "assigned")
+  onRoute(engine, at.route).assignments.find((entry) => entry.scope === at.scope && entry.generation === generationOf(engine, at.route) && entry.status === "assigned")
 
 const isHeldLive = <D, L extends string, C extends string>(memory: Memory<D, L, C>, assignmentId: string): boolean =>
   sessionsOf(memory).some(([lane, session]) => session.offBoard !== true && [memory.bindings[lane], memory.heldBindings[lane]].some((bound) => bound?.assignmentId === assignmentId && bound.sessionId === session.id))

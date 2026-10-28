@@ -364,6 +364,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-209 — The Pull Requests list holds in a narrow pane: every title shows, the press and ⋯ stay inside](upkeep/issues/209-prs-list-holds-in-a-narrow-pane.md) | bug | done |
 | [UPK-210 — A hosted station whose source moves on mid-transfer, or whose machine's channel drops, syncs again instead of showing "refused"](upkeep/issues/210-a-moved-source-or-down-channel-retries-the-hosted-sync.md) | bug | done |
 | [UPK-211 — A PR lease follows its holder's handoff to Pull Requests, so a waiting asker gets it](upkeep/issues/211-a-pr-lease-follows-its-handoff-to-pull-requests.md) | bug | done |
+| [UPK-212 — A large PRs ledger no longer saturates the daemon's main thread](upkeep/issues/212-a-large-prs-ledger-no-longer-saturates-the-daemon.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

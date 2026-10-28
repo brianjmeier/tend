@@ -1,3 +1,4 @@
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { armDeadline, type ArmedDeadline } from "../../../../packages/protocol/src/deadline"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
@@ -291,6 +292,7 @@ export const startDaemonServer = async (options: {
     | undefined
   keepaliveMs?: number
   clock: ServerClock
+  mainThread?: MainThreadWatch
   randomId: () => string
   traces?: TraceCapture
   report?: (message: string, error: unknown) => void
@@ -1440,7 +1442,7 @@ export const startDaemonServer = async (options: {
     request.signal.addEventListener("abort", cancel, { once: true })
     const serve = async () => {
       try {
-        reply.resolve(await handle(request, procedureName, lifetime, phone))
+        reply.resolve(await (options.mainThread ?? UNWATCHED).during(name, () => handle(request, procedureName, lifetime, phone)))
       } catch (error) { reply.reject(error) }
       finally {
         try {

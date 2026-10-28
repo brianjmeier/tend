@@ -288,3 +288,32 @@ describe("how a memory moves", () => {
     expect(remember(memory, { kind: "retired", session: null }, "fix")).toMatchObject({ refusal: null })
   })
 })
+
+describe("writing a large state", () => {
+  const ledgerWith = (count: number) => {
+    let engine = emptyLedger()
+    for (let index = 0; index < count; index++) engine = begin(engine, { route: `pr:${index}:fix`, scope: `h${index}`, ids: [`thread:${index}`] }).state
+    return engine
+  }
+  const memoriesOf = (keys: readonly (number | string)[]) => new Map(keys.map((key, index) => [key, presses.press(emptyMemory<null, Lane>(), "fix", { text: `rebase ${index}`, by: "user" })] as const))
+
+  test("writes the same text the whole state would stringify to, for any mix of keys and empty parts", () => {
+    const switches = { fixing: "on", reviewing: "off" } as const
+    for (const [memories, engine] of [[memoriesOf([12, "b", 3, "a"]), ledgerWith(3)], [new Map(), emptyLedger()], [memoriesOf([7]), { ...emptyLedger(), generations: { "pr:7:fix": 2 } }]] as const) {
+      const whole = JSON.stringify({ version: 5, switches, memories: Object.fromEntries(memories), engine }, null, 2)
+      expect(encodeState(5, memories, switches, engine)).toBe(whole)
+    }
+  })
+
+  test("a second write after one memory changed reuses the unchanged parts and stays exact", () => {
+    const switches = { fixing: "on", reviewing: "off" } as const
+    const memories = memoriesOf(Array.from({ length: 300 }, (_, index) => index))
+    const engine = ledgerWith(3000)
+    encodeState(5, memories, switches, engine)
+    const changed = new Map(memories).set(150, presses.press(emptyMemory<null, Lane>(), "fix", { text: "changed", by: "user" }))
+    const { state: grown } = begin(engine, { route: "pr:9999:fix", scope: "h", ids: ["thread:new"] })
+    const whole = JSON.stringify({ version: 5, switches, memories: Object.fromEntries(changed), engine: grown }, null, 2)
+    expect(encodeState(5, changed, switches, grown)).toBe(whole)
+    expect(decodeState(encodeState(5, changed, switches, grown), SPEC).memories.get(150)?.instruction?.text).toBe("changed")
+  })
+})

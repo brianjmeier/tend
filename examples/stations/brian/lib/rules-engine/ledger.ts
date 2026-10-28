@@ -57,6 +57,25 @@ export type ObligationEvaluation = {
 export const emptyLedger = (): Ledger => ({ version: 1, nextAssignment: 1, generations: {}, assignments: [], receipts: [] })
 
 export const generationOf = (state: Ledger, route: string): number => Object.hasOwn(state.generations, route) ? state.generations[route]! : 0
+
+export type OnRoute = { readonly assignments: readonly Assignment[]; readonly receipts: readonly Receipt[] }
+const groupings = new WeakMap<readonly { readonly route: string }[], ReadonlyMap<string, readonly { readonly route: string }[]>>()
+const groupedByRoute = <T extends { readonly route: string }>(entries: readonly T[]): ReadonlyMap<string, readonly T[]> => {
+  const cached = groupings.get(entries)
+  if (cached !== undefined) return cached as ReadonlyMap<string, readonly T[]>
+  const groups = new Map<string, T[]>()
+  for (const entry of entries) {
+    const group = groups.get(entry.route)
+    if (group === undefined) groups.set(entry.route, [entry])
+    else group.push(entry)
+  }
+  groupings.set(entries, groups)
+  return groups
+}
+export const onRoute = (state: Ledger, route: string): OnRoute => ({
+  assignments: groupedByRoute(state.assignments).get(route) ?? [],
+  receipts: groupedByRoute(state.receipts).get(route) ?? [],
+})
 const requireId = (value: string) => { if (value.length === 0) throw new Error("An identity must not be empty") }
 
 type Placed = { bucket: "outstanding" | "assigned" | "satisfied"; standing: Standing }
@@ -78,8 +97,9 @@ const placedOf = (obligation: Obligation, receipts: readonly Receipt[], assignme
 export const evaluateObligations = <F, I>(policy: ObligationPolicy<F, I>, facts: F, input: I, state: Ledger, at: Location): ObligationEvaluation => {
   const { checks, decision } = evaluateSnapshot(policy.checks, facts, input)
   const generation = generationOf(state, at.route)
-  const receipts = state.receipts.filter((entry) => entry.route === at.route && entry.generation === generation && entry.scope === at.scope)
-  const assignments = state.assignments.filter((entry) => entry.route === at.route && entry.generation === generation && entry.scope === at.scope && entry.status === "assigned")
+  const here = onRoute(state, at.route)
+  const receipts = here.receipts.filter((entry) => entry.generation === generation && entry.scope === at.scope)
+  const assignments = here.assignments.filter((entry) => entry.generation === generation && entry.scope === at.scope && entry.status === "assigned")
   const buckets: Record<Placed["bucket"], Standing[]> = { outstanding: [], assigned: [], satisfied: [] }
   const seen = new Set<string>()
   const { owed, suspended } = policy.obligations(facts, input)

@@ -3,6 +3,7 @@ import { Cause, Effect, Either, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
+import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
@@ -55,6 +56,7 @@ export type LoopHostOptions = {
   writer: StateWriter
   stationProps: () => Omit<StationProps, "signal">
   timers: Timers
+  mainThread?: MainThreadWatch
   deferFirstRun?: boolean
   report?: Report
 }
@@ -112,7 +114,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
     const forward = () => pass.abort(signal.reason)
     signal.addEventListener("abort", forward, { once: true })
     try {
-      const work = (async () => options.run(options.handle, { ...options.stationProps(), signal: pass.signal }))()
+      const work = (options.mainThread ?? UNWATCHED).during(`the ${stationId} loop pass`, async () => options.run(options.handle, { ...options.stationProps(), signal: pass.signal }))
       const ended = () => withDeadline(work.then(() => true), { ms: deadlineMs, timers, expired: () => false })
       if (!await ended() && scope.accepting) {
         reportFailure(`[tend] the ${stationId} loop pass has run for ${minutesOf(deadlineMs)}; its signal was aborted.`)

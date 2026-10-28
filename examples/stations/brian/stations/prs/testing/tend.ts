@@ -876,6 +876,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     ledger,
     now: () => nowMs,
     stateFile: () => files.get(statePath)!,
+    writeState: (text: string) => { files.set(statePath, text) },
     stacksFile: () => files.get(`${statePath}.stacks.json`),
     setStacksFile: (text: string) => { files.set(`${statePath}.stacks.json`, text) },
     writeLadder: (ladders: Record<number, unknown>) => { files.set(`${statePath}.ladder.json`, JSON.stringify({ version: 1, ladders })) },

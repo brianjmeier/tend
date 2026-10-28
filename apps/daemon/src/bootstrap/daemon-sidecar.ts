@@ -10,6 +10,7 @@ import { fileSystemDirectoryWatch, fileSystemFingerprint, googleCloudConfigDirec
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
+import { watchMainThread } from "../runtime/main-thread-watch"
 import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
@@ -414,6 +415,8 @@ const boot = bootDaemonWithRollback({
 
     const conversationPager = createConversationPager({ incarnation: crypto.randomUUID() })
     runtime.own(() => conversationPager.close(), "services")
+    const mainThread = watchMainThread({ clock: { now: () => performance.now(), ...realTimers }, warn: (line) => daemonLog.warn(line) })
+    runtime.own(() => mainThread.stop(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
     const stationVersionOf = (stationId: string): string | null => hosting.publicationGeneration(stationId)?.fingerprint ?? null
@@ -566,7 +569,7 @@ const boot = bootDaemonWithRollback({
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const proceduresServed = Promise.withResolvers<ReturnType<typeof buildProcedures>>()
     const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: realTimers })
-    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
+    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, mainThread, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
       stationsRoot,
@@ -931,6 +934,7 @@ const boot = bootDaemonWithRollback({
     let machineGatewayReady = false
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
+      mainThread,
       clock: { now: () => performance.now(), ...realTimers },
       attachmentBackend: createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), randomId: () => crypto.randomUUID(), launchEnvironment }),
       ...(machineGrants === undefined ? {} : { machineGrants }),

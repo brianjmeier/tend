@@ -1,4 +1,4 @@
-import { differingLeaves, evaluateObligations, generationOf, minted, obligations, traceRule, wouldOpen, type Move, type Ledger, type Obligation, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, minted, onRoute, obligations, traceRule, wouldOpen, type Move, type Ledger, type Obligation, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
 import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
@@ -22,7 +22,7 @@ type SelfReviewFacts = OwedFacts & { fix: ObligationEvaluation; revise: Obligati
 const cutoffOf = (f: OwedFacts): number | null => {
   const { gh } = f.pr
   const route = routeOf(gh.number, "review")
-  const frozen = f.ledger.assignments.find((assignment) => assignment.route === route && assignment.scope === gh.head)?.ids.find((id) => id.startsWith(EXTERNAL_CUTOFF))
+  const frozen = onRoute(f.ledger, route).assignments.find((assignment) => assignment.scope === gh.head)?.ids.find((id) => id.startsWith(EXTERNAL_CUTOFF))
   if (frozen === undefined) return gh.myLastReviewSubmittedAt
   if (frozen === `${EXTERNAL_CUTOFF}none`) return null
   const parsed = Number(frozen.slice(EXTERNAL_CUTOFF.length))
@@ -32,14 +32,15 @@ const cutoffOf = (f: OwedFacts): number | null => {
 const receiptsOn = (f: OwedFacts, lane: LaneName) => {
   const route = routeOf(f.pr.gh.number, lane)
   const generation = generationOf(f.ledger, route)
-  return f.ledger.receipts.filter((receipt) => receipt.route === route && receipt.generation === generation)
+  return onRoute(f.ledger, route).receipts.filter((receipt) => receipt.generation === generation)
 }
 const isCreditedOn = (f: OwedFacts, lane: LaneName, scope: (scope: string) => boolean) => receiptsOn(f, lane).some((receipt) => scope(receipt.scope))
 const selfReviewRoundsOf = (f: OwedFacts) => roundsIn(receiptsOn(f, "self-review"))
 const hasReturned = (f: OwedFacts) => generationOf(f.ledger, routeOf(f.pr.gh.number, "self-review")) > 0
 const hasRound = (f: OwedFacts) => {
   const route = routeOf(f.pr.gh.number, "self-review")
-  return f.ledger.assignments.some((assignment) => assignment.route === route && assignment.generation === generationOf(f.ledger, route) && assignment.status !== "abandoned")
+  const generation = generationOf(f.ledger, route)
+  return onRoute(f.ledger, route).assignments.some((assignment) => assignment.generation === generation && assignment.status !== "abandoned")
 }
 const isFixTaken = (f: OwedFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
 const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))
@@ -133,13 +134,13 @@ const evaluate = (pr: PullRequest, lane: LaneName, me: string, ledger: Ledger, c
   evaluateObligations({ checks, obligations: (subject, reviewer) => obligationsOf(subject, lane, reviewer, ledger) }, pr, me, ledger, { route: routeOf(pr.gh.number, lane), scope: lane === "cleanup" ? "merged" : pr.gh.head })
 
 export const standingOf = (pr: PullRequest, lane: LaneName, me: string, ledger: Ledger, checks: readonly Rule<PullRequest, string>[]): ObligationEvaluation =>
-  evaluate(pr, lane, me, { ...ledger, assignments: ledger.assignments.filter((assignment) => assignment.route.startsWith(`pr:${pr.gh.number}:`)) }, checks)
+  evaluate(pr, lane, me, ledger, checks)
 
 export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger: Ledger, checks: readonly Rule<PullRequest, string>[]) => {
   const evaluation = standingOf(pr, lane, me, ledger, checks)
   if (evaluation.outstanding.length === 0) return null
   const ids = evaluation.outstanding.map((entry) => entry.id)
-  if (lane === "review" && !ledger.assignments.some((assignment) => assignment.route === evaluation.route && assignment.scope === evaluation.scope))
+  if (lane === "review" && !onRoute(ledger, evaluation.route).assignments.some((assignment) => assignment.scope === evaluation.scope))
     ids.push(`${EXTERNAL_CUTOFF}${pr.gh.myLastReviewSubmittedAt ?? "none"}`)
   if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`, `${SELF_REVIEW_ROUND_AT}${selfReviewRoundsOf({ pr, me, ledger }) + 1}`)
   return { route: evaluation.route, scope: evaluation.scope, ids }
