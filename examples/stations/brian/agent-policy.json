@@ -153,7 +153,28 @@
           "onWarning": "stay",
           "compactFromPercent": 20,
           "returnOnReset": true,
-          "probes": []
+          "probes": [
+            {
+              "program": "pi",
+              "account": "tend-base",
+              "model": {
+                "provider": "litellm",
+                "modelId": "anthropic/us/claude-opus-5-5"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            },
+            {
+              "program": "pi",
+              "account": "tend-backup",
+              "model": {
+                "provider": "litellm",
+                "modelId": "anthropic/us/claude-opus-5-5"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            }
+          ]
         },
         "onRefusal": {
           "program": "pi",
@@ -193,7 +214,28 @@
           "onWarning": "stay",
           "compactFromPercent": 20,
           "returnOnReset": true,
-          "probes": []
+          "probes": [
+            {
+              "program": "pi",
+              "account": "tend-base",
+              "model": {
+                "provider": "litellm",
+                "modelId": "anthropic/us/claude-opus-5-5"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            },
+            {
+              "program": "pi",
+              "account": "tend-backup",
+              "model": {
+                "provider": "litellm",
+                "modelId": "anthropic/us/claude-opus-5-5"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            }
+          ]
         },
         "onRefusal": {
           "program": "pi",
@@ -220,7 +262,18 @@
           "onWarning": "stay",
           "compactFromPercent": 20,
           "returnOnReset": true,
-          "probes": []
+          "probes": [
+            {
+              "program": "pi",
+              "account": "tend-prs",
+              "model": {
+                "provider": "litellm",
+                "modelId": "anthropic/us/claude-opus-5-5"
+              },
+              "effort": "off",
+              "everyMinutes": 10
+            }
+          ]
         },
         "onRefusal": {
           "program": "pi",

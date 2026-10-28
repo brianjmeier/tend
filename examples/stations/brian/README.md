@@ -82,13 +82,20 @@ On the devbox:
   conversation the person pins to keep on US-hosted models.
 - `default` serves Pantry, Retrospective, Safety and Shells: Pi's own Kimi.
   The setup names it so a re-apply replaces the `default` ladder the
-  migration seeded for every station; `wf-*` workflow stations come and go,
-  so no ladder names them and they fall to the machine default.
+  migration seeded for every station.
+
+`wf-*` workflow stations come and go, and a ladder can only name stations by
+id, so the file names none of them. A re-apply replaces `default` whole and
+drops any `wf-*` ids it served live: those stations then have no ladder (no
+fallback, no probes) and start on the machine default, Claude Code on Opus.
 
 Each Pi rung names a LiteLLM key tag. When a key spends its budget (a 429
 `budget_exceeded`), the conversation moves to the next free rung, so a spent
 `tend-base` falls back to `tend-backup`, and moves back up once the budget
-resets at 00:00 UTC; PRs, with one rung, holds until then.
+resets at 00:00 UTC; PRs, with one rung, holds until then. Each ladder also
+probes every key it walks (`workers` and `us-only` probe `tend-base` and
+`tend-backup`, `prs` probes `tend-prs`) with Opus, effort off, every 10
+minutes, so a key whose budget is back returns before 00:00 UTC.
 
 On the Mac, `default` serves every station but PRs and Upkeep, and `upkeep`
 serves Upkeep without LiteLLM, inside its fence; both keep Pi on the Mac's

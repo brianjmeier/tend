@@ -67,6 +67,20 @@ test("the devbox ladders: Workers and Backlog walk Claude Code on work then the 
   }
 })
 
+test("every devbox ladder walking a Pi key probes that key, so a key whose budget is back returns before its reset", () => {
+  const { ladders } = policyOf(DEVBOX)
+  const probe = (account: string) => ({ program: "pi", account, model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "off", everyMinutes: 10 })
+  expect(ladders!.workers!.rules.probes).toEqual([probe("tend-base"), probe("tend-backup")])
+  expect(ladders!["us-only"]!.rules.probes).toEqual([probe("tend-base"), probe("tend-backup")])
+  expect(ladders!.prs!.rules.probes).toEqual([probe("tend-prs")])
+  for (const machine of [MAC, DEVBOX]) {
+    for (const [name, ladder] of Object.entries(policyOf(machine).ladders!)) {
+      const isKey = (choice: AgentChoice) => choice.program === "pi" && choice.account?.startsWith("tend-") === true
+      expect(ladder.rules.probes.filter(isKey).map((probe) => probe.account), `${machine} ${name}`).toEqual(ladder.rungs.filter(isKey).map((rung) => rung.account))
+    }
+  }
+})
+
 test("the devbox names a default ladder on Pi's own Kimi for the stations no other ladder serves, leaving workflow stations to the machine default", () => {
   const { ladders } = policyOf(DEVBOX)
   expect(ladders!.default).toEqual({
