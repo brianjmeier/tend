@@ -5,6 +5,7 @@ import { captureAssignment, creditAssignment, type Accounting } from "./bridge"
 import { startWorker, type Lane, type LaneIo } from "./lane"
 import { emptyMemory, encodeState, type Memory, type Session } from "./memory"
 import { makeLaneStore } from "./store"
+import { UNWATCHED } from "../tick-watch"
 
 type Name = "fix"
 type Report = { assignmentId: string }
@@ -69,6 +70,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean }) => 
     work: (subject, io) => startWorker(subject, "fix", io, { brief: `Fix #${subject.id} at ${subject.scope}, from the start.`, instruction: null, stamp: subject.scope, branch: "fix-101" }),
   }
   const store = makeLaneStore({
+    watch: UNWATCHED,
     io,
     source: {
       read: async () => [{ id: "101", scope: "head-a" }],

@@ -7,6 +7,7 @@ import { quietly } from "./lib/errors"
 import { givenUpAt, hasLaneGivenUp, isUnresolvedEffect, manualEffectId, NOTHING_CHANGED, sessionsOf, untroubled, without, type Failure } from "./lib/lanes/memory"
 import { stuckToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
 import { makeLaneStore, UNCERTAIN_WORD, type Acting, type Effect, type Source } from "./lib/lanes/store"
+import { UNWATCHED } from "./lib/tick-watch"
 import { EMPTY_MEMORY, NO_URL, presses, proposalOf, STATE, SWITCHES, type Kept, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
@@ -150,7 +151,7 @@ export const makeStore = (outer: Io) => {
   const core = makeLaneStore<Ticket, Subject, Kept, LaneName, SwitchName, string, Report, Io>({
     io: stamped, source, lanes, switches: SWITCHES, state: STATE,
     ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) },
-    settle, handoff: fresh(), pace: { afterAct: "read" },
+    settle, handoff: fresh(), pace: { afterAct: "read" }, watch: UNWATCHED,
     accounting: {
       kind: "obligations",
       assignment: (subject, lane, engine, use) => assignmentFor(use === "effect" ? pressed(subject) : subject, lane, engine, outer.settings.me),

@@ -175,7 +175,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, pause: sleep, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -423,7 +423,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("the lead's monitors", quietly(lead.passMonitors(tend, ctx.sessions, standing.listed().map((pr) => pr.gh))));
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
-				const { monitor: reading } = await step("the pull requests tick", tickStation(standing, monitor, now()));
+				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
 					await quietly(tend.draw(drawOf(standing)));

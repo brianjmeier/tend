@@ -343,6 +343,22 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const unlisted = new Set<string>()
   const ledger: LedgerRecord[] = []
   const warnings: string[] = []
+  const timers: { at: number; fire: () => void }[] = []
+  const fireDue = () => {
+    for (const timer of timers.filter((each) => each.at <= nowMs)) {
+      timers.splice(timers.indexOf(timer), 1)
+      timer.fire()
+    }
+  }
+  const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+    const timer = { at: nowMs + ms, fire: resolve }
+    timers.push(timer)
+    signal.addEventListener("abort", () => {
+      if (timers.includes(timer)) timers.splice(timers.indexOf(timer), 1)
+      reject(signal.reason)
+    }, { once: true })
+  })
+  const stalledPrs = new Set<number>()
   const said = new Map<number, { id: string; body: string; at: string }[]>()
   let commentSequence = 0
   const commentOn = async (number: number, body: string): Promise<number> => {
@@ -486,6 +502,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
   })
   const io: Io = {
+    pause,
     leases,
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
@@ -815,6 +832,15 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     warn: (line) => { warnings.push(line) },
   }
 
+  const github = io.github as unknown as Record<string, unknown>
+  for (const [name, call] of Object.entries(github)) {
+    if (typeof call !== "function") continue
+    github[name] = (...args: unknown[]) => {
+      const number = typeof args[0] === "number" ? args[0] : (args[1] as { number?: unknown } | undefined)?.number
+      return typeof number === "number" && stalledPrs.has(number) ? new Promise(() => {}) : (call as (...args: unknown[]) => unknown)(...args)
+    }
+  }
+
   let store = makeStore(io)
   await store.load()
   await store.refresh()
@@ -899,7 +925,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     draw: (): PrsDraw => drawOf(store),
     painted: (): Seen[] => seenRows(painted.at(-1)?.rows ?? []),
     checksReads: () => checksReads,
-    wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
+    wait: (minutes: number) => { nowMs += minutes * MINUTE_MS; fireDue() },
+    githubStallsOn: (pr: number) => { stalledPrs.add(pr) },
+    where: () => store.where(),
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
     whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },
     refresh: async () => { store.quicken(); await store.tick() },

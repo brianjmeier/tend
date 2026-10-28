@@ -61,3 +61,39 @@ test("with hundreds of PRs and months of settled work, a pass takes seconds and 
   expect(presentMs).toBeLessThan(1_000)
   expect(tend.seen()).toHaveLength(PRS)
 }, 60_000)
+
+const GONE_PRS = 210
+const RESOLVED_EFFECTS = 90
+
+const withGoneMemories = (text: string, open: readonly number[]): string => {
+  const saved = JSON.parse(text) as { memories: Record<string, { uncertainEffects: Record<string, unknown> }> }
+  const template = saved.memories[String(open[0])]!
+  for (let index = 0; index < GONE_PRS; index++) {
+    const number = 100 + index
+    const uncertainEffects: Record<string, unknown> = {}
+    for (let effect = 0; effect < RESOLVED_EFFECTS / 10; effect++) {
+      uncertainEffects[`manual:${number}:fix:${effect}:1`] = { kind: "manual", lane: "fix", assignmentId: String(effect + 1), created: false, status: "resolved", intent: { kind: "prs.to-workers", payload: JSON.stringify({ pr: number, session: `sess-${number}`, head: `${number}`.padEnd(40, "0"), words: "detail ".repeat(300) }) } }
+    }
+    saved.memories[String(number)] = { ...template, uncertainEffects }
+  }
+  return JSON.stringify(saved)
+}
+
+test("with the devbox's shape of state, eighty-odd open PRs with long threads and two hundred finished ones remembered, one pass takes under ten seconds", async () => {
+  const numbers = Array.from({ length: 85 }, (_, index) => 4000 + index)
+  const tend = await tendOf({
+    switches: { fixing: "on", reviewing: "on" },
+    capacity: 6,
+    prs: numbers.map((number) => ({ ...pullOf(number), threads: Array.from({ length: number % 7 === 0 ? 78 : 11 }, (_, index) => ({ id: `t${number}-${index}`, by: "bob", in: "COMMENTED" as const, severity: "P1" as const })) })),
+  })
+  stands.push(tend)
+  await tend.tick()
+  tend.writeState(withGoneMemories(withPastWork(tend.stateFile(), numbers), numbers))
+  await tend.reboot()
+
+  const passMs = await elapsed(() => tend.tick())
+
+  expect(tend.stateFile().length).toBeGreaterThan(2_000_000)
+  expect(passMs).toBeLessThan(10_000)
+  expect(tend.warnings().filter((line) => line.includes("was skipped this pass"))).toEqual([])
+}, 60_000)

@@ -17,6 +17,15 @@ describe("passSteps", () => {
 		expect((stopped as PassStopped).message).toBe("the pass was stopped while it waited on settling reports");
 	});
 
+	test("a step named by where the work stands is stopped with where it stood at the abort", async () => {
+		const pass = new AbortController();
+		let where = "the pull requests tick";
+		const hung = passSteps(pass.signal)(() => where, new Promise<never>(() => {}));
+		where = "the pull requests tick, in the review lane, on #2";
+		pass.abort(new Error("ran past its deadline"));
+		await expect(hung).rejects.toThrow("waited on the pull requests tick, in the review lane, on #2");
+	});
+
 	test("a step begun after the abort is refused at once", async () => {
 		const pass = new AbortController();
 		pass.abort();

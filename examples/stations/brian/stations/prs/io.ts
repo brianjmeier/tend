@@ -80,6 +80,7 @@ export const writePrsFile = async (path: string, text: string): Promise<void> =>
 
 export type PrsWorld = {
 	readonly now: () => number;
+	readonly pause: (ms: number, signal: AbortSignal) => Promise<void>;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (activation: Activation) => ManagedCommandRunner;
@@ -125,6 +126,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	return {
 		settings,
 		now: world.now,
+		pause: world.pause,
 		cheap: { ask: (input) => world.cheapOf(current().tend).ask(input) },
 		backlog: () => readBacklogItems(world.environment),
 		tickets: {

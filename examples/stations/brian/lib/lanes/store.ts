@@ -9,6 +9,7 @@ import { reasonsOf, stops } from "../rules-engine/rules"
 import { clockOf } from "../text"
 import { Refusal } from "../refusal"
 import { githubOutageOf } from "../errors"
+import { PhaseOverran, type PassWatch } from "../tick-watch"
 
 const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const HUNG_PASS_MS = 10 * 60_000
@@ -98,6 +99,7 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   verify?: (subject: S, uncertain: Uncertain<L>, io: Io) => Promise<Verified>
   onStuck?: (subject: S | null, trouble: Trouble<L>, io: Io) => Promise<void>
   keepsConversations?: boolean
+  watch: PassWatch
 }
 
 export type StoreState<S, D, L extends string, W extends string, K extends Key, C extends string = string> = {
@@ -264,14 +266,16 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const guarded = async (key: K, kind: TroubleKind, lane: L | null, work: () => Promise<boolean | void>, success: "clears" | "keeps"): Promise<void> => {
     if (isWaitingOut(memoryOf(key), kind, lane)) return
-    let ended: boolean | void
-    try { ended = await work() }
-    catch (error) {
-      if (error instanceof Resting || error instanceof UncertainEffect) throw error
-      await noteTrouble(key, { kind, lane, why: messageOf(error), retryable: !(error instanceof CannotRetry) })
-      return
-    }
-    if (success === "clears" && ended !== false) await clearTrouble(key, kind, lane)
+    await spec.watch.subject(source.label(key), async () => {
+      let ended: boolean | void
+      try { ended = await work() }
+      catch (error) {
+        if (error instanceof Resting || error instanceof UncertainEffect) throw error
+        await noteTrouble(key, { kind, lane, why: messageOf(error), retryable: !(error instanceof CannotRetry) })
+        return
+      }
+      if (success === "clears" && ended !== false) await clearTrouble(key, kind, lane)
+    })
   }
   const appendRecord = async (key: K, record: LedgerRecord): Promise<void> => {
     try { await io.ledger.append(record) }
@@ -1149,37 +1153,39 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const routeStuck = async () => {
     for (const subject of state.subjects) {
       const key = source.keyOf(subject)
-      await noteGivenUp(subject)
-      const ended = memoryOf(key).troubles.filter((trouble) => !isTroubleStanding(memoryOf(key), source.stampOf(subject), trouble))
-      for (const trouble of ended) await clearTrouble(key, trouble.kind, trouble.lane)
-      const unrouted = memoryOf(key).troubles.filter((trouble) => !trouble.routed && isStuck(trouble))
-      for (const trouble of unrouted) if (await handOn(withMemory(subject, memoryOf(key)), trouble)) await update(key, (current) => routedTrouble(current, trouble.kind, trouble.lane))
+      await spec.watch.subject(source.label(key), async () => {
+        await noteGivenUp(subject)
+        const ended = memoryOf(key).troubles.filter((trouble) => !isTroubleStanding(memoryOf(key), source.stampOf(subject), trouble))
+        for (const trouble of ended) await clearTrouble(key, trouble.kind, trouble.lane)
+        const unrouted = memoryOf(key).troubles.filter((trouble) => !trouble.routed && isStuck(trouble))
+        for (const trouble of unrouted) if (await handOn(withMemory(subject, memoryOf(key)), trouble)) await update(key, (current) => routedTrouble(current, trouble.kind, trouble.lane))
+      })
     }
   }
 
   const pass = async (isCurrent: () => boolean) => {
-    const reading: (() => Promise<unknown>)[] = [ageTroubles, () => (isRefreshDue() ? refreshUnlessResting() : syncRoster())]
-    const acting: (() => Promise<unknown>)[] = [
-      settleReports,
-      settleQuits,
-      reapStalled,
-      retryStops,
-      () => (isRefreshDue() ? refreshUnlessResting() : Promise.resolve()),
-      applyHolds,
-      checkParked,
-      ...lanes.map((lane) => () => tickLane(lane)),
-      releaseOrphans,
-      retryLedger,
-      verifyEffects,
-      routeStuck,
+    const reading: (readonly [string, () => Promise<unknown>])[] = [["ageing troubles", ageTroubles], ["reading the source", () => (isRefreshDue() ? refreshUnlessResting() : syncRoster())]]
+    const acting: (readonly [string, () => Promise<unknown>])[] = [
+      ["settling reports", settleReports],
+      ["settling quits", settleQuits],
+      ["reaping stalled workers", reapStalled],
+      ["retrying stops", retryStops],
+      ["reading the source again", () => (isRefreshDue() ? refreshUnlessResting() : Promise.resolve())],
+      ["applying holds", applyHolds],
+      ["checking parked work", checkParked],
+      ...lanes.map((lane) => [`the ${lane.name} lane`, () => tickLane(lane)] as const),
+      ["releasing orphans", releaseOrphans],
+      ["retrying the ledger", retryLedger],
+      ["verifying effects", verifyEffects],
+      ["routing stuck work", routeStuck],
     ]
-    for (const step of reading) {
+    for (const [name, step] of reading) {
       if (!isCurrent()) return
-      await step()
+      await spec.watch.phase(name, step)
     }
-    for (const step of isSeededOnly ? [] : acting) {
+    for (const [name, step] of isSeededOnly ? [] : acting) {
       if (!isCurrent()) return
-      await step()
+      await spec.watch.phase(name, step)
     }
     if (isCurrent()) hasToldOfHang = false
   }
@@ -1191,17 +1197,22 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     passes += 1
     const mine = passes
     const since = io.now()
-    const run: Promise<void> = pass(() => passes === mine).finally(() => { if (ticking?.pass === run) ticking = null })
+    const run: Promise<void> = pass(() => passes === mine).catch(async (error: unknown) => {
+      if (!(error instanceof PhaseOverran)) throw error
+      await tellOfHang(since, error.message)
+    }).finally(() => { if (ticking?.pass === run) ticking = null })
     ticking = { pass: run, since }
     return run
   }
   const letGo = async (hung: { since: number }) => {
     ticking = null
     passes += 1
-    const why = `a pass begun ${Math.round((io.now() - hung.since) / 60_000)} minutes ago never finished, so the station let it go and began another`
+    await tellOfHang(hung.since, `a pass begun ${Math.round((io.now() - hung.since) / 60_000)} minutes ago never finished, so the station let it go and began another`)
+  }
+  const tellOfHang = async (since: number, why: string) => {
     io.warn(`${spec.ledger.station}: ${why}`)
     if (hasToldOfHang) return
-    hasToldOfHang = await handOn(null, { kind: "pass", lane: null, at: "", since: hung.since, attempts: 1, retryable: false, why, wait: 0, routed: false })
+    hasToldOfHang = await handOn(null, { kind: "pass", lane: null, at: "", since, attempts: 1, retryable: false, why, wait: 0, routed: false })
   }
   const tick = async () => {
     if (ticking !== null && io.now() - ticking.since > HUNG_PASS_MS) await letGo(ticking)

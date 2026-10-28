@@ -12,6 +12,7 @@ import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane,
 import { droppedPath, droppedText, readDropped, type DroppedAutoMerge, type DroppedBy } from "./auto-merge-drops"
 import { dayOf, isMissingWorkflowScope, NO_SCOPE_BLOCKS, readScope, scopeNotice, scopePath, scopeText, todaysBlocks, type ScopeBlock, type ScopeVerb, type WorkflowScope } from "./workflow-scope"
 import { STATION_TROUBLE_TAG } from "./lib/lead-ref"
+import { tickWatch } from "./lib/tick-watch"
 import { answeredFiling, filingRequestIdOf, filingsPath, filingsText, isFilingRequest, isStanding, readFilings, refiled, refusedFilingsOf, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { RevisionRequest } from "./lib/revise-requests"
@@ -983,6 +984,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const merges = mergeWatch()
+  const watch = tickWatch("the pull requests tick", { now: () => outer.now(), pause: (ms, signal) => outer.pause(ms, signal), warn: (line) => outer.warn(line) })
   const openNumbers = (): number[] => core.read().subjects.filter((pr) => !pr.gh.isMerged).map((pr) => pr.gh.number)
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
     io: stamped,
@@ -1037,6 +1039,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     },
     handoff: wokenOnItsSide,
     keepsConversations: true,
+    watch,
     afterSettle: async (n, lane, outcome) => {
       if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && outcome.session !== null) await finishedFixer(n, outcome.session)
       const pushWord = pushWordOf(outcome)
@@ -1194,28 +1197,29 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       await io.fileReport(session, report)
     }
   }
-  const tick = async () => {
-    await runComments.flush()
-    await reconcileSelfReviews()
-    const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
+  const tick = () => watch.watched(async () => {
+    const { phase } = watch
+    await phase("flushing run comments", () => runComments.flush())
+    await phase("reconciling self-reviews", reconcileSelfReviews)
+    const [published, sessions] = await phase("reading Backlog and sessions", () => Promise.all([io.backlog(), io.sessions.list()]))
     sessionNames = new Map(sessions.map((session) => [session.id, session.displayName]))
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
-    await io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id))
-    await settleDepartures()
-    await settleHandbacks()
-    await settleRevisions()
-    await readyAnswered()
-    await syncFilings()
-    await letGoRestored()
-    await handBackSettled()
-    await handOffHanded()
+    await phase("stamping sessions", () => io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id)))
+    await phase("settling departures", settleDepartures)
+    await phase("settling handbacks", settleHandbacks)
+    await phase("settling revisions", settleRevisions)
+    await phase("readying answered PRs", readyAnswered)
+    await phase("syncing filings", syncFilings)
+    await phase("letting go of restored workers", letGoRestored)
+    await phase("handing back settled work", handBackSettled)
+    await phase("handing off handed work", handOffHanded)
     freshRead = null
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
-    await readyRebasedOff()
-    await retireFinishedFixers()
-    await settleQuietFixers()
-  }
+    await phase("readying rebased PRs", readyRebasedOff)
+    await phase("retiring finished fixers", retireFinishedFixers)
+    await phase("settling quiet fixers", settleQuietFixers)
+  })
   const explain = (n: number) => {
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(core.read().factsReadAt === 0 ? `#${n} has not been read from GitHub since the station started.` : `#${n} is no longer on the board.`)
@@ -1895,7 +1899,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
     return decided
   }, alive: (): readonly SessionHolder[] => leaseAlive, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
-  return { climb: climbAll, reviewers, read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
+  return { climb: climbAll, reviewers, read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

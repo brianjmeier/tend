@@ -5,6 +5,7 @@ import type { Lane, LaneIo } from "./lane"
 import { emptyMemory, hasGivenUp, type Memory, type Outcome, type Session } from "./memory"
 import { rule } from "../rules-engine/rules"
 import { CannotRetry, makeLaneStore, Resting, seededRefusal, SettlementNotApplied, type Effect, type Verified } from "./store"
+import { UNWATCHED } from "../tick-watch"
 
 type Name = "fix" | "cleanup"
 type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "stationFails" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
@@ -149,6 +150,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     work: async () => ({ kind: "retired", session: null }),
   }
   const create = () => makeLaneStore({
+    watch: UNWATCHED,
     io, source, lanes: identityLane ? [lane, identity] : [lane], switches: ["working"] as const,
     state: { name: "test", version: 5, keyOf: String },
     ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },

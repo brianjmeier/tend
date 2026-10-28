@@ -30,6 +30,8 @@ export type { Settings }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
+  /** Resolves after `ms` unless `signal` aborts first: the timer a pass bounds its waits with. */
+  pause: (ms: number, signal: AbortSignal) => Promise<void>
   /** Asks the cheap model whether a standalone comment needs work before a fixer starts for it. */
   cheap: CheapModel
   /** What Backlog last published: its ticket → project index and its builders' PRs. */

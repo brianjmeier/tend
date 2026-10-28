@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { makeLaneStore } from "./lib/lanes/store"
+import { UNWATCHED } from "./lib/tick-watch"
 import type { LaneIo } from "./lib/lanes/lane"
 import { remember, presses } from "./lib/lanes/memory"
 import { assignmentOf, explainPr } from "./policy"
@@ -22,7 +23,7 @@ test("a fresh PR manual effect after a completed Review press owes no manual rev
     reports: { take: unused }, ledger: { append: async () => {} }, warn: () => {},
   }
   const core = makeLaneStore<PullRequest, PullRequest, Review, LaneName, SwitchName, number, never, LaneIo<never>, HeldFor>({
-    io, lanes: [], switches: [], state: { name: "prs", version: 5, keyOf: Number },
+    io, lanes: [], switches: [], state: { name: "prs", version: 5, keyOf: Number }, watch: UNWATCHED,
     ledger: { station: "prs", subjectOf: p => ({ id: String(p.gh.number), url: p.gh.url, title: p.gh.title }) },
     source: { read: unused, build: absent, keyOf: p => p.gh.number, stampOf: p => p.gh.head, ghost: absent, fingerprint: () => "", progressOf: () => "", label: String },
     settle: unused,
