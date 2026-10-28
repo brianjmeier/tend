@@ -709,6 +709,32 @@ test("a failed first remote preparation remains identifiable and retries without
   expect(failures.at(-1)).toBeNull()
 })
 
+test("a resync the remote coordinator wants runs another pass on its own, which syncs the station's current fingerprint", async () => {
+  const fingerprints: string[] = []
+  const secondSync = Promise.withResolvers<void>()
+  let wantResync: (() => void) | undefined
+  const world = await openGatedWorld({
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
+    onResyncWanted: listener => { wantResync = listener },
+    syncStation: async input => {
+      fingerprints.push(input.fingerprint)
+      if (fingerprints.length === 1) {
+        await writeFile(join(input.directory, "tend.station.ts"), sshStationSource("remote", "Remote after the pull", "isolated"))
+        wantResync!()
+        return
+      }
+      secondSync.resolve()
+    },
+    releaseStation: async () => {}, removeStation: async () => true,
+    setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+  })
+  await writeStationDirectory(world.stationsRoot, "remote-dir", sshStationSource("remote", "Remote", "isolated"))
+  await world.host.tick()
+  await secondSync.promise
+  expect(fingerprints).toHaveLength(2)
+  expect(fingerprints[1]).not.toBe(fingerprints[0])
+})
+
 test("a remote sync held by publication authority reconciliation stays pending, never a failed build, and goes through on the next pass", async () => {
   let isAuthorityBusy = true
   let syncs = 0

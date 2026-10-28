@@ -407,6 +407,7 @@ export type RemoteStationDelegate = {
     readonly history?: readonly StationChange[]
     readonly carries: readonly StationCarry[]
   }, beforeSync?: () => Promise<void | boolean>, publication?: true): Promise<void>
+  onResyncWanted?(listener: () => void): void
   removeStation(stationId: string): Promise<boolean>
   releaseStation(stationId: string): Promise<void>
   setReloadFailure(stationId: string, detail: string | null): void
@@ -2555,8 +2556,7 @@ export const startStationHosting = (options: {
     const quiet: NonNullable<DirectoryState["quiet"]> = { whole, settled: false, timer: undefined }
     quiet.timer = timers.setTimeout(() => {
       quiet.settled = true
-      const passing = current
-      void (passing === null ? tick() : passing.then(tick, tick)).catch(reportReconciliationFailureSafely)
+      tickAfterCurrent()
     }, STATION_QUIET_WINDOW_MS)
     state.quiet = quiet
   }
@@ -3024,6 +3024,11 @@ export const startStationHosting = (options: {
   }
 
   const tick = (): Promise<void> => runPass(() => pass())
+  const tickAfterCurrent = (): void => {
+    const passing = current
+    void (passing === null ? tick() : passing.then(tick, tick)).catch(reportReconciliationFailureSafely)
+  }
+  options.remoteStations?.onResyncWanted?.(tickAfterCurrent)
 
   const latch = (error: unknown): void => {
     if (stopped && error instanceof StationDiscoveryWorkerCancelled) return

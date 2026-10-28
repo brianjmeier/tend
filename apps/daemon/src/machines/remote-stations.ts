@@ -935,6 +935,7 @@ export type RemoteStationCoordinator = {
     readonly host: string
   }[]
   syncStation(input: RemoteStationInput, beforeSync?: () => Promise<void | boolean>, publication?: true): Promise<void>
+  onResyncWanted(listener: () => void): void
   reconcileSources(
     directoryNames: readonly string[],
     localSources?: readonly { sourceName: string; stationId: string }[],
@@ -978,6 +979,18 @@ export type RemoteStationCoordinator = {
 const transferBytes = (files: readonly StationTransferFile[]): number =>
   files.reduce((total, file) => total + Buffer.byteLength(file.path) + file.contents.length, 0)
 
+const answerMismatch = (
+  value: unknown,
+  keys: readonly string[],
+  fingerprint: string,
+  transferDigest: string,
+): string | undefined => {
+  if (!isRecord(value) || !hasExactKeys(value, keys)) return "the host's answer was malformed"
+  if (value.fingerprint !== fingerprint) return `the host answered fingerprint ${JSON.stringify(value.fingerprint)} for ${JSON.stringify(fingerprint)}`
+  if (value.transferDigest !== transferDigest) return `the host answered transfer digest ${JSON.stringify(value.transferDigest)} for ${JSON.stringify(transferDigest)}`
+  return undefined
+}
+
 const decodeSync = (
   value: unknown,
   fingerprint: string,
@@ -987,25 +1000,13 @@ const decodeSync = (
   transferDigest: string
   activeFingerprint: string | null
 } => {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, [
-      "fingerprint",
-      "transferDigest",
-      "activeFingerprint",
-    ]) ||
-    value.fingerprint !== fingerprint ||
-    value.transferDigest !== transferDigest ||
-    (value.activeFingerprint !== null &&
-      typeof value.activeFingerprint !== "string")
-  ) {
-    throw new Error("The hosted station transfer was refused.")
+  const mismatch = answerMismatch(value, ["fingerprint", "transferDigest", "activeFingerprint"], fingerprint, transferDigest)
+  if (mismatch !== undefined) throw new Error(`The hosted station transfer was refused: ${mismatch}.`)
+  const answer = value as { fingerprint: string; transferDigest: string; activeFingerprint: unknown }
+  if (answer.activeFingerprint !== null && typeof answer.activeFingerprint !== "string") {
+    throw new Error("The hosted station transfer was refused: the host's active fingerprint was unreadable.")
   }
-  return value as {
-    fingerprint: string
-    transferDigest: string
-    activeFingerprint: string | null
-  }
+  return answer as { fingerprint: string; transferDigest: string; activeFingerprint: string | null }
 }
 
 const decodeActivation = (
@@ -1013,17 +1014,13 @@ const decodeActivation = (
   fingerprint: string,
   transferDigest: string,
 ): { fingerprint: string; transferDigest: string; revision: number } => {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["fingerprint", "transferDigest", "revision"]) ||
-    value.fingerprint !== fingerprint ||
-    value.transferDigest !== transferDigest ||
-    !Number.isSafeInteger(value.revision) ||
-    (value.revision as number) < 0
-  ) {
-    throw new Error("The hosted station transfer was refused.")
+  const mismatch = answerMismatch(value, ["fingerprint", "transferDigest", "revision"], fingerprint, transferDigest)
+  if (mismatch !== undefined) throw new Error(`The hosted station activation was refused: ${mismatch}.`)
+  const answer = value as { fingerprint: string; transferDigest: string; revision: unknown }
+  if (!Number.isSafeInteger(answer.revision) || (answer.revision as number) < 0) {
+    throw new Error("The hosted station activation was refused: the host's revision was unreadable.")
   }
-  return value as { fingerprint: string; transferDigest: string; revision: number }
+  return answer as { fingerprint: string; transferDigest: string; revision: number }
 }
 
 export const createRemoteStationCoordinator = (options: {
@@ -1085,7 +1082,34 @@ export const createRemoteStationCoordinator = (options: {
       "The new version would not load.",
     )
     refusedActivations.set(stationId, { machineId, fingerprint, detail })
+    awaitingMachines.delete(stationId)
     machines.get(machineId)?.snapshots.setCondition(stationId, "reload-failing", detail)
+  }
+  const resyncListeners = new Set<() => void>()
+  const wantResync = (): void => {
+    for (const listener of resyncListeners) listener()
+  }
+  const movedSources = new Map<string, string>()
+  const awaitingMachines = new Map<string, { readonly machineId: string; readonly detail: string; retrying: boolean }>()
+  const awaitMachine = (stationId: string, machine: RemoteMachineHandle): void => {
+    const detail = `The last sync did not reach ${machine.label}; this station keeps its current code and will retry when ${machine.label} answers.`
+    awaitingMachines.set(stationId, { machineId: machine.id, detail, retrying: false })
+    machines.get(machine.id)?.snapshots.setCondition(stationId, "reload-failing", refusedActivations.get(stationId)?.detail ?? detail)
+  }
+  const reached = (stationId: string): void => {
+    const awaiting = awaitingMachines.get(stationId)
+    if (awaiting === undefined) return
+    awaitingMachines.delete(stationId)
+    machines.get(awaiting.machineId)?.snapshots.setCondition(stationId, "reload-failing", refusedActivations.get(stationId)?.detail ?? null)
+  }
+  const machineAnswered = (machineId: string): void => {
+    let awaited = false
+    for (const awaiting of awaitingMachines.values()) {
+      if (awaiting.machineId !== machineId || awaiting.retrying) continue
+      awaiting.retrying = true
+      awaited = true
+    }
+    if (awaited) wantResync()
   }
   const forgetRefusal = (stationId: string): void => {
     const refused = refusedActivations.get(stationId)
@@ -1273,6 +1297,7 @@ export const createRemoteStationCoordinator = (options: {
         return () => {
           pruneViewSources(machine.id)
           ownership.retain(machine.id, snapshot)
+          machineAnswered(machine.id)
         }
       },
       ...(options.sleep === undefined
@@ -1354,6 +1379,7 @@ export const createRemoteStationCoordinator = (options: {
     if (stopped || !current()) return undefined
     if (client === undefined) {
       if (publicationSync) throw new MachineUnavailable({ machineId: machine.id })
+      awaitMachine(input.stationId, machine)
       return undefined
     }
     return { machine, client, snapshots, declaration }
@@ -1371,6 +1397,7 @@ export const createRemoteStationCoordinator = (options: {
     carries.forget(stationId)
     assertedSyncs.delete(stationId)
     forgetRefusal(stationId)
+    reached(stationId)
     if (stopped) return false
     const declaration = ownership.get(stationId)
     const retained = ownership.suspended(stationId)
@@ -1486,6 +1513,9 @@ export const createRemoteStationCoordinator = (options: {
       },
         async () => { throw new Error("Remote publication retirement is shutting down.") })
     },
+    onResyncWanted: listener => {
+      resyncListeners.add(listener)
+    },
     ownershipClaims: () =>
       [...ownership.values()]
         .map((declaration) => ({
@@ -1508,20 +1538,21 @@ export const createRemoteStationCoordinator = (options: {
       let transferDigest: string | undefined
       if (options.collectSnapshot !== undefined) {
         let collectionError: unknown
+        let movedTo: string | undefined
         for (let attempt = 0; attempt < 2; attempt += 1) {
           try {
             const candidate = await options.collectSnapshot(input.directory)
             const candidateFiles = [...candidate.files]
             const candidateDigest =
               digestEncodedStationTransferFiles(candidateFiles)
-            if (
-              candidateDigest === candidate.transferDigest &&
-              candidate.fingerprint.whole === input.fingerprint
-            ) {
-              files = candidateFiles
-              transferDigest = candidateDigest
-              break
+            if (candidateDigest !== candidate.transferDigest) continue
+            if (candidate.fingerprint.whole !== input.fingerprint) {
+              movedTo = candidate.fingerprint.whole
+              continue
             }
+            files = candidateFiles
+            transferDigest = candidateDigest
+            break
           } catch (error) {
             collectionError = error
           }
@@ -1529,13 +1560,24 @@ export const createRemoteStationCoordinator = (options: {
         if (files === undefined && collectionError !== undefined) {
           throw collectionError
         }
+        if (files === undefined && movedTo !== undefined) {
+          if (stopped || !current()) return
+          if (movedSources.get(input.stationId) === movedTo) {
+            movedSources.delete(input.stationId)
+            throw new StationSourceFailure("The station's files do not match the version Tend found for it.")
+          }
+          movedSources.set(input.stationId, movedTo)
+          wantResync()
+          return
+        }
+        if (files !== undefined) movedSources.delete(input.stationId)
       } else if (options.collectFiles !== undefined) {
         files = await options.collectFiles(input.directory)
         transferDigest = digestEncodedStationTransferFiles(files)
       }
       if (stopped) return
       if (files === undefined || transferDigest === undefined) {
-        throw new StationSourceFailure("The hosted station transfer was refused.")
+        throw new StationSourceFailure("The station's files changed each time they were collected for transfer.")
       }
       if (!current()) return
       if (await beforeSync?.() === false) return
@@ -1651,6 +1693,7 @@ export const createRemoteStationCoordinator = (options: {
             if (ownership.get(input.stationId) !== resolved.declaration) return
           }
           stampSync(input.stationId, resolved.machine.id, 0, syncStartedAt, "settled")
+          reached(input.stationId)
           stations.set(input.stationId, {
             ...input,
             machine: resolved.machine,
@@ -1669,6 +1712,7 @@ export const createRemoteStationCoordinator = (options: {
           if (isUnavailable(resolved.machine.id, error)) {
             unreachable(resolved.machine.id)
             if (publicationSync) throw error
+            awaitMachine(input.stationId, resolved.machine)
             return
           }
           if (
@@ -1725,6 +1769,7 @@ export const createRemoteStationCoordinator = (options: {
         if (isUnavailable(machine.id, error)) {
           if (!isUploading) unreachable(machine.id)
           if (publicationSync) throw error
+          awaitMachine(input.stationId, machine)
           return
         }
         throw error
@@ -1774,6 +1819,7 @@ export const createRemoteStationCoordinator = (options: {
           if (isUnavailable(machine.id, error)) {
             unreachable(machine.id)
             if (publicationSync) throw error
+            awaitMachine(input.stationId, machine)
             return
           }
           if (!recoveringReceipt) {
@@ -1788,6 +1834,7 @@ export const createRemoteStationCoordinator = (options: {
         if (ownership.get(input.stationId) !== declaration) return
       }
       stampSync(input.stationId, machine.id, isUploading ? transferBytes(files) : 0, syncStartedAt, activation)
+      reached(input.stationId)
       forgetRefusal(input.stationId)
       stations.set(input.stationId, hosted)
       if (activated === undefined) {
@@ -1871,7 +1918,7 @@ export const createRemoteStationCoordinator = (options: {
       declaration?.snapshots.setCondition(
         stationId,
         "reload-failing",
-        detail ?? refusedActivations.get(stationId)?.detail ?? null,
+        detail ?? refusedActivations.get(stationId)?.detail ?? awaitingMachines.get(stationId)?.detail ?? null,
       )
     },
     setCarryCondition: (stationId, kind, detail) => {

@@ -2878,7 +2878,7 @@ test("an untransferable local graph is refused before remote ownership or machin
   }
 })
 
-test("remote sync refuses collected bytes that do not produce the authored fingerprint", async () => {
+test("remote sync never sends collected bytes that do not produce the authored fingerprint", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-snapshot-"))
   const directory = join(root, "workers-home")
   await mkdir(directory)
@@ -2947,9 +2947,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
 
   try {
     let retired = false
-    const refusal = await coordinator.syncStation(input, async () => { retired = true }).then(() => undefined, error => error)
-    expect(refusal).toBeInstanceOf(StationSourceFailure)
-    expect(refusal.message).toBe("The hosted station transfer was refused.")
+    await coordinator.syncStation(input, async () => { retired = true })
     expect(retired).toBe(false)
     expect(collections).toBe(2)
     expect(resolutions).toBe(0)
@@ -4440,13 +4438,13 @@ describe("a version a host refused to start", () => {
     await world.coordinator.stop()
   })
 
-  test("a newer version whose upload finds the machine unreachable no longer wears the older version's refusal", async () => {
+  test("a newer version whose upload finds the machine unreachable wears the retry, not the older version's refusal", async () => {
     const world = refusingWorld()
     await refusedFp2(world)
     world.unreachableUploads.add("fp-3")
     await world.coordinator.syncStation(workers("fp-3"))
     world.coordinator.setReloadFailure("workers", null)
-    expect(world.frame()).toBeNull()
+    expect(world.frame()).toEqual({ kind: "reload-failing", detail: "The last sync did not reach dev-a; this station keeps its current code and will retry when dev-a answers." })
     await world.coordinator.stop()
   })
 
@@ -4570,7 +4568,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
 
     await expect(
       restarted.coordinator.activate("workers", "fp-2"),
-    ).rejects.toThrow("The hosted station transfer was refused.")
+    ).rejects.toThrow("The hosted station activation was refused: the host answered transfer digest")
 
     refuseConfirmation = false
     await expect(
@@ -5823,7 +5821,7 @@ test("coordinator starts gateway cancellation before joining an in-flight deploy
   ])
 })
 
-test("an initially unreachable declaration stays durable and heals in the background", async () => {
+test("an initially unreachable declaration stays durable, and heals in the background by syncing once its machine answers", async () => {
   const machineId = "brian@dev.internal"
   let deployments = 0
   let releaseRetry!: () => void
@@ -5834,9 +5832,9 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     openConversationStream: async () => {
       throw new Error("no conversation stream in this fixture")
     },
-    rpc: async () => {
-      throw new Error("no coordinator rpc is expected during background healing")
-    },
+    rpc: async (name, input) => name === "host.sync"
+      ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: input.fingerprint }
+      : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 },
     view: async () => "",
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
@@ -5895,17 +5893,17 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       }),
   })
 
-  await expect(
-    coordinator.syncStation({
-      directoryName: "workers",
-      directory: "/stations/workers",
-      stationId: "workers",
-      title: "Workers",
-      host: "dev-brian",
-      terminalId: "fake", carries: [],
-      fingerprint: "fp-1",
-    }),
-  ).resolves.toBeUndefined()
+  const declaration = {
+    directoryName: "workers",
+    directory: "/stations/workers",
+    stationId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake", carries: [],
+    fingerprint: "fp-1",
+  }
+  coordinator.onResyncWanted(() => { void coordinator.syncStation(declaration) })
+  await expect(coordinator.syncStation(declaration)).resolves.toBeUndefined()
 
   const unreachable = merger.current()
   expect(unreachable.stations).toEqual([
@@ -7956,4 +7954,184 @@ test("a forward's liveness is judged by a ping over the forward itself, never a 
   expect(reports.map(({ message }) => message)).toEqual([
     '[tend] the transport of "brian@dev.internal" could not be invalidated after a failure:',
   ])
+})
+
+describe("a hosted station sync that cannot finish this pass", () => {
+  const machineId = "brian@dev.internal"
+  const retryWorld = (options: {
+    readonly collectSnapshot?: (directory: string) => ReturnType<typeof collectTestTransferSnapshot>
+    readonly answer?: (name: string, input: Record<string, unknown>) => unknown
+  } = {}) => {
+    const calls: string[] = []
+    const failures: Array<"host.sync" | "host.activate"> = []
+    const held = new Set<string>()
+    let dropStream: (() => void) | undefined
+    let opens = 0
+    const client: DaemonChannelClient = {
+      openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+      rpc: async (name, input) => {
+        calls.push(name)
+        if (name === "host.sync" && input.files === undefined && !held.has(String(input.transferDigest))) throw new TransferNotHeld()
+        if (failures[0] === name) {
+          failures.shift()
+          throw new MachineUnavailable({ machineId, reason: "deadline" })
+        }
+        if (name === "host.sync") held.add(String(input.transferDigest))
+        const answered = options.answer?.(name, input)
+        if (answered !== undefined) return answered
+        return name === "host.sync"
+          ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: null }
+          : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+      },
+      view: async () => "",
+      readSnapshots: async ({ signal, onOpen, onSnapshot, onClosed }) => {
+        opens += 1
+        onOpen({ daemonInstanceId: `daemon-${opens}`, streamId: `stream-${opens}` })
+        await onSnapshot({ revision: opens, stations: [] })
+        const dropped = await new Promise<boolean>((resolve) => {
+          dropStream = () => resolve(true)
+          signal?.addEventListener("abort", () => resolve(false), { once: true })
+        })
+        if (dropped) onClosed()
+      },
+    }
+    const merger = createSnapshotMerger({ local: empty })
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+      gateway: {
+        resolve: async () => ({ id: machineId, label: "dev-brian", deployDaemon: async () => client, wrapAttach: (command) => command }),
+        stop: async () => {},
+      },
+      merger,
+      sleep: async () => {},
+      ...(options.collectSnapshot === undefined
+        ? { collectFiles: async () => [...transferredFiles] }
+        : { collectSnapshot: options.collectSnapshot }),
+    })
+    const resyncs: number[] = []
+    coordinator.onResyncWanted(() => { resyncs.push(opens) })
+    const frame = () => merger.current().stations.find(station => station.id === "workers")?.frame ?? null
+    const reconnect = async (): Promise<void> => {
+      const next = opens + 1
+      dropStream?.()
+      for (let turn = 0; opens < next && turn < 200; turn += 1) await Bun.sleep(0)
+      for (let turn = 0; turn < 20; turn += 1) await Bun.sleep(0)
+    }
+    return { calls, failures, coordinator, resyncs, frame, reconnect }
+  }
+  const input = { directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "fp-1" }
+
+  test("a source that moves on between the sync's start and its collection gives the sync up quietly, and the sync for the new fingerprint activates", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-remote-moved-"))
+    const directory = join(root, "workers-home")
+    await mkdir(directory)
+    await writeFile(join(directory, "tend.station.ts"), `export default "before the pull"\n`)
+    const before = await collectTestTransferSnapshot(directory, runtime)
+    await writeFile(join(directory, "tend.station.ts"), `export default "after the pull"\n`)
+    const world = retryWorld({ collectSnapshot: (from) => collectTestTransferSnapshot(from, runtime) })
+    try {
+      let retired = false
+      await world.coordinator.syncStation({ ...input, directory, fingerprint: before.fingerprint.whole }, async () => { retired = true })
+      expect(retired).toBe(false)
+      expect(world.calls).toEqual([])
+      expect(world.resyncs).toHaveLength(1)
+      expect(world.frame()).toBeNull()
+
+      const after = await collectTestTransferSnapshot(directory, runtime)
+      await world.coordinator.syncStation({ ...input, directory, fingerprint: after.fingerprint.whole })
+      expect(world.calls).toEqual(["host.sync", "host.sync", "host.activate"])
+      expect(world.resyncs).toHaveLength(1)
+      expect(world.coordinator.ownershipClaims().map(({ stationId }) => stationId)).toEqual(["workers"])
+    } finally {
+      await world.coordinator.stop()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("a source whose collected bytes keep disagreeing with its fingerprint is a failure, not an endless resync", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-remote-disagree-"))
+    const directory = join(root, "workers-home")
+    await mkdir(directory)
+    await writeFile(join(directory, "tend.station.ts"), `export default "authored"\n`)
+    const world = retryWorld({ collectSnapshot: (from) => collectTestTransferSnapshot(from, runtime) })
+    try {
+      await world.coordinator.syncStation({ ...input, directory, fingerprint: "a-stale-fingerprint" })
+      expect(world.resyncs).toHaveLength(1)
+      const failure = await world.coordinator.syncStation({ ...input, directory, fingerprint: "a-stale-fingerprint" }).then(() => undefined, (error: unknown) => error)
+      expect(failure).toBeInstanceOf(StationSourceFailure)
+      expect((failure as Error).message).not.toContain("refused")
+      expect(world.resyncs).toHaveLength(1)
+    } finally {
+      await world.coordinator.stop()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("an upload that times out on the channel keeps the station's code, says it will retry, and retries when the machine answers again", async () => {
+    const world = retryWorld()
+    try {
+      world.failures.push("host.sync")
+      await world.coordinator.syncStation(input)
+      world.coordinator.setReloadFailure("workers", null)
+      expect(world.calls).toEqual(["host.sync", "host.sync"])
+      expect(world.frame()).toEqual({ kind: "reload-failing", detail: "The last sync did not reach dev-brian; this station keeps its current code and will retry when dev-brian answers." })
+      expect(world.resyncs).toEqual([])
+
+      await world.reconnect()
+      expect(world.resyncs).toEqual([2])
+      await world.coordinator.syncStation(input)
+      world.coordinator.setReloadFailure("workers", null)
+      expect(world.calls.at(-1)).toBe("host.activate")
+      expect(world.frame()).toBeNull()
+
+      await world.reconnect()
+      expect(world.resyncs).toEqual([2])
+    } finally {
+      await world.coordinator.stop()
+    }
+  })
+
+  test("an activation that times out on the channel is retried when the machine answers again", async () => {
+    const world = retryWorld()
+    try {
+      world.failures.push("host.activate")
+      await world.coordinator.syncStation(input)
+      expect(world.frame()?.kind).toBe("reconnecting")
+      await world.reconnect()
+      expect(world.resyncs).toEqual([2])
+      expect(world.frame()).toEqual({ kind: "reload-failing", detail: expect.stringContaining("will retry when dev-brian answers") })
+      await world.coordinator.syncStation(input)
+      expect(world.calls.filter(name => name === "host.activate")).toHaveLength(2)
+      expect(world.frame()).toBeNull()
+    } finally {
+      await world.coordinator.stop()
+    }
+  })
+
+  test("a receiving daemon that answers with another transfer digest is a refusal naming the digest", async () => {
+    const world = retryWorld({ answer: (name, sent) => name === "host.sync" && sent.files !== undefined
+      ? { fingerprint: sent.fingerprint, transferDigest: "f".repeat(64), activeFingerprint: null }
+      : undefined })
+    try {
+      const refusal = await world.coordinator.syncStation(input).then(() => undefined, (error: unknown) => error)
+      expect((refusal as Error).message).toContain("The hosted station transfer was refused")
+      expect((refusal as Error).message).toContain(`transfer digest "${"f".repeat(64)}"`)
+      expect(world.resyncs).toEqual([])
+    } finally {
+      await world.coordinator.stop()
+    }
+  })
+
+  test("a receiving daemon that activates another fingerprint is an activation refusal naming it", async () => {
+    const world = retryWorld({ answer: (name, sent) => name === "host.activate"
+      ? { fingerprint: "fp-other", transferDigest: sent.transferDigest, revision: 1 }
+      : undefined })
+    try {
+      await world.coordinator.syncStation(input)
+      world.coordinator.setReloadFailure("workers", null)
+      expect(world.frame()).toEqual({ kind: "reload-failing", detail: expect.stringContaining('activation was refused: the host answered fingerprint "fp-other"') })
+    } finally {
+      await world.coordinator.stop()
+    }
+  })
 })
