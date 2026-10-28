@@ -2,7 +2,7 @@
 
 This file owns the rewrite's build order and parallelism. It splits the plan ([gardens-build-plan.md](gardens-build-plan.md)) and every port verdict ([port-rebuild.md](port-rebuild.md)) into modules that separate agents build at the same time. The model is [README "The model"](README.md#the-model-decided-by-brian-2026-10-28); the shape rules are the module-design skill. Nothing here re-decides a verdict.
 
-**96 modules** in six waves, plus two composition roots. Up to **39 agents** can run in wave 1. The critical path is C3 → C7 → D15 → D11 → D26 → D32 → R2 (the world, the repository port, worktrees, sessions, mail, boot and handover, then the Rust daemon passing `tests/acceptance`).
+**93 modules** in six waves, plus two composition roots. Up to **38 agents** can run in wave 1. The critical path is C3 → C7 → D15 → D11 → D26 → D32 → R2 (the world, the repository port, worktrees, sessions, mail, boot and handover, then the Rust daemon passing `tests/acceptance`).
 
 ## How agents build this
 
@@ -20,9 +20,9 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 |---|---|---|---|
 | 0a | Bottom contracts: the wire, the world ports, the boundary checks | C1, C2, C3, C4 | 4 (4 contract) |
 | 0b | The SDK, program and machine ports, the app's view contract | C5, C6, C7, C8 | 4 (4 contract) |
-| 1 | Everything that needs only contracts: app foundation, native crates, adapters, the first core modules, most tools | A1, A2, A3, A4, A5, A6, N1, N2, N3, N4, P1, P2, P3, P4, P5, P6, P7, D1, D2, D3, D4, D5, D6, D7, D8, D10, D15, T1, T2, T5, T6, T7, T8, T10, T11, T12, T13, T14, S19 | 39 (6 app, 4 native crate, 7 adapter, 10 core, 11 tool, 1 scarf) |
-| 2 | App regions, sessions and the stores built on state, tools built on other tools, the scarves whose tools are ready | A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, D11, D13, D14, D16, D17, T3, T4, T9, S2, S11, S15, S17, S18, S20 | 24 (10 app, 5 core, 3 tool, 6 scarf) |
-| 3 | App screens that sit on regions, the core that sits on sessions, the scarves that pick wave 2 tools | A17, A18, A19, A20, A21, A22, A23, D19, D20, D21, D23, D24, D26, D27, D28, D29, D30, S3, S6, S8, S9, S10, S13 | 23 (7 app, 10 core, 6 scarf) |
+| 1 | Everything that needs only contracts: app foundation, native crates, adapters, the first core modules, most tools | A1, A2, A3, A4, A5, N1, N2, N3, N4, P1, P2, P3, P4, P5, P6, P7, D1, D2, D3, D4, D5, D6, D7, D8, D10, D15, T1, T2, T5, T6, T7, T8, T10, T11, T12, T13, T14, S19 | 38 (5 app, 4 native crate, 7 adapter, 10 core, 11 tool, 1 scarf) |
+| 2 | App regions and the desktop shell, sessions and the stores built on state, the PR tool, the scarves whose tools are ready | A6, A8, A9, A10, A11, A12, A13, A14, A15, A16, D11, D13, D14, D16, D17, T3, S2, S11, S13, S15, S17, S18, S20 | 23 (10 app, 5 core, 1 tool, 7 scarf) |
+| 3 | App screens that sit on regions, the core that sits on sessions, the scarves that pick wave 2 tools | A17, A18, A19, A20, A21, A22, A23, D19, D20, D21, D23, D24, D26, D27, D28, D29, D30, S3, S6, S8, S9, S10 | 22 (7 app, 10 core, 5 scarf) |
 | 4 | Comments, and boot with the blue-green handover | D31, D32 | 2 (2 core) |
 | roots | One integrator per wave edits only R1 and R2 | R1, R2 | 1 |
 
@@ -57,7 +57,6 @@ flowchart LR
     A3["A3 catalog"]
     A4["A4 board"]
     A5["A5 face"]
-    A6["A6 desktop-shell"]
     N1["N1 supervise"]
     N2["N2 line"]
     N3["N3 update-core"]
@@ -76,7 +75,7 @@ flowchart LR
     D5["D5 turns"]
     D6["D6 models"]
     D7["D7 diagnostics"]
-    D8["D8 cli"]
+    D8["D8 helper"]
     D10["D10 link"]
     D15["D15 worktrees"]
     T1["T1 hours"]
@@ -84,7 +83,7 @@ flowchart LR
     T5["T5 unblock"]
     T6["T6 plan"]
     T7["T7 tickets"]
-    T8["T8 db-pool"]
+    T8["T8 databases"]
     T10["T10 tunnels"]
     T11["T11 safety-rules"]
     T12["T12 verdicts"]
@@ -94,7 +93,7 @@ flowchart LR
   end
   subgraph W2["Wave 2"]
     direction TB
-    A7["A7 shell-wiring"]
+    A6["A6 desktop-shell"]
     A8["A8 home-regions"]
     A9["A9 asks"]
     A10["A10 transcript"]
@@ -110,10 +109,9 @@ flowchart LR
     D16["D16 machines"]
     D17["D17 phone-gateway"]
     T3["T3 pr"]
-    T4["T4 pr-gates"]
-    T9["T9 databases"]
     S2["S2 plan"]
     S11["S11 spec-writer"]
+    S13["S13 pantry"]
     S15["S15 tunnels"]
     S17["S17 safety-gate"]
     S18["S18 safety-reviewer"]
@@ -143,7 +141,6 @@ flowchart LR
     S8["S8 builder"]
     S9["S9 reviewer"]
     S10["S10 scout"]
-    S13["S13 pantry"]
   end
   subgraph W4["Wave 4"]
     direction TB
@@ -158,7 +155,7 @@ flowchart LR
   C3 --> C6
   C3 --> C7
   C2 --> C8
-  N1 --> A7
+  N1 --> A6
   A2 --> A8
   A3 --> A8
   A4 --> A8
@@ -199,6 +196,7 @@ flowchart LR
   D10 --> D16
   N2 --> D17
   D2 --> D17
+  D3 --> D19
   D4 --> D19
   D11 --> D19
   D11 --> D20
@@ -222,17 +220,16 @@ flowchart LR
   D5 --> D28
   D11 --> D28
   D11 --> D29
-  D15 --> D29
   D11 --> D30
   D21 --> D31
+  D26 --> D31
+  D27 --> D31
   D1 --> D32
   D11 --> D32
   D5 --> D32
   D26 --> D32
   D24 --> D32
   T2 --> T3
-  T2 --> T4
-  T8 --> T9
   T6 --> S2
   T7 --> S2
   T2 --> S3
@@ -240,21 +237,17 @@ flowchart LR
   T1 --> S6
   T2 --> S6
   T3 --> S6
-  T4 --> S6
   T5 --> S6
   T6 --> S6
   T3 --> S8
-  T4 --> S8
-  T9 --> S8
+  T8 --> S8
   T10 --> S8
   T13 --> S8
   T3 --> S9
-  T4 --> S9
   T3 --> S10
   T7 --> S10
   T7 --> S11
   T8 --> S13
-  T9 --> S13
   T10 --> S15
   T1 --> S17
   T11 --> S17
@@ -273,11 +266,11 @@ flowchart LR
   classDef t fill:#f4e9eb,stroke:#ac606d,color:#292430
   classDef r fill:#f6e8e6,stroke:#a64743,color:#292430
   class C1,C2,C3,C4,C5,C6,C7,C8 c
-  class A1,A2,A3,A4,A5,A6,A7,A8,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
+  class A1,A2,A3,A4,A5,A6,A8,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
   class N1,N2,N3,N4 a
   class P1,P2,P3,P4,P5,P6,P7 p
   class D1,D2,D3,D4,D5,D6,D7,D8,D10,D11,D13,D14,D15,D16,D17,D19,D20,D21,D23,D24,D26,D27,D28,D29,D30,D31,D32 k
-  class T1,T2,T3,T4,T5,T6,T7,T8,T9,T10,T11,T12,T13,T14 t
+  class T1,T2,T3,T5,T6,T7,T8,T10,T11,T12,T13,T14 t
   class S2,S3,S6,S8,S9,S10,S11,S13,S15,S17,S18,S19,S20 s
   class R1,R2 r
   linkStyle default stroke-width:1px
@@ -300,8 +293,7 @@ flowchart LR
 | A3 | `catalog` | App | M | 1 | C2, C8 |
 | A4 | `board` | App | M | 1 | C2, C8 |
 | A5 | `face` | App | M | 1 | C8 |
-| A6 | `desktop-shell` | App | M | 1 | C3 |
-| A7 | `shell-wiring` | App | S | 2 | N1, C1 |
+| A6 | `desktop-shell` | App | M | 2 | N1, C1, C3 |
 | A8 | `home-regions` | App | M | 2 | A2, A3, A4, A5 |
 | A9 | `asks` | App | L | 2 | A2, A3, A4, C1 |
 | A10 | `transcript` | App | M | 2 | A3, A4, C1 |
@@ -331,12 +323,12 @@ flowchart LR
 | P7 | `ssh-iap` | Adapter | M | 1 | C7 |
 | D1 | `state` | Core | L | 1 | C2, C3 |
 | D2 | `serve` | Core | M | 1 | C1, C3 |
-| D3 | `runtime` | Core | L | 1 | C5, C3 |
+| D3 | `runtime` | Core | L | 1 | C5, C3, C7 |
 | D4 | `registry` | Core | M | 1 | C5 |
 | D5 | `turns` | Core | L | 1 | C2, C3, C6 |
 | D6 | `models` | Core | M | 1 | C2, C3, C6 |
 | D7 | `diagnostics` | Core | M | 1 | C2, C3 |
-| D8 | `cli` | Core | M | 1 | C1, C3 |
+| D8 | `helper` | Core | M | 1 | C1, C3 |
 | D10 | `link` | Core | M | 1 | C2, C3, C7 |
 | D11 | `sessions` | Core | L | 2 | D1, D15, C2, C3 |
 | D13 | `settings` | Core | M | 2 | D1, D4 |
@@ -344,7 +336,7 @@ flowchart LR
 | D15 | `worktrees` | Core | M | 1 | C3, C7 |
 | D16 | `machines` | Core | M | 2 | D10 |
 | D17 | `phone-gateway` | Core | M | 2 | N2, D2 |
-| D19 | `admission` | Core | M | 3 | D4, D11 |
+| D19 | `admission` | Core | M | 3 | D3, D4, D11 |
 | D20 | `gardens` | Core | M | 3 | D11, D13, D4, D14 |
 | D21 | `boards` | Core | M | 3 | D14, D11 |
 | D23 | `monitors` | Core | M | 3 | D3, D11 |
@@ -352,19 +344,17 @@ flowchart LR
 | D26 | `mail` | Core | M | 3 | D11, D5, D10 |
 | D27 | `asks` | Core | M | 3 | D11, D5, D10 |
 | D28 | `gate` | Core | M | 3 | D3, D5, D11 |
-| D29 | `files` | Core | S | 3 | D11, D15 |
+| D29 | `files` | Core | S | 3 | D11 |
 | D30 | `isolate` | Core | S | 3 | D11, C3 |
-| D31 | `comments` | Core | M | 4 | D21 |
+| D31 | `comments` | Core | M | 4 | D21, D26, D27 |
 | D32 | `boot` | Core | M | 4 | D1, D11, D5, D26, D24 |
 | T1 | `hours` | Tool | S | 1 | C5 |
 | T2 | `github` | Tool | M | 1 | C5 |
-| T3 | `pr` | Tool | M | 2 | C5, T2 |
-| T4 | `pr-gates` | Tool | M | 2 | C5, T2 |
+| T3 | `pr` | Tool | L | 2 | C5, T2 |
 | T5 | `unblock` | Tool | M | 1 | C5 |
 | T6 | `plan` | Tool | M | 1 | C5 |
 | T7 | `tickets` | Tool | M | 1 | C5 |
-| T8 | `db-pool` | Tool | M | 1 | C5 |
-| T9 | `databases` | Tool | M | 2 | C5, T8 |
+| T8 | `databases` | Tool | L | 1 | C5 |
 | T10 | `tunnels` | Tool | S | 1 | C5 |
 | T11 | `safety-rules` | Tool | M | 1 | C5 |
 | T12 | `verdicts` | Tool | S | 1 | C5 |
@@ -372,19 +362,19 @@ flowchart LR
 | T14 | `overseer` | Tool | M | 1 | C5 |
 | S2 | `plan` | Scarf | S | 2 | C5, T6, T7 |
 | S3 | `github` | Scarf | M | 3 | C5, T2, T3 |
-| S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T4, T5, T6 |
-| S8 | `builder` | Scarf | S | 3 | C5, T3, T4, T9, T10, T13 |
-| S9 | `reviewer` | Scarf | S | 3 | C5, T3, T4 |
+| S6 | `lander` | Scarf | M | 3 | C5, T1, T2, T3, T5, T6 |
+| S8 | `builder` | Scarf | S | 3 | C5, T3, T8, T10, T13 |
+| S9 | `reviewer` | Scarf | S | 3 | C5, T3 |
 | S10 | `scout` | Scarf | S | 3 | C5, T3, T7 |
 | S11 | `spec-writer` | Scarf | S | 2 | C5, T7 |
-| S13 | `pantry` | Scarf | S | 3 | C5, T8, T9 |
+| S13 | `pantry` | Scarf | S | 2 | C5, T8 |
 | S15 | `tunnels` | Scarf | S | 2 | C5, T10 |
 | S17 | `safety-gate` | Scarf | M | 2 | C5, T1, T11, T12 |
 | S18 | `safety-reviewer` | Scarf | S | 2 | C5, T12 |
 | S19 | `upkeep` | Scarf | M | 1 | C5 |
 | S20 | `home` | Scarf | S | 2 | C5, T14 |
 
-Sizes: **S** is a day or less for one agent, **M** a few days, **L** a week. Nothing is over L; anything bigger is split into crates of its own (GitHub into `github` and `pr`, Pantry into `db-pool` and `databases`).
+Sizes: **S** is a day or less for one agent, **M** a few days, **L** a week. Nothing is over L; anything bigger is split into crates of its own (GitHub into `github` and `pr`).
 
 ### Contracts (wave 0)
 
@@ -444,16 +434,16 @@ pub struct Install { pub bundle_id: BundleId, pub data_dir: PathBuf, pub socket:
 
 #### C4 `boundaries` · core · S · wave 0a
 
-The checks that keep the shape: a scarf depends on `tend-sdk` and tool crates, never on another scarf; a tool never depends on a scarf; a change to `scarves/**` or `tools/**` touches no core crate; core names no product or workflow word; adapters are reached only from a root.
+The checks that keep the shape: a scarf depends on `tend-sdk` and tool crates, never on another scarf; a tool never depends on a scarf; a change to `scarves/**` or `tools/**` touches no core crate; core names no product or workflow word; adapters are reached only from a root; only `adapters/git` runs `git push`.
 
 ```rust
 cargo xtask boundaries          // cargo metadata: dependency rules below
 cargo xtask scarf-diff <base>   // git diff: a change to scarves/** or tools/** that also touches crates/** fails
-cargo xtask leaks               // core crates: no GitHub|Linear|Supabase|gcloud|PR|ticket|lane|lead|review|fix words
+cargo xtask leaks               // core crates: no GitHub|Linear|Supabase|gcloud|PR|ticket|lane|lead|review|fix words; no `git push` outside adapters/git
 ```
 
 - `xtask/` · depends on nothing
-- Adapters and fakes: Runs on fixture workspaces in its own tests (a scarf that depends on another scarf, and a tool that depends on a scarf, must fail).
+- Adapters and fakes: Runs on fixture workspaces in its own tests (a scarf that depends on another scarf, a tool that depends on a scarf, and a tool that runs `git push`, must fail).
 - Ports: `tooling/` check-deps (`bun run check-deps`) as the model · rows rebuild-core ("a check fails any scarf change that touches a core crate")
 - Must not migrate: KI-B: a scarf that reaches into another scarf
 
@@ -469,10 +459,11 @@ pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[Ev
 pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }
 impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer;
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
-          pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World; }
+          pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
+          pub async fn push(&self, p: Push) -> Answer; }   // the caller's worktree, through the Repo port; the only way a tool pushes
 // store(): scoped to the calling tool's id, so every scarf that imports a tool shares its state (one GitHub budget, one pool)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
-pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs, manual clock */ }
+pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs/pushes, manual clock */ }
 ```
 
 - `crates/tend-sdk` · depends on C2, C3
@@ -482,30 +473,32 @@ pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool
 
 #### C6 `program-ports` · core · M · wave 0b
 
-The port every agent program fills (Pi, Claude Code, Codex, OpenCode) and the terminal host port, each with a fake and a contract suite every adapter must pass.
+The port every agent program fills (Pi, Claude Code, Codex, OpenCode) and the terminal host port, each with a fake and a contract suite every adapter must pass. Every program reaches Tend's tools one way: the helper (D8) as a standard stdio MCP server, launched by absolute path. The port has no other tool path. The program's own commands (Claude Code's Bash and the like) go through exactly one hook per program, also the helper (its `hook` job), which asks the gate (D28) and blocks the command whenever the gate can't answer.
 
 ```rust
 pub trait Program: Send + Sync { fn name(&self) -> ProgramName; fn can(&self) -> Capabilities; fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>; }
-pub struct Capabilities { pub steer: bool, pub queue: bool, pub follow_up: bool, pub own_approval_asks: bool, pub hook_door: bool }
-pub struct LaunchPlan { pub cwd: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub model: ModelChoice, pub door: GateDoor, pub resume: Option<ResumeToken> }  // the program's own setup is read, never written
+pub struct Capabilities { pub steer: bool, pub queue: bool, pub follow_up: bool, pub own_approval_asks: bool }
+pub struct LaunchPlan { pub cwd: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub model: ModelChoice, pub mcp: McpServer, pub hook: Hook, pub resume: Option<ResumeToken> }  // the program's own setup is read, never written
+pub struct McpServer { pub command: PathBuf, pub args: Vec<String> }   // the helper inside the app bundle, by absolute path; the same for every program
+pub struct Hook { pub command: PathBuf, pub args: Vec<String> }        // the same helper, `hook` job; every program command waits on it, and no answer means blocked
 pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, ()>; }
 pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>; }
 pub mod contract { pub async fn program(p: &dyn Program, w: &World); pub async fn terminal(t: &dyn Terminal, w: &World); }
 ```
 
 - `crates/tend-programs, crates/tend-terminal` · depends on C2, C3
-- Adapters and fakes: `FakeProgram` (scripted events, records deliveries), `FakeTerminal`.
-- Ports: `packages/tend/src/programs/*.ts`, `D/conversations/transport-client.ts`, `D/sessions/terminal-runtime.ts` · rows port-skills, fix-mcp (guidance through one seam), fix-carried (never change a program's setup)
-- Must not migrate: KI-F: guidance only in MCP server instructions; the carry rewiring Pi's and Claude Code's setup
+- Adapters and fakes: `FakeProgram` (scripted events, records deliveries, reaches tools only through the MCP server in its plan, runs its own commands only past the hook in its plan), `FakeTerminal`. The contract suite fails an adapter that offers tools any other way, that lets a command run without the hook's answer, or that runs one when the hook can't reach the gate.
+- Ports: `packages/tend/src/programs/*.ts`, `D/conversations/transport-client.ts`, `D/sessions/terminal-runtime.ts` · rows port-skills, fix-mcp (guidance through one seam), fix-carried (never change a program's setup), dec-gate-asks
+- Must not migrate: KI-F: guidance only in MCP server instructions; the carry rewiring Pi's and Claude Code's setup; a tool path or transport particular to one program; more than one hook per program
 
 #### C7 `machine-ports` · core · M · wave 0b
 
-The repository port (full clones, worktrees, archive refs) and the byte-pipe port a machine link runs over, with fakes and contract suites.
+The repository port (full clones, worktrees, every push: archive refs and branches) and the byte-pipe port a machine link runs over, with fakes and contract suites.
 
 ```rust
 pub trait Repo: Send + Sync { fn ensure(&self, r: &Remote) -> BoxFuture<'_, Result<RepoDir, RepoFault>>; fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
     fn worktrees(&self, d: &RepoDir) -> BoxFuture<'_, Result<Vec<(PathBuf, Branch)>, RepoFault>>; fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
-    fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>; fn push_ref(&self, at: &Path, to: &RefName) -> BoxFuture<'_, Result<(), RepoFault>>; }
+    fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>; fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>; }   // archive refs (D15) and branches (T13 through Cx::push)
 pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>; }
 pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
@@ -598,41 +591,31 @@ Sprite atlas, generated keyframes, reduced motion, scarf ring in its slot colour
 - Adapters and fakes: Keyframe test against `manifest.json`; contrast pairs added to the kit's test first.
 - Ports: `pack-sprites.py`, kit `token-contrast.ts` · rows (design D2, D3)
 
-#### A6 `desktop-shell` · core · M · wave 1
+#### A6 `desktop-shell` · core · M · wave 2
 
-Single instance keyed on `dev.tend`, window state in the Rust app's own data directory, close-to-hide, Dock reopen, external links, traffic lights on Dioxus/wry/tao.
+Single instance keyed on `dev.tend`, window state in the Rust app's own data directory, close-to-hide, Dock reopen, external links, traffic lights on Dioxus/wry/tao; the supervision crate wired into the app, and the build-skew warning from the stream's `hello`.
 
 ```rust
 pub fn desktop_config(install: &Install, store: Arc<dyn Files>) -> dioxus::desktop::Config;
-```
-
-- `tend-app/src/desktop/shell.rs` · depends on C3 · old app slice 15
-- Adapters and fakes: Fake `Files` and a temp-dir `Install` from C3.
-- Ports: `native/tend-shell/src/desktop/mod.rs` · rows dec-desktop
-
-#### A7 `shell-wiring` · core · S · wave 2
-
-Wires the supervision crate into the app and shows the build-skew warning from the stream's `hello`.
-
-```rust
 pub async fn connect(sup: &Supervisor, build: BuildId) -> Result<Client, Skew>;
 ```
 
-- `tend-app/src/desktop/daemon.rs` · depends on N1, C1 · old app slice 0
-- Adapters and fakes: Fake supervisor; a skewed build id shows the warning.
-- Ports: `apps/desktop/src/tauri-client.ts:46` · rows port-skew, dec-supervision
+- `tend-app/src/desktop/{shell,daemon}.rs` · depends on N1, C1, C3 · old app slice 0, 15
+- Adapters and fakes: Fake `Files` and a temp-dir `Install` from C3; fake supervisor; a skewed build id shows the warning.
+- Ports: `native/tend-shell/src/desktop/mod.rs`, `apps/desktop/src/tauri-client.ts:46` · rows dec-desktop, port-skew, dec-supervision
 
 #### A8 `home-regions` · core · M · wave 2
 
-Home's garden cards, the code Tendies card, the stand-up, "N working"; the Garden template's roster and notes. Stations stand in for gardens (D8) and draw no colour.
+Home's garden cards, the code Tendies card, the stand-up, "N working", the health region (the daemon's build, link states and log groups from D7, which `tend diagnose` used to print); the Garden template's roster and notes. Stations stand in for gardens (build plan D8) and draw no colour.
 
 ```rust
-#[component] pub fn GardenCard(card: GardenCardView) -> Element;   #[component] pub fn CodeTendies(rows: Vec<TendyRow>) -> Element;
+#[component] pub fn GardenCard(card: GardenCardView) -> Element;   #[component] pub fn CodeTendies(rows: Vec<TendyRow>) -> Element;   #[component] pub fn Health(h: HealthView) -> Element;
 ```
 
-- `tend-app/src/catalog/{garden_card,code_tendies,standup}.rs` · depends on A2, A3, A4, A5 · old app slice 4
+- `tend-app/src/catalog/{garden_card,code_tendies,standup,health}.rs` · depends on A2, A3, A4, A5 · old app slice 4
 - Adapters and fakes: Fixture data from C8.
-- Ports: `renderer/shell/new-station-request.ts:59` (replaced) · rows drop-new-station, dec-spend (no cost shown)
+- Ports: `renderer/shell/new-station-request.ts:59` (replaced), `apps/cli/src/cli.ts` (`diagnose`) · rows drop-new-station, dec-spend (no cost shown)
+- Must not migrate: A diagnose command
 
 #### A9 `asks` · core · L · wave 2
 
@@ -877,7 +860,7 @@ pub async fn attach(socket: &SocketPath, session: &SessionId) -> Result<AttachSt
 
 #### P1 `pi` · core · M · wave 1
 
-The pi adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, its gate door.
+The pi adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
 pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
@@ -885,12 +868,12 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 
 - `adapters/pi` · depends on C6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; recorded event fixtures in the fast lane.
-- Ports: `packages/tend/src/programs/pi.ts`, `D/agents/pi-extension.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
-- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`)
+- Ports: `packages/tend/src/programs/pi.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when the hook gets no answer
 
 #### P2 `claude-code` · core · M · wave 1
 
-The claude-code adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, its gate door.
+The claude-code adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
 pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
@@ -898,12 +881,12 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 
 - `adapters/claude-code` · depends on C6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; recorded event fixtures in the fast lane.
-- Ports: `packages/tend/src/programs/claude-code.ts:66,146`, `apps/cli/src/hook.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
-- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`)
+- Ports: `packages/tend/src/programs/claude-code.ts:66,142`, `apps/cli/src/hook.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when the hook gets no answer
 
 #### P3 `codex` · core · M · wave 1
 
-The codex adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, its gate door.
+The codex adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
 pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
@@ -912,11 +895,11 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - `adapters/codex` · depends on C6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; recorded event fixtures in the fast lane.
 - Ports: `packages/tend/src/programs/codex.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
-- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`)
+- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when the hook gets no answer
 
 #### P4 `opencode` · core · M · wave 1
 
-The opencode adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, its gate door.
+The opencode adapter of `Program`: launch from the program's own setup, deliver in the modes it supports, its events, guidance rendered so the model sees it, skills written into the conversation's own folder, the helper (D8) named as its stdio MCP server by absolute path, and its one hook adapter: the program's own commands wait on the helper's `hook` job and are blocked whenever the gate can't answer. Tend's tools reach the program through the MCP server and nothing else.
 
 ```rust
 pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::program
@@ -925,7 +908,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - `adapters/opencode` · depends on C6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; recorded event fixtures in the fast lane.
 - Ports: `packages/tend/src/programs/opencode.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
-- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`)
+- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when the hook gets no answer
 
 #### P5 `zellij` · core · M · wave 1
 
@@ -941,7 +924,7 @@ pub fn terminal(w: World) -> impl Terminal;
 
 #### P6 `git` · core · S · wave 1
 
-The git CLI adapter of `Repo`: one full clone per managed repo, `git worktree add/remove`, unpushed commits, push to `refs/tend/archive/…`.
+The git CLI adapter of `Repo`: one full clone per managed repo, `git worktree add/remove`, unpushed commits, and every push Tend makes: archive refs to `refs/tend/archive/…` for D15 and branches for T13 through `Cx::push`. Nothing else spawns git to push.
 
 ```rust
 pub fn repo(w: World) -> impl Repo;
@@ -949,8 +932,8 @@ pub fn repo(w: World) -> impl Repo;
 
 - `adapters/git` · depends on C7
 - Adapters and fakes: Contract suite from C7 against temp repositories.
-- Ports: `lib/workspace-checkout.ts:54`, `lib/clone-transfer.ts` · rows rebuild-worktrees
-- Must not migrate: `--depth 1 --filter=blob:none` clones
+- Ports: `lib/workspace-checkout.ts:54`, `lib/clone-transfer.ts`, `push.ts` · rows rebuild-worktrees, dec-workers (push)
+- Must not migrate: `--depth 1 --filter=blob:none` clones; a second push path
 
 #### P7 `ssh-iap` · core · M · wave 1
 
@@ -982,29 +965,31 @@ pub struct Writer; impl Writer { pub async fn open(dir: &Path, w: &World) -> Res
 
 #### D2 `serve` · core · M · wave 1
 
-The daemon side of the wire: the private socket named by `Install`, `hello` and build id, the board stream resumed from a revision, procedure dispatch to handlers the root registers.
+The daemon side of the wire: the private socket named by `Install`, `hello` and build id, the board stream resumed from a revision, procedure dispatch to handlers the root registers, and the MCP endpoint the helper (D8) bridges: `tools/list` answered from the caller's scarf through D19, `tools/call` through D3.
 
 ```rust
-pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn handle<P: Procedure>(&mut self, h: impl Handler<P>); pub fn stream(&mut self, s: impl SnapshotSource); pub async fn serve(self, sock: &Path) -> Result<(), ServeFault>; }
+pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn handle<P: Procedure>(&mut self, h: impl Handler<P>); pub fn stream(&mut self, s: impl SnapshotSource); pub fn mcp(&mut self, tools: impl McpTools); pub async fn serve(self, sock: &Path) -> Result<(), ServeFault>; }
 ```
 
 - `crates/tend-serve` · depends on C1, C3
 - Adapters and fakes: `tend-client` (existing) as the test caller.
-- Ports: `D/transport/daemon-server.ts`, `answer-frames.ts`, `encoded-events.ts` · rows port-skew, fix-phone-line (resume from a revision)
+- Ports: `D/transport/daemon-server.ts`, `answer-frames.ts`, `encoded-events.ts`, `apps/cli/src/mcp.ts` (server half) · rows port-skew, fix-phone-line (resume from a revision), fix-mcp
 - Must not migrate: Streams that restart from a whole snapshot
 
 #### D3 `runtime` · core · L · wave 1
 
-The rule runtime: typed events, subscriptions, one task scope per run that cancellation drops, deadlines on every tool call, `Answer` and `Outcome`, parking on a condition, the real `Cx`.
+The rule runtime: typed events, subscriptions, one task scope per run that cancellation drops, deadlines on every tool call, `Answer` and `Outcome`, parking on a condition, the real `Cx`. It owns the order of every call, from an agent over MCP or from a rule through `Cx::call`: admit, then gate, then call. Admission and the gate stay their own modules (D19, D28); this crate declares the `Admit` and `Judge` ports they fill and R2 hands them in. `Cx::push` goes to the Repo port.
 
 ```rust
-pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules: RuleTable) -> Self; pub fn emit(&self, e: Event); pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer; pub async fn cancel(&self, run: RunId); }
+pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, Refusal>; }   pub trait Judge: Send + Sync { fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }
+pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules: RuleTable, admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, repo: Arc<dyn Repo>) -> Self; pub fn emit(&self, e: Event); pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer;   // admit → judge → call, always in that order
+                                  pub async fn cancel(&self, run: RunId); }
 ```
 
-- `crates/tend-runtime` · depends on C5, C3
-- Adapters and fakes: Runs `tend_sdk::testing` scenarios as its contract: the same scenario passes on the fake `Cx` and the real one.
+- `crates/tend-runtime` · depends on C5, C3, C7
+- Adapters and fakes: Runs `tend_sdk::testing` scenarios as its contract: the same scenario passes on the fake `Cx` and the real one. A refused admission never reaches the gate, and a refused verdict never reaches the tool (fake `Admit` and `Judge` record the order); `FakeRepo` for `Cx::push`.
 - Ports: `lib/rules-engine/`, `lib/revision-loop/`, `lib/lanes/store.ts`, `D/stations/station-hosting.ts` (pass scopes) · rows rebuild-core, rebuild-hosting, fix-lanes, fix-reports (typed refusal)
-- Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success
+- Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate
 
 #### D4 `registry` · core · M · wave 1
 
@@ -1060,18 +1045,19 @@ pub struct Diagnostics; impl Diagnostics { pub fn log(&self, e: LogEntry); pub f
 - Ports: `D/diagnostics/log-groups.ts:54`, `D/reports/reports.ts:96`, `action-failure-line.ts` · rows fix-reports, fix-report-press, fix-ask-notices (one notifier)
 - Must not migrate: KI-10: classifying by error class and text; KI-20: dedupe per station
 
-#### D8 `cli` · core · M · wave 1
+#### D8 `helper` · core · M · wave 1
 
-`tend call`, `tend action`, `tend diagnose`, `tend mcp`, `tend hook claude-code`, `tend rollback`, generated from the wire types with clap and `deny_unknown_fields`.
+A small binary inside the app bundle, never on PATH, launched by absolute path. Three jobs: `mcp`, a standard stdio MCP server that bridges to the daemon's private socket and reconnects across daemon restarts and blue-green handovers; `hook`, which every program's hook adapter runs before the program's own command, asks the gate (D28) and answers block whenever the daemon or the gate can't answer; and `rollback`, which runs while the daemon is dead. It holds no logic: generated from the wire types with `deny_unknown_fields`. What `call` and `action` did are agents' MCP tools; what `diagnose` printed is the health region on Home's board (A8).
 
 ```rust
-fn main()   // clap derive over tend_wire::gen; the mcp bridge survives a daemon boot
+fn main()   // helper mcp | helper hook | helper rollback; all generated over tend_wire::gen
+async fn mcp(socket: &Path) -> !   // stdio MCP <-> the daemon's MCP endpoint (D2); a dropped socket is redialled, the program never sees a restart or a handover
 ```
 
-- `crates/tend-cli (bin)` · depends on C1, C3
-- Adapters and fakes: Fake socket server.
-- Ports: `apps/cli/src/cli.ts:61,81`, `mcp.ts`, `hook.ts`, `rollback.ts` · rows fix-cli, fix-mcp, port-rollback
-- Must not migrate: KI-28: stray input dropped
+- `crates/tend-helper (bin)` · depends on C1, C3
+- Adapters and fakes: Fake socket server that drops and comes back; a handover test with two fake daemons; `hook` answers block with no daemon, a dropped socket, or a gate past its wait; rollback against a temp-dir `Install` with no daemon.
+- Ports: `apps/cli/src/mcp.ts`, `hook.ts`, `rollback.ts` · rows fix-cli, fix-mcp, port-rollback
+- Must not migrate: KI-28: stray input dropped; a `tend` command on PATH; `call`, `action` and `diagnose` commands; a hook that lets a command through when it can't reach the gate
 
 #### D10 `link` · core · M · wave 1
 
@@ -1130,7 +1116,7 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 
 #### D15 `worktrees` · core · M · wave 1
 
-One full repository per managed repo per machine, fetched once, and one worktree per Tendy. Keeps no state: a worktree's path names its owner, and the holding lives in the session's record (D11).
+One full repository per managed repo per machine, fetched once, and one worktree per Tendy. Archive refs are pushed through the Repo port (P6), the one push path. Keeps no state: a worktree's path names its owner, and the holding lives in the session's record (D11).
 
 ```rust
 pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World) -> Self; pub async fn checkout(&self, owner: &SessionId, spec: CheckoutSpec) -> Result<Worktree, CheckoutRefusal>; pub async fn release(&self, wt: &Worktree) -> Released; pub async fn archive(&self, wt: &Worktree) -> Result<RefName, RepoFault>; pub async fn held(&self) -> Vec<HeldWorktree>; }
@@ -1169,13 +1155,13 @@ pub struct Gateway; impl Gateway { pub async fn pair(&self, offer: PairOffer) ->
 
 #### D19 `admission` · core · M · wave 3
 
-Who may call what: the tool list derived on each call from the scarf the caller wears now, and reach read from owner state, one admission function per verb class.
+Who may call what: the tool list derived on each call from the scarf the caller wears now (also the answer to MCP's `tools/list`), and reach read from owner state, one admission function per verb class. Fills D3's `Admit` port; D3 calls it before the gate.
 
 ```rust
 pub fn admit(call: &Call, roster: &Roster, reg: &Registry, owners: &OwnerState) -> Result<Admitted, Refusal>;
 ```
 
-- `crates/tend-admission` · depends on D4, D11
+- `crates/tend-admission` · depends on D3, D4, D11
 - Adapters and fakes: Fixture roster and registry.
 - Ports: `C:1371-1404`, `D/sessions/grant-store.ts`, `grant-journal.ts`, `grant-call-projection.ts` · rows fix-grants
 - Must not migrate: KI-4: cached declarations patched by `movedFrom`/`holderFor`; KI-5: authority from caller input
@@ -1260,7 +1246,7 @@ pub struct Asks; impl Asks { pub fn raise(&self, s: &SessionId, a: Ask) -> AskId
 
 #### D28 `gate` · core · M · wave 3
 
-The call gate every gated call passes through: one at a time per session, the 45 s wait, late verdicts, refusal counting, repeat, `stopAfter`, Allow once, the journal, `judgeCommand`, the doors, fail closed. Asks the checker through the runtime; holds no policy.
+The call gate every gated call passes through: calls to Tend's MCP tools, which D3 sends after admission and before the tool (D28 fills D3's `Judge` port), and a program's own commands, which arrive from the helper's `hook` job through `judgeCommand`. One at a time per session, the 45 s wait, late verdicts, refusal counting, repeat, `stopAfter`, Allow once, the journal, fail closed. Asks the checker through the runtime; holds no policy.
 
 ```rust
 pub struct Gate; impl Gate { pub async fn judge(&self, c: GatedCall) -> Verdict; pub fn allow_once(&self, check: &CheckId, by: Hand) -> Answer; pub fn journal(&self) -> Vec<Check>; }
@@ -1273,13 +1259,13 @@ pub struct Gate; impl Gate { pub async fn judge(&self, c: GatedCall) -> Verdict;
 
 #### D29 `files` · core · S · wave 3
 
-A session's desk: file tree, reads and writes in its worktree, reveal, attachments in, `files.give` out; given files are held in the session's record so ending it frees them.
+A session's desk: file tree, reads and writes in its worktree (the path comes from the session's record in D11), reveal, attachments in, `files.give` out; given files are held in the session's record so ending it frees them.
 
 ```rust
 pub struct Desk; impl Desk { pub fn tree(&self, s: &SessionId) -> Tree; pub fn reveal(&self, s: &SessionId, p: &RelPath) -> Answer; pub fn give(&self, s: &SessionId, f: GivenFile) -> Answer; }
 ```
 
-- `crates/tend-files` · depends on D11, D15
+- `crates/tend-files` · depends on D11
 - Adapters and fakes: Temp-dir files; D11 on temp dirs.
 - Ports: `D/sessions/session-files.ts`, `given-files.ts`, `session-reveal`, `D/transport/attachment-routes.ts` · rows port-desk, port-downloads, port-attachments
 
@@ -1298,14 +1284,14 @@ pub struct Isolate; impl Isolate { pub fn new(w: World, bun: PathBuf) -> Self; p
 
 #### D31 `comments` · core · M · wave 4
 
-Comments on page elements: anchors on `data-board-*`, threads, resolve, drafts, the outbox, Smart draw marks that hide when the thread resolves.
+Comments on page elements: anchors on `data-board-*`, threads, resolve, drafts, the outbox, Smart draw marks that hide when the thread resolves. A comment is sent as a letter to the session that owns the board (D26), and a comment drafted as an answer is checked against the asker's open asks and sent as that ask's answer (D27).
 
 ```rust
 pub struct Comments; impl Comments { pub fn post(&self, b: &BoardRef, c: NewComment) -> Answer; pub fn resolve(&self, t: &ThreadId) -> Answer; pub fn threads(&self, b: &BoardRef) -> Vec<Thread>; }
 ```
 
-- `crates/tend-comments` · depends on D21
-- Adapters and fakes: Fixture pages from D21.
+- `crates/tend-comments` · depends on D21, D26, D27
+- Adapters and fakes: Fixture pages from D21; the real D26 and D27 over D5 driven by `FakeProgram`.
 - Ports: `C:937-1059`, `D/sessions/board-comments.ts`, `packages/boards/src/board-comments.ts` · rows fix-comments, fix-board-overlap (anchors)
 - Must not migrate: Shape anchors
 
@@ -1352,40 +1338,26 @@ pub fn client(cx: &Cx) -> Client;   // GraphQL and REST over World::http, every 
 ```
 
 - `tools/github` · depends on C5
-- Used by: T3 `pr`, T4 `pr-gates`, S3 `github`, S6 `lander`
+- Used by: T3 `pr`, S3 `github`, S6 `lander`
 - Adapters and fakes: Recorded GraphQL fixtures over a scripted `World::http`; manual clock for rests.
 - Ports: `prs/facts.ts:110`, `prs/store.ts`, `prs/rules.ts` (`isCaughtUp`), `B/lib/github-budget.ts:24,123`, `prs/io.ts:42` · rows dec-prs, dec-budget-gate
 - Must not migrate: KI-21 and KI-B: a pass failed by one item; failures classified by stderr text; a budget primitive in core
 
-#### T3 `pr` · tool · M · wave 2
+#### T3 `pr` · tool · L · wave 2
 
-PR verbs any scarf picks: find, view, diff, logs, edit, reply, review, merge, close, request review, dismiss, attach, claim, and the progress comment edited in place; each scoped from owner state.
+PR verbs any scarf picks: find, view, diff, logs, edit, reply, review, merge, close, request review, dismiss, attach, claim, and the progress comment edited in place; each scoped from owner state. Plus what a PR owes and whether it may land (`pr.owes`, `pr.gates`): obligations, eligibility, the gates, the ADR gate, stacked drafts staying drafts. The gates are pure functions over `PrFacts`; the PR rulings are declared settings, tested as a set.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools pr.find pr.view pr.diff pr.logs pr.edit pr.reply pr.review pr.merge pr.close pr.request_review pr.dismiss pr.attach pr.claim pr.progress
+pub fn toolset() -> Toolset;   // tools pr.find pr.view pr.diff pr.logs pr.edit pr.reply pr.review pr.merge pr.close pr.request_review pr.dismiss pr.attach pr.claim pr.progress pr.owes pr.gates; settings: the PR rulings (KI-18)
 pub async fn merge(cx: &Cx, pr: &PrRef, how: MergeHow) -> Answer;   // one typed wrapper per verb, each through Cx::call
+pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFacts, rulings: &Rulings) -> GateReport;   // pure; pr.owes and pr.gates read the rulings and call these
 ```
 
 - `tools/pr` · depends on C5, T2
 - Used by: S3 `github`, S6 `lander`, S8 `builder`, S9 `reviewer`, S10 `scout`
-- Adapters and fakes: Recorded GitHub fixtures over a scripted `World::http`, through T2's client.
-- Ports: `stations/prs/station.ts:429` actions, `prs/facts.ts:353`, `prs/run-comment.ts:6` · rows dec-prs (verbs), fix-pr-stack (claims, progress comments)
-- Must not migrate: KI-5 (UPK-64): a verb that forgot scoping; leases, the lease book, the lock keeper (KI-16 lease parts)
-
-#### T4 `pr-gates` · tool · M · wave 2
-
-What a PR owes and whether it may land: obligations, eligibility, the gates, the ADR gate, stacked drafts staying drafts. The PR rulings are declared settings, tested as a set.
-
-```rust
-pub fn toolset() -> Toolset;   // tools pr.owes, pr.gates; settings: the PR rulings (KI-18)
-pub async fn owes(cx: &Cx, pr: &PrFacts) -> Result<Owed, Refusal>;   pub async fn gates(cx: &Cx, pr: &PrFacts) -> Result<GateReport, Refusal>;
-```
-
-- `tools/pr-gates` · depends on C5, T2
-- Used by: S6 `lander`, S8 `builder`, S9 `reviewer`
-- Adapters and fakes: Fixture `PrFacts` from T2; the rulings tested as a set.
-- Ports: `prs/obligations.ts:53`, `B/lib/pr-gates.ts`, `B/lib/prs-settings.ts:7-40` · rows fix-pr-fix (owed), dec-pr-settings, fix-pr-stack (drafts)
-- Must not migrate: KI-18: rulings hard-coded instead of declared
+- Adapters and fakes: Recorded GitHub fixtures over a scripted `World::http`, through T2's client; fixture `PrFacts` from T2 for the gates, the rulings tested as a set.
+- Ports: `stations/prs/station.ts:429` actions, `prs/facts.ts:353`, `prs/run-comment.ts:6`, `prs/obligations.ts:53`, `B/lib/pr-gates.ts`, `B/lib/prs-settings.ts:7-40` · rows dec-prs (verbs), fix-pr-stack (claims, progress comments, drafts), fix-pr-fix (owed), dec-pr-settings
+- Must not migrate: KI-5 (UPK-64): a verb that forgot scoping; leases, the lease book, the lock keeper (KI-16 lease parts); KI-18: rulings hard-coded instead of declared
 
 #### T5 `unblock` · tool · M · wave 1
 
@@ -1432,35 +1404,21 @@ pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Refusal>;
 - Ports: `stations/backlog/station.ts:689`, Backlog `io.ts` · rows fix-backlog (rows)
 - Must not migrate: KI-B: reading Workers' roster file
 
-#### T8 `db-pool` · tool · M · wave 1
+#### T8 `databases` · tool · L · wave 1
 
-Pantry's database pool, the Supabase CLI driven through `World::processes` inside this crate: stacks by schema digest and CLI version, golden volumes, preflight, disk floor, running cap, memory ask, generations, crash-safe records, failed cleanup, strays listed never stopped.
+Pantry's database pool and the database tools agents call, in one crate. The pool: the Supabase CLI driven through `World::processes`, stacks by schema digest and CLI version, golden volumes, preflight, disk floor, running cap, memory ask, generations, crash-safe records, failed cleanup, strays listed never stopped. The agents' tools: a lease from the pool as a plain function call, `.env` written in the caller's checkout, the supabase shim, the `done` drift refusal. A scarf picks only the tool ids it needs.
 
 ```rust
-pub fn toolset() -> Toolset;   // tools pool.status, pool.reclaim
+pub fn toolset() -> Toolset;   // tools pool.status pool.reclaim database releaseDatabase
 pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal>;   pub async fn give_back(cx: &Cx, s: &StackId) -> Answer;
-```
-
-- `tools/db-pool` · depends on C5
-- Used by: T9 `databases`, S13 `pantry`
-- Adapters and fakes: Fake processes and files; a manual lane on the devbox.
-- Ports: `stations/pantry/station.ts:89`, `pool.ts`, `lease-policy.ts:8-162` · rows dec-pantry
-- Must not migrate: Legacy pool readers; pre-2.17 `inbucket`
-
-#### T9 `databases` · tool · M · wave 2
-
-The `database` and `releaseDatabase` tools agents call: a lease from the pool, `.env` written in the caller's checkout, the supabase shim, and the `done` drift refusal.
-
-```rust
-pub fn toolset() -> Toolset;   // tools database, releaseDatabase
 pub async fn database(cx: &Cx, req: DbRequest) -> Answer;   pub async fn release(cx: &Cx, lease: &LeaseId) -> Answer;
 ```
 
-- `tools/databases` · depends on C5, T8
+- `tools/databases` · depends on C5
 - Used by: S8 `builder`, S13 `pantry`
-- Adapters and fakes: The real T8 over fake processes and files.
-- Ports: `B/lib/pantry-protocol.ts:22`, `workers/database.ts`, `workers/supabase-shim.ts:7` · rows dec-pantry
-- Must not migrate: The renew protocol and Workers' grace clock
+- Adapters and fakes: Fake processes and files; a manual lane on the devbox.
+- Ports: `stations/pantry/station.ts:89`, `pool.ts`, `lease-policy.ts:8-162`, `workers/database.ts`, `workers/supabase-shim.ts:7` · rows dec-pantry
+- Must not migrate: Legacy pool readers; pre-2.17 `inbucket`; a protocol between the pool and the database tools (`B/lib/pantry-protocol.ts`); the renew protocol and Workers' grace clock
 
 #### T10 `tunnels` · tool · S · wave 1
 
@@ -1507,7 +1465,7 @@ pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
 
 #### T13 `push` · tool · S · wave 1
 
-Push and squash from an agent's worktree.
+Push and squash from an agent's worktree. Squash rewrites the branch in the worktree; the push goes through `Cx::push` to the Repo port (P6), the one push path.
 
 ```rust
 pub fn toolset() -> Toolset;   // tools push, squash
@@ -1516,8 +1474,9 @@ pub async fn push(cx: &Cx, how: PushHow) -> Answer;
 
 - `tools/push` · depends on C5
 - Used by: S8 `builder`
-- Adapters and fakes: Fake processes; one lane on temp repositories.
+- Adapters and fakes: Fake garden with recorded pushes; squash over fake processes; one lane on temp repositories through P6.
 - Ports: `push.ts`, `squash.ts` · rows dec-workers (push, squash)
+- Must not migrate: A `git push` spawned by the tool
 
 #### T14 `overseer` · tool · M · wave 1
 
@@ -1568,10 +1527,10 @@ pub fn scarf() -> Scarf;   // code-only; picks github::pulls, pr::claim, pr::pro
 The Lander, the code Tendy that wears a garden's PR rules: promotion, rebase, requeue, restoring dropped auto merge, the bot nudge, re-requests, review by rule, the review window, held approvals, and progress through the unblock ladder.
 
 ```rust
-pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr, pr-gates, unblock, plan; rules: land, progress
+pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr (verbs, owes, gates), unblock, plan; rules: land, progress
 ```
 
-- `scarves/lander` · depends on C5, T1, T2, T3, T4, T5, T6
+- `scarves/lander` · depends on C5, T1, T2, T3, T5, T6
 - Adapters and fakes: Fake garden running the real tools over recorded GitHub fixtures; the rulings tested as a set.
 - Ports: `prs/lanes.ts`, `prs/rules.ts`, `prs/reviewer-rule.ts:29` · rows fix-pr-review (settings), dec-prs (Lander)
 - Must not migrate: Leases; revise requests; the lead; KI-3 empty presses
@@ -1581,10 +1540,10 @@ pub fn scarf() -> Scarf;   // code-only; picks hours, github, pr, pr-gates, unbl
 The Builder agent scarf (Workers ported): its brief, the fixing skill, revise, the ADR fix held for Push.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, pr-gates, databases, tunnels, push
+pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, releaseDatabase, tunnels, push
 ```
 
-- `scarves/builder` · depends on C5, T3, T4, T9, T10, T13
+- `scarves/builder` · depends on C5, T3, T8, T10, T13
 - Adapters and fakes: Brief snapshot tests; fake garden running the real tools.
 - Ports: `stations/workers/station.ts:829`, `prs/briefs.ts:121` (`fixBrief`) · rows dec-workers, fix-pr-fix (fixing skill), fix-errands
 - Must not migrate: Workers' `pantry`/`tunnels` switches; revise requests
@@ -1594,10 +1553,10 @@ pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, pr-gates, d
 The Reviewer agent scarf: review, re-review, self-review once at open; land or hold with a reason; findings straight to the row's Builder.
 
 ```rust
-pub fn scarf() -> Scarf;   // agent scarf; picks pr, pr-gates
+pub fn scarf() -> Scarf;   // agent scarf; picks pr (verbs, owes, gates)
 ```
 
-- `scarves/reviewer` · depends on C5, T3, T4
+- `scarves/reviewer` · depends on C5, T3
 - Adapters and fakes: Brief snapshot tests.
 - Ports: `prs/briefs.ts:189-224`, `B/lib/landing-judgment.ts`, `prs/ask-shape.ts`, `prs/held.tsx` · rows fix-pr-review
 - Must not migrate: `HELD_EXPLANATION` shape-drawing instructions; claim and post mechanics in the brief
@@ -1627,17 +1586,17 @@ pub fn scarf() -> Scarf;   // agent scarf; picks tickets
 - Adapters and fakes: Brief snapshot tests.
 - Ports: `stations/backlog/station.ts:689` (briefs) · rows fix-backlog (Spec writer)
 
-#### S13 `pantry` · scarf · S · wave 3
+#### S13 `pantry` · scarf · S · wave 2
 
 The Pantry code Tendy in Home: rules that release a lease when its session ends, pause it when the session rests, and keep the pool.
 
 ```rust
-pub fn scarf() -> Scarf;   // code-only; picks db-pool, databases; rules: release-on-end, pause-on-rest, keep-pool
+pub fn scarf() -> Scarf;   // code-only; picks pool.status, pool.reclaim; rules: release-on-end, pause-on-rest, keep-pool
 ```
 
-- `scarves/pantry` · depends on C5, T8, T9
-- Adapters and fakes: Fake garden running the real T8 and T9 over fake processes.
-- Ports: `stations/pantry/station.ts:89`, `B/lib/pantry-protocol.ts:22` · rows dec-pantry
+- `scarves/pantry` · depends on C5, T8
+- Adapters and fakes: Fake garden running the real T8 over fake processes.
+- Ports: `stations/pantry/station.ts:89` · rows dec-pantry
 
 #### S15 `tunnels` · scarf · S · wave 2
 
@@ -1718,10 +1677,10 @@ dioxus/
     tend-templates  tend-machines  tend-phone  tend-admission  tend-gardens
     tend-boards  tend-monitors  tend-tendies  tend-mail  tend-asks  tend-gate
     tend-files  tend-isolate  tend-comments  tend-boot  daemon modules
-    tend-daemon  tend-cli                                binaries (R2 is tend-daemon)
+    tend-daemon  tend-helper                             binaries (R2 is tend-daemon; the helper ships inside the app bundle)
   adapters/           pi  claude-code  codex  opencode  zellij  git  ssh-iap
-  tools/              hours  github  pr  pr-gates  unblock  plan  tickets  db-pool
-                      databases  tunnels  safety-rules  verdicts  push  overseer
+  tools/              hours  github  pr  unblock  plan  tickets  databases  tunnels
+                      safety-rules  verdicts  push  overseer
   scarves/            plan  github  lander  builder  reviewer  scout  spec-writer
                       pantry  tunnels  safety-gate  safety-reviewer  upkeep  home
   xtask/              cargo xtask boundaries | scarf-diff | leaks
@@ -1734,16 +1693,17 @@ dioxus/
 - `tend-sdk` depends on anything but `tend-wire` and `tend-world`;
 - a crate under `adapters/` depends on anything but its port crate and `tend-world`;
 - anything but `tend-daemon` depends on a scarf, a tool or an adapter crate (scarves on tools excepted), or anything but `tend-app` depends on `tend-view`'s app-only parts;
-- a core crate depends on `tend-app`.
+- a core crate depends on `tend-app`;
+- any crate but `adapters/git` runs `git push` (the one push path).
 
 `cargo xtask scarf-diff <base>` fails a change to `scarves/**` or `tools/**` that also touches `crates/**` ("a scarf or tool change needs no core change"). `cargo xtask leaks` fails core crates that name a scarf, a product or a workflow word (core boundary rule 6). Spikes stay their own workspaces.
 
 ## Composition roots
 
 - **R1 app root** (`tend-app/src/main.rs, desktop.rs, mobile/main.rs`). Builds `World::real()` and the Rust app's `Install` (`dev.tend`), the client (local socket through N1 on desktop, the sealed line on the phone), the template source (daemon, or C8's fixture until `templates.list` exists), and mounts the route that renders `Board`. The only place that picks fixture or daemon.
-- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap), the four `Program` adapters, zellij, git, the state writer, the runtime, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link; an acceptance scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. The only place that lists programs, tools and scarves.
+- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap), the four `Program` adapters (each handed the helper's absolute path as its MCP server and its hook), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge` and git as its `Repo`, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link; an acceptance scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. The only place that lists programs, tools and scarves.
 
-Production code never defaults to a real adapter; tests build the same modules with fakes. The CLI (D8) is its own small root over `tend-client`.
+Production code never defaults to a real adapter; tests build the same modules with fakes. The helper (D8) is its own small root over `tend-client`. It ships inside the app bundle, is never on PATH, and every program launches it by absolute path, as its stdio MCP server and as its one hook.
 
 ## Module brief template
 
@@ -1819,7 +1779,7 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 
 | Slice | Was | Now |
 |---|---|---|
-| 0 | Tokens and shell wiring | A1 `tokens`, A7 `shell-wiring`, C1 `wire-gen`, N1 `supervise` |
+| 0 | Tokens and shell wiring | A1 `tokens`, A6 `desktop-shell`, C1 `wire-gen`, N1 `supervise` |
 | 1 | Catalog skeleton and states | A3 `catalog`, A2 `view-model` |
 | 2 | Board renderer, templates, board path | C2 `wire-shapes`, C8 `view-contract`, A2 `view-model`, A4 `board` |
 | 3 | Face | A5 `face` |
@@ -1853,6 +1813,8 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 
 **F7. A Bun child process runs an agent's saved code in the isolate (D30).** A concrete type, not a port.
 
+**F8. One hook per program for its own commands; tools through MCP only.** Every program reaches Tend's tools only as the helper's stdio MCP server. Its own commands (Claude Code's Bash and the like) go through one hook adapter in its program port (P1–P4), part of the C6 contract and tested by the shared contract suite. The hook runs the same helper (D8, `hook` job) and reaches the gate (D28); when the gate can't answer, the command is blocked.
+
 ## Contradictions resolved here
 
 1. Slice 10 and the §2 component map still plan pen, shapes, arrows and eraser through `board.patch` and a fitted SVG canvas. Rebuild 1 drops them: agents fill regions with pages, and the person comments. Modules A14 pages and A18 comments follow Rebuild 1.
@@ -1860,9 +1822,9 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 3. README lists "core" as gone as a concept; port-rebuild.md defines the core boundary. The later ruling and your hard rules win: core is everything that is not a scarf, a tool or a rule.
 4. Rebuild 2 puts "one lifecycle rule in the shared library"; your rule puts lifecycle in core. D11 sessions owns lifecycle (mechanism, timings as garden settings with Home defaults). What counts as done (PR merged, ticket closed) is the scarves' rules, which call `end`.
 5. pantry.md P6 moves setup carry to the devbox machine's config. fix-carried overrides it: Tend carries only its own state and never changes a program's setup. No module carries Pi's or Claude Code's setup.
-6. safety.md §4 draws refusals in an Asks column; its decision 2 says never in Brian's asks. Slice 5 says "a permission-gate ask shows its command". Refusals are cards in the agent's chat (A10) and the Safety gate's log (A12). The person never answers a program's own approval ask; the gate does. An ask the Safety reviewer raises to Brian is an ordinary ask that shows the command (A9).
+6. safety.md §4 draws refusals in an Asks column; its decision 2 says never in Brian's asks. Slice 5 says "a permission-gate ask shows its command". Refusals are cards in the agent's chat (A10) and the Safety gate's log (A12). The person never answers a program's own approval ask; the gate does, through the program's hook (F8). An ask the Safety reviewer raises to Brian is an ordinary ask that shows the command (A9).
 7. Slice 13 lists "archived agents (restore or delete)" with `sessions.archived/restore/delete`. rebuild-archive-page replaces it with lifecycle rules; A21 shows the storage line and the timings instead.
 8. port-rebuild.md and the port docs cite stale slice numbers (⌘K as slice 7, Settings writes as slice 9 or 11). The build plan has ⌘K at 11 and Settings at 13. This map links rows to modules by name, not slice number.
 9. README: a Tendy wears exactly one scarf. Build plan D4 and §2: the Home Tendy wears no scarf. Brian ruled: the Home Tendy wears `scarves/home` (S20).
-10. safety.md §7 says "the daemon stays TypeScript (plan phase 4)". Stale: phase 4 is the Rust daemon. The gate (D28) and the hook (D8) port to Rust.
-11. README keeps Home's overseer tools "Home's own"; port-rebuild puts PR verbs and Pantry's tools on Home shared scarves. F4 wins: every tool is a crate under `tools/` any scarf may pick. The overseer tools are T14, PR verbs T3, Pantry's tools T8 and T9; S20 home is today the only scarf that picks T14.
+10. safety.md §7 says "the daemon stays TypeScript (plan phase 4)". Stale: phase 4 is the Rust daemon. The gate (D28) and one hook per program (P1–P4, through the helper D8) port to Rust.
+11. README keeps Home's overseer tools "Home's own"; port-rebuild puts PR verbs and Pantry's tools on Home shared scarves. F4 wins: every tool is a crate under `tools/` any scarf may pick. The overseer tools are T14, PR verbs and gates T3, Pantry's pool and database tools T8; S20 home is today the only scarf that picks T14.
