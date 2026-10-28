@@ -3,7 +3,7 @@ export const TEND_PAGES_SKILL_NAME = "tend-pages"
 export const TEND_BOARD_DELTA_HEADER = "[tend board]"
 export const TEND_BOARD_COMMENTS_HEADER = "[tend board comments]"
 
-export const GIVE_FILES = "To give the person a file (a sheet, a screenshot, a video), call files.give with its path; it downloads to their computer by itself. Never ask them to scp."
+export const GIVE_FILES = "To give the person a file (a sheet, a screenshot, a video), call files.give with its path; it downloads to their computer by itself. Whenever you would point the person at a file you made or a path on your machine, give it with files.give instead: the person is not on your machine. Never ask them to scp or drag a path."
 
 export const TEND_PRESENCE = `# Tend
 

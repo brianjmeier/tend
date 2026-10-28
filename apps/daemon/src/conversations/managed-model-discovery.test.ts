@@ -20,6 +20,7 @@ import { temporaryDirectories } from "../test-support/temporary-directories"
 const temporary = temporaryDirectories()
 
 const unusedFiles: ProgramFileLeases = { lease: async () => { throw new Error("This program declared no source files.") } }
+const piPresenceFiles: ProgramFileLeases = { lease: async () => ({ files: { "tend-pi.md": "/private/presence.md" }, close: async () => {} }) }
 
 const program = (protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
   id: protocol, effort: { kind: "none" }, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
@@ -258,7 +259,7 @@ test("Pi no-session RPC probes the configured launch flags without a prompt or s
   let args: string[] = []
   try {
     const inventory = await discoverModelInventory(configured, directory, new AbortController().signal,
-      { files: unusedFiles, spawn: (command, options) => { args = command; return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers,
+      { files: piPresenceFiles, spawn: (command, options) => { args = command; return Bun.spawn([process.execPath, "-e", script], options) }, timers: testClock({ startsAt: 0 }).timers,
         launchEnvironment: launchEnvironmentOf({ HOME: directory, XDG_CONFIG_HOME: join(directory, "config"), XDG_STATE_HOME: join(directory, "state") }), groupSignals: hostProcessGroupSignals })
     expect(inventory.nativeDefault).toEqual({ scope: "workspace", model: { value: "litellm/opus", name: "Opus" }, effort: "high" })
     expect(args).toContain("--model-profile")
@@ -279,7 +280,7 @@ test("Pi discovery carries a provider listing that could not be fetched, with th
       if (f.type === "get_available_models") console.log(JSON.stringify({ type: "response", id: f.id, command: f.type, success: true, data: { models: [model] } }));
     }`
   const inventory = await discoverModelInventory(pi(), process.cwd(), signal(), {
-    files: unusedFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options),
+    files: piPresenceFiles, spawn: (_command, options) => Bun.spawn([process.execPath, "-e", script], options),
     timers: testClock({ startsAt: 0 }).timers, launchEnvironment: launchEnvironmentOf({}), groupSignals: hostProcessGroupSignals,
   })
   expect(inventory).toEqual({ rows: [{ value: "litellm/cached", provider: "litellm", id: "cached", name: "cached" }], listingFailure: { cachedAt: "2026-10-23T12:25:00.000Z", reasons: ["litellm: litellm answered 503", "other: offline"] } })

@@ -453,7 +453,7 @@ describe("remote durable-state migration", () => {
     expect(rawLaunchOf(moved).args).toEqual(["--mode", "rpc", "--session", `${targetDir}/session-fork-1.jsonl`, `opaque=${sourceRoot}`])
     expect(rawLaunchOf(moved).env).toEqual({ PROGRAM_HOME: `${targetDir}/home`, OPAQUE_PATH: `${sourceRoot}/opaque-env` })
     expect(moved.run.resume).toEqual({ sessionFile: forked })
-    expect(pi().command({ newId: testIds(0), stateDir: moved.run.stateDir!, resume: moved.run.resume }).args).toContain(`${targetDir}/session-fork-1.jsonl`)
+    expect(pi().command({ newId: testIds(0), stateDir: moved.run.stateDir!, files: { "tend-pi.md": "/presence.md" }, resume: moved.run.resume }).args).toContain(`${targetDir}/session-fork-1.jsonl`)
     expect(pi().transport.transcript!.file(moved.run.stateDir!, moved.run.resume)).toBe(`${targetDir}/session-fork-1.jsonl`)
   })
 
@@ -872,7 +872,7 @@ describe("remote durable-state migration", () => {
       expect(rawLaunchOf(branchy).args).toContain(join(movedHome, "session-fork-1.jsonl"))
       expect(rawLaunchOf(branchy).env).toEqual({ PROGRAM_HOME: join(movedHome, "home") })
       expect(branchy.run.resume).toEqual({ sessionFile: join(home, "session-fork-1.jsonl") })
-      expect(pi().command({ newId: testIds(0), stateDir: branchy.run.stateDir!, resume: branchy.run.resume }).args).toContain(join(movedHome, "session-fork-1.jsonl"))
+      expect(pi().command({ newId: testIds(0), stateDir: branchy.run.stateDir!, files: { "tend-pi.md": "/presence.md" }, resume: branchy.run.resume }).args).toContain(join(movedHome, "session-fork-1.jsonl"))
     } finally {
       await rm(world.legacy, { recursive: true, force: true })
       await rm(world.remoteHome, { recursive: true, force: true })

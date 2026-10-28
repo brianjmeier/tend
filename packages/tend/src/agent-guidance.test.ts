@@ -139,7 +139,9 @@ describe("Tend agent guidance", () => {
   })
 
   it("tells every program to give the person a file with files.give, never scp", () => {
-    expect(GIVE_FILES).toBe("To give the person a file (a sheet, a screenshot, a video), call files.give with its path; it downloads to their computer by itself. Never ask them to scp.")
+    expect(GIVE_FILES).toContain("call files.give with its path; it downloads to their computer by itself.")
+    expect(GIVE_FILES).toContain("Whenever you would point the person at a file you made or a path on your machine, give it with files.give instead: the person is not on your machine.")
+    expect(GIVE_FILES).toContain("Never ask them to scp or drag a path.")
     for (const dialect of [PI_CODE_MODE, CLAUDE_CODE_MODE, DIRECT_CALLS]) expect(presenceFor(dialect)).toContain(GIVE_FILES)
   })
 

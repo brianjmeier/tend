@@ -7468,7 +7468,10 @@ export default defineStation({
     await writeStationDirectory(stationsRoot, "alpha", agentSettingsSource("station-pi"))
     await host.tick()
 
-    const commandOf = (stationId: string) => host.agentProgram(stationId)?.command({ newId: testIds(0), stateDir: "/state" })
+    const commandOf = (stationId: string) => {
+      const program = host.agentProgram(stationId)
+      return program?.command({ newId: testIds(0), stateDir: "/state", files: Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/state/${name}`])) })
+    }
     expect(host.agentProgram("dir:typo")).toBeUndefined()
     expect(commandOf("alpha")?.executable).toBe("station-pi")
     expect(host.agentProgram("dir:ghost")).toBeUndefined()

@@ -1,5 +1,5 @@
 import type { AgentProgram, ProgramEffort } from "../machines"
-import { TEND_SKILL } from "../agent-guidance"
+import { PI_CODE_MODE, presenceFor, TEND_SKILL } from "../agent-guidance"
 import { skillsOf } from "./instructions"
 import { piSessionFileOf, piTransport } from "../pi-transport"
 import { speakably } from "../refusals"
@@ -7,6 +7,7 @@ import { skillFoldersOf, type LaunchSkills } from "../skills"
 
 export const PI_INSTALL = "install a current pi (@earendil-works/pi-coding-agent) where your shell finds it"
 const PI_KEYS = ["executable", "args", "guidance", "extensions"]
+const PI_PRESENCE_FILE = "tend-pi.md"
 const PI_THINKING_LEVELS: readonly string[] = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh"])
 
 /**
@@ -19,6 +20,7 @@ const PI_THINKING_LEVELS: readonly string[] = Object.freeze(["off", "minimal", "
  * - `guidance`: an optional authored skill, added beside Tend's required skill.
  * - `extensions`: pi extensions by file name, each its TypeScript source,
  *   loaded beside pi's own tools.
+ * Tend's presence is appended to pi's system prompt from a prepared file.
  */
 export const pi = (options?: {
   executable?: string
@@ -46,13 +48,14 @@ export const pi = (options?: {
   if (typeof extensions !== "object" || extensions === null || Object.entries(extensions).some(([name, source]) => !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(name) || typeof source !== "string")) {
     speakably("pi(...) extensions are TypeScript sources by simple file name.")
   }
+  if (Object.hasOwn(extensions, PI_PRESENCE_FILE)) speakably(`pi(...) keeps "${PI_PRESENCE_FILE}" for Tend's presence; name the extension otherwise.`)
   const skills = skillsOf("pi", given.guidance, TEND_SKILL)
   return Object.freeze({
     id: "pi",
     label: "Pi",
     install: PI_INSTALL,
     effort: { kind: "live", levels: PI_THINKING_LEVELS } satisfies ProgramEffort,
-    ...(Object.keys(extensions).length === 0 ? {} : { files: Object.freeze({ ...extensions }) }),
+    files: Object.freeze({ ...extensions, [PI_PRESENCE_FILE]: presenceFor(PI_CODE_MODE) }),
     skills,
     transport: piTransport(),
     modelDiscovery: {
@@ -63,10 +66,12 @@ export const pi = (options?: {
       }),
     },
     command: ({ stateDir, resume, files: prepared, skills: carried, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+      const presence = prepared?.[PI_PRESENCE_FILE]
+      if (presence === undefined) speakably("pi() needs its prepared presence file; launch it through the station's agent program.")
       const env = { ...(carried === undefined ? {} : { TEND_PI_GUIDANCE_SUPPLIED: "1" }), ...(gated ? { TEND_PERMISSION_GATE: "pi" } : {}) }
       return {
         executable,
-        args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],
+        args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), "--append-system-prompt", presence!, ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],
         ...(Object.keys(env).length === 0 ? {} : { env }),
       }
     },

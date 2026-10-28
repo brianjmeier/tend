@@ -23,7 +23,7 @@ const verify = (station: string, machine: Awaited<ReturnType<typeof loadStationB
   if (machine.transport !== "local" || "host" in machine || machine.terminal.id !== expectedTerminal) throw new Error(`${station} would use a machine outside this lab's exact private terminal namespace.`)
   if (machine.terminal.attach("private-preflight").argv.length !== 0) throw new Error(`${station} would attach outside this lab's private terminal.`)
   if (withAgent) {
-    if (machine.agent?.id !== "pi" || machine.agent.command({ stateDir: join(root, "tmp/preflight-agent"), newId, environment }).executable !== expectedProgram) throw new Error(`${station} would launch a non-fixture agent program.`)
+    if (machine.agent?.id !== "pi" || machine.agent.command({ stateDir: join(root, "tmp/preflight-agent"), files: Object.fromEntries(Object.keys(machine.agent.files ?? {}).map((name) => [name, join(root, "tmp/preflight-agent", name)])), newId, environment }).executable !== expectedProgram) throw new Error(`${station} would launch a non-fixture agent program.`)
   } else if (machine.agent !== undefined) throw new Error(`${station} would launch an agent in an agent-free node.`)
 }
 for (const station of stations) {

@@ -3893,7 +3893,7 @@ export const createConversationHost = (options: {
       const skills = launchSkillsOf(run.stateDir ?? stateDirOf(id), run.skills ?? Object.keys(source.skills ?? {}), base.skills)
       derived = launchOf(source, { newId: randomId,
         stateDir: run.stateDir ?? stateDirOf(id),
-        files: launchFilePaths(conversationsDirectory, id, run.files),
+        files: launchFilePaths(conversationsDirectory, id, { ...launchFileManifest(source.files), ...run.files }),
         ...(run.resume === undefined ? {} : { resume: run.resume }),
         environment: authoredOver(inherited, env),
         ...(skills === undefined ? {} : { skills }),

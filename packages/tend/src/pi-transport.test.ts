@@ -880,7 +880,7 @@ describe("pi() is a whole program with its transport", () => {
     expect(program.transport).toBeDefined()
     expect(program.transport!.deliveries).toEqual(["steer"])
     expect(program.transport!.probe).toEqual([{ kind: "describe" }, { kind: "history" }])
-    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl"])
+    expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-pi.md": "/s/presence.md" } }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl", "--append-system-prompt", "/s/presence.md"])
     expect(program.transport!.transcript!.file("/s")).toBe("/s/session.jsonl")
     expect(program.transport!.transcript!.file("/s", { sessionFile: "/s/session-fork-2.jsonl" })).toBe("/s/session-fork-2.jsonl")
     expect(program.transport!.transcript!.file("/s", { sessionFile: "/t/session-fork-2.jsonl" })).toBe("/s/session-fork-2.jsonl")

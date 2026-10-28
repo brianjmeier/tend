@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 import { agentProgramsFor, claudeCode, codex, opencode, pi, SHIPPED_AGENT_CATALOG, withSkills } from "./agents"
 import { local } from "./machines"
 import { fakeAgent } from "./testing"
+import { GIVE_FILES, PI_CODE_MODE, presenceFor, TEND_PRESENCE } from "./agent-guidance"
+import { CODEX_MEMO0 } from "./codex-transport"
 import type { AgentProgram } from "./index"
 
 const programWithId = (id: string): AgentProgram => ({ ...fakeAgent(), id })
@@ -36,7 +38,7 @@ test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s alway
 })
 
 test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const))("the launch's skills reach %s by its own route, and none reach it without them", (_id, program) => {
-  const launch = { newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s", files: { "tend-claude-code.md": "/g", "tend-opencode.md": "/g" }, environment: { HOME: "/home/me" } }
+  const launch = { newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s", files: { "tend-claude-code.md": "/g", "tend-opencode.md": "/g", "tend-pi.md": "/g" }, environment: { HOME: "/home/me" } }
   const skills = { root: "/state/s/tend-skills", names: ["day-assistant"] }
   const reached = (input: Parameters<AgentProgram["command"]>[0]) => JSON.stringify([
     program.command(input),
@@ -58,22 +60,24 @@ test("a program may carry more skills beside its own, whichever program it is", 
 
 test("pi opens the session file its resume names, inside its own state directory", () => {
   const ordinary = pi()
-  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1" }).args).toEqual(["--mode", "rpc", "--session", "/state/sess-1/session.jsonl"])
-  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args)
-    .toEqual(["--mode", "rpc", "--session", "/state/sess-1/session-fork-1.jsonl"])
-  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/moved/sess-1", resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args[3])
+  const files = { "tend-pi.md": "/state/sess-1/presence.md" }
+  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files }).args).toEqual(["--mode", "rpc", "--session", "/state/sess-1/session.jsonl", "--append-system-prompt", "/state/sess-1/presence.md"])
+  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files, resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args)
+    .toEqual(["--mode", "rpc", "--session", "/state/sess-1/session-fork-1.jsonl", "--append-system-prompt", "/state/sess-1/presence.md"])
+  expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/moved/sess-1", files, resume: { sessionFile: "/state/sess-1/session-fork-1.jsonl" } }).args[3])
     .toBe("/moved/sess-1/session-fork-1.jsonl")
   for (const resume of [{ sessionFile: "/elsewhere/session.jsonl" }, { sessionFile: "/state/sess-1/deeper/session.jsonl" }, { sessionFile: "/state/sess-1/" }, { sessionFile: ".." }, "x", null]) {
-    expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", resume }).args[3]).toBe("/state/sess-1/session.jsonl")
+    expect(ordinary.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files, resume }).args[3]).toBe("/state/sess-1/session.jsonl")
   }
 })
 
 test("pi loads its extensions from their prepared files, and refuses one not prepared", () => {
   const withTools = pi({ extensions: { "tools.ts": "export default () => {}" } })
-  expect(withTools.files).toEqual({ "tools.ts": "export default () => {}" })
-  const args = withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tools.ts": "/prepared/tools.ts" } }).args
+  expect(withTools.files).toEqual({ "tools.ts": "export default () => {}", "tend-pi.md": presenceFor(PI_CODE_MODE) })
+  const args = withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tools.ts": "/prepared/tools.ts", "tend-pi.md": "/prepared/pi" } }).args
   expect(args[args.indexOf("--extension") + 1]).toBe("/prepared/tools.ts")
-  expect(() => withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" })).toThrow(/not prepared/)
+  expect(() => withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-pi.md": "/prepared/pi" } })).toThrow(/not prepared/)
+  expect(() => pi({ extensions: { "tend-pi.md": "x" } })).toThrow(/keeps "tend-pi.md"/)
 })
 
 test("Pi inventory carries the same prepared extensions as launch without creating a session", () => {
@@ -129,7 +133,7 @@ test("configured programs expose their own launch wear without inventing a nativ
 })
 
 test("a gated Pi is told so through its environment, where Tend's own extension reads it; an ungated one is told nothing", () => {
-  const launch = (gated: boolean) => pi().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", gated })
+  const launch = (gated: boolean) => pi().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-pi.md": "/s/presence.md" }, gated })
   expect(launch(true).env).toEqual({ TEND_PERMISSION_GATE: "pi" })
   expect(launch(false).env).toBeUndefined()
 })
@@ -148,7 +152,7 @@ test("a configured Pi replaces the shipped entry by identity, keeping its execut
   const configured = pi({ executable: "/custom/pi" })
   const programs = agentProgramsFor({ agent: configured })
   expect(programs[0]).toBe(configured)
-  expect(programs[0]!.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s" }).executable).toBe("/custom/pi")
+  expect(programs[0]!.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/s", files: { "tend-pi.md": "/state/s/presence.md" } }).executable).toBe("/custom/pi")
 })
 
 test("unrelated custom programs append after the shipped list in authored order", () => {
@@ -292,4 +296,38 @@ test.each([
   expect(Object.keys(program.skills!).sort()).toEqual(["authored-guidance", "tend", "tend-pages"])
   const ruled = "---\n\n# Authored notes\n\nKeep worker notes."
   expect(make({ guidance: { source: ruled } }).skills?.["authored-guidance"]).toEndWith(ruled)
+})
+
+const PREPARED_GUIDANCE = { "tend-claude-code.md": "/prepared/claude", "tend-opencode.md": "/prepared/opencode", "tend-pi.md": "/prepared/pi" }
+
+const deliveredGuidanceOf = (program: AgentProgram): string => {
+  const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: PREPARED_GUIDANCE, environment: { HOME: "/home/me" } })
+  const fileAfter = (flag: string): string => {
+    const path = launch.args[launch.args.indexOf(flag) + 1]
+    const name = Object.entries(PREPARED_GUIDANCE).find(([, prepared]) => prepared === path)?.[0]
+    if (name === undefined) throw new Error(`${program.id} delivers no prepared guidance after ${flag}`)
+    return program.files![name]!
+  }
+  if (program.id === "claude-code") return fileAfter("--append-system-prompt-file")
+  if (program.id === "pi") return fileAfter("--append-system-prompt")
+  if (program.id === "opencode") {
+    const instructions = JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!).instructions as string[]
+    return instructions.map((path) => program.files![Object.entries(PREPARED_GUIDANCE).find(([, prepared]) => prepared === path)![0]]!).join("\n")
+  }
+  const frames = program.transport.encode({ kind: "describe" }, { commandId: "tend-cmd-1", memo: CODEX_MEMO0 }) as { id?: string; method: string }[]
+  const read = frames.find((frame) => frame.method === "config/read")!
+  const reply = program.transport.decode({ id: read.id, result: { config: { developer_instructions: null }, origins: {} } }, program.transport.memo0).reply!
+  return (reply[0] as { params: { developerInstructions: string } }).params.developerInstructions
+}
+
+test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const))("%s's launch delivers Tend's presence: files.give and code.save", (_id, program) => {
+  const delivered = deliveredGuidanceOf(program)
+  expect(delivered).toContain(GIVE_FILES)
+  expect(delivered).toContain("Repeating Tend work? Save it once with code.save and rerun it by name with code.run.")
+})
+
+test("Pi launches with Tend's presence and its code mode's rule appended to its system prompt", () => {
+  expect(deliveredGuidanceOf(pi())).toBe(presenceFor(PI_CODE_MODE))
+  expect(presenceFor(PI_CODE_MODE)).toStartWith(TEND_PRESENCE)
+  expect(() => pi().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" })).toThrow(/prepared presence/)
 })
