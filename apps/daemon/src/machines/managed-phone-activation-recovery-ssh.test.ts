@@ -152,7 +152,7 @@ test("an uncertain pre-marker write leaves admission fenced; absent-marker recov
   const { input, calls, admission, cleanup } = await world()
   const write = Promise.withResolvers<object>()
   const old = admission.issue({ rpc: () => write.promise,
-    view: async () => "", readSnapshots: async () => {}, openConversationStream: async () => new ReadableStream(),
+    view: async () => "", ping: async () => true, readSnapshots: async () => {}, openConversationStream: async () => new ReadableStream(),
   } as DaemonChannelClient)
   try {
     const pending = old.rpc("host.sync", {})

@@ -90,6 +90,7 @@ export type DaemonChannelClient = {
     sessionId: string,
     scope: DaemonScope,
   ): Promise<ReadableStream<Uint8Array>>
+  ping(options?: { readonly signal?: AbortSignal }): Promise<boolean>
   readSnapshots(handlers: {
     readonly onOpen: (identity: {
       daemonInstanceId: string
@@ -638,7 +639,7 @@ export const createDaemonChannelClient = (options: {
     else signal.addEventListener("abort", done, { once: true })
   })
 
-  const ping = async (generation: number, signal: AbortSignal): Promise<boolean> => {
+  const ping = async (generation: number | undefined, signal: AbortSignal | undefined): Promise<boolean> => {
     let release: (() => void) | undefined
     try {
       release = await options.holdLane?.()
@@ -805,6 +806,7 @@ export const createDaemonChannelClient = (options: {
         return receipt
       })
     },
+    ping: (callOptions) => ping(options.transportFailure?.snapshot(), callOptions?.signal),
     rpc: async (name, input, callOptions) => {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
       if (callOptions?.lane === "bulk" && bulkLane !== undefined) {

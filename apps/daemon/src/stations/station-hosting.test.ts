@@ -4273,6 +4273,7 @@ export default defineStation({
         throw new Error(`unexpected ${name}`)
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async (handlers) => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await handlers.onSnapshot({
@@ -4373,6 +4374,7 @@ export default defineStation({
         throw new Error(`unexpected ${name}`)
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async (handlers) => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await handlers.onSnapshot({
@@ -4641,6 +4643,7 @@ export default defineStation({
           : { remote: name }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async () => {},
     }
     const routed = createRemoteProcedureRouter({

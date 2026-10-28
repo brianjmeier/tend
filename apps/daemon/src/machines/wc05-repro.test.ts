@@ -64,7 +64,7 @@ const hostedWorld = async () => {
 const ownerRelay = (world: Awaited<ReturnType<typeof hostedWorld>>) => {
   const client: DaemonChannelClient = { registerPublicationOwner: async value => ({ version: 1, ownerId: value.ownerId, machineId: value.machineId }),
     rpc: (name, data, options) => world.origin.dispatch(name.slice("source-publications.".length) as never, options?.publicationCredential, data),
-    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, ping: async () => true, readSnapshots: async () => {} }
   const published = [{ stationId: "workers", generation: ownerGeneration }]
   const draftDigest = digestEncodedStationTransferFiles([{ path: "tend.station.ts", contents: world.draftBytes.toString("base64") }])
   const receiptOf = (requestId: string) => ({ requestId, stationId: "prs", sourceDigest: draftDigest, destinationName: "prs",

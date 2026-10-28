@@ -193,6 +193,7 @@ const world = (options?: {
       return { remote: name }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const localCalls: Array<{ name: string; input: unknown }> = []
@@ -668,6 +669,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
       return name === "sessions.archived" ? { sessions: [] } : { remote: name }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const routed = createRemoteProcedureRouter({
@@ -1600,6 +1602,7 @@ test("an action on a frozen row of an updating machine is refused with the updat
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: async (name) => { remoteCalls.push(name); return {} },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   let update: MachineUpdate | null = { label: "dev-brian", to: "0.0.1-alpha.86" }
@@ -1642,6 +1645,7 @@ test("a read on an updating machine is still forwarded to its client", async () 
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: async (name) => { remoteCalls.push(name); return { requests: [] } },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const routed = createRemoteProcedureRouter({
@@ -1965,6 +1969,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -2509,6 +2514,7 @@ test("archive refresh starts every remote read together and collects in stable m
         }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async () => {},
     })
   }
@@ -2590,6 +2596,7 @@ test("tool discovery starts every remote read together and preserves machine ord
         return { tools: [{ name: machineId }] }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async () => {},
     })
   }
@@ -2649,6 +2656,7 @@ test("archive refresh drains every started machine read before reporting the fir
           throw firstFailure
         },
         view: async () => "",
+        ping: async () => true,
         readSnapshots: async () => {},
         openConversationStream: async () => {
           throw new Error("no conversation stream in this fixture")
@@ -2664,6 +2672,7 @@ test("archive refresh drains every started machine read before reporting the fir
           throw new Error("second archive read failed")
         },
         view: async () => "",
+        ping: async () => true,
         readSnapshots: async () => {},
         openConversationStream: async () => {
           throw new Error("no conversation stream in this fixture")
@@ -2907,6 +2916,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
         return { restored: true }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async () => {},
     })
   }

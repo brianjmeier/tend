@@ -59,6 +59,7 @@ export const createManagedClientAdmission = (input: {
     return {
       rpc: (name, value, options) => tracked(handle, rpcKindOf(name, value), signal => raw.rpc(name, value, { ...options, signal }), options?.signal),
       view: (stationId, fingerprint, options) => tracked(handle, "read", signal => raw.view(stationId, fingerprint, { ...options, signal }), options?.signal),
+      ping: (options) => tracked(handle, "read", signal => raw.ping({ ...options, signal }), options?.signal),
       readSnapshots: (handlers) => tracked(handle, "read", signal => raw.readSnapshots({ ...handlers, signal,
         onOpen: identity => { if (handle.active) handlers.onOpen(identity) },
         onSnapshot: snapshot => handle.active ? handlers.onSnapshot(snapshot) : undefined,

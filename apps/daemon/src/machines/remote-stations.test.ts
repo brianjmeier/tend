@@ -106,6 +106,7 @@ for (const failureAt of ["sync", "activate"] as const) for (const publicationSyn
       throw new Error("unexpected host call")
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
@@ -177,6 +178,7 @@ for (const publicationSync of [true, false] as const) test(`unavailable confirme
       throw new Error("unexpected host call")
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
@@ -211,6 +213,7 @@ test("publication deployment binds each active generation and returns the actual
       return retained = { ...receipt, machine: peer, viewStatus: "failed" }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(), merger: createSnapshotMerger({ local: empty }),
@@ -280,6 +283,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
       throw new Error(`unexpected ${method}`)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
@@ -1959,6 +1963,7 @@ const fakeWorld = (
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "export default 'remote view'",
+    ping: async () => true,
     readSnapshots: async ({ signal, onClosed, onOpen, onSnapshot }) => {
       if (options?.streamEndsImmediately === true) {
         onClosed()
@@ -2183,6 +2188,7 @@ test("each accepted machine snapshot is retained, and the next coordinator shows
       ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: input.fingerprint }
       : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       await handlers.onSnapshot(accepted)
@@ -2281,6 +2287,7 @@ const twoMachineWorld = (options: { readonly updatingB: Promise<void>; readonly 
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal, onOpen, onSnapshot }) => {
       if (snapshot !== null) {
         onOpen({ daemonInstanceId: machine, streamId: "stream" })
@@ -2523,6 +2530,7 @@ test("a suspended generation fences an in-flight sync before it can restore a st
       return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: "fp-1" }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const machine: RemoteMachineHandle = {
@@ -2620,6 +2628,7 @@ test("a suspended generation fences the activation its sync has in flight", asyn
       return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const machine: RemoteMachineHandle = {
@@ -2672,6 +2681,7 @@ test("a suspended then resumed source cannot complete its older activation over 
       return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const machine: RemoteMachineHandle = {
@@ -2738,6 +2748,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal, onOpen, onClosed }) => {
       opens += 1
       onOpen({ daemonInstanceId: `daemon-${opens}`, streamId: `stream-${opens}` })
@@ -2831,6 +2842,7 @@ test("an untransferable local graph is refused before remote ownership or machin
       return {}
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const gateway: RemoteMachineGateway = {
@@ -2907,6 +2919,7 @@ test("remote sync never sends collected bytes that do not produce the authored f
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3019,6 +3032,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3118,6 +3132,7 @@ test("a delegated station keeps its remote record and overlays a failed local re
             revision: 1,
           },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       publishRemote = () => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
@@ -3251,6 +3266,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3348,6 +3364,7 @@ test("a hosted station stops exposing its stale client after the machine stream 
       return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {
       streamStarted = true
       await streamRelease.promise
@@ -3405,6 +3422,7 @@ const parkedRetirementWorld = async (reconnect: "client" | "unavailable" = "clie
       return answer(name, input)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ onOpen }) => {
       onOpen({ daemonInstanceId: "daemon-stale", streamId: "stream-stale" })
       staleStreamParked.resolve()
@@ -3418,6 +3436,7 @@ const parkedRetirementWorld = async (reconnect: "client" | "unavailable" = "clie
       return answer(name, input)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3530,6 +3549,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3668,6 +3688,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3769,6 +3790,7 @@ test("a restart retires a remotely owned station whose source disappeared while 
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3845,6 +3867,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -3952,6 +3975,7 @@ test("reconciliation drains every removed source before reporting the first reti
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4036,6 +4060,7 @@ test("same-id same-machine directory renames are ownership-only across live and 
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4123,6 +4148,7 @@ test("source ownership rejects a second directory before side effects and permit
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4215,6 +4241,7 @@ test("a remote edit whose activation was refused before a restart activates on t
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4303,6 +4330,7 @@ test("a version the host refuses to start stays a station outcome: it says why, 
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       void handlers.onSnapshot({
@@ -4382,6 +4410,7 @@ describe("a version a host refused to start", () => {
         return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 3 }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async ({ signal, onOpen, onSnapshot }) => {
         onOpen({ daemonInstanceId: machine, streamId: "stream" })
         await onSnapshot({ revision: 1, stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }] })
@@ -4502,6 +4531,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4617,6 +4647,7 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4714,6 +4745,7 @@ test("a lost activation response is recovered by the next sync without a reload"
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4817,6 +4849,7 @@ test("retained reload retries replay the exact remote activation invocation", as
       return receipt
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -4923,6 +4956,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
       return receipt
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -5067,6 +5101,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
       return receipt
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -5229,6 +5264,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
       return receipt
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -5313,6 +5349,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
             revision: 1,
           },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -5400,6 +5437,7 @@ test("relocating a station retires its old machine before syncing the new one", 
         }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async ({ signal }) => {
         await new Promise<void>((resolve) =>
           signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -5531,6 +5569,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
             revision: 1,
           },
     view: async (_stationId, fingerprint) => `source ${fingerprint}`,
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       streamAttempt += 1
       if (streamAttempt === 2) throw new Error("transient stream failure")
@@ -5708,6 +5747,7 @@ test("concurrent aliases for one canonical machine share one deployment and one 
             revision: 1,
           },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       streams += 1
       await new Promise<void>((resolve) =>
@@ -5834,6 +5874,7 @@ test("an initially unreachable declaration stays durable, and heals in the backg
       ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: input.fingerprint }
       : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       await handlers.onSnapshot({
@@ -5960,6 +6001,7 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const gateway: RemoteMachineGateway = {
@@ -6023,6 +6065,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -6077,6 +6120,7 @@ test("remote snapshots cache their immutable view before publication", async () 
       activeFingerprint: "fp-1",
     }),
     view: async () => "export default 'remote view'",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       deliver = () => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
@@ -6175,6 +6219,7 @@ test("remote view custody retains only semantic references and clears on retirem
       viewRequests.set(fingerprint, (viewRequests.get(fingerprint) ?? 0) + 1)
       return `source ${fingerprint}`
     },
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       publish = handlers.onSnapshot
@@ -6295,6 +6340,7 @@ test("remote view custody includes machine identity across relocation", async ()
               revision: 1,
             },
       view: async () => `export default ${JSON.stringify(machineId)}`,
+      ping: async () => true,
       readSnapshots: async (handlers) => {
         deliveries.set(machineId, () => {
           handlers.onOpen({
@@ -6405,6 +6451,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
       })
       throw new Error("the aborted view must not resolve")
     },
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       await handlers.onSnapshot({
@@ -6478,6 +6525,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
       activeFingerprint: input.fingerprint,
     }),
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       streamStarted()
       await new Promise<void>((resolve) =>
@@ -6537,6 +6585,7 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
       activeFingerprint: input.fingerprint,
     }),
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       streamStarted()
       await new Promise<void>((resolve) =>
@@ -6719,6 +6768,7 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
@@ -6803,6 +6853,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -6872,6 +6923,7 @@ test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted 
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
@@ -6965,6 +7017,7 @@ test("coordinator stop cancels and joins the activation an admitted sync has in 
       }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -7052,6 +7105,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -7149,6 +7203,7 @@ const pinnedWorld = async (options: {
           }
     },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -7310,6 +7365,7 @@ test("active ownership restart deploys each machine before any station reload wi
     openConversationStream: async () => { throw new Error("unexpected conversation") },
     rpc: async name => { calls.push(name); return {} },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async handlers => {
       handlers.onOpen({ daemonInstanceId: "updated-daemon", streamId: "restored" })
       await handlers.onSnapshot({ revision: 1, stations: [remoteStation("workers", "Workers", active.machineId)] })
@@ -7354,6 +7410,7 @@ test("suspended-only restart recovers session routing without awaiting lookup or
     openConversationStream: async () => { throw new Error("unexpected conversation") },
     rpc: async name => { calls.push(name); return {} },
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async handlers => {
       handlers.onOpen({ daemonInstanceId: "old-daemon", streamId: "retained" })
       await handlers.onSnapshot({ revision: 1, stations: [remoteStation("workers", "Remote workers", suspendedOwnership.machineId)] })
@@ -7410,6 +7467,7 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
       clients.set(id, {
         openConversationStream: async () => { throw new Error("unexpected conversation") },
         view: async () => "",
+        ping: async () => true,
         readSnapshots: async ({ signal }) => {
           await new Promise<void>(resolve => signal?.addEventListener("abort", () => resolve(), { once: true }))
         },
@@ -7593,6 +7651,7 @@ describe("carried trees", () => {
         return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async (handlers) => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         void handlers.onSnapshot({
@@ -7837,6 +7896,7 @@ test("a declared carry crosses to a real host, lands in its slot, and an edit ma
         throw new Error(`unexpected ${method}`)
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async (handlers) => {
         handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         void handlers.onSnapshot({ revision: 1, stations: [{ id: "workers", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, view: null, sessions: [], frame: null }] })
@@ -7982,6 +8042,7 @@ describe("a hosted station sync that cannot finish this pass", () => {
           : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
       },
       view: async () => "",
+      ping: async () => true,
       readSnapshots: async ({ signal, onOpen, onSnapshot, onClosed }) => {
         opens += 1
         onOpen({ daemonInstanceId: `daemon-${opens}`, streamId: `stream-${opens}` })
@@ -8089,12 +8150,12 @@ describe("a hosted station sync that cannot finish this pass", () => {
     }
   })
 
-  test("an activation that times out on the channel is retried when the machine answers again", async () => {
+  test("an activation that times out on the channel says the sync will retry, and is retried when the machine answers again", async () => {
     const world = retryWorld()
     try {
       world.failures.push("host.activate")
       await world.coordinator.syncStation(input)
-      expect(world.frame()?.kind).toBe("reconnecting")
+      expect(world.frame()).toEqual({ kind: "reload-failing", detail: expect.stringContaining("will retry when dev-brian answers") })
       await world.reconnect()
       expect(world.resyncs).toEqual([2])
       expect(world.frame()).toEqual({ kind: "reload-failing", detail: expect.stringContaining("will retry when dev-brian answers") })

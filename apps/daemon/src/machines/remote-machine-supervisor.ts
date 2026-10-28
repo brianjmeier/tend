@@ -39,7 +39,7 @@ export type RemoteMachineSupervisor = {
   linkGeneration(): number
   connect(): Promise<DaemonChannelClient | undefined>
   updatingTo(): string | null
-  unreachable(): void
+  probe(): void
   rearm(): void
   stop(): Promise<void>
 }
@@ -86,6 +86,8 @@ export const createRemoteMachineSupervisor = (options: {
   let stopped = false
   let stopping: Promise<void> | undefined
   let cleanupFailure: unknown
+  let probing: AbortController | undefined
+  let probedAt: number | undefined
 
   const completeRequest = (result: AttemptResult): void => {
     const request = requested
@@ -298,8 +300,25 @@ export const createRemoteMachineSupervisor = (options: {
     else if (!opened && closeReason !== "backpressure" && !redialing) failedOpens += 1
   })
 
+  const probe = (): void => {
+    const client = adoptedClient
+    const closeStream = abortStream
+    if (stopped || probing !== undefined || disconnectedSince !== undefined || client === undefined || closeStream === undefined) return
+    if (probedAt !== undefined && now() - probedAt < backoff.peek()) return
+    const controller = new AbortController()
+    probing = controller
+    probedAt = now()
+    void client.ping({ signal: controller.signal }).catch(() => false).then((answered) => {
+      probing = undefined
+      if (answered || controller.signal.aborted || stopped || adoptedClient !== client || abortStream !== closeStream) return
+      report(`[tend] machine ${options.machine.id} did not answer a link probe after a request failed; redialing its snapshot stream.`)
+      closeStream()
+    })
+  }
+
   const closeAdmission = () => {
     stopped = true
+    probing?.abort()
     abortStream?.()
     abortWait?.()
     completeRequest({ client: undefined })
@@ -375,7 +394,7 @@ export const createRemoteMachineSupervisor = (options: {
       return request.promise
     },
     updatingTo: () => update.to(),
-    unreachable: () => setState("reconnecting"),
+    probe,
     rearm: () => {
       if (stopped) return
       backoff.reset()

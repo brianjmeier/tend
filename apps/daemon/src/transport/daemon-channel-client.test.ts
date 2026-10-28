@@ -2529,3 +2529,17 @@ test("home grant transport uses the private machine route and accepts only an ex
   const bad = createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: "/tmp/private-machine.sock", machineId: projection.machineId, fetch: async () => Response.json({ ...receipt, digest: "0".repeat(64) }) })
   await expect(bad.replaceMachineGrants!(projection, token)).rejects.toBeInstanceOf(MachineUnavailable)
 })
+
+test("a ping says whether the remote daemon's forward answers its health check", async () => {
+  const world = deadlineFixture()
+  world.ping("answered")
+  expect(await world.client.ping()).toBe(true)
+  world.ping("failed")
+  expect(await world.client.ping()).toBe(false)
+  world.ping("silent")
+  const silent = world.client.ping()
+  await new Promise(resolve => setImmediate(resolve))
+  await world.clock.advance(20)
+  expect(await silent).toBe(false)
+  expect(world.paths).toEqual(["/v1/health", "/v1/health", "/v1/health"])
+})

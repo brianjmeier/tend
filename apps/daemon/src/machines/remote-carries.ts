@@ -70,7 +70,7 @@ const carryConflictRequestId = (slot: string, input: CarryConflictInput): string
 export const createRemoteCarries = (options: {
   readonly owner: CarryOwner
   readonly stopped: () => boolean
-  readonly unreachable: (machineId: string) => void
+  readonly probe: (machineId: string) => void
 }) => {
   const carried = new Map<string, ReadonlyMap<string, CarryStanding>>()
 
@@ -189,7 +189,7 @@ export const createRemoteCarries = (options: {
       } catch (error) {
         if (options.stopped()) return
         if (isMachineUnavailable(error, machine.id)) {
-          options.unreachable(machine.id)
+          options.probe(machine.id)
           return
         }
         standing.set(carry.slot, {

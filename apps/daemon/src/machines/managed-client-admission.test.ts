@@ -7,6 +7,7 @@ import { createManagedClientAdmission } from "./managed-client-admission"
 const client = (overrides: Partial<DaemonChannelClient> = {}): DaemonChannelClient => ({
   rpc: async () => ({ ok: true }),
   view: async () => "view",
+  ping: async () => true,
   readSnapshots: async () => {},
   openConversationStream: async () => new ReadableStream<Uint8Array>(),
   ...overrides,
@@ -196,6 +197,7 @@ test("fence joins a queued snapshot reader and a conversation header acquisition
   const release = Promise.withResolvers<void>()
   let snapshotAborted = false, streamOwnerClosed = false, lateClosed = 0
   const raw = client({
+    ping: async () => true,
     readSnapshots: async handlers => {
       snapshotStarted.resolve()
       await release.promise

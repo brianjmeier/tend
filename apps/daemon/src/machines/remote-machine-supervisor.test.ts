@@ -94,6 +94,7 @@ test("first contact adopts one client but stays provisioning until its prepared 
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (next) => {
       handlers = next
       await new Promise<void>((resolve) =>
@@ -146,6 +147,7 @@ test("an unavailable first convergence returns promptly and heals in the backgro
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       streamAttempts += 1
       await new Promise<void>((resolve) =>
@@ -193,6 +195,7 @@ test("an explicit connect cancels unavailable backoff and shares the next attemp
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -236,6 +239,7 @@ test("an immediate connect after unavailable skips a backoff not yet installed",
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -281,6 +285,7 @@ test("a fatal convergence is preserved for its caller and retried after the back
     },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -328,6 +333,7 @@ test("a cleanup failure parks the machine: no retry of its own, every connect re
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -379,6 +385,7 @@ test("three consecutive pre-open failures escalate once and both deployment and 
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       const behavior = behaviors[streamAttempts]
       streamAttempts += 1
@@ -445,6 +452,7 @@ test("opens that fail while the link redials reconnect the stream and never rede
     },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       const behavior = behaviors[streamAttempts]
       streamAttempts += 1
@@ -491,6 +499,7 @@ test("a link that needs sign-in says so and waits, without retrying, until a re-
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       streamAttempts += 1
       if (!signedIn) throw new ForwardNotListening({ machineId, reason: "auth-required" })
@@ -549,6 +558,7 @@ test("a sign-in that lands while a signed-out attempt is still failing is not lo
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       if (!signedIn) throw new ForwardNotListening({ machineId, reason: "auth-required" })
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
@@ -667,6 +677,7 @@ test("stop propagates a stream cleanup failure while dropping the adopted client
   },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       streamStarted()
       await new Promise<void>((resolve) =>
@@ -705,6 +716,7 @@ const fixtureClient = (
   rpc: inertRpc,
   view: async () => "",
   openConversationStream: async () => { throw new Error("unexpected conversation") },
+  ping: async () => true,
   readSnapshots,
 })
 
@@ -948,6 +960,7 @@ test("stop aborts an actual Unix socket fetch and releases its server stream", a
   const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, machineId, socketPath })
   const supervisor = fixtureSupervisor(async () => ({
     ...client,
+    ping: async () => true,
     readSnapshots: (handlers) => client.readSnapshots({
       ...handlers,
       onOpen: (identity) => { opened = true; handlers.onOpen(identity) },
@@ -1079,6 +1092,7 @@ test("a deterministic stream refusal parks automatic work until an explicit retr
     openConversationStream: async () => { throw new Error("unused") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       streams += 1
       if (streams === 1) throw fatal
@@ -1109,6 +1123,7 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       streamAttempts += 1
       if (mode === "refuse") throw new MachineUnavailable({ machineId, reason: "skew" })
@@ -1158,6 +1173,7 @@ test("a re-arm while the stream is up leaves no marker: the next drop still paus
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       streamAttempts += 1
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${streamAttempts}` })
@@ -1249,6 +1265,7 @@ test("a link that comes up speaks once, and a refused deploy stays silent", asyn
     },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ signal }) => {
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -1284,6 +1301,7 @@ const streamingClient = (): DaemonChannelClient & { readonly opened: () => boole
   let opened = false
   return {
     opened: () => opened,
+    ping: async () => false,
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
@@ -1334,6 +1352,7 @@ test("an updated machine counts the stations it is still building while its live
   const row = (id: string, frame: WireSnapshot["stations"][number]["frame"]) => ({ id, title: id, updatedRevision: 1, draw: null, view: null, sessions: [], frame })
   const client: DaemonChannelClient = {
     ...streamingClient(),
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
       await handlers.onSnapshot({ revision: 1, stations: [row("workers", null), row("pantry", building)] })
@@ -1426,6 +1445,7 @@ test("an update that lands and then loses its stream shows the failure, not the 
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => {
       reads += 1
       throw new MachineUnavailable({ machineId, reason: "slow-proxy" })
@@ -1454,6 +1474,7 @@ test("an update whose stream parks on a cleanup failure stops saying updating", 
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async () => { throw cleanup },
   }
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
@@ -1477,6 +1498,7 @@ test("a redeploy of the supervisor's own that converges again does not wait for 
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (handlers) => {
       reads += 1
       if (reads >= 2 && reads <= 4) throw unavailable()
@@ -1520,6 +1542,7 @@ test("a landed update waits for the new remote's first snapshot before it reads 
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async (next) => {
       handlers = next
       next.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
@@ -1541,7 +1564,7 @@ test("a landed update waits for the new remote's first snapshot before it reads 
   await supervisor.stop()
 })
 
-test("a call that finds an updating machine unreachable keeps the updating words, and after the update it reads reconnecting", async () => {
+test("a probe during an update keeps the updating words, and a probe the link does not answer after the update reads reconnecting", async () => {
   const client = streamingClient()
   const deploying = Promise.withResolvers<void>()
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
@@ -1560,13 +1583,13 @@ test("a call that finds an updating machine unreachable keeps the updating words
 
   const connected = supervisor.connect()
   await waitFor(() => snapshots.connectionState().kind === "updating")
-  supervisor.unreachable()
+  supervisor.probe()
   expect(snapshots.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
   deploying.resolve()
   await connected
   await waitFor(() => snapshots.connectionState().kind === "connected")
-  supervisor.unreachable()
-  expect(snapshots.connectionState().kind).toBe("reconnecting")
+  supervisor.probe()
+  await waitFor(() => snapshots.connectionState().kind === "reconnecting")
   await supervisor.stop()
 })
 
@@ -1577,6 +1600,7 @@ test("an update whose stream closes before it opens, for the reason that last fa
     openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
     rpc: inertRpc,
     view: async () => "",
+    ping: async () => true,
     readSnapshots: async ({ onClosed }) => { onClosed() },
   }
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
@@ -1600,5 +1624,95 @@ test("an update whose stream closes before it opens, for the reason that last fa
   waits.waits[0]!.release()
   await waitFor(() => deployments === 2 && waits.waits.length === 2)
   expect(snapshots.connectionState().kind).not.toBe("updating")
+  await supervisor.stop()
+})
+
+const pingingClient = (ping: () => Promise<boolean>) => {
+  let reads = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async () => { throw new MachineUnavailable({ machineId, reason: "deadline" }) },
+    view: async () => "",
+    ping,
+    readSnapshots: async (handlers) => {
+      reads += 1
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${String(reads)}` })
+      await handlers.onSnapshot(snapshot(1))
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  return { client, reads: () => reads }
+}
+
+test("a request that times out while the snapshot stream is open leaves the machine connected once its link answers a probe", async () => {
+  let pings = 0
+  const { client, reads } = pingingClient(async () => { pings += 1; return true })
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const states: string[] = []
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots: { ...snapshots, setState: (state) => { states.push(typeof state === "string" ? state : state.kind); snapshots.setState(state) } },
+    prepareSnapshot: async () => {},
+  })
+
+  await supervisor.connect()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  const generation = supervisor.linkGeneration()
+  await client.rpc("host.sync", {}).catch(() => supervisor.probe())
+  await waitFor(() => pings === 1)
+  await Bun.sleep(0)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  expect(states).not.toContain("reconnecting")
+  expect(supervisor.linkGeneration()).toBe(generation)
+  expect(reads()).toBe(1)
+  await supervisor.stop()
+})
+
+test("a probe the link does not answer closes and redials the snapshot stream, which reads reconnecting and then connected", async () => {
+  const waits = controlledWait()
+  let pings = 0
+  const { client, reads } = pingingClient(async () => { pings += 1; return false })
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const states: string[] = []
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots: { ...snapshots, setState: (state) => { states.push(typeof state === "string" ? state : state.kind); snapshots.setState(state) } },
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await supervisor.connect()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  const generation = supervisor.linkGeneration()
+  supervisor.probe()
+  await waitFor(() => snapshots.connectionState().kind === "reconnecting")
+  await waitFor(() => waits.waits.length === 1)
+  waits.waits[0]!.release()
+  await waitFor(() => reads() === 2 && snapshots.connectionState().kind === "connected")
+  expect(pings).toBe(1)
+  expect(supervisor.linkGeneration()).toBe(generation + 1)
+  await supervisor.stop()
+})
+
+test("many request timeouts at once send the link one probe", async () => {
+  let pings = 0
+  const answer = Promise.withResolvers<boolean>()
+  const { client } = pingingClient(async () => { pings += 1; return await answer.promise })
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots,
+    now: () => 0,
+    prepareSnapshot: async () => {},
+  })
+
+  await supervisor.connect()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  await Promise.all(Array.from({ length: 8 }, () => client.rpc("host.sync", {}).catch(() => supervisor.probe())))
+  answer.resolve(true)
+  await Bun.sleep(0)
+  supervisor.probe()
+  expect(pings).toBe(1)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
   await supervisor.stop()
 })

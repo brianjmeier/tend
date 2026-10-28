@@ -1127,7 +1127,7 @@ export const createRemoteStationCoordinator = (options: {
   const operations = scope.child()
   let publicationAuthorityGated = false
   let admittedOperations = 0
-  const unreachable = (machineId: string): void => machines.get(machineId)?.supervisor.unreachable()
+  const probe = (machineId: string): void => machines.get(machineId)?.supervisor.probe()
 
   function stop(): Promise<void> {
     return scope.close()
@@ -1254,7 +1254,7 @@ export const createRemoteStationCoordinator = (options: {
     }
   }
 
-  const carries = createRemoteCarries({ owner: options.carries, stopped: () => stopped, unreachable })
+  const carries = createRemoteCarries({ owner: options.carries, stopped: () => stopped, probe })
 
   const isUnavailable = (machineId: string, error: unknown): boolean =>
     isMachineUnavailable(error, machineId)
@@ -1444,7 +1444,7 @@ export const createRemoteStationCoordinator = (options: {
       } catch (error) {
         if (stopped || !current()) return false
         if (!isUnavailable(managed.machine.id, error)) throw error
-        managed.supervisor.unreachable()
+        managed.supervisor.probe()
         return false
       }
       ownership.recordRetirement(generation)
@@ -1710,7 +1710,7 @@ export const createRemoteStationCoordinator = (options: {
         } catch (error) {
           if (stopped || !current()) return
           if (isUnavailable(resolved.machine.id, error)) {
-            unreachable(resolved.machine.id)
+            probe(resolved.machine.id)
             if (publicationSync) throw error
             awaitMachine(input.stationId, resolved.machine)
             return
@@ -1767,7 +1767,7 @@ export const createRemoteStationCoordinator = (options: {
       } catch (error) {
         if (stopped || !current()) return
         if (isUnavailable(machine.id, error)) {
-          if (!isUploading) unreachable(machine.id)
+          if (!isUploading) probe(machine.id)
           if (publicationSync) throw error
           awaitMachine(input.stationId, machine)
           return
@@ -1817,7 +1817,7 @@ export const createRemoteStationCoordinator = (options: {
         } catch (error) {
           if (stopped || !current()) return
           if (isUnavailable(machine.id, error)) {
-            unreachable(machine.id)
+            probe(machine.id)
             if (publicationSync) throw error
             awaitMachine(input.stationId, machine)
             return

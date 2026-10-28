@@ -379,6 +379,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-224 — The main-thread watch names what held the thread, and a transcript read decodes once](upkeep/issues/224-main-thread-watch-names-what-held-the-thread.md) | bug | done |
 | [UPK-225 — One test budget per machine: the install gate goes first, and the named tests stop timing the machine](upkeep/issues/225-one-test-budget-per-machine.md) | bug | done |
 | [UPK-226 — The PRs tick names its phase and pull request, and skips a PR whose wait never answers](upkeep/issues/226-prs-tick-names-its-phase-and-skips-a-stalled-pr.md) | bug | done |
+| [UPK-227 — A request timeout probes the devbox's link instead of marking it "reconnecting"](upkeep/issues/227-a-request-timeout-probes-the-link-instead-of-marking-the-machine.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
