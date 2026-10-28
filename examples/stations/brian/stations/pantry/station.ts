@@ -9,7 +9,7 @@ import { PassStopped, passSteps } from "./lib/pass-step";
 import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, foldersIn, preflightOf, prepareWorkdir, reblockWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, type Pantry, type PoolStore } from "./pool";
-import { pantryCarriesOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
+import { maxRunningOf, pantryCarriesOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
 import type { PantryDraw } from "./view";
 
@@ -29,6 +29,7 @@ export type PantryIo = {
 
 export const createPantryStation = (settings: PantrySettings, io: PantryIo, workers = "workers") => {
 	const root = stateRoot(io.environment, "pantry");
+	const poolSettings = { ...DEFAULT_POOL_SETTINGS, maxRunning: maxRunningOf(settings) };
 	let pantry: Pantry | null = null;
 	const { within, current: stopOf } = activationScopeOf<AbortSignal>("Pantry");
 	const commandsOf = (tend: Tend<PantryDraw>): ManagedCommandRunner => {
@@ -62,7 +63,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			goldenWorkdirOf: (key) => stateRoot(io.environment, "pantry", "golden", key),
 			goldenFoldersOnDisk: () => foldersIn(stateRoot(io.environment, "pantry", "golden")),
 			workers,
-			settings: DEFAULT_POOL_SETTINGS,
+			settings: poolSettings,
 			newId: io.newId,
 			now: io.now,
 			memory: tend.memory,

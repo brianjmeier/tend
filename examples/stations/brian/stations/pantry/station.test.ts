@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { SettingsRefusal } from "tend";
 
-import { PANTRY_SETTINGS, pantrySettingsOf } from "./settings";
+import { maxRunningOf, PANTRY_SETTINGS, pantrySettingsOf } from "./settings";
 import { createPantryStation } from "./station";
 import { subtitleOf, type DrawnInstance } from "./view";
 
@@ -24,7 +24,15 @@ test("a Pantry configured with only its machine and setup loads, and its presses
 	expect(station.actions?.releaseLease).toMatchObject({ access: "user" });
 });
 
-test("a cap or an exclude list is no longer a Pantry setting, and naming one is a settings refusal carrying Pantry's settings", () => {
+test("the running cap reads as a whole number of databases, 8 unless set, and anything else is refused", () => {
+	expect(maxRunningOf(pantrySettingsOf(CARRIED))).toBe(8);
+	expect(maxRunningOf(pantrySettingsOf({ ...CARRIED, maxRunning: "12" }))).toBe(12);
+	for (const unreadable of ["0", "-1", "2.5", "eight"]) {
+		expect(() => maxRunningOf(pantrySettingsOf({ ...CARRIED, maxRunning: unreadable }))).toThrow(`Pantry's maxRunning must be a whole number of databases, at least 1; it reads "${unreadable}".`);
+	}
+});
+
+test("maxInstances or an exclude list is no longer a Pantry setting, and naming one is a settings refusal carrying Pantry's settings", () => {
 	let refusal: unknown = null;
 	try {
 		pantrySettingsOf({ ...CARRIED, maxInstances: "4" });

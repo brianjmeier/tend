@@ -104,6 +104,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			return { state: "waiting", ahead: memoryLine.indexOf(key) };
 		},
 		withdraw: async ({ key }) => { memoryLine.splice(0, memoryLine.length, ...memoryLine.filter((waiting) => waiting !== key)); },
+		machines: async () => ({ hosts: [{ machine: "devbox", local: true, memory: { totalBytes: 64e9, availableBytes: 19e9, floorBytes: 16e9, floor: "derived", waiting: 0 } }], unreachable: [] }),
 	};
 	const deps: Parameters<typeof createPantry>[0] = {
 		store: {
@@ -364,7 +365,7 @@ describe("a lease", () => {
 		await w.ask("a", "schema-2");
 		await w.pass();
 		await w.pass();
-		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start: ERROR: the migration broke You keep the database you hold." });
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start (ERROR: the migration broke). Pantry runs 1 database, leased to a name; 99.8 GB disk, 19.0 GB memory free. You keep the database you hold." });
 		expect(w.state().leases.map((lease) => lease.instance)).toEqual(["1"]);
 	});
 
@@ -387,7 +388,7 @@ describe("a lease", () => {
 		await w.ask("c", "schema-9");
 		await w.pass();
 		await w.pass();
-		expect(w.outcomeOf("c")).toMatchObject({ state: "refused", refusal: "The database failed to start: docker: Cannot connect to the Docker daemon" });
+		expect(w.outcomeOf("c")).toMatchObject({ state: "refused", refusal: "The database failed to start (docker: Cannot connect to the Docker daemon). Pantry runs 1 database, none leased; 99.8 GB disk, 19.0 GB memory free." });
 	});
 
 	test("a source that cannot come up is refused at once as the source's to fix, and no database is started for it", async () => {
@@ -729,8 +730,8 @@ describe("a new activation", () => {
 });
 
 describe("no cap", () => {
-	test("twenty asks with memory to spare all start; none waits for a slot", async () => {
-		const w = world();
+	test("twenty asks with memory to spare and room for twenty all start", async () => {
+		const w = world({ maxRunning: 20 });
 		w.schemas(...Array.from({ length: 20 }, (_, index) => `schema-${index}`));
 		for (let index = 0; index < 20; index += 1) await w.ask(`s-${index}`, `schema-${index}`, "isolated", "db");
 		const draw = await w.pass();
@@ -762,6 +763,58 @@ describe("no cap", () => {
 		expect(waiting.events.map((event) => event.text)).toContain("Stopped the shared database on :55321, the longest idle, to make room in memory; its data stays a day.");
 		w.memoryRuns(true);
 		expect(await w.granted("c")).toMatchObject({ state: "settled" });
+	});
+});
+
+describe("the running cap", () => {
+	test("at maxRunning a start waits for room, drawn so, rather than starting, and starts once a database stops", async () => {
+		const w = world({ maxRunning: 2 });
+		w.schemas("schema-1", "schema-2", "schema-3");
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.ask("b", "schema-2", "isolated", "db");
+		await w.granted("a", "isolated");
+		await w.granted("b", "isolated");
+		await w.ask("c", "schema-3", "isolated", "db");
+		await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1 db", "up pantry-3 db"]);
+		expect(w.memoryAsks.map((asked) => asked.key)).not.toContain("database 5");
+		expect(w.outcomeOf("c", "isolated")).toEqual({ state: "pending", progress: "waiting for another database to stop" });
+		await w.release("a");
+		expect(await w.granted("c", "isolated")).toMatchObject({ state: "settled" });
+		expect(w.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1 db", "up pantry-3 db", "up pantry-5 db"]);
+	});
+
+	test("a start at maxRunning stops the longest-idle shared database to make room", async () => {
+		const w = world({ maxRunning: 1 });
+		w.schemas("schema-1", "schema-2");
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		await w.release("a");
+		await w.pass();
+		await w.ask("b", "schema-2");
+		expect(await w.granted("b")).toMatchObject({ state: "settled" });
+		expect(w.state().instances.map((instance) => [instance.id, instance.state])).toEqual([["1", "stopped"], ["3", "ready"]]);
+	});
+});
+
+describe("a holder gone from Workers", () => {
+	test("its lease is released once Workers stops naming it, and its running database is freed when disk runs short", async () => {
+		const w = world();
+		w.schemas("schema-1", "schema-2");
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		w.later(MINUTE);
+		await w.renew([]);
+		await w.pass();
+		expect(w.state().leases).toEqual([]);
+		expect(w.state().instances).toMatchObject([{ id: "1", state: "ready" }]);
+		w.volumes.set("supabase_db_pantry-1", 2e9);
+		w.freeDisk(15e9 + 50e6);
+		await w.ask("b", "schema-2");
+		const draw = await w.pass();
+		expect(draw.events.map((event) => event.text)).toContain("Removed the shared database on :55121 and its data to keep disk free.");
+		expect(w.calls).toContain("stop /pantry/1 --no-backup");
+		expect(w.state().instances.map((instance) => instance.id)).not.toContain("1");
 	});
 });
 
@@ -1173,7 +1226,7 @@ describe("a port block something else holds", () => {
 		await w.ask("a", "schema-1");
 		await w.pass();
 		await w.pass();
-		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start: ERROR: the migration broke" });
+		expect(w.outcomeOf("a")).toMatchObject({ state: "refused", refusal: "The database failed to start (ERROR: the migration broke). Pantry runs no databases; 99.9 GB disk, 19.0 GB memory free." });
 		expect(w.calls.filter((call) => /^(up|reblock)/.test(call))).toEqual(["up pantry-1"]);
 	});
 });

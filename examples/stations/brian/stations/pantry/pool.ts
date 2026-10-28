@@ -91,6 +91,7 @@ export type PoolSettings = {
 	pausedTtlMs: number;
 	diskFloorBytes: number;
 	diskWaitMs: number;
+	maxRunning: number;
 };
 
 export const DEFAULT_POOL_SETTINGS: PoolSettings = {
@@ -102,6 +103,7 @@ export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 	pausedTtlMs: 24 * 60 * 60_000,
 	diskFloorBytes: 15e9,
 	diskWaitMs: 10 * 60_000,
+	maxRunning: 8,
 };
 
 export type PoolStore = { read(): Promise<PoolState>; write(state: PoolState): Promise<void> };
@@ -122,7 +124,7 @@ export type PoolDeps = {
 	settings: PoolSettings;
 	newId(): string;
 	now(): number;
-	memory: Pick<Tend["memory"], "ask" | "withdraw">;
+	memory: Pick<Tend["memory"], "ask" | "withdraw" | "machines">;
 };
 
 type BuildingGolden = Extract<Golden, { state: "building" }>;
@@ -151,6 +153,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const iso = (at: number) => new Date(at).toISOString();
 	const jobs = new Map<string, Promise<void>>();
 	const waitingForMemory = new Set<string>();
+	const waitingForRoom = new Set<string>();
 	const unremovable = new Set<string>();
 	const toldOnce = new Map<string, string>();
 	let diskError: string | null = null;
@@ -283,23 +286,30 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const startWhenMemoryAllows = async (state: PoolState): Promise<void> => {
 		const due = startsDue(state);
+		let running = state.instances.filter((instance) => instance.state === "ready").length + jobs.size;
+		const { maxRunning } = deps.settings;
+		waitingForRoom.clear();
 		for (const start of due) {
-			const decision = startOf(await deps.memory.ask({ key: start.key, bytes: start.bytes }));
-			if (decision.value === "start") {
+			const memory = running < maxRunning ? await deps.memory.ask({ key: start.key, bytes: start.bytes }) : null;
+			const decision = startOf({ running, maxRunning, memory }).value;
+			if (decision === "start") {
 				waitingForMemory.delete(start.key);
+				running += 1;
 				start.run();
-			} else {
+			} else if (decision === "wait for memory") {
 				waitingForMemory.add(start.key);
+			} else {
+				waitingForRoom.add(start.key);
 			}
 		}
-		for (const key of [...waitingForMemory].filter((held) => !due.some((start) => start.key === held))) {
+		for (const key of [...waitingForMemory].filter((held) => !due.some((start) => start.key === held) || waitingForRoom.has(held))) {
 			waitingForMemory.delete(key);
 			await deps.memory.withdraw({ key });
 		}
 	};
 
 	const roomMade = async (state: PoolState): Promise<PoolState> => {
-		const decision = roomOf(state, waitingForMemory.size > 0, new Set(jobs.keys())).value;
+		const decision = roomOf(state, waitingForMemory.size > 0 || waitingForRoom.size > 0, new Set(jobs.keys())).value;
 		if (decision.kind === "wait") return state;
 		const idle = decision.instance;
 		try {
@@ -344,6 +354,25 @@ export const createPantry = (deps: PoolDeps) => {
 		}
 	};
 
+	const freeMemory = async (): Promise<number | null> => {
+		try {
+			return (await deps.memory.machines()).hosts.find((host) => host.local)?.memory.availableBytes ?? null;
+		} catch {
+			return null;
+		}
+	};
+
+	const situationOf = async (state: PoolState): Promise<string> => {
+		const running = state.instances.filter(isRunning);
+		const leased = running.filter((instance) => leasesOn(state, instance.id).length > 0);
+		const holders = [...new Set(leased.flatMap((instance) => leasesOn(state, instance.id).map((lease) => lease.holder.name)))];
+		const leasedWords = leased.length === 0 ? ", none leased" : `, ${leased.length === running.length ? "" : `${leased.length} `}leased to ${listOf(holders)}`;
+		const runs = running.length === 0 ? "Pantry runs no databases" : `Pantry runs ${countWord(running.length, "database")}${leasedWords}`;
+		const [disk, memory] = await Promise.all([freeDisk(), freeMemory()]);
+		const free = [disk === null ? [] : [`${gigabytes(disk)} disk`], memory === null ? [] : [`${gigabytes(memory)} memory`]].flat();
+		return free.length === 0 ? `${runs}.` : `${runs}; ${free.join(", ")} free.`;
+	};
+
 	const refuse = async (pass: RequestPass, request: StationRequest, refusal: string): Promise<void> => {
 		await settleOnce(pass.tend.requests, request.id, { refusal });
 	};
@@ -361,7 +390,8 @@ export const createPantry = (deps: PoolDeps) => {
 		if (readiness.kind === "wait") return state;
 		const others = state.leases.filter((held) => held.id !== lease.id);
 		if (readiness.kind === "refuse") {
-			await refuseAsking(pass, request, others, lease, readiness.reason);
+			const reason = instance?.state === "failed" ? `${readiness.reason} ${await situationOf(state)}` : readiness.reason;
+			await refuseAsking(pass, request, others, lease, reason);
 			return released(state, [lease.id], "its database failed");
 		}
 		const configurationRequestId = configureRequestId(lease.id);
@@ -890,7 +920,9 @@ export const createPantry = (deps: PoolDeps) => {
 	const startingFor = (state: PoolState, lease: Lease): [string, WaitingFor][] => {
 		const instance = state.instances.find((candidate) => candidate.id === lease.instance);
 		if (lease.request === undefined || instance === undefined || (instance.state !== "preparing" && instance.state !== "starting")) return [];
-		return [[lease.request, waitingForMemory.has(memoryKeyOf(instance.id)) ? "memory" : "starting"]];
+		const key = memoryKeyOf(instance.id);
+		if (waitingForRoom.has(key)) return [[lease.request, "room"]];
+		return [[lease.request, waitingForMemory.has(key) ? "memory" : "starting"]];
 	};
 
 	const waitWords = (id: string, waitingFor: WaitingFor): string => (waitingFor === "disk" ? diskNotes.get(id) ?? WAITING_WORDS.disk : WAITING_WORDS[waitingFor]);

@@ -109,7 +109,9 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	const seeds = async () => {
 		while (jobs.length > 0) await jobs.shift();
 	};
-	const tend = { requests: kit.handle("workers"), sessions: { send }, manage } as unknown as WorkerTend;
+	const gone = new Set<string>();
+	const sessionAwait = async ({ session }: { session: { id: string } }) => (gone.has(session.id) ? { kind: "session" } : { kind: "timeout" });
+	const tend = { requests: kit.handle("workers"), sessions: { send, await: sessionAwait }, manage } as unknown as WorkerTend;
 	let board: { id: string; alive: boolean; displayName?: string; conversation?: { status: string } }[] = [];
 	const tick = () => databases.tick(tend, { ...kit.props("workers"), sessions: board });
 	const onBoard = (sessions: typeof board) => { board = sessions; };
@@ -139,7 +141,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	};
 	let releaseRuns = () => {};
 	const holdRuns = () => { runGate = new Promise((resolve) => { releaseRuns = resolve; }); return () => releaseRuns(); };
-	return { ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
+	return { goneFromTend: (sessionId: string) => { gone.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
 };
 
 const pantryServes = (session: string, leaseId = "l-1") => {
@@ -706,6 +708,17 @@ describe("a holder that exited", () => {
 		await s.later(30 * 60_000);
 		await s.tick();
 		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"], names: {} });
+	});
+
+	test("a holder Tend says is gone, though its roster entry stands, is no longer renewed, so Pantry releases its lease", async () => {
+		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
+		s.onBoard([]);
+		s.goneFromTend("worker-a");
+		await s.tick();
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], names: {} });
+		await s.later(60 * 60_000);
+		await s.tick();
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], names: {} });
 	});
 });
 

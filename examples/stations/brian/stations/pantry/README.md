@@ -57,10 +57,14 @@ answers the lease with the connect info.
   somebody's private instance) is stood in a clone of its own first, carrying
   the work it had not committed. A checkout Workers cannot name is the ask that
   is still refused (no roster record, no managed-clone metadata).
-- **No cap** — every lease is placed at once. Each start waits for its
+- **Running cap** — Pantry runs at most `maxRunning` databases at once (8
+  unless set). A start past it waits ("waiting for another database to stop")
+  without asking for memory. Under the cap each start waits for its
   machine's memory (`tend.memory.ask`, the bytes its need takes, no time
-  limit); while one waits, Pantry stops its longest-idle shared database and
-  keeps its data. The port blocks (`n ≤ 99`) are the only hard ceiling.
+  limit). While a start waits for either, Pantry stops its longest-idle shared
+  database and keeps its data. A start that fails anyway is refused with
+  docker's message and Pantry's state: how many databases run, how many are
+  leased and to whom, and the free disk and memory.
 - **Golden volumes** — every database starts from a copy of its schema's
   golden volume, never by replaying the migrations. A golden is keyed by the
   digest and the Supabase CLI version (the CLI picks the postgres image from
@@ -85,7 +89,8 @@ answers the lease with the connect info.
   its data inside a VM this machine's `df` cannot see, the page says so and no
   floor holds. If the start would leave less than 15 GB free, it removes what
   it owns, one thing at a time until there is room: the data of stopped shared
-  databases (oldest first), then goldens no database names (least recently
+  databases (oldest first), then running shared databases nobody leases
+  (longest idle first), then goldens no database names (least recently
   used first, never the one being copied). If that is not enough the ask waits
   ("waiting for disk") and is refused after 10 minutes as Pantry's trouble.
   Each pending ask's wait (its schema, disk, memory or its start) reaches the
@@ -162,6 +167,8 @@ request reaches only stations on its own daemon.
   stations directory is a link.
 - `carryRequestsTo` — the station asked when a carried file changed on the
   machine (Workers).
+- `maxRunning` — the most databases Pantry runs at once (default `8`), a whole
+  number of at least 1.
 
 Turn on Workers' `pantry` switch once Pantry is installed: it adds the
 `database`/`releaseDatabase` tools, the `worker-databases` skill and the

@@ -30,6 +30,7 @@ import {
 import { settleOnce } from "./lib/request-pass";
 import { inAgentShell } from "./lib/shell-agent";
 import { isExited } from "./lib/session-life";
+import { answeredGone } from "./lib/session-gone";
 
 type Seed = NonNullable<DatabaseAdapter["seed"]>;
 type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
@@ -138,6 +139,7 @@ export const createDatabases = (deps: {
 	let renewedAt = Number.NEGATIVE_INFINITY;
 	let renewedFor = "";
 	const exitedSince = new Map<string, number>();
+	const goneHolders = new Set<string>();
 
 	const adapterOf = (holder: DatabaseHolder): DatabaseAdapter => {
 		const adapter = holder.repository === undefined ? undefined : adapterFor(holder.repository, adapters);
@@ -398,9 +400,16 @@ export const createDatabases = (deps: {
 
 	const nameOf = (session: BoardSession): string | undefined => session.displayName?.trim() || session.callsign?.trim() || undefined;
 
-	const renewAskOf = async (sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[]; names: Record<string, string> }> => {
-		const standing = await deps.liveHolders();
+	const isGone = async (tend: WorkerTend, holder: string): Promise<boolean> => {
+		const sessionAwait = tend.sessions.await;
+		if (!goneHolders.has(holder) && sessionAwait !== undefined && await answeredGone(sessionAwait, holder)) goneHolders.add(holder);
+		return goneHolders.has(holder);
+	};
+
+	const renewAskOf = async (tend: WorkerTend, sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[]; names: Record<string, string> }> => {
 		const board = new Map(sessions.map((session) => [session.id, session]));
+		const standing: string[] = [];
+		for (const holder of await deps.liveHolders()) if (board.has(holder) || !(await isGone(tend, holder))) standing.push(holder);
 		for (const holder of [...exitedSince.keys()].filter((held) => !standing.includes(held))) exitedSince.delete(holder);
 		for (const holder of standing) {
 			const session = board.get(holder);
@@ -423,7 +432,7 @@ export const createDatabases = (deps: {
 		await tell(tend, ctx.asked);
 		await configure(tend, ctx.requests);
 		await sweep(tend.requests).catch((error) => report(`could not go through the clones Pantry configured: ${messageOf(error)}`));
-		const asked = await renewAskOf(ctx.sessions);
+		const asked = await renewAskOf(tend, ctx.sessions);
 		const askedFor = JSON.stringify(asked);
 		if (now() - renewedAt >= RENEW_MS || askedFor !== renewedFor) {
 			await tend.requests.open({ id: `renew-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RENEW, input: asked });

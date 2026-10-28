@@ -72,7 +72,7 @@ const world = async () => {
 		settings: DEFAULT_POOL_SETTINGS,
 		newId: () => String(++minted),
 		now: clock.now,
-		memory: { ask: async () => ({ state: "admitted" }), withdraw: async () => {} },
+		memory: { ask: async () => ({ state: "admitted" }), withdraw: async () => {}, machines: async () => ({ hosts: [], unreachable: [] }) },
 	});
 	const pantryPass = async () => {
 		await pantry.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry"), signal: new AbortController().signal } });

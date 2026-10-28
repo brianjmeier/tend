@@ -1,6 +1,6 @@
 /** What a pending ask waits on; Pantry writes its words on the ask as the request's progress. */
-export type WaitingFor = "schema" | "disk" | "memory" | "starting";
-export const WAITING_WORDS: Record<WaitingFor, string> = { schema: "preparing its schema", disk: "waiting for disk", memory: "waiting for memory", starting: "starting its database" };
+export type WaitingFor = "schema" | "disk" | "memory" | "room" | "starting";
+export const WAITING_WORDS: Record<WaitingFor, string> = { schema: "preparing its schema", disk: "waiting for disk", memory: "waiting for memory", room: "waiting for another database to stop", starting: "starting its database" };
 
 export type LeaseModeDrawn = "shared" | "isolated";
 

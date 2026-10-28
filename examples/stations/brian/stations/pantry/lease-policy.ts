@@ -38,7 +38,7 @@ type DiskFacts = { free: number | null; needed: number; floor: number; freeable:
 const disk = engineFor<DiskFacts>();
 const isUnread = disk.check("isUnread", "Pantry read its machine's free disk.", (facts) => facts.free === null);
 const hasRoom = disk.check("hasRoom", "Starting it would leave its machine under the disk floor.", (facts) => facts.free !== null && facts.free - facts.needed >= facts.floor);
-const hasFreeable = disk.guard("hasFreeable", "Pantry holds no stopped database or unused schema it can remove.", (facts): facts is DiskFacts & { freeable: Freeable } => facts.freeable !== null);
+const hasFreeable = disk.guard("hasFreeable", "Pantry holds no database nobody leases and no unused schema it can remove.", (facts): facts is DiskFacts & { freeable: Freeable } => facts.freeable !== null);
 const isWithinDiskWait = disk.wait("isWithinDiskWait", "The disk did not free up within the wait limit.", (facts) => facts.waitedMs <= facts.maxWaitMs);
 
 const DISK = disk.table<Disk>([
@@ -49,10 +49,15 @@ const DISK = disk.table<Disk>([
 ], disk.otherwise("refuse", () => ({ kind: "refuse" })));
 
 export const freeableOf = (state: PoolState, busy: { instances: ReadonlySet<string>; goldens: ReadonlySet<string> }, keep: string | null): Freeable | null => {
-	const stopped = state.instances
-		.filter((instance) => instance.mode === "shared" && instance.state === "stopped" && !busy.instances.has(instance.id) && !state.leases.some((lease) => lease.instance === instance.id))
+	const unheld = state.instances.filter((instance) => instance.mode === "shared" && !busy.instances.has(instance.id) && !state.leases.some((lease) => lease.instance === instance.id));
+	const stopped = unheld
+		.filter((instance) => instance.state === "stopped")
 		.sort((left, right) => (left.stoppedAt ?? "").localeCompare(right.stoppedAt ?? ""))[0];
 	if (stopped !== undefined) return { kind: "database", instance: stopped };
+	const idle = unheld
+		.filter((instance) => instance.state === "ready")
+		.sort((left, right) => (left.idleSince ?? "").localeCompare(right.idleSince ?? ""))[0];
+	if (idle !== undefined) return { kind: "database", instance: idle };
 	const unused = state.goldens
 		.filter((golden) => (golden.state === "ready" || golden.state === "failed") && golden.key !== keep && !busy.goldens.has(golden.key) && !state.instances.some((instance) => instance.golden === golden.key))
 		.sort((left, right) => left.lastUsedAt.localeCompare(right.lastUsedAt))[0];
@@ -78,21 +83,21 @@ export const placementOf = (
 };
 
 type Room = { kind: "stop"; instance: Instance } | { kind: "wait" };
-type RoomFacts = { isWaitingForMemory: boolean; idle: Instance | null };
+type RoomFacts = { isWaitingForRoom: boolean; idle: Instance | null };
 
 const room = engineFor<RoomFacts>();
-const isWaitingForMemory = room.check("isWaitingForMemory", "No database waits for memory.", (facts) => facts.isWaitingForMemory);
+const isWaitingForRoom = room.check("isWaitingForRoom", "No database waits for memory or for room under the running cap.", (facts) => facts.isWaitingForRoom);
 const hasIdleDatabase = room.guard("hasIdleDatabase", "No idle shared database can make room.", (facts): facts is RoomFacts & { idle: Instance } => facts.idle !== null);
 
 const ROOM = room.table<Room>([
-	room.branch("stop", [isWaitingForMemory, hasIdleDatabase], (facts) => ({ kind: "stop", instance: facts.idle })),
+	room.branch("stop", [isWaitingForRoom, hasIdleDatabase], (facts) => ({ kind: "stop", instance: facts.idle })),
 ], room.otherwise("wait", () => ({ kind: "wait" })));
 
 export const roomOf = (state: PoolState, isWaiting: boolean, inFlight: ReadonlySet<string>): Shown<Room> => {
 	const idle = state.instances
 		.filter((instance) => instance.mode === "shared" && instance.state === "ready" && !state.leases.some((lease) => lease.instance === instance.id) && !inFlight.has(instance.id))
 		.sort((left, right) => (left.idleSince ?? "").localeCompare(right.idleSince ?? ""))[0] ?? null;
-	return room.show(ROOM, { isWaitingForMemory: isWaiting, idle });
+	return room.show(ROOM, { isWaitingForRoom: isWaiting, idle });
 };
 
 type Readiness = { kind: "ready"; instance: Instance; connection: DatabaseConnect } | { kind: "wait" } | { kind: "refuse"; reason: string };
@@ -104,7 +109,7 @@ const hasFailed = readiness.guard("hasFailed", "The database has not failed.", (
 const isReady = readiness.guard("isReady", "The database is still starting.", (database): database is Instance & { state: "ready" } => database !== null && database.state === "ready");
 const hasConnection = readiness.guard("hasConnection", "The database has not supplied its connection yet.", (database): database is Instance & { connect: DatabaseConnect } => database !== null && database.connect !== undefined);
 
-const failedReason = (database: Instance): string => database.error === undefined ? LOST : `The database failed to start: ${database.error}`;
+const failedReason = (database: Instance): string => database.error === undefined ? LOST : `The database failed to start (${database.error}).`;
 
 const READINESS = readiness.table<Readiness>([
 	readiness.branch("lost", [isLost], () => ({ kind: "refuse", reason: LOST })),
@@ -138,14 +143,18 @@ const CONFIGURATION = configuration.table<Configuration>([
 
 export const configurationOf = (facts: ConfigurationFacts): Shown<Configuration> => configuration.show(CONFIGURATION, facts);
 
-export type StartDecision = "start" | "wait for memory";
+export type StartDecision = "start" | "wait for memory" | "wait for room";
 
-const starting = engineFor<{ memory: MemoryAskAnswer }>();
+type StartFacts = { running: number; maxRunning: number; memory: MemoryAskAnswer | null };
+const starting = engineFor<StartFacts>();
+const isUnderCap = starting.check("isUnderCap", "Pantry already runs as many databases as its running cap allows.", (facts) => facts.running < facts.maxRunning);
+const hasMemory = starting.wait("hasMemory", "Starting it now would leave its machine under the memory floor.", (facts) => facts.memory !== null && facts.memory.state === "admitted");
 const START = starting.table<StartDecision>([
-	starting.branch("start", [starting.wait("hasMemory", "Starting it now would leave its machine under the memory floor.", (facts) => facts.memory.state === "admitted")], () => "start"),
-], starting.otherwise("wait for memory", () => "wait for memory"));
+	starting.branch("start", [isUnderCap, hasMemory], () => "start"),
+	starting.branch("wait for memory", [isUnderCap], () => "wait for memory"),
+], starting.otherwise("wait for room", () => "wait for room"));
 
-export const startOf = (memory: MemoryAskAnswer): Shown<StartDecision> => starting.show(START, { memory });
+export const startOf = (facts: StartFacts): Shown<StartDecision> => starting.show(START, facts);
 
 const admission = engineFor<{ isAnswered: boolean }>();
 const ADMISSION = [admission.check("isPending", "This lease request is already answered.", (facts) => !facts.isAnswered)];
