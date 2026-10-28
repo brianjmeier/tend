@@ -6,34 +6,114 @@ It starts from the Phase 1 POC (`dioxus/crates/tend-app`) and uses the current
 daemon over its wire. It adds no daemon features. Where the design needs data
 the daemon lacks, the gap is listed under "Data the daemon lacks".
 
-## 1. Component map
+**All UI is on a board** (D19, README "The model"). The app has one kind of
+screen: a board, drawn from a template that places regions. Each region shows
+one catalog `View` (§5). Home, a garden, an agent, a code Tendy and Settings are
+five templates rendered by the same `Board` component. Home's template is fixed
+and ships with Tend, but it is a value like the others, not its own component
+tree. No code path branches on "is Home".
+
+## 1. Architecture
+
+### Module shape
+
+| Crate · module | Owns | Interface |
+|---|---|---|
+| `tend-wire` | Wire types generated from the catalogue and the app procedures | Types and their serde |
+| `tend-client` | The daemon connection, the board stream, procedure calls | `Client::call`, `Client::follow` |
+| `tend-app::template` | The five templates as constants: which regions, their desktop area, their order when stacked | `Template`, `Region`, the constants `HOME`, `GARDEN`, `AGENT`, `CODE_TENDY`, `SETTINGS` |
+| `tend-app::fill` | Turns a subject (what board is open) plus the daemon's data into a filled board: one `View` per region. Holds every view-model rule (state roll-up, pose, word). Takes an injected clock. | `fill(subject, data, now) -> Filled` |
+| `tend-app::board` | **The one renderer.** Lays regions out on a CSS grid on desktop and stacks them in one column under 640 px (container query, so the DOM is the same at both widths). An empty region takes no space. An unknown region kind draws the "can't show this" box. | `#[component] Board(board: Filled)` |
+| `tend-app::catalog` | `enum View` and its one `match`. Every region is a catalog component. | `#[component] Show(view: View)` |
+| `tend-app::nav` | The board path: open pushes, rise (Esc, or a breadcrumb step) pops. The breadcrumb draws the path. | `BoardPath`, `open`, `rise` |
+| `tend-app::face` | Sprite, scarf ring and state dot (§4) | `#[component] Face(...)` |
+
+The `board` module is deep: callers hand it a `Filled` and learn nothing about
+grid areas, container queries, stacking order or empty regions. The `template`
+module is data only. `fill` is the one place that knows what a region's source
+reads, so a new region kind is one `Source` arm in `fill` and, if it needs one,
+one `View` arm in `catalog`. The POC's fixed three-column `Screen` is deleted
+once slice 2 lands; its board and chat become the Agent template's regions.
+
+### Type sketch
+
+```rust
+// tend-app::template: values, no components.
+pub struct Template { pub name: &'static str, pub regions: &'static [Region] }
+pub struct Region { pub id: &'static str, pub source: Source, pub area: Area, pub stacked: u8 }
+pub struct Area { pub columns: (u8, u8), pub rows: (u8, u8) }
+pub enum Source {
+    Standup, Gardens, CodeTendies, Asks(AskScope), Chat, SettingsBand,   // Home
+    PlanGrid, Roster, Notes,                                              // Garden
+    Header, Drawn, Desk,                                                  // Agent (Chat, Asks too)
+    State, Log, Buttons,                                                  // Code Tendy
+    Section(SettingsSection),                                             // Settings
+}
+pub const HOME: Template;  pub const GARDEN: Template;  pub const AGENT: Template;
+pub const CODE_TENDY: Template;  pub const SETTINGS: Template;
+
+// tend-app::fill
+pub enum Subject { Home, Garden(StationId), Agent(SessionId), CodeTendy(StationId), Settings }
+pub struct Filled { pub template: &'static Template, pub views: Vec<(&'static str, View)> }
+pub fn template_of(subject: &Subject) -> &'static Template;
+pub fn fill(subject: &Subject, data: &Data, now: Instant) -> Filled;
+
+// tend-app::board and tend-app::nav
+#[component] pub fn Board(board: Filled) -> Element;
+pub struct BoardPath(Vec<Subject>);
+```
+
+`template_of` is a table from subject to template, not a branch on Home: Home's
+board goes through `fill` and `Board` exactly as a garden's does. `Subject`
+uses station ids while stations stand in for gardens and code Tendies (D8).
+
+### The five templates
+
+| Template | Regions | Who places them |
+|---|---|---|
+| **Home** | Stand-up (with the clock), garden cards, Home's code Tendies card, asks (collected from every agent's board), Tendy chat, settings band | Fixed, shipped with Tend |
+| **Garden** | Plan grid, roster (faces by scarf), notes ("Tendy stepped in", refusals) | From the garden's scarves; no rearranging at launch |
+| **Agent** | Header (state, presses, context), chat (the composer, or the terminal while taken over), the agent's asks, the regions the agent draws (its card and boards), desk | Fixed regions; the agent's drawn regions fill the drawn area in order |
+| **Code Tendy** | State, log, buttons. No chat. Used by Pantry, Tunnels, GitHub, the Safety gate and the Lander | Fixed |
+| **Settings** | One region per section; opened from Home's settings band | Fixed |
+
+Only the **top bar** sits outside a board: the breadcrumb (the board path), the
+asks count and "N agents moving" (pressing the count opens Home), ⌘K, and the
+toasts. It is the same on every board.
+
+## 2. Component map
 
 **Primitive** means unstyled `dioxus-primitives`. **dx** means a styled component
-copied in with `dx components add`. **Own** means our component.
+copied in with `dx components add`. **Own** means our component. Every row
+below is a region kind (a catalog `View`) or part of one, except the top bar.
 
 | Design element | Built from | Why own, where own |
 |---|---|---|
-| **Map** (home board, islands, zoom levels, breadcrumb) | Own `Camera`: CSS-transform pan/zoom, wheel, pinch, double-click to enter, Esc to rise, one camera per board. Breadcrumb is own markup. | No pan/zoom primitive exists. Spike 6 measured this approach at 60 fps with the stream on. |
-| Top bar (asks count, agents moving, clock) | dx `badge` and own row. The clock is injected. | |
+| **Board renderer** (every screen) | Own `Board`: CSS grid areas from each region's `Area`, a container query under 640 px that stacks regions in `stacked` order, empty regions dropped. | No layout primitive fits; it is a few dozen lines of CSS generation. |
+| Top bar (breadcrumb, asks count, agents moving) | dx `badge` and an own row. The breadcrumb is own markup over `BoardPath`. | |
 | Stand-up and "Tendy stepped in" notes | Catalog `Prose` and `Note` inside dx `card` | Agent-drawn content |
-| **Garden card** (island) | dx `card`, dx `badge` (state chip), a row of `Face`s with primitive `tooltip`, and dx `button` presses for "end met" (Confirm and close / Keep it open) and the suggested garden (Create it / Not now) | |
+| **Garden card** (Home region) | dx `card`, dx `badge` (state chip), a row of `Face`s with primitive `tooltip`, and dx `button` presses for "end met" (Confirm and close / Keep it open) and the suggested garden (Create it / Not now). Pressing the card opens the garden's board. | |
+| **Home's code Tendies card** | dx `card` with one row per code Tendy: `Face` (grey ring), name, one line of state. A row opens that code Tendy's board. | |
 | New garden, end condition | Primitive `dialog` and dx `input`/`textarea`. Delete garden uses primitive `alert_dialog`. | |
-| **Plan board grid** (tickets × steps) | Own `PlanGrid`: a CSS grid with `role="grid"`, a sticky ticket column, roving-tabindex arrow keys, and primitive `scroll_area` for overflow. Cells hold `Face` and a state word. Under 640 px, a container query switches the same `Grid` entry to one row per ticket, drawn as an own `StepTrack` of segments. | Primitives have only a 1-D `virtual_list`, and a plan board is tens of rows, so it needs no virtualisation. |
-| **Agent card with scarf** | Own `Face` (sprite, scarf ring, state dot; §3) wrapped in primitive `tooltip`. The agent header uses dx `badge`, dx `button`s (Take over, Restart now, Open PR), primitive `progress` (context), and read-only `checkbox` for findings. On the phone, primitive `tabs` switch Chat and Board. | The face is art, not a control. |
-| Agent board and conversation | The POC's SVG board and chat. The composer is a dx `textarea` that sends with `sessions.prompt`, the person's own turn and never mail, plus primitive `dropdown_menu` for the program and model menu. | The board and chat are already built. |
-| Take over | dxterm `TerminalView` over `sessions.attach` | Spike 4. No primitive. |
-| Desk (files, editor, reveal) | Primitive `collapsible` tree rows, CodeMirror kept as a web island (README), and a reveal chip in dx `badge` | No tree or editor primitive. |
-| **Ask item** | Own `AskCard`: options as dx `button`s showing label, consequence and the lean mark, a `radio_group` per question when there are several, a `textarea` for the person's own words, and an own `TimeLeft` hairline (a port of the kit's CSS keyframe). It answers through `sessions.answerAsk` optimistically, and a refusal rolls it back with its reason beside the card. The asks list groups by `wait` (blocks / assumption), and the answered rows carry Undo. A new ask arrives through primitive `toast` with an Answer press. | Composition. Both apps use one ask shape. |
-| **Tendy companion and chat tray** | Own `Tendy` launcher bottom-right (44 px target, sprite poses). The tray is an own non-modal panel driven by primitive `collapsible` and reuses the chat view. | The tray must leave the board usable, because Tendy draws on it. The dx `sheet` is a modal dialog. |
-| ⌘K jump | Primitive `combobox` in a `dialog` | Spike 1 proved both in WebKit. |
-| **Settings** (band and page) | The band is an own row of dx `badge`s along every board's foot. The page has a section nav (desktop: an own anchor list with scroll-spy; phone: grouped rows one tap deep). It uses dx `card` sections, primitive `select` (model per scarf, your hours), primitive `progress` (usage window), dx `button`s (Sign in again, Make it a base scarf, Keep it in Billing), and a `dialog` for "Pair another phone". The QR code is SVG from the `qrcode` crate. | |
+| **Plan grid** (Garden region) | Own `PlanGrid`: a CSS grid with `role="grid"`, a sticky ticket column, roving-tabindex arrow keys, and primitive `scroll_area` for overflow. Cells hold `Face` and a state word. In a container under 640 px the same `Grid` entry draws one row per ticket as an own `StepTrack` of segments. | Primitives have only a 1-D `virtual_list`, and a plan board is tens of rows, so it needs no virtualisation. |
+| **Agent header** | Own `Face` (sprite, scarf ring, state dot; §4) wrapped in primitive `tooltip`, dx `badge`, dx `button`s (Take over, Restart now, Open PR), primitive `progress` (context), and read-only `checkbox` for findings. | The face is art, not a control. |
+| **Chat region** (Agent and Home) | The POC's chat. The composer is a dx `textarea` that sends with `sessions.prompt`, the person's own turn and never mail, plus primitive `dropdown_menu` for the program and model menu. Home's chat region is bound to the Home Tendy (a chosen session until Tendy is on `main`). | Built in the POC. |
+| Take over | dxterm `TerminalView` over `sessions.attach`, drawn in the chat region in place of the conversation | Spike 4. No primitive. |
+| **Drawn region** (Agent) | The POC's SVG board inside an own `Camera`: CSS-transform pan/zoom, wheel, pinch, one camera per board, remembered per board. The agent's card (`sessions.draw`) is its own region beside it. | No pan/zoom primitive exists. Spike 6 measured this at 60 fps with the stream on. |
+| Desk region (files, editor, reveal) | Primitive `collapsible` tree rows, CodeMirror kept as a web island (README), and a reveal chip in dx `badge` | No tree or editor primitive. |
+| **Ask card** (Agent region; collected by Home's asks region) | Own `AskCard`: options as dx `button`s showing label, consequence and the lean mark, a `radio_group` per question when there are several, a `textarea` for the person's own words, and an own `TimeLeft` hairline (a port of the kit's CSS keyframe). It answers through `sessions.answerAsk` optimistically, and a refusal rolls it back with its reason beside the card. Home's asks region groups by `wait` (blocks / assumption), and answered rows carry Undo. In a container under 640 px the asks region shows one card at a time: pointer swipe plus visible Previous/Next buttons, "1 of 4", and "Read the whole ask". A new ask raises a primitive `toast` with an Answer press that opens the asking agent's board. | Composition. One ask shape everywhere. No swipe primitive exists. |
+| **Code Tendy regions** | State: `Face` and the state word. Log: catalog `List` of rows. Buttons: catalog `Press` entries as dx `button`s. | |
+| ⌘K jump | Primitive `combobox` in a `dialog`; Enter opens the board | Spike 1 proved both in WebKit. |
+| **Settings band** (Home region) | An own row of dx `badge`s; pressing one opens the Settings board at that section. | |
+| **Settings sections** (Settings regions) | dx `card` per section, primitive `select` (model per scarf, your hours), primitive `progress` (usage window), dx `button`s (Sign in again, Make it a base scarf, Keep it in Billing), and a `dialog` for "Pair another phone". The QR code is SVG from the `qrcode` crate. On desktop a section list of anchors with scroll-spy is one more region; stacked, it is the first region. | |
 | Refusals and rollbacks | Primitive `toast` | |
-| **Phone asks queue** | Own `CardStack` of `AskCard`s, with pointer swipe and visible Previous/Next buttons, a "1 of 4" count, and "Read the whole ask". Bottom nav (Board · Asks) is primitive `tabs`, and Tendy keeps its corner. The board's pull-up asks sheet is dx `sheet`. | No swipe primitive exists. |
 
-### Screens and states (checked against design v6)
+### Templates and states (checked against design v6)
 
 v6 draws five screens on desktop and phone: Home, a garden, an agent, an ask,
-and Settings. Each shows four states: **working, stalled, waiting on you,
+and Settings. Under D19 these are four templates plus the ask card, which is a
+region on the asking agent's board and in Home's asks region; the code Tendy
+template is new. Each shows four states: **working, stalled, waiting on you,
 done**. One view-model enum owns them, so no component picks a colour or a word
 on its own:
 
@@ -52,38 +132,40 @@ The face's accessible name is "<callsign>, <scarf>, <word>", so colour is never
 the only signal. **One check to add:** the amber dot sits next to the ochre
 reviewer ring (slot 3), and the red dot next to the rose spec-writer ring
 (slot 4). Add those two pairs to the kit's contrast test (`token-contrast.ts`)
-before slice 2, so the dot stays distinct from its ring.
+before slice 3, so the dot stays distinct from its ring.
 
-Each state resolves once to a **dot** (`none`, `you`, `stall`), a **pose** (§3)
-and a **plain word**. Leaves receive the resolved value.
+Each state resolves once, in `fill`, to a **dot** (`none`, `you`, `stall`), a
+**pose** (§4) and a **plain word**. Regions receive the resolved value.
 
-| | Working | Stalled | Waiting on you | Done |
+| Template · region | Working | Stalled | Waiting on you | Done |
 |---|---|---|---|---|
-| **Face** | Working pose, no dot | Quiet pose, red dot | Attentive pose, amber dot | Presenting once, no dot |
-| **Plan grid cell** (desktop) | Face, verb, callsign ("reading quiet-heron") | Face, "silent 18 min · Tendy restarting" | "asked you 10:02" in amber | "done", "2 rounds" or "merged Mon", muted, no face |
-| **Plan grid row** (phone) | One row per ticket: a track of step segments with the holder's face at the right, and "Build · fixing round 3 · PR #418" | Same, "silent 18 min · Tendy restarting" | "asked you · Spec" | "shipped" |
-| **Garden card** | "on track", "2 of 6 shipped", spend, faces | "1 stalled" in red, Tendy's line under it | "2 asks" in amber | **End met**: "Confirm and close" and "Keep it open" presses |
-| **Top bar and settings band** | "14 agents moving" | Not counted until Tendy hands it on | "4 asks" in amber | Shown in the stand-up |
-| **Asks** (screen 4) | n/a | n/a | Grouped "it blocks" / "carrying on with an assumption". Options carry a consequence line and the agent's **lean**, plus "your own words". TimeLeft runs to `answerBy`. | "Answered today" (by Tendy or by you), with **Undo** while its bar runs |
-| **Agent page** | Composer live, "last step 40s ago", Take over | Banner "No step for 18 minutes", **Take over** and **Restart now** | The ask inline above the composer | Read-only conversation, "Handed to review", the next holder named |
-| **Phone agent** | Chat / Board tabs, Take over | Same banner | Same inline ask | Same read-only |
+| **Face** (every template) | Working pose, no dot | Quiet pose, red dot | Attentive pose, amber dot | Presenting once, no dot |
+| **Top bar** | "14 agents moving" | Not counted until Tendy hands it on | "4 asks" in amber | Shown in the stand-up |
+| **Home · garden card** | "on track", "2 of 6 shipped", spend, faces | "1 stalled" in red, Tendy's line under it | "2 asks" in amber | **End met**: "Confirm and close" and "Keep it open" presses |
+| **Home · code Tendies card** | One line of state ("3 databases") | The row's word in red ("disk low", "devbox unreachable") | The row also comes up in the asks region | n/a |
+| **Home · asks** | n/a | n/a | Grouped "it blocks" / "carrying on with an assumption". Options carry a consequence line and the agent's **lean**, plus "your own words". TimeLeft runs to `answerBy`. Stacked: "1 of 4" with Previous/Next. | "Answered today" (by Tendy or by you), with **Undo** while its bar runs |
+| **Garden · plan grid cell** (desktop) | Face, verb, callsign ("reading quiet-heron") | Face, "silent 18 min · Tendy restarting" | "asked you 10:02" in amber | "done", "2 rounds" or "merged Mon", muted, no face |
+| **Garden · plan grid row** (stacked) | One row per ticket: a track of step segments with the holder's face at the right, and "Build · fixing round 3 · PR #418" | Same, "silent 18 min · Tendy restarting" | "asked you · Spec" | "shipped" |
+| **Agent · header and chat** | Composer live, "last step 40s ago", Take over | Banner "No step for 18 minutes", **Take over** and **Restart now** | The ask card region above the chat | Read-only conversation, "Handed to review", the next holder named |
+| **Code Tendy · state, log, buttons** | Face and word, log runs, buttons live | Red dot and word; after its one restart, "stopped". A stopped Safety gate also shows in the top bar as a Tend-wide outage. | A card in its asks, also collected by Home | n/a |
 
-Other v6 elements now in the map: a suggested garden ("Create it" / "Not now"),
-the Tendy tray (it wears no scarf at Home, D4), and the "new ask" notice with an
-Answer press. On the phone, the asks open "1 of 4" with Previous/Next, and
-"Read the whole ask" opens the full card. Settings has a section nav. Models are
-chosen per scarf, and base-scarf promotion uses a card with "Make it a base
-scarf" and "Keep it in Billing".
+Other v6 elements in the map: a suggested garden ("Create it" / "Not now") on
+Home's garden cards, the Home Tendy's chat region (the Tendy wears no scarf at
+Home, D4), and the "new ask" notice with an Answer press. Settings has a section
+list. Models are chosen per scarf, and base-scarf promotion uses a card with
+"Make it a base scarf" and "Keep it in Billing". On the phone every template is
+the same board stacked; there is no separate asks screen or bottom tabs.
 
-Attention travels up through one roll-up function (cell → garden → home). A WebKit
-test covers each column: render a fixture in that state and check the dot, the
-word and the accessible name at every level, at desktop and 390 px widths.
+Attention travels up through one roll-up function in `fill` (cell → garden →
+Home). A WebKit test covers each column: render a fixture in that state and
+check the dot, the word and the accessible name at every level, at desktop and
+390 px widths.
 
 Every dx component is pinned in `Dioxus.toml` (`[components] registry = { git, rev = "9a758255…" }`).
 We restyle each one on Tend's tokens and drop `dx-components-theme.css`. The copied
 source is ours, like the kit's `.tend-ui`.
 
-## 2. Design tokens: Tailwind v4 through dx
+## 3. Design tokens: Tailwind v4 through dx
 
 **Decision: Tailwind v4, compiled by dx's built-in Tailwind step**, from a
 `tend-app/tailwind.css` that holds a verbatim copy of the kit's token layer.
@@ -108,14 +190,14 @@ source is ours, like the kit's `.tend-ui`.
 - **Appearance.** The `data-appearance` attribute is set on `<html>` from the
   system appearance, as the kit does today.
 
-## 3. Sprites, animation and scarf colour
+## 4. Sprites, animation and scarf colour
 
 - **Atlas.** The bundle has five 1920×3072 atlases of about 5 MB each: canonical
   plus four scarf editions, four poses, 24 frames per pose. A pack step scales
   every frame uniformly, as the manifest's `rendering` rule allows, to 64×68 for
-  faces and 128×136 for the launcher. The step is the existing `pack-sprites.py`
-  with a scale flag; its output is committed under `tend-app/assets/` and loaded
-  with `asset!()`.
+  faces and 128×136 for the larger face in the chat region. The step is the
+  existing `pack-sprites.py` with a scale flag; its output is committed under
+  `tend-app/assets/` and loaded with `asset!()`.
 - **Animation without re-renders.** A build step turns `manifest.json` into CSS
   keyframes that change `background-position` at each frame's exact millisecond
   offset (frame durations differ, so `steps()` cannot express them). Presenting
@@ -130,48 +212,60 @@ source is ours, like the kit's `.tend-ui`.
   outline noise on the leaf and body, so the mask has to be drawn as a sixth
   edition (D3). Until it exists, a face is the canonical sprite with the design
   page's scarf ring. A garden-only scarf draws the ring dashed.
-- **Pose from state.** `WorkState` (§1) maps to pose in the view model, never
-  in the view: Working → Working, waiting on you → Attentive, done → Presenting
-  once, otherwise Quiet. The state dot is a separate layer from the sprite, so
-  it never needs art.
+- **Pose from state.** `WorkState` (§2) maps to pose in `fill`, never in the
+  view: Working → Working, waiting on you → Attentive, done → Presenting once,
+  otherwise Quiet. The state dot is a separate layer from the sprite, so it never
+  needs art.
 
-## 4. The catalog
+## 5. The catalog
 
-There is one `enum View`, deserialised from a station's `draw` (already a
-`serde_json::Value` on the snapshot) and rendered by one `match`. An unknown kind
-renders a visible "can't show this" box and is logged; it never blanks the view.
-The entries are generic, so no garden or ticket concept enters Tend's catalog:
+There is one `enum View`, deserialised from a station's `draw` or an agent's
+`sessions.draw` (already a `serde_json::Value` on the snapshot), or built by
+`fill` for the regions Tend draws itself. It is rendered by one `match`, so a
+region is a catalog component whoever filled it. An unknown kind renders a
+visible "can't show this" box and is logged; it never blanks the board. The
+entries are generic, so no garden or ticket concept enters Tend's catalog:
 
 `Stack`/`Row` (layout) · `Card` · `Heading` · `Prose` (HTML the daemon renders
 with comrak) · `List` · `Chip { state }` · `Face { session, scarf_slot, state }` (the
 renderer resolves `WorkState` to dot, pose and word, so a draw cannot pick its
 own colour) ·
-`Grid { columns, rows: [{ header, cells }] }` (the plan board) · `Ask { session,
+`Grid { columns, rows: [{ header, cells }] }` (the plan grid) · `Ask { session,
 ask }` (embeds the live ask) · `Note { by, at, text }` (stepped in, refused) ·
-`Progress` · `Board { session, board }` · `Conversation { session }` ·
-`Press { action }` (calls `actions.invoke`) · `TimeLeft { started_at, ms }`.
+`Progress` · `Board { session, board }` (a drawn board in its camera) ·
+`Conversation { session }` (chat and composer) · `Terminal { session }` (Take
+over) · `Desk { session }` · `Setting { id, label, value, control }` (a select,
+toggle, text or secret field; one write procedure per id) ·
+`Press { action }` (calls `actions.invoke`) · `TimeLeft { started_at, ms }` ·
+`Opens { subject }` (a press that opens another board).
 
-The map, settings band, breadcrumb, Tendy tray and asks queue are app chrome,
-not catalog entries.
+The top bar (breadcrumb, counts, ⌘K, toasts) is the only app chrome. The map,
+the settings band, the Tendy tray and the asks queue are no longer chrome: the
+first is gone, and the rest are regions.
 
-## 5. Gaps in dioxus-primitives
+## 6. Gaps in dioxus-primitives
 
 | Gap | Options | Plan |
 |---|---|---|
-| Zoomable canvas (pan, pinch, wheel, per-board camera) | (a) own CSS-transform camera (b) a canvas/WebGPU renderer | **a**. Spike 6 measured 60 fps. |
+| Region layout that stacks on the phone | (a) own: CSS grid areas plus a container query and `order` (b) a Rust branch on window width | **a**. One DOM at every width, so WebKit tests both by resizing. |
+| Zoomable canvas inside a drawn region (pan, pinch, wheel, per-board camera) | (a) own CSS-transform camera (b) a canvas/WebGPU renderer | **a**. Spike 6 measured 60 fps. |
 | 2-D grid with keyboard navigation | (a) own `role=grid` with roving tabindex (b) a table plus `virtual_list` rows | **a**. Add (b) if a garden passes ~200 tickets. |
-| Free drag (move islands) | (a) none: code lays out plan boards and Tendy tidies the map (b) own drag on `move_interaction` (c) `drag_and_drop_list` (1-D reorder only) | **a** at launch (D6). |
-| Swipe card stack (phone) | (a) own pointer swipe with buttons as the accessible path (b) buttons only | **a**. |
-| Non-modal side tray | (a) own panel with `collapsible` (b) a modal `sheet` | **a**. |
+| Free drag (move regions or cards) | (a) none: templates place regions and code lays out plan grids (b) own drag on `move_interaction` (c) `drag_and_drop_list` (1-D reorder only) | **a** at launch (D6). |
+| Swipe through the asks region when stacked | (a) own pointer swipe with buttons as the accessible path (b) buttons only | **a**. |
 | Time-left hairline | Port of the kit's CSS keyframe | Own. Small. |
-| Sprite with tinted scarf | Own `Face` (§3) | Own. |
-| Global ⌘K on desktop | (a) a document `keydown` handler (b) a native menu accelerator through Dioxus desktop | **b**, so it works with focus in any pane. |
+| Sprite with tinted scarf | Own `Face` (§4) | Own. |
+| Global ⌘K on desktop | (a) a document `keydown` handler (b) a native menu accelerator through Dioxus desktop | **b**, so it works with focus in any region. |
 
-## 6. Slices
+## 7. Slices
 
 Each slice starts with its failing test. Component tests run in Playwright WebKit
 against the web build; render tests use `dioxus-ssr`. A daemon test is `--ignored`
-and runs against the isolated daemon under `.cache/dioxus-poc/`.
+and runs against the isolated daemon under `.cache/dioxus-poc/`. From slice 2 on,
+every WebKit proof runs at desktop width and at 390 px, because the phone is the
+same board stacked; no slice adds a phone screen.
+
+The board renderer lands early (slice 2). Each later slice adds a template or
+region kinds to it, never a screen.
 
 **Wire types.** `tend-wire` is generated from both `packages/tend/src/catalogue.ts`
 and the app procedures in `apps/daemon/src/transport/procedures.ts`, so every
@@ -182,16 +276,17 @@ slice 0. The procedures each slice calls:
 | Slice | Procedures |
 |---|---|
 | 0 | board stream, `sessions.transcript` (already), the `hello` build id |
-| 3 | `stations.press` (stand-in garden presses) |
-| 4 | `sessions.openAsks`, `sessions.answerAsk`, `sessions.askOpen`, `sessions.withdrawAsk` |
-| 5 | `sessions.prompt`, `sessions.steer`, `sessions.abort`, `sessions.withdraw`, `sessions.recall`, `sessions.revive`, `sessions.rest`, `sessions.restart`, `sessions.rename`, `sessions.configure`, `sessions.archived`, `sessions.restore`, `sessions.delete`, `files.give` |
-| 6 | `sessions.attach` |
-| 7 | `sessions.desk`, `sessions.reveal` |
-| 8 | `board.patch`, `board.comments.*` |
-| 9 | `filters.read`, `filters.write`, `stations.actions` |
-| 11 | `sessions.programs`, `stations.models`, `stations.health`, `memory.machines`, `agents.policy`, `agents.configure`, `accounts.list/add/remove`, `credentials.list/enter`, `stations.configure`, `memory.configure`, `host.reload/restart/sync`, `updates.status/install/switch` |
-| 12 | `updates.*`, `host.release` |
-| 14 | `gateway.status/relay/configure/rekey`, `devices.pair/revoke` |
+| 4 | `stations.press` (stand-in garden presses) |
+| 5 | `sessions.openAsks`, `sessions.answerAsk`, `sessions.askOpen`, `sessions.withdrawAsk` |
+| 6 | `sessions.prompt`, `sessions.steer`, `sessions.abort`, `sessions.withdraw`, `sessions.recall`, `sessions.revive`, `sessions.rest`, `sessions.restart`, `sessions.rename`, `sessions.configure`, `files.give` |
+| 7 | `stations.actions`, `stations.press` (stand-in code Tendies' buttons) |
+| 8 | `sessions.attach` |
+| 9 | `sessions.desk`, `sessions.reveal` |
+| 10 | `board.patch`, `board.comments.*` |
+| 11 | `filters.read`, `filters.write`, `stations.actions` |
+| 13 | `sessions.programs`, `stations.models`, `stations.health`, `memory.machines`, `agents.policy`, `agents.configure`, `accounts.list/add/remove`, `credentials.list/enter`, `stations.configure`, `memory.configure`, `host.reload/restart/sync`, `updates.status/install/switch`, `sessions.archived`, `sessions.restore`, `sessions.delete` |
+| 14 | `updates.*`, `host.release` |
+| 16 | `gateway.status/relay/configure/rekey`, `devices.pair/revoke` |
 
 0. **Tokens and shell wiring.** Add `tailwind.css` with the copied tokens, Nix
    `tailwindcss` and the fonts, then restyle the POC with utilities. Widen the
@@ -205,8 +300,20 @@ slice 0. The procedures each slice calls:
    roll-up.
    *Proof:* SSR render of JSON fixtures. An unknown kind renders the box. A table
    test covers each state → dot, word and pose, and the roll-up (one stalled
-   cell makes the garden red and leaves the home count unchanged).
-2. **Face.** Add the scaled atlas, the generated keyframes, reduced motion,
+   cell makes the garden red and leaves the Home count unchanged).
+2. **Board renderer, templates and the board path.** Add `Template`, `Region`,
+   `Source`, `fill`, the `Board` renderer and `BoardPath` with the top bar's
+   breadcrumb. Open pushes onto the path; Esc and the breadcrumb rise. The POC's
+   board and chat become the Agent template's drawn and chat regions, and the
+   POC's `Screen` is deleted. Home's template is added as a constant with its
+   regions filled from fixtures.
+   *Proof:* SSR renders a fixture template and each region lands in its grid
+   area. WebKit at 1280 px and 390 px: the same DOM, regions placed on desktop
+   and stacked in `stacked` order on the phone, an empty region takes no space,
+   an unknown region kind draws the box. Home, Agent and a test-only template all
+   render through `Board` (the app has one route component). Opening and rising
+   update the breadcrumb.
+3. **Face.** Add the scaled atlas, the generated keyframes, reduced motion,
    the scarf ring in its D2 slot colour, and the state dot. The mask tint (D3)
    replaces the ring when the atlas lands. First, the kit's contrast test gains
    the dot/ring pairs.
@@ -214,59 +321,77 @@ slice 0. The procedures each slice calls:
    static frame under reduced motion, the right pose and dot per state, the
    scarf colour from `--color-station-N-mark`, and the accessible name
    "<callsign>, <scarf>, <word>".
-3. **Map.** Show stations as stand-in gardens (D8), islands with faces, the
-   camera, enter and rise, the breadcrumb and per-board camera memory. A
-   stand-in garden draws no colour of its own (D4). Its station's authored
-   React region is not rendered: it shows the catalog draw if the station emits
-   one, else the "can't show this" box.
-   *Proof:* unit tests of the camera math and the zoom-level model. A WebKit test
-   checks that double-click enters, Esc rises, returning restores the camera,
-   and no island carries a station colour.
-4. **Asks.** Add `AskCard`, `TimeLeft`, optimistic answering, the asks region
-   on the map, and the top-bar count. Also: secret (masked) answers, "Read the
-   whole ask" through `askOpen` (long fields, sign-in links), and a withdrawn ask
-   or a gone asker shown as closed. A permission-gate ask shows its command. A
-   new ask raises an in-app notice and a native notification.
+4. **Home and Garden templates, first cut.** Home's garden cards region with
+   stations as stand-in gardens (D8), the code Tendies card, the stand-up and
+   the top bar counts. A garden card opens the Garden template with its roster
+   (faces by scarf) and notes; the plan grid region draws the "can't show this"
+   box until slice 12. A stand-in garden draws no colour of its own (D4). Its
+   station's authored React region is not rendered: it shows the catalog draw
+   if the station emits one, else the box.
+   *Proof:* WebKit opens Home, presses a garden card, lands on its board with
+   "Home › <garden>" in the breadcrumb, and Esc returns to Home. No card carries
+   a station colour. At 390 px the same regions stack.
+5. **Asks.** Add `AskCard` and `TimeLeft` as the Agent template's asks region,
+   Home's asks region collecting every open ask, optimistic answering, and the
+   top bar count. Also: secret (masked) answers, "Read the whole ask" through
+   `askOpen` (long fields, sign-in links), and a withdrawn ask or a gone asker
+   shown as closed. A permission-gate ask shows its command. A new ask raises an
+   in-app notice and a native notification; Answer opens the asking agent's
+   board. Stacked, Home's asks region shows one card at a time with
+   Previous/Next and swipe.
    *Proof:* a wire fixture test per ask shape, then a daemon test: the seed
-   example raises an ask, a click answers it, and the asking session receives
-   the answer.
-5. **Agent level.** Zoom into a face to reach the board, chat and composer. **The
-   composer sends with `sessions.prompt`, the person's own turn, never
-   `sessions.send`, which is mail.** The composer covers Stop and Continue (the
-   stop rule, known-issues group 1), steer and queue, withdraw and recall, image
-   and file attachments, drafts that survive a dropped connection, and the
-   program and model menu. Chat rows cover tool output, thinking, compaction,
-   subagent cards, "said" markers and mail rows. The header has Revive, Rest,
-   Restart now and Rename. Downloads come through `files.give`. The Archive place
-   under Home restores or deletes. A code Tendy (D5) uses the same `Face`
-   sprite and has no chat tab: zooming in opens its log and its buttons.
+   example raises an ask, a click in Home's asks region answers it, the same
+   card closes on the agent's board, and the asking session receives the
+   answer. WebKit at 390 px answers with one tap.
+6. **Chat region and the Agent header.** The chat region with its composer on
+   the Agent template, and Home's Tendy chat region bound to a chosen session
+   until Tendy is on `main`. **The composer sends with `sessions.prompt`, the
+   person's own turn, never `sessions.send`, which is mail.** The composer
+   covers Stop and Continue (the stop rule, known-issues group 1), steer and
+   queue, withdraw and recall, image and file attachments, drafts that survive a
+   dropped connection, and the program and model menu. Chat rows cover tool
+   output, thinking, compaction, subagent cards, "said" markers and mail rows.
+   The header region has Revive, Rest, Restart now and Rename. Downloads come
+   through `files.give`.
    *Proof:* the POC self-check, extended: a typed message lands as the person's
    turn (a "said" marker by the person, not mail), and Stop leaves no turn
-   running. A fixture code Tendy renders its log and buttons and no composer.
-6. **Take over.** A terminal attach through `sessions.attach` into dxterm
-   (spike 4: one write per frame), on desktop and on the phone.
+   running. The same check passes in Home's chat region.
+7. **Code Tendy template.** State, log and buttons regions, no chat. Home's code
+   Tendies card opens it. Pantry and the Safety gate stand in as stations (D8);
+   their buttons are station actions. A Safety gate outage shows in the top bar.
+   *Proof:* a fixture code Tendy renders its state, log and buttons and no
+   composer. A daemon test presses a stand-in Pantry button from its board.
+8. **Take over.** A terminal attach through `sessions.attach` into dxterm
+   (spike 4: one write per frame), drawn in the chat region in place of the
+   conversation.
    *Proof:* a daemon test types into a live session's terminal and reads the
    echo. WebKit at 390 px gets the same attach.
-7. **Desk.** Files explorer, one open file, and reveal (`sessions.desk`,
-   `sessions.reveal`), beside the board and chat. CodeMirror is kept as the
-   editor, per the README.
+9. **Desk region.** Files explorer, one open file, and reveal (`sessions.desk`,
+   `sessions.reveal`) as a region on the Agent template. CodeMirror is kept as
+   the editor, per the README.
    *Proof:* a daemon test where an agent's reveal opens the file once and the chip
    shows it again. An edit in the file shows on the next read.
-8. **Board drawing.** Pen, shapes, arrows, text and eraser through `board.patch`.
-   Comments: pins, threads, resolve and drafts. Sandboxed HTML pages. Mermaid as
-   SVG rendered by the daemon (spike 5).
-   *Proof:* a WebKit drawing round-trip into the daemon's board, and a comment
-   thread resolved from the app.
-9. **⌘K and keys.** Search gardens, agents and asks by name, run verbs and
-   station actions, use filters saved per page, and the keyboard map (⌘B, ⌘W,
-   ⌘E, ⌘,).
-   *Proof:* WebKit filters by name, Enter navigates and the camera lands there,
-   and a saved filter survives a restart.
-10. **Plan board.** Add the `Grid`, `Face`, `Note` and `Press` entries, rendered
-    from a fixture draw until a station draws one.
-    *Proof:* SSR render of a fixture plan board. WebKit arrow keys move across
-    cells, and the screen reader names the ticket, the step and its holder.
-11. **Settings, read and edit.** The band, plus the page sections:
+10. **Drawn region: camera and drawing.** The camera (pan, zoom, pinch, per-board
+    memory) inside the drawn region. Pen, shapes, arrows, text and eraser through
+    `board.patch`. Comments: pins, threads, resolve and drafts. Sandboxed HTML
+    pages. Mermaid as SVG rendered by the daemon (spike 5). The agent's card
+    (`sessions.draw`) is its own region beside the boards.
+    *Proof:* unit tests of the camera math. WebKit: leaving and reopening the
+    agent's board restores its camera, a drawing round-trips into the daemon's
+    board, and a comment thread resolves from the app.
+11. **⌘K and keys.** Search gardens, agents, code Tendies and asks by name; Enter
+    opens that board. Run verbs and station actions, use filters saved per
+    board, and the keyboard map (⌘B, ⌘W, ⌘E, ⌘,; ⌘, opens Settings).
+    *Proof:* WebKit filters by name, Enter opens the board and the breadcrumb
+    shows its path, and a saved filter survives a restart.
+12. **Plan grid region.** Add the `Grid`, `Note` and `Press` entries to the
+    Garden template's plan grid region, rendered from a fixture draw until a
+    station draws one.
+    *Proof:* SSR render of a fixture plan grid. WebKit arrow keys move across
+    cells, the screen reader names the ticket, the step and its holder, and at
+    390 px the same draw shows one `StepTrack` row per ticket.
+13. **Settings template.** Home's settings band, and the Settings board it opens,
+    with one region per section:
     - agent programs and fallback, policy and ladders;
     - models;
     - account sign-in and credentials;
@@ -274,42 +399,56 @@ slice 0. The procedures each slice calls:
     - memory floor;
     - machines, with devbox presses (reconnect, sign-in, retry);
     - updates (install, switch);
+    - archived agents (restore or delete);
     - the system / light / dark appearance preference.
 
     The usage-window bar reads each conversation's `usageLimit`. Edits are
     optimistic and roll back on refusal.
-    *Proof:* a fixture test per section, and a daemon test per write: a ladder
-    change, a credential entry, a station setting, a host reload.
-12. **Updater and install handover.** Signing, staged swap, hold until idle,
+    *Proof:* a fixture test per section region, and a daemon test per write: a
+    ladder change, a credential entry, a station setting, a host reload. A band
+    press opens Settings at that section.
+14. **Updater and install handover.** Signing, staged swap, hold until idle,
     version floor and handover, ported from `native/tend-shell` onto Dioxus.
     *Proof:* an isolated install updates from build N to N+1 while holding for a
     running turn.
-13. **Desktop shell.** Single instance, window state, close-to-hide, Dock
+15. **Desktop shell.** Single instance, window state, close-to-hide, Dock
     reopen, external links and traffic lights.
     *Proof:* a second launch focuses the first. Window size survives a restart.
     **Usable desktop gardens app.**
-14. **Phone layout.** Same crate. It opens on the asks `CardStack`, with bottom
-    tabs, the board as a map, the pull-up sheet, and the native edit menu.
-    *Proof:* WebKit at 390 px: one tap answers an ask, and every desktop place,
-    Take over included, is reachable.
-15. **Phone runtime.** `dx` iOS and Android builds, pairing over the relay (a
-    Rust port of the Tauri pairing glue), deep links, the same-version rule, and
-    a signed IPA and APK with every install.
-    *Proof:* the Simulator answers an ask on an isolated daemon, a mismatched
-    version is refused, and a VoiceOver pass by hand.
+16. **Phone runtime.** `dx` iOS and Android builds, pairing over the relay (a
+    Rust port of the Tauri pairing glue), deep links that open a board path, the
+    native edit menu, the same-version rule, and a signed IPA and APK with every
+    install. It opens on Home, stacked.
+    *Proof:* the Simulator answers an ask in Home's asks region on an isolated
+    daemon, every template and Take over is reachable, a mismatched version is
+    refused, and a VoiceOver pass by hand.
 
 **Held for Brian's ruling, not in any slice:** budgets, one-off Workers
-(Errands), the autonomy rail on plan boards, the Safety checker, the PRs store
+(Errands), the autonomy rail on plan grids, the Safety checker, the PRs store
 port, the lead jobs, and every coverage-check "drop?" row.
 
 ## Data the daemon lacks
 
+- **Templates.** Nothing at launch: the five templates are Rust constants in
+  the app (D19), and the Garden template's roster comes from the snapshot. Once
+  gardens carry their own scarves, the daemon must say which scarves a garden
+  has so `fill` can build its roster.
+- **Region data.** Every region names the read that fills it in `fill`. Regions
+  with no read today render from fixtures: the stand-up, "stepped in" notes, the
+  code Tendies' state lines and logs, and a garden's notes.
+- **Agent-drawn regions.** `sessions.draw` gives a session one card and its
+  boards come through `board.patch`. An agent cannot draw several catalog
+  regions on its board. Until it can, the agent's drawn area holds its card and
+  its boards, in that order.
+- **Board identity for gardens and code Tendies.** A board opens by subject.
+  Sessions and stations have ids; gardens and code Tendies have none, so
+  stations stand in (D8).
 - **Gardens.** No create, goal, end condition, delete, per-garden scarves, or
   Home settings that new gardens start with. No Home garden with shared scarves. Until then,
   stations stand in.
 - **Code Tendies.** Nothing runs rules as a Tendy with a sprite, a log,
   buttons and the four states; stations do that work today. No "one restart,
-  then stop" per code Tendy.
+  then stop" per code Tendy. No common log read; each station draws its own page.
 - **Shared library.** No one library of tools and rules that gardens pick
   from; each station declares its own.
 - **Plan board.** No tickets × steps, no one-agent-per-cell claim, no hand-off
@@ -317,7 +456,7 @@ port, the lead jobs, and every coverage-check "drop?" row.
 - **Scarves.** A session has no role. The snapshot has no base or garden-only
   scarf, no rules on a scarf, no code-only flag, and nothing promotes one.
 - **Home Tendy.** Tendy is not on `main`, so there is no stand-up and no
-  "stepped in" notes. The tray binds to a chosen session until then.
+  "stepped in" notes. Home's chat region binds to a chosen session until then.
 - **Ask lean.** `AskOption` has `label` and `consequence`, but no field for the
   agent's recommended option. v6 marks one "lean".
 - **Undo an answer.** No verb in the catalogue takes back an answer. v6 shows
@@ -330,7 +469,7 @@ port, the lead jobs, and every coverage-check "drop?" row.
 - **Spend.** There is no spend per garden ("$9.10 today") and no cost so far
   per agent. Budgets are held for Brian.
 - **Account-wide usage window.** Each conversation has `usageLimit`
-  (`conversation-wire.ts:466`, utilisation), which slice 11 reads. There is no
+  (`conversation-wire.ts:466`, utilisation), which slice 13 reads. There is no
   per-account read of the window or its reset time, and nothing shows "takes
   over at 95%". The fallback ladder moves on a spent limit, and nothing
   aggregates sessions by month.
@@ -348,12 +487,12 @@ port, the lead jobs, and every coverage-check "drop?" row.
   longest gap.
 - **States.** Working, done and asked-you come from the snapshot (`status`,
   `question`, open asks). "Stalled" (15 minutes silent) and "waits for step"
-  have no wire field. Until they do, the view model derives stalled from the last
+  have no wire field. Until they do, `fill` derives stalled from the last
   revision time, through an injected clock.
 - **Your hours.** These live in station config (known-issues group 18), not in a
   Tend read. The design puts them in Settings.
 
-## 7. Decisions (decided by Brian 2026-10-28)
+## 8. Decisions (decided by Brian 2026-10-28)
 
 **D1. Tokens.** The kit's Tailwind token layer is copied into the Dioxus app
 and guarded by a drift test. The kit stays the one source.
@@ -397,3 +536,18 @@ is unchanged: the agent stays blocked, and the Home Tendy raises the ask once.
 Nothing is auto-answered, withdrawn or re-asked. This needs the wire's
 `answerBy` field and a once-per-ask raise (deduplicated on ask and reason,
 known-issues group 20). Until the field exists, the card shows no bar.
+
+**D19. All UI is on a board (numbered as on the design page) (decided by Brian 2026-10-28).** There is one kind
+of screen: a board drawn from a template that places regions, each region a
+catalog component. Home's template is the most powerful and is fixed, but it is
+a template, not a special case; no code path branches on "is Home". The
+templates are Home (stand-up, garden cards, Home's code Tendies card, asks,
+Tendy chat, settings band), Garden (plan grid, roster, notes; from the garden's
+scarves; no rearranging at launch), Agent (chat plus the regions the agent
+draws), Code Tendy (log, buttons and state; no chat; Pantry, Tunnels, GitHub,
+the Safety gate, the Lander) and Settings (fixed, opened from Home's band; its
+sections are regions). Asks are card regions on the asking agent's board, and
+Home's asks region collects them; there is no asks screen. Chat is a region
+everywhere; there is no overlay tray. The phone renders the same boards with
+regions stacked in one column. Navigation opens boards, and the breadcrumb is
+the board path.

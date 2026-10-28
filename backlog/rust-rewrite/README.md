@@ -46,6 +46,16 @@ restart, then it stops; this is new code (today the Safety reviewer restarts
 forever with backoff). A stopped Safety gate shows as a Tend-wide outage,
 because every gated call then fails closed.
 
+**All UI is on a board** (Brian 2026-10-28). There is one kind of screen: a
+board, drawn from a template that places regions, and each region is a catalog
+component. Home's board is the most powerful and its template is fixed, but it
+is just a template, not a special case: no code path branches on "is Home". The
+templates are Home, Garden, Agent, Code Tendy and Settings. Settings, Pantry,
+Tunnels, gardens and asks all live on boards: an ask is a card region on the
+asking agent's board, and Home's asks region collects them. Chat is a region
+everywhere. The phone renders the same boards with the regions stacked in one
+column. Navigation opens boards, and the breadcrumb is the board path.
+
 **Gone as concepts:** "core" (the runtime is just Tend; the part an agent
 reaches is the tools every Tendy has), "utility", "machine service", "garden
 code", and a Plan board utility.
