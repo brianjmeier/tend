@@ -339,6 +339,20 @@ const readDepartures = (text: string | null): Map<number, Departure> => {
   }
   return departures
 }
+const handoffPath = (statePath: string) => `${statePath}.handoffs.json`
+const handoffText = (handoffs: Map<number, string>) => JSON.stringify({ version: 1, handoffs: Object.fromEntries(handoffs) })
+const readHandoffs = (text: string | null): Map<number, string> => {
+  if (text === null) return new Map()
+  const value = JSON.parse(text) as { version?: number; handoffs?: Record<string, unknown> }
+  if (value.version !== 1 || !isRecord(value.handoffs)) throw new Error("Invalid PR handoffs file.")
+  const handoffs = new Map<number, string>()
+  for (const [key, sessionId] of Object.entries(value.handoffs)) {
+    const pr = Number(key)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof sessionId !== "string" || sessionId === "") throw new Error("Invalid PR handoffs file.")
+    handoffs.set(pr, sessionId)
+  }
+  return handoffs
+}
 const pushRefusalOf = (pr: PullRequest): string | null => {
   const { landing } = pr.memory
   const n = pr.gh.number
@@ -487,6 +501,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
   let departures = new Map<number, Departure>()
+  let handoffs = new Map<number, string>()
   const finishedFixers = new Map<string, { n: number; session: Session }>()
   const quietFiled = new Set<string>()
   let sessionNames = new Map<string, string>()
@@ -528,6 +543,16 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       edit(next)
       await io.file.write(departurePath(io.settings.statePath), departureText(next))
       departures = next
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const changeHandoffs = (edit: (next: Map<number, string>) => void): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(handoffs)
+      edit(next)
+      await io.file.write(handoffPath(io.settings.statePath), handoffText(next))
+      handoffs = next
     })
     approvalTail = task.catch(() => {})
     return task
@@ -699,6 +724,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await postOnce(pr.gh.number, noteMarker("revision", requestId), findingsComment(requestId, findings))
     await outer.revisions.open(requestId, { pr: pr.gh.number, head: pr.gh.head, branch: pr.gh.headRef, brief, movingSession: moving?.id ?? null })
     if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
+    await changeHandoffs((next) => { next.delete(pr.gh.number) })
   }
   const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, progress: runComments, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, workflowScope: { refused: scopeRefused }, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
@@ -838,7 +864,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
   const handedTo = (n: number): string | null => {
     const fixer = core.memoryOf(n).sessions.fix
-    return fixer?.adopted === true && !departures.has(n) ? fixer.id : null
+    return handoffs.get(n) ?? (fixer?.adopted === true && !departures.has(n) ? fixer.id : null)
   }
   const settledOf = (n: number): string[] => {
     const memory = core.memoryOf(n)
@@ -849,6 +875,12 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
   const handBackSettled = async () => {
     for (const pr of openPrs()) await leases.handBack(pr.gh.number, settledOf(pr.gh.number))
+  }
+  const handOffHanded = async () => {
+    const open = new Set(openPrs().map((pr) => pr.gh.number))
+    const gone = [...handoffs.keys()].filter((n) => !open.has(n))
+    if (core.read().subjects.length > 0 && gone.length > 0) await changeHandoffs((next) => { for (const n of gone) next.delete(n) })
+    for (const [n, sessionId] of handoffs) if (open.has(n)) await leases.handOff(n, sessionId)
   }
   const readLeased = async (): Promise<GitHubFacts[]> => {
     const facts = await readAllPages()
@@ -1176,6 +1208,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await syncFilings()
     await letGoRestored()
     await handBackSettled()
+    await handOffHanded()
     freshRead = null
     try { await core.tick() }
     catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
@@ -1548,6 +1581,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not say on #${n} why it went to Workers: ${messageOf(error)}.` }) }
     const departure: Departure = { sessionId: fixer.id, by: sender.kind, reason }
     await changeDepartures((next) => { next.set(n, departure) })
+    await changeHandoffs((next) => { next.delete(n) })
     if (!fixer.running) {
       try {
         const sent = await depart(n, fixer)
@@ -1589,6 +1623,8 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const departure = departures.get(n)
     if (departure?.left === true && departure.by !== "station") await core.actions.reopen(n, policyRouteOf(n, "self-review"))
     await core.actions.adopt(n, "fix", { ...session, adopted: true })
+    await changeHandoffs((next) => { next.set(n, session.id) })
+    await leases.handOff(n, session.id)
   }
 
   const owesFixOnPress = (pr: PullRequest, pressed: PullRequest["memory"]) => {
@@ -1839,6 +1875,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
     departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
+    handoffs = readHandoffs(await io.file.read(handoffPath(io.settings.statePath)))
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))

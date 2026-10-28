@@ -170,6 +170,30 @@ describe("moving a lease", () => {
 		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
 	});
 
+	test("a session asking for a lease whose holder hands the PR to Pull Requests gets it, and both hear", async () => {
+		const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }, { sessionId: "sess-mink", slot: "sess-mink", branch: "brian/the-6240" }] });
+		stands.push(tend);
+		await tend.tick();
+		await tend.press.askLease(4058, "sess-mink", "I answer a review thread on #4058.");
+		await tend.adopt(4058, PUFFIN);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: "sess-mink", name: "sess-mink" });
+		expect(tend.leases.told()).toEqual(expect.arrayContaining([
+			expect.objectContaining({ to: "sess-mink", body: expect.stringContaining("#4058's lease is yours") }),
+			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("You no longer hold #4058") }),
+		]));
+	});
+
+	test("with no one asking, a holder that hands its PR to Pull Requests leaves the lease with the station and hears it", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		await tend.adopt(4058, PUFFIN);
+		await tend.tick();
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("You no longer hold #4058") })]);
+	});
+
 	test("archiving the holder of a draft lets its lease go, and another session that asks for it gets it", async () => {
 		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
 		await tend.tick();

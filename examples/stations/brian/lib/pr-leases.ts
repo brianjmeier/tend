@@ -75,10 +75,10 @@ export type LeaseFacts = {
 	book: LeaseBook;
 };
 
-type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; handed: SessionHolder | null; settledHolder: boolean; standing: boolean; worker: SessionHolder | null; pusher: SessionHolder | null };
+type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; handedHolder: boolean; settledHolder: boolean; standing: boolean; worker: SessionHolder | null; pusher: SessionHolder | null };
 type HolderRow = { name: string; holds: (f: HolderFacts) => boolean; holder: (f: HolderFacts) => Holder | null };
 const HOLDER_ROWS: readonly HolderRow[] = [
-	{ name: "handed to PRs", holds: (f) => f.handed !== null, holder: (f) => f.station },
+	{ name: "handed to PRs", holds: (f) => f.handedHolder, holder: (f) => f.station },
 	{ name: "its own lane settled", holds: (f) => f.settledHolder, holder: (f) => f.station },
 	{ name: "back in Workers", holds: (f) => f.lease?.holder?.kind === "station" && f.pr.isDraft && f.worker !== null, holder: (f) => f.worker },
 	{ name: "station holds", holds: (f) => f.lease?.holder?.kind === "station", holder: (f) => f.lease!.holder },
@@ -115,14 +115,14 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const holding = lease?.holder ?? null;
 		const push = lease === null || lease.head === pr.head ? null : pushOnto(facts, pr.branch, lease.headAt);
 		const live = (id: string) => facts.alive.find((session) => session.id === id) ?? null;
-		const handedTo = facts.handed.find((handed) => handed.pr === pr.number);
+		const isHanded = (id: string) => facts.handed.some((handed) => handed.pr === pr.number && handed.sessionId === id);
 		const isSettled = (id: string) => facts.settled.some((settled) => settled.pr === pr.number && settled.sessionId === id);
 		const holder = holderFor({
 			pr, lease, station,
-			handed: handedTo === undefined ? null : { kind: "session", id: handedTo.sessionId, name: handedTo.sessionId },
+			handedHolder: holding?.kind === "session" && isHanded(holding.id),
 			settledHolder: holding?.kind === "session" && isSettled(holding.id),
 			standing: holding?.kind === "session" && live(holding.id) !== null,
-			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && !isSettled(on.session.id))?.session ?? null,
+			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && !isSettled(on.session.id) && !isHanded(on.session.id))?.session ?? null,
 			pusher: holding === null && push !== null ? live(push.sessionId) : null,
 		});
 		const pending = lease?.pending ?? null;

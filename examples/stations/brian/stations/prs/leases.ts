@@ -193,6 +193,7 @@ const keepGated = async (io: Io, unguarded: Unguarded, book: LeaseBook, prs: rea
 	}
 };
 
+const handedOffWords = (pr: number, next: Holder) => `You no longer hold #${pr}'s lease: you handed #${pr} to Pull Requests, and ${holderName(next)} holds it now. Do not push to its branch; ask for it again with actions.prs.askLease({ pr: ${pr}, why }) if you must.`;
 const isHeldBy = (holder: Holder | null, sessionId: string) => holder?.kind === "session" && holder.id === sessionId;
 
 export type GateInput = { name: string; file?: string; check?: string };
@@ -214,6 +215,20 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		if (!isHeldBy(lease.holder, sessionId)) throw new Error(`Only #${pr}'s lease holder does this, and that is ${lease.holder === null ? "no one" : holderName(lease.holder)}.`);
 		return lease;
 	};
+	const station: Holder = { kind: "station", id: leases.station };
+	const passedOn = async (pr: number, moves: (book: LeaseBook) => boolean, otherwise: Holder | null) => {
+		const { alive } = await leases.sessions();
+		const now = at();
+		const passed = await leases.settle((book, keepers) => {
+			if (!moves(book)) return { book, keepers, result: { moved: false, next: null, first: null } };
+			const first = firstAskOf(keepers, pr, alive);
+			const next: Holder | null = first?.by ?? otherwise;
+			return { book: withHolder(book, pr, next, now), keepers: first === null ? keepers : withoutAsks(keepers, pr), result: { moved: true, next, first } };
+		});
+		const { first } = passed;
+		if (first !== null) await leases.tell({ to: first.by.id, requestId: requestIdFrom("lease-granted", pr, now), body: grantedWords(pr, first) }).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
+		return { ...passed, now };
+	};
 	return {
 		handBack: (pr: number, settled: readonly string[]) => leases.mutate((book) => {
 			const holder = leaseOf(book, pr)?.holder ?? null;
@@ -225,17 +240,13 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { book: withDelegated(book, pr, verbs), result: { pr, delegated: [...verbs] } };
 		}),
 		release: async (pr: number, sessionId: string) => {
-			const { alive } = await leases.sessions();
-			const now = at();
-			const released = await leases.settle((book, keepers) => {
-				holderOnly(book, pr, sessionId);
-				const first = firstAskOf(keepers, pr, alive);
-				const next: Holder | null = first?.by ?? (isDraftOf(pr) ? null : { kind: "station", id: leases.station });
-				return { book: withHolder(book, pr, next, now), keepers: first === null ? keepers : withoutAsks(keepers, pr), result: { next, first } };
-			});
-			const first = released.first;
-			if (first !== null) await leases.tell({ to: first.by.id, requestId: requestIdFrom("lease-granted", pr, now), body: grantedWords(pr, first) }).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
+			const released = await passedOn(pr, (book) => { holderOnly(book, pr, sessionId); return true; }, isDraftOf(pr) ? null : station);
 			return { pr, holder: released.next === null ? "no one" : holderName(released.next) };
+		},
+		handOff: async (pr: number, sessionId: string) => {
+			if (!isHeldBy(leaseOf(await leases.book(), pr)?.holder ?? null, sessionId)) return;
+			const handed = await passedOn(pr, (book) => isHeldBy(leaseOf(book, pr)?.holder ?? null, sessionId), station);
+			if (handed.moved) await tellHolder(leases, { kind: "session", id: sessionId, name: sessionId }, requestIdFrom("lease-handed-off", pr, sessionId, handed.now), handedOffWords(pr, handed.next!));
 		},
 		ask: async (pr: number, asker: SessionHolder, why: string) => {
 			const now = at();

@@ -28,6 +28,14 @@ describe("who holds a PR's lease", () => {
 		expect(holderOf(book)).toEqual(PRS);
 	});
 
+	test("a session that handed the PR to PRs does not take the lease back by sitting on its branch, nor take it from the session now holding it", () => {
+		const mink = { kind: "session", id: "sess-mink", name: "rustic-mink" } as const;
+		const handed = [{ pr: 4058, sessionId: PUFFIN.id }];
+		const onBranches = [{ session: PUFFIN, branch: "brian/the-6234" }];
+		expect(holderOf(reconcileLeases(facts({ book: held(PRS), alive: [PUFFIN], onBranches, handed })).book)).toEqual(PRS);
+		expect(holderOf(reconcileLeases(facts({ book: held(mink), alive: [PUFFIN, mink], onBranches, handed })).book)).toEqual(mink);
+	});
+
 	test("an archived holder's draft lease is let go, and the PRs station takes it once the PR is out of draft", () => {
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN) })).book)).toBeNull();
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })] })).book)).toEqual(PRS);
