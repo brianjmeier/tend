@@ -510,8 +510,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
 }
 
 const waitPrivateFixture = async (ready: () => boolean): Promise<void> => {
-  for (let turn = 0; turn < 200; turn++) { if (ready()) return; await Bun.sleep(5) }
-  throw new Error("The owned private gateway condition did not settle.")
+  while (!ready()) await Bun.sleep(5)
 }
 
 test("the gateway names the machine whose deploy is in flight and no machine once it lands", async () => {
@@ -618,9 +617,8 @@ test("a pinned pending route reproves after its fence with the home's grants sti
     await world.ledger.markPhoneActivationPending("brian@dev.internal")
     const grantCallsBeforeActivation = world.grantCalls()
     world.gateway.activationCommitted(machine.id)
-    await waitPrivateFixture(() => readFileSync(logPath, "utf8").includes("remains pending") || world.publicCalls() > 0)
+    await waitPrivateFixture(() => (readFileSync(logPath, "utf8").includes("remains pending") || world.publicCalls() > 0) && world.grantCalls() > grantCallsBeforeActivation)
     expect(readFileSync(logPath, "utf8")).not.toContain("grant channel is unavailable")
-    expect(world.grantCalls()).toBeGreaterThan(grantCallsBeforeActivation)
   } finally {
     await world.close()
     daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))

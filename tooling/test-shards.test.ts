@@ -36,6 +36,7 @@ import {
   type TimingsStore,
   UNMEASURED_FILE_MS,
 } from "./test-shards"
+import { fixedSlots, type TestSlots } from "./test-slots"
 
 const repository = join(import.meta.dir, "..")
 
@@ -63,7 +64,7 @@ const memoryScratch = () => {
   return { store, made, removed }
 }
 
-const shardRuntime = () => ({ cores: 10, timings: memoryTimings().store, scratch: memoryScratch().store })
+const shardRuntime = () => ({ slots: fixedSlots(10), timings: memoryTimings().store, scratch: memoryScratch().store })
 
 test("every test file in this tree belongs to exactly one shard or to the gate, and every gate entry exists", async () => {
   const files = await discoverTestFiles(repository)
@@ -366,7 +367,7 @@ test("a real bun test collects every file it is handed, a .gate.ts included, fro
       spawn: bunSpawn({ ...process.env, CLAUDECODE: "1", AGENT: "1" }),
       now: () => 0,
       timers: testClock({ startsAt: 0 }).timers,
-      cores: 2,
+      slots: fixedSlots(2),
       timings: {
         directory: join(root, ".cache/test-timings"),
         read: async () => ({}),
@@ -594,7 +595,8 @@ test("an untested receipt runs nothing and says so", async () => {
 test("each shard runs its files in parallel workers, sized by its files' kept timings so the shards running together use about the cores other work leaves idle and never less than half of them, isolated or not as its shard says, and keeps its timings under .cache", async () => {
   expect(workersFor([318, 244, 30, 20, 8], 16)).toEqual([8, 6, 2, 2, 2])
   expect(workersFor([14], 16)).toEqual([16])
-  expect(workersFor([1, 1, 1, 1, 1], 4)).toEqual([2, 2, 2, 2, 2])
+  expect(workersFor([1, 1, 1, 1, 1], 4)).toEqual([1, 1, 1, 1, 1])
+  expect(workersFor([14], 1)).toEqual([1])
   expect(idleCores(16, 0.4)).toBe(16)
   expect(idleCores(16, 3.6)).toBe(12)
   expect(idleCores(16, 48)).toBe(8)
@@ -612,7 +614,7 @@ test("each shard runs its files in parallel workers, sized by its files' kept ti
     spawn: (options) => { spawned.push(options); return scripted({ stderr: [" 1 pass\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: 0, ticks: [] }, { at: 0 }) },
     now: () => 0,
     timers: testClock({ startsAt: 0 }).timers,
-    cores: 8,
+    slots: fixedSlots(8),
     timings: timings.store,
     scratch: memoryScratch().store,
     stdout: () => {},
@@ -627,6 +629,33 @@ test("each shard runs its files in parallel workers, sized by its files' kept ti
     "keep /repo/.cache/test-timings/core.run.json -> /repo/.cache/test-timings/core.json",
     "keep /repo/.cache/test-timings/examples.run.json -> /repo/.cache/test-timings/examples.json",
   ])
+})
+
+test("a run takes its machine-wide test slot before it spawns anything, sizes its workers to the cores it was granted, and gives the slot back when it ends, failed or not", async () => {
+  const events: string[] = []
+  const slots: TestSlots = {
+    take: async () => {
+      events.push("take")
+      return { cores: 1, release: async () => { events.push("release") } }
+    },
+  }
+  const { exitCode } = await runShards({
+    ...shardRuntime(),
+    root: "/repo",
+    targets: ["core", "examples"],
+    files: { core: ["apps/daemon/a.test.ts"], examples: ["examples/stations/c.test.ts"] },
+    spawn: ({ command }) => {
+      events.push(command.find((argument) => argument.startsWith("--parallel="))!)
+      return scripted({ stderr: ["(fail) broke\n", " 1 fail\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: 1, ticks: [] }, { at: 0 })
+    },
+    slots,
+    now: () => 0,
+    timers: testClock({ startsAt: 0 }).timers,
+    stdout: () => {},
+    stderr: () => {},
+  })
+  expect(exitCode).toBe(1)
+  expect(events).toEqual(["take", "--parallel=1", "--parallel=1", "release"])
 })
 
 test("one table says which targets share a worker's globals across files and why; a shared shard runs with --no-isolate and every other target with --isolate", async () => {
@@ -724,7 +753,7 @@ test("a failed file is rerun once on its own, and a pass on the rerun lets the s
     spawn: run.spawn,
     now: () => 0,
     timers: testClock({ startsAt: 0 }).timers,
-    cores: 4,
+    slots: fixedSlots(4),
     timings: timings.store,
     scratch: memoryScratch().store,
     stdout: () => {},
@@ -810,7 +839,7 @@ test("every attempt runs with a fresh TMPDIR of its own, removed once it ends, s
     spawn: (options) => { temporaries.push(options.temporary); return run.spawn(options) },
     now: () => 0,
     timers: testClock({ startsAt: 0 }).timers,
-    cores: 4,
+    slots: fixedSlots(4),
     timings: memoryTimings().store,
     scratch: scratch.store,
     stdout: () => {},

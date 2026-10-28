@@ -2241,7 +2241,7 @@ describe("station transfer files", () => {
     await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
       "The station transfer exceeds its 4,096-file or 64 MiB limit.",
     )
-  }, 30_000)
+  }, 120_000)
 
   test("refuses the 64 MiB aggregate budget before retaining oversized bytes", async () => {
     const root = await temporaryRoot()

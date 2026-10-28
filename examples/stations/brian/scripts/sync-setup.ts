@@ -233,7 +233,7 @@ if (import.meta.main) {
 	const source = resolve(import.meta.dir, "..");
 	const tend = resolve(source, "../../..");
 	const files = assign(await discoverTestFiles(tend)).targets.examples.filter((file) => file.startsWith(`${relative(tend, source)}/`));
-	const tests = { runtime: machineRuntime(tend), files };
+	const tests = { runtime: machineRuntime(tend, "builder"), files };
 	const result = await syncSetup({ fs: nodeFs, exec: execIn(tend, process.env), tests, source, stations: resolve(stations), check: args.includes("--check") });
 	for (const line of result.lines) console.log(line);
 	process.exit(result.exitCode);

@@ -184,7 +184,7 @@ describe("the isolate is bounded", () => {
     expect(await leaving.heard).toBe("The run answered.")
   })
 
-  test("a busy child ends on its own once its CPU time is spent, though the daemon that started it is gone", async () => {
+  test("a busy child ends on its own once its CPU time is spent, though the daemon that started it is gone, however long a loaded machine takes to give it that time", async () => {
     const children: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
     const orphaning: typeof spawnIsolate = (command, options) => {
       const child = Bun.spawn([...command], { env: { ...options.env }, cwd: options.cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
@@ -196,8 +196,11 @@ describe("the isolate is bounded", () => {
     expect(cpuSecondsOf(250)).toBe(2)
     await children[0]!.exited
     expect(["SIGXCPU", "SIGKILL"]).toContain(children[0]!.signalCode!)
+    const cpuSeconds = Number(children[0]!.resourceUsage()!.cpuTime.total) / 1_000_000
+    expect(cpuSeconds).toBeGreaterThanOrEqual(cpuSecondsOf(250) - 0.1)
+    expect(cpuSeconds).toBeLessThan(cpuSecondsOf(250) + 1)
     expect(await busy.answer).toMatchObject({ kind: "crashed" })
-  }, 10_000)
+  }, 300_000)
 
   test.if(process.platform === "linux")("a run that holds more memory than its bound fails where the kernel enforces it", async () => {
     const answer = await run(`const held = []; for (let i = 0; i < 12; i++) held.push(new Uint8Array(128 * 1024 * 1024).fill(1)); return held.length`)

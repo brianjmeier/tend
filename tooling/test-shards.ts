@@ -4,6 +4,7 @@ import { dirname, join, relative, sep } from "node:path"
 import { realTimers, type Timers } from "../packages/protocol/src/timers"
 import { isSourceDigest } from "../packages/protocol/src/wire-vocabulary"
 import { bunVersionRefusal } from "./bun-version"
+import { fileSlotBook, machineSlots, processAlive, testSlotsDirectory, type SlotPriority, type TestSlots } from "./test-slots"
 
 export { bunVersionRefusal, MINIMUM_BUN_VERSION } from "./bun-version"
 
@@ -174,7 +175,7 @@ export type RunOptions = {
   spawn: Spawn
   now: () => number
   timers: Timers
-  cores: number
+  slots: TestSlots
   timings: TimingsStore
   scratch: ScratchDirectories
   stdout: (line: string) => void
@@ -194,7 +195,8 @@ export const idleCores = (cores: number, load: number): number =>
 
 export const workersFor = (expected: readonly number[], cores: number): number[] => {
   const total = expected.reduce((sum, ms) => sum + ms, 0)
-  return expected.map((ms) => Math.max(MINIMUM_WORKERS, Math.round(cores * ms / Math.max(total, 1))))
+  const minimum = cores >= MINIMUM_WORKERS * expected.length ? MINIMUM_WORKERS : 1
+  return expected.map((ms) => Math.max(minimum, Math.round(cores * ms / Math.max(total, 1))))
 }
 
 const forward = async (stream: ReadableStream<Uint8Array>, line: (text: string) => void): Promise<void> => {
@@ -333,10 +335,15 @@ export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   if (empty.length > 0) return { results: [], exitCode: 2, empty }
   const expected = await Promise.all(planned.map(async ({ name, files }) =>
     expectedMs(files, await options.timings.read(timingsPaths(options.timings.directory, name).kept))))
-  const workers = workersFor(expected, options.cores)
-  const firsts = await Promise.all(planned.map(({ name, files, cwd }, index) => runShard(options, name, files, cwd, workers[index]!)))
-  const results = await Promise.all(firsts.map(({ result, rerun }) => rerun === undefined ? result : rerun()))
-  return { results, exitCode: results.some((result) => result.exitCode !== 0) ? 1 : 0, empty: [] }
+  const grant = await options.slots.take()
+  try {
+    const workers = workersFor(expected, grant.cores)
+    const firsts = await Promise.all(planned.map(({ name, files, cwd }, index) => runShard(options, name, files, cwd, workers[index]!)))
+    const results = await Promise.all(firsts.map(({ result, rerun }) => rerun === undefined ? result : rerun()))
+    return { results, exitCode: results.some((result) => result.exitCode !== 0) ? 1 : 0, empty: [] }
+  } finally {
+    await grant.release()
+  }
 }
 
 export type ShardSelection = "changes" | "hand"
@@ -487,12 +494,26 @@ const scratchDirectories: ScratchDirectories = {
   remove: (path) => rm(path, { recursive: true, force: true }),
 }
 
-export const machineRuntime = (root: string): ShardRuntime => ({
+const loadAwareSlots = (slots: TestSlots, cores: number): TestSlots => ({
+  take: async () => {
+    const grant = await slots.take()
+    return { cores: Math.min(grant.cores, idleCores(cores, loadavg()[0]!)), release: grant.release }
+  },
+})
+
+export const machineRuntime = (root: string, priority: SlotPriority): ShardRuntime => ({
   root,
   spawn: bunSpawn(process.env),
   now: () => performance.now(),
   timers: realTimers,
-  cores: idleCores(availableParallelism(), loadavg()[0]!),
+  slots: loadAwareSlots(machineSlots({
+    book: fileSlotBook({ directory: testSlotsDirectory(), pid: process.pid, alive: processAlive, timers: realTimers }),
+    timers: realTimers,
+    budget: availableParallelism(),
+    priority,
+    pid: process.pid,
+    log: (line) => console.error(line),
+  }), availableParallelism()),
   timings: fileTimings(root),
   scratch: scratchDirectories,
   stdout: (line) => console.log(line),
@@ -519,7 +540,7 @@ const receiptCommand = async (root: string, args: readonly string[]): Promise<nu
     ? { kind: "untested" }
     : { kind: "tested", shards: SHARD_TARGETS.filter((name) => named.includes(name)), gate: named.includes("gate"), selectedBy: selectedByChanges ? "changes" : "hand" }
   const { exitCode, results } = await recordReceipt({
-    ...machineRuntime(root),
+    ...machineRuntime(root, "gate"),
     digest,
     plan,
     files: assignment.targets,
@@ -562,7 +583,7 @@ if (import.meta.main) {
     console.error(refusal)
     process.exit(2)
   }
-  const { results, exitCode, empty } = await runShards({ ...machineRuntime(root), targets, files: assignment.targets })
+  const { results, exitCode, empty } = await runShards({ ...machineRuntime(root, "builder"), targets, files: assignment.targets })
   if (empty.length > 0) {
     for (const name of empty) console.error(`${name}: no test files; a target with nothing to run is refused, not passed`)
     process.exit(exitCode)

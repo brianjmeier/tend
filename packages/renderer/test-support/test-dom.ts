@@ -1,5 +1,5 @@
 import { Window } from "happy-dom"
-import { fireEvent } from "@testing-library/dom"
+import { configure, fireEvent } from "@testing-library/dom"
 
 const testWindow =
   (Reflect.get(globalThis, "window") as unknown as Window | undefined) ??
@@ -124,3 +124,6 @@ export const openMenu = (trigger: Element): void => {
   fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 })
   fireEvent.mouseDown(trigger, { button: 0 })
 }
+
+export const WAIT_FOR_DEADLINE_MS = 20_000
+configure({ asyncUtilTimeout: WAIT_FOR_DEADLINE_MS })

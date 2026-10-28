@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { testClock } from "../../../../packages/protocol/src/test-clock";
 import type { ShardRuntime } from "../../../../tooling/test-shards";
+import { fixedSlots } from "../../../../tooling/test-slots";
 import { syncSetup, type SyncExec, type SyncFs } from "./sync-setup";
 
 const TEND = "/tend";
@@ -59,7 +60,7 @@ const stationTests = (...attempts: Scripted[]) => {
 		},
 		now: () => clock.now(),
 		timers: clock.timers,
-		cores: 8,
+		slots: fixedSlots(8),
 		timings: { directory: `${TEND}/.cache/test-timings`, read: async () => ({}), promote: async () => {}, discard: async () => {} },
 		scratch: { create: async (name) => `/tmp/tend-tests-${name}`, remove: async () => {} },
 		stdout: () => {},

@@ -377,6 +377,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-222 — A devbox call that times out names the devbox and the procedure, never "no daemon"](upkeep/issues/222-a-remote-timeout-names-the-remote-machine.md) | bug | done |
 | [UPK-223 — The lock keeper hears when a contest settles, and a late ruling is harmless](upkeep/issues/223-lock-keeper-hears-a-settled-contest.md) | bug | done |
 | [UPK-224 — The main-thread watch names what held the thread, and a transcript read decodes once](upkeep/issues/224-main-thread-watch-names-what-held-the-thread.md) | bug | done |
+| [UPK-225 — One test budget per machine: the install gate goes first, and the named tests stop timing the machine](upkeep/issues/225-one-test-budget-per-machine.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

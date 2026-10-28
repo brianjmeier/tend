@@ -1,8 +1,9 @@
 
 import "./test-dom"
-import { setCoarsePointer, setScreenWidth } from "./test-dom"
+import { setCoarsePointer, setScreenWidth, WAIT_FOR_DEADLINE_MS } from "./test-dom"
 
 import { describe, expect, test } from "bun:test"
+import { getConfig } from "@testing-library/dom"
 
 const failureMessage = (assertion: () => void): string => {
   try {
@@ -64,4 +65,8 @@ test("a coarse pointer is off until a test turns it on, whatever the screen's wi
     setScreenWidth(1440)
   }
   expect(window.matchMedia("(pointer: coarse)").matches).toBe(false)
+})
+
+test("a waitFor's deadline guards against a hang rather than timing the work, so a loaded machine does not fail a test that would pass", () => {
+  expect(getConfig().asyncUtilTimeout).toBe(WAIT_FOR_DEADLINE_MS)
 })

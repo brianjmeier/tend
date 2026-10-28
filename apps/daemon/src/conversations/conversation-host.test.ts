@@ -811,7 +811,7 @@ describe("program availability through the host", () => {
   })
 
   test("a present peer's status command runs through the bounded runner with its own launch environment and no Tend credential; its answer is the row's state (C8)", async () => {
-    const { host, directory } = await world()
+    const { host, directory } = await world({ hostTimers: testClock({ startsAt: 0 }).timers })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Signed", program: fakeProgram })
     await host.rest(id, "person")
     const bin = join(directory, "status-bin")

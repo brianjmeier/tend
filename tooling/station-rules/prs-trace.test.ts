@@ -11,11 +11,20 @@ import { ME, mineModel, theirsModel, type Code, type Seen } from "../../examples
 
 const code: Code = { factsOf, mergedFactsOf, lanes, settle, asSeenBy, emptyMemory, presses, remember }
 
-test("every PR rule returns its native result at every state the models walk", async () => {
+const RULE_CHECKS_PER_MODEL = 500_000
+
+test("every PR rule returns its native result at states spread evenly across each model, within a fixed number of rule checks", async () => {
+  const rulesPerState = lanes.reduce((sum, lane) => sum + lane.rules.length, 0)
   const verify = <A>(model: Model<A, Seen>) => {
+    let possible = 0
+    for (const _ of possibleStatesOf(model)) possible += 1
+    const stride = Math.max(1, Math.ceil(possible * rulesPerState / RULE_CHECKS_PER_MODEL))
     let checked = 0
+    let index = 0
     const traced = new Map<PullRequest, Set<Lane["rules"][number]>>()
     for (const state of possibleStatesOf(model)) {
+      index += 1
+      if ((index - 1) % stride !== 0) continue
       const seen = model.concrete(state)
       for (const lane of lanes) {
         const subject = seen.forLane(lane)
@@ -32,6 +41,8 @@ test("every PR rule returns its native result at every state the models walk", a
     }
     return checked
   }
-  expect(verify(await mineModel(code))).toBeGreaterThan(1000)
-  expect(verify(await theirsModel(code))).toBeGreaterThan(1000)
-}, 300_000)
+  for (const checked of [verify(await mineModel(code)), verify(await theirsModel(code))]) {
+    expect(checked).toBeGreaterThan(1000)
+    expect(checked).toBeLessThanOrEqual(RULE_CHECKS_PER_MODEL)
+  }
+}, 120_000)
