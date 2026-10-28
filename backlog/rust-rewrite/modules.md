@@ -36,7 +36,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | K10 | Runtime, admission and gate | D3, D4, D19, D28 | high | K6 Conversations, K7 Sessions and worktrees, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K11 | Gardens, boards and workflows | D13, D14, D20, D21, D30, D31, D33 | high | K2 App shell and board, K3 App regions, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K10 Runtime, admission and gate, K12 PR work, K13 Pantry, Tunnels, Safety, Upkeep and Home |
 | K12 | PR work | T2, T3, T5, T6, T7, T13, S2, S3, S6, S8, S9, S10, S11 | mid | K3 App regions, K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K13 Pantry, Tunnels, Safety, Upkeep and Home |
-| K13 | Pantry, Tunnels, Safety, Upkeep and Home | T1, T8, T10, T11, T12, T14, S13, S15, S17, S18, S19, S20 | mid | K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work |
+| K13 | Pantry, Tunnels, Safety, Upkeep and Home | T1, T8, T10, T11, T12, T14, S13, S15, S17, S18, S19, S20 | high | K7 Sessions and worktrees, K10 Runtime, admission and gate, K11 Gardens, boards and workflows, K12 PR work |
 | – | Integrator | R1, R2; runs C9 | high | Brian |
 
 ## Waves
@@ -498,6 +498,7 @@ cargo xtask leaks               // core crates, whole words only: no GitHub|Line
 - Owner: K1 · reviewed by the integrator
 - Adapters and fakes: Runs on fixture workspaces in its own tests (a scarf that depends on another scarf, a tool that depends on a scarf, and a tool that runs `git push`, must fail; `prefix` and `fixture` pass `leaks` while a bare `fix` fails; a scarf change that also lists the scarf in R2 passes `scarf-diff`).
 - Ports: `tooling/` check-deps (`bun run check-deps`) as the model · rows rebuild-core ("a check fails any scarf change that touches a core crate")
+- Must keep: `cargo xtask traceability` maps every Must keep and Test bullet of a module card to a named `#[test]` and fails on orphans; the build workflow's gates and the integrator use it.
 - Must not migrate: KI-B: a scarf that reaches into another scarf
 
 #### C5 `sdk` · core · L · wave 0b
@@ -2089,10 +2090,14 @@ Done when (tests first, all `cargo test`, no real clock or network):
     cargo xtask boundaries, leaks, and scarf-diff on the diff; no #[ignore]
     outside a named manual lane; for a size-L module, a cargo mutants run.
 Manual lane (only where the card has one): <the checklist, item by item>
-Review: <reviewer clusters>. Each reviewer writes failing tests from this brief
-  before reading the code, then reviews the connection: the interface, the
-  behaviour and who is responsible for what on each side of the edge. Both
-  sides agree the interface; a disagreement goes to the contract-change lane.
+Review: <reviewer clusters>. Each reviewer branches at the builder's head and,
+  before reading the code, writes failing edge tests from this brief alone in
+  <crate>/tests/edge_from_<reviewer>.rs, committed first and touching only
+  tests; then reviews the connection: the interface, the behaviour and who is
+  responsible for what on each side of the edge. A reviewer's test failing on
+  the builder's head is a finding, unless the card's interface itself is in
+  question: then it goes to the contract-change lane. After two fix rounds
+  without approval, the edge goes to Brian, not a third round.
 Hand back: changed paths, decisions, open questions, the tests you ran, the
   test map, surviving mutants (size L), and for replayed fixtures the real-lane
   run that recorded them. The integrator lands it; the plan picks your next
