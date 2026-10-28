@@ -582,3 +582,10 @@ of its board's template. The top bar is on every board and the same everywhere:
 the asks count opens Home's asks region, and "N working" counts agents in the
 working state across gardens. Regions carry no component-kind header. The garden
 card shows no cost; Tend tracks no spend.
+
+Template rulings (Brian 2026-10-28): an agent only fills the regions its
+template declares; a draw with no free region is refused, naming the regions it
+may use. Brian and any agent given the tool edit templates through the same
+write procedure (no editor screen at first); Home's template stays locked. Each
+garden names its template, and a new garden starts on the shipped Garden
+template; Agent and Code Tendy boards use the shipped ones.
