@@ -61,7 +61,7 @@ and a **plain word**. Leaves receive the resolved value.
 |---|---|---|---|---|
 | **Face** | Working pose, no dot | Quiet pose, red dot | Attentive pose, amber dot | Presenting once, no dot |
 | **Plan grid cell** (desktop) | Face, verb, callsign ("reading quiet-heron") | Face, "silent 18 min · Tendy restarting" | "asked you 10:02" in amber | "done", "2 rounds" or "merged Mon", muted, no face |
-| **Plan grid row** (phone) | One row per ticket: a track of step segments with the holder's face at the right, and "Fix · round 3 · PR #418" | Same, "silent 18 min · Tendy restarting" | "asked you · Spec" | "shipped" |
+| **Plan grid row** (phone) | One row per ticket: a track of step segments with the holder's face at the right, and "Build · fixing round 3 · PR #418" | Same, "silent 18 min · Tendy restarting" | "asked you · Spec" | "shipped" |
 | **Garden card** | "on track", "2 of 6 shipped", spend, faces | "1 stalled" in red, Tendy's line under it | "2 asks" in amber | **End met**: "Confirm and close" and "Keep it open" presses |
 | **Top bar and settings band** | "14 agents moving" | Not counted until Tendy hands it on | "4 asks" in amber | Shown in the stand-up |
 | **Asks** (screen 4) | n/a | n/a | Grouped "it blocks" / "carrying on with an assumption". Options carry a consequence line and the agent's **lean**, plus "your own words". TimeLeft runs to `answerBy`. | "Answered today" (by Tendy or by you), with **Undo** while its bar runs |

@@ -8,7 +8,8 @@ Brian, not a ruling.
 
 In the model (README "The model"), every part is a tool, a rule worn by a
 Tendy, or Tend itself. Judgment goes to **agent Tendies** wearing the base
-scarves Reviewer, Fixer, Scout and Builder, in the garden that holds the PR.
+scarves Reviewer, Scout and Builder, in the garden that holds the PR. There is
+no Fixer scarf: fixing is a skill the Builder uses (Brian 2026-10-28).
 Rules go to two **code Tendies**: the **GitHub** Tendy in Home, which owns
 everything shared across gardens, and a **Lander** in each garden that holds
 PRs, which wears that garden's PR rules. **PRs adds no new agent scarf.**
@@ -16,7 +17,7 @@ PRs, which wears that garden's PR rules. **PRs adds no new agent scarf.**
 | Part | Who wears it, where | Why |
 |---|---|---|
 | Reviewing a PR (others', re-review, self-review): findings, verdict, land or hold | **Agent Tendy, Reviewer scarf**, in the PR's garden | Reading a diff and deciding whether it is right is judgment. |
-| Fixing what a PR owes (feedback, red CI, conflicts) | **Agent Tendy, Fixer scarf**, in the PR's garden | Writing the change is judgment. *What* is owed is the Lander's rule. |
+| Fixing what a PR owes (feedback, red CI, conflicts) | **Agent Tendy, Builder scarf** (the author) using the fixing skill, in the PR's garden | Writing the change is judgment. *What* is owed is the Lander's rule. |
 | Acting on self-review findings | **Agent Tendy, Builder scarf** (the author), in the PR's garden | It is the author's own work to revise. |
 | Was a queue ejection flaky? What follow-ups does an approval ask for? Does a stray comment ask for work? | **Agent Tendy, Scout scarf**, started by a Lander rule | Read-only judgment that hands back. The Lander acts on the answer. Stray-comment triage was a cheap-model call with no session; a code Tendy never calls a model, so it becomes a Scout ask. |
 | GitHub read, caught-up rule, GraphQL budget, per-item read failures | **GitHub code Tendy**, Home | No judgment. One reader, because the budget is per user. |
@@ -108,8 +109,8 @@ with no garden's ticket goes to My PRs. Others' PRs go to Reviews.
 
 | Garden | Row | Columns (steps) | Rows come from |
 |---|---|---|---|
-| Feature | a ticket | Spec · Spec review · Build · **Self-review · Fix · Review · Land** | Linear (the garden's tickets). The PR attaches when Build opens it. |
-| My PRs | a PR | Self-review · Fix · Review · Land | GitHub: my open PRs that no garden claims |
+| Feature | a ticket | Spec · Spec review · Build · **Self-review · Review · Land** | Linear (the garden's tickets). The PR attaches when Build opens it. |
+| My PRs | a PR | Build · Self-review · Review · Land | GitHub: my open PRs that no garden claims |
 | Reviews | a PR | Review · Re-review · Done | GitHub: requests to me and `@me re-review` asks (`P/lanes.ts:400`) |
 
 **Proposal to Brian:** split the design's "PR review" into **Self-review**
@@ -156,9 +157,8 @@ spec filed`).
 | Scarf | PR work | Brief carries over from today |
 |---|---|---|
 | **Reviewer** | Reviews others' PRs, re-reviews, and runs self-review (a fresh holder each round; the plan board's "one agent per cell" makes this automatic). | `reviewBrief`/`rereviewBrief`/`selfReviewBrief` (`P/briefs.ts:189–224`): the landing judgment and `heldFor`; the verdict is APPROVE or REQUEST_CHANGES, never COMMENT; the held-explanation board sections; ask-shape bounds (`P/ask-shape.ts`); `REVIEW_STEPS` progress; "a person reads it first"; the delegated `/simplify` and leanness pass for self-review. **Removed:** claim and post mechanics, which are code. |
-| **Fixer** | Fixes what the PR owes on my PRs, including conflicts and a refused rebase. | `fixBrief` (`P/briefs.ts:121`): the owed items named by GitHub id; an ADR fix as `ready`, not pushed; landing = pushing; one progress step per plan item. Brian's words ride as his own turn, once per session. |
 | **Scout** | The two read-only judgments in landing: whether a queue ejection was flaky (`verdictBrief`, `P/briefs.ts:91`), and what follow-ups an approval asks for (`followupsBrief`, `P/briefs.ts:103`). | Both never commit, push or file. The Scout "hands to the asker", and the Lander acts on the answer. |
-| **Builder** | Owns the author side: the Reviewer sends self-review findings straight to the row's Builder, agent to agent inside the garden. | `revise` brief |
+| **Builder** | Owns the author side, including every fix: review and self-review findings, red CI, conflicts and a refused rebase. Reviewers talk to the row's Builder directly, agent to agent inside the garden, and the row goes back to Build. | `revise` brief, plus `fixBrief` (`P/briefs.ts:121`) as the fixing skill: the owed items named by GitHub id; an ADR fix as `ready`, not pushed; landing = pushing; one progress step per plan item. Brian's words ride as his own turn, once per session. |
 
 **Landing and babysitting get no agent scarf.** Today the only judgments in
 them are the flaky verdict and the follow-ups (Scout). Everything else is the
@@ -180,7 +180,7 @@ becomes "the row's Fix and Land columns are on".
 | The unblock ladder's rungs | **Lander code Tendy**. The final rung, "ask Brian", goes to the **Home Tendy**. |
 | Grouped stall question, station-trouble triage, `inspectPr` diagnosis | **Home Tendy**. The design already says "a stall goes to Tendy first". |
 | Contested lease (`decideLease`, the lock-keeper session) | **Proposed drop** with the leases (decision 8). |
-| Land or hold, findings, fix content, flaky or not, follow-ups | **Agent Tendies** (Reviewer, Fixer, Scout) |
+| Land or hold, findings, fix content, flaky or not, follow-ups | **Agent Tendies** (Reviewer, Builder, Scout) |
 | Cross-PR conflict notes | Reviewer judgment, under the "show, never decide" rule |
 
 **prs-lead's jobs, named owners:**
@@ -259,7 +259,7 @@ Must stay:
 | Need | For |
 |---|---|
 | Gardens: create, settings, end condition (`gardens.configure`) | the column rails, reviewer rule, bot, held approvals, window |
-| A scarf on a session, plus a hand-off-to-role tool every Tendy has, resolved by the garden's rules | Reviewer/Fixer/Scout hand-offs, where the agent never names who gets the work |
+| A scarf on a session, plus a hand-off-to-role tool every Tendy has, resolved by the garden's rules | Reviewer/Builder/Scout hand-offs, where the agent never names who gets the work |
 | A cell claim (one holder per ticket × step), released in the same transition as settle | one holder per cell, freed the moment its step settles, so the next step can start (KI-16) |
 | `Stalled` and `Waits{for_step}` on the wire, with one stall rule for every Tendy | the cell words and Tendy's restart |
 | A read-only "handed to …" session state | the Done face ("handed to review") |
@@ -289,9 +289,11 @@ Must stay:
    ceiling (`B/lib/lanes/memory.ts:281`). *Recommend: one rule for every Tendy
    at 15 min, keeping the 2 h ceiling.* The ladder rungs stay the Lander's, and
    the last rung goes to the Home Tendy.
-7. **Self-review findings** go to the row's Builder, never the Fixer.
-   **Decided (Brian 2026-10-28):** as plain agent-to-agent messages inside the
-   garden. No "move the worker" or "move to PRs" steps: a garden is the boundary.
+7. **Review findings** (self-review and PR review alike) go to the row's
+   Builder. **Decided (Brian 2026-10-28):** as plain agent-to-agent messages
+   inside the garden. No "move the worker" or "move to PRs" steps: a garden
+   is the boundary. No Fixer scarf and no Fix column: fixing is a skill, and
+   the row goes back to Build.
 8. **Drop leases?** PR leases, the lease book, the lock keeper and Safety's
    lease check exist because one project's work is spread across many
    stations. Each PR now lives in one garden, so none replaces them.
