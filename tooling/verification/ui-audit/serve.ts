@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { lstat, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises"
 import { createServer as reservePort } from "node:net"
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http"
 import { join, resolve } from "node:path"
@@ -14,7 +14,10 @@ import { applyWaveTwoFixtures } from "./wave-two"
 import { activePlatformFixture } from "./active-platform"
 
 const repo = resolve(import.meta.dir, "../../..")
-const json = (file: string, value: unknown) => writeFile(file, JSON.stringify(value, null, 2) + "\n")
+const json = async (file: string, value: unknown) => {
+  await writeFile(`${file}.partial`, JSON.stringify(value, null, 2) + "\n")
+  await rename(`${file}.partial`, file)
+}
 export type AuditManifest = { pid: number; nonce: string; url: string; socket: string; scratch: string; stations: string; state: string; evidence: string; buildId: string; daemonInstanceId: string; boundaries: string[]; renderer?: { evidence: string; sourceRoot: string } }
 const exists = async (file: string) => lstat(file).then(() => true, error => { if (error.code === "ENOENT") return false; throw error })
 

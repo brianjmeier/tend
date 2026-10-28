@@ -69,7 +69,7 @@ describe("a station's request rows", () => {
     expect(stuckRequestWords([], "workers", names)).toBe("")
   })
 
-  test("requests past the threshold say what waits on whom, grouped by the other station and kind", () => {
+  test("requests past the threshold say what waits on whom, grouped by who sent them, or by the station asked and what for", () => {
     const asked = (id: string, kind: string, to = "pantry") =>
       request({ id, from: { kind: "station", stationId: "workers" }, to, kind, openedAt: isoAt(-(STUCK_AFTER + MINUTE)) })
     const stuck = stuckRequests(
@@ -86,7 +86,27 @@ describe("a station's request rows", () => {
     expect(stuckRequestWords(stuck.slice(0, 2), "workers", { ...names, station: (id) => (id === "pantry" ? "Pantry" : names.station(id)) }))
       .toBe("2 waiting on Pantry for a database")
     expect(stuckRequestWords(stuck, "workers", { ...names, station: (id) => (id === "pantry" ? "Pantry" : names.station(id)) }))
-      .toBe("2 waiting on Pantry for a database · 1 Backlog delegate request waiting for you · 1 ship request you sent, still waiting")
-    expect(stuckRequestWords([stuck[2]!, stuck[2]!], "workers", names)).toBe("2 Backlog delegate requests waiting for you")
+      .toBe("2 waiting on Pantry for a database · 1 from Backlog waiting for an answer · 1 you sent, still waiting")
+    expect(stuckRequestWords([stuck[2]!, stuck[2]!], "workers", names)).toBe("2 from Backlog waiting for an answer")
+  })
+
+  test("the station's own requests on its own page read without its name or the request's internal kind", () => {
+    const own = (id: string, kind: string) =>
+      request({ id, from: { kind: "station", stationId: "prs" }, to: "prs", kind, openedAt: isoAt(-(STUCK_AFTER + MINUTE)) })
+    const prsNames: RequestNames = { ...names, station: (id) => (id === "prs" ? "Pull Requests" : names.station(id)) }
+    const words = stuckRequestWords([own("b-1", "babysitting"), own("b-2", "babysitting"), own("r-1", "rebase")], "prs", prsNames)
+    expect(words).toBe("3 waiting for an answer")
+    expect(words).not.toContain("Pull Requests")
+    expect(words).not.toContain("babysitting")
+  })
+
+  test("another station's or session's requests name who sent them", () => {
+    const from = (id: string, author: TendStationRequest["from"]) =>
+      request({ id, from: author, to: "workers", kind: "delegate", openedAt: isoAt(-(STUCK_AFTER + MINUTE)) })
+    expect(stuckRequestWords(
+      [from("a", { kind: "station", stationId: "backlog" }), from("b", { kind: "agent", sessionId: "sess-1" }), from("c", { kind: "station", stationId: "backlog" })],
+      "workers",
+      names,
+    )).toBe("2 from Backlog waiting for an answer · 1 from Planner waiting for an answer")
   })
 })

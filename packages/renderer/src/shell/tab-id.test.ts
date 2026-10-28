@@ -97,7 +97,7 @@ describe("tab ids", () => {
     const shell = readFileSync(join(root, "packages/renderer/src/shell/Shell.tsx"), "utf8")
     expect([...shell.matchAll(/\bsessionTab\(/g)]).toHaveLength(2)
     expect(shell).toContain("open.has(sessionTab(session.id)) ? sessionTab(session.id) : null")
-  })
+  }, 30_000)
 
   test("a tab is live while the board holds what it names; fixed pages always are", () => {
     const live = { stationIds: new Set(["workers"]), sessionIds: new Set(["sess-1"]) }

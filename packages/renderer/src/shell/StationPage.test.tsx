@@ -334,7 +334,7 @@ describe("the requests a station holds (SDK-08)", () => {
     { id: "req-1", from: { kind: "station" as const, stationId: "backlog" }, to: "prs", kind: "babysit", input: { pr: 41, sessionId: "sess-9" }, openedAt: "2026-09-23T11:46:00.000Z", outcome: { state: "pending" as const } },
     { id: "req-2", from: { kind: "user" as const }, to: "prs", kind: "x-unheard-of", input: ["raw", 1], openedAt: "2026-09-23T10:00:00.000Z", outcome: { state: "pending" as const } },
   ]
-  const LINE = "1 Backlog babysit request waiting for you · 1 x-unheard-of request you sent, still waiting"
+  const LINE = "1 from Backlog waiting for an answer · 1 you sent, still waiting"
   const named = { station: (id: string) => ({ backlog: "Backlog", pantry: "Pantry" } as Record<string, string>)[id], session: () => undefined }
   const asked = (id: string, openedAt: string): TendStationRequest =>
     ({ id, from: { kind: "station", stationId: "prs" }, to: "pantry", kind: "database", input: null, openedAt, outcome: { state: "pending" } })
@@ -407,7 +407,7 @@ describe("the requests a station holds (SDK-08)", () => {
 
     answer = [requests[0]!]
     view.rerender(page(client, { requests: { waiting: 1, asked: 0 }, updatedRevision: 8 }))
-    await view.findByRole("button", { name: "1 Backlog babysit request waiting for you" })
+    await view.findByRole("button", { name: "1 from Backlog waiting for an answer" })
     expect(reads).toBe(2)
     expect(view.queryByText("from you")).toBeNull()
 
@@ -443,7 +443,7 @@ describe("the requests a station holds (SDK-08)", () => {
     fireEvent.input(field, { target: { value: "PRs is not taking hand-offs today." } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(refusals).toEqual([["prs", "req-1", "PRs is not taking hand-offs today."]])
-    await view.findByRole("button", { name: "1 x-unheard-of request you sent, still waiting" })
+    await view.findByRole("button", { name: "1 you sent, still waiting" })
     expect(document.querySelector('[data-request="req-1"]')).toBeNull()
     expect(view.getByRole("button", { name: "Refuse x-unheard-of from you" })).toBeDefined()
   })
