@@ -179,6 +179,25 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   }
 }
 
+describe("files.given on this daemon", () => {
+  test("hands the call's stop signal to the wait", async () => {
+    const signals: Array<AbortSignal | undefined> = []
+    const { procedures } = await openWorld({
+      givenFiles: {
+        give: async () => ({ id: "give-1", name: "a.csv", bytes: 1 }),
+        awaitChange: async (_after, _waitMs, signal) => {
+          signals.push(signal)
+          return { revision: 0, files: [] }
+        },
+        read: async () => new Uint8Array(),
+      },
+    })
+    const stop = new AbortController()
+    await procedures["files.given"]!({ after: 0, waitMs: 10_000 }, { caller: { kind: "user" }, signal: stop.signal })
+    expect(signals).toEqual([stop.signal])
+  })
+})
+
 describe("the hosted action procedure namespace", () => {
   test("one resolver owns the grammar and forwards local or remote agent authority", async () => {
     const calls: unknown[][] = []

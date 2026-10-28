@@ -69,7 +69,7 @@ export type GiveInput = { readonly path: string; readonly label?: string }
 export type GivenFiles = {
   give(sessionId: string, input: GiveInput): Promise<GiveReceipt>
   listing(): GivenListing
-  awaitChange(after: number, waitMs: number): Promise<GivenListing>
+  awaitChange(after: number, waitMs: number, signal?: AbortSignal): Promise<GivenListing>
   read(id: string, offset: number, length: number): Promise<Uint8Array>
   pathOf(id: string): string
   reconcile(liveSessions: ReadonlySet<string>): Promise<void>
@@ -158,17 +158,19 @@ export const createGivenFiles = (options: {
     })
   }
 
-  const awaitChange = (after: number, waitMs: number): Promise<GivenListing> => {
-    if (revision !== after) return Promise.resolve(listing())
+  const awaitChange = (after: number, waitMs: number, signal?: AbortSignal): Promise<GivenListing> => {
+    if (revision !== after || signal?.aborted === true) return Promise.resolve(listing())
     const bounded = Math.max(0, Math.min(waitMs, GIVEN_WAIT_MAX_MS))
     return new Promise((resolve) => {
       const wake = (): void => {
         waiters.delete(wake)
         options.timers.clearTimeout(timer)
+        signal?.removeEventListener("abort", wake)
         resolve(listing())
       }
       const timer = options.timers.setTimeout(wake, bounded)
       waiters.add(wake)
+      signal?.addEventListener("abort", wake, { once: true })
     })
   }
 
@@ -208,10 +210,10 @@ const integerOf = (value: unknown, what: string): number => {
 }
 
 /** The two reads the computer running the Tend app makes of this daemon's given files. */
-export const givenFileProcedures = (given: Pick<GivenFiles, "awaitChange" | "read">): Readonly<Record<string, (input: unknown) => Promise<unknown>>> => ({
-  "files.given": async (input) => {
+export const givenFileProcedures = (given: Pick<GivenFiles, "awaitChange" | "read">): Readonly<Record<string, (input: unknown, signal?: AbortSignal) => Promise<unknown>>> => ({
+  "files.given": async (input, signal) => {
     const body = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>
-    return given.awaitChange(integerOf(body.after, "files.given after"), integerOf(body.waitMs, "files.given waitMs"))
+    return given.awaitChange(integerOf(body.after, "files.given after"), integerOf(body.waitMs, "files.given waitMs"), signal)
   },
   "files.read": async (input) => {
     const body = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>

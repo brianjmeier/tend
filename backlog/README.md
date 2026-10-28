@@ -339,6 +339,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-185 — PR comments: quieter leaves, a loading phrase and a sign-off that change each time, and no "(running as @brian)"](upkeep/issues/185-pr-comments-quieter-leaves-varied-words.md) | bug | done |
 | [UPK-186 — An agent can request the reviewer Brian named in its own conversation, checked by its Safety reviewer against his words](upkeep/issues/186-request-review-on-brians-words.md) | bug | done |
 | [UPK-187 — A self-review is told not to report progress, and a stray call is answered quietly](upkeep/issues/187-self-review-keeps-no-progress-quietly.md) | bug | done |
+| [UPK-188 — files.given stops waiting when its call is cancelled](upkeep/issues/188-files-given-stops-when-cancelled.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

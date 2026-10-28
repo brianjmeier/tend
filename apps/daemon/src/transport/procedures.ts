@@ -1082,7 +1082,7 @@ export const buildProcedures = (options: {
     for (const [name, read] of Object.entries(givenFileProcedures(options.givenFiles))) {
       procedures[name] = async (input, execution) => {
         requireUser(execution)
-        return read(input)
+        return read(input, execution?.signal)
       }
     }
   }

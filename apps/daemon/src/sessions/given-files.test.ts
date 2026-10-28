@@ -23,14 +23,14 @@ const heldTimers = () => {
     setTimeout: (callback) => { armed.set(++next, callback); return next },
     clearTimeout: (handle) => { armed.delete(handle as number) },
   }
-  return { timers, fireAll: () => { for (const [handle, callback] of [...armed]) { armed.delete(handle); callback() } } }
+  return { timers, armed: () => armed.size, fireAll: () => { for (const [handle, callback] of [...armed]) { armed.delete(handle); callback() } } }
 }
 
 const store = async (options: { io?: GivenFilesIo; live?: Set<string> } = {}) => {
   const root = await tempRoot()
   let ids = 0
   const live = options.live ?? new Set(["sess-a", "sess-b"])
-  const { timers, fireAll } = heldTimers()
+  const { timers, armed, fireAll } = heldTimers()
   const given = createGivenFiles({
     directory: join(root, "given"),
     io: options.io ?? nodeGivenFilesIo,
@@ -40,7 +40,7 @@ const store = async (options: { io?: GivenFilesIo; live?: Set<string> } = {}) =>
     callsignOf: (session) => live.has(session) ? `callsign-of-${session}` : undefined,
   })
   await given.start()
-  return { root, given, live, fireAll }
+  return { root, given, live, armed, fireAll }
 }
 
 describe("files.give on the session's machine", () => {
@@ -109,6 +109,28 @@ describe("files.give on the session's machine", () => {
     const quiet = given.awaitChange(1, 10_000)
     fireAll()
     expect((await quiet).revision).toBe(1)
+  })
+
+  test("a stopped wait answers at once with the listing and leaves nothing waiting", async () => {
+    const { root, given, armed } = await store()
+    const stop = new AbortController()
+    const waiting = given.awaitChange(0, 10_000, stop.signal)
+    expect(armed()).toBe(1)
+    stop.abort()
+    expect(await waiting).toEqual({ revision: 0, files: [] })
+    expect(armed()).toBe(0)
+    const path = join(root, "a.csv")
+    await writeFile(path, "a,b")
+    await given.give("sess-a", { path })
+    expect(armed()).toBe(0)
+  })
+
+  test("a wait already stopped answers at once without arming a timer", async () => {
+    const { given, armed } = await store()
+    const stop = new AbortController()
+    stop.abort()
+    expect(await given.awaitChange(0, 10_000, stop.signal)).toEqual({ revision: 0, files: [] })
+    expect(armed()).toBe(0)
   })
 
   test("reads past the end are refused and a read is bounded to the file", async () => {
