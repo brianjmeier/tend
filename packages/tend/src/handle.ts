@@ -669,6 +669,10 @@ export type ConversationProgramsAnswer = {
 
 export const SIGNED_OUT_WINDOW = "signed_out"
 
+export const BUDGET_WINDOW = "budget"
+
+export const RATE_LIMITED_WINDOW = "rate_limited"
+
 /** A usage limit the program reported in its own structured frames: the
  *  window it names, when that window resets (ISO 8601), how much of it is
  *  used (0 to 1), and whether the program refuses turns until then. */

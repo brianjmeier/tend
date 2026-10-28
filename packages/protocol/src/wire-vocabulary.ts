@@ -271,7 +271,7 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "turnEnd",
 ] as const)
 
-export type AgentWait = { readonly until: string | null }
+export type AgentWait = { readonly until: string | null; readonly waitsFor?: "sign-in" }
 
 /** A conversation a usage limit moved off its program: the program it left,
  *  and when that program's limit resets and the conversation goes back. */

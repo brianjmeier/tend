@@ -4,7 +4,8 @@ import type { AgentChoice, AgentProgram, ProgramEffort } from "../../../../packa
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, isExhausted, nextFallback, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { returnDueAt } from "./agent-availability"
+import { NO_AGENT_OVERRIDE, fallbackLadderOf, isExhausted, nextFallback, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -157,7 +158,7 @@ test("Settings reports the station's and machine default's actual policy choice 
   }
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const accounts: AgentAccountsPort = {
-    list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable,
+    list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable,
     signInStatus: () => { throw new Error("unused") },
   }
   const settings = createAgentSettings({
@@ -199,7 +200,7 @@ test("two machines preview their own configured program variants, not a shared s
     return createAgentSettings({
       machine,
       writer: { current: () => document, write: async () => document },
-      accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
+      accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
       stations: {
         stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"], models: undefined }),
         stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
@@ -223,7 +224,7 @@ test("a machine with different station variants does not pretend its global defa
   const programs = { workers: claudeCode({ model: "opus", effort: "high" }), prs: claudeCode({ model: "sonnet", effort: "low" }) }
   const settings = createAgentSettings({
     machine: "devbox", writer: { current: () => document, write: async () => document },
-    accounts: { list: async () => [], add: unavailable, remove: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
+    accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") } },
     stations: {
       stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"], models: undefined }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
@@ -338,32 +339,6 @@ describe("a Pi pick's credential is its key tag, never its provider", () => {
 
   test("a mark on another program never moves a Pi pick", () => {
     expect(isExhausted(base, { at: AT, marks: [{ program: "claude-code", account: "tend-base" }] })).toBe(false)
-  })
-})
-
-describe("exhaustedUntilOf", () => {
-  const at = Date.parse("2026-09-30T12:00:00.000Z")
-
-  test("a spent limit holds until the reset its program named", () => {
-    expect(exhaustedUntilOf({ window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }, at, false)).toBe("2026-10-01T14:10:00.000Z")
-    expect(exhaustedUntilOf({ window: "usage", resetsAt: "2026-10-01T14:10:00.000Z" }, at, true)).toBe("2026-10-01T14:10:00.000Z")
-  })
-
-  test("without a reset, an account a probe watches holds until the probe is answered", () => {
-    expect(exhaustedUntilOf({ window: "usage" }, at, true)).toBeNull()
-    expect(exhaustedUntilOf({ window: "five_hour" }, at, true)).toBeNull()
-  })
-
-  test("without a reset it holds for the window's length, as Claude or Codex names the window", () => {
-    expect(exhaustedUntilOf({ window: "five_hour" }, at, false)).toBe("2026-09-30T17:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "seven_day_opus" }, at, false)).toBe("2026-10-07T12:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "7_day" }, at, false)).toBe("2026-10-07T12:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "90_minute" }, at, false)).toBe("2026-09-30T13:30:00.000Z")
-  })
-
-  test("a window that says no length holds for five hours", () => {
-    expect(exhaustedUntilOf({ window: "primary" }, at, false)).toBe("2026-09-30T17:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "many_day" }, at, false)).toBe("2026-09-30T17:00:00.000Z")
   })
 })
 

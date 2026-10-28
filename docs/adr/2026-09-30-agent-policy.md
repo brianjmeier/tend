@@ -215,7 +215,25 @@ the state document, per hosting daemon.
    empty or failed turn, or five minutes without settling keeps it. A
    cleared mark sends every conversation the ladder moved off that account
    back, as a timed reset would. Settings shows the account as "Limit
-   reached · Tend checks until it answers".
+   reached · checking until it answers".
+
+   **Each reason has its own way back** (2026-10-28, R-302). The Pi
+   transport splits the refusal: LiteLLM's budget 429 (`ExceededBudget` or
+   `Budget has been exceeded`) is a spent `budget` window; any other 429 is
+   `rate_limited`; a 401 or an expired token is `signed_out`, free when it
+   signs in. A credential may declare when a window resets
+   (`{ kind: "scheduled", window: "budget", at: "00:00", zone: "UTC" }`,
+   Settings › Accounts beside the key tag, `accounts.schedule`).
+   `markEndOf` (`conversations/agent-availability.ts`) ends a mark at the
+   reset the provider reported, which always wins; else at the next
+   scheduled reset for that window, computed with `Intl` in the declared
+   zone, except a spend within `RESET_GRACE_MS` (10 min) of the last reset,
+   which is the reset not yet effective and holds `RATE_LIMIT_HOLD_MS`
+   (5 min); else a probe; else `rate_limited` holds five minutes and other
+   windows their length or five hours. `freeAt` is the latest end over a
+   credential's marks. Settings and the lane say "free again at 21:00",
+   "checking until it answers" or "until you sign in" on the person's
+   clock.
 
    **Held until an agent comes back** (2026-10-08; this replaces "no
    fallback agent is left to switch to" whenever a ladder is written). A
@@ -343,9 +361,10 @@ the state document, per hosting daemon.
      conversation with no `failedPrompt`, since the turn it rode may have
      completed.
    - Pi — an assistant `message_end` with `stopReason: "error"` whose
-     `errorMessage` opens with `429` or `401`, or is the provider's `Your
-     authentication token has expired…` refusal, is exhausted with
-     `isTurnRefused`. The `errorMessage` is pi's structured error field, not
+     `errorMessage` opens with `429` (a `budget` window when LiteLLM says
+     its budget is exceeded, else `rate_limited`) or `401`, or is the
+     provider's `Your authentication token has expired…` refusal
+     (`signed_out`), is exhausted with `isTurnRefused`. The `errorMessage` is pi's structured error field, not
      a rendered note; other phrasings stay unclassified until recorded here.
 
 7. **Accounts.** An account is a field of `AgentChoice`, handed to the

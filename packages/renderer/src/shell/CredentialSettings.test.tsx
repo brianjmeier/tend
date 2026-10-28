@@ -32,6 +32,7 @@ const agentsOf = (initial: AgentPolicyListing, calls: unknown[][], statuses: Age
       hostsWith((host) => (host.machine === machine ? { ...host, accounts: [...host.accounts, row] } : host))
       return row
     },
+    scheduleAccount: async (_machine, program, name, availability) => ({ program, name, state: "tag" as const, availability }),
     removeAccount: async (machine, program, name) => {
       calls.push(["remove", machine, program, name])
       hostsWith((host) => ({ ...host, accounts: host.accounts.filter((row) => !(row.program === program && row.name === name)) }))
@@ -222,14 +223,14 @@ test("each machine's sign-in accounts stand under it beside its credentials, per
 
   const work = claude.querySelector('[data-account-row="claude-code/work"]') as HTMLElement
   expect(work.dataset.accountState).toBe("signed-out")
-  expect(within(work).getByText(/^Limit reached · resets /)).toBeDefined()
+  expect(within(work).getByText(/^Limit reached · free again /)).toBeDefined()
   expect(view.container.textContent).not.toContain("five_hour")
   const codex = view.getByRole("region", { name: "Codex accounts" })
-  expect(within(codex.querySelector('[data-account-row="codex/own"]') as HTMLElement).getByText("Limit reached · Tend checks until it answers")).toBeDefined()
+  expect(within(codex.querySelector('[data-account-row="codex/own"]') as HTMLElement).getByText("Limit reached · checking until it answers")).toBeDefined()
   const own = claude.querySelector('[data-account-row="claude-code/own"]') as HTMLElement
   expect(within(own).getByRole("button", { name: "Sign in" })).toBeDefined()
   expect(within(own).queryByRole("button", { name: /Remove/ })).toBeNull()
-  expect(own.textContent).toContain("Signed out · sign in")
+  expect(own.textContent).toContain("Signed out · until you sign in")
   expect(own.textContent).not.toContain("Limit reached")
 })
 

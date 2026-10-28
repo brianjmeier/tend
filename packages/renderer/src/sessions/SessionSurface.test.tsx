@@ -23,7 +23,7 @@ import type { ConversationAskRequest, ConversationItem, ProgramDescription } fro
 import { SessionSurface } from "./SessionSurface"
 import { Ask } from "./Transcript"
 import { MailAimsContext, mailAims, type MailAims } from "./mail-aim"
-import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
+import { ClockContext, makeMinuteClock, MINUTE_MS, ViewerZoneContext, type Clock } from "../shell/clock"
 import { MachineRecoveryProvider, type MachineRecovery } from "../shell/machine-recovery"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { HOUR, MINUTE, testClock } from "../../../protocol/src/test-clock"
@@ -176,11 +176,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; clipboard?: Clipboard; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; waitingForAgent?: NonNullable<TendBoardSession["conversation"]>["waitingForAgent"]; zone?: string; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; clipboard?: Clipboard; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"]; recovery?: MachineRecovery; aims?: MailAims } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: [] as string[], mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
-  const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined && options.released === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }), ...(options.released === undefined ? {} : { released: options.released }) } }
+  const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined && options.released === undefined && options.waitingForAgent === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }), ...(options.released === undefined ? {} : { released: options.released }), ...(options.waitingForAgent === undefined ? {} : { waitingForAgent: options.waitingForAgent }) } }
   const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }), ...(options.stationFrame === undefined ? {} : { frame: options.stationFrame }) }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
@@ -209,7 +209,8 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
   const recovered = options.recovery === undefined ? surface : <MachineRecoveryProvider value={options.recovery}>{surface}</MachineRecoveryProvider>
   const aimed = options.aims === undefined ? recovered : <MailAimsContext.Provider value={options.aims}>{recovered}</MailAimsContext.Provider>
   const clocked = options.clock === undefined ? aimed : <ClockContext.Provider value={options.clock}>{aimed}</ClockContext.Provider>
-  const element = options.clipboard === undefined ? clocked : <ClipboardContext.Provider value={options.clipboard}>{clocked}</ClipboardContext.Provider>
+  const clipped = options.clipboard === undefined ? clocked : <ClipboardContext.Provider value={options.clipboard}>{clocked}</ClipboardContext.Provider>
+  const element = options.zone === undefined ? clipped : <ViewerZoneContext.Provider value={options.zone}>{clipped}</ViewerZoneContext.Provider>
   const clock = testClock({ startsAt: SURFACE_START })
   const { view, advance } = renderWithClock(element, clock)
   return { view, spoken, client, advanceSettled: advance, setAlive: (alive: boolean) => setAlive(alive), remount: () => renderWithClock(element, clock).view }
@@ -2230,6 +2231,21 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
     } finally {
       setScreenWidth(1440)
     }
+  })
+})
+
+describe("a conversation waiting for an agent says when one is free again", () => {
+  test("a budget that resets at 00:00 UTC reads free again at 21:00 for a person in Buenos Aires", async () => {
+    const { view } = mount({ status: "idle", items: [user("spend it")] }, { waitingForAgent: { until: "2026-09-04T00:00:00.000Z" }, zone: "America/Argentina/Buenos_Aires" })
+    await waitFor(() => expect(view.getByText("Waiting for an agent: free again at 21:00")).toBeDefined())
+  })
+
+  test("with no time it says a probe or a sign-in decides", async () => {
+    const probed = mount({ status: "idle", items: [user("spend it")] }, { waitingForAgent: { until: null } })
+    await waitFor(() => expect(probed.view.getByText("Waiting for an agent: checking until it answers")).toBeDefined())
+    cleanup()
+    const signedOut = mount({ status: "idle", items: [user("spend it")] }, { waitingForAgent: { until: null, waitsFor: "sign-in" } })
+    await waitFor(() => expect(signedOut.view.getByText("Waiting for an agent: until you sign in")).toBeDefined())
   })
 })
 

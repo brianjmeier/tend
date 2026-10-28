@@ -5,6 +5,10 @@ export type CredentialKind = "home" | "tag"
 
 export const OWN_ACCOUNT = "own"
 
+/** When a credential's spent window frees again without the provider saying:
+ *  a daily reset at `at` (HH:MM) in the IANA `zone`. */
+export type CredentialAvailability = { readonly kind: "scheduled"; readonly window: string; readonly at: string; readonly zone: string }
+
 export type HeldElsewhereMarker = { readonly file: string; readonly key: string }
 
 export type HomeAccounts = {

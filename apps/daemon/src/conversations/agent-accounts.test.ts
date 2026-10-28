@@ -101,10 +101,10 @@ describe("the account registry", () => {
     await accounts.add("claude-code", "work")
 
     expect(await accounts.list()).toEqual([
-      { program: "claude-code", name: "own", state: "own" },
-      { program: "claude-code", name: "work", state: "signed-out" },
-      { program: "codex", name: "own", state: "own" },
-      { program: "pi", name: "own", state: "own" },
+      { program: "claude-code", name: "own", state: "own", availability: [] },
+      { program: "claude-code", name: "work", state: "signed-out", availability: [] },
+      { program: "codex", name: "own", state: "own", availability: [] },
+      { program: "pi", name: "own", state: "own", availability: [] },
     ])
     await expect(accounts.remove("claude-code", "own")).rejects.toThrow("cannot be removed")
     await expect(accounts.add("codex", "own")).rejects.toThrow("cannot be added")
@@ -179,8 +179,8 @@ describe("a Pi key tag", () => {
     expect(accounts.overlayOf("pi", "tend-prs")).toEqual({ LITELLM_KEY_TAG: "tend-prs" })
     expect(accounts.overlayOf("pi")).toEqual({})
     expect((await accounts.list()).filter((row) => row.program === "pi")).toEqual([
-      { program: "pi", name: "own", state: "own" },
-      { program: "pi", name: "tend-prs", state: "tag" },
+      { program: "pi", name: "own", state: "own", availability: [] },
+      { program: "pi", name: "tend-prs", state: "tag", availability: [] },
     ])
     expect(await Bun.file(join(stateDirectory, "accounts", "pi", "tend-prs")).exists()).toBe(false)
     expect(accounts.sharesThreads("pi")).toBe(false)
@@ -323,6 +323,42 @@ describe("the exhaustion ledger", () => {
     const accounts = await open()
 
     await expect(accounts.markExhausted("codex", "own", { window: "primary", until: "soon" })).rejects.toThrow("is not a time")
+  })
+})
+
+describe("a credential's declared reset", () => {
+  const BUDGET_AT_MIDNIGHT_UTC = [{ kind: "scheduled" as const, window: "budget", at: "00:00", zone: "UTC" }]
+
+  test("a key tag keeps the reset it declares across a restart, shows it on its row, and can clear it", async () => {
+    const accounts = await open()
+    await accounts.add("pi", "tend-base")
+
+    const row = await accounts.schedule("pi", "tend-base", BUDGET_AT_MIDNIGHT_UTC)
+
+    expect(row).toMatchObject({ program: "pi", name: "tend-base", availability: BUDGET_AT_MIDNIGHT_UTC })
+    const reopened = await open()
+    expect(reopened.availabilityOf("pi", "tend-base")).toEqual(BUDGET_AT_MIDNIGHT_UTC)
+    expect((await reopened.list()).find((each) => each.name === "tend-base")?.availability).toEqual(BUDGET_AT_MIDNIGHT_UTC)
+    expect(reopened.availabilityOf("pi", undefined)).toEqual([])
+    await reopened.schedule("pi", "tend-base", [])
+    expect((await open()).availabilityOf("pi", "tend-base")).toEqual([])
+  })
+
+  test("a registry written before declared resets loads with none", async () => {
+    await writeFile(join(stateDirectory, "accounts-v1.json"), JSON.stringify({
+      accounts: [{ program: "pi", name: "tend-base", addedAt: "2026-10-01T00:00:00.000Z" }],
+      exhaustion: [],
+    }))
+    expect((await open()).availabilityOf("pi", "tend-base")).toEqual([])
+  })
+
+  test("refuses a reset that is not a time of day, a zone that is not a zone, and a credential that is not there", async () => {
+    const accounts = await open()
+    await accounts.add("pi", "tend-base")
+    await expect(accounts.schedule("pi", "tend-base", [{ kind: "scheduled", window: "budget", at: "24:00", zone: "UTC" }])).rejects.toThrow("HH:MM")
+    await expect(accounts.schedule("pi", "tend-base", [{ kind: "scheduled", window: "budget", at: "00:00", zone: "Mars/Olympus" }])).rejects.toThrow("Mars/Olympus")
+    await expect(accounts.schedule("pi", "tend-backup", BUDGET_AT_MIDNIGHT_UTC)).rejects.toThrow("tend-backup")
+    await expect(accounts.schedule("pi", "own", BUDGET_AT_MIDNIGHT_UTC)).rejects.toThrow("own")
   })
 })
 

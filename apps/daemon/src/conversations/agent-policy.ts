@@ -3,7 +3,6 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe, ProgramEffort } from "../../../../packages/tend/src/index"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
-import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
 import { catalogRowOf, choiceRefusal, isDeclaredDefaultUsable, type StationModelGate } from "./model-limits"
@@ -201,36 +200,5 @@ export const keptEffortOf = (offered: ProgramEffort, asked: string | undefined, 
 export const choiceWordsOf = (choice: AgentChoice): string =>
   [choice.program, ...(choice.model === undefined ? [] : [modelValueOf(choice.model)]), ...(choice.effort === undefined ? [] : [choice.effort])].join(" · ")
 
-export const returnDueAt = (
-  from: { readonly choice: AgentChoice; readonly resetsAt: string },
-  ledger: ExhaustionLedger,
-): number => {
-  const held = ledger.marks
-    .filter(mark => isSameAccount(mark, from.choice))
-    .map(mark => mark.until === undefined ? Number.POSITIVE_INFINITY : Date.parse(mark.until))
-  return Math.max(Date.parse(from.resetsAt), ...held)
-}
-
-export const UNMEASURED_HOLD_MS = 5 * 60 * 60 * 1000
-
-const WINDOW_UNIT_MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000 } as const
-const WINDOW_COUNT_WORDS: Readonly<Record<string, number>> = { five: 5, seven: 7 }
-
-export const windowLengthOf = (window: string): number | undefined => {
-  const match = /^([a-z]+|\d+)_(minute|hour|day)(?:_|$)/.exec(window)
-  if (match === null) return undefined
-  const [, countWord = "", unit = "minute"] = match
-  const count = WINDOW_COUNT_WORDS[countWord] ?? Number(countWord)
-  const isMeasured = Number.isSafeInteger(count) && count > 0
-  return isMeasured ? count * WINDOW_UNIT_MS[unit as keyof typeof WINDOW_UNIT_MS] : undefined
-}
-
 export const probeOf = (probes: readonly FallbackProbe[], choice: AgentChoice): FallbackProbe | undefined =>
   probes.find(probe => isSameAccount(probe, choice))
-
-export const exhaustedUntilOf = (limit: { readonly window: string; readonly resetsAt?: string }, at: number, isProbed: boolean): string | null => {
-  if (limit.window === SIGNED_OUT_WINDOW) return null
-  if (limit.resetsAt !== undefined) return limit.resetsAt
-  if (isProbed) return null
-  return new Date(at + (windowLengthOf(limit.window) ?? UNMEASURED_HOLD_MS)).toISOString()
-}

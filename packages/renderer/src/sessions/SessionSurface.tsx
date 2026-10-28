@@ -62,7 +62,8 @@ import { useScreen } from "../../../kit/src/screen"
 import { askFollowThrough, useAskFollowThrough } from "../../../kit/src/ask-follow-through"
 import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
-import { useNow } from "../shell/clock"
+import { useNow, useViewerZone } from "../shell/clock"
+import { freeAgainWords } from "../shell/free-again"
 import { machineAwayOf } from "../shell/machine-reach"
 import { MachineAwayBanner } from "../shell/machine-recovery"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
@@ -348,6 +349,7 @@ function Connected({
 }: SessionSurfaceProps & { readonly controller: ChatController; readonly parts: ReturnType<typeof resolveConversationPresentation>; readonly presentationError: string | undefined }) {
   const phone = useScreen().kind === "phone"
   const stamp = useNow()
+  const zone = useViewerZone()
   const sessionId = session.id
   const alive = session.alive
   const surfaceActive = active !== false
@@ -1617,6 +1619,7 @@ function Connected({
           </> : null}
           {!moreLoadedBelow && model.history?.after ? <DividerRow onToggle={() => { if (!model.history?.loading) void loadHistory("newer") }}>Load newer messages</DividerRow> : null}
           {model.interrupted ? <p className="my-3 text-meta" role="status">Live output was interrupted. Waiting for the completed message.</p> : null}
+          {session.conversation?.waitingForAgent !== undefined ? <p className="my-3 text-meta" role="status">Waiting for an agent: {freeAgainWords(session.conversation.waitingForAgent, stamp, zone)}</p> : null}
           {session.conversation?.interruptedTurn !== undefined ? <p className="my-3 text-meta" role="status">Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write.</p> : null}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
           {asksLoose.map(askNode)}

@@ -1988,7 +1988,7 @@ describe("configured agent launch storage", () => {
         account === undefined ? {} : { ACCOUNT_HOME: `/accounts/${program}/${account}`, SHARED: "account" },
     }
     const policy: ConversationPolicy = {
-      accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
+      accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [] },
       programOf: () => undefined, modelGate: () => undefined,
       strategies: () => [],
       signedOut: async () => {},
@@ -2035,7 +2035,7 @@ describe("configured agent launch storage", () => {
       },
     }
     const policy: ConversationPolicy = {
-      accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
+      accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [] },
       programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined,
       strategies: () => [],
       signedOut: async () => {},

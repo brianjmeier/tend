@@ -78,6 +78,7 @@ import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { decodePageName, decodeStoredFilter } from "../../../../packages/protocol/src/page-filters"
 import type { PageFilters } from "../state/page-filters"
 import { askAnswerSourceOf } from "../../../../packages/protocol/src/session-ask"
@@ -1541,6 +1542,13 @@ export const buildProcedures = (options: {
       const accounts = accountsOn(body)
       await accounts.remove(expectString(body.program, "program"), expectString(body.name, "name"))
       return {}
+    },
+    "accounts.schedule": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.schedule", ["machine", "program", "name", "availability"])
+      const accounts = accountsOn(body)
+      const availability = Array.isArray(body.availability) ? body.availability as readonly CredentialAvailability[] : speakably("availability must be a list of declared resets.")
+      return accounts.schedule(expectString(body.program, "program"), expectString(body.name, "name"), availability)
     },
     "accounts.signIn.begin": async (input, execution) => {
       requireUser(execution)

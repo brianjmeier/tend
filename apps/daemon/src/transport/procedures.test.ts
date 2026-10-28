@@ -2479,12 +2479,16 @@ describe("Settings › Agents procedures", () => {
     const calls: unknown[][] = []
     const accounts: AgentAccountsPort = {
       list: async () => [
-        { program: "claude-code", name: "own", state: "own" },
-        { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+        { program: "claude-code", name: "own", state: "own", availability: [] },
+        { program: "claude-code", name: "work", state: "signed-out", availability: [], exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
       ],
       add: async (program, name) => {
         calls.push(["add", program, name])
-        return { program: "codex", name, state: "signed-out" }
+        return { program: "codex", name, state: "signed-out", availability: [] }
+      },
+      schedule: async (program, name, availability) => {
+        calls.push(["schedule", program, name, availability])
+        return { program: "pi", name, state: "tag", availability }
       },
       remove: async (program, name) => {
         calls.push(["remove", program, name])
@@ -2528,6 +2532,7 @@ describe("Settings › Agents procedures", () => {
       "accounts.list": {},
       "accounts.add": { machine: "brian@dev-brian", program: "codex", name: "spare" },
       "accounts.remove": { machine: "brian@dev-brian", program: "codex", name: "spare" },
+      "accounts.schedule": { machine: "brian@dev-brian", program: "pi", name: "tend-base", availability: [] },
       "accounts.signIn.begin": { machine: "brian@dev-brian", program: "claude-code", name: "work" },
       "accounts.signIn.complete": { machine: "brian@dev-brian", key: "k-1", code: "abc" },
       "accounts.signIn.status": { machine: "brian@dev-brian", key: "k-1" },
@@ -2589,8 +2594,8 @@ describe("Settings › Agents procedures", () => {
           ],
         }],
         accounts: [
-          { program: "claude-code", name: "own", state: "own" },
-          { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+          { program: "claude-code", name: "own", state: "own", availability: [] },
+          { program: "claude-code", name: "work", state: "signed-out", availability: [], exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
         ],
       }],
       unreachable: [],
@@ -2698,24 +2703,28 @@ describe("Settings › Agents procedures", () => {
         machine: here,
         local: true,
         accounts: [
-          { program: "claude-code", name: "own", state: "own" },
-          { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+          { program: "claude-code", name: "own", state: "own", availability: [] },
+          { program: "claude-code", name: "work", state: "signed-out", availability: [], exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
         ],
       }],
       unreachable: [],
     })
-    expect(await procedures["accounts.add"]!({ machine: here, program: "codex", name: "spare" })).toEqual({ program: "codex", name: "spare", state: "signed-out" })
+    expect(await procedures["accounts.add"]!({ machine: here, program: "codex", name: "spare" })).toEqual({ program: "codex", name: "spare", state: "signed-out", availability: [] })
     expect(await procedures["accounts.signIn.begin"]!({ machine: here, program: "claude-code", name: "work" }))
       .toEqual({ key: "k-1", url: "https://claude.ai/oauth/authorize?code=true" })
     expect(await procedures["accounts.signIn.status"]!({ machine: here, key: "k-1" })).toEqual({ state: "pending" })
     expect(await procedures["accounts.signIn.complete"]!({ machine: here, key: "k-1", code: "code-from-browser" })).toEqual({ state: "signed-in" })
     expect(await procedures["accounts.remove"]!({ machine: here, program: "codex", name: "spare" })).toEqual({})
+    const budget = [{ kind: "scheduled", window: "budget", at: "00:00", zone: "UTC" }]
+    expect(await procedures["accounts.schedule"]!({ machine: here, program: "pi", name: "tend-base", availability: budget }))
+      .toEqual({ program: "pi", name: "tend-base", state: "tag", availability: budget })
     expect(calls).toEqual([
       ["add", "codex", "spare"],
       ["begin", "claude-code", "work"],
       ["status", "k-1"],
       ["complete", "k-1", "code-from-browser"],
       ["remove", "codex", "spare"],
+      ["schedule", "pi", "tend-base", budget],
     ])
 
     await expect(procedures["accounts.add"]!({ machine: "local", program: "codex", name: "spare" }))
@@ -2723,7 +2732,9 @@ describe("Settings › Agents procedures", () => {
     await expect(procedures["accounts.signIn.complete"]!({ machine: here, key: "k-1" })).rejects.toThrow("code must be a non-empty string.")
     await expect(procedures["accounts.signIn.begin"]!({ machine: here, program: "claude-code", name: "work", password: "x" }))
       .rejects.toThrow(/does not know the key "password"/)
-    expect(calls).toHaveLength(5)
+    await expect(procedures["accounts.schedule"]!({ machine: here, program: "pi", name: "tend-base", availability: "daily" }))
+      .rejects.toThrow("availability must be a list")
+    expect(calls).toHaveLength(6)
     await runtime.dispose(); await writer.close()
   })
 

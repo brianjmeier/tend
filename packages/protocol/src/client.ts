@@ -9,6 +9,7 @@ import type { ConnectionFailureReason } from "./connection-state"
 import type { WireMachineUpdate } from "./board-snapshot"
 import type { AskCounts, AskOpened } from "./session-ask"
 import type { CredentialListing } from "./credentials-wire"
+import type { CredentialAvailability } from "../../tend/src/program-accounts"
 import type {
   AgentAccountListing,
   AgentAccountRow,
@@ -613,6 +614,7 @@ export interface TendAgentsPort {
   readonly listAccounts: () => Promise<AgentAccountListing>
   readonly addAccount: (machine: string, program: string, name: string) => Promise<AgentAccountRow>
   readonly removeAccount: (machine: string, program: string, name: string) => Promise<void>
+  readonly scheduleAccount: (machine: string, program: string, name: string, availability: readonly CredentialAvailability[]) => Promise<AgentAccountRow>
   readonly beginSignIn: (machine: string, program: string, name: string) => Promise<AgentSignInStarted>
   readonly completeSignIn: (machine: string, key: string, code: string) => Promise<AgentSignInStatus>
   readonly signInStatus: (machine: string, key: string) => Promise<AgentSignInStatus>
@@ -868,6 +870,7 @@ const agentsUnavailable: TendAgentsPort = {
   configure: noDaemon,
   listAccounts: noDaemon,
   addAccount: noDaemon,
+  scheduleAccount: noDaemon,
   removeAccount: noDaemon,
   beginSignIn: noDaemon,
   completeSignIn: noDaemon,

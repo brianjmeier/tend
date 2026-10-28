@@ -81,6 +81,7 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
       hostsWith((host) => ({ ...host, accounts: [...host.accounts, row] }))
       return row
     },
+    scheduleAccount: async (_machine, program, name, availability) => ({ program, name, state: "tag" as const, availability }),
     removeAccount: async (machine, program, name) => {
       calls.push(["remove", machine, program, name])
       hostsWith((host) => ({ ...host, accounts: host.accounts.filter((row) => !(row.program === program && row.name === name)) }))

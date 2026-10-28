@@ -8,7 +8,8 @@ import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { useTimers } from "../../../kit/src/clock"
-import { useNow } from "./clock"
+import { useNow, useViewerZone } from "./clock"
+import { freeAgainWords } from "./free-again"
 
 const SIGN_IN_POLL_MS = 2_000
 
@@ -32,13 +33,17 @@ const WORD_OF: Readonly<Record<AgentAccountRow["state"], string | null>> = {
   unknown: "unknown",
 }
 
-const resetWords = (until: string | null, now: Date): string => {
-  if (until === null) return "Tend checks until it answers"
-  const at = new Date(until)
-  const time = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
-  const when = at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`
-  return `resets ${when}`
-}
+const BUDGET_WINDOW = "budget"
+
+type DailyReset = NonNullable<AgentAccountRow["availability"]>[number]
+
+const dailyResetOf = (account: AgentAccountRow): DailyReset | undefined =>
+  account.availability?.find((rule) => rule.window === BUDGET_WINDOW)
+
+const exhaustedWordsOf = (exhausted: NonNullable<AgentAccountRow["exhausted"]>, now: number, zone: string): string =>
+  exhausted.window === SIGNED_OUT_WINDOW
+    ? `Signed out · ${freeAgainWords({ until: null, waitsFor: "sign-in" }, now, zone)}`
+    : `Limit reached · ${freeAgainWords({ until: exhausted.until }, now, zone)}`
 
 const credentialWordsOf = (program: string): string => (credentialKindOf(program) === "tag" ? "key tag" : "account")
 
@@ -58,13 +63,15 @@ export function AccountSettings({
   readonly machine: string
   readonly accounts: readonly AgentAccountRow[]
   readonly programLabel: (program: string) => string
-  readonly agents: Pick<TendAgentsPort, "addAccount" | "removeAccount" | "beginSignIn" | "completeSignIn" | "signInStatus">
+  readonly agents: Pick<TendAgentsPort, "addAccount" | "removeAccount" | "scheduleAccount" | "beginSignIn" | "completeSignIn" | "signInStatus">
   readonly onChanged: () => void
   readonly phone?: boolean
   readonly pollMs?: number
 }) {
   const timers = useTimers()
   const now = useNow()
+  const zone = useViewerZone()
+  const [scheduling, setScheduling] = useState<{ readonly account: string; readonly at: string; readonly zone: string } | null>(null)
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -130,6 +137,18 @@ export function AccountSettings({
       if (removed) onChanged()
     })
 
+  const openScheduling = (account: AgentAccountRow) => {
+    const rule = dailyResetOf(account)
+    setScheduling({ account: accountKeyOf(account), at: rule?.at ?? "00:00", zone: rule?.zone ?? "UTC" })
+  }
+
+  const schedule = (account: AgentAccountRow, availability: readonly DailyReset[]) =>
+    void run(`schedule:${accountKeyOf(account)}`, () => agents.scheduleAccount(machine, account.program, account.name, availability), "Tend could not save the daily reset.").then((saved) => {
+      if (!saved) return
+      setScheduling(null)
+      onChanged()
+    })
+
   const openAdding = (program: string) => {
     setName("")
     setAdding(program)
@@ -163,11 +182,41 @@ export function AccountSettings({
     </div>
   )
 
+  const schedulePanel = (account: AgentAccountRow, draft: NonNullable<typeof scheduling>) => (
+    <div className={cx("flex flex-wrap items-center gap-2 py-1", phone && "px-4")} data-account-schedule="">
+      <span className="text-meta text-muted">Budget resets daily at</span>
+      <input
+        type="text"
+        aria-label={`${account.name} resets daily at`}
+        placeholder="HH:MM"
+        value={draft.at}
+        onChange={(event) => setScheduling({ ...draft, at: event.target.value })}
+        className="h-6 w-[64px] rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none"
+      />
+      <input
+        type="text"
+        aria-label={`${account.name} reset time zone`}
+        placeholder="UTC"
+        value={draft.zone}
+        onChange={(event) => setScheduling({ ...draft, zone: event.target.value })}
+        className="h-6 w-[200px] min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none"
+      />
+      <Press kind="quiet" size={pressSize} icon="check" busy={busy === `schedule:${accountKeyOf(account)}`} onClick={() => schedule(account, [{ kind: "scheduled", window: BUDGET_WINDOW, at: draft.at.trim(), zone: draft.zone.trim() }])}>
+        Save
+      </Press>
+      {dailyResetOf(account) === undefined ? null : (
+        <Press kind="ghost" size={pressSize} onClick={() => schedule(account, [])}>No daily reset</Press>
+      )}
+      <IconButton name="x" label={`Cancel the daily reset of ${account.name}`} size={13} box={24} tone="faint" onClick={() => setScheduling(null)} />
+    </div>
+  )
+
   const accountRow = (account: AgentAccountRow) => {
     const key = accountKeyOf(account)
     const isOwn = account.state === OWN_STATE
     const isSigningIn = signIn?.account === key
     const canSignIn = account.state !== "tag" && (!isOwn || account.program === "claude-code")
+    const dailyReset = dailyResetOf(account)
     return (
       <div key={key} className={inset} data-account-row={key} data-account-state={account.state}>
         <div className={row}>
@@ -175,10 +224,15 @@ export function AccountSettings({
           <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
-              {account.exhausted.window === SIGNED_OUT_WINDOW ? "Signed out · sign in" : `Limit reached · ${resetWords(account.exhausted.until, new Date(now))}`}
+              {exhaustedWordsOf(account.exhausted, now, zone)}
             </span>
           )}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
+          {account.state === "tag" ? (
+            <Press kind="ghost" size={pressSize} onClick={() => openScheduling(account)}>
+              {dailyReset === undefined ? "Set daily reset" : `Resets daily ${dailyReset.at} ${dailyReset.zone}`}
+            </Press>
+          ) : null}
           {canSignIn ? (
             <Press kind="ghost" size={pressSize} icon="external" busy={busy === `sign-in:${key}`} onClick={() => void begin(account)}>
               Sign in
@@ -189,6 +243,7 @@ export function AccountSettings({
           )}
         </div>
         {isSigningIn && signIn !== null ? signInPanel(signIn.started) : null}
+        {scheduling?.account === key ? schedulePanel(account, scheduling) : null}
       </div>
     )
   }

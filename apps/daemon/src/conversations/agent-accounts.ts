@@ -10,6 +10,7 @@ import {
   OWN_ACCOUNT,
   PROGRAM_ACCOUNTS,
   type AccountProgramId,
+  type CredentialAvailability,
   type HomeAccounts,
   type ProgramAccounts,
 } from "../../../../packages/tend/src/program-accounts"
@@ -21,6 +22,7 @@ import { reportFailure, reporterOf, type Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { writeOwnerFile } from "../state/owner-file"
+import { SCHEDULED_AT } from "./agent-availability"
 
 export { OWN_ACCOUNT }
 export class SignInAlreadyAnswered extends Error {
@@ -34,6 +36,7 @@ export type AccountRecord = {
   readonly program: AccountProgramId
   readonly name: string
   readonly addedAt: string
+  readonly availability: readonly CredentialAvailability[]
 }
 
 export type ExhaustionEntry = Exhaustion & { readonly program: string; readonly account: string }
@@ -44,6 +47,7 @@ export type AccountRow = {
   readonly program: AccountProgramId
   readonly name: string
   readonly state: AccountState
+  readonly availability: readonly CredentialAvailability[]
   readonly exhausted?: Exhaustion
 }
 
@@ -60,6 +64,8 @@ export type AgentAccounts = {
   list(): Promise<readonly AccountRow[]>
   add(program: string, name: string): Promise<AccountRow>
   remove(program: string, name: string): Promise<void>
+  schedule(program: string, name: string, availability: readonly CredentialAvailability[]): Promise<AccountRow>
+  availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
   overlayOf(program: string, account?: string): AccountOverlay
   sharesThreads(program: string): boolean
   markExhausted(program: string, account: string | undefined, exhaustion: Exhaustion): Promise<void>
@@ -121,11 +127,31 @@ const expectNewName = (name: string): string => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+const isZone = (zone: string): boolean => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const availabilityRefusal = (value: unknown): string | undefined => {
+  if (!isRecord(value) || value.kind !== "scheduled") return "A declared reset must be { kind: \"scheduled\", window, at, zone }."
+  if (typeof value.window !== "string" || !STATION_ID.test(value.window)) return `The window ${JSON.stringify(value.window)} must be letters, digits, hyphens or underscores.`
+  if (typeof value.at !== "string" || !SCHEDULED_AT.test(value.at)) return `The reset time ${JSON.stringify(value.at)} must be HH:MM, 00:00 to 23:59.`
+  if (typeof value.zone !== "string" || !isZone(value.zone)) return `${JSON.stringify(value.zone)} is not a time zone.`
+  return undefined
+}
+
 const isAccountRecord = (value: unknown): value is AccountRecord =>
   isRecord(value) &&
   PROGRAM_ACCOUNTS.some((each) => each.program === value.program) &&
   typeof value.name === "string" && STATION_ID.test(value.name) &&
-  typeof value.addedAt === "string"
+  typeof value.addedAt === "string" &&
+  (value.availability === undefined || Array.isArray(value.availability) && value.availability.every((rule) => availabilityRefusal(rule) === undefined))
+
+const recordOf = (record: AccountRecord): AccountRecord => ({ ...record, availability: record.availability ?? [] })
 
 type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null }
 
@@ -159,7 +185,7 @@ const decodeRegistry = (text: string, path: string): RegistryFile => {
   const marks = (parsed.exhaustion as (WrittenMark | ExhaustionEntry)[])
     .filter((mark) => "credential" in mark || !isProviderMark(mark))
     .map(entryOf)
-  return { accounts: parsed.accounts as AccountRecord[], exhaustion: marks }
+  return { accounts: (parsed.accounts as AccountRecord[]).map(recordOf), exhaustion: marks }
 }
 
 const readRegistry = async (path: string): Promise<RegistryFile> => {
@@ -308,8 +334,11 @@ export const openAgentAccounts = async (options: {
     }
   }
 
+  const availabilityOf = (program: string, account: string | undefined): readonly CredentialAvailability[] =>
+    accounts.find((record) => record.program === program && record.name === account)?.availability ?? []
+
   const rowOf = async (kind: ProgramAccounts, name: string, at: Date): Promise<AccountRow> => {
-    const row = { program: kind.program, name, state: await stateOf(kind, name) }
+    const row = { program: kind.program, name, state: await stateOf(kind, name), availability: availabilityOf(kind.program, name) }
     const entry = exhaustedEntry(kind.program, name, at)
     return entry === undefined ? row : { ...row, exhausted: { window: entry.window, until: entry.until } }
   }
@@ -342,7 +371,7 @@ export const openAgentAccounts = async (options: {
       await mkdir(home, { recursive: true, mode: 0o700 })
       await createShadowHome(kind, home)
     }
-    accounts = [...accounts, { program: kind.program, name, addedAt: now().toISOString() }]
+    accounts = [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [] }]
     await commit()
     return rowOf(kind, name, now())
   })
@@ -361,6 +390,21 @@ export const openAgentAccounts = async (options: {
       for (const listener of removedListeners) listener(kind.program, name)
     })
   }
+
+  const schedule = (program: string, name: string, availability: readonly CredentialAvailability[]): Promise<AccountRow> => serially(async () => {
+    const kind = accountsOf(program)
+    if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is the program's own sign-in; only a ${credentialWordsOf(kind)} Tend added declares when it resets.`)
+    expectRecord(kind, name)
+    if (!Array.isArray(availability)) speakably("A credential's declared resets must be a list.")
+    for (const rule of availability) {
+      const refusal = availabilityRefusal(rule)
+      if (refusal !== undefined) speakably(refusal)
+    }
+    const rules = availability.map(({ kind: ruleKind, window, at, zone }) => ({ kind: ruleKind, window, at, zone }))
+    accounts = accounts.map((record) => isAccount(record, kind, name) ? { ...record, availability: rules } : record)
+    await commit()
+    return rowOf(kind, name, now())
+  })
 
   const overlayOf = (program: string, account?: string): AccountOverlay => {
     if (account === undefined || account === OWN_ACCOUNT) return EMPTY_OVERLAY
@@ -543,6 +587,8 @@ export const openAgentAccounts = async (options: {
     list,
     add,
     remove,
+    schedule,
+    availabilityOf,
     overlayOf,
     sharesThreads,
     markExhausted,

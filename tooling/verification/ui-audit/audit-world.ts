@@ -42,7 +42,7 @@ export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettin
       "credentials.list": (input, execution) => settingsProcedures()["credentials.list"]!(input, execution),
       "credentials.enter": (input, execution) => settingsProcedures()["credentials.enter"]!(input, execution),
       ...(prepared.gateway ? Object.fromEntries(["gateway.status", "gateway.configure", "devices.pair", "devices.revoke", "gateway.relay", "gateway.rekey"].map(name => [name, forward(name)])) : {}),
-      ...(prepared.agentSettings ? Object.fromEntries(["agents.policy", "agents.configure", "accounts.list", "accounts.add", "accounts.remove", "accounts.signIn.begin", "accounts.signIn.complete", "accounts.signIn.status"].map(name => [name, forward(name)])) : {}),
+      ...(prepared.agentSettings ? Object.fromEntries(["agents.policy", "agents.configure", "accounts.list", "accounts.add", "accounts.remove", "accounts.schedule", "accounts.signIn.begin", "accounts.signIn.complete", "accounts.signIn.status"].map(name => [name, forward(name)])) : {}),
     } })
   } })
   if (adoptRoot) {

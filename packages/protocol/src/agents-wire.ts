@@ -4,6 +4,7 @@ import { decodeLaunchPreview } from "./decode"
 import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentFallback as decodeAgentFallbackOf, decodeAgentRelease, decodeAgentPermissions, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
 import type { AgentChoice, AgentFallback, AgentOverride, AgentPermissions, AgentRelease } from "../../tend/src/index"
+import type { CredentialAvailability } from "../../tend/src/program-accounts"
 
 export type AgentAccountState = "own" | "tag" | "signed-in" | "signed-out" | "unknown"
 
@@ -13,6 +14,7 @@ export type AgentAccountRow = {
   readonly program: string
   readonly name: string
   readonly state: AgentAccountState
+  readonly availability?: readonly CredentialAvailability[]
   readonly exhausted?: AgentExhaustion
 }
 
@@ -151,12 +153,24 @@ const exhaustionOf = (value: unknown): AgentExhaustion => {
   return { window: expectString(exhaustion.window, "window"), until: expectNullableString(exhaustion.until, "until") }
 }
 
+const availabilityOf = (value: unknown): readonly CredentialAvailability[] =>
+  listOf(value, (entry) => {
+    const rule = expectRecord(entry, "availability")
+    return {
+      kind: expectOneOf(rule.kind, ["scheduled"] as const, "kind"),
+      window: expectNonEmptyString(rule.window, "window"),
+      at: expectNonEmptyString(rule.at, "at"),
+      zone: expectNonEmptyString(rule.zone, "zone"),
+    }
+  })
+
 const accountOf = (value: unknown): AgentAccountRow => {
   const row = expectRecord(value, "account")
   return {
     program: expectNonEmptyString(row.program, "program"),
     name: expectNonEmptyString(row.name, "name"),
     state: expectOneOf(row.state, ACCOUNT_STATES, "state"),
+    ...(row.availability === undefined ? {} : { availability: availabilityOf(row.availability) }),
     ...optional(row, "exhausted", exhaustionOf),
   }
 }

@@ -491,6 +491,8 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       listAccounts: async () => decodeAgentAccountListing(await call("accounts.list", {})),
       addAccount: async (machine, program, name) =>
         decodeAgentAccountRow(await call("accounts.add", { machine, program, name })),
+      scheduleAccount: async (machine, program, name, availability) =>
+        decodeAgentAccountRow(await call("accounts.schedule", { machine, program, name, availability })),
       removeAccount: async (machine, program, name) => {
         await call("accounts.remove", { machine, program, name })
       },

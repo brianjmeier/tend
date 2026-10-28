@@ -20,6 +20,7 @@ import {
   type ConversationEvent,
 } from "../../../../packages/tend/src/index"
 import { fakeAgent, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
+import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { PERSON, type ConversationHost, type ConversationPolicy, type SignedOutNotice } from "./conversation-host"
 import { HANDOFF_OPEN, returnWordsOf } from "./conversation-handoff"
 import { openAgentAccounts, type ExhaustionEntry } from "./agent-accounts"
@@ -87,7 +88,7 @@ describe("a usage limit", () => {
     return Object.freeze({ ...base, transport: { ...base.transport, decode } })
   }
 
-  const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = []) => {
+  const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = [], availability: readonly CredentialAvailability[] = []) => {
     const marks: ExhaustionEntry[] = []
     const notices: SignedOutNotice[] = []
     const policy: ConversationPolicy = {
@@ -98,6 +99,7 @@ describe("a usage limit", () => {
           if (cleared !== -1) marks.splice(cleared, 1)
         },
         exhaustedAt: () => marks,
+        availabilityOf: () => availability,
         overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
       },
       programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined,
@@ -362,6 +364,18 @@ describe("a usage limit", () => {
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await sessionLinesOf(writer, id, "fake-b", 5)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
+    await host.rest(id, "person")
+  }, 20_000)
+
+  test("a spent budget that names no reset holds until the credential's declared reset", async () => {
+    const source = limitedAgent("fake-a", { window: "budget", exhausted: true, detail: "spent" })
+    const { policy, marks } = policyOf([source, plainAgent("fake-b")], [], [{ kind: "scheduled", window: "budget", at: "00:00", zone: "UTC" }])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Budget", program: source }, "first attempt")
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+    await sessionLinesOf(writer, id, "fake-b", 5)
+    expect(marks).toEqual([{ program: "fake-a", account: "own", window: "budget", until: "2026-10-02T00:00:00.000Z" }])
     await host.rest(id, "person")
   }, 20_000)
 
@@ -1146,11 +1160,11 @@ describe("a usage limit", () => {
       const note = await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("is signed out")), "the held note")
       expect(note).toBe("Claude Code (your own account) is signed out; sign in to it from Settings › Agents › Accounts and this conversation resumes.")
       await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
-      expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null })
+      expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null, waitsFor: "sign-in" })
       expect(notices).toEqual([{ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } }])
 
       await clock.advance(1000 * 60 * 60 * 1000)
-      expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null })
+      expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null, waitsFor: "sign-in" })
       const held = await sessionLinesOf(writer, id, "claude-code", 4)
       expect(held.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue"])
       expect(accounts.isExhausted("claude-code", undefined)).toBe(true)

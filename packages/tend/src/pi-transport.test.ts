@@ -965,7 +965,7 @@ describe("fake-pi at truth", () => {
   })
 })
 
-describe("a turn Pi's provider account refuses is a spent limit", () => {
+describe("a turn Pi's provider account refuses names why it left", () => {
   const refusedReply = (errorMessage: string) => ({
     type: "message_end",
     message: { role: "assistant", content: [], stopReason: "error", errorMessage },
@@ -975,8 +975,11 @@ describe("a turn Pi's provider account refuses is a spent limit", () => {
     message: { role: "assistant", content: [{ type: "text", text: "Done." }], stopReason: "stop" },
   }
   const BUDGET_SPENT = '429: {"error":{"message":"Budget has been exceeded! Current cost: 400.01, Max budget: 400.0","type":"budget_exceeded","code":"429"}}'
+  const USER_BUDGET_SPENT = '429: {"error":{"message":"ExceededBudget: User=brian over budget. Spend=50.2, Budget=50.0","type":"budget_exceeded","code":"429"}}'
+  const limitOf = (errorMessage: string) =>
+    fold([{ type: "agent_start" }, refusedReply(errorMessage), { type: "agent_settled" }]).events.find(event => event.kind === "limit")
 
-  test("the settled turn whose last reply was refused with a 429 speaks the limit before it settles", () => {
+  test("a LiteLLM budget 429 is a spent budget window, spoken before the turn settles", () => {
     const turn = fold([
       { type: "agent_start" },
       refusedReply(BUDGET_SPENT),
@@ -988,37 +991,28 @@ describe("a turn Pi's provider account refuses is a spent limit", () => {
     expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
     expect(turn.events.find(event => event.kind === "limit")).toEqual({
       kind: "limit",
-      limit: { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." },
+      limit: { window: "budget", exhausted: true, detail: "Pi's budget limit is reached." },
+      isTurnRefused: true,
+    })
+    expect(limitOf(USER_BUDGET_SPENT)).toEqual(turn.events.find(event => event.kind === "limit"))
+  })
+
+  test("any other 429 is rate-limited, not a spent budget", () => {
+    expect(limitOf("429: rate limited")).toEqual({
+      kind: "limit",
+      limit: { window: "rate_limited", exhausted: true, detail: "Pi's provider is rate limiting it." },
       isTurnRefused: true,
     })
   })
 
-  test("a 401 refusal speaks the limit the same way", () => {
-    const turn = fold([
-      { type: "agent_start" },
-      refusedReply("401: Unauthorized"),
-      { type: "agent_settled" },
-    ])
-    expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
-    expect(turn.events.find(event => event.kind === "limit")).toEqual({
-      kind: "limit",
-      limit: { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." },
-      isTurnRefused: true,
-    })
-  })
-
-  test("an expired ChatGPT token speaks the limit the same way", () => {
-    const turn = fold([
-      { type: "agent_start" },
-      refusedReply("Your authentication token has expired. Please try refreshing it."),
-      { type: "agent_settled" },
-    ])
-    expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
-    expect(turn.events.find(event => event.kind === "limit")).toEqual({
-      kind: "limit",
-      limit: { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." },
-      isTurnRefused: true,
-    })
+  test("a 401 and an expired token are signed out", () => {
+    for (const message of ["401: Unauthorized", "Your authentication token has expired. Please try refreshing it."]) {
+      expect(limitOf(message)).toEqual({
+        kind: "limit",
+        limit: { window: "signed_out", exhausted: true, detail: "Pi is signed out." },
+        isTurnRefused: true,
+      })
+    }
   })
 
   test("a retry that answers clears the refusal, and the next turn starts clean", () => {
@@ -1029,7 +1023,7 @@ describe("a turn Pi's provider account refuses is a spent limit", () => {
     expect(kinds(next.events)).not.toContain("limit")
   })
 
-  test("an error that is not a 429 is no limit", () => {
+  test("an error that is not a 429 or a 401 is no limit", () => {
     const failed = fold([{ type: "agent_start" }, refusedReply("500: upstream exploded"), { type: "agent_settled" }])
     expect(kinds(failed.events)).not.toContain("limit")
   })

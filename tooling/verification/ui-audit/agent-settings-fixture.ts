@@ -17,7 +17,7 @@ export function createOwnedAgentSettings(world: World, catalogue?: "known" | "un
   return createAgentSettings({
     machine: "local",
     writer: world.writer,
-    accounts: { list: async () => [], add: noAccounts, remove: noAccounts, beginSignIn: noAccounts, completeSignIn: noAccounts, signInStatus: noSignInStatus },
+    accounts: { list: async () => [], add: noAccounts, remove: noAccounts, schedule: noAccounts, beginSignIn: noAccounts, completeSignIn: noAccounts, signInStatus: noSignInStatus },
     stations: {
       stationAgents: ({ stationId }) => ({ stationId, declared: world.host.agentProgram(stationId)?.id, offered: offered(stationId).map(program => program.id), models: undefined }),
       stationPrograms: async ({ stationId }) => ({ currentProgram: world.host.agentProgram(stationId)?.id ?? "", programs: offered(stationId).map(program => ({ id: program.id, label: "QA protocol fixture", state: "installed" as const, available: true, reason: "Deterministic owned stdio peer; no provider or auth scan" })) }),

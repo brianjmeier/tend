@@ -156,10 +156,11 @@ export const decodeAgentModel = (
 }
 
 export const decodeAgentWait = (value: unknown, where: string, refuse: Refuse): AgentWait => {
-  const wait = expectExactRecord(value, ["until"], where, refuse)
+  const wait = expectExactRecord(value, Object.hasOwn(expectRecord(value, where, refuse), "waitsFor") ? ["until", "waitsFor"] : ["until"], where, refuse)
   const until = expectNullableString(wait.until, `${where}.until`, refuse)
   if (until !== null && Number.isNaN(Date.parse(until))) refuse(`${where}.until must be a time`)
-  return { until }
+  if (wait.waitsFor !== undefined && wait.waitsFor !== "sign-in") refuse(`${where}.waitsFor must be "sign-in"`)
+  return wait.waitsFor === "sign-in" ? { until, waitsFor: "sign-in" } : { until }
 }
 
 const decodeInterrupted = (record: Record<string, unknown>, where: string, refuse: Refuse): TurnEnd => {

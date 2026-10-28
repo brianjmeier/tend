@@ -57,7 +57,7 @@ import {
   type ProgramBusyReason,
   modelNameOf,
 } from "../../../../packages/tend/src/index"
-import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type AgentWait, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
 import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, submittedWords, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
@@ -175,9 +175,10 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
-import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
+import { OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
-import { choiceWordsOf, exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { markEndOf, returnDueAt } from "./agent-availability"
+import { choiceWordsOf, fallbackLadderOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, nextFallback, probeOf, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
@@ -1008,6 +1009,7 @@ export type ConversationPolicy = {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
     clearExhausted(program: string, account: string | undefined): Promise<void>
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
+    availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   modelGate(stationId: string): StationModelGate | undefined
@@ -1669,13 +1671,16 @@ export const createConversationHost = (options: {
     return { ...summary, statusLine: STUCK_LINES[reason] }
   }
 
+  const agentWaitOf = (held: HeldForAgent): AgentWait =>
+    held.until === null && held.limit.window === SIGNED_OUT_WINDOW ? { until: null, waitsFor: "sign-in" } : { until: held.until }
+
   const writeSummary = async (
     entry: Running,
     standing: SummaryStanding,
   ): Promise<void> => {
     const held = entry.heldForAgent
     const summarized = stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop))
-    const summary: ConversationSummary = held === undefined ? summarized : { ...summarized, waitingForAgent: { until: held.until } }
+    const summary: ConversationSummary = held === undefined ? summarized : { ...summarized, waitingForAgent: agentWaitOf(held) }
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
         document,
@@ -4757,7 +4762,7 @@ export const createConversationHost = (options: {
     const label = limitLabelOf(programLabelOf(run), current, limit.window)
     const reason = limitReasonOf(label, limit)
     const fallback = fallbackOf()
-    const until = exhaustedUntilOf(limit, now(), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
+    const until = markEndOf(limit, now(), agentPolicy.accounts.availabilityOf(current.program, current.account), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
     if (limit.exhausted) {
       movedOnWarning.delete(id)
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until })

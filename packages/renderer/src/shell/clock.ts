@@ -57,3 +57,7 @@ export const useNow = (): number => {
   if (clock === null) throw new Error("ClockContext.Provider is required at the renderer root.")
   return useSyncExternalStore(clock.subscribe, clock.now, clock.now)
 }
+
+export const ViewerZoneContext = createContext<string>(Intl.DateTimeFormat().resolvedOptions().timeZone)
+
+export const useViewerZone = (): string => useContext(ViewerZoneContext)
