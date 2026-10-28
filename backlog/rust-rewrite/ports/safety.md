@@ -235,8 +235,8 @@ as-is. The additions:
    stays as it is.
 4. **Reviewer health as an explicit state** on the checker (`reviewing`,
    `restarting`, `outage{cause,since,failed}`, `stopped`), mapped onto the
-   code Tendy states (working, stalled, waiting on you) so the Safety gate
-   shows on Home only when it is stalled. Today it is inferred (known-issues 13).
+   code Tendy states (working, stalled, waiting on you), shown on its row in
+   Home's card. Today it is inferred (known-issues 13).
 5. Settings writes for `agents.configure { permissions }` (doors and limits),
    in slice 11's list.
 6. The Safety gate's page renders its existing `rule`, `alwaysAllow` and
@@ -250,10 +250,8 @@ as-is. The additions:
    in Home, and its page is its log and buttons (also opened from Settings ›
    Safety). Its judgment is an agent Tendy wearing the Safety reviewer scarf,
    one per gated session (§0). **Decided by the model (Brian 2026-10-28).**
-2. **Refusals in Asks.** Should a refused call raise a non-blocking card in
-   the asks stack, counted apart from waiting asks ("1 refused")?
-   *Recommended: yes, one card per distinct call per session, with Dismiss.*
-   The alternative is to list refusals only in Settings › Safety.
+2. **Refusals in Asks.** **Decided (Brian 2026-10-28):** never in Brian's
+   asks. A refusal shows in that agent's chat and in the Safety gate's log.
 3. **Policy scope.** One global rule set plus repo narrowing. Garden and scarf
    only inform the reviewer. *Recommended.* A garden layer that only tightens
    comes later, on first need.

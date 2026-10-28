@@ -120,9 +120,9 @@ the Mac.
 
 ## 3. What Brian sees
 
-- **Home:** nothing while everything is fine. Code Tendies are not counted
-  among agents. When something is wrong, the Pantry or Tunnels Tendy shows on
-  Home as stalled, with its word: "1 database failed", "disk low" or "devbox
+- **Home:** Pantry and Tunnels always sit in Home's card on the board, one
+  line of state each (Brian 2026-10-28). Code Tendies are not counted among
+  agents. When something is wrong, the row turns stalled, with its word: "1 database failed", "disk low" or "devbox
   unreachable". Pantry never raises an ask. The agent receives every refusal.
 - **A garden:** the agent card carries a chip while it waits ("waiting for
   disk") and the address once it is ready ("db main · auth · shared"). The
@@ -219,4 +219,4 @@ the Mac.
 | P5 | The paused clock | Keep a day plus the Keep press, unchanged |
 | P6 | Setup carry | Move it to the devbox machine's config. Conflicts go to the Home Tendy. |
 | P7 | Legacy drops (§4 items 4–5) | Drop them. Start the ported pool with a fresh record and a CLI floor of ≥ 2.17. |
-| P8 | Does Pantry ever ask Brian? | Never. Agents get refusals, and Brian sees the Pantry Tendy on Home when it is stalled, and its page. Stray stacks stay a press, not an ask. |
+| P8 | Does Pantry ever ask Brian? | **Decided (Brian 2026-10-28):** never. Agents get refusals; Brian sees Pantry's row in Home's card and its page. Stray stacks stay a press, not an ask. |

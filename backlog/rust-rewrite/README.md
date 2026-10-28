@@ -38,8 +38,9 @@ done in another garden, it goes through the Home Tendy (Q7).
 A code Tendy is Tend running its rules, not a separate program.
 
 **Code Tendies** use the same sprite as agents, with a grey scarf ring. Talking
-to one opens its log and its buttons; there is no chat. Home does not count
-them among agents and shows one only when it is stalled or needs Brian. They
+to one opens its log and its buttons; there is no chat. Home's code Tendies
+always sit in Home's card on the board, one line of state each; they are not
+counted among agents, and one that needs Brian also comes up beside his asks. They
 have the same states (working, stalled, waiting on you, done). A crash gets one
 restart, then it stops; this is new code (today the Safety reviewer restarts
 forever with backoff). A stopped Safety gate shows as a Tend-wide outage,
