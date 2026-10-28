@@ -5,7 +5,7 @@ use super::updater::{Asked, Backend, Snapshot, Updater};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::mpsc;
 
@@ -15,6 +15,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 
 pub type Sleep = Arc<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 pub type Clock = Arc<dyn Fn() -> (Instant, SystemTime) + Send + Sync>;
+pub type Planned = Arc<Mutex<Option<SystemTime>>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckReason {
@@ -27,10 +28,26 @@ fn offer_check(reasons: &mpsc::Sender<CheckReason>, reason: CheckReason) -> bool
     !matches!(reasons.try_send(reason), Err(mpsc::error::TrySendError::Closed(_)))
 }
 
-pub async fn every(interval: Duration, sleep: Sleep, reasons: mpsc::Sender<CheckReason>) {
+pub async fn every(interval: Duration, sleep: Sleep, clock: Clock, planned: Planned, reasons: mpsc::Sender<CheckReason>) {
     while offer_check(&reasons, CheckReason::Interval) {
+        if let Ok(mut planned) = planned.lock() {
+            *planned = Some(clock().1 + interval);
+        }
         sleep(interval).await;
     }
+}
+
+pub fn clock_time(at: SystemTime) -> Option<String> {
+    let seconds = libc::time_t::try_from(at.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs()).ok()?;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&seconds, &mut local) }.is_null() {
+        return None;
+    }
+    Some(format!("{:02}:{:02}", local.tm_hour, local.tm_min))
+}
+
+pub fn next_planned(planned: Planned) -> super::updater::NextCheck {
+    Arc::new(move || planned.lock().ok().and_then(|at| *at).and_then(clock_time))
 }
 
 pub async fn on_wake(sleep: Sleep, clock: Clock, reasons: mpsc::Sender<CheckReason>) {
@@ -149,11 +166,11 @@ fn bind_pokes(path: &Path) -> std::io::Result<tokio::net::UnixListener> {
     tokio::net::UnixListener::bind(path)
 }
 
-pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf) {
+pub fn start_checks<B: Backend>(owner: Arc<Updater<B>>, poke_socket: PathBuf, planned: Planned) {
     let (reasons, received) = mpsc::channel(1);
     let sleep: Sleep = Arc::new(|duration| Box::pin(tokio::time::sleep(duration)));
     let clock: Clock = Arc::new(|| (Instant::now(), SystemTime::now()));
-    tauri::async_runtime::spawn(every(CHECK_EVERY, sleep.clone(), reasons.clone()));
+    tauri::async_runtime::spawn(every(CHECK_EVERY, sleep.clone(), clock.clone(), planned, reasons.clone()));
     tauri::async_runtime::spawn(on_wake(sleep, clock, reasons.clone()));
     let served = owner.clone();
     tauri::async_runtime::spawn(async move {
@@ -195,13 +212,27 @@ mod tests {
     async fn the_timed_check_fires_at_once_and_on_each_injected_interval() {
         let (sleep, mut asks, wake) = controlled_sleep();
         let (reasons, mut received) = mpsc::channel(1);
-        let timer = tokio::spawn(every(CHECK_EVERY, sleep, reasons));
+        let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let planned = Planned::default();
+        let timer = tokio::spawn(every(CHECK_EVERY, sleep, Arc::new(move || (Instant::now(), wall)), planned.clone(), reasons));
         assert_eq!(received.recv().await, Some(CheckReason::Interval));
         assert_eq!(asks.recv().await, Some(Duration::from_secs(600)));
+        assert_eq!(*planned.lock().unwrap(), Some(wall + CHECK_EVERY));
         assert!(received.try_recv().is_err());
         wake.notify_one();
         assert_eq!(received.recv().await, Some(CheckReason::Interval));
         timer.abort();
+    }
+
+    #[test]
+    fn the_next_planned_check_reads_as_a_local_clock_time_and_none_before_one_is_planned() {
+        let planned = Planned::default();
+        let next = next_planned(planned.clone());
+        assert_eq!(next(), None);
+        *planned.lock().unwrap() = Some(SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000));
+        let shown = next().unwrap();
+        assert_eq!((shown.len(), shown.as_bytes()[2]), (5, b':'));
+        assert!(shown.ends_with(":00") || shown.ends_with(":30") || shown.ends_with(":45"), "{shown}");
     }
 
     #[tokio::test]

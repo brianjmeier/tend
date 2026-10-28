@@ -383,6 +383,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-228 — Pantry pauses holders that are off the board or finished, and a waiting ask names its place and who holds the room](upkeep/issues/228-pantry-pauses-holders-off-the-board.md) | bug | done |
 | [UPK-229 — A fix press whose last fixer is gone starts a new fixer instead of refusing](upkeep/issues/229-a-gone-fixer-is-replaced-not-refused.md) | bug | done |
 | [UPK-230 — A station's actions stay in a session's tools when a catalogue read fails](upkeep/issues/230-station-actions-survive-a-failed-catalogue-read.md) | bug | done |
+| [UPK-231 — A failed update prepare names why the running build could not be read, and tries again on the schedule](upkeep/issues/231-a-failed-prepare-names-its-cause-and-tries-again.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

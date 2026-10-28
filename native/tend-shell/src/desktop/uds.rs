@@ -345,8 +345,10 @@ pub(crate) const fn bridge_unavailable() -> BridgeIssue {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RoundTripFailure {
-    Refused,
+    Refused(std::io::ErrorKind),
     InvalidRequest,
+    Unconnected(std::io::ErrorKind),
+    TimedOut,
     Unavailable,
 }
 
@@ -354,7 +356,7 @@ impl RoundTripFailure {
     fn issue(self) -> BridgeIssue {
         match self {
             Self::InvalidRequest => bridge_invalid_request(),
-            Self::Refused | Self::Unavailable => bridge_unavailable(),
+            Self::Refused(_) | Self::Unconnected(_) | Self::TimedOut | Self::Unavailable => bridge_unavailable(),
         }
     }
 }
@@ -530,6 +532,27 @@ fn read_response(reader: &mut impl Read) -> Result<DaemonResponse, BridgeIssue> 
     }
 }
 
+fn unanswered(kind: std::io::ErrorKind) -> RoundTripFailure {
+    if matches!(kind, std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) {
+        RoundTripFailure::TimedOut
+    } else {
+        RoundTripFailure::Unavailable
+    }
+}
+
+struct Watched<R> {
+    stream: R,
+    timed_out: bool,
+}
+
+impl<R: Read> Read for Watched<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.read(buffer).inspect_err(|error| {
+            self.timed_out = unanswered(error.kind()) == RoundTripFailure::TimedOut;
+        })
+    }
+}
+
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 pub fn round_trip(
@@ -562,9 +585,9 @@ fn round_trip_owned(socket_path: &Path, request: &DaemonRequest, timeout: Durati
                 error.kind(),
                 std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
             ) {
-                RoundTripFailure::Refused
+                RoundTripFailure::Refused(error.kind())
             } else {
-                RoundTripFailure::Unavailable
+                RoundTripFailure::Unconnected(error.kind())
             }
         })?;
         if let Some(cancellation) = cancellation { cancellation.attach(&stream).map_err(|_| RoundTripFailure::Unavailable)?; }
@@ -574,8 +597,9 @@ fn round_trip_owned(socket_path: &Path, request: &DaemonRequest, timeout: Durati
             .map_err(|_| RoundTripFailure::Unavailable)?;
         stream
             .write_all(&encode_request(request).map_err(|_| RoundTripFailure::InvalidRequest)?)
-            .map_err(|_| RoundTripFailure::Unavailable)?;
-        read_response(&mut stream).map_err(|_| RoundTripFailure::Unavailable)
+            .map_err(|error| unanswered(error.kind()))?;
+        let mut watched = Watched { stream, timed_out: false };
+        read_response(&mut watched).map_err(|_| if watched.timed_out { RoundTripFailure::TimedOut } else { RoundTripFailure::Unavailable })
     }
     #[cfg(not(unix))]
     {
@@ -1131,22 +1155,24 @@ mod tests {
             time::{Duration, SystemTime},
         };
 
-        let cases: [(&str, Option<&[u8]>, Duration); 4] = [
-            ("read timeout", None, Duration::from_millis(100)),
-            ("early close", None, Duration::ZERO),
+        let cases: [(&str, Option<&[u8]>, Duration, RoundTripFailure); 4] = [
+            ("read timeout", None, Duration::from_millis(100), RoundTripFailure::TimedOut),
+            ("early close", None, Duration::ZERO, RoundTripFailure::Unavailable),
             (
                 "truncated response",
                 Some(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{}"),
                 Duration::ZERO,
+                RoundTripFailure::Unavailable,
             ),
             (
                 "malformed response",
                 Some(b"this is not an HTTP response"),
                 Duration::ZERO,
+                RoundTripFailure::Unavailable,
             ),
         ];
 
-        for (index, (name, response, hold)) in cases.into_iter().enumerate() {
+        for (index, (name, response, hold, failure)) in cases.into_iter().enumerate() {
             let socket_path = std::env::temp_dir().join(format!(
                 "tend-uds-ambiguous-{}-{}-{index}.sock",
                 std::process::id(),
@@ -1188,7 +1214,7 @@ mod tests {
             std::fs::remove_file(&socket_path).expect("remove test socket");
             assert_eq!(
                 result,
-                Err(RoundTripFailure::Unavailable),
+                Err(failure),
                 "{name} after the request write must remain ambiguous",
             );
         }

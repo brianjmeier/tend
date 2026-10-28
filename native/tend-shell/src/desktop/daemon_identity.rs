@@ -93,6 +93,19 @@ pub(crate) enum HealthResponse {
     Unavailable(UnavailableHealth),
 }
 
+pub(crate) fn decode_health(body: &[u8]) -> Result<HealthResponse, String> {
+    serde_json::from_slice::<HealthResponse>(body).map_err(|untagged| {
+        let unavailable = serde_json::from_slice::<serde_json::Value>(body)
+            .is_ok_and(|value| value.get("status").is_some_and(|status| status == "unavailable"));
+        let named = if unavailable {
+            serde_json::from_slice::<UnavailableHealth>(body).err()
+        } else {
+            serde_json::from_slice::<AvailableHealth>(body).err()
+        };
+        named.unwrap_or(untagged).to_string()
+    })
+}
+
 pub(crate) fn is_build_identity(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
@@ -113,38 +126,50 @@ pub(crate) fn is_artifact_generation(value: &str) -> bool {
 }
 
 pub(crate) fn has_valid_health_identity(response: &HealthResponse) -> bool {
-    let (protocol_version, daemon_instance_id, build_id, artifact_generation, issue_is_valid) =
-        match response {
-            HealthResponse::Available(health) => {
-                let _ = &health.status;
-                (
-                    health.protocol_version,
-                    health.daemon_instance_id.as_str(),
-                    health.build_id.as_deref(),
-                    health.artifact_generation.as_deref(),
-                    true,
-                )
-            }
-            HealthResponse::Unavailable(health) => {
-                let _ = &health.status;
-                let issue_is_valid = HEALTH_ISSUE_WIRE_MESSAGES.iter().any(|(code, message)| {
-                    *code == health.issue.code && *message == health.issue.message
-                });
-                (
-                    health.protocol_version,
-                    health.daemon_instance_id.as_str(),
-                    health.build_id.as_deref(),
-                    health.artifact_generation.as_deref(),
-                    issue_is_valid,
-                )
-            }
-        };
-    protocol_version == 1
-        && issue_is_valid
-        && build_id.is_none_or(is_build_identity)
-        && artifact_generation.is_none_or(is_artifact_generation)
-        && !daemon_instance_id.is_empty()
-        && daemon_instance_id.trim() == daemon_instance_id
+    rejected_health_identity(response).is_none()
+}
+
+pub(crate) fn rejected_health_identity(response: &HealthResponse) -> Option<(&'static str, String)> {
+    let (protocol_version, daemon_instance_id, build_id, artifact_generation, issue) = match response {
+        HealthResponse::Available(health) => {
+            let _ = &health.status;
+            (
+                health.protocol_version,
+                health.daemon_instance_id.as_str(),
+                health.build_id.as_deref(),
+                health.artifact_generation.as_deref(),
+                None,
+            )
+        }
+        HealthResponse::Unavailable(health) => {
+            let _ = &health.status;
+            (
+                health.protocol_version,
+                health.daemon_instance_id.as_str(),
+                health.build_id.as_deref(),
+                health.artifact_generation.as_deref(),
+                Some(&health.issue),
+            )
+        }
+    };
+    if protocol_version != 1 {
+        return Some(("protocolVersion", protocol_version.to_string()));
+    }
+    if let Some(issue) = issue.filter(|issue| {
+        !HEALTH_ISSUE_WIRE_MESSAGES.iter().any(|(code, message)| *code == issue.code && *message == issue.message)
+    }) {
+        return Some(("issue", issue.message.clone()));
+    }
+    if let Some(build_id) = build_id.filter(|build_id| !is_build_identity(build_id)) {
+        return Some(("buildId", build_id.to_owned()));
+    }
+    if let Some(generation) = artifact_generation.filter(|generation| !is_artifact_generation(generation)) {
+        return Some(("artifactGeneration", generation.to_owned()));
+    }
+    if daemon_instance_id.is_empty() || daemon_instance_id.trim() != daemon_instance_id {
+        return Some(("daemonInstanceId", daemon_instance_id.to_owned()));
+    }
+    None
 }
 
 pub(crate) fn health_build_id(response: &HealthResponse) -> Option<&str> {

@@ -12,6 +12,7 @@ pub type Preparing = Pin<Box<dyn Future<Output = Result<PathBuf, StageFailure>> 
 pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
 pub type Holding<T> = Pin<Box<dyn Future<Output = Result<T, HoldFailure>> + Send + 'static>>;
 pub type Waited = Arc<dyn Fn(Waiting) + Send + Sync>;
+pub type NextCheck = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {
@@ -212,6 +213,7 @@ struct State<B: Backend> {
     closed: bool,
     install_entered: bool,
     installed_permit: Option<B::InstallPermit>,
+    next_check: NextCheck,
 }
 
 impl<B: Backend> State<B> {
@@ -297,7 +299,7 @@ impl<B: Backend> State<B> {
         };
         if let Some(candidate) = &self.candidate {
             if !is_newer_build(&candidate.build.id, &checked.build.id) {
-                if let (true, Asked::Person, Prepared::Refused(download, _)) = (candidate.build.id == checked.build.id, self.asked, &candidate.prepared) {
+                if let (true, Prepared::Refused(download, _)) = (candidate.build.id == checked.build.id, &candidate.prepared) {
                     self.view.phase = Phase::Staging;
                     return Next::Stage(candidate.build.clone(), download.clone());
                 }
@@ -354,12 +356,16 @@ impl<B: Backend> State<B> {
             return;
         };
         let sentence = |message: String| format!("Could not prepare {}: {message}", release_name(&candidate.version));
+        let retried = |sentence: String| match (self.next_check)() {
+            Some(at) => format!("{sentence} Trying again at {at}."),
+            None => sentence,
+        };
         candidate.prepared = match result {
             Ok(_) => {
                 self.view.message = None;
                 Prepared::Staged(download)
             }
-            Err(StageFailure::Refused(message)) => Prepared::Refused(download, sentence(message)),
+            Err(StageFailure::Refused(message)) => Prepared::Refused(download, retried(sentence(message))),
             Err(StageFailure::Discarded(message)) => {
                 let message = sentence(message);
                 self.discard(message);
@@ -386,6 +392,7 @@ impl<B: Backend> Updater<B> {
         unavailable: Option<String>,
         emit: Arc<dyn Fn(Snapshot) + Send + Sync>,
         installed: Arc<dyn Fn() + Send + Sync>,
+        next_check: NextCheck,
     ) -> Arc<Self> {
         Arc::new(Self {
             backend,
@@ -418,6 +425,7 @@ impl<B: Backend> Updater<B> {
                 closed: false,
                 install_entered: false,
                 installed_permit: None,
+                next_check,
             }),
         })
     }
@@ -944,6 +952,7 @@ pub(super) mod tests {
                 Arc::new(move || {
                     observed.fetch_add(1, Ordering::SeqCst);
                 }),
+                Arc::new(|| Some("19:40".into())),
             ),
             backend,
             restarts,
@@ -1063,7 +1072,7 @@ pub(super) mod tests {
         let (owner, backend, _) = world(false);
         *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
         let refused = settled(&owner).await;
-        let sentence = "Could not prepare alpha.86: The state document is from a newer build.";
+        let sentence = "Could not prepare alpha.86: The state document is from a newer build. Trying again at 19:40.";
         assert_eq!(refused.message.as_deref(), Some(sentence));
         *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached: offline".into());
         let unreachable = settled(&owner).await;
@@ -1096,7 +1105,7 @@ pub(super) mod tests {
         *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
         let refused = settled(&owner).await;
         assert_eq!(refused.phase, Phase::Ready);
-        assert_eq!(refused.message.as_deref(), Some("Could not prepare alpha.86: The state document is from a newer build."));
+        assert_eq!(refused.message.as_deref(), Some("Could not prepare alpha.86: The state document is from a newer build. Trying again at 19:40."));
         assert!(refused.staged.is_none());
         assert!(owner.install(refused.token.as_deref().unwrap()).await.is_err());
         *backend.refuse_stage.lock().unwrap() = None;
@@ -1109,18 +1118,29 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn a_scheduled_check_keeps_a_refused_preparation_and_only_a_person_retries_it() {
+    async fn a_scheduled_check_retries_a_refused_preparation_and_the_line_names_the_next_try() {
         let (owner, backend, _) = world(false);
-        *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
-        let sentence = "Could not prepare alpha.86: The state document is from a newer build.";
-        assert_eq!(settled(&owner).await.message.as_deref(), Some(sentence));
-        *backend.refuse_stage.lock().unwrap() = None;
-        let scheduled = settled_on(&owner, Asked::Schedule).await;
-        assert_eq!((scheduled.phase, scheduled.message.as_deref()), (Phase::Ready, Some(sentence)));
-        assert_eq!(backend.stages.lock().unwrap().len(), 1);
-        assert_eq!(settled(&owner).await.phase, Phase::Staged);
+        *backend.refuse_stage.lock().unwrap() = Some("The running daemon's health read failed: no answer within 3 s.".into());
+        let sentence = "Could not prepare alpha.86: The running daemon's health read failed: no answer within 3 s. Trying again at 19:40.";
+        let refused = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((refused.phase, refused.message.as_deref()), (Phase::Ready, Some(sentence)));
+        let still = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((still.phase, still.message.as_deref()), (Phase::Ready, Some(sentence)));
         assert_eq!(backend.stages.lock().unwrap().len(), 2);
+        *backend.refuse_stage.lock().unwrap() = None;
+        let retried = settled_on(&owner, Asked::Schedule).await;
+        assert_eq!((retried.phase, retried.message), (Phase::Staged, None));
+        assert_eq!(backend.stages.lock().unwrap().len(), 3);
         assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_refused_preparation_with_no_check_planned_names_no_time() {
+        let backend = world(false).1;
+        let owner = Updater::new("1.0.0".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
+        *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
+        assert_eq!(settled(&owner).await.message.as_deref(), Some("Could not prepare alpha.86: The state document is from a newer build."));
         owner.shutdown().await.unwrap();
     }
 
@@ -1222,7 +1242,7 @@ pub(super) mod tests {
     #[tokio::test]
     async fn the_owner_names_the_build_it_kept() {
         let backend = world(false).1;
-        let owner = Updater::new("2.0.0-alpha.86".into(), Some("2.0.0-alpha.85".into()), backend, None, Arc::new(|_| {}), Arc::new(|| {}));
+        let owner = Updater::new("2.0.0-alpha.86".into(), Some("2.0.0-alpha.85".into()), backend, None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
         assert_eq!(owner.read().unwrap().kept.as_deref(), Some("2.0.0-alpha.85"));
         let serialized = serde_json::to_value(owner.read().unwrap()).unwrap();
         assert_eq!(serialized["kept"], "2.0.0-alpha.85");

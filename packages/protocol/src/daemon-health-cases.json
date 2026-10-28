@@ -1,0 +1,28 @@
+{
+  "why": [
+    "The daemon answers /v1/health and the desktop shell decodes it strictly before it prepares an update.",
+    "Both sides run these answers: the daemon's real health answer must have the shape of one of them,",
+    "and the shell must read the build of each. A field added on one side fails the other side's gate."
+  ],
+  "cases": [
+    {
+      "name": "a local daemon",
+      "health": {
+        "protocolVersion": 1,
+        "daemonInstanceId": "0e840060-6a1d-4f3b-9c55-2b8a1f0d7e41",
+        "buildId": "0.0.1-alpha.186+c3680b54fcee",
+        "status": "ready"
+      }
+    },
+    {
+      "name": "a deployed daemon",
+      "health": {
+        "protocolVersion": 1,
+        "daemonInstanceId": "31cb6656-c366-4f06-99eb-9e316ecaed2d",
+        "buildId": "0.0.1-alpha.187+7ac3d84f2ec7",
+        "artifactGeneration": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "ready"
+      }
+    }
+  ]
+}

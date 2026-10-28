@@ -1,9 +1,9 @@
 
-use super::update_checks::{UPDATE_CHECK_SOCKET, start_checks};
+use super::update_checks::{Planned, UPDATE_CHECK_SOCKET, next_planned, start_checks};
 use super::update_hold::{DaemonUpdatePermit, HOLD_KEEPALIVE, hold_when_idle};
 use super::update_stager::{MIB, Stager, layout_of, system_stage_io};
 use super::daemon_identity::is_build_identity;
-use super::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_below_floor, is_newer_build};
+use super::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, NextCheck, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_below_floor, is_newer_build};
 use super::{NativeState, wire_vocabulary};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -211,13 +211,14 @@ pub fn install_updates(app: &AppHandle) {
     let socket_path = app.state::<NativeState>().socket_path.clone();
     let stager = layout_of(&socket_path, std::env::current_exe()).map(|layout| Stager::new(layout, system_stage_io(socket_path)));
     let poke_socket = stager.as_ref().map(|stager| stager.layout.state.join(UPDATE_CHECK_SOCKET)).ok();
-    let owner = install_updates_on(app, stager, wire_vocabulary::tend_build_id().to_owned());
+    let planned = Planned::default();
+    let owner = install_updates_on(app, stager, wire_vocabulary::tend_build_id().to_owned(), next_planned(planned.clone()));
     if let Some(poke_socket) = poke_socket.filter(|_| owner.read().is_ok_and(|snapshot| snapshot.phase != Phase::Unavailable)) {
-        start_checks(owner, poke_socket);
+        start_checks(owner, poke_socket, planned);
     }
 }
 
-fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, String>, running_build_id: String) -> Arc<Updater<PluginBackend<R>>> {
+fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, String>, running_build_id: String, next_check: NextCheck) -> Arc<Updater<PluginBackend<R>>> {
     let (stager, unavailable) = match stager {
         Ok(stager) => {
             let unavailable = unavailable_reason(app.config(), &stager.layout.executable);
@@ -240,6 +241,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
             }
         }),
         Arc::new(move || restarter.request_restart()),
+        next_check,
     );
     app.manage(UpdatesState { owner: owner.clone() });
     owner
@@ -426,6 +428,7 @@ mod tests {
             None,
             Arc::new(|_| {}),
             Arc::new(|| {}),
+            Arc::new(|| None),
         )
     }
 
@@ -553,7 +556,7 @@ mod tests {
             .build(context)
             .expect("the shell starts with the committed updater block");
         let world = World::new();
-        install_updates_on(app.handle(), Ok(world.stager()), RUNNING_ID.into());
+        install_updates_on(app.handle(), Ok(world.stager()), RUNNING_ID.into(), Arc::new(|| None));
         let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
         let state = owner.read().unwrap();
         assert_eq!(state.phase, Phase::Unavailable);

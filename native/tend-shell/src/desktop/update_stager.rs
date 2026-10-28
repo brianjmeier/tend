@@ -1,7 +1,7 @@
 
 use super::daemon::DAEMON_PATH;
-use super::daemon_identity::{HealthResponse, has_valid_health_identity, health_build_id};
-use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
+use super::daemon_identity::{decode_health, health_build_id, rejected_health_identity};
+use super::uds::{DaemonMethod, DaemonRequest, RoundTripFailure, round_trip_classified};
 use super::updater::{Build, Download, InstallFailure, StageFailure, is_below_floor, is_newer_build};
 use sha2::{Digest, Sha256};
 use std::ffi::CString;
@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const BUILD_ID_BOUND: Duration = Duration::from_secs(60);
+const HEALTH_BOUND: Duration = Duration::from_secs(3);
 const PREPARE_BOUND: Duration = Duration::from_secs(10 * 60);
 const UNPACKED_CAP: u64 = 4 * 1024 * 1024 * 1024;
 pub const MIB: u64 = 1024 * 1024;
@@ -44,7 +45,33 @@ pub struct Ran {
 pub type Run = Arc<dyn Fn(&Path, &[String], Duration) -> Result<Ran, String> + Send + Sync>;
 pub type FreeBytes = Arc<dyn Fn(&Path) -> Result<u64, String> + Send + Sync>;
 pub type CloneBundle = Arc<dyn Fn(&Path, &Path) -> Result<(), String> + Send + Sync>;
-pub type RunningBuildId = Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
+pub type RunningBuildId = Arc<dyn Fn() -> Result<String, RunningBuildFailure> + Send + Sync>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunningBuildFailure {
+    Unconnected(PathBuf, std::io::ErrorKind),
+    NoAnswer(Duration),
+    Unanswered,
+    Status(u16),
+    Undecodable(String),
+    Identity(&'static str, String),
+    NoBuild,
+}
+
+impl std::fmt::Display for RunningBuildFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("The running daemon's health read failed: ")?;
+        match self {
+            Self::Unconnected(socket, kind) => write!(formatter, "could not connect to {}: {kind}.", socket.display()),
+            Self::NoAnswer(bound) => write!(formatter, "no answer within {} s.", bound.as_secs_f64()),
+            Self::Unanswered => formatter.write_str("the connection closed without a whole answer."),
+            Self::Status(status) => write!(formatter, "status {status}."),
+            Self::Undecodable(error) => write!(formatter, "the health answer did not decode: {error}."),
+            Self::Identity(field, value) => write!(formatter, "identity rejected: {field}={value}."),
+            Self::NoBuild => formatter.write_str("the health answer names no build."),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct StageIo {
@@ -194,7 +221,7 @@ impl Stager {
         if staged != build.id {
             return Err(format!("The update channel named {} but its daemon is {staged}.", build.id));
         }
-        let running = (self.io.running_build_id)()?;
+        let running = (self.io.running_build_id)().map_err(|failure| failure.to_string())?;
         if !is_newer_build(&running, staged) {
             return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
         }
@@ -320,20 +347,26 @@ fn run_bounded(program: &Path, arguments: &[String], bound: Duration) -> Result<
     })
 }
 
-fn running_build_id(socket_path: &Path) -> Result<String, String> {
-    const SILENT: &str = "The running daemon did not say which build it is.";
+fn running_build_id(socket_path: &Path, bound: Duration) -> Result<String, RunningBuildFailure> {
     let request = DaemonRequest {
         method: DaemonMethod::Get,
         path: "/v1/health".into(),
         body: None,
         diagnostics: Default::default(),
     };
-    let response = round_trip_classified(socket_path, &request, Duration::from_secs(3)).map_err(|_| SILENT.to_string())?;
-    let health = serde_json::from_slice::<HealthResponse>(&response.body).map_err(|_| SILENT.to_string())?;
-    if response.status != 200 || !has_valid_health_identity(&health) {
-        return Err(SILENT.into());
+    let response = round_trip_classified(socket_path, &request, bound).map_err(|failure| match failure {
+        RoundTripFailure::Refused(kind) | RoundTripFailure::Unconnected(kind) => RunningBuildFailure::Unconnected(socket_path.to_path_buf(), kind),
+        RoundTripFailure::TimedOut => RunningBuildFailure::NoAnswer(bound),
+        RoundTripFailure::InvalidRequest | RoundTripFailure::Unavailable => RunningBuildFailure::Unanswered,
+    })?;
+    if response.status != 200 {
+        return Err(RunningBuildFailure::Status(response.status));
     }
-    health_build_id(&health).map(str::to_owned).ok_or_else(|| SILENT.into())
+    let health = decode_health(&response.body).map_err(RunningBuildFailure::Undecodable)?;
+    if let Some((field, value)) = rejected_health_identity(&health) {
+        return Err(RunningBuildFailure::Identity(field, value));
+    }
+    health_build_id(&health).map(str::to_owned).ok_or(RunningBuildFailure::NoBuild)
 }
 
 pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
@@ -341,7 +374,7 @@ pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
         free_bytes: Arc::new(free_bytes),
         clone_bundle: Arc::new(clone_bundle),
         run: Arc::new(run_bounded),
-        running_build_id: Arc::new(move || running_build_id(&socket_path)),
+        running_build_id: Arc::new(move || running_build_id(&socket_path, HEALTH_BOUND)),
         cutover_floor: super::wire_vocabulary::tend_cutover_floor(),
     }
 }
@@ -692,6 +725,86 @@ mod tests {
         assert!(stuck.ends_with("did not finish within 0 seconds."), "{stuck}");
     }
 
+    fn health_socket(answer: Option<Vec<u8>>) -> (tempfile::TempDir, PathBuf, std::thread::JoinHandle<()>) {
+        let directory = tempfile::tempdir().unwrap();
+        let socket = directory.path().join("tend.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            while super::super::http_head::header_end(&head).is_none() {
+                let mut chunk = [0u8; 512];
+                let read = stream.read(&mut chunk).unwrap();
+                assert!(read > 0);
+                head.extend_from_slice(&chunk[..read]);
+            }
+            assert!(head.starts_with(b"GET /v1/health HTTP/1.1\r\n"));
+            match answer {
+                Some(answer) => stream.write_all(&answer).unwrap(),
+                None => std::thread::sleep(Duration::from_millis(400)),
+            }
+        });
+        (directory, socket, server)
+    }
+
+    fn daemon_answer(status: &str, body: &str) -> Vec<u8> {
+        format!("HTTP/1.1 {status}\r\nContent-Type: application/json;charset=utf-8\r\nDate: Wed, 28 Oct 2026 19:48:28 GMT\r\nContent-Length: {}\r\n\r\n{body}", body.len()).into_bytes()
+    }
+
+    fn health_read(answer: Option<Vec<u8>>) -> Result<String, RunningBuildFailure> {
+        let (_directory, socket, server) = health_socket(answer);
+        let read = running_build_id(&socket, Duration::from_millis(100));
+        server.join().unwrap();
+        read
+    }
+
+    #[test]
+    fn each_way_the_running_build_read_fails_names_itself_on_the_update_line() {
+        let directory = tempfile::tempdir().unwrap();
+        let missing = directory.path().join("tend.sock");
+        let ready = r#"{"protocolVersion":1,"daemonInstanceId":"d","buildId":"0.0.1-alpha.186+c3680b54fcee","status":"ready"}"#;
+        let lines = [
+            running_build_id(&missing, Duration::from_millis(100)),
+            health_read(None),
+            health_read(Some(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{}".to_vec())),
+            health_read(Some(daemon_answer("200 OK", r#"{"protocolVersion":1,"daemonInstanceId":"d","buildId":"b","status":"ready","gateway":true}"#))),
+            health_read(Some(daemon_answer("503 Service Unavailable", ready))),
+            health_read(Some(daemon_answer("200 OK", &ready.replace(r#""protocolVersion":1"#, r#""protocolVersion":2"#)))),
+            health_read(Some(daemon_answer("200 OK", &ready.replace(r#""buildId":"0.0.1-alpha.186+c3680b54fcee","#, "")))),
+        ]
+        .map(|read| read.unwrap_err().to_string());
+        assert_eq!(lines, [
+            format!("The running daemon's health read failed: could not connect to {}: entity not found.", missing.display()),
+            "The running daemon's health read failed: no answer within 0.1 s.".to_string(),
+            "The running daemon's health read failed: the connection closed without a whole answer.".to_string(),
+            "The running daemon's health read failed: the health answer did not decode: unknown field `gateway`, expected one of `protocolVersion`, `daemonInstanceId`, `buildId`, `artifactGeneration`, `status` at line 1 column 84.".to_string(),
+            "The running daemon's health read failed: status 503.".to_string(),
+            "The running daemon's health read failed: identity rejected: protocolVersion=2.".to_string(),
+            "The running daemon's health read failed: the health answer names no build.".to_string(),
+        ]);
+    }
+
+    #[test]
+    fn the_stager_reads_the_build_of_every_health_answer_the_daemon_serves() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!("../../../../packages/protocol/src/daemon-health-cases.json")).unwrap();
+        for case in cases["cases"].as_array().unwrap() {
+            let body = case["health"].to_string();
+            let read = health_read(Some(daemon_answer("200 OK", &body)));
+            assert_eq!(read.unwrap(), case["health"]["buildId"].as_str().unwrap(), "{}", case["name"]);
+        }
+    }
+
+    #[test]
+    fn a_failed_running_build_read_is_the_refusal_sentence() {
+        let world = World::new();
+        let stager = Stager::new(world.layout.clone(), StageIo {
+            running_build_id: Arc::new(|| Err(RunningBuildFailure::Status(503))),
+            ..world.stager().io
+        });
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        assert_eq!(refused(stager.stage(&build(STAGED_ID), &download)), "The running daemon's health read failed: status 503.");
+    }
+
     struct Staging {
         stager: Stager,
         tarball: Vec<u8>,
@@ -753,7 +866,7 @@ mod tests {
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }), Arc::new(|| None));
         owner.check(Asked::Person).await.unwrap();
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
@@ -785,7 +898,7 @@ mod tests {
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }), Arc::new(|| None));
         owner.check(Asked::Person).await.unwrap();
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
@@ -807,7 +920,7 @@ mod tests {
         let world = World::new();
         let backend = Staging::of(&world);
         backend.corrupt_before_staging.store(true, Ordering::SeqCst);
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
         owner.check(Asked::Person).await.unwrap();
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(discarded.phase, Phase::Failed, "{discarded:?}");
@@ -827,7 +940,7 @@ mod tests {
         let world = World::new();
         let backend = Staging::of(&world);
         backend.corrupt_before_staging.store(true, Ordering::SeqCst);
-        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}), Arc::new(|| None));
         owner.check(Asked::Schedule).await.unwrap();
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!((discarded.phase, discarded.message, discarded.token, discarded.staged), (Phase::Idle, None, None, None));

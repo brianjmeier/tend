@@ -22,6 +22,7 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
+import healthCases from "../../../../packages/protocol/src/daemon-health-cases.json"
 import { MachineUnavailable } from "../machines/machine-failures"
 import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
 import { createMachineGrantOwner, MACHINE_GRANT_PATH } from "../machines/machine-device-grants"
@@ -566,6 +567,17 @@ describe("/v1/health", () => {
     expect(health.artifactGeneration).toBe(TEST_ARTIFACT_GENERATION)
     expect(health.status).toBe("ready")
     expect(typeof health.daemonInstanceId).toBe("string")
+  })
+
+  test("answers in the shape of a health case the desktop shell decodes", async () => {
+    const shapeOf = (health: Record<string, unknown>) =>
+      Object.entries(health).map(([key, value]) => `${key}:${typeof value}`).sort()
+    const cases = healthCases.cases.map((entry) => shapeOf(entry.health))
+    for (const generation of [undefined, TEST_ARTIFACT_GENERATION]) {
+      const { socketPath } = await startTestDaemon({}, undefined, {}, generation)
+      const health = await (await call(socketPath, "/v1/health")).json() as Record<string, unknown>
+      expect(cases).toContainEqual(shapeOf(health))
+    }
   })
 
   test("omits deployment identity for a local or legacy daemon", async () => {

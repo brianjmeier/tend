@@ -190,10 +190,13 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
             }
         }
         Ok(_) => SocketProbe::Ambiguous,
-        Err(RoundTripFailure::Refused) => SocketProbe::Refused,
-        Err(RoundTripFailure::InvalidRequest | RoundTripFailure::Unavailable) => {
-            SocketProbe::Ambiguous
-        }
+        Err(RoundTripFailure::Refused(_)) => SocketProbe::Refused,
+        Err(
+            RoundTripFailure::InvalidRequest
+            | RoundTripFailure::Unconnected(_)
+            | RoundTripFailure::TimedOut
+            | RoundTripFailure::Unavailable,
+        ) => SocketProbe::Ambiguous,
     }
 }
 
