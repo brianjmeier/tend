@@ -4,6 +4,7 @@ import { emptyLedger } from "./lib/rules-engine"
 import { lanes } from "./lanes"
 import { EMPTY_MEMORY, NO_CLIMB, type PullRequest } from "./memory"
 import { explainPr } from "./policy"
+import { fixBrief } from "./briefs"
 import { factsOf } from "./testing/board"
 import { tendOf, type Tend } from "./testing/tend"
 import { DEV, ME, NOW, type World, type WorldPull } from "./testing/world"
@@ -77,4 +78,12 @@ test("a conflicting draft stacked on a parent that owes a fix waits for its pare
   const child = subject(draft({ hasConflicts: true, base: "b/parent" }), { parent })
   expect(fixDecisionOf(child)).toMatchObject({ kind: "refused", name: "isParentNotOwingFix" })
   expect(fixDecisionOf({ ...child, parent: subject({ number: 4150, author: ME, branch: "b/parent" }) })).toEqual({ kind: "start" })
+})
+
+test("a conflicting ADR draft's rebase is proposed for a person's Push, never pushed by the fixer", () => {
+  const adr = fixBrief(subject(draft({ hasConflicts: true, isAdr: true })), DEV)
+  expect(adr).toContain("a rebase-only pass on a draft")
+  expect(adr).toContain("do not push or undraft")
+  expect(adr).not.toContain("--force-with-lease")
+  expect(fixBrief(subject(draft({ hasConflicts: true })), DEV)).toContain("Push the rebased branch with `--force-with-lease`.")
 })

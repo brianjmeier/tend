@@ -124,7 +124,8 @@ const ADR_PUSH = "Only after the person tells you `Push it.` may you push the he
 const draftRebaseBrief = (pr: PullRequest) => lines([
   `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}: a rebase-only pass on a draft.`,
   "Use the `pr-fix-agent` skill. Start with `git status`; commit only this PR's branch.",
-  `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}, resolve the conflicts, run the tests and typechecks the rebase touches, and push with \`--force-with-lease\`.`,
+  `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}, resolve the conflicts, and run the tests and typechecks the rebase touches.`,
+  !pr.gh.isAdr && "Push the rebased branch with `--force-with-lease`.",
   "Do not address review threads or CI, and do not mark it ready.",
   NEVER_REQUEST_REVIEWERS,
   pr.gh.isAdr ? ADR_PROPOSAL : LANDING_JUDGMENT,
