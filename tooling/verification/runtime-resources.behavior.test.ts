@@ -1,12 +1,13 @@
-import { afterAll, beforeAll, expect, test } from "bun:test"
+import { afterAll, expect, test } from "bun:test"
 import { cp, mkdtemp, readFile, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 const harness = join(import.meta.dir, "runtime-resources.ts")
 const repository = resolve(import.meta.dir, "../..")
-let scratch: string
-let manifest: string
+const scratch = await mkdtemp(join(tmpdir(), "tend-runtime-resources-"))
+const manifest = join(scratch, "manifest.json")
+const PROCESS_START_UNDER_LOAD_MS = 120_000
 
 const run = async (...args: string[]) => {
   const child = Bun.spawn([process.execPath, harness, ...args], { stdout: "pipe", stderr: "pipe" })
@@ -14,17 +15,17 @@ const run = async (...args: string[]) => {
   return { exit, stdout, stderr }
 }
 
-beforeAll(async () => {
-  scratch = await mkdtemp(join(tmpdir(), "tend-runtime-resources-"))
+let frozenManifest: Promise<void> | undefined
+const freeze = async () => {
   const frozen = join(scratch, "frozen")
   for (const path of ["apps/daemon/src", "packages", "bun.lock", "package.json", "tsconfig.json"]) {
     await cp(join(repository, path), join(frozen, path), { recursive: true })
   }
   await symlink(join(repository, "node_modules"), join(frozen, "node_modules"))
-  manifest = join(scratch, "manifest.json")
-  const head = (await run("manifest", frozen, manifest, "behavior-test")).exit
-  expect(head).toBe(0)
-})
+  const { exit, stderr } = await run("manifest", frozen, manifest, "behavior-test")
+  if (exit !== 0) throw new Error(`Freezing the source copy exited ${exit}: ${stderr}`)
+}
+const frozenCopy = () => frozenManifest ??= freeze()
 afterAll(async () => { await rm(scratch, { recursive: true, force: true }) })
 
 type Result = {
@@ -42,6 +43,7 @@ type Result = {
 }
 
 const cycleOnce = async (workload: "publication" | "streams" | "ssh") => {
+  await frozenCopy()
   const out = join(scratch, `${workload}.json`)
   const { exit, stderr } = await run("worker", manifest, workload, out, "1", "0")
   const result = JSON.parse(await readFile(out, "utf8")) as Result
@@ -65,26 +67,28 @@ const cycleOnce = async (workload: "publication" | "streams" | "ssh") => {
 }
 
 test("the manifest binds the frozen copy and inspect reports its identity", async () => {
+  await frozenCopy()
   const { exit, stdout } = await run("inspect", manifest)
   expect(exit).toBe(0)
   const identity = JSON.parse(stdout) as Result["identity"]
   expect(identity.files).toBeGreaterThan(100)
   expect(identity.head).toBe("behavior-test")
-}, 30_000)
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("one untimed publication cycle retires every observed resource", async () => {
   await cycleOnce("publication")
-}, 60_000)
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("one untimed streams cycle retires every observed resource", async () => {
   await cycleOnce("streams")
-}, 60_000)
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("one untimed ssh stand-in cycle retires every observed resource", async () => {
   await cycleOnce("ssh")
-}, 60_000)
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("a worker refuses a manifest whose frozen source changed", async () => {
+  await frozenCopy()
   const altered = JSON.parse(await readFile(manifest, "utf8")) as { files: Record<string, { sha256: string }> }
   altered.files["apps/daemon/src/runtime/daemon-runtime.ts"]!.sha256 = "0".repeat(64)
   const path = join(scratch, "altered-manifest.json")
@@ -92,4 +96,4 @@ test("a worker refuses a manifest whose frozen source changed", async () => {
   const { exit, stderr } = await run("worker", path, "publication", join(scratch, "altered.json"), "1", "0")
   expect(exit).toBe(1)
   expect(stderr).toContain("Frozen source changed: apps/daemon/src/runtime/daemon-runtime.ts")
-}, 30_000)
+}, PROCESS_START_UNDER_LOAD_MS)

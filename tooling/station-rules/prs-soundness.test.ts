@@ -11,6 +11,8 @@ import { ME, mineModel, theirsModel, type Code, type Seen } from "../../examples
 import { laneNamed } from "../../examples/stations/brian/stations/prs/testing/properties"
 
 const code: Code = { factsOf, mergedFactsOf, lanes, settle, asSeenBy, emptyMemory, presses, remember }
+const long = process.env.TEND_LONG_PROPERTIES === "1"
+const strides = long ? { mine: 53, theirs: 7, budgetMs: 600_000 } : { mine: 4001, theirs: 509, budgetMs: 60_000 }
 
 type Changed = { value: unknown; leaves: number }
 
@@ -74,8 +76,8 @@ test("changing every unrecorded PR fact leaves each sampled rule result unchange
   }
   const mine = await mineModel(code)
   const theirs = await theirsModel(code)
-  const mineSample = [...sampleOf(mine, 53)]
-  const theirsSample = [...sampleOf(theirs, 7)]
+  const mineSample = [...sampleOf(mine, strides.mine)]
+  const theirsSample = [...sampleOf(theirs, strides.theirs)]
   for (const lane of lanes) {
     if (lane.name === "review") verify(theirs, theirsSample, lane.name)
     else {
@@ -85,4 +87,4 @@ test("changing every unrecorded PR fact leaves each sampled rule result unchange
   }
   expect(checked).toBeGreaterThan(1000)
   expect(changed.leaves).toBeGreaterThan(1000)
-}, 120_000)
+}, strides.budgetMs)

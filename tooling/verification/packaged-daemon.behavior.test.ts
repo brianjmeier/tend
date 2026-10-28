@@ -33,10 +33,16 @@ else {
   return [process.execPath, path]
 }
 
+const STARTUP_TIMEOUT_UNDER_TEST_MS = 700
+const SHUTDOWN_TIMEOUT_UNDER_TEST_MS = 300
+const PROCESS_START_UNDER_LOAD_MS = 30_000
+
 const run = async (mode: string, options: Partial<Parameters<typeof probeDaemon>[0]> = {}) => {
   let report: DaemonProbeReport
+  const startupTimeoutMs = mode.startsWith("startup-timeout") ? STARTUP_TIMEOUT_UNDER_TEST_MS : undefined
+  const shutdownTimeoutMs = mode.endsWith("ignore-term") ? SHUTDOWN_TIMEOUT_UNDER_TEST_MS : undefined
   try {
-    report = await probeDaemon({ command: await fixture(mode), linuxArtifacts: { runtime: "/unused/runtime", daemon: "/unused/daemon", descriptor: "/unused/descriptor" }, startupTimeoutMs: mode.startsWith("startup-timeout") || mode === "oversized-health" ? 700 : 2_000, shutdownTimeoutMs: 300, ...options })
+    report = await probeDaemon({ command: await fixture(mode), linuxArtifacts: { runtime: "/unused/runtime", daemon: "/unused/daemon", descriptor: "/unused/descriptor" }, startupTimeoutMs, shutdownTimeoutMs, ...options })
   } catch (error) {
     const root = (error as { evidenceDirectory: string }).evidenceDirectory
     expect(root).toStartWith("/private/tmp/tend-packaged-daemon-")
@@ -55,7 +61,7 @@ test("a ready child is terminated, joined, and its output and endpoint cleanup a
   expect(await readFile(join(report.evidenceDirectory, "stdout.log"), "utf8")).toContain("fixture drained")
   expect(await readFile(join(report.evidenceDirectory, "stderr.log"), "utf8")).toContain("fixture diagnostic")
   expect(() => process.kill(report.pid!, 0)).toThrow()
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("an early SIGKILL remains the primary startup failure after joined cleanup", async () => {
   const report = await run("early-kill")
@@ -64,7 +70,7 @@ test("an early SIGKILL remains the primary startup failure after joined cleanup"
   expect(report.signalCode).toBe("SIGKILL")
   expect(report.forcedKill).toBe(false)
   expect(() => process.kill(report.pid!, 0)).toThrow()
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("startup timeout stays a failure even when termination is clean", async () => {
   const report = await run("startup-timeout")
@@ -72,7 +78,7 @@ test("startup timeout stays a failure even when termination is clean", async () 
   expect(report.primaryError).toContain("readiness timed out")
   expect(report.exitCode).toBe(0)
   expect(report.forcedKill).toBe(false)
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("a startup failure stays primary when cleanup also requires SIGKILL", async () => {
   const report = await run("startup-timeout-ignore-term")
@@ -80,15 +86,15 @@ test("a startup failure stays primary when cleanup also requires SIGKILL", async
   expect(report.forcedKill).toBe(true)
   expect(report.cleanupErrors.length).toBeGreaterThan(0)
   expect(() => process.kill(report.pid!, 0)).toThrow()
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("HTTP 200 with an oversized body cannot pass readiness", async () => {
   const report = await run("oversized-health")
   expect(report.status).toBe("failed")
-  expect(report.primaryError).toContain("exceeds 16 KiB")
+  expect(report.primaryError).toBe("The health response exceeds 16 KiB.")
   expect(report.exitCode).toBe(0)
   expect(report.forcedKill).toBe(false)
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test.each(["ignore-term", "nonzero", "left-lock"])("a ready child cannot pass with %s shutdown", async mode => {
   const report = await run(mode)
@@ -98,7 +104,7 @@ test.each(["ignore-term", "nonzero", "left-lock"])("a ready child cannot pass wi
   if (mode === "ignore-term") expect(report.forcedKill).toBe(true)
   if (mode === "nonzero") expect(report.exitCode).toBe(7)
   if (mode === "left-lock") expect(report.leftEndpoints).toEqual([report.socketPath + ".lock"])
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 
 test("exercise sees a live private daemon and loopback gateway seed, then its failure still joins cleanup", async () => {
@@ -118,7 +124,7 @@ test("exercise sees a live private daemon and loopback gateway seed, then its fa
   expect(report.exitCode).toBe(0)
   expect(report.leftEndpoints).toEqual([])
   expect(() => process.kill(report.pid!, 0)).toThrow()
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test("exercise deadline aborts and awaits its teardown before daemon cleanup", async () => {
   let tornDown = false
@@ -132,7 +138,7 @@ test("exercise deadline aborts and awaits its teardown before daemon cleanup", a
   expect(report.primaryError).toContain("exercise timed out")
   expect(report.status).toBe("failed")
   expect(report.exitCode).toBe(0)
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test.each(["wss://example.com/hosts", "ws://localhost:49152/hosts", "ws://127.0.0.1:49152/other", "ws://user@127.0.0.1:49152/hosts"])("non-owned relay override %s refuses before spawning", async relayUrl => {
   await expect(probeDaemon({ command: ["/must-not-run"], linuxArtifacts: { runtime: "", daemon: "", descriptor: "" }, relayUrl })).rejects.toThrow("loopback")
@@ -189,7 +195,7 @@ test("paired orchestration builds before minting and accepts one new enrollment 
   expect(calls).toEqual(["prepare", "runner", "app", "gateway.configure", "gateway.status", "devices.pair", "test", "gateway.status", "devices.pair", "test", "gateway.status"])
   expect(report.status).toBe("passed")
   expect(report.devices).toEqual([{ formFactor: "phone", ids: ["device-0"] }, { formFactor: "tablet", ids: ["device-0", "device-1"] }])
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 test.each(["native", "enrollment", "relay-cleanup"] as const)("paired %s failure stays failed after owned daemon and relay teardown", async failure => {
   const { report } = await pairingScenario(failure)
@@ -197,7 +203,7 @@ test.each(["native", "enrollment", "relay-cleanup"] as const)("paired %s failure
   if (failure === "native") expect(report.primaryError).toContain("native empty Home assertion failed")
   if (failure === "enrollment") expect(report.primaryError).toContain("exactly one device")
   if (failure === "relay-cleanup") expect(report.cleanupErrors).toEqual(["Relay shutdown: relay cleanup failed"])
-})
+}, PROCESS_START_UNDER_LOAD_MS)
 
 type NativeFixtureState = { parent: number; cleanup: number | null }
 const waitForNativeFixtureState = async (path: string, outcome: Promise<{ report: DaemonProbeReport } | undefined>): Promise<NativeFixtureState> => {

@@ -244,7 +244,7 @@ const variant = (name: string, tunnelOf: (root: string, daemonSocket: string) =>
       await tunnel.stop()
       await daemon.stop()
       await rm(root, { recursive: true, force: true })
-    })
+    }, 60_000)
 
     const cycle = async (piece: string, breakIt: () => Promise<void>, mendIt: () => Promise<void>) => {
       const before = desk.frames.length

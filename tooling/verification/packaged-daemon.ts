@@ -68,6 +68,8 @@ const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>, file: Awai
   return errors
 }
 
+class OversizedHealth extends Error {}
+
 const healthBody = async (response: Response) => {
   const reader = response.body?.getReader()
   if (!reader) throw new Error("The health response has no body.")
@@ -77,7 +79,7 @@ const healthBody = async (response: Response) => {
       const next = await reader.read()
       if (next.done) break
       bytes += next.value.byteLength
-      if (bytes > 16 * 1024) throw new Error("The health response exceeds 16 KiB.")
+      if (bytes > 16 * 1024) throw new OversizedHealth("The health response exceeds 16 KiB.")
       chunks.push(next.value)
     }
     const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"))
@@ -182,7 +184,10 @@ export const probeDaemon = async (options: {
         const response = await fetch("http://tend.local/v1/health", { unix: socketPath, signal: abort.signal } as RequestInit & { unix: string })
         if (response.status === 200) report.health = await healthBody(response)
         else { lastFailure = `Health returned ${response.status}.`; await response.body?.cancel() }
-      } catch (error) { lastFailure = message(error) }
+      } catch (error) {
+        if (error instanceof OversizedHealth) throw error
+        lastFailure = message(error)
+      }
       finally { clearTimeout(timer) }
       if (report.health === undefined) await Promise.race([child.exited, pause(Math.min(50, Math.max(0, deadline - performance.now())))])
     }

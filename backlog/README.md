@@ -351,6 +351,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-196 — A Worker standing in a workflow node holds Workers' monitor actions](upkeep/issues/196-workflow-node-workers-hold-monitors.md) | bug | done |
 | [UPK-197 — A monitor's GitHub read is answered as it arrives, and a monitor can wake another session](upkeep/issues/197-monitor-gh-reads-answered-at-once-and-monitors-wake-sessions.md) | bug | done |
 | [UPK-198 — A Pi conversation moves back to its returned agent while that agent is mid-turn](upkeep/issues/198-pi-prompts-queue-behind-a-running-turn.md) | bug | done |
+| [UPK-199 — The install gate decides by events, not by how fast a busy Mac is](upkeep/issues/199-install-gate-decides-by-events-not-wall-clock.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

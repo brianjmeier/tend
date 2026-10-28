@@ -77,6 +77,9 @@ describe("a provider refusal", () => {
 
   const settled = (writer: StateWriter, id: string) => until(() => runOf(writer, id).summary.status === "idle" ? true : undefined, "the conversation settles")
 
+  const movedTo = (host: Awaited<ReturnType<typeof worldOf>>["host"], id: string, program: string) =>
+    until(() => notesOf(host.transcript(id)?.items).some(note => note.startsWith(`Moved to ${program}`)) ? true : undefined, `the move to ${program} finishes`)
+
   test("hands the conversation to the refusal fallback through the handoff path, retries the refused prompt there, and records where it came from", async () => {
     const { host, writer } = await worldOf([refusingAgent("fake-a"), plainAgent("fake-b"), plainAgent("fake-c")])
     await governedBy(writer, { program: "fake-b" })
@@ -125,6 +128,7 @@ describe("a provider refusal", () => {
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Going back", program: refusingAgent("fake-a") }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await sessionLinesOf(writer, id, "fake-b", 5)
+    await movedTo(host, id, "fake-b")
     await settled(writer, id)
     await host.prompt(id, { delivery: "queue", recall: null, message: "now the summary" }, PERSON)
     const lines = await until(() => {
@@ -143,6 +147,7 @@ describe("a provider refusal", () => {
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Staying", program: refusingAgent("fake-a") }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await sessionLinesOf(writer, id, "fake-b", 5)
+    await movedTo(host, id, "fake-b")
     await settled(writer, id)
     await host.prompt(id, { delivery: "queue", recall: null, message: "now the summary" }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 7)
