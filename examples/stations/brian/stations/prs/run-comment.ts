@@ -4,8 +4,22 @@ import { claimMarker, short, type Head } from "./facts"
 import type { Verdict } from "./memory"
 
 export const LEAVES = { done: "🌿", underway: "🌱", experiment: "🍃", stopped: "🍂", mutation: "🍁", informing: "☘️", wind: "༄" } as const
-export const SIGN_OFF = `${LEAVES.wind}${LEAVES.experiment}${LEAVES.stopped}`
-export const AGENT_LEAVES: readonly string[] = [LEAVES.done, LEAVES.underway, LEAVES.experiment, LEAVES.stopped, LEAVES.mutation, LEAVES.informing]
+export const SIGN_OFFS: readonly string[] = ["༄🍃", "༄🍂🍃", "🍃༄🍂", "༄˖°🍂", "༄🍃🍂"]
+export const LOADING_PHRASES: readonly string[] = [
+  "turning over the diff",
+  "following the threads",
+  "listening to the tests",
+  "tracing the roots",
+  "reading between the lines",
+  "walking the paths",
+  "sifting through the changes",
+  "watching the checks settle",
+  "raking through the commits",
+  "looking under the leaves",
+  "following the grain",
+  "turning the soil",
+]
+export const AGENT_LEAVES: readonly string[] = [LEAVES.experiment, LEAVES.mutation, LEAVES.stopped]
 export const REFUSED_SYMBOLS: readonly string[] = ["🤖", "🪴", "❧", "☘︎", "⸙", "𖧧"]
 
 /** The review backbone, in the order the review-pr skill's Tend mode reports it (its "Report progress" section). */
@@ -23,7 +37,6 @@ const LAST_REVIEW_STEP = REVIEW_STEPS[REVIEW_STEPS.length - 1]
 
 export const LINE_CAP = 200
 export const EDIT_EVERY_MS = 30_000
-const INDENT = " "
 
 export type RunLane = "review" | "fix"
 export type Counts = { caught: number | null; missed: number | null; runs: number | null }
@@ -54,6 +67,11 @@ export const capped = (text: string): string => {
   const flat = text.replace(/\s+/g, " ").trim().replace(/</g, "&lt;")
   return [...flat].length <= LINE_CAP ? flat : `${[...flat].slice(0, LINE_CAP - 1).join("").trimEnd()}…`
 }
+const seedOf = (text: string): number => [...text].reduce((hash, char) => Math.imul(hash ^ char.codePointAt(0)!, 16_777_619) >>> 0, 2_166_136_261)
+/** The loading phrase for this edit of a comment at this head: the same edit always reads the same, and the next edit never repeats it. */
+export const phraseOf = (head: Head, edit: number): string => LOADING_PHRASES[(seedOf(head) + edit) % LOADING_PHRASES.length]!
+/** The sign-off one comment carries, the same each time it renders. */
+export const signOffOf = (comment: string): string => SIGN_OFFS[seedOf(comment) % SIGN_OFFS.length]!
 const leafOf = (symbol: string | null): string => (symbol !== null && AGENT_LEAVES.includes(symbol) ? symbol : LEAVES.experiment)
 const sentence = (text: string) => text.replace(/[.\s]+$/, "")
 
@@ -102,40 +120,65 @@ const countsOf = ({ caught, missed, runs }: Counts): string => {
   return parts.length === 0 ? "" : ` (${parts.join(", ")})`
 }
 
-const STEP_LEAF: Readonly<Record<Exclude<StepState, "todo">, string>> = { done: LEAVES.done, underway: LEAVES.underway }
-const stepLine = (step: Step): string => {
-  if (step.state === "todo") return `${INDENT} ${step.name}`
-  return step.line === null ? `${STEP_LEAF[step.state]} ${step.name}` : `${STEP_LEAF[step.state]} ${step.name}: ${step.line}`
+const MUTATION_STEP = REVIEW_STEPS[2]
+const NOT_RERUN = /^(?:skipped|not rerun)\s*[:,—-]\s*(.+)$/i
+const UNCHANGED = /^unchanged (since .+)$/i
+const STOPPED = /^stopped\s*[:,—-]\s*(.+)$/i
+const NOTED = /^(.*?)\s*\(([^()]+)\)$/
+
+type NotRerun = { reason: string; name: string }
+const notRerunOf = (step: Step): NotRerun | null => {
+  if (step.state !== "done" || step.line === null) return null
+  const unchanged = step.line.match(UNCHANGED)
+  const said = unchanged === null ? step.line.match(NOT_RERUN)?.[1] : `nothing changed ${unchanged[1]}`
+  if (said === undefined) return null
+  const noted = sentence(said).match(NOTED)
+  const reason = noted === null ? sentence(said) : noted[1]!
+  const name = `${step.name.charAt(0).toLowerCase()}${step.name.slice(1)}`
+  return { reason, name: noted === null ? name : `${name} (${noted[2]})` }
 }
-const experimentLine = (experiment: Experiment) => `${INDENT}${experiment.symbol} ${experiment.line}${countsOf(experiment.counts)}`
+const notRerunLines = (steps: readonly Step[]): string[] => {
+  const byReason = new Map<string, string[]>()
+  for (const step of steps.map(notRerunOf).filter((each): each is NotRerun => each !== null)) byReason.set(step.reason, [...(byReason.get(step.reason) ?? []), step.name])
+  return [...byReason].map(([reason, names]) => `Not rerun, ${reason}: ${names.join(", ")}.`)
+}
 
-/** The step lines: every step, with its experiments under it; `worked` leaves out the steps still to come. */
-export const stepLinesOf = (steps: readonly Step[], worked: boolean): string[] =>
-  steps.filter((step) => !worked || step.state !== "todo").flatMap((step) => [stepLine(step), ...step.experiments.map(experimentLine)])
+const stepLine = (step: Step): string => {
+  const stopped = step.state === "done" ? step.line?.match(STOPPED) ?? null : null
+  if (stopped !== null) return `${LEAVES.stopped} ${step.name} stopped: ${stopped[1]}`
+  const said = step.line === null ? step.name : `${step.name}: ${step.line}`
+  return step.state === "done" && step.name === MUTATION_STEP ? `${LEAVES.mutation} ${said}` : said
+}
+const experimentLine = (experiment: Experiment) => `${experiment.symbol} ${experiment.line}${countsOf(experiment.counts)}`
+const isShown = (step: Step) => step.state !== "todo" && notRerunOf(step) === null && !(step.state === "done" && step.name === LAST_REVIEW_STEP)
 
-export const voiceOf = (me: string) => `Tend (running as @${me})`
+/** The step lines of the steps worked so far, each with its experiments under it, and the steps not rerun folded into one line per reason. */
+export const stepLinesOf = (steps: readonly Step[]): string[] => [
+  ...steps.filter(isShown).flatMap((step) => [stepLine(step), ...step.experiments.map(experimentLine)]),
+  ...notRerunLines(steps),
+]
+
+export const VOICE = "Tend"
 
 const tallyOf = (run: Run): string => {
   if (run.steps.length === 0) return ""
   const done = run.steps.filter((step) => step.state === "done").length
-  const now = [...run.steps].reverse().find((step) => step.state === "underway")
-  return `: ${done} of ${run.steps.length} steps done${now === undefined ? "" : `, now on ${now.name}`}`
+  return ` · ${done} of ${run.steps.length} steps`
 }
 
 const VERDICT_WORDS: Readonly<Record<Verdict, string>> = { APPROVE: "approves", REQUEST_CHANGES: "asks for changes" }
-const RUNNING: Readonly<Record<RunLane, string>> = { review: "is reviewing", fix: "is fixing" }
 
-export const headerOf = (run: Run, me: string): string => {
-  const who = voiceOf(me)
+/** The comment's first line after its marker; `edit` counts the comment's edits, so a running header's phrase moves on with each one. */
+export const headerOf = (run: Run, me: string, edit: number): string => {
   const at = short(run.head)
   const ending = run.ending
-  if (ending === null) return `${LEAVES.informing} ${who} ${RUNNING[run.lane]} head ${at}${tallyOf(run)}.`
+  if (ending === null) return `${LEAVES.underway} ${VOICE} is ${phraseOf(run.head, edit)} in head ${at}${tallyOf(run)}`
   switch (ending.kind) {
-    case "posted": return `${LEAVES.done} ${who} reviewed head ${at}: the review is posted and ${VERDICT_WORDS[ending.verdict]}.`
-    case "held": return `${LEAVES.informing} ${who} reviewed head ${at}: the review is waiting for @${me} to read it.`
-    case "pushed": return `${LEAVES.done} ${who} pushed ${short(ending.commit)} on head ${at}: ${sentence(capped(ending.line))}.`
-    case "prepared": return `${LEAVES.informing} ${who} prepared a fix on head ${at}, waiting for @${me} to push it: ${sentence(capped(ending.line))}.`
-    case "stopped": return `${LEAVES.stopped} ${who} stopped at head ${at}: ${sentence(capped(ending.why))}.`
+    case "posted": return `${LEAVES.done} ${VOICE} reviewed head ${at} and ${VERDICT_WORDS[ending.verdict]}.`
+    case "held": return `${LEAVES.informing} ${VOICE} reviewed head ${at}: the review is waiting for @${me} to read it.`
+    case "pushed": return `${LEAVES.done} ${VOICE} pushed ${short(ending.commit)} on head ${at}: ${sentence(capped(ending.line))}.`
+    case "prepared": return `${LEAVES.informing} ${VOICE} prepared a fix on head ${at}, waiting for @${me} to push it: ${sentence(capped(ending.line))}.`
+    case "stopped": return `${LEAVES.stopped} ${VOICE} stopped at head ${at}: ${sentence(capped(ending.why))}.`
   }
 }
 
@@ -144,9 +187,10 @@ export const fixMarker = (agent: string, head: Head) => `<!-- ${agent}:progress 
 export const isFixProgress = (body: string) => /^<!--\s*[a-z0-9_-]+:progress lane=fix /.test(body)
 export const markerOf = (agent: string, run: Run): string => (run.lane === "review" ? claimMarker(agent, run.head) : fixMarker(agent, run.head))
 
-export const bodyOf = (agent: string, run: Run, me: string): string => {
-  const steps = stepLinesOf(run.steps, false)
-  return [`${markerOf(agent, run)}\n${headerOf(run, me)}`, ...(steps.length === 0 ? [] : [steps.join("\n")]), SIGN_OFF].join("\n\n")
+export const bodyOf = (agent: string, run: Run, me: string, edit: number): string => {
+  const marker = markerOf(agent, run)
+  const steps = stepLinesOf(run.steps)
+  return [`${marker}\n${headerOf(run, me, edit)}`, ...(steps.length === 0 ? [] : [steps.join("\n")]), signOffOf(marker)].join("\n\n")
 }
 
 export type CommentWrites = {
@@ -166,14 +210,14 @@ export type RunCommentsIo = {
 }
 /** How a run opens its comment: post a new one, edit the one kept, or keep it off GitHub (a standing claim of ours made before comments were kept). */
 export type Opening = "post" | "reuse" | "quiet"
-type Kept = { pr: number; id: number | null; isQuiet: boolean; run: Run; shownAt: number; isDirty: boolean }
+type Kept = { pr: number; id: number | null; isQuiet: boolean; run: Run; shownAt: number; isDirty: boolean; edits: number }
 type At = { number: number; head: Head }
 
 const keyOf = (pr: number, lane: RunLane) => `${pr}:${lane}`
 const keptOf = (text: string | null): Map<string, Kept> => {
   if (text === null || text.trim() === "") return new Map()
-  const entries = JSON.parse(text) as Kept[]
-  return new Map(entries.map((entry) => [keyOf(entry.pr, entry.run.lane), entry]))
+  const entries = JSON.parse(text) as (Omit<Kept, "edits"> & { edits?: number })[]
+  return new Map(entries.map((entry) => [keyOf(entry.pr, entry.run.lane), { ...entry, edits: entry.edits ?? 0 }]))
 }
 
 /** The one progress comment each PR's review or fix run keeps on GitHub: opened when the run starts, edited at most every 30 seconds as its worker reports, and flushed when the run ends. */
@@ -188,10 +232,10 @@ export const runCommentsOf = (io: RunCommentsIo) => {
   const save = () => io.write(JSON.stringify([...kept.values()]))
   const shown = async (entry: Kept): Promise<Kept> => {
     if (entry.isQuiet) return { ...entry, isDirty: false }
-    const body = bodyOf(io.agent, entry.run, io.me)
+    const body = bodyOf(io.agent, entry.run, io.me, entry.edits)
     const edited = entry.id === null ? "gone" : await io.github.edit(entry.id, body)
     const id = edited === "edited" ? entry.id : await io.github.post(entry.pr, body)
-    return { ...entry, id, shownAt: io.now(), isDirty: false }
+    return { ...entry, id, shownAt: io.now(), isDirty: false, edits: entry.edits + 1 }
   }
   const shownQuietly = async (entry: Kept): Promise<Kept> => {
     try { return await shown(entry) }
@@ -211,7 +255,7 @@ export const runCommentsOf = (io: RunCommentsIo) => {
     /** Opens the run's comment; a refused post throws, so a review never starts unclaimed. */
     begin: (pr: At, lane: RunLane, opening: Opening) => serial(async () => {
       const standing = kept.get(keyOf(pr.number, lane))
-      const entry: Kept = { pr: pr.number, id: opening === "reuse" ? standing?.id ?? null : null, isQuiet: opening === "quiet", run: freshRun(lane, pr.head), shownAt: 0, isDirty: false }
+      const entry: Kept = { pr: pr.number, id: opening === "reuse" ? standing?.id ?? null : null, isQuiet: opening === "quiet", run: freshRun(lane, pr.head), shownAt: 0, isDirty: false, edits: standing?.edits ?? 0 }
       await put(await shown(entry))
     }),
     /** The comment kept for a run at this head, if any. */
@@ -220,7 +264,7 @@ export const runCommentsOf = (io: RunCommentsIo) => {
       return entry === undefined ? null : { id: entry.id, head: entry.run.head }
     },
     report: (pr: At, lane: RunLane, call: ProgressCall) => serial(async () => {
-      const standing = kept.get(keyOf(pr.number, lane)) ?? { pr: pr.number, id: null, isQuiet: false, run: freshRun(lane, pr.head), shownAt: 0, isDirty: false }
+      const standing = kept.get(keyOf(pr.number, lane)) ?? { pr: pr.number, id: null, isQuiet: false, run: freshRun(lane, pr.head), shownAt: 0, isDirty: false, edits: 0 }
       const next = { ...standing, run: applied(standing.run, call), isDirty: true }
       await put(isDue(next) ? await shownQuietly(next) : next)
     }),
@@ -245,7 +289,7 @@ export const progressInput = {
   pr: { type: "number", description: "The pull request your review or fix works on." },
   step: { type: "string", description: `The step, by name. A review's steps, in order: ${REVIEW_STEPS.join(" · ")}. Name a new one to add your own; a fix names one step per plan item, plus the tests it ran.` },
   detail: { type: "string", optional: true, description: "One plain line, in your own words, on what you are checking now, such as \"can another workspace read pdf_chunks through RLS?\"." },
-  outcome: { type: "string", optional: true, description: "With done: what the step came to, such as \"no: the policy joins on the caller's workspace\", or \"skipped: <why>\"." },
+  outcome: { type: "string", optional: true, description: "With done: what the step came to, such as \"no: the policy joins on the caller's workspace\"; \"not rerun: <why> (<what it found last time>)\" or \"skipped: <why>\" folds the step into one line with the others that share its why; \"stopped: <why>\" when it could not finish." },
   done: { type: "boolean", optional: true, description: "true when the step ends. Default false: the step is underway." },
   after: { type: "string", optional: true, description: "For a step of your own: the step it follows. Default: before Write the review." },
   experiment: {
@@ -255,7 +299,7 @@ export const progressInput = {
     properties: {
       kind: { type: "string", description: "Your own short label, such as fuzzing, mutation testing, race, property test, rerun with seeds." },
       line: { type: "string", description: "Your own sentence on what you tried and what happened." },
-      symbol: { type: "string", optional: true, description: "One of 🍃 🍁 🍂 🌿 🌱 ☘️; anything else shows as 🍃. 🍁 suits a mutation run." },
+      symbol: { type: "string", optional: true, description: "🍃 for an experiment you ran (the default), 🍁 for a mutation result, 🍂 for one that stopped; anything else shows as 🍃." },
       counts: { type: "object", optional: true, description: "What you counted, shown plainly after the line.", properties: {
         caught: { type: "number", optional: true, description: "Mutants or cases the tests caught." },
         missed: { type: "number", optional: true, description: "Mutants or cases they missed." },

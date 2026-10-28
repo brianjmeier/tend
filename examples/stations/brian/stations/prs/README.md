@@ -364,7 +364,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
   ```
   <!-- tend:claim head=<40-hex sha> -->    ← issue comment, before the worker starts
-  ☘️ Tend (running as @brian) is reviewing head 1234567: 0 of 8 steps done.
+  🌱 Tend is following the threads in head 1234567 · 0 of 8 steps
 
   <!-- tend:close head=<40-hex sha> -->    ← first line of the posted review
   ```
@@ -403,39 +403,56 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
   ```
   <!-- tend:claim head=… -->
-  ☘️ Tend (running as @brian) is reviewing head 1234567: 4 of 8 steps done, now on Security boundaries.
+  🌱 Tend is turning over the diff in head 71641ea · 3 of 9 steps
 
-  🌿 Understand the change: PDF chunks and splits are registered with their page ranges at graph commit
-  🌿 Exercise the changed behavior: committed a 3-chunk PDF; the ranges were recorded as expected
-   🍃 shifted a split's page range by one: did the author's tests notice? yes, 2 failed
-  🌿 Mutation testing: would the author's tests notice if the code were wrong?
-   🍁 graph-commit.ts:40-88: an off-by-one in the split's end page goes unnoticed (11 of 12 caught)
-  🌱 Security boundaries: can another workspace read pdf_chunks through RLS?
-    Independent security review
-    Leanness review
-    Architecture and project fit
-    Write the review
+  Understand the change: a rebase onto main only; the commit's content is unchanged.
+  Exercise the changed behavior: the broker test passes on the rebased head
+  🍃 Looking for anything rebased in from main that still uses the stand-in table…
+  Not rerun, nothing changed since 53dc69d: mutation testing (14/15 caught there).
 
-  ༄🍃🍂
+  ༄🍂🍃
   ```
 
-  🌿 a step done, 🌱 the step underway, no symbol a step to come; 🍃 an
-  experiment and 🍁 a mutation run under its step. The comment never names a
-  finding, their count or the verdict before the review lands: a call marked
-  `finding: true` is refused, and the header says the review is posted (with
-  its verdict) only once it is, or that it waits for @brian to read it. A
-  fix ends with what it pushed; a run that stops, with 🍂 and why. Lines are
-  cut at 200 characters.
+  ```
+  <!-- tend:claim head=… -->
+  🌿 Tend reviewed head 9c2e1d4 and asks for changes.
 
-  **Tend's voice** on GitHub is plain sentences and one leaf set, kept in
-  `LEAVES`: 🌿 🌱 🍃 🍂 🍁 ☘️ (with U+FE0F), and ༄ only in the `༄🍃🍂`
-  sign-off. A posted review opens after its close marker with a header —
-  `🌿 … approves head …` or `🍂 … asks for changes at head …: N findings
-  below.` — then "What we checked" (the worked steps and experiments, the
-  same lines as the progress comment), the summary, the findings and the
-  sign-off before the review-effect marker. The held, won't-re-review,
-  close, give-up and off-hours dismissal comments take ☘️ to inform and 🍂
-  to stop or dismiss. `voice.test.ts` checks every one of them.
+  Understand the change: the ID parser now accepts tenant-scoped IDs
+  🍃 Fuzzed the ID parser with 2,000 shapes: two malformed IDs pass as valid (below).
+  🍁 Mutation testing: 11 of 14 caught; the three that lived are all in the tenant check.
+  🍂 Leanness review stopped: the diff tool timed out on the generated types.
+
+  🍃༄🍂
+  ```
+
+  Only the header carries a leaf: 🌱 while the run is underway, 🌿 when it
+  finished, 🍂 when it stopped, ☘️ when it waits on @brian. Steps are plain
+  text and steps to come are left to the tally; in the body 🍃 marks only an
+  experiment the agent ran, 🍁 the mutation result, 🍂 a step that stopped
+  (`outcome: "stopped: <why>"`). Steps not rerun (`"not rerun: <why> (<what
+  it found last time>)"`, `"skipped: <why>"`, `"unchanged since <sha>"`)
+  fold into one line per shared reason, and the done "Write the review" step
+  is left to the header. While running, the header opens with a loading
+  phrase from `LOADING_PHRASES`, picked by `phraseOf(head, edit)`: the same
+  edit always reads the same and the next edit moves on to another. The
+  comment never names a finding, their count or the verdict before the
+  review lands: a call marked `finding: true` is refused, and the header says
+  the review is posted (with its verdict) only once it is, or that it waits
+  for @brian to read it. A fix ends with what it pushed; a run that stops,
+  with 🍂 and why. Lines are cut at 200 characters.
+
+  **Tend's voice** on GitHub is plain sentences signed "Tend" (GitHub
+  already shows whose account posts it) and one leaf set, kept in `LEAVES`:
+  🌿 🌱 🍃 🍂 🍁 ☘️ (with U+FE0F), and ༄ only in a sign-off. Each comment ends
+  with one of `SIGN_OFFS` (༄🍃, ༄🍂🍃, 🍃༄🍂, ༄˖°🍂, ༄🍃🍂), picked by
+  `signOffOf` from the comment's marker, so a re-render never changes it. A
+  posted review opens after its close marker with a header — `🌿 Tend
+  approves head …` or `🌿 Tend asks for changes at head …: N findings
+  below.` — then "What we checked" (the same lines as the progress comment),
+  the summary, the findings and the sign-off before the review-effect
+  marker. The held and won't-re-review comments take ☘️, the close, give-up
+  and off-hours dismissal comments 🍂. `voice.test.ts` checks every one of
+  them.
 
   **Re-review asks**: the author's comment mentioning `@me` with `re-review`,
   `rereview`, `another round` or `review again` (the words pr-review-agent
@@ -887,8 +904,8 @@ Every write goes through Safety as the caller's own tool call.
 - `edit` changes title, body, base or draft, only on the gh user's own PRs.
 - `reply` posts a batch of thread replies by `threadId` or `commentId`, one
   result each. A fixer on the PR names each reply's `outcome` and the station
-  writes its opening: `🌿 Fixed in abc1234:` (with `commit`), `🍃 No
-  change:` or `🍁 Asked @brian:`; a fixer's reply without one is refused, and
+  writes its opening: `🌿 Fixed in abc1234:` (with `commit`), `🌿 No
+  change:` or `☘️ Asked @brian:`; a fixer's reply without one is refused, and
   anyone else's is posted as written; `resolve` resolves or unresolves threads. While the gh user has
   a pending review on the PR, GitHub takes no single reply, so `reply` says so
   and names `reviewPr` with `pending: "submit"` or `"discard"`.

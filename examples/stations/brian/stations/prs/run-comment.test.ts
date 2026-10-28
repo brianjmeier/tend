@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { applied, bodyOf, EDIT_EVERY_MS, freshRun, LINE_CAP, ProgressRefused, REVIEW_STEPS, runCommentsOf, SIGN_OFF, type ProgressCall, type Run } from "./run-comment"
+import { applied, bodyOf, EDIT_EVERY_MS, freshRun, LEAVES, LINE_CAP, LOADING_PHRASES, phraseOf, ProgressRefused, REVIEW_STEPS, runCommentsOf, signOffOf, SIGN_OFFS, type ProgressCall, type Run } from "./run-comment"
 
 const HEAD = "1234567".padEnd(40, "a")
 const NEXT = "7654321".padEnd(40, "b")
@@ -11,42 +11,68 @@ const experiment = (line: string, fields: Partial<NonNullable<ProgressCall["expe
 const run = (calls: ProgressCall[], lane: Run["lane"] = "review"): Run => calls.reduce(applied, freshRun(lane, HEAD))
 const linesOf = (body: string) => body.split("\n")
 
+const TALLY = /^🌱 Tend is (.+) in head 1234567 · (\d+) of (\d+) steps$/
+const LEAF_SYMBOLS: readonly string[] = [LEAVES.done, LEAVES.underway, LEAVES.experiment, LEAVES.stopped, LEAVES.mutation]
+const leavesIn = (text: string) => [...text].filter((char) => LEAF_SYMBOLS.includes(char) || char === "☘").length
+const beforeSignOff = (body: string) => linesOf(body).slice(0, -1).join("\n")
+
 describe("the progress comment's body", () => {
-  test("lists every backbone step from the first edit, marks done 🌿 and underway 🌱, leaves steps to come without a symbol, and nests experiments under their step", () => {
+  test("while running, only the header carries a leaf: steps are plain, steps to come are left to the tally, experiments sit under their step", () => {
     const body = bodyOf("tend", run([
       call("Understand the change", { done: true, outcome: "PDF chunks are registered with their page ranges" }),
       call("Exercise the changed behavior", { detail: "committed a 3-chunk PDF" }),
       call("Exercise the changed behavior", { experiment: experiment("committed the same graph twice: any duplicate rows? none") }),
-    ]), "brian")
+    ]), "brian", 0)
     const lines = linesOf(body)
     expect(lines[0]).toBe(`<!-- tend:claim head=${HEAD} -->`)
-    expect(lines[1]).toBe("☘️ Tend (running as @brian) is reviewing head 1234567: 1 of 8 steps done, now on Exercise the changed behavior.")
-    expect(lines).toContain("🌿 Understand the change: PDF chunks are registered with their page ranges")
-    expect(lines).toContain("🌱 Exercise the changed behavior: committed a 3-chunk PDF")
-    const exercised = lines.indexOf("🌱 Exercise the changed behavior: committed a 3-chunk PDF")
-    expect(lines[exercised + 1]).toBe(" 🍃 committed the same graph twice: any duplicate rows? none")
-    for (const step of REVIEW_STEPS.slice(2)) expect(lines).toContain(`  ${step}`)
-    expect(lines.at(-1)).toBe(SIGN_OFF)
+    const tally = lines[1]!.match(TALLY)
+    expect(tally).not.toBeNull()
+    expect(LOADING_PHRASES).toContain(tally![1]!)
+    expect([tally![2], tally![3]]).toEqual(["1", "8"])
+    expect(lines).toContain("Understand the change: PDF chunks are registered with their page ranges")
+    const exercised = lines.indexOf("Exercise the changed behavior: committed a 3-chunk PDF")
+    expect(lines[exercised + 1]).toBe("🍃 committed the same graph twice: any duplicate rows? none")
+    for (const step of REVIEW_STEPS.slice(2)) expect(body).not.toContain(step)
+    expect(SIGN_OFFS).toContain(lines.at(-1)!)
     expect(body).not.toMatch(/🤖|🪴|❧|⸙/)
   })
 
-  test("an experiment of any kind renders in the agent's own words, with 🍃 unless it picks a leaf of the set", () => {
-    const lines = linesOf(bodyOf("tend", run([
-      call("Exercise the changed behavior", { experiment: experiment("fed the page-range parser 10k random ranges: no crash, 3 ranges rejected as expected", { kind: "fuzzing" }) }),
-      call("Exercise the changed behavior", { experiment: experiment("raced two commits of one graph", { kind: "race", symbol: "🔥" }) }),
-      call("Mutation testing", { experiment: experiment("graph-commit.ts:40-88: an off-by-one in the split's end page goes unnoticed", { kind: "mutation testing", symbol: "🍁", counts: { caught: 11, missed: 1, runs: null } }) }),
-      call("Mutation testing", { experiment: experiment("rerun with seeds 1–5: no order dependence", { kind: "rerun with seeds", counts: { caught: null, missed: null, runs: 5 } }) }),
-    ]), "brian"))
-    expect(lines).toContain(" 🍃 fed the page-range parser 10k random ranges: no crash, 3 ranges rejected as expected")
-    expect(lines).toContain(" 🍃 raced two commits of one graph")
-    expect(lines).toContain(" 🍁 graph-commit.ts:40-88: an off-by-one in the split's end page goes unnoticed (11 of 12 caught)")
-    expect(lines).toContain(" 🍃 rerun with seeds 1–5: no order dependence (5 runs)")
-    const mutation = lines.indexOf("🌱 Mutation testing")
-    expect(lines[mutation + 1]).toStartWith(" 🍁 graph-commit.ts")
+  test("a finished comment has exactly one leaf before its sign-off when no experiment, mutation or stop happened", () => {
+    const body = bodyOf("tend", { ...run([
+      ...REVIEW_STEPS.slice(0, 2).map((step) => call(step, { done: true, outcome: "read it" })),
+      ...REVIEW_STEPS.slice(2, -1).map((step) => call(step, { done: true, outcome: "skipped: nothing changed since 53dc69d" })),
+      call("Write the review", { done: true, outcome: "filed" }),
+    ]), ending: { kind: "posted", verdict: "APPROVE" } }, "brian", 3)
+    expect(leavesIn(beforeSignOff(body))).toBe(1)
+    expect(body).not.toContain("Write the review")
   })
 
-  test("a skipped mutation step says why", () => {
-    expect(linesOf(bodyOf("tend", run([call("Mutation testing", { done: true, outcome: "skipped: docs only" })]), "brian"))).toContain("🌿 Mutation testing: skipped: docs only")
+  test("skipped steps fold into one Not rerun line with their shared reason, each keeping its own note", () => {
+    const lines = linesOf(bodyOf("tend", run([
+      call("Understand the change", { done: true, outcome: "a rebase onto main only" }),
+      call("Mutation testing", { done: true, outcome: "skipped: nothing changed since 53dc69d (14/15 caught there)" }),
+      call("Security boundaries", { done: true, outcome: "not rerun: nothing changed since 53dc69d" }),
+      call("Leanness review", { done: true, outcome: "unchanged since 53dc69d" }),
+    ]), "brian", 0))
+    expect(lines.filter((line) => line.startsWith("Not rerun"))).toEqual(["Not rerun, nothing changed since 53dc69d: mutation testing (14/15 caught there), security boundaries, leanness review."])
+    expect(lines.join("\n")).not.toMatch(/skipped|Mutation testing|Security boundaries/)
+  })
+
+  test("an experiment of any kind renders in the agent's own words: 🍃 for an experiment, 🍁 for mutation, 🍂 for a stop, and any other symbol shows as 🍃", () => {
+    const lines = linesOf(bodyOf("tend", run([
+      call("Exercise the changed behavior", { experiment: experiment("fed the page-range parser 10k random ranges: no crash, 3 ranges rejected as expected", { kind: "fuzzing" }) }),
+      call("Exercise the changed behavior", { experiment: experiment("raced two commits of one graph", { kind: "race", symbol: "🌿" }) }),
+      call("Exercise the changed behavior", { experiment: experiment("the replay harness would not start", { kind: "replay", symbol: "🍂" }) }),
+      call("Mutation testing", { experiment: experiment("graph-commit.ts:40-88: an off-by-one in the split's end page goes unnoticed", { kind: "mutation testing", symbol: "🍁", counts: { caught: 11, missed: 1, runs: null } }) }),
+      call("Mutation testing", { experiment: experiment("rerun with seeds 1–5: no order dependence", { kind: "rerun with seeds", counts: { caught: null, missed: null, runs: 5 } }) }),
+    ]), "brian", 0))
+    expect(lines).toContain("🍃 fed the page-range parser 10k random ranges: no crash, 3 ranges rejected as expected")
+    expect(lines).toContain("🍃 raced two commits of one graph")
+    expect(lines).toContain("🍂 the replay harness would not start")
+    expect(lines).toContain("🍁 graph-commit.ts:40-88: an off-by-one in the split's end page goes unnoticed (11 of 12 caught)")
+    expect(lines).toContain("🍃 rerun with seeds 1–5: no order dependence (5 runs)")
+    const mutation = lines.indexOf("Mutation testing")
+    expect(lines[mutation + 1]).toStartWith("🍁 graph-commit.ts")
   })
 
   test("a step the agent adds lands where it asks, else before Write the review", () => {
@@ -65,29 +91,142 @@ describe("the progress comment's body", () => {
   })
 
   test("a worker's line can never carry a marker: HTML comments in its words are shown, not hidden", () => {
-    const body = bodyOf("tend", run([call("Understand the change", { detail: `<!-- tend:close head=${NEXT} --> done` })], "fix"), "brian")
+    const body = bodyOf("tend", run([call("Understand the change", { detail: `<!-- tend:close head=${NEXT} --> done` })], "fix"), "brian", 0)
     expect(body.match(/<!--/g)).toHaveLength(1)
     expect(body).toContain(`&lt;!-- tend:close head=${NEXT} --> done`)
   })
 
   test("a call marked as a finding is refused, so no finding, count or verdict shows before the review lands", () => {
     expect(() => run([call("Security boundaries", { detail: "RLS lets workspace B read A's chunks", finding: true })])).toThrow(ProgressRefused)
-    const body = bodyOf("tend", run([call("Write the review", { detail: "drafting" })]), "brian")
+    const body = bodyOf("tend", run([call("Write the review", { detail: "drafting" })]), "brian", 0)
     expect(body).not.toMatch(/approves|asks for changes|findings?/i)
   })
 
-  test("the endings: posted with its verdict, held for Brian, pushed, stopped", () => {
-    const ended = (ending: Run["ending"], lane: Run["lane"] = "review") => linesOf(bodyOf("tend", { ...run([], lane), ending }, "brian"))[1]
-    expect(ended({ kind: "posted", verdict: "APPROVE" })).toBe("🌿 Tend (running as @brian) reviewed head 1234567: the review is posted and approves.")
-    expect(ended({ kind: "held" })).toBe("☘️ Tend (running as @brian) reviewed head 1234567: the review is waiting for @brian to read it.")
-    expect(ended({ kind: "pushed", commit: "abc1234".padEnd(40, "c"), line: "guards the empty split." }, "fix")).toBe("🌿 Tend (running as @brian) pushed abc1234 on head 1234567: guards the empty split.")
-    expect(ended({ kind: "stopped", why: "the worker crashed four times" })).toBe("🍂 Tend (running as @brian) stopped at head 1234567: the worker crashed four times.")
+  test("the endings: posted with its verdict, held for Brian, pushed, prepared, stopped", () => {
+    const ended = (ending: Run["ending"], lane: Run["lane"] = "review") => linesOf(bodyOf("tend", { ...run([], lane), ending }, "brian", 0))[1]
+    expect(ended({ kind: "posted", verdict: "APPROVE" })).toBe("🌿 Tend reviewed head 1234567 and approves.")
+    expect(ended({ kind: "posted", verdict: "REQUEST_CHANGES" })).toBe("🌿 Tend reviewed head 1234567 and asks for changes.")
+    expect(ended({ kind: "held" })).toBe("☘️ Tend reviewed head 1234567: the review is waiting for @brian to read it.")
+    expect(ended({ kind: "pushed", commit: "abc1234".padEnd(40, "c"), line: "guards the empty split." }, "fix")).toBe("🌿 Tend pushed abc1234 on head 1234567: guards the empty split.")
+    expect(ended({ kind: "prepared", line: "guards the empty split" }, "fix")).toBe("☘️ Tend prepared a fix on head 1234567, waiting for @brian to push it: guards the empty split.")
+    expect(ended({ kind: "stopped", why: "the worker crashed four times" })).toBe("🍂 Tend stopped at head 1234567: the worker crashed four times.")
   })
 
   test("a fix run's comment carries the fix marker and grows its steps as the fixer reports them", () => {
-    const lines = linesOf(bodyOf("tend", run([call("Guard the empty split", { done: true, outcome: "returns no rows" }), call("bun test packages/graph", { detail: "running" })], "fix"), "brian"))
+    const lines = linesOf(bodyOf("tend", run([call("Guard the empty split", { done: true, outcome: "returns no rows" }), call("bun test packages/graph", { detail: "running" })], "fix"), "brian", 0))
     expect(lines[0]).toBe(`<!-- tend:progress lane=fix head=${HEAD} -->`)
-    expect(lines[1]).toBe("☘️ Tend (running as @brian) is fixing head 1234567: 1 of 2 steps done, now on bun test packages/graph.")
+    expect(lines[1]).toMatch(/^🌱 Tend is .+ in head 1234567 · 1 of 2 steps$/)
+    expect(lines).toContain("Guard the empty split: returns no rows")
+    expect(lines).toContain("bun test packages/graph: running")
+  })
+})
+
+describe("the words change from comment to comment, never from render to render", () => {
+  const heads = Array.from({ length: 40 }, (_, index) => index.toString(16).padStart(7, "0").padEnd(40, "d"))
+
+  test("the loading phrase is the same for the same head and edit, differs between consecutive edits, and always comes from the list", () => {
+    for (const head of heads) {
+      for (let edit = 0; edit < 12; edit += 1) {
+        expect(LOADING_PHRASES).toContain(phraseOf(head, edit))
+        expect(phraseOf(head, edit)).toBe(phraseOf(head, edit))
+        expect(phraseOf(head, edit + 1)).not.toBe(phraseOf(head, edit))
+      }
+    }
+    expect(new Set(heads.map((head) => phraseOf(head, 0))).size).toBeGreaterThan(1)
+  })
+
+  test("the sign-off is the same for the same comment, always ༄ moving leaves from the list, and varies across comments", () => {
+    for (const head of heads) {
+      expect(SIGN_OFFS).toContain(signOffOf(head))
+      expect(signOffOf(head)).toBe(signOffOf(head))
+      expect(signOffOf(head)).toContain(LEAVES.wind)
+    }
+    expect(new Set(heads.map(signOffOf)).size).toBeGreaterThan(1)
+  })
+})
+
+describe("the approved examples", () => {
+  const sha = (seven: string) => seven.padEnd(40, "0")
+  const shown = (body: string) => linesOf(body).slice(1).filter((line) => line !== "")
+
+  test("running: the phrase, the head and the tally, then plain lines and the experiment underway", () => {
+    const head = sha("71641ea")
+    const body = bodyOf("tend", [
+      call("Understand the change", { done: true, outcome: "a rebase onto main only; the commit's content is unchanged." }),
+      call("Exercise the changed behavior", { done: true, outcome: "the broker test passes on the rebased head" }),
+      call("Mutation testing", { done: true, outcome: "not rerun: nothing changed since 53dc69d" }),
+      call("Looking for stand-in tables", { after: "Exercise the changed behavior", experiment: experiment("Looking for anything rebased in from main that still uses the stand-in table…") }),
+    ].reduce(applied, freshRun("review", head)), "brian", 0)
+    const lines = shown(body)
+    expect(lines[0]).toBe(`🌱 Tend is ${phraseOf(head, 0)} in head 71641ea · 3 of 9 steps`)
+    expect(lines).toContain("Understand the change: a rebase onto main only; the commit's content is unchanged.")
+    expect(lines).toContain("🍃 Looking for anything rebased in from main that still uses the stand-in table…")
+  })
+
+  test("a finished re-review", () => {
+    const head = sha("71641ea")
+    const body = bodyOf("tend", { ...[
+      call("Understand the change", { done: true, outcome: "a rebase onto main only; the commit's content is unchanged." }),
+      call("Exercise the changed behavior", { experiment: experiment("Looked for anything rebased in from main that still uses the stand-in table: only the broker test, which this PR already moves.") }),
+      call("Exercise the changed behavior", { done: true, outcome: "the broker test passes on the rebased head" }),
+      call("Mutation testing", { done: true, outcome: "not rerun: nothing changed since 53dc69d (14/15 caught there)" }),
+      call("Security boundaries", { done: true, outcome: "not rerun: nothing changed since 53dc69d" }),
+      call("Independent security review", { done: true, outcome: "not rerun: nothing changed since 53dc69d" }),
+      call("Leanness review", { done: true, outcome: "not rerun: nothing changed since 53dc69d" }),
+      call("Architecture and project fit", { done: true, outcome: "unchanged since 53dc69d" }),
+      call("Write the review", { done: true, outcome: "filed" }),
+    ].reduce(applied, freshRun("review", head)), ending: { kind: "posted", verdict: "APPROVE" } }, "brian", 4)
+    expect(shown(body)).toEqual([
+      "🌿 Tend reviewed head 71641ea and approves.",
+      "Understand the change: a rebase onto main only; the commit's content is unchanged.",
+      "Exercise the changed behavior: the broker test passes on the rebased head",
+      "🍃 Looked for anything rebased in from main that still uses the stand-in table: only the broker test, which this PR already moves.",
+      "Not rerun, nothing changed since 53dc69d: mutation testing (14/15 caught there), security boundaries, independent security review, leanness review, architecture and project fit.",
+      signOffOf(`<!-- tend:claim head=${head} -->`),
+    ])
+  })
+
+  test("a full review that asks for changes", () => {
+    const head = sha("9c2e1d4")
+    const body = bodyOf("tend", { ...[
+      call("Understand the change", { done: true, outcome: "the ID parser now accepts tenant-scoped IDs" }),
+      call("Exercise the changed behavior", { experiment: experiment("Fuzzed the ID parser with 2,000 shapes: two malformed IDs pass as valid (below).", { kind: "fuzzing" }) }),
+      call("Exercise the changed behavior", { done: true, outcome: "parsed every ID in the fixtures" }),
+      call("Mutation testing", { done: true, outcome: "11 of 14 caught; the three that lived are all in the tenant check." }),
+      call("Security boundaries", { done: true, outcome: "the tenant check runs before every read" }),
+      call("Independent security review", { done: true, outcome: "nothing beyond the parser" }),
+      call("Leanness review", { done: true, outcome: "stopped: the diff tool timed out on the generated types." }),
+      call("Architecture and project fit", { done: true, outcome: "the parser stays in its package" }),
+      call("Write the review", { done: true, outcome: "filed" }),
+    ].reduce(applied, freshRun("review", head)), ending: { kind: "posted", verdict: "REQUEST_CHANGES" } }, "brian", 9)
+    expect(shown(body)).toEqual([
+      "🌿 Tend reviewed head 9c2e1d4 and asks for changes.",
+      "Understand the change: the ID parser now accepts tenant-scoped IDs",
+      "Exercise the changed behavior: parsed every ID in the fixtures",
+      "🍃 Fuzzed the ID parser with 2,000 shapes: two malformed IDs pass as valid (below).",
+      "🍁 Mutation testing: 11 of 14 caught; the three that lived are all in the tenant check.",
+      "Security boundaries: the tenant check runs before every read",
+      "Independent security review: nothing beyond the parser",
+      "🍂 Leanness review stopped: the diff tool timed out on the generated types.",
+      "Architecture and project fit: the parser stays in its package",
+      signOffOf(`<!-- tend:claim head=${head} -->`),
+    ])
+  })
+
+  test("a fix", () => {
+    const head = sha("4a1b2c3")
+    const body = bodyOf("tend", { ...[
+      call("Answer the thread on the empty split", { done: true, outcome: "guarded it; a test covers the zero-page PDF" }),
+      call("Answer the thread on the retry delay", { done: true, outcome: "kept it; the delay is the provider's documented floor" }),
+      call("bun test packages/graph", { done: true, outcome: "green" }),
+    ].reduce(applied, freshRun("fix", head)), ending: { kind: "pushed", commit: sha("5d6e7f8"), line: "both threads are answered and CI is green" } }, "brian", 4)
+    expect(shown(body)).toEqual([
+      "🌿 Tend pushed 5d6e7f8 on head 4a1b2c3: both threads are answered and CI is green.",
+      "Answer the thread on the empty split: guarded it; a test covers the zero-page PDF",
+      "Answer the thread on the retry delay: kept it; the delay is the provider's documented floor",
+      "bun test packages/graph: green",
+      signOffOf(`<!-- tend:progress lane=fix head=${head} -->`),
+    ])
   })
 })
 
@@ -154,6 +293,22 @@ describe("keeping the comment on GitHub", () => {
     expect(at.edits.at(-1)!.body.split("\n")[0]).toBe(`<!-- tend:claim head=${HEAD} -->`)
   })
 
+  test("each edit of a running comment moves on to a new loading phrase, and a reload keeps the count", async () => {
+    const at = world()
+    const phraseIn = (body: string) => body.split("\n")[1]!.match(/^🌱 Tend is (.+) in head/)![1]
+    await at.comments.begin({ number: 7, head: HEAD }, "review", "post")
+    const bodies = [at.github.get(at.posts[0]!)!.body]
+    for (const step of REVIEW_STEPS.slice(0, 4)) {
+      at.later(EDIT_EVERY_MS)
+      await at.reload()
+      await at.comments.report({ number: 7, head: HEAD }, "review", call(step, { done: true, outcome: "read it" }))
+      bodies.push(at.edits.at(-1)!.body)
+    }
+    const phrases = bodies.map(phraseIn)
+    expect(phrases).toEqual([0, 1, 2, 3, 4].map((edit) => phraseOf(HEAD, edit)))
+    for (let index = 1; index < phrases.length; index += 1) expect(phrases[index]).not.toBe(phrases[index - 1])
+  })
+
   test("a pending edit is shown by the next flush once 30s have passed", async () => {
     const at = world()
     await at.comments.begin({ number: 7, head: HEAD }, "fix", "post")
@@ -161,7 +316,7 @@ describe("keeping the comment on GitHub", () => {
     expect(at.edits).toHaveLength(0)
     at.later(EDIT_EVERY_MS)
     await at.comments.flush()
-    expect(at.edits.at(-1)!.body).toContain("🌱 Guard the empty split")
+    expect(at.edits.at(-1)!.body).toContain("\nGuard the empty split\n")
   })
 
   test("a new fix run on a new head edits the same comment, rewriting its marker", async () => {

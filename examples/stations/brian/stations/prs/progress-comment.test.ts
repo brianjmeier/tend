@@ -29,7 +29,7 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 		expect(commented(tend)).toHaveLength(1);
 		const claim = commented(tend)[0]!;
 		expect(claim.body.split("\n")[0]).toBe(`<!-- tend:claim head=${headOf(7)} -->`);
-		expect(claim.body).toContain("  Write the review");
+		expect(headerOf(claim.body)).toMatch(new RegExp(`^🌱 Tend is .+ in head ${headOf(7).slice(0, 7)} · 0 of 8 steps$`));
 		expect(goalOf(tend)).toContain("actions.prs.progress");
 		await tend.reports.progress("sess-1", { pr: 7, step: "Understand the change", done: true, outcome: "PDF chunks are registered with their page ranges" });
 		await tend.reports.progress("sess-1", { pr: 7, step: "Exercise the changed behavior", experiment: { kind: "fuzzing", line: "fed the parser random ranges: no crash" } });
@@ -39,13 +39,13 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 			expect(edit.id).toBe(claim.id);
 			expect(edit.body.split("\n")[0]).toBe(`<!-- tend:claim head=${headOf(7)} -->`);
 		}
-		expect(edited(tend).at(-1)!.body).toContain(" 🍃 fed the parser random ranges: no crash");
+		expect(edited(tend).at(-1)!.body).toContain("\n🍃 fed the parser random ranges: no crash");
 		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(commented(tend)).toHaveLength(1);
-		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🌿 Tend (running as @brian) reviewed head ${headOf(7).slice(0, 7)}: the review is posted and approves.`);
-		expect(posted(tend)[0]!.body).toContain("🌿 Understand the change: PDF chunks are registered with their page ranges");
+		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🌿 Tend reviewed head ${headOf(7).slice(0, 7)} and approves.`);
+		expect(posted(tend)[0]!.body).toContain("\nUnderstand the change: PDF chunks are registered with their page ranges");
 	});
 
 	test("a review posted with what it checked, whose response was lost, is matched on GitHub by the next pass and not posted twice", async () => {
@@ -56,7 +56,7 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(posted(tend)[0]!.body).toContain("🌿 Understand the change: read the graph commit");
+		expect(posted(tend)[0]!.body).toContain("\nUnderstand the change: read the graph commit");
 		tend.github(7, { recordedReviews: [{ id: "github-review-1", head: headOf(7), by: ME, state: "APPROVED", body: posted(tend)[0]!.body }] });
 		await tend.reboot();
 		await tend.tick();
@@ -76,7 +76,7 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(posted(tend)).toHaveLength(0);
-		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`☘️ Tend (running as @brian) reviewed head ${headOf(7).slice(0, 7)}: the review is waiting for @brian to read it.`);
+		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`☘️ Tend reviewed head ${headOf(7).slice(0, 7)}: the review is waiting for @brian to read it.`);
 	});
 
 	test("a review that gives up ends its comment with a 🍂 line", async () => {
@@ -86,7 +86,7 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 		}
-		expect(headerOf(edited(tend).at(-1)!.body)).toStartWith(`🍂 Tend (running as @brian) stopped at head ${headOf(7).slice(0, 7)}:`);
+		expect(headerOf(edited(tend).at(-1)!.body)).toStartWith(`🍂 Tend stopped at head ${headOf(7).slice(0, 7)}:`);
 	});
 });
 
@@ -101,12 +101,12 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 		expect(goalOf(tend)).toContain("`fixed` with the commit, `no-change` or `asked`");
 		await tend.reports.progress("sess-1", { pr: 7, step: "Make unit green", detail: "the empty split returns no rows" });
 		await tend.tick();
-		expect(edited(tend).at(-1)!.body).toContain("🌱 Make unit green: the empty split returns no rows");
+		expect(edited(tend).at(-1)!.body).toContain("\nMake unit green: the empty split returns no rows");
 		await tend.reports.fix("sess-1", { pr: 7, verdict: "fixed", pushed: PUSHED, head: PUSHED, summary: "guards the empty split" });
 		tend.github(7, { head: PUSHED, lastCommitBy: ME, ci: "green", failingChecks: [] });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🌿 Tend (running as @brian) pushed eeeeeee on head ${headOf(7).slice(0, 7)}: guards the empty split.`);
+		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🌿 Tend pushed eeeeeee on head ${headOf(7).slice(0, 7)}: guards the empty split.`);
 		tend.github(7, { ci: "failing", failingChecks: ["unit"] });
 		await tend.tick();
 		await tend.tick();
@@ -121,7 +121,7 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 		await tend.reports.fix("sess-1", { pr: 7, verdict: "already-fixed", summary: "the failing check passes on a rerun" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🍂 Tend (running as @brian) stopped at head ${headOf(7).slice(0, 7)}: the failing check passes on a rerun.`);
+		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🍂 Tend stopped at head ${headOf(7).slice(0, 7)}: the failing check passes on a rerun.`);
 	});
 });
 

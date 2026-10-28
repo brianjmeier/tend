@@ -13,8 +13,8 @@ describe("a fixer's thread replies open with their outcome", () => {
     ], { isFixer: true, me: "brian" })
     expect(replies.map((reply) => reply.body)).toEqual([
       "🌿 Fixed in abc1234: the empty split now returns no rows.",
-      "🍃 No change: the guard already covers this path.",
-      "🍁 Asked @brian: should a zero-page PDF be refused or stored empty?",
+      "🌿 No change: the guard already covers this path.",
+      "☘️ Asked @brian: should a zero-page PDF be refused or stored empty?",
     ])
     expect(replies.every((reply) => !("outcome" in reply) && !("commit" in reply))).toBe(true)
   })

@@ -1844,7 +1844,7 @@ describe("Reviewing on", () => {
 		expect(told.map((event) => event.pr)).toEqual([7]);
 		expect(told[0]!.body).toBe([
 			`<!-- tend:held head=${headOf(7)} -->`,
-			`☘️ Tend (running as @brian) has reviewed head ${headOf(7).slice(0, 7)}, but the review is not posted automatically — @brian reads it first: it changes the billing retry policy`,
+			`☘️ Tend has reviewed head ${headOf(7).slice(0, 7)}, but the review is not posted automatically — @brian reads it first: it changes the billing retry policy`,
 			"Nothing is needed from you yet. If it is blocking you, ping @brian.",
 		].join("\n"));
 		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", press: "Post" });
@@ -1870,7 +1870,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(heldNotices(tend, 7).map((event) => event.body.split("\n")[1])).toEqual([
 				expect.stringContaining("the review is not posted automatically"),
-				`☘️ Tend (running as @brian) won't re-review yet: its review of head ${headOf(7).slice(0, 7)} is still waiting for @brian to read it, and nothing more is posted until then.`,
+				`☘️ Tend won't re-review yet: its review of head ${headOf(7).slice(0, 7)} is still waiting for @brian to read it, and nothing more is posted until then.`,
 			]);
 			expect(started(tend)).toHaveLength(1);
 			expect(posted(tend)).toEqual([]);
@@ -1888,7 +1888,7 @@ describe("Reviewing on", () => {
 			const notices = commented(tend).filter((event) => event.body.includes(":held head="));
 			expect(notices.map((event) => event.body.split("\n")[1])).toEqual([
 				expect.stringContaining("the review is not posted automatically"),
-				`☘️ Tend (running as @brian) has reviewed the new commits since ${headOf(7).slice(0, 7)} up to head bbbbbbb, and the review is still held for @brian to read first: the retry policy moved again`,
+				`☘️ Tend has reviewed the new commits since ${headOf(7).slice(0, 7)} up to head bbbbbbb, and the review is still held for @brian to read first: the retry policy moved again`,
 			]);
 			expect(posted(tend)).toEqual([]);
 		});
@@ -2014,7 +2014,7 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			expect(commented(tend).map((event) => event.pr)).toEqual([7]);
 			expect(commented(tend)[0]!.body).toContain(`<!-- tend:claim head=${headOf(7)} -->`);
-			expect(commented(tend)[0]!.body).toContain(`☘️ Tend (running as @brian) is reviewing head ${headOf(7).slice(0, 7)}`);
+			expect(commented(tend)[0]!.body).toMatch(new RegExp(`\n🌱 Tend is .+ in head ${headOf(7).slice(0, 7)} · `));
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
 			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 			tend.worker("sess-1", "resting");

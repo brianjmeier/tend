@@ -23,7 +23,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { LEAVES, SIGN_OFF, stepLinesOf, voiceOf, type Opening, type RunComments } from "./run-comment"
+import { LEAVES, signOffOf, stepLinesOf, type Opening, type RunComments } from "./run-comment"
 import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
@@ -159,30 +159,30 @@ const underClaim = async (pr: PullRequest, io: LaneWorld, start: () => Promise<O
 export const reviewEffectOf = (report: Report & { kind: "reviewed" }): string => `assignment:${report.assignmentId}`
 const FINDINGS_BELOW: Readonly<Record<number, string>> = { 0: ".", 1: ": 1 finding below." }
 const findingsBelow = (count: number) => FINDINGS_BELOW[count] ?? `: ${count} findings below.`
-const REVIEW_HEADERS: Readonly<Record<Verdict, (review: Review, me: string) => string>> = {
-  APPROVE: (review, me) => `${LEAVES.done} ${voiceOf(me)} approves head ${short(review.head)}.`,
-  REQUEST_CHANGES: (review, me) => `${LEAVES.stopped} ${voiceOf(me)} asks for changes at head ${short(review.head)}${findingsBelow(review.findings.length)}`,
+const REVIEW_HEADERS: Readonly<Record<Verdict, (review: Review) => string>> = {
+  APPROVE: (review) => `${LEAVES.done} ${NAME} approves head ${short(review.head)}.`,
+  REQUEST_CHANGES: (review) => `${LEAVES.done} ${NAME} asks for changes at head ${short(review.head)}${findingsBelow(review.findings.length)}`,
 }
 const checkedOf = (review: Review): string[] => {
-  const worked = stepLinesOf(review.checked ?? [], true)
+  const worked = stepLinesOf(review.checked ?? [])
   return worked.length === 0 ? [] : [lines(["What we checked:", ...worked])]
 }
-export const reviewBodyOf = (review: Review, effectId: string, me: string): string => [
-  lines([closeMarker(AGENT, review.head), REVIEW_HEADERS[review.verdict](review, me)]),
+export const reviewBodyOf = (review: Review, effectId: string): string => [
+  lines([closeMarker(AGENT, review.head), REVIEW_HEADERS[review.verdict](review)]),
   ...checkedOf(review),
   review.summary,
   ...review.findings.map((finding) => `- ${finding}`),
-  lines([SIGN_OFF, `<!-- ${AGENT}:review-effect id=${encodeURIComponent(effectId)} -->`]),
+  lines([signOffOf(`${closeMarker(AGENT, review.head)}${effectId}`), `<!-- ${AGENT}:review-effect id=${encodeURIComponent(effectId)} -->`]),
 ].join("\n\n")
-const closing = (review: Review, effectId: string, me: string): Review => ({ ...review, summary: reviewBodyOf(review, effectId, me), findings: [] })
+const closing = (review: Review, effectId: string): Review => ({ ...review, summary: reviewBodyOf(review, effectId), findings: [] })
 export const postReview = async (pr: PullRequest, review: Review, io: Io, effectId: string): Promise<void> => {
-  await io.github.post(pr.gh.number, closing(review, effectId, io.settings.me), review.head, review.verdict)
+  await io.github.post(pr.gh.number, closing(review, effectId), review.head, review.verdict)
 }
 export const heldComment = (review: Review, me: string, since: Head | null) => lines([
   heldMarker(AGENT, review.head),
   since === null
-    ? `${LEAVES.informing} ${NAME} (running as @${me}) has reviewed head ${short(review.head)}, but the review is not posted automatically — @${me} reads it first: ${review.why}`
-    : `${LEAVES.informing} ${NAME} (running as @${me}) has reviewed the new commits since ${short(since)} up to head ${short(review.head)}, and the review is still held for @${me} to read first: ${review.why}`,
+    ? `${LEAVES.informing} ${NAME} has reviewed head ${short(review.head)}, but the review is not posted automatically — @${me} reads it first: ${review.why}`
+    : `${LEAVES.informing} ${NAME} has reviewed the new commits since ${short(since)} up to head ${short(review.head)}, and the review is still held for @${me} to read first: ${review.why}`,
   `Nothing is needed from you yet. If it is blocking you, ping @${me}.`,
 ])
 const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
@@ -453,7 +453,7 @@ export const nudgeLane: Lane = {
 
 export const heldReplyComment = (head: Head, me: string) => lines([
   heldMarker(AGENT, head),
-  `${LEAVES.informing} ${NAME} (running as @${me}) won't re-review yet: its review of head ${short(head)} is still waiting for @${me} to read it, and nothing more is posted until then.`,
+  `${LEAVES.informing} ${NAME} won't re-review yet: its review of head ${short(head)} is still waiting for @${me} to read it, and nothing more is posted until then.`,
 ])
 
 export const heldReplyLane: Lane = {

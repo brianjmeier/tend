@@ -106,9 +106,9 @@ const endingOf = (lane: RunLane, report: Report, settled: Outcome): Ending | nul
   }
 }
 const reviewOnGitHub = (facts: GitHubFacts, review: Review, effectId: string, me: string): boolean => facts.authoredReviews.some((posted) =>
-  posted.id !== "" && posted.head === review.head && posted.state === (review.verdict === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED") && posted.body === reviewBodyOf(review, effectId, me))
+  posted.id !== "" && posted.head === review.head && posted.state === (review.verdict === "APPROVE" ? "APPROVED" : "CHANGES_REQUESTED") && posted.body === reviewBodyOf(review, effectId))
 const postedReview = (pr: PullRequest, draft: Review, me: string, posted: () => Promise<void>): Effect<Io, Memory, void> => ({
-  intent: (effectId) => ({ kind: "prs.post", payload: JSON.stringify({ pr: pr.gh.number, head: draft.head, verdict: draft.verdict, body: reviewBodyOf(draft, effectId, me) }) }),
+  intent: (effectId) => ({ kind: "prs.post", payload: JSON.stringify({ pr: pr.gh.number, head: draft.head, verdict: draft.verdict, body: reviewBodyOf(draft, effectId) }) }),
   scope: draft.head,
   reopenRoute: null,
   run: async (io, effectId) => {

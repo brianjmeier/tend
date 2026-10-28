@@ -14,8 +14,8 @@ const openingOf = (outcome: ReplyOutcome, commit: string | undefined, me: string
     case "fixed":
       if (commit === undefined || commit.trim() === "") throw new Error("A reply with outcome \"fixed\" names the commit that fixed it in commit. Nothing was posted.")
       return `${LEAVES.done} Fixed in ${short(commit)}:`
-    case "no-change": return `${LEAVES.experiment} No change:`
-    case "asked": return `${LEAVES.mutation} Asked @${me}:`
+    case "no-change": return `${LEAVES.done} No change:`
+    case "asked": return `${LEAVES.informing} Asked @${me}:`
   }
 }
 
