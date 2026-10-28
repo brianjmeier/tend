@@ -91,7 +91,7 @@ rewrite should build it differently (**redo**).
 - **Rust:** keep (receipt now, mail later). Put a deadline in the action contract that the runtime enforces, so a scarf cannot block past it.
 
 ### 12. Program fallback, usage limits and model choice
-- **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by (credential, window), where a credential is `home`, `tag` or `own`; the provider belongs to the model, never the credential. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it.. Each reason to leave has its own way back: a budget 429 waits for the credential's declared reset, a plain 429 five minutes, a 401 a sign-in. A conversation moves up to the best rung that frees, not only the one it left; at a reset, moves go two at a time per credential. A pin holds a conversation on one ladder. No fence: a ladder alone decides where a scarf runs (modules F9).
+- **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by (credential, window), where a credential is `home`, `tag` or `own`; the provider belongs to the model, never the credential. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it.. Each reason to leave has its own way back: a budget 429 waits for the credential's declared reset, a plain 429 five minutes, a 401 a sign-in. A conversation moves up to the best rung that frees, not only the one it left; at a reset, moves go two at a time per credential. A pin holds a conversation on one ladder. Fences stay as Home config: a ladder serves a scarf only inside that scarf's fence, checked at write, boot, migration and spawn (modules F9).
 - **Where:** core, conversations/agent policy.
 - **Covers:** UPK-08, UPK-29, UPK-42, UPK-43, UPK-48, UPK-62, UPK-124, UPK-142, UPK-178, UPK-201, UPK-202, UPK-203, UPK-213, UPK-218, UPK-219, UPK-221.
 - **Rust:** keep the rulings. Carry them as one landing record (`requested`, `landed`, `reason`, `until`) that every surface renders, instead of re-deriving the wording per surface (three tickets on wording alone).
@@ -251,8 +251,8 @@ rewrite should build it differently (**redo**).
 | UPK-211 | A PR lease following its holder's hand-off to Pull Requests. PR leases are dropped (drop-leases). |
 | UPK-223 | The lock keeper woken for a lease contest that already settled. Leases and the lock keeper are dropped (drop-leases). |
 | UPK-225 | One Bun test-core budget per machine for builders and the install gate. TS tooling. |
-| UPK-233 | Surfacing a ladder that a station's fence refuses. Fences are dropped (modules F9). |
-| UPK-235 | Folding ladder crossings into a station reload's one write. Station reload and fences are dropped (rebuild-hosting, F9). |
+| UPK-233 | Surfacing a ladder that a station's fence refuses. Station fences become Home config; the surfacing is kept on D6 (modules F9). |
+| UPK-235 | Folding ladder crossings into a station reload's one write. Station reload is dropped; one atomic write is D1's commit (rebuild-hosting). |
 
 ---
 

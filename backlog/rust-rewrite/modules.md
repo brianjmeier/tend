@@ -781,6 +781,7 @@ Settings board and band; sections for programs and fallback, ladders, models per
 - Ports: `renderer/shell/SettingsPage.tsx`, `AccountSettings.tsx:44`, `CredentialSettings.tsx:25`, `kit/provider-model-menu.tsx`, `kit/usage-limit.tsx:21` · rows fix-settings, port-models, port-accounts, fix-secrets, dec-models-scarf, dec-usage, port-appearance
 - Must keep: Settings › Accounts lets a credential declare a daily reset per window (d711ea5a8, UPK-202).
 - Must keep: Each ladder lists the scarves it serves; a scarf never names a ladder (ADR).
+- Must keep: Settings › Models edits each scarf's fence beside the ladders, and shows any crossing with its fix (F9).
 - Must not migrate: KI-28: a press with no daemon verb
 
 #### A21 `settings-machines` · core · M · wave 3
@@ -1049,7 +1050,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 
 #### D6 `models` · core · M · wave 1
 
-Programs, models, credentials and ladders, per the routing ADR (`docs/adr/2026-10-28-agent-routing-and-credentials.md`, ported as is but for its fence, F9; it wins over this brief). A route is program, credential, model and effort. A credential is `home`, `tag` or `own`, named per machine, never a secret; the provider belongs to the model, never the credential. Spent marks keyed by (credential, window). Home's ladders each carry `serves: Vec<ScarfId>`; a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback. `decide` answers stay, move or hold; pins; spawn resolution; the one landing record; models read from Pi's catalog; sign-in.
+Programs, models, credentials and ladders, per the routing ADR (`docs/adr/2026-10-28-agent-routing-and-credentials.md`, ported as is, with fences as Home config, F9; it wins over this brief). A route is program, credential, model and effort. A credential is `home`, `tag` or `own`, named per machine, never a secret; the provider belongs to the model, never the credential. Spent marks keyed by (credential, window). Home's ladders each carry `serves: Vec<ScarfId>`; a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback. `decide` answers stay, move or hold; pins; spawn resolution; the one landing record; models read from Pi's catalog; sign-in.
 
 ```rust
 pub enum Credential { Home(CredName), Tag(CredName), Own }   // named per machine with per-window reset schedules; never a key
@@ -1071,7 +1072,9 @@ pub struct Models; impl Models { pub fn resolve_spawn(&self, scarf: &ScarfId, pr
 - Must keep: A spawn naming a program but no credential takes the credential of its serving ladder's first rung on that program (`own` if none); a spawn naming no program starts on that ladder's first rung, never the default ladder; a bare `on_refusal` keeps the current credential on the same program and is refused at write on another program (cce92b177, UPK-213).
 - Must keep: Credentials are named per machine with a kind (`home`, `tag`, `own`) and per-window reset schedules; a spent tag walks to the next rung and returns at its reset (46b45d128, UPK-221).
 - Must keep: `sessions.pin {id, ladder}` records `pinned {ladder, by, at}` on the run (D11); a pinned conversation walks only that ladder's rungs until `sessions.unpin`; either moves it at its next idle; a hand move, a model change or configure never pins or unpins; the person always may pin, an agent only through a tool its scarf picks; the ladders a pin may name are the hosting machine's, read there and carried unchanged across the link (30f8dc18c, e20e1fd6c, UPK-218, UPK-219).
+- Must keep: Fences (F9): `decide`, pins and spawn resolution take the scarf's fence from Home settings; no rung outside it is ever walked, pinned or spawned on (46b45d128, 22c6bf747).
 - Test: A weekly mark survives a later five-hour mark on the same credential (8c567f7c3, UPK-201).
+- Test: A ladder written across a scarf's fence is refused naming the scarf, ladder, rung and why; the same crossing found at boot or after a migration rung shows on the scarf's Tendy and in Settings › Models (UPK-233).
 - Must not migrate: KI-12: wording derived per surface; price caps (`model-limits.ts`); Brian's credentials, tags and reset times in core: they are his setup (46b45d128, UPK-221)
 
 #### D7 `diagnostics` · core · M · wave 1
@@ -1148,6 +1151,7 @@ pub struct Settings; impl Settings { pub fn read<T>(&self, garden: &GardenRef, i
 - `crates/tend-settings` · depends on D1, D4
 - Adapters and fakes: D1 on temp dirs; fixture declarations.
 - Ports: `D/stations/station-credentials.ts:71`, `D/transport/procedures.ts:1466`, `packages/tend/src/station-config.ts` · rows fix-settings, fix-secrets
+- Must keep: Fences are settings: one per scarf, set once in Home, edited through the one settings write path (F9).
 - Must not migrate: KI-18: rulings hard-coded instead of declared
 
 #### D14 `templates` · core · S · wave 2
@@ -1894,7 +1898,7 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 
 **F8. One hook per program for its own commands; tools through MCP only.** Every program reaches Tend's tools only as the helper's stdio MCP server. Its own commands (Claude Code's Bash and the like) go through one hook adapter in its program port (P1–P4), part of the C6 contract and tested by the shared contract suite. The hook runs the same helper (D8, `hook` job) and reaches the gate (D28); when the gate can't answer, the command is blocked.
 
-**F9. No fences.** Fences go away with stations. No scarf declares the providers or credential kinds it may run on, and nothing checks a ladder against a scarf when it is written, at boot, after a migration or at spawn. A ladder alone decides where a scarf's work runs: the ladder that serves the scarf, or the one a pin names. The routing ADR's fence terms (`Fence`, `allowed(fence, route)`, `ladderCrossing`) belong to stations and are not ported; `decide` takes no fence (UPK-213, UPK-221, UPK-233, UPK-235).
+**F9. Fences stay, as Home config.** Each scarf has a fence in Home's settings, never in scarf code: the programs it may run, the credential kinds allowed per program, and the providers it must never reach. Core ships no fence values; they are the person's setup. A ladder serves a scarf only inside that scarf's fence. The check runs when a ladder or fence is written, at boot, after every migration rung and at spawn; `decide` walks only rungs the fence allows, and a pin to a ladder the fence refuses is refused naming the fence. A crossing shows on the scarf's Tendy and in Settings › Models, naming the scarf, the ladder, the refused rung, why, and the fix; a spawn refused on a credential its serving ladder supplied answers with that same sentence (22c6bf747, UPK-233).
 
 ## Contradictions resolved here
 
