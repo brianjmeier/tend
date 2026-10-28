@@ -10,6 +10,9 @@ export const manualReview = <F extends Facts>(lane: LaneName): Readonly<Obligati
 })
 
 export const isAskedToFix = (pr: PullRequest) => pr.memory.pressed && pr.memory.pressedFor === "fix" && pr.memory.asked
+/** A draft the station fixes only to rebase it: neither promoted nor asked to fix. */
+export const isRebaseOnlyDraft = (pr: PullRequest) => pr.gh.isDraft && pr.gh.promoteFrom === null && !isAskedToFix(pr)
+export const isDraftConflicting = (pr: PullRequest) => !pr.gh.isMerged && isRebaseOnlyDraft(pr) && pr.gh.hasConflicts
 
 export const SELF_REVIEW_FIX = "self-review:"
 export const SELF_REVIEW_ROUND_AT = "self-review-round:"
@@ -75,5 +78,8 @@ const REVIEW_ROWS = [
 export const owesFix = (pr: PullRequest, me: string) => FIX_ROWS.some(row => row.events({ pr, me }).length > 0)
 export const owesRevision = (pr: PullRequest, me: string) => REVISE_ROWS.some(row => row.events({ pr, me }).length > 0)
 export const reviseObligations = obligations(REVISE_ROWS, [], () => [])
-export const fixObligations = obligations(FIX_ROWS, [], () => [])
+const REBASE_ONLY_ROWS = FIX_ROWS.filter((row) => row.name === "conflict")
+const allFixObligations = obligations(FIX_ROWS, [], () => [])
+const rebaseObligations = obligations(REBASE_ONLY_ROWS, [], () => [])
+export const fixObligations = (f: Facts) => (isDraftConflicting(f.pr) ? rebaseObligations(f) : allFixObligations(f))
 export const reviewObligations = obligations(REVIEW_ROWS, [], () => [])

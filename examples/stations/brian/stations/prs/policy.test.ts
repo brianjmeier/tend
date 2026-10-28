@@ -149,6 +149,7 @@ test("an explanation shows the facts holding a draft PR's fix lane and the facts
   expect(explanation.lanes.fix.checks.find((check) => check.name === "isFixable")).toMatchObject({
     passed: false,
     reads: [
+      { path: "gh.hasConflicts", kind: "value", value: false },
       { path: "gh.isDraft", kind: "value", value: true },
       { path: "gh.isMerged", kind: "value", value: false },
       { path: "gh.promoteFrom", kind: "value", value: null },

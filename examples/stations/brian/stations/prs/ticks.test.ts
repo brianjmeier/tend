@@ -4146,12 +4146,13 @@ describe("a fixer that went to Workers", () => {
 		return tend;
 	};
 
-	test("an agent's Fix on the draft its fixer left, with only a stopped self-review held, says the draft stops it: on the answer and the row, never Pushing", async () => {
+	test("an agent's Fix on the conflicting draft its fixer left, with only a stopped self-review held, starts a rebase-only pass, never Pushing", async () => {
 		const tend = await withStoppedSelfReview();
-		expect(await tend.press.fix(9, "rebase onto main", "agent")).toEqual({ pr: 9, status: "waiting", why: "draft" });
+		expect(await tend.press.fix(9, "rebase onto main", "agent")).toEqual({ pr: 9, status: "pending" });
 		await tend.tick();
-		expect(started(tend).filter((event) => event.goal.includes("Fix PR #9"))).toHaveLength(1);
-		expect(tend.store().read().memories.get(9)?.actionError).toBe("Could not start fix for #9 yet: draft. The words wait for it.");
+		const fixes = started(tend).filter((event) => event.goal.includes("Fix PR #9"));
+		expect(fixes).toHaveLength(2);
+		expect(fixes[1]!.goal).toContain("a rebase-only pass on a draft");
 		expect(row(tend, 9).headline).not.toContain("Pushing");
 	});
 

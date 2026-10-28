@@ -1,7 +1,7 @@
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Approval, type Dequeued } from "./facts"
-import { isRebaseRefused } from "./obligations"
+import { isRebaseOnlyDraft, isRebaseRefused } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
 import { NEVER_REQUEST_REVIEWERS } from "./lib/reviewer-requests"
@@ -118,7 +118,24 @@ const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this P
 
 const REBASE_RULE = "Rebase only for a conflict, a stack promotion or a refused rebase, or right before pushing a real fix this round already makes. Never rebase, squash, amend or force-push only because the branch is behind its base. With nothing to fix, file `nothing` and leave the head exactly as it is: no rebase, squash or push."
 
+const ADR_PROPOSAL = "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve."
+const ADR_PUSH = "Only after the person tells you `Push it.` may you push the held commit and file `pushed`."
+
+const draftRebaseBrief = (pr: PullRequest) => lines([
+  `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}: a rebase-only pass on a draft.`,
+  "Use the `pr-fix-agent` skill. Start with `git status`; commit only this PR's branch.",
+  `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}, resolve the conflicts, run the tests and typechecks the rebase touches, and push with \`--force-with-lease\`.`,
+  "Do not address review threads or CI, and do not mark it ready.",
+  NEVER_REQUEST_REVIEWERS,
+  pr.gh.isAdr ? ADR_PROPOSAL : LANDING_JUDGMENT,
+  pr.gh.isAdr ? ADR_PUSH : FIX_LANDING,
+  HELD_EXPLANATION,
+  ...FIX_REPORT,
+  saidBy(pr.memory.instruction),
+])
+
 export const fixBrief = (pr: PullRequest, me: string) => {
+  if (isRebaseOnlyDraft(pr)) return draftRebaseBrief(pr)
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
   const standalone = pr.gh.standaloneReviewCommentsAtHead
   const promoted = PROMOTED[String(pr.gh.isDraft)]
@@ -141,8 +158,8 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     `- Reply in every review thread you address with actions.prs.reply, giving each reply its outcome: \`fixed\` with the commit, \`no-change\` or \`asked\`. The station writes the opening ("Fixed in abc1234:", "No change:", "Asked @${me}:"), so your body says only what changed, why nothing did, or what you asked. Do not resolve human threads (resolve bot threads you fully addressed).`,
     `- Report your plan as you go with actions.prs.progress({ pr: ${pr.gh.number}, step, detail }): one step per plan item, plus one for the tests you ran, each when it starts and again with done: true and its outcome when it ends. The station keeps one comment on the PR current with them.`,
     NEVER_REQUEST_REVIEWERS,
-    pr.gh.isAdr ? "This PR is labeled ADR. Propose the fix for a person's approval: commit locally, do not push or undraft, and file `ready` with a specific summary and reason. A person will inspect the diff and press Push if they approve." : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
-    pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
+    pr.gh.isAdr ? ADR_PROPOSAL : pr.gh.promoteFrom !== null ? "Finish this stack rebase by pushing the rebased branch and filing `pushed`; the station then marks a draft ready for review. Ask a concrete question or file `failed` if you cannot safely do that." : LANDING_JUDGMENT,
+    pr.gh.isAdr ? ADR_PUSH : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
     pr.gh.promoteFrom === null && HELD_EXPLANATION,
     ...FIX_REPORT,
     pr.gh.isAdr ? null : TO_WORKERS(pr.gh.number),

@@ -187,7 +187,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     Agent Fix requests cannot instruct an ADR worker or release a held fix;
     only the person can authorize Push, and the report must match GitHub.
     A promoted draft is rebased onto main; only a pushed report triggers the
-    station's undraft. Other drafts stay outside Fixing.
+    station's undraft. A draft GitHub reports CONFLICTING, neither promoted
+    nor pressed, gets a rebase-only pass under every rule above (switch on,
+    not muted, leased here, parent owes nothing): it owes only
+    `conflict:<base head>`, and `fixBrief` tells the worker to rebase, resolve,
+    run what the rebase touches and push, leaving review threads, CI and draft
+    state alone. Once it no longer conflicts it owes nothing. Other drafts stay
+    outside Fixing.
     What a fix owes is named by GitHub's own identities (`change:<review>`,
     `comment-review:<review>`,
     `thread:<thread>:<last comment>`, `ci:<head>`, `conflict:<base head>`,
