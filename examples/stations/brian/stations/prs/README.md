@@ -409,8 +409,6 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   Exercise the changed behavior: the broker test passes on the rebased head
   🍃 Looking for anything rebased in from main that still uses the stand-in table…
   Not rerun, nothing changed since 53dc69d: mutation testing (14/15 caught there).
-
-  ༄🍂🍃
   ```
 
   ```
@@ -422,7 +420,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   🍁 Mutation testing: 11 of 14 caught; the three that lived are all in the tenant check.
   🍂 Leanness review stopped: the diff tool timed out on the generated types.
 
-  🍃༄🍂
+  Bye for now, I'll rustle away 🍃༄🍂
   ```
 
   Only the header carries a leaf: 🌱 while the run is underway, 🌿 when it
@@ -443,13 +441,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
 
   **Tend's voice** on GitHub is plain sentences signed "Tend" (GitHub
   already shows whose account posts it) and one leaf set, kept in `LEAVES`:
-  🌿 🌱 🍃 🍂 🍁 ☘️ (with U+FE0F), and ༄ only in a sign-off. Each comment ends
-  with one of `SIGN_OFFS` (༄🍃, ༄🍂🍃, 🍃༄🍂, ༄˖°🍂, ༄🍃🍂), picked by
-  `signOffOf` from the comment's marker, so a re-render never changes it. A
+  🌿 🌱 🍃 🍂 🍁 ☘️ (with U+FE0F), and ༄ only in a sign-off. A finished comment ends
+  with `closingOf`'s one line, "Bye for now, I'll <verb> away <sign-off>": a
+  verb from `CLOSING_VERBS` (drift, wander, rustle…) and a sign-off from
+  `SIGN_OFFS` (༄🍃, ༄🍂🍃, 🍃༄🍂, ༄˖°🍂, ༄🍃🍂), both picked from the
+  comment's marker, so a re-render never changes it. A running comment has
+  no closing line. A
   posted review opens after its close marker with a header — `🌿 Tend
   approves head …` or `🌿 Tend asks for changes at head …: N findings
   below.` — then "What we checked" (the same lines as the progress comment),
-  the summary, the findings and the sign-off before the review-effect
+  the summary, the findings and the closing line before the review-effect
   marker. The held and won't-re-review comments take ☘️, the close, give-up
   and off-hours dismissal comments 🍂. `voice.test.ts` checks every one of
   them.

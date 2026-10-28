@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { applied, bodyOf, EDIT_EVERY_MS, freshRun, LEAVES, LINE_CAP, LOADING_PHRASES, phraseOf, ProgressRefused, REVIEW_STEPS, runCommentsOf, signOffOf, SIGN_OFFS, type ProgressCall, type Run } from "./run-comment"
+import { applied, bodyOf, EDIT_EVERY_MS, freshRun, LEAVES, LINE_CAP, LOADING_PHRASES, phraseOf, ProgressRefused, REVIEW_STEPS, runCommentsOf, closingOf, CLOSING_VERBS, signOffOf, SIGN_OFFS, type ProgressCall, type Run } from "./run-comment"
 
 const HEAD = "1234567".padEnd(40, "a")
 const NEXT = "7654321".padEnd(40, "b")
@@ -14,7 +14,7 @@ const linesOf = (body: string) => body.split("\n")
 const TALLY = /^🌱 Tend is (.+) in head 1234567 · (\d+) of (\d+) steps$/
 const LEAF_SYMBOLS: readonly string[] = [LEAVES.done, LEAVES.underway, LEAVES.experiment, LEAVES.stopped, LEAVES.mutation]
 const leavesIn = (text: string) => [...text].filter((char) => LEAF_SYMBOLS.includes(char) || char === "☘").length
-const beforeSignOff = (body: string) => linesOf(body).slice(0, -1).join("\n")
+const beforeClosing = (body: string) => linesOf(body).slice(0, -1).join("\n")
 
 describe("the progress comment's body", () => {
   test("while running, only the header carries a leaf: steps are plain, steps to come are left to the tally, experiments sit under their step", () => {
@@ -33,7 +33,8 @@ describe("the progress comment's body", () => {
     const exercised = lines.indexOf("Exercise the changed behavior: committed a 3-chunk PDF")
     expect(lines[exercised + 1]).toBe("🍃 committed the same graph twice: any duplicate rows? none")
     for (const step of REVIEW_STEPS.slice(2)) expect(body).not.toContain(step)
-    expect(SIGN_OFFS).toContain(lines.at(-1)!)
+    expect(body).not.toContain("Bye for now")
+    expect(body).not.toContain(LEAVES.wind)
     expect(body).not.toMatch(/🤖|🪴|❧|⸙/)
   })
 
@@ -43,7 +44,7 @@ describe("the progress comment's body", () => {
       ...REVIEW_STEPS.slice(2, -1).map((step) => call(step, { done: true, outcome: "skipped: nothing changed since 53dc69d" })),
       call("Write the review", { done: true, outcome: "filed" }),
     ]), ending: { kind: "posted", verdict: "APPROVE" } }, "brian", 3)
-    expect(leavesIn(beforeSignOff(body))).toBe(1)
+    expect(leavesIn(beforeClosing(body))).toBe(1)
     expect(body).not.toContain("Write the review")
   })
 
@@ -145,6 +146,35 @@ describe("the words change from comment to comment, never from render to render"
   })
 })
 
+describe("a finished comment says goodbye; a running one does not", () => {
+  const CLOSING = new RegExp(`^Bye for now, I'll (${CLOSING_VERBS.join("|")}) away (${SIGN_OFFS.join("|")})$`, "u")
+  const endings: Run["ending"][] = [
+    { kind: "posted", verdict: "APPROVE" },
+    { kind: "posted", verdict: "REQUEST_CHANGES" },
+    { kind: "held" },
+    { kind: "pushed", commit: NEXT, line: "guarded it" },
+    { kind: "prepared", line: "guarded it" },
+    { kind: "stopped", why: "the worker crashed" },
+  ]
+  const heads = Array.from({ length: 30 }, (_, index) => index.toString(16).padStart(7, "0").padEnd(40, "e"))
+
+  test("every finished comment's last line is Bye for now, I'll <listed verb> away <listed sign-off>, the same each render", () => {
+    for (const head of heads) {
+      for (const ending of endings) {
+        const finished = { ...freshRun("review", head), ending }
+        const last = linesOf(bodyOf("tend", finished, "brian", 3)).at(-1)!
+        expect(last).toMatch(CLOSING)
+        expect(linesOf(bodyOf("tend", finished, "brian", 3)).at(-1)).toBe(last)
+      }
+    }
+    expect(new Set(heads.map((head) => closingOf(head).split(" ")[4])).size).toBeGreaterThan(1)
+  })
+
+  test("a running comment has no closing line", () => {
+    for (const head of heads) expect(bodyOf("tend", freshRun("review", head), "brian", 2)).not.toContain("Bye for now")
+  })
+})
+
 describe("the approved examples", () => {
   const sha = (seven: string) => seven.padEnd(40, "0")
   const shown = (body: string) => linesOf(body).slice(1).filter((line) => line !== "")
@@ -182,7 +212,7 @@ describe("the approved examples", () => {
       "Exercise the changed behavior: the broker test passes on the rebased head",
       "🍃 Looked for anything rebased in from main that still uses the stand-in table: only the broker test, which this PR already moves.",
       "Not rerun, nothing changed since 53dc69d: mutation testing (14/15 caught there), security boundaries, independent security review, leanness review, architecture and project fit.",
-      signOffOf(`<!-- tend:claim head=${head} -->`),
+      closingOf(`<!-- tend:claim head=${head} -->`),
     ])
   })
 
@@ -209,7 +239,7 @@ describe("the approved examples", () => {
       "Independent security review: nothing beyond the parser",
       "🍂 Leanness review stopped: the diff tool timed out on the generated types.",
       "Architecture and project fit: the parser stays in its package",
-      signOffOf(`<!-- tend:claim head=${head} -->`),
+      closingOf(`<!-- tend:claim head=${head} -->`),
     ])
   })
 
@@ -225,7 +255,7 @@ describe("the approved examples", () => {
       "Answer the thread on the empty split: guarded it; a test covers the zero-page PDF",
       "Answer the thread on the retry delay: kept it; the delay is the provider's documented floor",
       "bun test packages/graph: green",
-      signOffOf(`<!-- tend:progress lane=fix head=${head} -->`),
+      closingOf(`<!-- tend:progress lane=fix head=${head} -->`),
     ])
   })
 })
@@ -316,7 +346,7 @@ describe("keeping the comment on GitHub", () => {
     expect(at.edits).toHaveLength(0)
     at.later(EDIT_EVERY_MS)
     await at.comments.flush()
-    expect(at.edits.at(-1)!.body).toContain("\nGuard the empty split\n")
+    expect(at.edits.at(-1)!.body).toMatch(/\nGuard the empty split$/)
   })
 
   test("a new fix run on a new head edits the same comment, rewriting its marker", async () => {

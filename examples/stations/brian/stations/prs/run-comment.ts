@@ -19,6 +19,7 @@ export const LOADING_PHRASES: readonly string[] = [
   "following the grain",
   "turning the soil",
 ]
+export const CLOSING_VERBS: readonly string[] = ["drift", "wander", "float", "blow", "rustle", "flutter", "tumble", "sway", "scatter", "whirl", "twirl", "glide", "spin", "sail"]
 export const AGENT_LEAVES: readonly string[] = [LEAVES.experiment, LEAVES.mutation, LEAVES.stopped]
 export const REFUSED_SYMBOLS: readonly string[] = ["🤖", "🪴", "❧", "☘︎", "⸙", "𖧧"]
 
@@ -72,6 +73,8 @@ const seedOf = (text: string): number => [...text].reduce((hash, char) => Math.i
 export const phraseOf = (head: Head, edit: number): string => LOADING_PHRASES[(seedOf(head) + edit) % LOADING_PHRASES.length]!
 /** The sign-off one comment carries, the same each time it renders. */
 export const signOffOf = (comment: string): string => SIGN_OFFS[seedOf(comment) % SIGN_OFFS.length]!
+/** The goodbye a finished comment ends with, the same each time it renders. */
+export const closingOf = (comment: string): string => `Bye for now, I'll ${CLOSING_VERBS[seedOf(`${comment}:away`) % CLOSING_VERBS.length]!} away ${signOffOf(comment)}`
 const leafOf = (symbol: string | null): string => (symbol !== null && AGENT_LEAVES.includes(symbol) ? symbol : LEAVES.experiment)
 const sentence = (text: string) => text.replace(/[.\s]+$/, "")
 
@@ -190,7 +193,8 @@ export const markerOf = (agent: string, run: Run): string => (run.lane === "revi
 export const bodyOf = (agent: string, run: Run, me: string, edit: number): string => {
   const marker = markerOf(agent, run)
   const steps = stepLinesOf(run.steps)
-  return [`${marker}\n${headerOf(run, me, edit)}`, ...(steps.length === 0 ? [] : [steps.join("\n")]), signOffOf(marker)].join("\n\n")
+  const closing = run.ending === null ? [] : [closingOf(marker)]
+  return [`${marker}\n${headerOf(run, me, edit)}`, ...(steps.length === 0 ? [] : [steps.join("\n")]), ...closing].join("\n\n")
 }
 
 export type CommentWrites = {

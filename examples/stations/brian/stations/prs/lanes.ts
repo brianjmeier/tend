@@ -23,7 +23,7 @@ import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
-import { LEAVES, signOffOf, stepLinesOf, type Opening, type RunComments } from "./run-comment"
+import { closingOf, LEAVES, stepLinesOf, type Opening, type RunComments } from "./run-comment"
 import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
@@ -172,7 +172,7 @@ export const reviewBodyOf = (review: Review, effectId: string): string => [
   ...checkedOf(review),
   review.summary,
   ...review.findings.map((finding) => `- ${finding}`),
-  lines([signOffOf(`${closeMarker(AGENT, review.head)}${effectId}`), `<!-- ${AGENT}:review-effect id=${encodeURIComponent(effectId)} -->`]),
+  lines([closingOf(`${closeMarker(AGENT, review.head)}${effectId}`), `<!-- ${AGENT}:review-effect id=${encodeURIComponent(effectId)} -->`]),
 ].join("\n\n")
 const closing = (review: Review, effectId: string): Review => ({ ...review, summary: reviewBodyOf(review, effectId), findings: [] })
 export const postReview = async (pr: PullRequest, review: Review, io: Io, effectId: string): Promise<void> => {

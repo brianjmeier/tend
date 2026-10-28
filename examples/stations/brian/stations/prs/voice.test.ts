@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { closeComment, giveUpComment, heldComment, heldReplyComment, OFF_HOURS_DISMISSAL, reviewBodyOf } from "./lanes"
 import type { PullRequest, Review } from "./memory"
 import { repliesAs } from "./reply-outcome"
-import { applied, bodyOf, freshRun, LEAVES, REFUSED_SYMBOLS, signOffOf, SIGN_OFFS, type ProgressCall } from "./run-comment"
+import { applied, bodyOf, freshRun, closingOf, LEAVES, REFUSED_SYMBOLS, SIGN_OFFS, type ProgressCall } from "./run-comment"
 
 const HEAD = "1234567".padEnd(40, "a")
 const call = (step: string, fields: Partial<ProgressCall> = {}): ProgressCall => ({ step, detail: null, outcome: null, after: null, experiment: null, done: false, finding: false, ...fields })
@@ -27,7 +27,7 @@ describe("a posted review speaks in Tend's voice", () => {
     expect(body).toContain("What we checked:\nUnderstand the change: PDF chunks are registered with their page ranges\nMutation testing\n🍁 graph-commit.ts:40-88: an off-by-one goes unnoticed (11 of 12 caught)")
     expect(body).not.toContain("Security boundaries")
     expect(body.indexOf("The ranges are recorded")).toBeLessThan(body.indexOf("- a.ts:1 — leak"))
-    expect(body.split("\n").slice(-2)).toEqual([signOffOf(`<!-- tend:close head=${HEAD} -->e1`), "<!-- tend:review-effect id=e1 -->"])
+    expect(body.split("\n").slice(-2)).toEqual([closingOf(`<!-- tend:close head=${HEAD} -->e1`), "<!-- tend:review-effect id=e1 -->"])
   })
 
   test("the body is the same each time it is rendered, so a re-post matches what GitHub holds", () => {
