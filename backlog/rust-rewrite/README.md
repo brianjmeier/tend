@@ -5,6 +5,54 @@ backlog. Views become agent-driven: stations and agents emit catalog data; the
 UI renders it from one fixed component catalog. Nothing here touches ai-sharing,
 `~/.config/tend` or the installed app.
 
+## The model (decided by Brian 2026-10-28)
+
+This is the charter. It changes only by Brian's ruling.
+
+- **Tendy**: something that does work in a garden. It is either an **agent**
+  (judgment, a conversation) or **code** (rules only; it never calls a model).
+- **Scarf**: a set of **tools** and **rules**. Tools are the agent tools we
+  know. Rules are code that runs on events, uses tools and Tendies, and can hold
+  the wearer to something ("done is refused until `fileFollowUp` is called"). An
+  agent Tendy or a code Tendy wears a scarf, and the scarf says whether it is
+  code-only. A Tendy wears exactly one scarf.
+- **Garden**: its tools, its rules, and the Tendies wearing its scarves. Tools
+  are general and live in one shared library of tools and rules. Home has every
+  tool, and a scarf can combine any of them. A rule can belong to the garden
+  itself, but every rule has a wearer: garden-level rules are worn by a code
+  Tendy, such as the Lander.
+- **Settings** are Brian's buttons. They are set once in Home, and every new
+  garden starts with Home's settings; a garden changes only what differs, and
+  nothing is set again per garden.
+- **Home**: the top garden. Its **shared** scarves serve every garden; its
+  overseer tools stay Home's own. The Home Tendy is an agent in Home. Pantry,
+  Tunnels, GitHub (budget, PR verbs, placing PRs into gardens) and the
+  Safety gate are code Tendies in Home. The Safety gate starts an agent Tendy
+  wearing the Safety reviewer scarf for whatever its rules leave open.
+
+**Gardens.** Rules are not fenced to their own garden, and there is no
+one-writer rule or lease. Cross-garden work is rare; when an agent needs work
+done in another garden, it goes through the Home Tendy (Q7).
+
+**Tend hosts every Tendy** and owns the gate every tool call passes through.
+A code Tendy is Tend running its rules, not a separate program.
+
+**Code Tendies** use the same sprite as agents, with a grey scarf ring. Talking
+to one opens its log and its buttons; there is no chat. Home does not count
+them among agents and shows one only when it is stalled or needs Brian. They
+have the same states (working, stalled, waiting on you, done). A crash gets one
+restart, then it stops; this is new code (today the Safety reviewer restarts
+forever with backoff). A stopped Safety gate shows as a Tend-wide outage,
+because every gated call then fails closed.
+
+**Gone as concepts:** "core" (the runtime is just Tend; the part an agent
+reaches is the tools every Tendy has), "utility", "machine service", "garden
+code", and a Plan board utility.
+
+**Rules are Rust**, compiled into the daemon. Runtime-loaded rules are deferred.
+**Testing:** each rule is tested through its interface against fake tools and
+Tendies, and a garden's mix of rules and settings is tested as a set.
+
 ## How it is built
 
 - **A parallel app on `main`, not a feature branch**, in [`dioxus/`](../../dioxus/README.md).
@@ -61,17 +109,17 @@ UI renders it from one fixed component catalog. Nothing here touches ai-sharing,
    the shell's Tauri-free code split into crates; a Dioxus desktop app that shows a
    real session's board and chat from a Rust client of the current daemon's wire,
    against its own isolated daemon instance. **Done when that works end to end.**
-2. **Simplify pass** — before building the Tendy-shaped core. Over logic, rules and
+2. **Simplify pass** — before building the Tendy-shaped app. Over logic, rules and
    UI, produce:
-   - **Core charter**: the small core (sessions, boards, component catalog, wire,
-     scarf runtime) and its interface. Everything else is a scarf. The interface
-     changes only by Brian's ruling, so the core stops moving.
+   - **Sort to the model**: every module named as a tool, a rule (and the Tendy
+     that wears it, in which garden), or Tend itself. The charter is "The model"
+     above.
    - **Base scarfs for launch**: Workers, PRs, Pantry, plus the ones Brian picks.
      Launch = that list working on desktop and phone.
    - **Simplification ledger**: per module, what is merged or dropped and why.
      Removing a feature is a proposal to Brian, never silent. Line counts are
      information, never targets.
-3. **Core and app** — the catalog as one Rust enum rendered by one `match`; board,
+3. **App** — the catalog as one Rust enum rendered by one `match`; board,
    chat, desk, Tendy companion; then Dioxus mobile with pairing and the scanner.
 4. **Daemon in Rust** — same wire, feature by feature, gated by `tests/acceptance`.
 5. **Scarfs** — port Workers, PRs, Pantry; make them scarfs; then the rest of the
