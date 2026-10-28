@@ -242,6 +242,7 @@ test("Upkeep stands on this Mac; Brian's presses are his, the keeper's and build
     uplifters: ["user", true], watcherModel: ["user", true], fix: ["user", false], landFix: ["station", false], cannotFix: ["station", false], letGo: ["user", true], watch: ["user", true],
   })
   expect(f.station.offers).toEqual({ stationFailure: "fix" })
+  expect(f.station.agents).toEqual({ programs: ["claude-code", "pi"], providers: { deny: ["litellm"] } })
   const programs = [f.station.machine.agent!, ...(f.station.machine.agents ?? [])]
   expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
 })
@@ -355,43 +356,37 @@ test("the setup's buildersAtOnce caps how many builders run at once", async () =
   expect(f.tierOf("R-3")).toBe("Queued for a builder")
 })
 
-test("the ladder skips a model this Mac does not offer, and a builder that cannot start waits half an hour before it is tried again", async () => {
+test("a builder that cannot start on the uplifters' pick waits half an hour before it is tried again, on that same pick", async () => {
   const f = fixture()
   await f.loop()
-  await f.invoke("uplifters", { ladder: [{ program: "claude-code", model: "claude-opus-5-5" }, { program: "pi", model: "openai-codex/gpt-6-luna" }] })
+  await f.invoke("uplifters", { pick: { program: "claude-code", model: "claude-opus-5-5" } })
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   const keeper = f.keeper().id
-  f.failSpawns(2)
+  f.failSpawns(1)
   await f.invoke("writeSpec", f.spec, f.as(keeper))
   expect(f.builders()).toHaveLength(0)
-  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start — Claude Code · claude-opus-5-5: no room; Pi · openai-codex/gpt-6-luna: no room")
+  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start on Claude Code · claude-opus-5-5: no room")
   await f.loop()
   expect(f.builders()).toHaveLength(0)
   f.later(30 * 60 * 1000)
   await f.loop()
   expect(f.builders()).toHaveLength(1)
+  expect(f.kit.get(f.builders()[0]!.id).details).toMatchObject({ program: "claude-code", account: "own" })
 })
 
-test("Brian picks the uplifters' models from what this Mac offers, never LiteLLM, and the keeper starts on the first", async () => {
+test("Brian picks the one model uplifters start on from what this Mac offers, never LiteLLM, and the keeper starts on it", async () => {
   const f = fixture()
   await f.loop()
   expect(f.lastDraw().agents.offered.map((pick) => pick.id)).toEqual(["claude-code:claude-opus-5-5", "claude-code:claude-haiku-4-5", "pi:openai-codex/gpt-6.1-sol", "pi:openai-codex/gpt-6-luna"])
-  await expect(f.invoke("uplifters", { ladder: [{ program: "pi", model: "litellm/anthropic/us/claude-opus-5-5" }] })).rejects.toThrow("never runs on LiteLLM")
-  await expect(f.invoke("uplifters", { ladder: [{ program: "codex", model: "gpt-6" }] })).rejects.toThrow("not offered on this Mac")
-  await f.invoke("uplifters", { ladder: [{ program: "pi", model: "openai-codex/gpt-6.1-sol" }] })
-  expect(f.lastDraw().agents.uplifters.map((pick) => pick.label)).toEqual(["Pi · openai-codex/gpt-6.1-sol"])
+  expect(f.lastDraw().agents.uplifter.label).toBe("Claude Code · claude-opus-5-5")
+  await expect(f.invoke("uplifters", { pick: { program: "pi", model: "litellm/anthropic/us/claude-opus-5-5" } })).rejects.toThrow("never runs on LiteLLM")
+  await expect(f.invoke("uplifters", { pick: { program: "codex", model: "gpt-6" } })).rejects.toThrow("not offered on this Mac")
+  await f.invoke("uplifters", { pick: { program: "pi", model: "openai-codex/gpt-6.1-sol" } })
+  expect(f.lastDraw().agents.uplifter.label).toBe("Pi · openai-codex/gpt-6.1-sol")
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } })
-})
-
-test("when the first model cannot start the keeper, the next one in the ladder does", async () => {
-  const f = fixture()
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
-  f.failNextSpawn()
-  await f.loop()
-  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6-luna" } })
 })
 
 test("a new watcher model rests the watcher running now; the next one starts on the new model", async () => {
@@ -670,15 +665,16 @@ test("the same trouble after a fix landed goes back to the keeper; after Brian's
   expect(f.mail.filter((sent) => sent.id === "fixer-4")).toEqual([{ id: "fixer-4", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — Looked right.." }])
 })
 
-test("a keeper that could not start is started on the next pass", async () => {
+test("a keeper that could not start on the uplifters' pick is started on it at the next pass: Upkeep walks no ladder of its own", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
-  f.failSpawns(2)
-  await expect(f.loop()).rejects.toThrow("no room")
+  f.failNextSpawn()
+  await expect(f.loop()).rejects.toThrow("No uplifter could start on Claude Code · claude-opus-5-5: no room")
   expect(f.tierOf("R-1")).toBe("Keeper reading")
   expect(f.kit.props()).toHaveLength(0)
   await f.loop()
   expect(f.wordsTo(f.keeper().id)).toContain("One report for the backlog")
+  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "claude-code", model: { modelId: "claude-opus-5-5" }, account: "own" })
 })
 
 test("a press during a pass is kept: the pass saves onto the newest state", async () => {
@@ -1010,7 +1006,7 @@ test("presses that arrive while the fixer is still starting open the one fixer i
 test("a fix whose fixer could not start reads Failing with Fix in Upkeep again, and the next press starts its fixer", async () => {
   const f = fixture()
   f.health([], [stoppedPrs])
-  f.failSpawns(2)
+  f.failNextSpawn()
   await expect(f.invoke("fix", { stationId: "prs", machine: DEVBOX })).rejects.toThrow()
   await f.loop()
   expect(f.lastDraw().stations.map((row) => row.key)).toEqual(["F-1"])

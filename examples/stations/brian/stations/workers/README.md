@@ -1,5 +1,14 @@
 # Workers
 
+On the devbox Workers (and Backlog) are served by the `workers` ladder:
+Claude Code on `work`, then Claude Code on `personal`, then Pi on the
+`tend-base` LiteLLM key, then Pi on `tend-backup`, all on Claude Opus at
+medium effort. A Worker whose key spends its budget (a 429
+`budget_exceeded`) moves at once to the next free rung — `tend-base` to
+`tend-backup` — and moves back up at its next idle once the budget resets at
+00:00 UTC. A Worker pinned to `us-only` walks only `tend-base` and
+`tend-backup`.
+
 Workers is the Tend-native replacement for Pi subagents.
 `delegate` durably accepts one goal and returns its roster slot immediately.
 Workspace provisioning and Pi startup continue as managed background work in

@@ -1,7 +1,7 @@
 
 import { dirname, join } from "node:path";
 
-import { type ActionProps, type InferActionInput, type Tend } from "tend";
+import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
 
 import { agentSessionOf, callerOf, handOf, speakerOf } from "./lib/caller";
 import { LEASE_VERBS, leaseVerbsOf, type Actor } from "./lib/pr-leases";
@@ -130,6 +130,8 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly random: () => number;
 	readonly checkoutExists: (path: string) => Promise<boolean>;
 };
+
+export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["tag"] } };
 
 const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
@@ -391,6 +393,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		title: "Pull Requests",
 		icon: "git",
 		machine: profile.execution.machine(),
+		agents: PRS_AGENTS,
 		loop: {
 			every: "30s",
 			run: (tend, ctx) => within(activationOf(tend, ctx), async () => {

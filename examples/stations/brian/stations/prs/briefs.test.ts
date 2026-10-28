@@ -145,7 +145,7 @@ describe("the self-review brief", () => {
 	});
 });
 
-test("self-review commits its work, then a Claude Opus sub-Worker simplifies and runs the leanness review, and the author hears what was kept", () => {
+test("self-review commits its work, then a Pi sub-Worker on the PRs ladder simplifies and runs the leanness review, and the author hears what was kept", () => {
   const pr = pull({ number: 7, author: ME });
   const brief = selfReviewBrief(pr, DEV, null);
   expect(brief).not.toContain("claudeCode");
@@ -153,10 +153,11 @@ test("self-review commits its work, then a Claude Opus sub-Worker simplifies and
   expect(brief).toContain("`actions.prs.diff({ pr: <PR number>, nameOnly: true })`");
   expect(brief).not.toContain("gh pr diff");
   expect(brief).toContain("git diff --name-only origin/<PR head branch> HEAD");
-  expect(brief).toContain('`program: "claude-code"`');
-  expect(brief).toContain("the Claude Opus model `actions.prs.models` lists");
+  expect(brief).toContain('`program: "pi"`');
+  expect(brief).not.toContain("claude-code");
+  expect(brief).toContain("the Claude Opus model `actions.prs.models` lists for `{program: \"pi\"}`");
   expect(brief).toContain("`git fetch <your checkout path> <your head SHA>`");
-  expect(brief).toContain("/simplify");
+  expect(brief).toContain("`simplify` skill");
   expect(brief).toContain("leanness-review");
   expect(brief).toContain("`git fetch <its checkout path> <its commit SHA>`");
   expect(brief).toContain("push the branch without force");

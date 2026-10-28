@@ -53,13 +53,39 @@
         "stations": [
           "workers",
           "backlog",
-          "prs",
-          "upkeep",
           "safety",
           "retrospective",
           "pantry",
           "shells",
           "tunnels"
+        ]
+      },
+      "upkeep": {
+        "rungs": [
+          {
+            "program": "claude-code",
+            "model": {
+              "modelId": "claude-opus-5-5"
+            },
+            "effort": "medium"
+          },
+          {
+            "program": "pi",
+            "model": {
+              "provider": "openai-codex",
+              "modelId": "gpt-6.1-sol"
+            },
+            "effort": "medium"
+          }
+        ],
+        "rules": {
+          "onWarning": "stay",
+          "compactFromPercent": 20,
+          "returnOnReset": true,
+          "probes": []
+        },
+        "stations": [
+          "upkeep"
         ]
       }
     },
@@ -86,10 +112,19 @@
       "effort": "medium"
     },
     "ladders": {
-      "default": {
+      "workers": {
         "rungs": [
           {
             "program": "claude-code",
+            "account": "work",
+            "model": {
+              "modelId": "claude-opus-5-5"
+            },
+            "effort": "medium"
+          },
+          {
+            "program": "claude-code",
+            "account": "personal",
             "model": {
               "modelId": "claude-opus-5-5"
             },
@@ -97,6 +132,16 @@
           },
           {
             "program": "pi",
+            "account": "tend-base",
+            "model": {
+              "provider": "litellm",
+              "modelId": "anthropic/us/claude-opus-5-5"
+            },
+            "effort": "medium"
+          },
+          {
+            "program": "pi",
+            "account": "tend-backup",
             "model": {
               "provider": "litellm",
               "modelId": "anthropic/us/claude-opus-5-5"
@@ -108,28 +153,84 @@
           "onWarning": "stay",
           "compactFromPercent": 20,
           "returnOnReset": true,
-          "probes": [
-            {
-              "program": "pi",
-              "model": {
-                "provider": "litellm",
-                "modelId": "fireworks/global/deepseek-v4-1-flash"
-              },
-              "effort": "off",
-              "everyMinutes": 15
-            }
-          ]
+          "probes": []
+        },
+        "onRefusal": {
+          "program": "pi",
+          "account": "tend-base",
+          "model": {
+            "provider": "litellm",
+            "modelId": "modal/us/kimi-k3"
+          }
         },
         "stations": [
           "workers",
-          "backlog",
-          "prs",
-          "upkeep",
-          "safety",
-          "retrospective",
-          "pantry",
-          "shells",
-          "tunnels"
+          "backlog"
+        ]
+      },
+      "us-only": {
+        "rungs": [
+          {
+            "program": "pi",
+            "account": "tend-base",
+            "model": {
+              "provider": "litellm",
+              "modelId": "anthropic/us/claude-opus-5-5"
+            },
+            "effort": "medium"
+          },
+          {
+            "program": "pi",
+            "account": "tend-backup",
+            "model": {
+              "provider": "litellm",
+              "modelId": "anthropic/us/claude-opus-5-5"
+            },
+            "effort": "medium"
+          }
+        ],
+        "rules": {
+          "onWarning": "stay",
+          "compactFromPercent": 20,
+          "returnOnReset": true,
+          "probes": []
+        },
+        "onRefusal": {
+          "program": "pi",
+          "model": {
+            "provider": "litellm",
+            "modelId": "modal/us/kimi-k3"
+          }
+        },
+        "stations": []
+      },
+      "prs": {
+        "rungs": [
+          {
+            "program": "pi",
+            "account": "tend-prs",
+            "model": {
+              "provider": "litellm",
+              "modelId": "anthropic/us/claude-opus-5-5"
+            },
+            "effort": "medium"
+          }
+        ],
+        "rules": {
+          "onWarning": "stay",
+          "compactFromPercent": 20,
+          "returnOnReset": true,
+          "probes": []
+        },
+        "onRefusal": {
+          "program": "pi",
+          "model": {
+            "provider": "litellm",
+            "modelId": "modal/us/kimi-k3"
+          }
+        },
+        "stations": [
+          "prs"
         ]
       }
     },

@@ -1,4 +1,4 @@
-import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type ActionSection, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
+import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type StationAgentsFence, type ActionSection, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
 import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
@@ -26,8 +26,8 @@ import type { WorkflowProfile } from "./lib/workflow-profile"
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
   askedOnBoard, askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderRevived, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
-  landed, merged, offeredLadder, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, swept, toBuild, toHand, toldAll,
-  uplifterLadderSet, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports, youAnswered,
+  landed, merged, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, swept, toBuild, toHand, toldAll,
+  uplifterPicked, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports, youAnswered,
   type AgentPick, type Case, type GroupSeen, type State,
 } from "./memory"
 import { setupStationsOf, UPKEEP_SETTINGS, type Settings } from "./settings"
@@ -52,11 +52,13 @@ const UPKEEP_TITLES: Readonly<Record<string, string>> = {
   keeper: "Open the keeper",
   dismiss: "Not a Tend problem",
   watch: "Log watcher on or off",
-  uplifters: "Choose the uplifters' models",
+  uplifters: "Choose the uplifters' model",
   watcherModel: "Choose the log watcher's model",
   fix: "Fix in Upkeep",
   letGo: "Let it go",
 }
+
+export const UPKEEP_AGENTS: StationAgentsFence = { programs: ["claude-code", "pi"], providers: { deny: ["litellm"] } }
 
 const OFFERING_PROGRAMS = ["claude-code", "pi"] as const
 
@@ -101,7 +103,7 @@ const landedInput = {
 const ANSWER_READ_AFTER_MS = 60 * 1000
 const dismissInput = { ...caseInput, reason: { type: "string", description: "Why this is not a Tend problem." } } as const
 const pickInput = { type: "object", properties: { program: { type: "string" }, model: { type: "string" } } } as const
-const laddersInput = { ladder: { type: "array", items: pickInput, description: "The models uplifters start on, in order: one, or one then another to fall back to. Each must be offered on this Mac; never LiteLLM." } } as const
+const uplifterInput = { pick: { ...pickInput, description: "The model uplifters start on; offered on this Mac, never LiteLLM. Settings › Agents' ladder moves them on a spent limit." } } as const
 const watcherModelInput = { pick: { ...pickInput, description: "The log watcher's model; offered on this Mac, never LiteLLM." } } as const
 const watchInput = { on: { type: "boolean", description: "true reads both daemons' logs every five minutes and hands new trouble to the watcher; false reads nothing and files nothing on its own." } } as const
 const fixInput = {
@@ -167,26 +169,21 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string, requestId: string): Promise<void> =>
     continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [], requestId)
 
-  const delegateOnLadder = async (tend: UpkeepTend, ctx: StationProps, brief: string, repository: ManagedRepository): Promise<string> => {
-    const standing = await upkeepFile.read()
-    const ladder = offeredLadder(standing, offered)
-    const failures: string[] = []
-    for (const pick of ladder.length === 0 ? standing.agents.uplifters : ladder) {
-      stopOf().throwIfAborted()
-      try {
-        const worker = await delegation.delegate(tend, ctx, {
-          role: "frontline",
-          goal: brief,
-          origin: { kind: "station", stationId, goal: goalTitle(brief) },
-          workspace: { mode: "isolated", repository },
-          ...delegationOf(pick),
-        })
-        return worker.sessionId
-      } catch (error) {
-        failures.push(`${pickLabel(pick)}: ${messageOf(error)}`)
-      }
+  const delegateUplifter = async (tend: UpkeepTend, ctx: StationProps, brief: string, repository: ManagedRepository): Promise<string> => {
+    const pick = (await upkeepFile.read()).agents.uplifter
+    stopOf().throwIfAborted()
+    try {
+      const worker = await delegation.delegate(tend, ctx, {
+        role: "frontline",
+        goal: brief,
+        origin: { kind: "station", stationId, goal: goalTitle(brief) },
+        workspace: { mode: "isolated", repository },
+        ...delegationOf(pick),
+      })
+      return worker.sessionId
+    } catch (error) {
+      throw new Error(`No uplifter could start on ${pickLabel(pick)}: ${messageOf(error)}`)
     }
-    throw new Error(`No uplifter could start — ${failures.join("; ")}`)
   }
 
   const rename = async (tend: UpkeepTend, session: string, name: string): Promise<void> => {
@@ -195,7 +192,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   }
 
   const spawnKeeper = async (tend: UpkeepTend, ctx: StationProps, first: string, handing: readonly string[]): Promise<{ id: string }> => {
-    const session = await delegateOnLadder(tend, ctx, `${keeperBrief(setupStationsOf(settings.setup))}\n\n${first}`, settings.workspaceRepo)
+    const session = await delegateUplifter(tend, ctx, `${keeperBrief(setupStationsOf(settings.setup))}\n\n${first}`, settings.workspaceRepo)
     await upkeepFile.update((standing) => ({ next: keeperRenewed(standing, session, handing), value: null }))
     await rename(tend, session, KEEPER_NAME)
     return { id: session }
@@ -334,7 +331,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const startBuilder = async (tend: UpkeepTend, ctx: StationProps, queued: Case): Promise<void> => {
     const spec = queued.spec!
     const setupStations = setupStationsOf(settings.setup)
-    const spawn = async () => ({ id: await delegateOnLadder(tend, ctx, buildBrief(queued, spec, reportOfCase(listing, queued), setupStations), settings.workspaceRepo) })
+    const spawn = async () => ({ id: await delegateUplifter(tend, ctx, buildBrief(queued, spec, reportOfCase(listing, queued), setupStations), settings.workspaceRepo) })
     const provided = await findOrCreateSession(tend.sessions, queued.builder ?? unrecordedBuilderOf(ctx, queued), spawn)
     if (provided.how !== "created") await tell(tend, ctx, provided.id, rebuildWords(queued, spec, setupStations), newRequestId())
     const started = await upkeepFile.record((standing) => {
@@ -446,7 +443,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       tend.logs.groups().catch((): LogGroupListing => ({ hosts: [], unreachable: [] })),
     ])
     const trouble = read.hosts.filter((host) => host.machine === fix.machine).flatMap((host) => host.groups.filter((group) => mentions(group, fix.stationId)))
-    const session = await delegateOnLadder(tend, ctx, fixBrief(fix, settings.setup, { history: history.changes, groups: trouble }), settings.setup.repository)
+    const session = await delegateUplifter(tend, ctx, fixBrief(fix, settings.setup, { history: history.changes, groups: trouble }), settings.setup.repository)
     await fixesFile.update((standing) => ({ next: withFixer(standing, fix.id, session), value: null }))
     try { await renameSession(tend.sessions, session, renamedTo(`${fix.id} · fix · ${fix.title}`)) }
     catch (error) { console.error(`[upkeep] ${fix.id}: could not name its fixer:`, error) }
@@ -623,6 +620,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     icon: "wrench",
     machine,
     settings: UPKEEP_SETTINGS,
+    agents: UPKEEP_AGENTS,
     offers: { stationFailure: "fix" },
     loop: { every: "60s", run: (tend, ctx) => pass(tend as UpkeepTend, ctx) },
     stationHealth: {
@@ -818,12 +816,12 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         },
       },
       uplifters: {
-        description: "Choose the models uplifters start on, in order: one, or one then another Upkeep falls back to when the first cannot start. Only models offered on this Mac; never LiteLLM.",
-        input: laddersInput, access: "user", delegable: true,
-        run: async (tend, input: InferActionInput<typeof laddersInput>) => {
-          const ladder = input.ladder.map((pick) => ({ program: pick.program, model: pick.model }))
-          await changed(tend, (standing) => ({ next: uplifterLadderSet(standing, ladder, offered), value: null }))
-          return { uplifters: ladder.map(pickId) }
+        description: "Choose the model uplifters start on. Only models offered on this Mac; never LiteLLM. When its limit is spent, Settings › Agents' ladder for Upkeep moves them on.",
+        input: uplifterInput, access: "user", delegable: true,
+        run: async (tend, input: InferActionInput<typeof uplifterInput>) => {
+          const pick = { program: input.pick.program, model: input.pick.model }
+          await changed(tend, (standing) => ({ next: uplifterPicked(standing, pick, offered), value: null }))
+          return { uplifter: pickId(pick) }
         },
       },
       watcherModel: {

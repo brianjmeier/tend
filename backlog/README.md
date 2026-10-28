@@ -373,6 +373,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-218 — Pin a conversation to a named ladder; the pin holds until unpinned](upkeep/issues/218-pin-a-conversation-to-a-named-ladder.md) | bug | done |
 | [UPK-219 — The remote agents.policy test expects each station's `pinnable`](upkeep/issues/219-remote-agents-policy-expects-pinnable.md) | bug | done |
 | [UPK-220 — Stop interrupts the agent at once, every time](upkeep/issues/220-stop-interrupts-at-once.md) | bug | done |
+| [UPK-221 — Brian's ladders, credentials and fences: a spent LiteLLM key falls back to the backup key](upkeep/issues/221-brian-ladders-credentials-and-fences.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -61,7 +61,7 @@ const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: 
 	needs: cases.filter((drawn) => drawn.phase === "asking").length,
 	keeper: { session: "sess-keeper", open: cases.length },
 	agents: {
-		uplifters: [{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" }, { id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" }],
+		uplifter: { id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" },
 		watcher: { id: "pi:openai-codex/gpt-6-luna", label: "Pi · openai-codex/gpt-6-luna" },
 		offered: [
 			{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" },
@@ -187,7 +187,7 @@ describe("the Upkeep page", () => {
 	});
 
 	test("the station's subtitle counts what needs Brian", () => {
-		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "1 needs you · 3 open · keeper and builders on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
+		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "1 needs you · 3 open · keeper and builders start on Claude Code · claude-opus-5-5 · this Mac" });
 	});
 });
 

@@ -42,7 +42,7 @@ export type DrawnWatcher = {
 
 export type DrawnPick = { id: string; label: string }
 
-export type DrawnAgents = { uplifters: readonly DrawnPick[]; watcher: DrawnPick; offered: readonly DrawnPick[] }
+export type DrawnAgents = { uplifter: DrawnPick; watcher: DrawnPick; offered: readonly DrawnPick[] }
 
 export type StationPhase = "failing" | FixPhase
 
@@ -256,7 +256,7 @@ export const drawOf = (state: State, listing: ReportListing, groups: readonly Gr
     stations,
     needs: cases.filter((drawn) => NEEDS_YOU.includes(drawn.phase)).length + stations.filter((row) => STATION_NEEDS.includes(row.phase)).length,
     keeper: { session: state.keeper, open: state.cases.filter((held) => !isClosed(held.phase)).length },
-    agents: { uplifters: state.agents.uplifters.map(drawnPick), watcher: drawnPick(state.agents.watcher), offered: offered.map(drawnPick) },
+    agents: { uplifter: drawnPick(state.agents.uplifter), watcher: drawnPick(state.agents.watcher), offered: offered.map(drawnPick) },
     watcher: {
       on: state.watcher.on,
       session: state.watcher.session,

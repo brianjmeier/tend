@@ -64,14 +64,37 @@ press writes it into the setup on the Mac, with History.
 
 `agent-policy.json` is the setup's agent policy: the default agent (Claude
 Code on `claude-opus-5-5` at medium effort on the person's own subscription),
-the fallback ladder (that same Claude Code, then Pi on `litellm` /
-`anthropic/us/claude-opus-5-5` at medium) and the fallback's rules (a usage
-warning changes nothing; a spent limit moves the conversation; compaction
-from 20% full — also the floor the PRs station's cold compaction reads; back
-when the limit resets), written together as the ladder `default` under
-`ladders`, which names the stations it serves (every station here): a ladder
-never stands without its rules, and a station no ladder names has no
-fallback. Its `permissions` name
+and named ladders under `ladders`, each with the stations it serves and its
+rules (a usage warning changes nothing; a spent limit moves the
+conversation; compaction from 20% full — also the floor the PRs station's
+cold compaction reads; back when the limit resets): a ladder never stands
+without its rules, and a station no ladder names has no fallback. A ladder
+may not serve a station whose fence it crosses.
+
+On the devbox:
+
+- `workers` serves Workers and Backlog: Claude Code on `work`, Claude Code on
+  `personal`, Pi on the `tend-base` key, Pi on `tend-backup`, all Claude Opus
+  at medium. A refused turn moves to Kimi on `tend-base`.
+- `prs` serves PRs: Pi on the `tend-prs` key alone, inside PRs' fence.
+- `us-only` serves no station: `tend-base` then `tend-backup`, for a
+  conversation the person pins to keep on US-hosted models.
+
+Each Pi rung names a LiteLLM key tag. When a key spends its budget (a 429
+`budget_exceeded`), the conversation moves to the next free rung, so a spent
+`tend-base` falls back to `tend-backup`, and moves back up once the budget
+resets at 00:00 UTC; PRs, with one rung, holds until then.
+
+On the Mac, `default` serves every station but PRs and Upkeep, and `upkeep`
+serves Upkeep without LiteLLM, inside its fence; both keep Pi on the Mac's
+own ChatGPT plan as a rung.
+
+`agent-credentials.json` names, per machine, the credentials those ladders
+run on (Settings › Agents › Accounts): Claude Code account homes `work` and
+`personal`, and the Pi key tags `tend-prs`, `tend-base` and `tend-backup`,
+each with its declared budget reset. A key tag names a LiteLLM key: tag
+the devbox keys first (`litellm-key tag tend-prs`, and the same for
+`tend-base` and `tend-backup`). Its `permissions` name
 the Safety station as the checker of Tend's permission gate and gate the
 `tend` door; add `claude-code`, `codex`, `opencode` or `pi` to `gated` to
 have those programs' own tool calls judged too. It is not
@@ -83,8 +106,13 @@ not. The setup writes each into the policy Settings › Agents edits for that
 machine, through the `agents.configure` procedure, from the Mac:
 
 ```sh
+jq -c 'to_entries[] | .key as $machine | .value | to_entries[] | .key as $program | .value | to_entries[] | {machine: $machine, program: $program, name: .key, availability: .value}' agent-credentials.json | while read -r credential; do tend call accounts.add --input "$(jq -c 'del(.availability)' <<<"$credential")"; tend call accounts.schedule --input "$credential"; done
 jq -c 'to_entries[] | .value + {machine: .key}' agent-policy.json | while read -r change; do tend call agents.configure --input "$change"; done
 ```
+
+Credentials first, so every rung's credential is there before a
+conversation reaches it. Applied again, `accounts.add` says the name already
+exists and `accounts.schedule` writes the same reset: nothing changes.
 
 The Mac daemon sends each write to the machine it names. Each key in a
 machine's policy replaces that field whole, so applying it again changes

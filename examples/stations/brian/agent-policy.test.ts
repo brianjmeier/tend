@@ -1,0 +1,109 @@
+import { expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { decodeAgentPolicy, type AgentPolicyRecord } from "../../../apps/daemon/src/state/state-document"
+import { decide, ladderCrossing, markLeft, type Fence, type Standing } from "../../../apps/daemon/src/conversations/agent-routing"
+import type { ExhaustionLedger } from "../../../apps/daemon/src/conversations/agent-policy"
+import { credentialKindOf, OWN_ACCOUNT, type CredentialAvailability } from "../../../packages/tend/src/program-accounts"
+import { BUDGET_WINDOW, type AgentChoice } from "tend"
+import { PRS_AGENTS } from "./stations/prs/station"
+import { UPKEEP_AGENTS } from "./stations/upkeep/station"
+
+const DEVBOX = "brian@dev-example"
+const MAC = "local"
+
+type Credentials = Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, readonly CredentialAvailability[]>>>>>>
+
+const read = (name: string): unknown => JSON.parse(readFileSync(join(import.meta.dir, name), "utf8"))
+const policies = read("agent-policy.json") as Readonly<Record<string, unknown>>
+const credentials = read("agent-credentials.json") as Credentials
+const policyOf = (machine: string): AgentPolicyRecord => decodeAgentPolicy(policies[machine], machine)
+const ladderOf = (machine: string, name: string) => policyOf(machine).ladders![name]!
+const availabilityOf = (machine: string, route: AgentChoice): readonly CredentialAvailability[] => credentials[machine]![route.program]![route.account!]!
+
+const BUDGET_SPENT = { window: BUDGET_WINDOW, exhausted: true, detail: "429 budget_exceeded" }
+const SPENT_AT = Date.parse("2026-10-28T17:05:40Z")
+const RESET = Date.parse("2026-10-29T00:00:00Z")
+const WEEK_AHEAD = "2026-11-04T00:00:00.000Z"
+
+test("every machine's policy decodes as the agent policy agents.configure writes, and names only credentials the machine declares", () => {
+  expect(Object.keys(policies)).toEqual([MAC, DEVBOX])
+  expect(Object.keys(credentials)).toEqual([MAC, DEVBOX])
+  for (const machine of Object.keys(policies)) {
+    const ladders = policyOf(machine).ladders!
+    const routes = Object.values(ladders).flatMap((ladder) => [...ladder.rungs, ...(ladder.onRefusal === undefined ? [] : [ladder.onRefusal])])
+    for (const route of routes) {
+      if (route.account === undefined || route.account === OWN_ACCOUNT) continue
+      expect(credentials[machine]![route.program], `${machine}: ${route.program} ${route.account}`).toHaveProperty([route.account])
+    }
+  }
+})
+
+test("the devbox declares the Claude Code homes and the Pi key tags, each tag reset by its budget at 00:00 UTC", () => {
+  const devbox = credentials[DEVBOX]!
+  expect(Object.keys(devbox["claude-code"]!)).toEqual(["work", "personal"])
+  expect(credentialKindOf("claude-code")).toBe("home")
+  expect(Object.keys(devbox.pi!)).toEqual(["tend-prs", "tend-base", "tend-backup"])
+  expect(credentialKindOf("pi")).toBe("tag")
+  for (const availability of Object.values(devbox.pi!)) {
+    expect(availability).toEqual([{ kind: "scheduled", window: BUDGET_WINDOW, at: "00:00", zone: "UTC" }])
+  }
+})
+
+test("the devbox ladders: Workers and Backlog walk Claude Code then the Pi tags, PRs runs on tend-prs alone, us-only serves no station", () => {
+  const { ladders } = policyOf(DEVBOX)
+  expect(Object.keys(ladders!)).toEqual(["workers", "us-only", "prs"])
+  const rungsOf = (name: string) => ladders![name]!.rungs.map((rung) => `${rung.program}/${rung.account}`)
+  expect(rungsOf("workers")).toEqual(["claude-code/work", "claude-code/personal", "pi/tend-base", "pi/tend-backup"])
+  expect(ladders!.workers!.stations).toEqual(["workers", "backlog"])
+  expect(ladders!.workers!.onRefusal).toEqual({ program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } })
+  expect(rungsOf("us-only")).toEqual(["pi/tend-base", "pi/tend-backup"])
+  expect(ladders!["us-only"]!.stations).toEqual([])
+  expect(rungsOf("prs")).toEqual(["pi/tend-prs"])
+  expect(ladders!.prs!.stations).toEqual(["prs"])
+  for (const ladder of Object.values(ladders!)) {
+    for (const rung of ladder.rungs) expect(rung).toMatchObject({ model: { modelId: rung.program === "pi" ? "anthropic/us/claude-opus-5-5" : "claude-opus-5-5" }, effort: "medium" })
+  }
+})
+
+test("the Mac keeps Pi on its own ChatGPT plan as a rung, and no ladder on either machine crosses the PRs or Upkeep fence it serves", () => {
+  const mac = policyOf(MAC).ladders!
+  expect(Object.values(mac).flatMap((ladder) => ladder.rungs).some((rung) => rung.program === "pi" && rung.account === undefined && rung.model !== undefined && "provider" in rung.model && rung.model.provider === "openai-codex")).toBe(true)
+  const fences: Readonly<Record<string, Fence>> = { prs: PRS_AGENTS, upkeep: UPKEEP_AGENTS }
+  for (const machine of [MAC, DEVBOX]) {
+    for (const [name, ladder] of Object.entries(policyOf(machine).ladders!)) {
+      for (const station of ladder.stations) {
+        const fence = fences[station]
+        if (fence !== undefined) expect(ladderCrossing(fence, ladder), `${machine} ${name} → ${station}`).toBeUndefined()
+      }
+    }
+  }
+  expect(Object.values(mac).some((ladder) => ladder.stations.includes("upkeep"))).toBe(true)
+})
+
+test("a Workers conversation whose tend-base key spends its budget moves to tend-backup, and returns to tend-base at 00:00 UTC", () => {
+  const ladder = ladderOf(DEVBOX, "workers")
+  const [work, personal, base, backup] = ladder.rungs
+  const claudeSpent = [work!, personal!].map((rung) => ({ program: rung.program, account: rung.account, window: "seven_day", until: WEEK_AHEAD }))
+  const standing: Standing = { route: base!, home: { kind: "ladder", ladder: "workers" } }
+  const mark = markLeft(base!, BUDGET_SPENT, SPENT_AT, availabilityOf(DEVBOX, base!), false)
+  expect(mark.until).toBe(new Date(RESET).toISOString())
+  const spent: ExhaustionLedger = { at: SPENT_AT, marks: [...claudeSpent, { ...mark, until: mark.until! }] }
+  expect(decide({ standing, event: { kind: "limit", limit: BUDGET_SPENT }, ladder, fence: {}, ledger: spent })).toEqual({ kind: "move", to: backup!, why: { kind: "left", limit: BUDGET_SPENT } })
+  const onBackup: Standing = { ...standing, route: backup! }
+  expect(decide({ standing: onBackup, event: { kind: "idle" }, ladder, fence: {}, ledger: { ...spent, at: RESET - 1 } })).toEqual({ kind: "stay" })
+  expect(decide({ standing: onBackup, event: { kind: "idle" }, ladder, fence: {}, ledger: { ...spent, at: RESET } })).toEqual({ kind: "move", to: base!, why: { kind: "freed" } })
+})
+
+test("a PRs conversation whose tend-prs key spends its budget holds until 00:00 UTC, and its fence keeps it off Claude Code", () => {
+  const ladder = ladderOf(DEVBOX, "prs")
+  const [prs] = ladder.rungs
+  const standing: Standing = { route: prs!, home: { kind: "ladder", ladder: "prs" } }
+  const mark = markLeft(prs!, BUDGET_SPENT, SPENT_AT, availabilityOf(DEVBOX, prs!), false)
+  const spent: ExhaustionLedger = { at: SPENT_AT, marks: [{ ...mark, until: mark.until! }] }
+  expect(decide({ standing, event: { kind: "limit", limit: BUDGET_SPENT }, ladder, fence: PRS_AGENTS, ledger: spent })).toEqual({ kind: "hold", until: RESET })
+  const crossing = { ...ladder, rungs: [...ladder.rungs, ...ladderOf(DEVBOX, "workers").rungs] }
+  expect(decide({ standing, event: { kind: "limit", limit: BUDGET_SPENT }, ladder: crossing, fence: PRS_AGENTS, ledger: spent })).toEqual({ kind: "move", to: ladderOf(DEVBOX, "workers").rungs[2]!, why: { kind: "left", limit: BUDGET_SPENT } })
+  expect(ladderCrossing(PRS_AGENTS, ladderOf(DEVBOX, "workers"))).toBe('its rung 1 crosses it: the agent "claude-code" is outside its fence')
+  expect(decide({ standing, event: { kind: "wake" }, ladder, fence: PRS_AGENTS, ledger: { ...spent, at: RESET } })).toEqual({ kind: "stay" })
+})

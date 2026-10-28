@@ -39,4 +39,4 @@ State from the per-report Upkeep (version 1) migrates on read: its uplifters res
 
 ## Agent policy
 
-Upkeep's agents never run on LiteLLM. Each spawn names its program and model; a Claude Code agent that meets a limit walks Settings › Agents' ladder, whose first fallback rung is Pi on the ChatGPT plan.
+Upkeep is fenced to Claude Code and Pi, never on LiteLLM (`agents: { programs: ["claude-code", "pi"], providers: { deny: ["litellm"] } }`). Its keeper, builders and fixers start on the one model the uplifters' pick names; Upkeep walks no ladder of its own. A spent limit moves them along the Mac's `upkeep` ladder (Claude Code, then Pi on the ChatGPT plan), and they come back when the limit resets. A pick that cannot start is tried again on the next pass, or, for a builder, after half an hour.

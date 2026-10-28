@@ -6,6 +6,16 @@ remembers only what GitHub cannot tell — the session on a PR, a worker's
 question, Brian's words, a drafted review, one head stamp, a mute, a press,
 and the worker's own word on whether its work landed or held, and why.
 
+## What it runs on
+
+PRs is fenced to Pi on a key tag (`agents: { programs: ["pi"], credentials:
+{ pi: ["tag"] } }`): its automation never runs on Claude Code, whatever the
+agent policy says. On the devbox the `prs` ladder serves it with one rung,
+Pi on the `tend-prs` LiteLLM key. When that key spends its budget (a 429
+`budget_exceeded`), a PRs conversation holds, keeping its prompt, until the
+budget resets at 00:00 UTC, then runs again on `tend-prs`: no other rung is
+inside its fence.
+
 ## The files, in one direction
 
 ```
@@ -313,9 +323,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     setting, the brief `selfReviewBrief` with the last round's findings. The reviewer commits its
     work and checks that its clone is clean, then delegates the
     simplification to a background sub-Worker with `actions.prs.delegate`:
-    Claude Code on the Claude Opus model `actions.prs.models` lists, in its
-    own clone, which fetches the reviewer's local head. The sub-Worker runs
-    `/simplify` over the PR's changed files (the remote PR files and the
+    Pi on the Claude Opus model `actions.prs.models` lists, on the PRs
+    ladder's key, in its own clone, which fetches the reviewer's local head.
+    The sub-Worker runs the `simplify` skill over the PR's changed files (the remote PR files and the
     reviewer's local commits), then the `leanness-review`
     skill over the same files, and commits without pushing; its report names
     that commit, its checkout and the leanness candidates. The reviewer

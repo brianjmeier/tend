@@ -46,19 +46,11 @@ const choicesOf = (offered: readonly DrawnPick[], current: string | null, choose
 
 function UplifterModels({ agents, dispatch }: { readonly agents: DrawnAgents; readonly dispatch: RegionProps["dispatch"] }) {
 	const controls = useControls(dispatch);
-	const [first, second] = agents.uplifters;
-	const set = (ladder: readonly DrawnPick[]) => controls.run("uplifters", "uplifters", { ladder: ladder.map(pickOf) });
-	const thenItems: MenuItem[] = [
-		{ label: "Nothing else", ...(second === undefined ? { fact: "in use" } : {}), onSelect: () => set([first!]) },
-		...choicesOf(agents.offered.filter((pick) => pick.id !== first?.id), second?.id ?? null, (pick) => set([first!, pick])),
-	];
 	return (
 		<span className="flex items-center gap-1" data-uplifter-models="">
-			<span className="text-meta text-muted">Keeper and builders run on</span>
-			<MenuButton label="Uplifters' first model" icon="brain" press={{ word: first?.label ?? "no model", kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300}
-				items={choicesOf(agents.offered, first?.id ?? null, (pick) => set(second === undefined || second.id === pick.id ? [pick] : [pick, second]))} />
-			<span className="text-meta text-muted">then</span>
-			<MenuButton label="Uplifters' fallback model" icon="brain" press={{ word: second?.label ?? "nothing else", kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300} items={thenItems} />
+			<span className="text-meta text-muted">Keeper and builders start on</span>
+			<MenuButton label="Uplifters' model" icon="brain" press={{ word: agents.uplifter.label, kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300}
+				items={choicesOf(agents.offered, agents.uplifter.id, (pick) => controls.run("uplifters", "uplifters", { pick: pickOf(pick) }))} />
 		</span>
 	);
 }

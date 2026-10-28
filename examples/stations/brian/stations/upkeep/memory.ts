@@ -14,10 +14,10 @@ export type Origin =
 
 export type AgentPick = { program: string; model: string }
 
-export type Agents = { uplifters: readonly AgentPick[]; watcher: AgentPick }
+export type Agents = { uplifter: AgentPick; watcher: AgentPick }
 
 export const DEFAULT_AGENTS: Agents = {
-  uplifters: [{ program: "claude-code", model: "claude-opus-5-5" }, { program: "pi", model: "openai-codex/gpt-6-luna" }],
+  uplifter: { program: "claude-code", model: "claude-opus-5-5" },
   watcher: { program: "pi", model: "openai-codex/gpt-6-luna" },
 }
 
@@ -188,14 +188,9 @@ const pickable = (picks: readonly AgentPick[], offered: readonly AgentPick[]): v
   }
 }
 
-export const offeredLadder = (state: State, offered: readonly AgentPick[]): readonly AgentPick[] =>
-  state.agents.uplifters.filter((pick) => offered.some((candidate) => pickId(candidate) === pickId(pick)))
-
-export const uplifterLadderSet = (state: State, ladder: readonly AgentPick[], offered: readonly AgentPick[]): State => {
-  if (ladder.length === 0 || ladder.length > 2) throw new Error("Uplifters run on one model, or one then another.")
-  if (ladder.length === 2 && pickId(ladder[0]!) === pickId(ladder[1]!)) throw new Error("The second model must differ from the first.")
-  pickable(ladder, offered)
-  return { ...state, agents: { ...state.agents, uplifters: ladder }, cases: state.cases.map((held) => ({ ...held, startFailure: null })) }
+export const uplifterPicked = (state: State, pick: AgentPick, offered: readonly AgentPick[]): State => {
+  pickable([pick], offered)
+  return { ...state, agents: { ...state.agents, uplifter: pick }, cases: state.cases.map((held) => ({ ...held, startFailure: null })) }
 }
 
 export const watcherPicked = (state: State, pick: AgentPick, offered: readonly AgentPick[]): State => {
@@ -475,7 +470,7 @@ const decodeState = (value: unknown): State => {
     return { at: instant(sweep.at), lastAt: instant(sweep.lastAt), freed: instant(sweep.freed), bytes: instant(sweep.bytes) }
   }
   return {
-    agents: { uplifters: list(agents.uplifters).map(pickOf), watcher: pickOf(agents.watcher) },
+    agents: { uplifter: pickOf(agents.uplifter ?? list(agents.uplifters)[0]), watcher: pickOf(agents.watcher) },
     next: instant(stored.next),
     cases,
     keeper: stored.version === STATE.version ? textOrNull(stored.keeper) : null,

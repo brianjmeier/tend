@@ -63,4 +63,4 @@ export const needsWordOf = (draw: UpkeepDraw): string =>
   draw.needs === 0 ? "nothing needs you" : `${draw.needs} ${draw.needs === 1 ? "needs" : "need"} you`
 
 export const presentUpkeep: StationPresenter<UpkeepDraw | null> = ({ draw }) =>
-  draw === null ? {} : { subtitle: `${needsWordOf(draw)} · ${draw.keeper.open} open · keeper and builders on ${draw.agents.uplifters.map((pick) => pick.label).join(", then ")} · this Mac` }
+  draw === null ? {} : { subtitle: `${needsWordOf(draw)} · ${draw.keeper.open} open · keeper and builders start on ${draw.agents.uplifter.label} · this Mac` }
