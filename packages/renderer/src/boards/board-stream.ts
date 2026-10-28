@@ -105,7 +105,7 @@ const decodeConversation = (
   expectKeys(
     record,
     ["program", "asks", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
-    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers", "interruptedTurn", "released"],
+    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers", "interruptedTurn", "released", "pinned"],
     where,
   )
   const status = expectString(record.status, `${where}.status`)
@@ -132,6 +132,13 @@ const decodeConversation = (
   if (Object.hasOwn(record, "released")) {
     if (record.released !== true) refuse(`${where}.released must be true`)
     summary.released = true
+  }
+  if (Object.hasOwn(record, "pinned")) {
+    if (!isRecord(record.pinned)) refuse(`${where}.pinned must be an object`)
+    expectKeys(record.pinned, ["ladder"], [], `${where}.pinned`)
+    const ladder = expectString(record.pinned.ladder, `${where}.pinned.ladder`)
+    if (ladder === "") refuse(`${where}.pinned.ladder must not be empty`)
+    summary.pinned = { ladder }
   }
   if (Object.hasOwn(record, "interruptedTurn")) {
     if (!isRecord(record.interruptedTurn)) refuse(`${where}.interruptedTurn must be an object`)

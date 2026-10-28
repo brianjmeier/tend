@@ -159,6 +159,14 @@ export type TranscriptAccessRecord = {
 /** The ladder a conversation walks back up whenever a higher rung frees. */
 export type ConversationHome = { readonly kind: "ladder" }
 
+/** Who pinned a conversation: the person, or a station's code on an agent's
+ *  call to an action that station declares. */
+export type ConversationPinnedBy = { readonly kind: "person" } | { readonly kind: "station"; readonly station: string }
+
+/** The named ladder a conversation walks instead of its station's, until it
+ *  is unpinned. */
+export type ConversationPin = { readonly ladder: string; readonly by: ConversationPinnedBy; readonly at: string }
+
 /** Where a conversation left from and until when, as the lane says it;
  *  a refusal's move also names the route it goes back to on the next prompt. */
 export type ConversationLeftFrom = {
@@ -191,6 +199,7 @@ export type ConversationRunRecord = {
   sent?: readonly string[]
   configured?: ConversationConfigured
   home?: ConversationHome
+  pinned?: ConversationPin
   leftFrom?: ConversationLeftFrom
   retired?: readonly string[]
   handoff?: ConversationHandoffRecord
@@ -536,6 +545,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
             asks: askCountsOf(session.asks),
             ...(session.run.interruptedTurn === undefined ? {} : { interruptedTurn: { ...session.run.interruptedTurn } }),
             ...(session.run.rest.kind === "released" && !session.alive ? { released: true as const } : {}),
+            ...(session.run.pinned === undefined ? {} : { pinned: { ladder: session.run.pinned.ladder } }),
             ...(session.run.boards === undefined
               ? {}
               : { boards: cloneBoards(session.run.boards) }),
@@ -1057,6 +1067,27 @@ const decodeHome = (value: unknown, where: string): ConversationHome => {
   return { kind: "ladder" }
 }
 
+const decodePinnedBy = (value: unknown, where: string): ConversationPinnedBy => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (value.kind === "person") {
+    expectExactKeys(value, ["kind"], where)
+    return { kind: "person" }
+  }
+  if (value.kind !== "station") refuse(`${where}.kind must be "person" or "station"`)
+  expectExactKeys(value, ["kind", "station"], where)
+  return { kind: "station", station: expectString(value.station, `${where}.station`) }
+}
+
+const decodePin = (value: unknown, where: string): ConversationPin => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["ladder", "by", "at"], where)
+  const ladder = expectString(value.ladder, `${where}.ladder`)
+  if (ladder === "") refuse(`${where}.ladder must not be empty`)
+  const at = expectString(value.at, `${where}.at`)
+  if (Number.isNaN(Date.parse(at))) refuse(`${where}.at must be a time`)
+  return { ladder, by: decodePinnedBy(value.by, `${where}.by`), at }
+}
+
 const decodeLeftFrom = (value: unknown, where: string): ConversationLeftFrom => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["choice", "window", "resetsAt"], ["refusal"], where)
@@ -1114,6 +1145,7 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         "programLabel",
         "programIcon",
         "home",
+        "pinned",
         "leftFrom",
       ],
       where,
@@ -1199,6 +1231,9 @@ const decodeRun = (value: unknown, where: string): RunRecord => {
         : {}),
       ...(Object.hasOwn(record, "home")
         ? { home: decodeHome(record.home, `${where}.home`) }
+        : {}),
+      ...(Object.hasOwn(record, "pinned")
+        ? { pinned: decodePin(record.pinned, `${where}.pinned`) }
         : {}),
       ...(Object.hasOwn(record, "leftFrom")
         ? { leftFrom: decodeLeftFrom(record.leftFrom, `${where}.leftFrom`) }

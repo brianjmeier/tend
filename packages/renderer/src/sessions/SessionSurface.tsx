@@ -64,6 +64,7 @@ import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow, useViewerZone } from "../shell/clock"
 import { freeAgainWords } from "../shell/free-again"
+import { PinControl } from "./pin-control"
 import { machineAwayOf } from "../shell/machine-reach"
 import { MachineAwayBanner } from "../shell/machine-recovery"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
@@ -1412,7 +1413,21 @@ function Connected({
     client.chat.agentInfo === undefined
       ? Promise.resolve({ status: "unavailable", sourceProgram: program, models: { models: [] } })
       : client.chat.agentInfo(sessionId, program, signal), [client.chat.agentInfo, sessionId])
-  const provider = glance === undefined ? undefined : (
+  const pinnableLadders = async (): Promise<readonly string[]> => {
+    const { hosts } = await client.agents.policy()
+    const host = hosts.find(each => each.machine === session.machine) ?? hosts.find(each => each.local)
+    return host?.stations.find(row => row.stationId === station.id)?.pinnable ?? []
+  }
+  const pin = glance === undefined ? null : (
+    <PinControl
+      key={`pin-${sessionId}`}
+      pinned={glance.pinned?.ladder}
+      loadLadders={pinnableLadders}
+      onPin={ladder => client.sessions.pin(sessionId, ladder)}
+      onUnpin={() => client.sessions.unpin(sessionId)}
+    />
+  )
+  const picker = glance === undefined ? undefined : (
     <CombinedModelPicker
       key={sessionId}
       sessionId={sessionId}
@@ -1441,6 +1456,7 @@ function Connected({
       {...(modelLabel === undefined ? {} : { modelLabel })}
     />
   )
+  const provider = picker === undefined ? undefined : <>{picker}{pin}</>
   const providerLine = provider === undefined || !providerStandsAlone ? null : (
     <div className={cx("flex h-[34px] items-center px-1", phone && "px-3")} data-provider-line="">{provider}</div>
   )

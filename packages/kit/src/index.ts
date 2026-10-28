@@ -254,6 +254,7 @@ export {
 export type { StationPresenter, StationPresentation, StationNavigationRow, StationSessionGroup, StationSearchRow, StationSearchSection, StationSearchPreview, StationSearchVerb, ContextMenuAction, ContextMenuEntry, ContextMenuOpening, StationNotice, RelatedSession } from "../../protocol/src/presentation"
 export { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "../../protocol/src/presentation"
 export { readWidgetHeading, readWidgetLine, type WidgetHeading, type WidgetLine, type WidgetReading } from "./widget-lines"
+export { pinActions } from "./pin-actions"
 export {
   blocking,
   boardActions,

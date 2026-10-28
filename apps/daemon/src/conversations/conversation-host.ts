@@ -81,6 +81,7 @@ import {
   type ConversationConfigured,
   type ConversationHome,
   type ConversationLeftFrom,
+  type ConversationPinnedBy,
   type ConversationHandoffRecord,
   type ConversationPrefixRow,
   type ConversationRunRecord,
@@ -179,8 +180,8 @@ import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
 import { freeAt } from "./agent-availability"
-import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, stationLadderOf, type ExhaustionLedger } from "./agent-policy"
-import { ALLOW_EVERYTHING, allowed, decide, markLeft, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
+import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, stationLadderNamed, stationLadderOf, type ExhaustionLedger } from "./agent-policy"
+import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
@@ -1031,6 +1032,9 @@ export type Routed = { readonly home?: ConversationHome; readonly leftFrom?: Con
 
 const LADDER_HOME: ConversationHome = Object.freeze({ kind: "ladder" })
 
+/** A conversation's walk: the named ladder's rungs its station allows. */
+type Walk = Ladder & { readonly name: string }
+
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void
   source?: AgentProgram
@@ -1081,6 +1085,12 @@ export type ConversationHost = {
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
+  /** Sets the named ladder the conversation walks until it is unpinned; it
+   *  moves to that ladder's best free rung at its next idle. */
+  pin(id: string, ladder: string, by: ConversationPinnedBy): Promise<void>
+  /** Gives the conversation back to its station's ladder; it moves to that
+   *  ladder's best free rung at its next idle. */
+  unpin(id: string): Promise<void>
   abort(id: string, by: TurnStopper): Promise<void>
   /** Speaks the continue instruction when the conversation is live and still
    *  carries the turn the daemon cut short; otherwise does nothing. */
@@ -2848,7 +2858,7 @@ export const createConversationHost = (options: {
     if (policy === undefined || running.has(id)) return undefined
     const found = requireConversation(id)
     const run = found.session.run
-    const ladder = ladderOf(policy, found.stationId)
+    const ladder = run?.kind === "conversation" ? ladderOf(policy, found.stationId, run) : undefined
     if (found.session.alive || run?.kind !== "conversation" || ladder === undefined) return undefined
     const decision = decisionOf(policy, ladder, run, { kind: "idle" })
     if (decision.kind !== "move") return undefined
@@ -3909,6 +3919,35 @@ export const createConversationHost = (options: {
       armRelease(live)
     })
 
+  const pinConversation = async (id: string, ladder: string, by: ConversationPinnedBy): Promise<void> => {
+    await withGate(id, async () => {
+      const found = requireConversation(id)
+      const refusal = pinRefusalOf({ ladder, ladders: writer.current().agents?.ladders ?? {}, station: found.stationId, fence: policy?.fenceOf(found.stationId) ?? ALLOW_EVERYTHING })
+      if (refusal !== undefined) speakably(refusal)
+      const pinned = { ladder, by, at: new Date(now()).toISOString() }
+      await writer.write((document) =>
+        mapRecord(document, id, (session) => mapConversationRun(session, (run) => ({ ...run, home: LADDER_HOME, pinned }))).document)
+    })
+    rehome(id)
+  }
+
+  const unpinConversation = async (id: string): Promise<void> => {
+    await withGate(id, async () => {
+      requireConversation(id)
+      if (conversationRunOf(id)?.pinned === undefined) return
+      await writer.write((document) =>
+        mapRecord(document, id, (session) => mapConversationRun(session, ({ pinned: _pinned, ...run }) => ({ ...run, home: LADDER_HOME }))).document)
+    })
+    rehome(id)
+  }
+
+  const rehome = (id: string): void => {
+    forgetReturnFailures(id)
+    const live = running.get(id)
+    if (live === undefined) armRouting()
+    else routeSoon(live)
+  }
+
   const configuredLaunchOf = (
     id: string,
     session: SessionRecord,
@@ -4793,13 +4832,15 @@ export const createConversationHost = (options: {
     }, `[tend] the conversation "${id}" could not go back to the agent whose provider refused:`)
   }
 
-  const ladderOf = (agentPolicy: ConversationPolicy, stationId: string): Ladder | undefined => {
-    const fallback = fallbackOf(stationId)
-    return fallback === undefined ? undefined : { rungs: fallback.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung)), rules: fallback.rules }
+  const ladderOf = (agentPolicy: ConversationPolicy, stationId: string, run: ConversationRunRecord | undefined): Walk | undefined => {
+    const agents = writer.current().agents
+    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: stationLadderNamed(agents, stationId)?.name, ladders: agents?.ladders ?? {} })
+    if (walked === undefined) return undefined
+    return { name: walked.name, rungs: walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung)), rules: walked.ladder.rules }
   }
 
-  const decisionOf = (agentPolicy: ConversationPolicy, ladder: Ladder, run: ConversationRunRecord, event: RoutingEvent): Decision =>
-    decide({ standing: { route: choiceOfRun(run), home: run.home }, event, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(agentPolicy.accounts) })
+  const decisionOf = (agentPolicy: ConversationPolicy, ladder: Walk, run: ConversationRunRecord, event: RoutingEvent): Decision =>
+    decide({ standing: { route: choiceOfRun(run), home: run.home === undefined ? undefined : { kind: "ladder", ladder: ladder.name } }, event, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(agentPolicy.accounts) })
 
   const routedAsIs = (run: ConversationRunRecord): Routed => ({
     ...(run.home === undefined ? {} : { home: run.home }),
@@ -4831,7 +4872,7 @@ export const createConversationHost = (options: {
       movedOnWarning.delete(id)
       await commitMark(agentPolicy, id, mark)
     }
-    const ladder = ladderOf(agentPolicy, found.stationId)
+    const ladder = ladderOf(agentPolicy, found.stationId, run)
     const decision: Decision = ladder === undefined ? { kind: "stay" } : decisionOf(agentPolicy, ladder, run, { kind: "limit", limit })
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     const isSignedOut = current.program === "claude-code" && limit.window === SIGNED_OUT_WINDOW
@@ -4886,7 +4927,7 @@ export const createConversationHost = (options: {
 
   const choiceLandingOf = (stationId: string, choice: LandingChoice): ChoiceLanding => {
     const unmoved: ChoiceLanding = { choice, routed: undefined }
-    const ladder = policy === undefined ? undefined : ladderOf(policy, stationId)
+    const ladder = policy === undefined ? undefined : ladderOf(policy, stationId, undefined)
     if (policy === undefined || ladder === undefined) return unmoved
     const account = accountNamed(choice.account)
     const resolved: AgentChoice = {
@@ -4983,7 +5024,7 @@ export const createConversationHost = (options: {
     if (running.get(id) !== entry || run?.home === undefined || entry.heldForAgent !== undefined) return
     if (governing.has(id) || switching.has(id) || gateHeld.has(id) || !isSettledState(entry.state) || (returnNotBefore.get(id) ?? 0) > now()) return
     const found = requireConversation(id)
-    const ladder = ladderOf(agentPolicy, found.stationId)
+    const ladder = ladderOf(agentPolicy, found.stationId, run)
     const decision = ladder === undefined ? undefined : decisionOf(agentPolicy, ladder, run, { kind: "idle" })
     if (ladder === undefined || decision?.kind !== "move") return
     const target = decision.to
@@ -5025,7 +5066,7 @@ export const createConversationHost = (options: {
     const run = conversationRunOf(id)
     if (running.get(id) !== entry || held === undefined || run === undefined) return
     const found = requireConversation(id)
-    const ladder = ladderOf(agentPolicy, found.stationId)
+    const ladder = ladderOf(agentPolicy, found.stationId, run)
     if (ladder === undefined) return
     const decision = decisionOf(agentPolicy, ladder, run, { kind: "wake" })
     if (decision.kind === "hold") {
@@ -5063,7 +5104,7 @@ export const createConversationHost = (options: {
 
   const routeSoon = (entry: Running): void => {
     const run = conversationRunOf(entry.sessionId)
-    const ladder = policy === undefined || run?.home === undefined ? undefined : ladderOf(policy, requireConversation(entry.sessionId).stationId)
+    const ladder = policy === undefined || run?.home === undefined ? undefined : ladderOf(policy, requireConversation(entry.sessionId).stationId, run)
     if (policy !== undefined && run !== undefined && ladder !== undefined && decisionOf(policy, ladder, run, { kind: "idle" }).kind === "move") isSweepDue = true
     armRouting()
   }
@@ -5079,7 +5120,7 @@ export const createConversationHost = (options: {
 
   const reviveReleased = async (agentPolicy: ConversationPolicy, id: string): Promise<void> => {
     const released = releasedRecordOf(id)
-    const ladder = released === undefined ? undefined : ladderOf(agentPolicy, released.stationId)
+    const ladder = released === undefined ? undefined : ladderOf(agentPolicy, released.stationId, released.run)
     if (released === undefined || ladder === undefined) return
     const { session, stationId, run } = released
     const decision = decisionOf(agentPolicy, ladder, run, { kind: "idle" })
@@ -5130,7 +5171,7 @@ export const createConversationHost = (options: {
     const id = entry.sessionId
     const run = conversationRunOf(id)
     const stationId = run === undefined ? undefined : requireConversation(id).stationId
-    const ladder = stationId === undefined ? undefined : ladderOf(agentPolicy, stationId)
+    const ladder = stationId === undefined || run === undefined ? undefined : ladderOf(agentPolicy, stationId, run)
     if (run === undefined || ladder === undefined) return Promise.resolve()
     if (entry.heldForAgent !== undefined) {
       const decision = decisionOf(agentPolicy, ladder, run, { kind: "wake" })
@@ -5143,7 +5184,7 @@ export const createConversationHost = (options: {
 
   const routeReleased = (agentPolicy: ConversationPolicy, id: string): Promise<void> => {
     const released = releasedRecordOf(id)
-    const ladder = released === undefined ? undefined : ladderOf(agentPolicy, released.stationId)
+    const ladder = released === undefined ? undefined : ladderOf(agentPolicy, released.stationId, released.run)
     if (released === undefined || ladder === undefined) return Promise.resolve()
     const decision = decisionOf(agentPolicy, ladder, released.run, { kind: "idle" })
     return routeInQueue(id, decision.kind === "move" ? credentialKeyOf(decision.to) : undefined, () => reviveReleased(agentPolicy, id))
@@ -5719,6 +5760,8 @@ export const createConversationHost = (options: {
     canSteer,
     draft: admitted(draft),
     keepAlive: admitted(setKeepAlive),
+    pin: admitted(pinConversation),
+    unpin: admitted(unpinConversation),
     fork: admittedStart(fork),
     switchProgram: admittedStart(relaunchOnly),
     relaunch: admittedStart(relaunchOnly),

@@ -133,6 +133,7 @@ const decodeConversation = (
     "boardViewers",
     "interruptedTurn",
     "released",
+    "pinned",
   ]
   for (const key of Object.keys(value)) {
     if (!required.includes(key) && !optional.includes(key)) refuse()
@@ -198,6 +199,12 @@ const decodeConversation = (
   if (Object.hasOwn(value, "released")) {
     if (value.released !== true) refuse()
     summary.released = true
+  }
+  if (Object.hasOwn(value, "pinned")) {
+    const pinned = exact(value.pinned, ["ladder"])
+    const ladder = expectString(pinned.ladder)
+    if (ladder === "") refuse()
+    summary.pinned = { ladder }
   }
   if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) refuse()
   if (Object.hasOwn(value, "boards")) {

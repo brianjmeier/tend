@@ -22,6 +22,7 @@ import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 import { ladderCrossing } from "./agent-fence"
+import { ladderNamesWithin } from "./agent-routing"
 
 export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "schedule" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
@@ -188,6 +189,7 @@ export const createAgentSettings = (options: {
       ...(override === undefined ? {} : { override }),
       ...resolutionOf(document, station, record.id, programs),
       programs,
+      pinnable: ladderNamesWithin(document.agents?.ladders ?? {}, station.fence),
     }]
   }
 

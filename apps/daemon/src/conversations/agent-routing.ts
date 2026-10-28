@@ -1,18 +1,52 @@
 import type { AgentChoice, FallbackRules, UsageLimit } from "../../../../packages/tend/src/index"
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
-import { allowed, type Fence } from "./agent-fence"
+import { allowed, ladderCrossing, type Fence } from "./agent-fence"
 import { freeAt, markEndOf, RATE_LIMIT_HOLD_MS } from "./agent-availability"
 import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
 
 /** What a conversation runs on: a program, its credential, model and effort. */
 export type Route = AgentChoice
 
-/** The ladder a conversation walks back up whenever a higher rung frees. */
-export type Home = { readonly kind: "ladder" }
+/** The named ladder a conversation walks back up whenever a higher rung
+ *  frees: the one it is pinned to, else its station's. */
+export type Home = { readonly kind: "ladder"; readonly ladder: string }
 
 export type Standing = { readonly route: Route; readonly home: Home | undefined }
 
 export type Ladder = { readonly rungs: readonly Route[]; readonly rules: FallbackRules }
+
+type FencedLadder = { readonly rungs: readonly Route[]; readonly onRefusal?: Route }
+
+/** The ladder a conversation walks: the one it is pinned to, else its
+ *  station's; none when that name serves no ladder. */
+export const homeLadderOf = <L>(input: {
+  readonly pinned: string | undefined
+  readonly station: string | undefined
+  readonly ladders: Readonly<Record<string, L>>
+}): { readonly name: string; readonly ladder: L } | undefined => {
+  const name = input.pinned ?? input.station
+  if (name === undefined || !Object.hasOwn(input.ladders, name)) return undefined
+  return { name, ladder: input.ladders[name]! }
+}
+
+/** Why a station's conversation may not be pinned to this ladder. */
+export const pinRefusalOf = (input: {
+  readonly ladder: string
+  readonly ladders: Readonly<Record<string, FencedLadder>>
+  readonly station: string
+  readonly fence: Fence
+}): string | undefined => {
+  if (!Object.hasOwn(input.ladders, input.ladder)) {
+    const names = Object.keys(input.ladders).map((name) => `"${name}"`).join(", ")
+    return `There is no ladder named "${input.ladder}"; ${names === "" ? "no ladders are set" : `the ladders are ${names}`}.`
+  }
+  const crossing = ladderCrossing(input.fence, input.ladders[input.ladder]!)
+  return crossing === undefined ? undefined : `The ladder "${input.ladder}" crosses the fence of the station "${input.station}": ${crossing}.`
+}
+
+/** The ladders a station's fence lets its conversations be pinned to. */
+export const ladderNamesWithin = (ladders: Readonly<Record<string, FencedLadder>>, fence: Fence): readonly string[] =>
+  Object.entries(ladders).filter(([, ladder]) => ladderCrossing(fence, ladder) === undefined).map(([name]) => name)
 
 export type RoutingEvent =
   | { readonly kind: "limit"; readonly limit: UsageLimit }
@@ -53,7 +87,8 @@ export const markLeft = (
 
 /** Where a conversation runs next. A reason leaves for the first free rung
  *  but its own, else holds; a wake or an idle moves up to the best free rung
- *  when it ranks above where the conversation stands. */
+ *  when it ranks above where the conversation stands, and an idle off its
+ *  home ladder moves onto it whatever the rules say about going back. */
 export const decide = (input: {
   readonly standing: Standing
   readonly event: RoutingEvent
@@ -82,5 +117,6 @@ export const decide = (input: {
     if (!isFree(current)) return movedUp
     return isBetter ? movedUp : STAY
   }
-  return standing.home !== undefined && ladder.rules.returnOnReset && isBetter ? movedUp : STAY
+  const isOffLadder = rankOf(current) === rungs.length
+  return standing.home !== undefined && (ladder.rules.returnOnReset || isOffLadder) && isBetter ? movedUp : STAY
 }

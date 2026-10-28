@@ -691,7 +691,35 @@ describe("a usage limit", () => {
       await host.rest(id, "person")
     }, 20_000)
 
-    test("a conversation the person moved after a fallback still moves up to the best free rung once one frees; a pin that holds a hand move comes with fallback case 5", async () => {
+    const pinnedToB = async (writer: StateWriter, host: ConversationHost, id: string): Promise<void> => {
+      await writer.write(document => ({ ...document, agents: { ...document.agents, ladders: { ...document.agents!.ladders!, "b-only": { rungs: [{ program: "fake-b" }], rules: STAYING, stations: [] } } } }))
+      await host.pin(id, "b-only", { kind: "person" })
+    }
+
+    test("a conversation pinned to a named ladder stays on it across the reset; unpinned, it moves to its station ladder's best free rung at the next idle", async () => {
+      const { host, writer, id, passReset, clock } = await movedBeforeReset()
+      await pinnedToB(writer, host, id)
+      expect(runOf(writer, id).pinned).toEqual({ ladder: "b-only", by: { kind: "person" }, at: expect.any(String) })
+      await passReset()
+      await settledAfterMove(host, writer, id, "still pinned")
+      expect(runOf(writer, id).program).toBe("fake-b")
+      await host.configure(id, { setting: "model", value: "fake-2" })
+      expect(runOf(writer, id).pinned?.ladder).toBe("b-only")
+      await host.unpin(id)
+      expect(runOf(writer, id).pinned).toBeUndefined()
+      await clock.advance(1_000)
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move home once unpinned")
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a pin to a ladder no one wrote is refused, naming the ladders there are, and leaves the conversation unpinned", async () => {
+      const { host, writer, id } = await movedBeforeReset()
+      await expect(host.pin(id, "missing", { kind: "person" })).rejects.toThrow('There is no ladder named "missing"; the ladders are "default".')
+      expect(runOf(writer, id).pinned).toBeUndefined()
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a conversation the person moved after a fallback still moves up to the best free rung once one frees; only a pin holds it", async () => {
       const { host, writer, runtime, id, target, passReset, reports, clock } = await movedBeforeReset()
       await host.relaunch(id, target, { account: "work" })
       expect(runOf(writer, id).leftFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
@@ -952,6 +980,27 @@ describe("a usage limit", () => {
       await until(() => recordOf(rebooted.writer, id)?.alive === true && runOf(rebooted.writer, id).program === "fake-a" ? true : undefined, "the revival at home after the boot")
       expect(runOf(rebooted.writer, id).leftFrom).toBeUndefined()
       expect(reports).toEqual([])
+      await rebooted.host.rest(id, "person")
+    }, 20_000)
+
+    test("a pin survives a daemon restart: rebooted after the reset, the released conversation revives on its pinned ladder", async () => {
+      const { host, writer, directory, id, programs } = await releasedOnFallback(HOUR)
+      await pinnedToB(writer, host, id)
+      const pinned = runOf(writer, id).pinned
+      await host.stop()
+      for (const entry of worlds.splice(0)) {
+        await disposeWithClock(entry.runtime, entry.cleanupClock!)
+        await entry.writer.close()
+      }
+      const { policy } = policyOf(programs)
+      const rebooted = await rebootedWorld(directory, { policy, hostClock: { now: () => RESET_AT + 1_000 } })
+      await rebooted.host.bootReconcile()
+      expect(runOf(rebooted.writer, id).pinned).toEqual(pinned!)
+      rebooted.host.armReleasedReturns()
+      await rebooted.host.revive(id, { by: "person", then: "words", program: programs[1]! })
+      await until(() => recordOf(rebooted.writer, id)?.alive === true ? true : undefined, "the revival")
+      expect(runOf(rebooted.writer, id).program).toBe("fake-b")
+      expect(runOf(rebooted.writer, id).pinned).toEqual(pinned!)
       await rebooted.host.rest(id, "person")
     }, 20_000)
 

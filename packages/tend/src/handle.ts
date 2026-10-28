@@ -565,6 +565,9 @@ export type ConversationSettingChange = {
 /** The wire carries the same closed shape plus its target. */
 export type ConversationConfigureInput = { id: string } & ConversationSettingChange
 
+/** The named ladder a conversation walks until it is unpinned. */
+export type SessionPinInput = { id: string; ladder: string }
+
 /** What a page left behind when it carried an item head-first: Tend's own
  *  count of what waits behind a content read, and the daemon's bounded
  *  witness for the whole text it was cut from (and for the words the hand
@@ -1400,6 +1403,15 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  sits settled; `false` lets the daemon's idle release stop it, its idle
      *  minutes counting from now. */
     keepAlive(id: string, keepAlive: boolean): Promise<void>
+    /** Verb: pin a conversation to a named ladder inside its station's
+     *  fence. It walks only that ladder, moving to its best free rung at
+     *  the next idle, until it is unpinned. The person always may; an agent
+     *  only through an action its station declares. */
+    pin(input: SessionPinInput): Promise<void>
+    /** Verb: give a pinned conversation back to its station's ladder; it
+     *  moves to that ladder's best free rung at the next idle. Unpinning an
+     *  unpinned conversation is a no-op. */
+    unpin(id: string): Promise<void>
     /** Verb: send a coordination message to a session's mailbox. The author
      *  is stamped from the caller's credential, never from input. The send
      *  ends at a durable commit; the daemon then delivers the message to

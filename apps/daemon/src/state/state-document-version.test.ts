@@ -1037,7 +1037,7 @@ describe("the named-ladders rung", () => {
     expect(restored.document.agents).toEqual({ default: WORK, ladders: { default: { ...fallback, stations: ["workers", "prs"] } }, release: { afterIdleMinutes: 15 } })
     const ledger = { at: NOW, marks: [{ program: "claude-code", account: "work" }] }
     const events: readonly RoutingEvent[] = [{ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "rejected" } }, { kind: "wake" }, { kind: "idle" }]
-    const standings: readonly Standing[] = [WORK, PERSONAL, TEND_BASE].map((route) => ({ route, home: { kind: "ladder" } }))
+    const standings: readonly Standing[] = [WORK, PERSONAL, TEND_BASE].map((route) => ({ route, home: { kind: "ladder", ladder: "default" } }))
     const walks = (ladder: Ladder) => standings.flatMap((standing) => events.map((event) => decide({ standing, event, ladder, fence: ALLOW_EVERYTHING, ledger })))
     for (const stationId of ["workers", "prs"]) {
       expect(walks(stationLadderOf(restored.document.agents, stationId)!)).toEqual(walks(fallback))

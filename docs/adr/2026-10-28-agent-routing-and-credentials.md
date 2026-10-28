@@ -54,8 +54,8 @@ injected clock.
   station offers the program and that its model is within the price cap it
   decides every rung a walk may take. It is checked when a ladder is written
   (a ladder serving a station it crosses is refused, naming the station), at
-  every walk, at spawn, and, once the pin lands, at a pin. A station that
-  declares none has the allow-everything fence.
+  every walk, at spawn, and at a pin. A station that declares none has the
+  allow-everything fence.
 - **Resolution at the boundary**: a spawn is resolved once, where it lands
   (`resolveStationLaunch`). Naming a program but no credential, it takes the
   credential of its station's ladder's first rung on that program (`own`
@@ -63,10 +63,18 @@ injected clock.
   ladder's first rung, never the policy's `default` for a station a ladder
   names. The fence then checks the result, and a crossing spawn is refused
   naming the station.
-- **Home**: the ladder a conversation walks back up, recorded on its run as
-  `home { kind: "ladder" }` once a limit moves it below the top. A **pin**
-  (fallback case 5) will name a ladder chosen by hand and hold it until
-  unpinned.
+- **Home**: the named ladder a conversation walks back up, recorded on its
+  run as `home { kind: "ladder" }` once a limit moves it below the top. The
+  station's assigned ladder is the default home; a **pin** names another.
+- **Pin**: `sessions.pin { id, ladder }` records `pinned { ladder, by, at }`
+  on the conversation's run, and `sessions.unpin { id }` removes it. A pinned
+  conversation walks only its pinned ladder's rungs, inside its station's
+  fence, until it is unpinned; a pin to a ladder the fence forbids is
+  refused, naming the fence. Pin and unpin each move the conversation at its
+  next idle to the best free rung of the ladder it now walks. Model or
+  effort changes, a hand move and `sessions.configure` never pin or unpin.
+  The person always may pin; an agent only through an action its station
+  declares (`pinActions.pinLadder` from `tend/kit`), never by a direct call.
 
 `decide({ standing, event, ladder, fence, ledger })` answers `stay`,
 `move { to, why }` or `hold { until }`:
@@ -77,7 +85,9 @@ injected clock.
    moves.
 2. On an idle or a wake, if any rung ranked above the current one is free,
    move to the best free rung. A held conversation whose own route freed
-   first stays and asks its refused prompt again.
+   first stays and asks its refused prompt again. An idle conversation off
+   its home ladder (just pinned or unpinned) moves onto it whatever the
+   ladder's rules say about going back.
 3. Moves happen between turns only. The host arms one timer for held,
    released and running conversations at the next moment a decision could
    change, and releases moves through one queue per target credential, two
@@ -92,10 +102,13 @@ in the host adapter.
   first; held and running conversations follow the same rule.
 - A reset releases conversations gradually, so a reset not yet effective is
   seen on two conversations, not on all of them.
-- Until the pin lands, a hand move keeps `home`, and the conversation still
-  moves up when a higher rung frees.
+- A hand move keeps `home`, and the conversation still moves up when a
+  higher rung of the ladder it walks frees. Only a pin keeps a conversation
+  off its station's ladder: a sensitive-code conversation pinned to
+  `us-only` (tend-base, then tend-backup) falls to tend-backup on a budget
+  limit and comes back to tend-base at the reset, never to Claude Code.
 - A single `fallback` written before named ladders became the ladder
   `default`, serving every station the document held (state rung 32 → 33);
   every station walks it as it walked the fallback.
-- The pin and Brian's own ladders and fences are fallback cases 5 and 6;
-  each fills one of these words without a new mechanism.
+- Brian's own ladders and fences are fallback case 6; it fills these words
+  without a new mechanism.

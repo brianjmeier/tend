@@ -41,6 +41,7 @@ const HERE: AgentPolicyHost = {
       { id: "claude-code", label: "Claude Code", state: "ready", available: true, efforts: ["low", "medium", "high", "xhigh", "max"], catalog: catalogOf([{ value: "claude-opus-5-5", label: "Opus 5.5" }, { value: "claude-sonnet-5", label: "Sonnet 5" }]) },
       { id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: { status: "unavailable", message: "Codex's catalog is unavailable; retry shortly.", models: { models: [] } } },
     ],
+    pinnable: [],
   }, {
     stationId: "prs",
     title: "PRs",
@@ -48,6 +49,7 @@ const HERE: AgentPolicyHost = {
     override: { program: "codex", effort: "low" },
     effective: { program: "codex", effort: "low" },
     programs: [{ id: "codex", label: "Codex", state: "ready", available: true, efforts: ["minimal", "low", "medium", "high", "xhigh"], catalog: null }],
+    pinnable: [],
   }],
   accounts: [
     { program: "claude-code", name: "own", state: "own" },

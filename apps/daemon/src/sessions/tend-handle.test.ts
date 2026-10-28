@@ -62,6 +62,8 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     withdrawMail: refuse,
     show: refuse,
     keepAlive: refuse,
+    pin: refuse,
+    unpin: refuse,
     rest: refuse,
     send: refuse,
     relay: refuse,

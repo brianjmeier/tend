@@ -1090,6 +1090,7 @@ test("Settings › Agents renders the daemon's agent policy view and Credentials
           hosts: [{ machine: "local", local: true, ladders: {}, handoff: "compact-on-target", accounts: [{ program: "pi", name: "own", state: "own" }], stations: [{
             stationId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
             programs: [{ id: "pi", label: "Pi", state: "installed", available: true, catalog: null }],
+            pinnable: [],
           }] }],
           unreachable: [],
         }),

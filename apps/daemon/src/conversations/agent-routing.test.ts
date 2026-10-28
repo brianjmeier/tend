@@ -4,7 +4,7 @@ import type { FallbackRules, UsageLimit } from "../../../../packages/tend/src/in
 import type { CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import { freeAt, RATE_LIMIT_HOLD_MS } from "./agent-availability"
 import { isExhausted, isSameAccount, type ExhaustionLedger } from "./agent-policy"
-import { ALLOW_EVERYTHING, allowed, decide, ladderCrossing, markLeft, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type Route, type RoutingEvent, type Standing } from "./agent-routing"
+import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, ladderCrossing, ladderNamesWithin, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type Route, type RoutingEvent, type Standing } from "./agent-routing"
 
 const RULES: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
 const BUDGET_AT_MIDNIGHT_UTC: readonly CredentialAvailability[] = [{ kind: "scheduled", window: "budget", at: "00:00", zone: "UTC" }]
@@ -14,6 +14,9 @@ const PERSONAL: Route = { program: "claude-code", account: "personal", model: { 
 const TEND_BASE: Route = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
 const TEND_BACKUP: Route = { program: "pi", account: "tend-backup", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
 const WORKERS: Ladder = { rungs: [WORK, PERSONAL, TEND_BASE, TEND_BACKUP], rules: RULES }
+const US_ONLY: Ladder = { rungs: [TEND_BASE, TEND_BACKUP], rules: RULES }
+const LADDERS: Readonly<Record<string, Ladder>> = { workers: WORKERS, "us-only": US_ONLY }
+const WORKERS_HOME = { kind: "ladder", ladder: "workers" } as const
 
 const inBuenosAires = (wall: string): number => Date.parse(`${wall}-03:00`)
 const iso = (ms: number): string => new Date(ms).toISOString()
@@ -29,7 +32,7 @@ const availabilityOf = (route: Route): readonly CredentialAvailability[] => rout
 
 describe("a Workers conversation's day", () => {
   const walk = () => {
-    let standing: Standing = { route: WORK, home: { kind: "ladder" } }
+    let standing: Standing = { route: WORK, home: WORKERS_HOME }
     const marks: Mark[] = []
     const at = (nowMs: number, event: RoutingEvent): Decision => {
       if (event.kind === "limit") marks.push(markLeft(standing.route, event.limit, nowMs, availabilityOf(standing.route), false))
@@ -70,7 +73,7 @@ describe("a Workers conversation's day", () => {
   })
 
   test("a conversation on tend-base whose account 2 frees before account 1 moves up to account 2, then to account 1", () => {
-    const standing: Standing = { route: TEND_BASE, home: { kind: "ladder" } }
+    const standing: Standing = { route: TEND_BASE, home: WORKERS_HOME }
     const marks: Mark[] = [
       { program: "claude-code", account: "work", window: "five_hour", until: iso(inBuenosAires("2026-10-28T18:00")) },
       { program: "claude-code", account: "personal", window: "five_hour", until: iso(inBuenosAires("2026-10-28T16:00")) },
@@ -79,6 +82,60 @@ describe("a Workers conversation's day", () => {
     expect(at(inBuenosAires("2026-10-28T16:05"))).toEqual({ kind: "move", to: PERSONAL, why: { kind: "freed" } })
     expect(decide({ standing: { ...standing, route: PERSONAL }, event: { kind: "idle" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, inBuenosAires("2026-10-28T18:05")) }))
       .toEqual({ kind: "move", to: WORK, why: { kind: "freed" } })
+  })
+})
+
+describe("a conversation pinned to a named ladder", () => {
+  const walkOn = (pinned: string | undefined) => {
+    let standing: Standing = { route: TEND_BASE, home: undefined }
+    const marks: Mark[] = [{ program: "claude-code", account: "work", window: "five_hour", until: iso(inBuenosAires("2026-10-28T16:30")) }]
+    const walked = homeLadderOf({ pinned, station: "workers", ladders: LADDERS })!
+    const at = (nowMs: number, event: RoutingEvent): Decision => {
+      if (event.kind === "limit") marks.push(markLeft(standing.route, event.limit, nowMs, availabilityOf(standing.route), false))
+      const decision = decide({ standing, event, ladder: walked.ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, nowMs) })
+      if (decision.kind === "move") standing = { route: decision.to, home: { kind: "ladder", ladder: walked.name } }
+      return decision
+    }
+    return { at, route: () => standing.route, ladder: walked.name }
+  }
+
+  test("pinned to us-only on tend-base: a budget 429 moves it to tend-backup, the reset brings it back, and freed Claude work leaves it on tend-base", () => {
+    const day = walkOn("us-only")
+    expect(day.ladder).toBe("us-only")
+    expect(day.at(inBuenosAires("2026-10-28T15:10"), { kind: "limit", limit: spent("budget") })).toMatchObject({ kind: "move", to: TEND_BACKUP })
+    expect(day.at(inBuenosAires("2026-10-28T20:00"), { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(day.at(inBuenosAires("2026-10-28T21:01"), { kind: "idle" })).toEqual({ kind: "move", to: TEND_BASE, why: { kind: "freed" } })
+    expect(day.at(inBuenosAires("2026-10-28T21:30"), { kind: "idle" })).toEqual({ kind: "stay" })
+    expect(day.route()).toEqual(TEND_BASE)
+  })
+
+  test("unpinned, the same conversation walks its station's ladder: a 429 leaves for Claude, and it climbs to freed Claude work", () => {
+    const day = walkOn(undefined)
+    expect(day.ladder).toBe("workers")
+    expect(day.at(inBuenosAires("2026-10-28T15:10"), { kind: "limit", limit: spent("budget") })).toMatchObject({ kind: "move", to: PERSONAL })
+    expect(day.at(inBuenosAires("2026-10-28T16:31"), { kind: "idle" })).toEqual({ kind: "move", to: WORK, why: { kind: "freed" } })
+  })
+
+  test("a conversation off its home ladder moves onto that ladder's best free rung at the next idle, even under rules that do not go back", () => {
+    const stays: Ladder = { ...US_ONLY, rules: { ...RULES, returnOnReset: false } }
+    expect(decide({ standing: { route: WORK, home: { kind: "ladder", ladder: "us-only" } }, event: { kind: "idle" }, ladder: stays, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], Date.parse("2026-10-28T12:00:00.000Z")) }))
+      .toEqual({ kind: "move", to: TEND_BASE, why: { kind: "freed" } })
+  })
+
+  test("the walk names its pin, else its station's ladder, and none when the name is unknown", () => {
+    expect(homeLadderOf({ pinned: "us-only", station: "workers", ladders: LADDERS })).toEqual({ name: "us-only", ladder: US_ONLY })
+    expect(homeLadderOf({ pinned: undefined, station: "workers", ladders: LADDERS })).toEqual({ name: "workers", ladder: WORKERS })
+    expect(homeLadderOf({ pinned: undefined, station: undefined, ladders: LADDERS })).toBeUndefined()
+  })
+
+  test("a pin to a ladder outside the station's fence is refused, naming the fence", () => {
+    const piOnly: Fence = { programs: ["pi"] }
+    expect(pinRefusalOf({ ladder: "workers", ladders: LADDERS, station: "sensitive", fence: piOnly }))
+      .toBe('The ladder "workers" crosses the fence of the station "sensitive": its rung 1 crosses it: the agent "claude-code" is outside its fence.')
+    expect(pinRefusalOf({ ladder: "us-only", ladders: LADDERS, station: "sensitive", fence: piOnly })).toBeUndefined()
+    expect(pinRefusalOf({ ladder: "eu-only", ladders: LADDERS, station: "sensitive", fence: piOnly }))
+      .toBe('There is no ladder named "eu-only"; the ladders are "workers", "us-only".')
+    expect(ladderNamesWithin(LADDERS, piOnly)).toEqual(["us-only"])
   })
 })
 
@@ -91,7 +148,7 @@ describe("decide", () => {
 
   test("rules that do not go back never move a conversation up", () => {
     const ladder: Ladder = { ...WORKERS, rules: { ...RULES, returnOnReset: false } }
-    expect(decide({ standing: { route: TEND_BASE, home: { kind: "ladder" } }, event: { kind: "idle" }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) })).toEqual({ kind: "stay" })
+    expect(decide({ standing: { route: TEND_BASE, home: WORKERS_HOME }, event: { kind: "idle" }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf([], NOW) })).toEqual({ kind: "stay" })
   })
 
   test("nothing free holds until the first rung frees, or until a probe or a sign-in tells when no rung has a time", () => {
@@ -101,18 +158,18 @@ describe("decide", () => {
       { program: "pi", account: "tend-base", window: "budget", until: null },
       { program: "pi", account: "tend-backup", window: "budget", until: iso(NOW + 7_200_000) },
     ]
-    expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "limit", limit: spent("budget") }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW) }))
+    expect(decide({ standing: { route: TEND_BACKUP, home: WORKERS_HOME }, event: { kind: "limit", limit: spent("budget") }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW) }))
       .toEqual({ kind: "hold", until: NOW + 600_000 })
     const untimed = marks.map((mark) => ({ ...mark, until: null }))
-    expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "wake" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(untimed, NOW) }))
+    expect(decide({ standing: { route: TEND_BACKUP, home: WORKERS_HOME }, event: { kind: "wake" }, ladder: WORKERS, fence: ALLOW_EVERYTHING, ledger: ledgerOf(untimed, NOW) }))
       .toEqual({ kind: "hold", until: null })
   })
 
   test("a held conversation whose own rung frees first stays and goes on; one whose higher rung frees moves there", () => {
     const marks: Mark[] = [{ program: "claude-code", account: "work", window: "five_hour", until: iso(NOW + 600_000) }]
-    expect(decide({ standing: { route: PERSONAL, home: { kind: "ladder" } }, event: { kind: "wake" }, ladder: { ...WORKERS, rungs: [WORK, PERSONAL] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW) }))
+    expect(decide({ standing: { route: PERSONAL, home: WORKERS_HOME }, event: { kind: "wake" }, ladder: { ...WORKERS, rungs: [WORK, PERSONAL] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW) }))
       .toEqual({ kind: "stay" })
-    expect(decide({ standing: { route: PERSONAL, home: { kind: "ladder" } }, event: { kind: "wake" }, ladder: { ...WORKERS, rungs: [WORK, PERSONAL] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW + 600_001) }))
+    expect(decide({ standing: { route: PERSONAL, home: WORKERS_HOME }, event: { kind: "wake" }, ladder: { ...WORKERS, rungs: [WORK, PERSONAL] }, fence: ALLOW_EVERYTHING, ledger: ledgerOf(marks, NOW + 600_001) }))
       .toEqual({ kind: "move", to: WORK, why: { kind: "freed" } })
   })
 
@@ -129,7 +186,7 @@ describe("decide", () => {
     expect(allowed(piOnly, WORK)).toBe('the agent "claude-code" is outside its fence')
     expect(allowed(piOnly, TEND_BASE)).toBeUndefined()
     expect(allowed(ALLOW_EVERYTHING, WORK)).toBeUndefined()
-    expect(decide({ standing: { route: TEND_BACKUP, home: { kind: "ladder" } }, event: { kind: "idle" }, ladder: WORKERS, fence: piOnly, ledger: ledgerOf([], NOW) }))
+    expect(decide({ standing: { route: TEND_BACKUP, home: WORKERS_HOME }, event: { kind: "idle" }, ladder: WORKERS, fence: piOnly, ledger: ledgerOf([], NOW) }))
       .toEqual({ kind: "move", to: TEND_BASE, why: { kind: "freed" } })
   })
 
@@ -196,7 +253,7 @@ describe("over any day of reasons and resets", () => {
       const fence = FENCES[random(FENCES.length)]!
       const rungs = WORKERS.rungs.filter((rung) => allowed(fence, rung) === undefined)
       let nowMs = Date.parse("2026-10-28T12:00:00.000Z")
-      let standing: Standing = { route: rungs[0]!, home: { kind: "ladder" } }
+      let standing: Standing = { route: rungs[0]!, home: WORKERS_HOME }
       let isHeld = false
       const marks: Mark[] = []
       for (let step = 0; step < 40; step += 1) {

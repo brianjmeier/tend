@@ -204,7 +204,7 @@ const AGENT_HOST: AgentPolicyHost = {
   local: false,
   ladders: {},
   handoff: "compact-on-target",
-  stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", programs: [program("claude-code", "Claude Code"), program("codex", "Codex")] }],
+  stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", programs: [program("claude-code", "Claude Code"), program("codex", "Codex")], pinnable: [] }],
   accounts: [
     { program: "claude-code", name: "own", state: "own", exhausted: { window: "signed_out", until: null } },
     { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },

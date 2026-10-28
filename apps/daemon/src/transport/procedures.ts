@@ -49,6 +49,7 @@ import {
   AGENT_BASE_TOOLS,
   isAgentBaseCall,
   type ConversationConfigureInput,
+  type SessionPinInput,
   type ConversationDraftInput,
   type ConversationForkInput,
   type ConversationSteerInput,
@@ -753,6 +754,14 @@ export const buildProcedures = (options: {
       requireUser(execution)
       const body = input as Record<string, unknown>
       await user.keepAlive(body.id as string, body.keepAlive as boolean)
+    },
+    "sessions.pin": async (input, execution) => {
+      requireUser(execution)
+      await user.pin(input as SessionPinInput)
+    },
+    "sessions.unpin": async (input, execution) => {
+      requireUser(execution)
+      await user.unpin((input as Record<string, unknown>).id as string)
     },
     "sessions.prompt": async (input, execution) => {
       requireUser(execution)

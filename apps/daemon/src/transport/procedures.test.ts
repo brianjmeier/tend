@@ -88,9 +88,16 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   > = []
   const machineDiscards: UploadedFile[] = []
   const drafts: Array<{ id: string; draft: string }> = []
+  const pins: Array<{ id: string; ladder: string | null; by?: unknown }> = []
   sessions.wireConversations({
     draft: async (id: string, draft: string) => {
       drafts.push({ id, draft })
+    },
+    pin: async (id: string, ladder: string, by: unknown) => {
+      pins.push({ id, ladder, by })
+    },
+    unpin: async (id: string) => {
+      pins.push({ id, ladder: null })
     },
     markUnreachableActions: () => {},
   } as never)
@@ -105,6 +112,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     machineUploads,
     machineDiscards,
     drafts,
+    pins,
     procedures: buildProcedures({
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       ...extra,
@@ -666,6 +674,37 @@ describe("the user's session procedures", () => {
         surprise: true,
       }),
     ).rejects.toThrow(/surprise/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("the person pins and unpins a conversation; an agent's own call is refused, and a station's pin action pins as that station", async () => {
+    const { writer, sessions, procedures, pins } = await openWorld()
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: [{
+          id: "sess-pin", callsign: "called-sess-pin", identityRevision: 0, displayName: "Sensitive", alive: false, machine: "local", terminal: "pi",
+          terminalSessionId: null, token: "pin-token", launch: { executable: "pi" }, card: { station: null, agent: null }, asks: [],
+          run: { kind: "conversation" as const, keepAlive: false, rest: { kind: "none" as const }, program: "pi", sessionFile: "/state/sess-pin.jsonl", summary: { status: "exited" as const, revision: 0, epoch: 1, pendingRequests: 0 } },
+        }],
+      })),
+    }))
+    const agent = { caller: { kind: "agent" as const, sessionId: "sess-pin", callsign: "called-sess-pin", stationId: "workers", token: "t" } }
+
+    await procedures["sessions.pin"]!({ id: "sess-pin", ladder: "us-only" })
+    await procedures["sessions.unpin"]!({ id: "sess-pin" })
+    await expect(procedures["sessions.pin"]!({ id: "sess-pin", ladder: "us-only" }, agent)).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["sessions.unpin"]!({ id: "sess-pin" }, agent)).rejects.toThrow(/cannot reach that procedure/)
+    await sessions.verbsFor("workers").pin({ id: "sess-pin", ladder: "us-only" })
+    await expect(sessions.verbsFor("other").pin({ id: "sess-pin", ladder: "us-only" })).rejects.toThrow(/pins only its own sessions/)
+    await expect(procedures["sessions.pin"]!({ id: "sess-pin" })).rejects.toThrow(/ladder/)
+
+    expect(pins).toEqual([
+      { id: "sess-pin", ladder: "us-only", by: { kind: "person" } },
+      { id: "sess-pin", ladder: null },
+      { id: "sess-pin", ladder: "us-only", by: { kind: "station", station: "workers" } },
+    ])
     await runtime.dispose(); await writer.close()
   })
 
@@ -2611,6 +2650,7 @@ describe("Settings › Agents procedures", () => {
               catalog: { status: "unavailable", message: "The model catalog is unavailable; retry shortly.", commands: { commands: [] }, models: { models: [] }, thinkingLevels: { levels: [] }, stats: null },
             },
           ],
+          pinnable: ["default"],
         }],
         accounts: [
           { program: "claude-code", name: "own", state: "own", availability: [] },

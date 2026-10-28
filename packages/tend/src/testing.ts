@@ -92,6 +92,8 @@ export type TestConversation = {
   /** Whether the daemon's idle release passes it over: what the spawn
    *  asked, until `keepAlive` changes it. */
   keepAlive: boolean
+  /** The named ladder it walks, as `pin` set it and `unpin` cleared it. */
+  pinned?: string
   /** The composer's unsent words, as the daemon keeps them. */
   draft?: string
   /** What the spawn asked for, verbatim. */
@@ -148,6 +150,10 @@ export type ConversationTestKit = {
     show(id: string): Promise<void>
     /** Changes whether the daemon's idle release passes the lane over. */
     keepAlive(id: string, keepAlive: boolean): Promise<void>
+    /** Records the ladder the lane is pinned to. */
+    pin(input: { id: string; ladder: string }): Promise<void>
+    /** Clears the lane's pin. */
+    unpin(id: string): Promise<void>
     /** Rests the lane: its program stops, the lane stays, revivable. */
     rest(id: string): Promise<void>
     /** Replaces the lane's unsent composer words. */
@@ -473,6 +479,12 @@ export const conversationTestKit = (): ConversationTestKit => {
       },
       keepAlive: async (id, keepAlive) => {
         get(id).keepAlive = keepAlive
+      },
+      pin: async ({ id, ladder }) => {
+        get(id).pinned = ladder
+      },
+      unpin: async (id) => {
+        delete get(id).pinned
       },
       rest: async (id) => {
         const lane = get(id)

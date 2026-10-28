@@ -8,7 +8,7 @@ import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
-import type { PromptRequestRecord, StationRecord } from "../state/state-document"
+import type { ConversationPinnedBy, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationLaunch, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, type Fence } from "../conversations/agent-fence"
@@ -80,6 +80,7 @@ import type {
   AgentProgram,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
+  SessionPinInput,
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
@@ -387,6 +388,8 @@ export type UserSessionVerbs = {
   rename(id: string, rename: SessionRename): Promise<void>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
+  pin(input: SessionPinInput): Promise<void>
+  unpin(id: string): Promise<void>
   rest(id: string): Promise<void>
   desk(id: string, desk: string | null): Promise<void>
   draw(id: string, card: unknown): Promise<void>
@@ -507,6 +510,8 @@ export type ConversationCustody = {
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string, by: TurnStopper): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
+  pin(id: string, ladder: string, by: ConversationPinnedBy): Promise<void>
+  unpin(id: string): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
     id: string,
@@ -3797,6 +3802,20 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     await conversationsOr().keepAlive(id, keepAlive)
   }
 
+  const pinSession = async (input: SessionPinInput, withinStationId?: string, lease?: MutationLease): Promise<void> => {
+    decodeTendToolInput("sessions.pin", input)
+    requireOwnedConversation(input.id, withinStationId, "a station pins only its own sessions")
+    lease?.assertLive()
+    await conversationsOr().pin(input.id, input.ladder, withinStationId === undefined ? { kind: "person" } : { kind: "station", station: withinStationId })
+  }
+
+  const unpinSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
+    decodeTendToolInput("sessions.unpin", { id })
+    requireOwnedConversation(id, withinStationId, "a station unpins only its own sessions")
+    lease?.assertLive()
+    await conversationsOr().unpin(id)
+  }
+
   const rememberDesk = async (
     id: string,
     desk: string | null,
@@ -4200,6 +4219,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       },
       show: (id) => showSession(id, stationId, lease),
       keepAlive: (id, keepAlive) => keepSessionAlive(id, keepAlive, stationId, lease),
+      pin: (input) => pinSession(input, stationId, lease),
+      unpin: (id) => unpinSession(id, stationId, lease),
       rest: (id) => restSession(id, stationId, lease),
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
@@ -4252,6 +4273,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       rename: (id, identity) => renameSession(id, identity),
       show: (id) => showSession(id),
       keepAlive: (id, keepAlive) => keepSessionAlive(id, keepAlive),
+      pin: (input) => pinSession(input),
+      unpin: (id) => unpinSession(id),
       rest: (id) => restSession(id),
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),

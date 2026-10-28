@@ -90,6 +90,8 @@ export interface TendBoardConversation {
   readonly interruptedTurn?: ConversationInterruption
   /** The daemon released it after its idle time: the next words wake it. */
   readonly released?: true
+  /** The named ladder it walks until it is unpinned. */
+  readonly pinned?: { readonly ladder: string }
   readonly model?: string
   readonly thinkingLevel?: string
   readonly contextPercent?: number
@@ -489,6 +491,10 @@ export interface TendSessionVerbsPort {
     identity: { displayName: string; subtitle?: string | null; refs?: WireSessionRef[] | null; expectedIdentityRevision: number },
   ) => Promise<void>
   readonly desk: (id: string, desk: string | null) => Promise<void>
+  /** Pin the conversation to a named ladder its station's fence allows. */
+  readonly pin: (id: string, ladder: string) => Promise<void>
+  /** Give the conversation back to its station's ladder. */
+  readonly unpin: (id: string) => Promise<void>
   readonly answerAsk: (id: string, input: SessionAnswerAskInput) => Promise<void>
   /** Put a board shape of the session in front of the person: the session's Desk shows it. */
   readonly reveal: (id: string, what: { readonly board: string; readonly shape: string }) => Promise<void>
@@ -786,6 +792,8 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   deleteArchived: noDaemon,
   rename: noDaemon,
   desk: noDaemon,
+  pin: noDaemon,
+  unpin: noDaemon,
   answerAsk: noDaemon,
   reveal: noDaemon,
   askOpen: noDaemon,

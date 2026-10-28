@@ -306,6 +306,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "askFollowThrough",
     "useAskFollowThrough",
     "boardActions",
+    "pinActions",
     "boardTable",
     "readDestination",
     "readWholeBoard",

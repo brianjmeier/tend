@@ -600,6 +600,33 @@ describe("decodeStateDocument", () => {
     )
   })
 
+  test("a conversation's pin round-trips with who set it, and a pin naming no ladder refuses", () => {
+    const document = populatedDocument()
+    const pinnedBy = (pinned: unknown): unknown => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: [{
+          ...rawSession(station.sessions[0]!),
+          run: {
+            kind: "conversation" as const,
+            keepAlive: false, rest: { kind: "none" as const },
+            program: "pi",
+            sessionFile: "/state/conversations/sess-c9.jsonl",
+            summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
+            home: { kind: "ladder" as const },
+            pinned,
+          },
+        }],
+      })),
+    })
+    const byPerson = pinnedBy({ ladder: "us-only", by: { kind: "person" }, at: "2026-10-28T16:00:00.000Z" })
+    const byStation = pinnedBy({ ladder: "us-only", by: { kind: "station", station: "upkeep" }, at: "2026-10-28T16:00:00.000Z" })
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(byPerson)))).toEqual(byPerson as StateDocument)
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(byStation)))).toEqual(byStation as StateDocument)
+    expect(() => decodeStateDocument(JSON.parse(JSON.stringify(pinnedBy({ ladder: "", by: { kind: "person" }, at: "2026-10-28T16:00:00.000Z" }))))).toThrow("pinned.ladder must not be empty")
+  })
+
   test("a conversation's worn configuration round-trips in both shapes: the record's first, and the settings a program declared worn", () => {
     const document = populatedDocument()
     const conversation = (configured: unknown): StateDocument => ({

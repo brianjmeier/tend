@@ -370,6 +370,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-215 — A shutdown's let-gos are noted as shutdown's, not filed as trouble](upkeep/issues/215-shutdown-let-gos-are-shutdown-notes-not-errors.md) | bug | done |
 | [UPK-216 — A sent New worker draft is finished: the next New worker press starts a new Worker](upkeep/issues/216-a-sent-new-worker-draft-is-finished.md) | bug | done |
 | [UPK-217 — Answers to a board's questions are drafted beside its comments and go out with one Send](upkeep/issues/217-board-answers-draft-and-send-with-comments.md) | bug | done |
+| [UPK-218 — Pin a conversation to a named ladder; the pin holds until unpinned](upkeep/issues/218-pin-a-conversation-to-a-named-ladder.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

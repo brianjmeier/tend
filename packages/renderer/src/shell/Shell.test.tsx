@@ -122,6 +122,8 @@ const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
   delete: async () => {},
   deleteArchived: async () => ({ deleted: 0, alreadyDeleting: 0, refused: [] }),
   desk: async () => {},
+  pin: async () => {},
+  unpin: async () => {},
   answerAsk: async () => {},
   reveal: async () => {},
   askOpen: async () => ({ url: "https://example.test/sign-in" }),

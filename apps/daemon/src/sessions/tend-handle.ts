@@ -17,6 +17,7 @@ import type {
   BoardReadInput,
   ConversationAgentInfoAnswer,
   ConversationConfigureInput,
+  SessionPinInput,
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
@@ -137,6 +138,8 @@ export type SessionVerbs = {
   identity(id: string): Promise<SessionIdentityAt>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
+  pin(input: SessionPinInput): Promise<void>
+  unpin(id: string): Promise<void>
   rest(id: string): Promise<void>
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
   relay(input: SessionRelayInput, running: StationMailRun): Promise<SessionSendAnswer>
@@ -221,6 +224,8 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   withdrawMail: () => notBuilt("withdrawMail"),
   show: () => notBuilt("show"),
   keepAlive: () => notBuilt("keepAlive"),
+  pin: () => notBuilt("pin"),
+  unpin: () => notBuilt("unpin"),
   rest: () => notBuilt("rest"),
   send: () => notBuilt("send"),
   relay: () => notBuilt("relay"),
@@ -694,6 +699,14 @@ export const makeTendHandle = (options: {
       keepAlive: async (id, keepAlive) => {
         assertLive()
         return sessionVerbs.keepAlive(id, keepAlive)
+      },
+      pin: async (input) => {
+        assertLive()
+        return sessionVerbs.pin(input)
+      },
+      unpin: async (id) => {
+        assertLive()
+        return sessionVerbs.unpin(id)
       },
       rest: async (id) => {
         assertLive()

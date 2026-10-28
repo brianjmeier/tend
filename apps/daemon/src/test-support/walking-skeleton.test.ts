@@ -677,6 +677,8 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.rest",
       "sessions.show",
       "sessions.keepAlive",
+      "sessions.pin",
+      "sessions.unpin",
       "sessions.send",
       "sessions.prompt",
       "sessions.draft",

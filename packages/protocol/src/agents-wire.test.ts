@@ -48,6 +48,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         override: { model: { provider: "litellm", modelId: "sol" } },
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog }],
+        pinnable: [],
       }],
       accounts: [
         { program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },

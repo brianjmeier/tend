@@ -661,6 +661,23 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "sessions.pin",
+    kind: "verb",
+    description: "Pin a conversation to a named ladder its station's fence allows: it walks only that ladder's rungs, moving to the best free one at its next idle, until it is unpinned. Model or effort changes and sessions.configure never pin or unpin. A ladder the fence forbids is refused, naming the fence.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "ladder"],
+      properties: { id: nonEmptyStringToolSchema, ladder: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.unpin",
+    kind: "verb",
+    description: "Give a pinned conversation back to its station's ladder: it moves to that ladder's best free rung at its next idle. An unpinned conversation is left as it is.",
+    input: sessionIdInputSchema,
+  },
+  {
     name: "sessions.send",
     kind: "verb",
     description:

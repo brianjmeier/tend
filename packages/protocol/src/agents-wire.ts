@@ -56,6 +56,8 @@ export type AgentStationRow = {
   readonly launchPreview?: AgentLaunchPreview
   readonly refusal?: string
   readonly programs: readonly AgentStationProgram[]
+  /** The ladders this station's fence lets its conversations be pinned to. */
+  readonly pinnable: readonly string[]
 }
 
 type AgentHost = { readonly machine: string; readonly local: boolean }
@@ -217,6 +219,7 @@ const stationOf = (value: unknown): AgentStationRow => {
     ...optional(station, "launchPreview", (value, where) => decodeLaunchPreview(value, where, refuse)),
     ...optional(station, "refusal", expectString),
     programs: listOf(station.programs, programOf),
+    pinnable: station.pinnable === undefined ? [] : listOf(station.pinnable, (entry) => expectNonEmptyString(entry, "pinnable")),
   }
 }
 

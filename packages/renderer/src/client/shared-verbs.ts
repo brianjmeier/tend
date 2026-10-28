@@ -577,6 +577,12 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
       },
+      pin: async (id, ladder) => {
+        await call("sessions.pin", { id, ladder })
+      },
+      unpin: async (id) => {
+        await call("sessions.unpin", { id })
+      },
       answerAsk: async (id, input) => {
         await call("sessions.answerAsk", { id, ...input })
       },

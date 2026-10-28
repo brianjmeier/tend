@@ -2690,6 +2690,8 @@ const unstagedVerbs = {
   archive: refuseSpeakably,
   rename: refuseSpeakably,
   desk: () => Promise.resolve(),
+  pin: () => Promise.resolve(),
+  unpin: () => Promise.resolve(),
   answerAsk: () => Promise.resolve(),
   reveal: () => Promise.resolve(),
   askOpen: () => Promise.resolve({ url: "https://example.test/sign-in" }),
@@ -2859,7 +2861,7 @@ const agentsClient: FakeTendClientOptions = (() => {
     default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" },
     ladders: {},
     handoff: "compact-on-target",
-    stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" }, programs }],
+    stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", effective: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" }, programs, pinnable: [] }],
     accounts: [{ program: "claude-code", name: "own", state: "own" }, { program: "codex", name: "own", state: "own" }],
   })
   let listing: AgentPolicyListing = {

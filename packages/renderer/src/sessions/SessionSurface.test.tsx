@@ -225,6 +225,8 @@ const neverVerbs = {
   delete: async () => {},
   deleteArchived: async () => ({ deleted: 0, alreadyDeleting: 0, refused: [] }),
   desk: async () => {},
+  pin: async () => {},
+  unpin: async () => {},
   answerAsk: async () => {},
   reveal: async () => {},
   askOpen: async () => ({ url: "https://example.test/sign-in" }),
@@ -3547,6 +3549,19 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     } finally {
       setScreenWidth(1440)
     }
+  })
+
+  test("a pinned conversation shows the ladder it is pinned to beside its provider, and Unpin gives it back", async () => {
+    const unpinned: string[] = []
+    const home = glance({ program: "pi", programLabel: "Pi", pinned: { ladder: "us-only" } })
+    const client = createFakeTendClient(
+      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
+      { chat: chatPort({ status: "idle", items: [] }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {}, unpin: async (id) => { unpinned.push(id) } } },
+    )
+    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
+    expect(await view.findByText("Pinned to us-only")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Unpin" }))
+    await waitFor(() => expect(unpinned).toEqual([home.id]))
   })
 
   test("an authored program's own mark is drawn from the glance", async () => {

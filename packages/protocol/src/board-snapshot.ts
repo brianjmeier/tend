@@ -46,6 +46,7 @@ export type WireConversationSummary = ConversationSummary & {
   asks: AskCounts
   interruptedTurn?: ConversationInterruption
   released?: true
+  pinned?: { ladder: string }
   programLabel?: string
   programIcon?: string
   boards?: BoardsRecord
