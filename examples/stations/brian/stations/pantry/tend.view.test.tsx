@@ -42,10 +42,10 @@ test("the address is host:port, never the URL with its password", () => {
 	expect(view.container.textContent).not.toContain("postgres:postgres@");
 });
 
-test("a holder shows its name, and a gone one shows gone with its id", () => {
-	const { view } = mount([instance({ leases: [lease({ name: "THE-6327 fix" }), lease({ id: "l-2", holder: "sess-096ba7d7-f2c0", name: "gone · sess-096ba7d7-f2c0" })] })]);
+test("a holder shows its name, and one off the board shows its id", () => {
+	const { view } = mount([instance({ leases: [lease({ name: "THE-6327 fix" }), lease({ id: "l-2", holder: "sess-096ba7d7-f2c0", name: "off the board · sess-096ba7d7-f2c0" })] })]);
 	expect(view.getByText("THE-6327 fix")).toBeTruthy();
-	expect(view.getByText("gone · sess-096ba7d7-f2c0")).toBeTruthy();
+	expect(view.getByText("off the board · sess-096ba7d7-f2c0")).toBeTruthy();
 });
 
 test("a ready or paused database's row shows no error; a failed one's does", () => {

@@ -6,6 +6,7 @@ import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, removeLeaseEnv, restoreDatabaseConfig, writeLeaseEnv } from "./lib/database-config";
 import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, snapshotClone, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
+import { ordinal } from "./lib/text";
 import { runChecked, type ManagedCommandRunner } from "./lib/managed-command";
 import type { WorkerTend } from "./lib/worker-delegation";
 import {
@@ -30,7 +31,7 @@ import {
 import { settleOnce } from "./lib/request-pass";
 import { inAgentShell } from "./lib/shell-agent";
 import { isExited } from "./lib/session-life";
-import { answeredGone } from "./lib/session-gone";
+import { answeredGone, answeredRunning } from "./lib/session-gone";
 
 type Seed = NonNullable<DatabaseAdapter["seed"]>;
 type Snapshot = Awaited<ReturnType<typeof snapshotClone>>;
@@ -94,12 +95,6 @@ export const PAUSE_GRACE_MS = 30 * 60_000;
 
 const HELD_ELSEWHERE = "One .env serves one database, and another Worker standing in this checkout holds it. Call database again: if this checkout's database cannot serve you, Workers stands you in a clone of your own.";
 
-const ordinal = (n: number): string => {
-	const teen = n % 100 >= 11 && n % 100 <= 13;
-	const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
-	return `${n}${suffix}`;
-};
-
 const choiceOf = (request: StationRequest): LeaseChoice => {
 	try {
 		const asked = leaseAskOf(request.input);
@@ -122,6 +117,8 @@ export const createDatabases = (deps: {
 	workers: string;
 	holderOf(sessionId: string): Promise<DatabaseHolder | null>;
 	liveHolders(): Promise<string[]>;
+	/** Holders whose Workers record says their case is done or closed. */
+	finishedHolders(): Promise<string[]>;
 	commandsOf(tend: WorkerTend): ManagedCommandRunner;
 	/** Stands the Worker in a checkout of its own; the answer's sentence says where it stands and why. */
 	ownCheckout(tend: WorkerTend, sessionId: string): Promise<{ note: string }>;
@@ -141,7 +138,7 @@ export const createDatabases = (deps: {
 	const isSeedingFor = (sessionId: string, slot: string): boolean => [...seeding.values()].some((held) => held.sessionId === sessionId && held.slot === slot);
 	let renewedAt = Number.NEGATIVE_INFINITY;
 	let renewedFor = "";
-	const exitedSince = new Map<string, number>();
+	const restingSince = new Map<string, number>();
 	const goneHolders = new Set<string>();
 
 	const adapterOf = (holder: DatabaseHolder): DatabaseAdapter => {
@@ -458,26 +455,36 @@ export const createDatabases = (deps: {
 		return goneHolders.has(holder);
 	};
 
-	const renewAskOf = async (tend: WorkerTend, sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[]; names: Record<string, string> }> => {
+	const isResting = async (tend: WorkerTend, holder: string, session: BoardSession | undefined, finished: ReadonlySet<string>): Promise<boolean> => {
+		if (session === undefined) {
+			const sessionAwait = tend.sessions.await;
+			return sessionAwait === undefined || !(await answeredRunning(sessionAwait, holder));
+		}
+		return isExited(session) || (finished.has(holder) && session.conversation?.status !== "running");
+	};
+
+	const renewAskOf = async (tend: WorkerTend, sessions: readonly BoardSession[]): Promise<{ holders: string[]; paused: string[]; pausedSince: Record<string, string>; names: Record<string, string> }> => {
 		const board = new Map(sessions.map((session) => [session.id, session]));
+		const finished = new Set(await deps.finishedHolders());
 		const standing: string[] = [];
 		for (const holder of await deps.liveHolders()) if (board.has(holder) || !(await isGone(tend, holder))) standing.push(holder);
-		for (const holder of [...exitedSince.keys()].filter((held) => !standing.includes(held))) exitedSince.delete(holder);
+		for (const holder of [...restingSince.keys()].filter((held) => !standing.includes(held))) restingSince.delete(holder);
 		for (const holder of standing) {
-			const session = board.get(holder);
-			if (session === undefined || !isExited(session)) exitedSince.delete(holder);
-			else if (!exitedSince.has(holder)) exitedSince.set(holder, now());
+			if (!(await isResting(tend, holder, board.get(holder), finished))) restingSince.delete(holder);
+			else if (!restingSince.has(holder)) restingSince.set(holder, now());
 		}
 		const isPaused = (holder: string): boolean => {
-			const since = exitedSince.get(holder);
+			const since = restingSince.get(holder);
 			return since !== undefined && now() - since >= PAUSE_GRACE_MS;
 		};
+		const paused = standing.filter(isPaused);
 		const names = Object.fromEntries(standing.flatMap((holder) => {
 			const session = board.get(holder);
 			const name = session === undefined ? undefined : nameOf(session);
 			return name === undefined ? [] : [[holder, name]];
 		}));
-		return { holders: standing.filter((holder) => !isPaused(holder)), paused: standing.filter(isPaused), names };
+		const pausedSince = Object.fromEntries(paused.map((holder) => [holder, new Date(restingSince.get(holder) ?? now()).toISOString()]));
+		return { holders: standing.filter((holder) => !isPaused(holder)), paused, pausedSince, names };
 	};
 
 	const tick = async (tend: WorkerTend & { sessions: Mail }, ctx: { requests: readonly StationRequest[]; asked: readonly StationRequest[]; sessions: readonly BoardSession[] }): Promise<void> => {
@@ -497,7 +504,7 @@ export const createDatabases = (deps: {
 		const worn = new Map<string, string>();
 		ctx.asked.filter(isPendingLease).forEach((request, index) => {
 			const holder = holderSessionOf(request);
-			const word = progressOf(request.outcome) ?? "waiting for a database";
+			const word = (progressOf(request.outcome) ?? "waiting for a database").split(";")[0]!;
 			if (holder !== undefined) worn.set(holder, index === 0 ? word : `${word} (${ordinal(index + 1)})`);
 		});
 		for (const [holder, chip] of databaseRestoreChips(await deps.writes.list())) worn.set(holder, chip);
@@ -508,6 +515,16 @@ export const createDatabases = (deps: {
 };
 
 export type Databases = ReturnType<typeof createDatabases>;
+
+type Supervised = { sessionId: string | null; supervisor: string | null };
+
+export const holderReleaseRefusal = (caller: { kind: "user" } | { kind: "agent"; sessionId: string }, holder: string, workers: readonly Supervised[]): string | null => {
+	const supervisor = workers.find((worker) => worker.sessionId === holder)?.supervisor ?? null;
+	if (caller.kind === "user" || caller.sessionId === holder || caller.sessionId === supervisor) return null;
+	return supervisor === null
+		? `Only ${holder} itself or the person may release ${holder}'s databases.`
+		: `Only ${holder} itself, its supervisor ${supervisor}, or the person may release ${holder}'s databases.`;
+};
 
 export const refuseDatabaseDrift = async (runner: ManagedCommandRunner, holder: DatabaseHolder | null, adapters: readonly DatabaseAdapter[]): Promise<void> => {
 	if (holder === null) return;

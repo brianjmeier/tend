@@ -25,7 +25,7 @@ import {
 	type Need,
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
-import { countWord, listOf } from "./lib/text";
+import { countWord, listOf, ordinal } from "./lib/text";
 import { blockOfPort, databasePortOf, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
@@ -664,11 +664,13 @@ export const createPantry = (deps: PoolDeps) => {
 	const serveRenew = async (pass: RequestPass, state: PoolState, request: StationRequest): Promise<PoolState> => {
 		let holders: ReadonlySet<string>;
 		let paused: ReadonlySet<string>;
+		let pausedSince: Readonly<Record<string, string>>;
 		let names: Readonly<Record<string, string>> | null;
 		try {
 			const ask = renewAskOf(request.input);
 			holders = new Set(ask.holders);
 			paused = new Set(ask.paused);
+			pausedSince = ask.pausedSince;
 			names = ask.names;
 		} catch (error) {
 			await refuse(pass, request, messageOf(error));
@@ -683,12 +685,12 @@ export const createPantry = (deps: PoolDeps) => {
 		const named = (lease: Lease): Lease => {
 			if (names === null) return lease;
 			const { sessionId } = lease.holder;
-			const name = names[sessionId] ?? (lease.holder.name === sessionId ? `gone · ${sessionId}` : lease.holder.name);
+			const name = names[sessionId] ?? (lease.holder.name === sessionId ? `off the board · ${sessionId}` : lease.holder.name);
 			return { ...lease, holder: { ...lease.holder, name } };
 		};
 		const kept = (lease: Lease): Lease => {
 			if (holders.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: null, kept: false });
-			if (paused.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: lease.pausedAt ?? at });
+			if (paused.has(lease.holder.sessionId)) return named({ ...lease, renewedAt: at, pausedAt: lease.pausedAt ?? pausedSince[lease.holder.sessionId] ?? at });
 			return lease;
 		};
 		return released({ ...state, leases: state.leases.map(kept) }, state.leases.filter(isUnknown).map((lease) => lease.id), "Workers no longer names its holder");
@@ -897,7 +899,7 @@ export const createPantry = (deps: PoolDeps) => {
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
 			...(instance.state !== "failed" || instance.error === undefined ? {} : { error: instance.error }),
 			...(waitingForMemory.has(memoryKeyOf(instance.id)) ? { waitingForMemory: true as const } : {}),
-			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined, paused: lease.pausedAt !== null, kept: lease.kept })),
+			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.pausedAt ?? lease.grantedAt, configured: lease.configured !== undefined, paused: lease.pausedAt !== null, kept: lease.kept })),
 		})),
 		queue: pending
 			.filter((request) => request.kind === PANTRY_LEASE && !state.leases.some((lease) => lease.request === request.id))
@@ -925,13 +927,23 @@ export const createPantry = (deps: PoolDeps) => {
 		return [[lease.request, waitingForMemory.has(key) ? "memory" : "starting"]];
 	};
 
+	const minuteOf = (at: string): string => `${at.slice(0, 16).replace("T", " ")}Z`;
+	const holdingWords = (state: PoolState): string => {
+		const holding = state.leases.filter((lease) => lease.request === undefined && state.instances.some((instance) => instance.id === lease.instance && isRunning(instance)));
+		const held = holding.map((lease) => `${lease.holder.name} (session ${lease.holder.sessionId}, ${lease.pausedAt === null ? `working since ${minuteOf(lease.grantedAt)}` : `paused since ${minuteOf(lease.pausedAt)}`})`);
+		return held.length === 0 ? "no lease holds a running database" : `running for ${held.join(", ")}`;
+	};
+	const roomWords = (state: PoolState, place: number): string => `${WAITING_WORDS.room}, ${ordinal(place)} in line; ${holdingWords(state)}`;
+
 	const waitWords = (id: string, waitingFor: WaitingFor): string => (waitingFor === "disk" ? diskNotes.get(id) ?? WAITING_WORDS.disk : WAITING_WORDS[waitingFor]);
 
 	const waitsNoted = async (requestPass: PantryPass, stillPending: readonly StationRequest[], state: PoolState): Promise<void> => {
 		const waits = new Map([...waiting, ...state.leases.flatMap((lease) => startingFor(state, lease))]);
-		for (const request of stillPending.filter((candidate) => candidate.kind === PANTRY_LEASE && isFromWorkers(candidate))) {
+		const asks = stillPending.filter((candidate) => candidate.kind === PANTRY_LEASE && isFromWorkers(candidate));
+		const line = asks.filter((request) => waits.get(request.id) === "room").sort((one, other) => Date.parse(one.openedAt) - Date.parse(other.openedAt));
+		for (const request of asks) {
 			const waitingFor = waits.get(request.id);
-			const note = waitingFor === undefined ? null : waitWords(request.id, waitingFor);
+			const note = waitingFor === undefined ? null : waitingFor === "room" ? roomWords(state, line.indexOf(request) + 1) : waitWords(request.id, waitingFor);
 			if (progressOf(request.outcome) !== note) await requestPass.tend.requests.progress({ id: request.id, note });
 		}
 	};

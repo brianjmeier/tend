@@ -32,7 +32,7 @@ export type Leased = { lease: string; instance: string; mode: LeaseMode; needs: 
 export type ReleaseAsk = { holder: string } | { holder: string; slot: string } | { lease: string };
 export type Released = { released: string[] };
 
-export type RenewAsk = { holders: string[]; paused: string[]; names: Record<string, string> | null };
+export type RenewAsk = { holders: string[]; paused: string[]; pausedSince: Record<string, string>; names: Record<string, string> | null };
 export type Renewed = { renewed: string[] };
 
 export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
@@ -95,13 +95,16 @@ export const releaseAskOf = (value: unknown): ReleaseAsk => {
 
 const isNames = (value: unknown): value is Record<string, string> => isRecord(value) && Object.values(value).every(isWord);
 
+const isSince = (value: unknown): value is Record<string, string> => isRecord(value) && Object.values(value).every((at) => typeof at === "string" && !Number.isNaN(Date.parse(at)));
+
 export const renewAskOf = (value: unknown): RenewAsk => {
 	const paused = isRecord(value) && value.paused !== undefined ? value.paused : [];
 	const names = isRecord(value) && value.names !== undefined ? value.names : null;
-	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord) || !Array.isArray(paused) || !paused.every(isWord) || !(names === null || isNames(names))) {
-		throw new Error("Pantry reads a renew as { holders: [session ids], paused?: [session ids], names?: { session id: its name } }.");
+	const pausedSince = isRecord(value) && value.pausedSince !== undefined ? value.pausedSince : {};
+	if (!isRecord(value) || !Array.isArray(value.holders) || !value.holders.every(isWord) || !Array.isArray(paused) || !paused.every(isWord) || !(names === null || isNames(names)) || !isSince(pausedSince)) {
+		throw new Error("Pantry reads a renew as { holders: [session ids], paused?: [session ids], pausedSince?: { session id: ISO time it rested from }, names?: { session id: its name } }.");
 	}
-	return { holders: [...value.holders], paused: [...paused], names: names === null ? null : { ...names } };
+	return { holders: [...value.holders], paused: [...paused], pausedSince: { ...pausedSince }, names: names === null ? null : { ...names } };
 };
 
 export const renewedOf = (value: unknown): Renewed => {

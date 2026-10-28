@@ -90,6 +90,7 @@ const world = async () => {
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => standing.map((holder) => holder.sessionId),
+		finishedHolders: async () => [],
 		ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); },
 		writes: createDatabaseWrites({ root: state }),
 		sleep: async (ms) => { await clock.advance(ms); await pantryPass(); },

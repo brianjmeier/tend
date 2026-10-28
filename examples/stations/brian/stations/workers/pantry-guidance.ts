@@ -38,6 +38,8 @@ so load that file for what you run against it:
 set -a; . ./.pantry/a.env; set +a. With fresh: true it gets the same standard
 seed as main before Workers answers. Give one back with
 releaseDatabase { lease }; releaseDatabase with no lease gives back all of them.
+A Worker you delegated that is finished gives its databases back when you call
+releaseDatabase { holder: its session id }.
 
 Pantry's refusal says whose trouble it is. "Your source is broken" means the
 fix is in your checkout: do what the refusal says, then ask again. Asking

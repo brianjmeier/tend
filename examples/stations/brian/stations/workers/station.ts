@@ -84,7 +84,7 @@ import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, slotsIn, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./lib/recovery-actions";
 import { WORKERS_SETTINGS } from "./settings";
-import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder, type LeaseChoice } from "./database";
+import { createDatabases, DATABASE_WAIT_MS, databaseInput, holderReleaseRefusal, refuseDatabaseDrift, type DatabaseHolder, type LeaseChoice } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { installSupabaseShim, shimDirectoryOf } from "./supabase-shim";
 import { DATABASE_CONFIGURE, isNeed, isSlot, MAIN_SLOT, type LeaseMode, type Need } from "./lib/pantry-protocol";
@@ -421,6 +421,10 @@ export const createWorkersStation = (
 		workers: id,
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
+		finishedHolders: async () => {
+			const entries = [...(await roster.entries()), ...(await prsRoster.entries())];
+			return entries.flatMap((entry) => (entry.sessionId !== undefined && (entry.done !== undefined || entry.leaving !== undefined || entry.departed === true) ? [entry.sessionId] : []));
+		},
 		ownCheckout: async (tend, sessionId) => {
 			const commands = seams.commands?.(tend) ?? profile.execution.commands(tend);
 			const carrier = createWorkCarrier({ runner: commands });
@@ -453,11 +457,16 @@ export const createWorkersStation = (
 						},
 					},
 					releaseDatabase: {
-						description: "Give back a database you hold from the Pantry station (an isolated one is dropped): name its lease, or name none to give back every one. Releasing main puts your .env back.",
+						description: "Give back a database you hold from the Pantry station (an isolated one is dropped): name its lease, or name none to give back every one. Releasing main puts your .env back. Name a holder (a session id) to give back that Worker's databases instead: its supervisor and the person may.",
 						access: "all" as const,
-						input: { lease: databaseInput.lease },
-						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { lease?: string }, ctx: ActionProps) =>
-							databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it."), input.lease === undefined ? undefined : slotOf(input.lease)),
+						input: { lease: databaseInput.lease, holder: { type: "string", description: "The session id of a Worker you supervise whose databases to give back; leave it out for your own." } },
+						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { lease?: string; holder?: string }, ctx: ActionProps) => {
+							const slot = input.lease === undefined ? undefined : slotOf(input.lease);
+							if (input.holder === undefined) return databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it, or by naming its holder."), slot);
+							const refusal = holderReleaseRefusal(callerOf(ctx.caller), input.holder, standing?.workers ?? []);
+							if (refusal !== null) throw new Error(refusal);
+							return databases.release(tend.requests, input.holder, slot);
+						},
 					},
 				}
 			: {};

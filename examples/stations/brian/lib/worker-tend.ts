@@ -66,7 +66,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			status?: "ok" | "unavailable"; sourceProgram?: string; sourceSessionId?: string;
 		}>;
 		await?(input: {
-			session: { id: string; until: "resting" | "gone" };
+			session: { id: string; until: "resting" | "gone" | "running" };
 			timeoutMs?: number;
 		}): Promise<SessionAwaitAnswer>;
 		send(input: { id: string; body: string; delivery: "queue" | "steer"; when: "now"; requestId: string; tags?: string[] }): Promise<unknown>;

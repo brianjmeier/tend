@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { requestTestKit, type RequestTestKit } from "tend/testing";
 
-import { createDatabases, DATABASE_WAIT_MS, refuseDatabaseDrift, type DatabaseHolder } from "./database";
+import { createDatabases, DATABASE_WAIT_MS, holderReleaseRefusal, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { monorepo } from "./lib/database-adapters/monorepo";
 import { configureClone, createDatabaseWrites, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
@@ -56,6 +56,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		standing = standing.map((holder) => (holder.sessionId === sessionId ? { ...holder, cwd: checkout } : holder));
 		return { note: ownCheckoutNote };
 	};
+	const finished = new Set<string>();
 	let minted = 0;
 	const ran: { argv: readonly string[]; cwd: string | undefined; env: string; vars: Readonly<Record<string, string>> | undefined; pending: boolean; timeoutMs: number | undefined }[] = [];
 	let runResult = { exitCode: 0, stdout: "", stderr: "" };
@@ -83,6 +84,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => { const holders = standing.map((holder) => holder.sessionId); await whileReadingHolders(); return holders; },
+		finishedHolders: async () => [...finished],
 		ownCheckout: async (_tend, sessionId) => { ownCheckoutAsk = sessionId; return ownCheckoutStep(sessionId); },
 		sleep: async (ms) => { await clock.advance(ms); await pantryStep(kit); },
 		now: clock.now,
@@ -110,7 +112,8 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		while (jobs.length > 0) await jobs.shift();
 	};
 	const gone = new Set<string>();
-	const sessionAwait = async ({ session }: { session: { id: string } }) => (gone.has(session.id) ? { kind: "session" } : { kind: "timeout" });
+	const running = new Set<string>();
+	const sessionAwait = async ({ session }: { session: { id: string; until: string } }) => ((session.until === "gone" ? gone : running).has(session.id) ? { kind: "session" } : { kind: "timeout" });
 	const tend = { requests: kit.handle("workers"), sessions: { send, await: sessionAwait }, manage } as unknown as WorkerTend;
 	let board: { id: string; alive: boolean; displayName?: string; conversation?: { status: string } }[] = [];
 	const tick = () => databases.tick(tend, { ...kit.props("workers"), sessions: board });
@@ -141,7 +144,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	};
 	let releaseRuns = () => {};
 	const holdRuns = () => { runGate = new Promise((resolve) => { releaseRuns = resolve; }); return () => releaseRuns(); };
-	return { goneFromTend: (sessionId: string) => { gone.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
+	return { goneFromTend: (sessionId: string) => { gone.add(sessionId); }, runningElsewhere: (sessionId: string) => { running.add(sessionId); }, finish: (sessionId: string) => { finished.add(sessionId); }, ran, seeds, holdRuns, scriptRuns: (...steps: { ms?: number; exitCode?: number; stderr?: string }[]) => { runSteps = steps.map((step) => ({ ms: step.ms ?? 0, exitCode: step.exitCode ?? 0, stderr: step.stderr ?? "" })); }, pantryPass: () => pantryStep(kit), failRuns: (stderr: string) => { runResult = { exitCode: 1, stdout: "", stderr }; }, kit, clone, databases, tend, tick, onBoard, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
 };
 
 const pantryServes = (session: string, leaseId = "l-1") => {
@@ -745,11 +748,23 @@ describe("giving databases back", () => {
 		expect(await s.store.of(s.clone)).toBeUndefined();
 	});
 
+	test("a supervisor releases its finished child's databases; an unrelated session is refused and told who may", async () => {
+		const s = await setup([{ sessionId: "child", station: "workers", cwd: "/clones/c", repository: "monorepo" }]);
+		const workers = [{ sessionId: "child", supervisor: "parent" }, { sessionId: "parent", supervisor: null }];
+		expect(holderReleaseRefusal({ kind: "agent", sessionId: "parent" }, "child", workers)).toBeNull();
+		expect(holderReleaseRefusal({ kind: "user" }, "child", workers)).toBeNull();
+		expect(holderReleaseRefusal({ kind: "agent", sessionId: "child" }, "child", workers)).toBeNull();
+		expect(holderReleaseRefusal({ kind: "agent", sessionId: "stranger" }, "child", workers)).toBe("Only child itself, its supervisor parent, or the person may release child's databases.");
+		expect(holderReleaseRefusal({ kind: "agent", sessionId: "stranger" }, "orphan", workers)).toBe("Only orphan itself or the person may release orphan's databases.");
+		await s.databases.release(s.tend.requests, "child");
+		expect(s.kit.props("pantry").requests).toMatchObject([{ kind: "release", input: { holder: "child" } }]);
+	});
+
 	test("the loop renews every standing holder's leases once per ten minutes and forgets the answers", async () => {
 		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
 		await s.tick();
 		await s.tick();
-		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [], names: {} }]);
+		expect(s.kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: {} }]);
 		const [renew] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: renew!.id, result: { renewed: [] } });
 		await s.later(10 * 60_000);
@@ -766,19 +781,20 @@ describe("a holder that exited", () => {
 	test("a Worker exited past the grace is named paused on the next renew, and named live the moment it comes back", async () => {
 		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
 		s.onBoard([{ id: "worker-a", alive: true, displayName: "THE-6327 fix", conversation: { status: "exited" } }]);
+		s.runningElsewhere("reviewer");
 		await s.tick();
 		await s.later(29 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], names: { "worker-a": "THE-6327 fix" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: { "worker-a": "THE-6327 fix" } });
 		await s.later(60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], names: { "worker-a": "THE-6327 fix" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { "worker-a": "THE-6327 fix" } });
 		const asked = renews(s).length;
 		await s.tick();
 		expect(renews(s)).toHaveLength(asked);
 		s.onBoard([{ id: "worker-a", alive: true, displayName: "THE-6327 fix", conversation: { status: "running" } }]);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], names: { "worker-a": "THE-6327 fix" } });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a", "reviewer"], paused: [], pausedSince: {}, names: { "worker-a": "THE-6327 fix" } });
 	});
 
 	test("a dead terminal counts as exited, and a Worker idle at its prompt does not", async () => {
@@ -787,18 +803,54 @@ describe("a holder that exited", () => {
 		await s.tick();
 		await s.later(30 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"], names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-b"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: {} });
 	});
 
 	test("a holder Tend says is gone, though its roster entry stands, is no longer renewed, so Pantry releases its lease", async () => {
 		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
 		s.onBoard([]);
+		s.runningElsewhere("reviewer");
 		s.goneFromTend("worker-a");
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], pausedSince: {}, names: {} });
 		await s.later(60 * 60_000);
 		await s.tick();
-		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], names: {} });
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: [], pausedSince: {}, names: {} });
+	});
+
+	test("a holder off this board that Tend never says is gone is paused after the grace, never renewed as working, and paused since it left", async () => {
+		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: "/clones/r", repository: "monorepo" }]);
+		s.onBoard([{ id: "reviewer", alive: true, displayName: "PR 3997 review", conversation: { status: "idle" } }]);
+		await s.tick();
+		await s.later(30 * 60_000);
+		await s.tick();
+		expect(renews(s).at(-1)).toEqual({ holders: ["reviewer"], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { reviewer: "PR 3997 review" } });
+		await s.later(24 * 60 * 60_000);
+		await s.tick();
+		expect(renews(s).at(-1)).toMatchObject({ holders: ["reviewer"], paused: ["worker-a"] });
+	});
+
+	test("a holder off this board whose session Tend says is running stays working", async () => {
+		const s = await setup();
+		s.onBoard([]);
+		s.runningElsewhere("worker-a");
+		await s.tick();
+		await s.later(60 * 60_000);
+		await s.tick();
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a"], paused: [], pausedSince: {}, names: {} });
+	});
+
+	test("a Worker whose case is finished is paused after the grace though its session sits idle, and works again once it runs", async () => {
+		const s = await setup();
+		s.onBoard([{ id: "worker-a", alive: true, displayName: "sunny-jaguar", conversation: { status: "idle" } }]);
+		s.finish("worker-a");
+		await s.tick();
+		await s.later(30 * 60_000);
+		await s.tick();
+		expect(renews(s).at(-1)).toEqual({ holders: [], paused: ["worker-a"], pausedSince: { "worker-a": "1970-01-01T00:00:00.000Z" }, names: { "worker-a": "sunny-jaguar" } });
+		s.onBoard([{ id: "worker-a", alive: true, displayName: "sunny-jaguar", conversation: { status: "running" } }]);
+		await s.tick();
+		expect(renews(s).at(-1)).toEqual({ holders: ["worker-a"], paused: [], pausedSince: {}, names: { "worker-a": "sunny-jaguar" } });
 	});
 });
 

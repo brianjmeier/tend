@@ -58,8 +58,12 @@ answers the lease with the connect info.
   the work it had not committed. A checkout Workers cannot name is the ask that
   is still refused (no roster record, no managed-clone metadata).
 - **Running cap** — Pantry runs at most `maxRunning` databases at once (8
-  unless set). A start past it waits ("waiting for another database to stop")
-  without asking for memory. Under the cap each start waits for its
+  unless set). A start past it waits without asking for memory, and its
+  progress names its place in line and every lease holding a running database:
+  "waiting for another database to stop, 2nd in line; running for <name>
+  (session <id>, working since <time>), …". The asking Worker can then ask that
+  session or its supervisor, who may give it back with
+  `releaseDatabase { holder }` (the person may too). Under the cap each start waits for its
   machine's memory (`tend.memory.ask`, the bytes its need takes, no time
   limit). While a start waits for either, Pantry stops its longest-idle shared
   database and keeps its data. A start that fails anyway is refused with
@@ -112,7 +116,10 @@ answers the lease with the connect info.
   event names its port, when it failed and the first line of why. One a lease
   still names waits for that lease to be released or asked again.
 - **Holders that exited** — Workers' renew names its holders in two lists:
-  `holders` (working) and `paused` (exited past Workers' 30-minute grace). A
+  `holders` (working) and `paused` (resting past Workers' 30-minute grace: its
+  session exited; its case is done or closed and it is not running; or it is
+  off Workers' board and Tend does not answer that it is running), with
+  `pausedSince` naming when each began to rest. A
   database whose holders are all paused is stopped with its data kept; a shared
   one keeps running while any holder works. A paused holder that is named
   working again, or asks for its database again, has it started before the
@@ -121,7 +128,8 @@ answers the lease with the connect info.
   Keep press on a paused row stops that clock until its holder works again.
   The renew also carries `names`, each holder Workers can see by its session's
   name, and the page shows that name; a holder known only by its raw id reads
-  "gone · <id>". A lease whose holder the renew names in neither list (Workers no
+  "off the board · <id>", and a paused row's age counts from when its holder
+  began to rest. A lease whose holder the renew names in neither list (Workers no
   longer stands it) is released at once, unless it was granted after the
   renew was asked. The page shows each holder as working or paused and each
   database's disk and address (`host:port`, never the URL); a long holder name
