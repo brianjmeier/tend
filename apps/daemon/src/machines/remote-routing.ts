@@ -410,7 +410,7 @@ export const createRemoteProcedureRouter = (options: {
         invocationIdOf(execution) !== undefined &&
         isMachineUnavailable(error, target.machineId)
       ) {
-        throw new ProcedureInfrastructureFailure(messageOf(error))
+        throw new ProcedureInfrastructureFailure(messageOf(error), { cause: error })
       }
       throw error
     }
@@ -1005,7 +1005,7 @@ export const createRemoteProcedureRouter = (options: {
           invocationIdOf(execution) !== undefined &&
           isMachineUnavailable(error, machineId)
         ) {
-          throw new ProcedureInfrastructureFailure(messageOf(error))
+          throw new ProcedureInfrastructureFailure(messageOf(error), { cause: error })
         }
         throw error
       }

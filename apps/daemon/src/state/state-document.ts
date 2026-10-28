@@ -1,6 +1,7 @@
 import { cloneStationDefaults, cloneComposer, sameVisibleStation, type FrameCondition, type ConversationSummary, type WireStationDefaults, type StationActionFacts, type ComposerRecord, type WireConversationSummary, type WireSession, type WireStation, type WireMachinePin, type WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 import { IDENTITY_REVISION_MOVED } from "../../../../packages/tend/src/identity-revision"
 import { decodeIdentityRevisionMoved, wireOfIdentityRevisionMoved, type IdentityRevisionMovedWire } from "../../../../packages/protocol/src/identity-revision-wire"
+import type { MachineFailureWire } from "../machines/machine-failures"
 export { cloneStationDefaults, cloneComposer, sameVisibleStation } from "../../../../packages/protocol/src/board-snapshot"
 export type { FrameCondition, ConversationSummary, WireStationDefaults, StationActionFacts, ComposerRecord, WireConversationSummary, WireSession, WireStation, WireMachinePin, WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 
@@ -354,6 +355,7 @@ export type StoredInvocationAnswer =
       code: typeof IDENTITY_REVISION_MOVED
       moved: IdentityRevisionMovedWire
     }
+  | ({ outcome: "error" } & MachineFailureWire)
 
 export type ArchivedSessionRecord = {
   stationId: string

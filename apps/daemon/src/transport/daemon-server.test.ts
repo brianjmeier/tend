@@ -1332,11 +1332,27 @@ describe("POST /v1/rpc/<name>", () => {
     })
     const stamped = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi", invocationId: "prompt-1" })
     expect(stamped.status).toBe(500)
-    expect((await stamped.json()).error).toEqual({ message: 'The machine "brian@dev.internal" is unreachable.' })
+    expect((await stamped.json()).error).toEqual({ code: "machine-unavailable", message: 'The machine "brian@dev.internal" is unreachable.', machine: { id: "brian@dev.internal" } })
     expect(writer.current().invocations[userInvocationKey("prompt-1")]).toBeUndefined()
     const plain = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi" })
     expect(plain.status).toBe(400)
-    expect((await plain.json()).error).toEqual({ code: "machine-unavailable", message: 'The machine "brian@dev.internal" is unreachable.' })
+    expect((await plain.json()).error).toEqual({ code: "machine-unavailable", message: 'The machine "brian@dev.internal" is unreachable.', machine: { id: "brian@dev.internal" } })
+  })
+
+  test("a forwarded call that missed its deadline reaches the caller's channel as the remote machine's deadline, never as the local daemon", async () => {
+    const { socketPath } = await startTestDaemon({
+      "sessions.send": async () => {
+        throw new MachineUnavailable({ machineId: "brian_theoai_ai@dev-brian", reason: "deadline", waited: { procedure: "sessions.send", ms: 5_000 } })
+      },
+    })
+    const clock = testClock({ startsAt: 0 })
+    const client = createDaemonChannelClient({ now: clock.now, timers: clock.timers, socketPath, machineId: "local", report: () => {} })
+    const sentence = "brian_theoai_ai@dev-brian didn't answer sessions.send within 5 s; it may have been done — retry with the same requestId"
+    for (const input of [{ id: "s", requestId: "r-1", invocationId: "send-1" }, { id: "s", requestId: "r-1" }]) {
+      const failure = await client.rpc("sessions.send", input).catch((error: unknown) => error)
+      expect(failure).toBeInstanceOf(MachineUnavailable)
+      expect(failure).toMatchObject({ machineId: "brian_theoai_ai@dev-brian", reason: "deadline", message: sentence })
+    }
   })
 
   test("an own prototype-named procedure dispatches as ordinary data", async () => {

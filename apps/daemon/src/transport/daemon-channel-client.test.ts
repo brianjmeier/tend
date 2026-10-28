@@ -481,7 +481,7 @@ test("ordinary RPC and view deadlines do not retire an accepted silent channel",
   await accepted.promise
   await clock.advance(20)
   expect(await results).toEqual([
-    expect.objectContaining({ message: 'The machine "brian@dev.internal" is unreachable.' }),
+    expect.objectContaining({ message: "brian@dev.internal didn't answer host.sync within 0.02 s; it may have been done — retry with the same requestId" }),
     expect.objectContaining({ message: 'The machine "brian@dev.internal" is unreachable.' }),
   ])
   expect(transportFailures).toEqual([])
@@ -625,7 +625,7 @@ test("only a parked call may name a deadline past the flat unary one", async () 
   })
   const ordinary = client.rpc("sessions.await", {}).catch(error => error)
   await clock.advance(20)
-  expect(await ordinary).toMatchObject({ message: 'The machine "brian@dev.internal" is unreachable.' })
+  expect(await ordinary).toMatchObject({ reason: "deadline", waited: { procedure: "sessions.await", ms: 20 } })
   const parked = client.rpc("sessions.await", {}, { deadlineMs: 5_000 })
   await clock.advance(60)
   expect(await parked).toEqual({ kind: "timeout" })
@@ -2246,6 +2246,61 @@ test("a retried read is retried only once", async () => {
   expect(await read).toBeInstanceOf(MachineUnavailable)
   expect(world.callsTo("reports.list")).toEqual([7, 8])
   expect(world.clock.pending()).toEqual([])
+})
+
+const slowRemoteFixture = (answersOnAttempt: number) => {
+  const clock = testClock({ startsAt: 0 })
+  const sent: unknown[] = []
+  const delivered = new Set<string>()
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/slow-remote.sock", machineId: "brian_theoai_ai@dev-brian",
+    requestTimeoutMs: 5_000, timers: clock.timers, now: clock.now, report: () => {},
+    transportFailure: { snapshot: () => 7, failure: () => undefined, report: () => {} },
+    fetch: async (_url, init) => {
+      const body = JSON.parse(String(init.body)) as { requestId?: string }
+      sent.push(body)
+      if (body.requestId !== undefined) delivered.add(body.requestId)
+      if (sent.length >= answersOnAttempt) return Response.json({ delivery: "queue" })
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+      })
+    },
+  })
+  return { clock, client, sent, delivered }
+}
+
+test("a send that misses its deadline once is retried with the same requestId and answers success, delivered once", async () => {
+  const world = slowRemoteFixture(2)
+  const send = world.client.rpc("sessions.send", { id: "s", body: "resume", requestId: "r-1" })
+  await world.clock.advance(5_000)
+  expect(await send).toEqual({ delivery: "queue" })
+  expect(world.sent).toEqual([{ id: "s", body: "resume", requestId: "r-1" }, { id: "s", body: "resume", requestId: "r-1" }])
+  expect([...world.delivered]).toEqual(["r-1"])
+  expect(world.clock.pending()).toEqual([])
+})
+
+test("a send the remote never answers fails as that machine's deadline, naming the procedure and the wait", async () => {
+  const world = slowRemoteFixture(Number.POSITIVE_INFINITY)
+  const send = world.client.rpc("sessions.send", { id: "s", body: "resume", requestId: "r-1" }).catch((error: unknown) => error)
+  await world.clock.advance(5_000)
+  await world.clock.advance(5_000)
+  const failure = await send
+  expect(failure).toBeInstanceOf(MachineUnavailable)
+  expect(failure).toMatchObject({
+    machineId: "brian_theoai_ai@dev-brian",
+    reason: "deadline",
+    message: "brian_theoai_ai@dev-brian didn't answer sessions.send within 5 s; it may have been done — retry with the same requestId",
+  })
+  expect(world.sent).toHaveLength(2)
+  expect(world.clock.pending()).toEqual([])
+})
+
+test("a send without a requestId is not retried across a deadline", async () => {
+  const world = slowRemoteFixture(2)
+  const send = world.client.rpc("sessions.send", { id: "s", body: "resume" }).catch((error: unknown) => error)
+  await world.clock.advance(5_000)
+  expect(await send).toBeInstanceOf(MachineUnavailable)
+  expect(world.sent).toHaveLength(1)
 })
 
 test("the caller's abort still cancels a read waiting for, or riding, its retry", async () => {

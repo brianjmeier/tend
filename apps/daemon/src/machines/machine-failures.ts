@@ -1,17 +1,62 @@
 import * as Data from "effect/Data"
 
-import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
-import { machineUnreachableMessage } from "../runtime/product-copy"
+import { CONNECTION_FAILURE_REASONS, MACHINE_UNAVAILABLE_CODE, type ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { machineDeadlineMessage, machineUnreachableMessage } from "../runtime/product-copy"
 import { ManagedPhoneActivationDeferred } from "./managed-phone-activation"
 
 export class MachineUnavailable extends Data.TaggedError("MachineUnavailable")<{
   readonly machineId: string
   readonly reason?: ConnectionFailureReason
+  readonly waited?: MachineWait
   readonly cause?: unknown
 }> {
   get message(): string {
-    return machineUnreachableMessage(this.machineId)
+    return this.reason === "deadline" && this.waited !== undefined
+      ? machineDeadlineMessage(this.machineId, this.waited.procedure, this.waited.ms)
+      : machineUnreachableMessage(this.machineId)
   }
+}
+
+export type MachineWait = { readonly procedure: string; readonly ms: number }
+
+export type MachineFailureWire = {
+  readonly code: typeof MACHINE_UNAVAILABLE_CODE
+  readonly message: string
+  readonly machine: { readonly id: string; readonly reason?: ConnectionFailureReason; readonly waited?: MachineWait }
+}
+
+export const machineFailureWire = (error: MachineUnavailable, message: string): MachineFailureWire => ({
+  code: MACHINE_UNAVAILABLE_CODE,
+  message,
+  machine: {
+    id: error.machineId,
+    ...(error.reason === undefined ? {} : { reason: error.reason }),
+    ...(error.waited === undefined ? {} : { waited: error.waited }),
+  },
+})
+
+const PROCEDURE_NAME = /^[A-Za-z0-9._-]{1,128}$/
+
+const decodeWait = (value: unknown): MachineWait | undefined =>
+  isRecord(value) && Object.keys(value).length === 2 && typeof value.procedure === "string" &&
+    PROCEDURE_NAME.test(value.procedure) && Number.isSafeInteger(value.ms) && (value.ms as number) > 0
+    ? { procedure: value.procedure, ms: value.ms as number }
+    : undefined
+
+export const decodeMachineFailure = (code: unknown, machine: unknown): MachineUnavailable | undefined => {
+  if (code !== MACHINE_UNAVAILABLE_CODE || !isRecord(machine)) return undefined
+  const { id, reason, waited } = machine
+  if (typeof id !== "string" || id === "" || Buffer.byteLength(id) > 512 || /[\0\r\n]/.test(id)) return undefined
+  if (Object.keys(machine).some(key => key !== "id" && key !== "reason" && key !== "waited")) return undefined
+  if (reason !== undefined && !CONNECTION_FAILURE_REASONS.includes(reason as ConnectionFailureReason)) return undefined
+  const wait = waited === undefined ? undefined : decodeWait(waited)
+  if (waited !== undefined && wait === undefined) return undefined
+  return new MachineUnavailable({
+    machineId: id,
+    ...(reason === undefined ? {} : { reason: reason as ConnectionFailureReason }),
+    ...(wait === undefined ? {} : { waited: wait }),
+  })
 }
 
 export class RemoteDaemonNotReady extends MachineUnavailable {

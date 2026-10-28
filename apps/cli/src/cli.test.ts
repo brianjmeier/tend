@@ -480,6 +480,30 @@ describe("the commands", () => {
   })
 })
 
+describe("a forwarded call that times out (R-328)", () => {
+  const sentence = "brian_theoai_ai@dev-brian didn't answer sessions.send within 5 s; it may have been done — retry with the same requestId"
+  const timedOut = (status: number) => new Response(JSON.stringify({ error: {
+    code: "machine-unavailable", message: sentence,
+    machine: { id: "brian_theoai_ai@dev-brian", reason: "deadline", waited: { procedure: "sessions.send", ms: 5_000 } },
+  } }), { status, headers: { "content-type": "application/json" } })
+
+  test("names the machine that didn't answer and the procedure, never 'no daemon'", async () => {
+    for (const status of [500, 400]) {
+      const it = world({ "sessions.send": timedOut(status) })
+      expect(await runTendCli(["send", "sess-1", "resume", "--delivery", "queue", "--when", "now"], it.io)).toBe(EXIT_REFUSED)
+      expect(it.stderr()).toBe(`tend: ${sentence}\n`)
+    }
+  })
+
+  test("a machine that is unreachable says so by name", async () => {
+    const it = world({ "sessions.send": new Response(JSON.stringify({ error: {
+      code: "machine-unavailable", message: 'The machine "brian_theoai_ai@dev-brian" is unreachable.', machine: { id: "brian_theoai_ai@dev-brian", reason: "transport" },
+    } }), { status: 500, headers: { "content-type": "application/json" } }) })
+    expect(await runTendCli(["send", "sess-1", "resume", "--delivery", "queue", "--when", "now"], it.io)).toBe(EXIT_REFUSED)
+    expect(it.stderr()).toBe('tend: The machine "brian_theoai_ai@dev-brian" is unreachable.\n')
+  })
+})
+
 describe("stray arguments (R-119)", () => {
   test("a lone JSON object after call or action is the input; k=v still is", async () => {
     const it = world({ x: {}, "actions.s.n": {} })

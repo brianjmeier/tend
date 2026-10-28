@@ -2,9 +2,8 @@ import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { armDeadline, type ArmedDeadline } from "../../../../packages/protocol/src/deadline"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
-import { MachineUnavailable } from "../machines/machine-failures"
+import { MachineUnavailable, machineFailureWire } from "../machines/machine-failures"
 import { StationBuilding } from "../stations/station-building"
-import { MACHINE_UNAVAILABLE_CODE } from "../../../../packages/protocol/src/connection-state"
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -155,14 +154,16 @@ export const errorResponse = (
     { status: refusal?.status ?? 400 },
   )
 
-const infrastructureResponse = (failure?: unknown): Response =>
-  failure instanceof ProcedureInfrastructureFailure && failure.message !== ""
-    ? Response.json({ error: { message: failure.message } }, { status: 500 })
-    : new Response(null, { status: 500 })
+const infrastructureResponse = (failure?: unknown): Response => {
+  if (!(failure instanceof ProcedureInfrastructureFailure) || failure.message === "") return new Response(null, { status: 500 })
+  if (failure.cause instanceof MachineUnavailable) return Response.json({ error: machineFailureWire(failure.cause, failure.message) }, { status: 500 })
+  return Response.json({ error: { message: failure.message } }, { status: 500 })
+}
 
 const answerResponse = (answer: StoredInvocationAnswer): Response => {
   if (answer.outcome === "result") return Response.json(answer.result)
   if ("moved" in answer) return Response.json({ error: { code: answer.code, message: answer.message, moved: answer.moved } }, { status: 400 })
+  if ("machine" in answer) return Response.json({ error: { code: answer.code, message: answer.message, machine: answer.machine } }, { status: 400 })
   if (answer.code === undefined) return errorResponse(answer.message)
   return errorResponse(answer.message, { status: 400, code: answer.code })
 }
@@ -847,8 +848,8 @@ export const startDaemonServer = async (options: {
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
       if (error instanceof ProcedureInfrastructureFailure || error instanceof ConversationReadFailure) throw error
-      if ((error instanceof MachineUnavailable || error instanceof StationBuilding) && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message)
-      if (error instanceof MachineUnavailable) return { outcome: "error", message: speakable(error), code: MACHINE_UNAVAILABLE_CODE }
+      if ((error instanceof MachineUnavailable || error instanceof StationBuilding) && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message, { cause: error })
+      if (error instanceof MachineUnavailable) return { outcome: "error", ...machineFailureWire(error, speakable(error)) }
       if (isStationRefusal(error)) return { outcome: "error", message: speakable(error), code: error.code }
       if (isIdentityRevisionMoved(error)) return { outcome: "error", message: speakable(error), code: error.code, moved: wireOfIdentityRevisionMoved(error) }
       const refused = sessionRefusalCodeOf(error)

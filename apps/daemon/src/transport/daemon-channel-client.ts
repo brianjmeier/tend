@@ -8,7 +8,7 @@ import { withDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
+import { decodeMachineFailure, ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
 import { relateBuilds } from "../../../../packages/protocol/src/build-version"
 import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
@@ -50,7 +50,7 @@ import {
 import { reporterOf, type Report } from "../runtime/report"
 import { decodeAskCounts } from "../../../../packages/protocol/src/session-ask"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { retriesAcrossReconnect } from "./rpc-reads"
+import { retriesAcrossDeadline, retriesAcrossReconnect } from "./rpc-reads"
 
 type UnixFetch = (
   input: string | URL | Request,
@@ -728,9 +728,12 @@ export const createDaemonChannelClient = (options: {
     }
   }
 
+  const ownDeadline = (error: unknown): error is MachineUnavailable =>
+    error instanceof MachineUnavailable && error.machineId === options.machineId && error.reason === "deadline" && error.waited === undefined
+
   const retriesOnNextGeneration = (error: unknown, generation: number | undefined, callerSignal: AbortSignal | undefined): generation is number =>
     generation !== undefined && callerSignal?.aborted !== true &&
-    error instanceof MachineUnavailable && !(error instanceof ForwardNotListening) && (error.reason === "transport" || error.reason === "deadline") &&
+    error instanceof MachineUnavailable && error.machineId === options.machineId && !(error instanceof ForwardNotListening) && (error.reason === "transport" || error.reason === "deadline") &&
     (isRetired(generation) || options.transportFailure?.snapshot() !== generation)
 
   return {
@@ -837,6 +840,7 @@ export const createDaemonChannelClient = (options: {
       ) {
         throw unavailable()
       }
+      const attemptMs = deadlineMs ?? (name === "host.activate" ? Math.max(requestTimeoutMs, HOST_ACTIVATION_TIMEOUT_MS) : requestTimeoutMs)
       const attempt = (transportGeneration: number | undefined) => bounded(
         callOptions?.signal,
         async (signal) => {
@@ -881,13 +885,14 @@ export const createDaemonChannelClient = (options: {
               const outer = exact(answer, ["error"])
               const typed = isRecord(outer.error) && Object.hasOwn(outer.error, "code")
               const moved = typed && isRecord(outer.error) && Object.hasOwn(outer.error, "moved")
-              const error = exact(outer.error, ["message", ...(typed ? ["code"] : []), ...(moved ? ["moved"] : [])])
+              const machine = typed && isRecord(outer.error) && Object.hasOwn(outer.error, "machine")
+              const error = exact(outer.error, ["message", ...(typed ? ["code"] : []), ...(moved ? ["moved"] : []), ...(machine ? ["machine"] : [])])
               const message = expectString(error.message)
               if (message.length === 0 || message.length > 1_024) {
                 throw unavailable()
               }
               if (typed) {
-                const failure = decodeIdentityRevisionMoved(error.code, error.moved) ?? decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message) ?? decodeSessionRefusal(error.code, message)
+                const failure = decodeMachineFailure(error.code, error.machine) ?? decodeIdentityRevisionMoved(error.code, error.moved) ?? decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message) ?? decodeSessionRefusal(error.code, message)
                 if (!failure) refuse()
                 throw failure
               }
@@ -897,18 +902,30 @@ export const createDaemonChannelClient = (options: {
               throw error
             }
           }
-          throw unavailable()
+          const forwarded = response.status === 500 && isRecord(answer) && isRecord(answer.error)
+            ? decodeMachineFailure(answer.error.code, answer.error.machine)
+            : undefined
+          throw forwarded ?? unavailable()
         },
-        deadlineMs ?? (name === "host.activate" ? Math.max(requestTimeoutMs, HOST_ACTIVATION_TIMEOUT_MS) : requestTimeoutMs),
+        attemptMs,
       )
+      const retried = async (error: unknown, firstGeneration: number | undefined) => {
+        if (retriesAcrossReconnect(name, input) && retriesOnNextGeneration(error, firstGeneration, callOptions?.signal)) {
+          const next = await nextGeneration(firstGeneration, callOptions?.signal)
+          if (next === undefined) throw error
+          return await attempt(next)
+        }
+        if (retriesAcrossDeadline(name, input) && ownDeadline(error) && callOptions?.signal?.aborted !== true) {
+          return await attempt(options.transportFailure?.snapshot())
+        }
+        throw error
+      }
       const firstGeneration = options.transportFailure?.snapshot()
       try {
-        return await attempt(firstGeneration)
+        return await attempt(firstGeneration).catch((error: unknown) => retried(error, firstGeneration))
       } catch (error) {
-        if (!retriesAcrossReconnect(name, input) || !retriesOnNextGeneration(error, firstGeneration, callOptions?.signal)) throw error
-        const next = await nextGeneration(firstGeneration, callOptions?.signal)
-        if (next === undefined) throw error
-        return await attempt(next)
+        if (!ownDeadline(error)) throw error
+        throw new MachineUnavailable({ machineId: options.machineId, reason: "deadline", waited: { procedure: name, ms: attemptMs }, cause: error.cause })
       }
     },
     view: async (stationId, fingerprint, callOptions) => {
