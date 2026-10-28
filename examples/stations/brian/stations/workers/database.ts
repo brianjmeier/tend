@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { progressOf, type StationRequest, type Tend } from "tend";
 
 import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
-import { cloneStateOf, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
+import { cloneStateOf, databaseConfigDrift, removeLeaseEnv, restoreDatabaseConfig, writeLeaseEnv } from "./lib/database-config";
 import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, snapshotClone, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import { runChecked, type ManagedCommandRunner } from "./lib/managed-command";
@@ -49,7 +49,7 @@ export const databaseInput = {
 	},
 	lease: {
 		type: "string",
-		description: "Which of your databases, named in 1 to 24 lowercase letters, digits or dashes: main (the default) is the one your .env points at; any other name (a, b, pr-3974) is another database of your own, answered as URLs only. You hold up to 3.",
+		description: "Which of your databases, named in 1 to 24 lowercase letters, digits or dashes: main (the default) is the one your .env points at; any other name (a, b, pr-3974) is another database of your own, whose keys Workers writes to .pantry/<name>.env in your checkout. You hold up to 3.",
 	},
 	fresh: {
 		type: "boolean",
@@ -76,6 +76,8 @@ const pointedAt = (leased: ReturnType<typeof leasedOf>): string => {
 const SHARED_NOTE = "This is the shared database every Worker on this schema uses; it keeps what earlier work migrated or seeded. Ask with fresh: true for a clean one.";
 const NAMED_NOTE = "Not written to .env (only your main database is); connect with these URLs.";
 const sharedNote = (leased: ReturnType<typeof leasedOf>): string => (leased.mode === "shared" ? ` ${SHARED_NOTE}` : "");
+const namedLine = (leased: ReturnType<typeof leasedOf>, slot: string, file: string): string =>
+	`Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. Its keys are in ${file} (git-ignored); your .env stays on your main database, so load that file for what you run against this one: set -a; . ./${file}; set +a`;
 const readyLine = (leased: ReturnType<typeof leasedOf>, slot: string): string =>
 	leased.configured === null
 		? `Database ${slot} ready (${leased.mode}, ${leased.connect.needs}) at ${pointedAt(leased)}. ${NAMED_NOTE}`
@@ -98,11 +100,12 @@ const ordinal = (n: number): string => {
 	return `${n}${suffix}`;
 };
 
-const slotOf = (request: StationRequest): string => {
+const choiceOf = (request: StationRequest): LeaseChoice => {
 	try {
-		return leaseAskOf(request.input).slot;
+		const asked = leaseAskOf(request.input);
+		return { slot: asked.slot, fresh: asked.fresh };
 	} catch {
-		return MAIN_SLOT;
+		return MAIN_LEASE;
 	}
 };
 
@@ -134,8 +137,8 @@ export const createDatabases = (deps: {
 	const { adapters, sleep, now, waitMs, report } = deps;
 	const answeredInCall = new Set<string>();
 	const answerKey = (request: StationRequest): string => `${request.id}@${request.openedAt}`;
-	const seeding = new Map<string, string>();
-	const isSeedingFor = (sessionId: string): boolean => [...seeding.values()].includes(sessionId);
+	const seeding = new Map<string, { sessionId: string; slot: string }>();
+	const isSeedingFor = (sessionId: string, slot: string): boolean => [...seeding.values()].some((held) => held.sessionId === sessionId && held.slot === slot);
 	let renewedAt = Number.NEGATIVE_INFINITY;
 	let renewedFor = "";
 	const exitedSince = new Map<string, number>();
@@ -171,9 +174,9 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const seeded = async (tend: WorkerTend, seed: Seed, cwd: string): Promise<void> => {
+	const seeded = async (tend: WorkerTend, seed: Seed, cwd: string, env?: Readonly<Record<string, string>>): Promise<void> => {
 		const what = seed.command.join(" ");
-		const run = () => runChecked(deps.commandsOf(tend), inAgentShell(seed.command, deps.agentShell), { cwd, timeoutMs: seed.timeoutMs });
+		const run = () => runChecked(deps.commandsOf(tend), inAgentShell(seed.command, deps.agentShell), { cwd, timeoutMs: seed.timeoutMs, env });
 		try {
 			await run();
 			return;
@@ -201,10 +204,43 @@ export const createDatabases = (deps: {
 			await settleOnce(tend.requests, request.id, answer);
 		};
 		const start = () => {
-			seeding.set(key, sessionId);
+			seeding.set(key, { sessionId, slot: MAIN_SLOT });
 			return { result: seededThenAnswered().finally(() => seeding.delete(key)), teardown: () => {} };
 		};
 		void tend.manage(start).catch((error) => report(`could not finish seeding ${cwd} for ${request.id}: ${messageOf(error)}`));
+	};
+
+	const mailOf = (request: StationRequest, state: string): string => `pantry-${request.id}-${Date.parse(request.openedAt)}-${state}`;
+
+	const seedNamedInBackground = (tend: WorkerTend & { sessions: Mail }, request: StationRequest, sessionId: string, slot: string, seed: Seed, cwd: string, env: Readonly<Record<string, string>>, ready: string): void => {
+		const key = answerKey(request);
+		const seededThenTold = async (): Promise<void> => {
+			let body: string;
+			try {
+				await seeded(tend, seed, cwd, env);
+				body = `Pantry: your database is ready. ${ready}`;
+			} catch (error) {
+				await release(tend.requests, sessionId, slot);
+				body = `Pantry could not give you a database: ${messageOf(error)}`;
+			}
+			await tend.sessions.send({ id: sessionId, body, delivery: "steer", when: "now", requestId: mailOf(request, "seeded") });
+		};
+		const start = () => {
+			seeding.set(key, { sessionId, slot });
+			return { result: seededThenTold().finally(() => seeding.delete(key)), teardown: () => {} };
+		};
+		void tend.manage(start).catch((error) => report(`could not finish seeding database ${slot} in ${cwd} for ${sessionId}: ${messageOf(error)}`));
+	};
+
+	const namedReady = async (tend: WorkerTend & { sessions: Mail }, request: StationRequest, sessionId: string, choice: LeaseChoice, leased: ReturnType<typeof leasedOf>): Promise<string | null> => {
+		const holder = await deps.holderOf(sessionId);
+		if (holder === null) throw new Error(`Session ${sessionId} is not a Worker standing in a checkout here.`);
+		const adapter = adapterOf(holder);
+		const values = adapter.values(leased.connect);
+		const ready = namedLine(leased, choice.slot, await writeLeaseEnv(holder.cwd, choice.slot, values));
+		if (!choice.fresh || adapter.seed === undefined) return ready;
+		seedNamedInBackground(tend, request, sessionId, choice.slot, adapter.seed, holder.cwd, Object.fromEntries(values), ready);
+		return null;
 	};
 
 	const configureOne = async (tend: WorkerTend, request: StationRequest): Promise<void> => {
@@ -249,7 +285,7 @@ export const createDatabases = (deps: {
 		for (const request of pending.filter(isServed)) await configureOne(tend, request);
 	};
 
-	const ask = async (tend: WorkerTend, sessionId: string, name: string, derived: LeaseMode, asked: Need, lease: LeaseChoice = MAIN_LEASE): Promise<DatabaseAnswer> => {
+	const ask = async (tend: WorkerTend & { sessions: Mail }, sessionId: string, name: string, derived: LeaseMode, asked: Need, lease: LeaseChoice = MAIN_LEASE): Promise<DatabaseAnswer> => {
 		const requests = tend.requests;
 		const deadline = now() + waitMs;
 		const holder = await deps.holderOf(sessionId);
@@ -257,13 +293,14 @@ export const createDatabases = (deps: {
 		const isMain = lease.slot === MAIN_SLOT;
 		const mode: LeaseMode = lease.fresh || !isMain ? "isolated" : derived;
 		const adapter = adapterOf(holder);
-		const seed = isMain && lease.fresh ? adapter.seed : undefined;
+		const seed = lease.fresh ? adapter.seed : undefined;
 		const needs = seed === undefined || covers(asked, seed.needs) ? asked : seed.needs;
 		const asksOf = async (held: LeaseMode) => (await requests.list({ id: leaseRequestId(held, sessionId, lease.slot) })).requests[0];
 		const standingAsk = await asksOf(mode);
 		const otherAsk = await asksOf(mode === "shared" ? "isolated" : "shared");
 		const pending = [standingAsk, otherAsk].find((request) => request?.outcome.state === "pending");
-		if (pending !== undefined) return { state: "waiting", text: waitingText(pending, isMain && isSeedingFor(sessionId) ? SEEDING : undefined) };
+		if (pending !== undefined) return { state: "waiting", text: waitingText(pending, isSeedingFor(sessionId, lease.slot) ? SEEDING : undefined) };
+		if (isSeedingFor(sessionId, lease.slot)) return { state: "waiting", text: waitingText(undefined, SEEDING) };
 		const clone = await canonicalClone(holder.cwd);
 		const record = await deps.writes.of(clone);
 		const others = isMain ? await standingOthers(record, clone, sessionId) : [];
@@ -294,6 +331,11 @@ export const createDatabases = (deps: {
 				answeredInCall.add(answerKey(request));
 				await requests.forget({ id });
 				const leased = leasedOf(request.outcome.result);
+				if (!isMain) {
+					const ready = await namedReady(tend, request, sessionId, lease, leased);
+					if (ready === null) return { state: "waiting", text: waitingText(undefined, SEEDING) };
+					return { state: "ready", ...leased, slot: lease.slot, text: ready };
+				}
 				const text = sharing
 					? `Database ready (shared, ${leased.connect.needs}): ${adapterOf(served).file} already points at ${pointedAt(leased)} — the database every Worker standing in this checkout uses. ${SHARED_NOTE}`
 					: `${note === undefined ? "" : `${note} `}${readyLine(leased, lease.slot)}`;
@@ -301,7 +343,7 @@ export const createDatabases = (deps: {
 			}
 			if (now() >= deadline) return { state: "waiting", text: waitingText(request, note) };
 			await configure(tend, (await requests.list()).requests, sessionId);
-			if (isMain && isSeedingFor(sessionId)) return { state: "waiting", text: waitingText(request, note === undefined ? SEEDING : `${note} ${SEEDING}`) };
+			if (isMain && isSeedingFor(sessionId, MAIN_SLOT)) return { state: "waiting", text: waitingText(request, note === undefined ? SEEDING : `${note} ${SEEDING}`) };
 			await sleep(POLL_MS);
 		}
 	};
@@ -340,6 +382,8 @@ export const createDatabases = (deps: {
 			await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: slot === undefined ? { holder: sessionId } : { holder: sessionId, slot } });
 		} finally {
 			if (slot === undefined || slot === MAIN_SLOT) await ended(await recordsOf(sessionId), sessionId);
+			const holder = slot === MAIN_SLOT ? null : await deps.holderOf(sessionId);
+			if (holder !== null) await removeLeaseEnv(holder.cwd, slot);
 		}
 		return { requested: true };
 	});
@@ -380,6 +424,14 @@ export const createDatabases = (deps: {
 
 	const isPendingLease = (request: StationRequest): boolean => request.to === deps.pantry && request.kind === PANTRY_LEASE && request.outcome.state === "pending";
 
+	const settledBody = async (tend: WorkerTend & { sessions: Mail }, request: StationRequest, holder: string, result: unknown): Promise<string | null> => {
+		const leased = leasedOf(result);
+		const choice = choiceOf(request);
+		if (choice.slot === MAIN_SLOT) return `Pantry: your database is ready. ${readyLine(leased, choice.slot)}`;
+		const ready = await namedReady(tend, request, holder, choice, leased);
+		return ready === null ? null : `Pantry: your database is ready. ${ready}`;
+	};
+
 	const tell = async (tend: WorkerTend & { sessions: Mail }, asked: readonly StationRequest[]): Promise<void> => {
 		const isAnswered = (request: StationRequest): boolean => request.to === deps.pantry && request.outcome.state !== "pending";
 		for (const request of asked.filter(isAnswered)) {
@@ -389,8 +441,8 @@ export const createDatabases = (deps: {
 				const holder = request.kind === PANTRY_LEASE ? holderSessionOf(request) : undefined;
 				if (holder !== undefined && !answeredInCall.delete(answerKey(request))) {
 					const { outcome } = request;
-					const body = outcome.state === "settled" ? `Pantry: your database is ready. ${readyLine(leasedOf(outcome.result), slotOf(request))}` : `Pantry could not give you a database: ${outcome.state === "refused" ? outcome.refusal : "its answer was lost"}`;
-					await tend.sessions.send({ id: holder, body, delivery: "steer", when: "now", requestId: `pantry-${request.id}-${Date.parse(request.openedAt)}-${outcome.state}` }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
+					const body = outcome.state === "settled" ? await settledBody(tend, request, holder, outcome.result) : `Pantry could not give you a database: ${outcome.state === "refused" ? outcome.refusal : "its answer was lost"}`;
+					if (body !== null) await tend.sessions.send({ id: holder, body, delivery: "steer", when: "now", requestId: mailOf(request, outcome.state) }).catch((error) => report(`could not tell ${holder} about ${request.id} (${outcome.state}): ${messageOf(error)}`));
 				}
 			} catch (error) {
 				report(`could not handle Pantry's ${request.kind} answer ${request.id}: ${messageOf(error)}`);

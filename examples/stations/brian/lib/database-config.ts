@@ -1,5 +1,5 @@
 
-import { readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DatabaseAdapter } from "./database-adapters";
@@ -71,6 +71,21 @@ export const planDatabaseConfig = async (clone: string, adapter: DatabaseAdapter
 		baseline: { clone, file: adapter.file, hadFile: baseline?.hadFile ?? before !== undefined, keys: Object.fromEntries(adapter.keys.map((key) => [key, keyBaseline(key)])) },
 	};
 };
+
+const LEASE_ENV_DIR = ".pantry";
+
+export const leaseEnvFileOf = (slot: string): string => join(LEASE_ENV_DIR, `${slot}.env`);
+
+export const writeLeaseEnv = async (clone: string, slot: string, values: ReadonlyMap<string, string>): Promise<string> => {
+	await mkdir(join(clone, LEASE_ENV_DIR), { recursive: true, mode: 0o700 });
+	await writeFile(join(clone, LEASE_ENV_DIR, ".gitignore"), "*\n");
+	const file = leaseEnvFileOf(slot);
+	await writeFile(join(clone, file), [...values].map(([key, value]) => `${key}=${value}\n`).join(""), { mode: 0o600 });
+	return file;
+};
+
+export const removeLeaseEnv = (clone: string, slot: string | undefined): Promise<void> =>
+	rm(slot === undefined ? join(clone, LEASE_ENV_DIR) : join(clone, leaseEnvFileOf(slot)), { recursive: true, force: true });
 
 export const writeDatabaseConfig = (plan: DatabaseConfigPlan): Promise<void> => writeFile(plan.path, plan.text, { mode: 0o600 });
 

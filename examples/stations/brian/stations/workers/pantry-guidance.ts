@@ -32,8 +32,11 @@ repository's standard seed (in the monorepo, db:seed) before Workers answers.
 You may hold up to 3 databases at once, each under a lease name. main (the
 default) is the one your .env points at. Ask with lease "a", "b" or any short
 name for another database of your own — for a second PR or a red proof beside
-your main work. Those answer with URLs only; your .env still points at your
-main database, so pass their URLs to what you run. Give one back with
+your main work. Your .env still points at your main database; Workers writes
+each other database's keys to .pantry/<name>.env in your checkout (git-ignored),
+so load that file for what you run against it:
+set -a; . ./.pantry/a.env; set +a. With fresh: true it gets the same standard
+seed as main before Workers answers. Give one back with
 releaseDatabase { lease }; releaseDatabase with no lease gives back all of them.
 
 Pantry's refusal says whose trouble it is. "Your source is broken" means the

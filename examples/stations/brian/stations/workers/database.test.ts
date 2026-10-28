@@ -57,7 +57,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		return { note: ownCheckoutNote };
 	};
 	let minted = 0;
-	const ran: { argv: readonly string[]; cwd: string | undefined; env: string; pending: boolean; timeoutMs: number | undefined }[] = [];
+	const ran: { argv: readonly string[]; cwd: string | undefined; env: string; vars: Readonly<Record<string, string>> | undefined; pending: boolean; timeoutMs: number | undefined }[] = [];
 	let runResult = { exitCode: 0, stdout: "", stderr: "" };
 	let runSteps: { ms: number; exitCode: number; stderr: string }[] = [];
 	let runGate: Promise<void> = Promise.resolve();
@@ -67,7 +67,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		commandsOf: () => ({
 			run: async (argv, options) => {
 				const configure = kit.standing.find((request) => request.kind === "configure");
-				ran.push({ argv, cwd: options?.cwd, env: await readFile(join(clone, ".env"), "utf8").catch(() => ""), pending: configure?.outcome.state === "pending", timeoutMs: options?.timeoutMs });
+				ran.push({ argv, cwd: options?.cwd, env: await readFile(join(clone, ".env"), "utf8").catch(() => ""), vars: options?.env, pending: configure?.outcome.state === "pending", timeoutMs: options?.timeoutMs });
 				await runGate;
 				const step = runSteps.shift() ?? { ms: 0, exitCode: runResult.exitCode, stderr: runResult.stderr };
 				const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -361,7 +361,7 @@ describe("asking for a database", () => {
 		expect(s.ownCheckoutAsk()).toBeUndefined();
 	});
 
-	test("a named lease answers its URLs and leaves .env pointing at the main database", async () => {
+	test("a named lease answers with its own env file and leaves .env pointing at the main database", async () => {
 		const s = await setup();
 		await s.leased();
 		const before = await s.env();
@@ -371,7 +371,8 @@ describe("asking for a database", () => {
 		});
 		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "db", { slot: "a", fresh: false });
 		expect(answer).toMatchObject({ state: "ready", lease: "l-2", slot: "a", configured: null });
-		expect(answer.text).toBe("Database a ready (isolated, db) at postgresql://postgres:postgres@127.0.0.1:55122/postgres. Not written to .env (only your main database is); connect with these URLs.");
+		expect(answer.text).toBe("Database a ready (isolated, db) at postgresql://postgres:postgres@127.0.0.1:55122/postgres. Its keys are in .pantry/a.env (git-ignored); your .env stays on your main database, so load that file for what you run against this one: set -a; . ./.pantry/a.env; set +a");
+		expect(await readFile(join(s.clone, ".pantry", "a.env"), "utf8")).toContain("SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55122/postgres\n");
 		expect(await s.env()).toBe(before);
 	});
 
@@ -527,6 +528,85 @@ describe("asking for a database", () => {
 		await note("worker-a", "waiting for memory");
 		await note("worker-b", null);
 		expect([...(await s.databases.chips(s.kit.props("workers")))]).toEqual([["worker-a", "waiting for memory"], ["worker-b", "waiting for a database (2nd)"]]);
+	});
+});
+
+const NAMED_CONNECT = { needs: "full" as const, apiUrl: "http://127.0.0.1:55121", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55122/postgres", anonKey: "anon-p2", serviceRoleKey: "service-p2" };
+
+const pantrySettlesNamed = (slot: string) => async (kit: RequestTestKit) => {
+	const lease = kit.props("pantry").requests.find((request) => request.kind === "lease" && request.outcome.state === "pending" && request.id === leaseRequestId("isolated", "worker-a", slot));
+	if (lease !== undefined) await kit.handle("pantry").settle({ id: lease.id, result: { lease: `l-${slot}`, instance: "i2", mode: "isolated", needs: "full", connect: NAMED_CONNECT, configured: null } });
+};
+
+describe("a named database", () => {
+	test("a fresh named lease asks for the seed's needs, is seeded against its own database, and is mailed ready with its env file", async () => {
+		const s = await setup();
+		s.playPantry(pantrySettlesNamed("p2"));
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "db", { slot: "p2", fresh: true });
+		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining("Workers is seeding your database") });
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "db", { slot: "p2", fresh: true })).toEqual({ state: "waiting", text: expect.stringContaining("Workers is seeding your database") });
+		await s.seeds();
+		expect(s.kit.standing.filter((request) => request.kind === "lease").map((request) => request.input)).toEqual([]);
+		expect(s.ran).toHaveLength(1);
+		expect(s.ran[0]!.argv.slice(-3)).toEqual(["bun", "run", "db:seed"]);
+		expect(s.ran[0]!.cwd).toBe(s.clone);
+		expect(s.ran[0]!.vars).toMatchObject({ SUPABASE_DB_URL: NAMED_CONNECT.dbUrl, SUPABASE_URL: NAMED_CONNECT.apiUrl, SUPABASE_ANON_KEY: "anon-p2", SUPABASE_SERVICE_ROLE_KEY: "service-p2" });
+		const file = await readFile(join(s.clone, ".pantry", "p2.env"), "utf8");
+		for (const line of [`SUPABASE_URL=${NAMED_CONNECT.apiUrl}`, "SUPABASE_ANON_KEY=anon-p2", "SUPABASE_SERVICE_ROLE_KEY=service-p2", `SUPABASE_DB_URL=${NAMED_CONNECT.dbUrl}`]) expect(file).toContain(`${line}\n`);
+		expect(await readFile(join(s.clone, ".pantry", ".gitignore"), "utf8")).toBe("*\n");
+		expect(await isGone(join(s.clone, ".env"))).toBe(true);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. Database p2 ready \(isolated, full\) at .*Its keys are in \.pantry\/p2\.env/)]);
+	});
+
+	test("the fresh named lease reaches Pantry needing the seed's auth", async () => {
+		const s = await setup();
+		const seen: unknown[] = [];
+		s.playPantry(async (kit) => {
+			const lease = kit.props("pantry").requests.find((request) => request.kind === "lease" && request.outcome.state === "pending");
+			if (lease !== undefined) seen.push(lease.input);
+			await pantrySettlesNamed("p2")(kit);
+		});
+		await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "db", { slot: "p2", fresh: true });
+		expect(seen[0]).toMatchObject({ slot: "p2", fresh: true, needs: "auth" });
+	});
+
+	test("a named lease that is not fresh is not reseeded, even while main's standing ask is fresh", async () => {
+		const s = await setup();
+		await s.tend.requests.open({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", needs: "auth", slot: "main", fresh: true, holder: { station: "workers", sessionId: "worker-a" } } });
+		s.playPantry(pantrySettlesNamed("p2"));
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "auth", { slot: "p2", fresh: false });
+		await s.seeds();
+		expect(answer).toMatchObject({ state: "ready", slot: "p2", text: expect.stringContaining(".pantry/p2.env") });
+		expect(s.ran).toEqual([]);
+	});
+
+	test("a named seed that fails twice gives the lease back, removes its env file, and mails the failure", async () => {
+		const s = await setup();
+		s.playPantry(pantrySettlesNamed("p2"));
+		s.failRuns("relation \"users\" does not exist");
+		await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "auth", { slot: "p2", fresh: true });
+		await s.seeds();
+		expect(s.ran).toHaveLength(2);
+		expect(await isGone(join(s.clone, ".pantry", "p2.env"))).toBe(true);
+		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "release").map((request) => request.input)).toEqual([{ holder: "worker-a", slot: "p2" }]);
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry could not give you a database: The seed \(bun run db:seed\) failed again after one retry/)]);
+	});
+
+	test("a named lease Pantry settles after the call gave up is mailed with its env file", async () => {
+		const s = await setup();
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "auth", { slot: "p2", fresh: false })).toMatchObject({ state: "waiting" });
+		await pantrySettlesNamed("p2")(s.kit);
+		await s.tick();
+		expect(s.mail.map((message) => message.body)).toEqual([expect.stringMatching(/^Pantry: your database is ready\. Database p2 ready .*\.pantry\/p2\.env/)]);
+		expect(await readFile(join(s.clone, ".pantry", "p2.env"), "utf8")).toContain("SUPABASE_ANON_KEY=anon-p2\n");
+	});
+
+	test("giving a named lease back removes its env file", async () => {
+		const s = await setup();
+		s.playPantry(pantrySettlesNamed("p2"));
+		await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared", "auth", { slot: "p2", fresh: false });
+		await s.databases.release(s.tend.requests, "worker-a", "p2");
+		expect(await isGone(join(s.clone, ".pantry", "p2.env"))).toBe(true);
 	});
 });
 
