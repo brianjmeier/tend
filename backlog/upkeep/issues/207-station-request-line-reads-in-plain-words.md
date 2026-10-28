@@ -1,6 +1,6 @@
-# UPK-206 — A station's request line reads in plain words, not its own name and an internal kind
+# UPK-207 — A station's request line reads in plain words, not its own name and an internal kind
 
-ID: UPK-206
+ID: UPK-207
 Status: done
 Type: bug
 Created: 2026-10-28
@@ -22,4 +22,4 @@ Tests: `packages/renderer/src/shell/request-rows.test.ts` checks that the statio
 
 ## Comments
 
-- Landed in the commit whose trailer reads `R-84 · UPK-206`.
+- Landed in the commit whose trailer reads `R-84 · UPK-207`.
