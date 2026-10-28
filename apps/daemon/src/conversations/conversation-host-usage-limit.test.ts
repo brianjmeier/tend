@@ -184,7 +184,7 @@ describe("a usage limit", () => {
     await host.rest(id, "person")
   }, 20_000)
 
-  test("a spent limit on a provider-routed model marks that provider's account, not the whole program", async () => {
+  test("a spent limit on a provider-routed model marks the credential it runs on, never the provider", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const target = plainAgent("fake-b")
     const { policy, marks } = policyOf([source, target])
@@ -196,13 +196,13 @@ describe("a usage limit", () => {
       stations: document.stations.map((station) => ({
         ...station,
         sessions: station.sessions.map((session) => session.id === id
-          ? mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fireworks", modelId: "deepseek-v4-1-flash" } } }))
+          ? mapConversationRun(session, (run) => ({ ...run, configured: { model: { provider: "fireworks", modelId: "deepseek-v4-1-flash" }, account: "tend-base" } }))
           : session),
       })),
     }))
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => marks.length > 0 ? true : undefined, "the spent mark")
-    expect(marks).toEqual([{ program: "fake-a", account: "fireworks", window: "seven_day", until: RESETS }])
+    expect(marks).toEqual([{ program: "fake-a", account: "tend-base", window: "seven_day", until: RESETS }])
     await until(() => runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the move")
     await host.rest(id, "person")
   }, 20_000)
@@ -1357,7 +1357,7 @@ describe("a usage limit", () => {
     test("names what was asked for and what it runs on, model and thinking included", async () => {
       const source = plainAgent("fake-a")
       const { policy, marks } = policyOf([source, plainAgent("fake-b")])
-      marks.push({ program: "fake-a", account: "fireworks", window: "seven_day", until: RESETS })
+      marks.push({ program: "fake-a", account: "own", window: "seven_day", until: RESETS })
       const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
       await governedBy(writer, [{ program: "fake-b", model: { modelId: "fake-2" } }])
       const spawned = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Asked for DeepSeek", program: source, model: { provider: "fireworks", modelId: "deepseek" }, thinkingLevel: "high", prompt: { message: "go", voice: PERSON } })

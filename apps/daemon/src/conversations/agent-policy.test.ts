@@ -4,7 +4,7 @@ import type { AgentChoice, AgentProgram, ProgramEffort } from "../../../../packa
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, isExhausted, ledgerAccountOf, nextFallback, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, isExhausted, nextFallback, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -305,7 +305,7 @@ describe("the fallback ladder", () => {
   test("a spent Claude subscription moves to Pi, and Pi spent moves back to Claude once its reset has come", () => {
     const marks = [{ program: "claude-code", until: "2026-10-01T14:00:00Z" }]
     expect(nextFallback(ladder, claudeRung, { at: AT, marks })).toEqual(piRung)
-    expect(nextFallback(ladder, piRung, { at: AT, marks: [...marks, { program: "pi", account: "litellm" }] })).toBeUndefined()
+    expect(nextFallback(ladder, piRung, { at: AT, marks: [...marks, { program: "pi" }] })).toBeUndefined()
     expect(nextFallback(ladder, piRung, { at: Date.parse("2026-10-01T14:00:00Z"), marks })).toEqual(claudeRung)
   })
 
@@ -317,33 +317,27 @@ describe("the fallback ladder", () => {
   })
 })
 
-describe("a Pi pick's account is its provider", () => {
+describe("a Pi pick's credential is its key tag, never its provider", () => {
   const AT = Date.parse("2026-10-22T18:00:00Z")
-  const deepseek: AgentChoice = { program: "pi", model: { provider: "fireworks", modelId: "accounts/fireworks/models/deepseek-v4-1-flash" }, effort: "high" }
-  const opus: AgentChoice = { program: "pi", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium" }
+  const base: AgentChoice = { program: "pi", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" }, effort: "medium", account: "tend-base" }
+  const backup: AgentChoice = { ...base, account: "tend-backup" }
+  const plan: AgentChoice = { program: "pi", model: { provider: "openai-codex", modelId: "gpt-5.5" } }
 
-  test("a spent provider account moves only the picks on that provider", () => {
-    expect(isExhausted(deepseek, { at: AT, marks: [{ program: "pi", account: "openai-codex" }] })).toBe(false)
-    expect(isExhausted(deepseek, { at: AT, marks: [{ program: "pi", account: "fireworks" }] })).toBe(true)
-    expect(isExhausted(opus, { at: AT, marks: [{ program: "pi", account: "fireworks" }] })).toBe(false)
+  test("two tags on the same provider are two credentials: one spent leaves the other free", () => {
+    const marks = [{ program: "pi", account: "tend-base" }]
+    expect(isExhausted(base, { at: AT, marks })).toBe(true)
+    expect(isExhausted(backup, { at: AT, marks })).toBe(false)
+    expect(nextFallback([base, backup], base, { at: AT, marks })).toEqual(backup)
   })
 
-  test("an old Pi mark that names no provider moves no provider's pick", () => {
-    expect(isExhausted(deepseek, { at: AT, marks: [{ program: "pi" }] })).toBe(false)
+  test("a Pi pick without a credential is on its own sign-in, whatever its provider", () => {
+    expect(isExhausted(plan, { at: AT, marks: [{ program: "pi" }] })).toBe(true)
+    expect(isExhausted(plan, { at: AT, marks: [{ program: "pi", account: "openai-codex" }] })).toBe(false)
+    expect(isExhausted(base, { at: AT, marks: [{ program: "pi", account: "litellm" }] })).toBe(false)
   })
 
   test("a mark on another program never moves a Pi pick", () => {
-    expect(isExhausted(deepseek, { at: AT, marks: [{ program: "claude-code", account: "fireworks" }] })).toBe(false)
-  })
-
-  test("a spent provider falls to the next provider on the same program", () => {
-    expect(nextFallback([deepseek, opus], deepseek, { at: AT, marks: [{ program: "pi", account: "fireworks" }] })).toEqual(opus)
-  })
-
-  test("the ledger records a pick under its named account, else its provider", () => {
-    expect(ledgerAccountOf(deepseek)).toBe("fireworks")
-    expect(ledgerAccountOf({ program: "claude-code", model: { modelId: "claude-opus-5-5" }, account: "work" })).toBe("work")
-    expect(ledgerAccountOf({ program: "claude-code", model: { modelId: "claude-opus-5-5" } })).toBeUndefined()
+    expect(isExhausted(base, { at: AT, marks: [{ program: "claude-code", account: "tend-base" }] })).toBe(false)
   })
 })
 
@@ -374,12 +368,13 @@ describe("exhaustedUntilOf", () => {
 })
 
 describe("probeOf", () => {
-  const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
+  const probe = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
   const workProbe = { program: "claude-code", account: "work", model: { modelId: "haiku" }, effort: "off", everyMinutes: 30 }
 
   test("names the probe that watches the choice's program and account", () => {
-    expect(probeOf([probe, workProbe], { program: "pi", model: { provider: "litellm", modelId: "other" } })).toEqual(probe)
-    expect(probeOf([probe, workProbe], { program: "pi", model: { provider: "fireworks", modelId: "other" } })).toBeUndefined()
+    expect(probeOf([probe, workProbe], { program: "pi", account: "tend-base", model: { provider: "fireworks", modelId: "other" } })).toEqual(probe)
+    expect(probeOf([probe, workProbe], { program: "pi", account: "tend-backup", model: { provider: "litellm", modelId: "cheap" } })).toBeUndefined()
+    expect(probeOf([probe, workProbe], { program: "pi", model: { provider: "litellm", modelId: "cheap" } })).toBeUndefined()
     expect(probeOf([probe, workProbe], { program: "claude-code", account: "work" })).toEqual(workProbe)
     expect(probeOf([probe, workProbe], { program: "claude-code" })).toBeUndefined()
     expect(probeOf([], { program: "pi" })).toBeUndefined()

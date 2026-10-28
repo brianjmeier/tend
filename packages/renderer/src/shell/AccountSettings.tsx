@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 
 import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, StateDot, type DotState } from "../../../kit/src/index"
 import { SIGNED_OUT_WINDOW } from "../../../tend/src/handle"
+import { credentialKindOf } from "../../../tend/src/program-accounts"
 import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
@@ -17,6 +18,7 @@ export const accountWordsOf = (name: string): string => (name === OWN_STATE ? "T
 
 const DOT_OF: Readonly<Record<AgentAccountRow["state"], DotState>> = {
   own: "settled",
+  tag: "settled",
   "signed-in": "settled",
   "signed-out": "needs",
   unknown: "idle",
@@ -24,6 +26,7 @@ const DOT_OF: Readonly<Record<AgentAccountRow["state"], DotState>> = {
 
 const WORD_OF: Readonly<Record<AgentAccountRow["state"], string | null>> = {
   own: null,
+  tag: "key tag",
   "signed-in": "signed in",
   "signed-out": "signed out",
   unknown: "unknown",
@@ -36,6 +39,8 @@ const resetWords = (until: string | null, now: Date): string => {
   const when = at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`
   return `resets ${when}`
 }
+
+const credentialWordsOf = (program: string): string => (credentialKindOf(program) === "tag" ? "key tag" : "account")
 
 const accountKeyOf = (row: Pick<AgentAccountRow, "program" | "name">): string => `${row.program}/${row.name}`
 
@@ -162,7 +167,7 @@ export function AccountSettings({
     const key = accountKeyOf(account)
     const isOwn = account.state === OWN_STATE
     const isSigningIn = signIn?.account === key
-    const canSignIn = !isOwn || account.program === "claude-code"
+    const canSignIn = account.state !== "tag" && (!isOwn || account.program === "claude-code")
     return (
       <div key={key} className={inset} data-account-row={key} data-account-state={account.state}>
         <div className={row}>
@@ -203,8 +208,8 @@ export function AccountSettings({
               <>
                 <input
                   type="text"
-                  aria-label={`New ${programLabel(program)} account name`}
-                  placeholder="account name"
+                  aria-label={`New ${programLabel(program)} ${credentialWordsOf(program)} name`}
+                  placeholder={`${credentialWordsOf(program)} name`}
                   autoFocus
                   value={name}
                   onChange={(event) => setName(event.target.value)}
@@ -217,11 +222,11 @@ export function AccountSettings({
                 <Press kind="quiet" size={pressSize} icon="check" busy={busy === `add:${program}`} disabled={name.trim() === ""} onClick={() => add(program)}>
                   Add
                 </Press>
-                <IconButton name="x" label={`Cancel the new ${programLabel(program)} account`} size={13} box={24} tone="faint" onClick={() => setAdding(null)} />
+                <IconButton name="x" label={`Cancel the new ${programLabel(program)} ${credentialWordsOf(program)}`} size={13} box={24} tone="faint" onClick={() => setAdding(null)} />
               </>
             ) : (
               <Press kind="quiet" size={pressSize} icon="plus" onClick={() => openAdding(program)}>
-                Add account
+                Add {credentialWordsOf(program)}
               </Press>
             )}
           </div>

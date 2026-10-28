@@ -6,7 +6,7 @@ import { foreignPromise, sleepOn } from "../runtime/foreign-work"
 import type { Report } from "../runtime/report"
 import type { Timers } from "../runtime/timers"
 import type { ExhaustionEntry } from "./agent-accounts"
-import { isSameAccount, ledgerAccountOf } from "./agent-policy"
+import { isSameAccount } from "./agent-policy"
 
 export type ProbeOutcome = "answered" | "refused"
 
@@ -46,7 +46,7 @@ export const startAgentProbes = (options: {
     try {
       const outcome = await options.probeTurn(probe, signal)
       if (outcome !== "answered" || !scope.accepting) return
-      await options.accounts.clearExhausted(probe.program, ledgerAccountOf(probe))
+      await options.accounts.clearExhausted(probe.program, probe.account)
       options.onCleared(probe)
     } catch (error) {
       if (!signal.aborted) options.report(`[tend] the probe on ${probe.program} did not finish:`, error)

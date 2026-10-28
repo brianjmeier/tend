@@ -303,6 +303,29 @@ const refusalFallback: StateDocumentRung = {
   }),
 }
 
+const piOnOwn = ifRecord((choice) => choice.program === "pi" && !Object.hasOwn(choice, "account") ? { ...choice, account: "own" } : choice)
+
+const piCredentials: StateDocumentRung = {
+  summary: "a Pi pick names its credential; one that named none ran on Pi's own sign-in",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+      ...station,
+      ...mapped(station, "defaults", ifRecord((defaults) => ({ ...defaults, ...mapped(defaults, "agent", piOnOwn) }))),
+    })))),
+    ...mapped(raw, "agents", ifRecord((agents) => ({
+      ...agents,
+      ...mapped(agents, "default", piOnOwn),
+      ...mapped(agents, "fallback", ifRecord((fallback) => ({
+        ...fallback,
+        ...mapped(fallback, "rungs", (rungs) => mapArray(rungs, piOnOwn)),
+        ...mapped(fallback, "onRefusal", piOnOwn),
+        ...mapped(fallback, "rules", ifRecord((rules) => ({ ...rules, ...mapped(rules, "probes", (probes) => mapArray(probes, piOnOwn)) }))),
+      }))),
+    }))),
+  }),
+}
+
 const closedBoardRecency: StateDocumentRung = {
   summary: "closed boards record when they closed",
   apply: (raw, clock) => {
@@ -648,6 +671,7 @@ const LADDER: readonly StateDocumentRung[] = [
   sessionAsks,
   sessionMoves,
   refusalFallback,
+  piCredentials,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

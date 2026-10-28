@@ -104,6 +104,7 @@ describe("the account registry", () => {
       { program: "claude-code", name: "own", state: "own" },
       { program: "claude-code", name: "work", state: "signed-out" },
       { program: "codex", name: "own", state: "own" },
+      { program: "pi", name: "own", state: "own" },
     ])
     await expect(accounts.remove("claude-code", "own")).rejects.toThrow("cannot be removed")
     await expect(accounts.add("codex", "own")).rejects.toThrow("cannot be added")
@@ -113,7 +114,7 @@ describe("the account registry", () => {
     const accounts = await open()
     await accounts.add("codex", "work")
 
-    await expect(accounts.add("pi", "work")).rejects.toThrow("has no accounts")
+    await expect(accounts.add("opencode", "work")).rejects.toThrow("has no accounts")
     await expect(accounts.add("codex", "has space")).rejects.toThrow("letters, digits")
     await expect(accounts.add("codex", "work")).rejects.toThrow("already exists")
   })
@@ -126,7 +127,7 @@ describe("the account registry", () => {
     const reopened = await open()
 
     expect((await reopened.list()).map((row) => `${row.program}/${row.name}`)).toEqual([
-      "claude-code/own", "claude-code/work", "codex/own", "codex/personal",
+      "claude-code/own", "claude-code/work", "codex/own", "codex/personal", "pi/own",
     ])
     expect((await stat(join(stateDirectory, "accounts-v1.json"))).mode & 0o777).toBe(0o600)
     expect((await stat(join(stateDirectory, "accounts", "codex", "personal"))).mode & 0o777).toBe(0o700)
@@ -170,6 +171,35 @@ describe("the env overlay", () => {
   })
 })
 
+describe("a Pi key tag", () => {
+  test("is a credential by its name alone: Pi on it launches with LITELLM_KEY_TAG and nothing else", async () => {
+    const accounts = await open()
+    await accounts.add("pi", "tend-prs")
+
+    expect(accounts.overlayOf("pi", "tend-prs")).toEqual({ LITELLM_KEY_TAG: "tend-prs" })
+    expect(accounts.overlayOf("pi")).toEqual({})
+    expect((await accounts.list()).filter((row) => row.program === "pi")).toEqual([
+      { program: "pi", name: "own", state: "own" },
+      { program: "pi", name: "tend-prs", state: "tag" },
+    ])
+    expect(await Bun.file(join(stateDirectory, "accounts", "pi", "tend-prs")).exists()).toBe(false)
+    expect(accounts.sharesThreads("pi")).toBe(false)
+    await expect(accounts.beginSignIn("pi", "tend-prs")).rejects.toThrow("needs no sign-in")
+    expect(() => accounts.overlayOf("pi", "missing")).toThrow("No Pi key tag is named")
+  })
+
+  test("survives a restart and is gone once removed", async () => {
+    const first = await open()
+    await first.add("pi", "tend-base")
+    const reopened = await open()
+    expect(reopened.overlayOf("pi", "tend-base")).toEqual({ LITELLM_KEY_TAG: "tend-base" })
+
+    await reopened.remove("pi", "tend-base")
+
+    expect((await reopened.list()).filter((row) => row.program === "pi").map((row) => row.name)).toEqual(["own"])
+  })
+})
+
 describe("the Codex shadow home", () => {
   test("keeps its own auth.json slot and shares threads, config and skills with the primary home", async () => {
     const accounts = await open()
@@ -193,7 +223,7 @@ describe("the Codex shadow home", () => {
 
     expect(await readFile(join(primaryCodexHome, "sessions", "rollout.jsonl"), "utf8")).toBe("{}\n")
     expect(await Bun.file(join(stateDirectory, "accounts", "codex", "work", "auth.json")).exists()).toBe(false)
-    expect((await accounts.list()).map((row) => row.name)).toEqual(["own", "own"])
+    expect((await accounts.list()).map((row) => row.name)).toEqual(["own", "own", "own"])
   })
 })
 
@@ -232,6 +262,61 @@ describe("the exhaustion ledger", () => {
 
     expect(reopened.isExhausted("pi", "own")).toBe(false)
     expect((await open({ clock })).isExhausted("pi", "own")).toBe(false)
+  })
+
+  test("two Pi key tags on the same provider are two credentials: one spent leaves the other free", async () => {
+    const accounts = await open({ clock: { now: () => Date.parse("2026-10-28T12:00:00Z") } })
+    await accounts.add("pi", "tend-base")
+    await accounts.add("pi", "tend-backup")
+
+    await accounts.markExhausted("pi", "tend-base", { window: "budget", until: "2026-10-29T00:00:00Z" })
+
+    expect(accounts.isExhausted("pi", "tend-base")).toBe(true)
+    expect(accounts.isExhausted("pi", "tend-backup")).toBe(false)
+    expect(accounts.isExhausted("pi", undefined)).toBe(false)
+  })
+
+  test("keeps one mark per window: a weekly limit survives a later five-hour one, and the account is free once both pass", async () => {
+    let at = Date.parse("2026-10-28T09:00:00Z")
+    const clock: Pick<Clock, "now"> = { now: () => at }
+    const accounts = await open({ clock })
+    await accounts.add("claude-code", "work")
+    await accounts.markExhausted("claude-code", "work", { window: "seven_day", until: "2026-11-02T02:00:00Z" })
+    await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-10-28T14:00:00Z" })
+    await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-10-28T15:00:00Z" })
+
+    const reopened = await open({ clock })
+    expect(reopened.exhaustedAt(new Date(at)).map((entry) => `${entry.window}:${entry.until}`)).toEqual([
+      "seven_day:2026-11-02T02:00:00Z", "five_hour:2026-10-28T15:00:00Z",
+    ])
+    expect((await reopened.list()).find((row) => row.name === "work")?.exhausted).toEqual({ window: "seven_day", until: "2026-11-02T02:00:00Z" })
+    at = Date.parse("2026-10-28T16:00:00Z")
+    expect(reopened.isExhausted("claude-code", "work")).toBe(true)
+    at = Date.parse("2026-11-02T02:00:00Z")
+    expect(reopened.isExhausted("claude-code", "work")).toBe(false)
+  })
+
+  test("a ledger written before credentials loads; an old Pi mark on a provider is dropped, and the file is rewritten in the new shape", async () => {
+    const at = Date.parse("2026-10-28T12:00:00Z")
+    await writeFile(join(stateDirectory, "accounts-v1.json"), JSON.stringify({
+      accounts: [{ program: "claude-code", name: "work", addedAt: "2026-10-01T00:00:00.000Z" }],
+      exhaustion: [
+        { program: "claude-code", account: "work", window: "five_hour", until: "2026-10-28T14:00:00Z" },
+        { program: "pi", account: "litellm", window: "usage", until: null },
+        { program: "pi", account: "own", window: "usage", until: null },
+      ],
+    }))
+
+    const accounts = await open({ clock: { now: () => at } })
+
+    expect(accounts.isExhausted("claude-code", "work")).toBe(true)
+    expect(accounts.exhaustedAt(new Date(at)).map((entry) => `${entry.program}/${entry.account}`)).toEqual(["claude-code/work", "pi/own"])
+    await accounts.add("codex", "personal")
+    const written = JSON.parse(await readFile(join(stateDirectory, "accounts-v1.json"), "utf8"))
+    expect(written.exhaustion).toEqual([
+      { program: "claude-code", credential: "work", window: "five_hour", until: "2026-10-28T14:00:00Z" },
+      { program: "pi", credential: "own", window: "usage", until: null },
+    ])
   })
 
   test("refuses an exhaustion without a readable reset time", async () => {

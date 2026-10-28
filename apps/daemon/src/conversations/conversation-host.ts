@@ -177,7 +177,7 @@ import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
-import { choiceWordsOf, exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, ledgerAccountOf, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { choiceWordsOf, exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, isSameChoice, keptEffortOf, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
@@ -4760,7 +4760,7 @@ export const createConversationHost = (options: {
     const until = exhaustedUntilOf(limit, now(), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
     if (limit.exhausted) {
       movedOnWarning.delete(id)
-      await agentPolicy.accounts.markExhausted(current.program, ledgerAccountOf(current), { window: limit.window, until })
+      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
       probes?.wake()
     }

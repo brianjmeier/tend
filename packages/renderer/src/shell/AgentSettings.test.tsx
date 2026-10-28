@@ -322,6 +322,16 @@ test("the account a choice names by naming none reads as this machine's sign-in,
   expect(view.queryByText("own")).toBeNull()
 })
 
+test("a Pi rung offers this machine's Pi key tags, and choosing one writes it as the rung's account", async () => {
+  const accounts = [...HERE.accounts, { program: "pi", name: "own", state: "own" as const }, { program: "pi", name: "tend-base", state: "tag" as const }]
+  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: { rungs: [{ program: "pi", account: "own" }], rules: STAYING }, accounts }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const account = await view.findByRole("group", { name: "Fallback 1 account" })
+  fireEvent.click(within(account).getByRole("button", { name: "This machine's sign-in" }))
+  fireEvent.click(view.getByRole("menuitem", { name: "tend-base" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi", account: "tend-base" }], rules: STAYING } }))
+})
+
 test("a program whose catalog cannot be read says why instead of offering models", async () => {
   const { defaultPreview: _preview, ...host } = HERE
   const { client } = daemon({ hosts: [{ ...host, default: { program: "codex" } }], unreachable: [] })

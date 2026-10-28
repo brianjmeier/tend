@@ -353,6 +353,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-198 — A Pi conversation moves back to its returned agent while that agent is mid-turn](upkeep/issues/198-pi-prompts-queue-behind-a-running-turn.md) | bug | done |
 | [UPK-199 — The install gate decides by events, not by how fast a busy Mac is](upkeep/issues/199-install-gate-decides-by-events-not-wall-clock.md) | bug | done |
 | [UPK-200 — install:local lands its release commit even when a builder landed during the install](upkeep/issues/200-release-push-rebases-onto-a-moved-main.md) | bug | done |
+| [UPK-201 — A LiteLLM key tag is its own credential, and each limit window keeps its own mark](upkeep/issues/201-pi-key-tags-are-credentials-and-each-window-keeps-its-mark.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

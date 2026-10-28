@@ -5,7 +5,7 @@ import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decode
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
 import type { AgentChoice, AgentFallback, AgentOverride, AgentPermissions, AgentRelease } from "../../tend/src/index"
 
-export type AgentAccountState = "own" | "signed-in" | "signed-out" | "unknown"
+export type AgentAccountState = "own" | "tag" | "signed-in" | "signed-out" | "unknown"
 
 export type AgentExhaustion = { readonly window: string; readonly until: string | null }
 
@@ -104,7 +104,7 @@ export type AgentSignInStatus =
   | { readonly state: "signed-in" }
   | { readonly state: "failed"; readonly detail: string }
 
-const ACCOUNT_STATES: readonly AgentAccountState[] = ["own", "signed-in", "signed-out", "unknown"]
+const ACCOUNT_STATES: readonly AgentAccountState[] = ["own", "tag", "signed-in", "signed-out", "unknown"]
 
 const { refuse, expectRecord, expectString, expectNonEmptyString, expectNullableString, expectBoolean, expectOneOf } = decoderWith(() => {
   throw new Error("The agents answer was refused.")

@@ -6,7 +6,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import type { ExhaustionEntry } from "./agent-accounts"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 
-const PROBE: FallbackProbe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
+const PROBE: FallbackProbe = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
 
 let runtime: DaemonRuntime
 let clock: TestClock
@@ -60,7 +60,7 @@ const world = (options: { readonly marks: ExhaustionEntry[]; readonly probes?: r
   }
 }
 
-const SPENT_UNTIL_PROBED: ExhaustionEntry = { program: "pi", account: "litellm", window: "usage", until: null }
+const SPENT_UNTIL_PROBED: ExhaustionEntry = { program: "pi", account: "tend-base", window: "usage", until: null }
 
 describe("the probe loop", () => {
   test("probes a spent account every everyMinutes; a refusal keeps it spent, an answer clears it and the loop ends", async () => {

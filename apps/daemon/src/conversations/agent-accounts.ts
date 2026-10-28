@@ -1,7 +1,7 @@
 import type { ChildProcess } from "./child"
 
 import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
-import { join } from "node:path"
+import { isAbsolute, join } from "node:path"
 
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
@@ -10,6 +10,7 @@ import {
   OWN_ACCOUNT,
   PROGRAM_ACCOUNTS,
   type AccountProgramId,
+  type HomeAccounts,
   type ProgramAccounts,
 } from "../../../../packages/tend/src/program-accounts"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -37,7 +38,7 @@ export type AccountRecord = {
 
 export type ExhaustionEntry = Exhaustion & { readonly program: string; readonly account: string }
 
-export type AccountState = "own" | "signed-in" | "signed-out" | "unknown"
+export type AccountState = "own" | "tag" | "signed-in" | "signed-out" | "unknown"
 
 export type AccountRow = {
   readonly program: AccountProgramId
@@ -93,7 +94,22 @@ const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).
 
 const accountsOf = (program: string): ProgramAccounts =>
   PROGRAM_ACCOUNTS.find((candidate) => candidate.program === program) ??
-  speakably(`${JSON.stringify(program)} has no accounts; only ${PROGRAM_ACCOUNTS.map((each) => each.label).join(" and ")} do.`)
+  speakably(`${JSON.stringify(program)} has no accounts; only ${PROGRAM_ACCOUNTS.map((each) => each.label).join(", ")} do.`)
+
+const homeAccountsOf = (program: string): HomeAccounts => {
+  const kind = accountsOf(program)
+  return kind.kind === "home" ? kind : speakably(`A ${kind.label} key tag needs no sign-in: ${kind.label} reads the key it names when it starts.`)
+}
+
+const primaryHomeOf = (kind: HomeAccounts, environment: Readonly<Record<string, string | undefined>>): string => {
+  const explicit = environment[kind.homeVariable]
+  if (explicit !== undefined && isAbsolute(explicit)) return explicit
+  const home = environment.HOME
+  if (home !== undefined && isAbsolute(home)) return join(home, kind.primaryHomeUnder)
+  return speakably(`${kind.label}'s primary home is not set: the environment carries neither an absolute ${kind.homeVariable} nor HOME.`)
+}
+
+const credentialWordsOf = (kind: ProgramAccounts): string => kind.kind === "tag" ? "key tag" : "account"
 
 const expectNewName = (name: string): string => {
   if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is your own home; it is always there and cannot be added.`)
@@ -111,21 +127,39 @@ const isAccountRecord = (value: unknown): value is AccountRecord =>
   typeof value.name === "string" && STATION_ID.test(value.name) &&
   typeof value.addedAt === "string"
 
-const isExhaustionEntry = (value: unknown): value is ExhaustionEntry =>
-  isRecord(value) &&
+type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null }
+
+const isMarkBody = (value: Record<string, unknown>): boolean =>
   typeof value.program === "string" &&
-  typeof value.account === "string" &&
   typeof value.window === "string" &&
   (value.until === null || typeof value.until === "string" && !Number.isNaN(Date.parse(value.until)))
+
+const isWrittenMark = (value: unknown): value is WrittenMark =>
+  isRecord(value) && isMarkBody(value) && typeof value.credential === "string"
+
+const isOldMark = (value: unknown): value is ExhaustionEntry =>
+  isRecord(value) && isMarkBody(value) && typeof value.account === "string"
+
+const isProviderMark = (mark: ExhaustionEntry): boolean => mark.program === "pi" && mark.account !== OWN_ACCOUNT
+
+const entryOf = (mark: WrittenMark | ExhaustionEntry): ExhaustionEntry =>
+  "credential" in mark
+    ? { program: mark.program, account: mark.credential, window: mark.window, until: mark.until }
+    : mark
+
+const writtenOf = (entry: ExhaustionEntry): WrittenMark =>
+  ({ program: entry.program, credential: entry.account, window: entry.window, until: entry.until })
 
 const decodeRegistry = (text: string, path: string): RegistryFile => {
   const parsed: unknown = JSON.parse(text)
   const isRegistry = isRecord(parsed) &&
     Array.isArray(parsed.accounts) && parsed.accounts.every(isAccountRecord) &&
-    Array.isArray(parsed.exhaustion) && parsed.exhaustion.every(isExhaustionEntry)
-  return isRegistry
-    ? { accounts: parsed.accounts as AccountRecord[], exhaustion: parsed.exhaustion as ExhaustionEntry[] }
-    : speakably(`The account registry at ${path} is not in the expected shape.`)
+    Array.isArray(parsed.exhaustion) && parsed.exhaustion.every((mark) => isWrittenMark(mark) || isOldMark(mark))
+  if (!isRegistry) return speakably(`The account registry at ${path} is not in the expected shape.`)
+  const marks = (parsed.exhaustion as (WrittenMark | ExhaustionEntry)[])
+    .filter((mark) => "credential" in mark || !isProviderMark(mark))
+    .map(entryOf)
+  return { accounts: parsed.accounts as AccountRecord[], exhaustion: marks }
 }
 
 const readRegistry = async (path: string): Promise<RegistryFile> => {
@@ -147,7 +181,7 @@ const exists = async (path: string): Promise<boolean> => {
   }
 }
 
-const isHeldElsewhere = async (home: string, program: ProgramAccounts): Promise<boolean> => {
+const isHeldElsewhere = async (home: string, program: HomeAccounts): Promise<boolean> => {
   if (program.heldElsewhere === undefined) return false
   try {
     const parsed: unknown = JSON.parse(await readFile(join(home, program.heldElsewhere.file), "utf8"))
@@ -158,7 +192,7 @@ const isHeldElsewhere = async (home: string, program: ProgramAccounts): Promise<
   }
 }
 
-const signInStateOf = async (home: string, program: ProgramAccounts): Promise<AccountState> => {
+const signInStateOf = async (home: string, program: HomeAccounts): Promise<AccountState> => {
   if (await exists(join(home, program.credentialFile))) return "signed-in"
   if (await isHeldElsewhere(home, program)) return "unknown"
   return "signed-out"
@@ -180,7 +214,7 @@ export const redactedSignInOutput = (text: string, code: string): string => {
 
 type SignInRun = {
   readonly key: string
-  readonly kind: ProgramAccounts
+  readonly kind: HomeAccounts
   readonly name: string
   status: SignInStatus
   readonly settled: Promise<SignInStatus>
@@ -190,7 +224,7 @@ type SignInRun = {
 
 type Offer = { readonly url: string; readonly userCode?: string }
 
-const offerIn = (output: string, kind: ProgramAccounts): Offer | undefined => {
+const offerIn = (output: string, kind: HomeAccounts): Offer | undefined => {
   const plain = output.replace(TERMINAL_CONTROL, "")
   const address = ADDRESS.exec(plain)
   if (address === null) return undefined
@@ -245,7 +279,7 @@ export const openAgentAccounts = async (options: {
   const commit = (): Promise<void> => {
     const at = now()
     exhaustion = exhaustion.filter((entry) => isActive(entry, at))
-    return writeOwnerFile(registryPath, JSON.stringify({ accounts, exhaustion }, null, 2), 0o600)
+    return writeOwnerFile(registryPath, JSON.stringify({ accounts, exhaustion: exhaustion.map(writtenOf) }, null, 2), 0o600)
   }
 
   const isAccount = (record: AccountRecord, kind: ProgramAccounts, name: string): boolean =>
@@ -253,15 +287,20 @@ export const openAgentAccounts = async (options: {
 
   const expectRecord = (kind: ProgramAccounts, name: string): AccountRecord =>
     accounts.find((record) => isAccount(record, kind, name)) ??
-    speakably(`No ${kind.label} account is named ${JSON.stringify(name)} on this machine.`)
+    speakably(`No ${kind.label} ${credentialWordsOf(kind)} is named ${JSON.stringify(name)} on this machine.`)
+
+  const freedAt = (entry: ExhaustionEntry): number => entry.until === null ? Number.POSITIVE_INFINITY : Date.parse(entry.until)
 
   const exhaustedEntry = (program: string, account: string | undefined, at: Date): ExhaustionEntry | undefined => {
     const name = account ?? OWN_ACCOUNT
-    return exhaustion.find((entry) => entry.program === program && entry.account === name && isActive(entry, at))
+    return exhaustion
+      .filter((entry) => entry.program === program && entry.account === name && isActive(entry, at))
+      .reduce<ExhaustionEntry | undefined>((latest, entry) => latest === undefined || freedAt(entry) > freedAt(latest) ? entry : latest, undefined)
   }
 
   const stateOf = async (kind: ProgramAccounts, name: string): Promise<AccountState> => {
     if (name === OWN_ACCOUNT) return "own"
+    if (kind.kind === "tag") return "tag"
     try {
       return await signInStateOf(homeOf(kind, name), kind)
     } catch {
@@ -275,9 +314,9 @@ export const openAgentAccounts = async (options: {
     return entry === undefined ? row : { ...row, exhausted: { window: entry.window, until: entry.until } }
   }
 
-  const createShadowHome = async (kind: ProgramAccounts, home: string): Promise<void> => {
+  const createShadowHome = async (kind: HomeAccounts, home: string): Promise<void> => {
     if (kind.sharedWithPrimary.length === 0) return
-    const primary = kind.primaryHome(environment())
+    const primary = primaryHomeOf(kind, environment())
     for (const entry of kind.sharedWithPrimary) await symlink(join(primary, entry), join(home, entry))
   }
 
@@ -296,11 +335,13 @@ export const openAgentAccounts = async (options: {
   const add = (program: string, requested: string): Promise<AccountRow> => serially(async () => {
     const kind = accountsOf(program)
     const name = expectNewName(requested)
-    if (accounts.some((record) => isAccount(record, kind, name))) speakably(`A ${kind.label} account named ${JSON.stringify(name)} already exists.`)
-    const home = homeOf(kind, name)
-    await rm(home, { recursive: true, force: true })
-    await mkdir(home, { recursive: true, mode: 0o700 })
-    await createShadowHome(kind, home)
+    if (accounts.some((record) => isAccount(record, kind, name))) speakably(`A ${kind.label} ${credentialWordsOf(kind)} named ${JSON.stringify(name)} already exists.`)
+    if (kind.kind === "home") {
+      const home = homeOf(kind, name)
+      await rm(home, { recursive: true, force: true })
+      await mkdir(home, { recursive: true, mode: 0o700 })
+      await createShadowHome(kind, home)
+    }
     accounts = [...accounts, { program: kind.program, name, addedAt: now().toISOString() }]
     await commit()
     return rowOf(kind, name, now())
@@ -316,7 +357,7 @@ export const openAgentAccounts = async (options: {
       accounts = accounts.filter((record) => !isAccount(record, kind, name))
       exhaustion = exhaustion.filter((entry) => !(entry.program === kind.program && entry.account === name))
       await commit()
-      await rm(homeOf(kind, name), { recursive: true, force: true })
+      if (kind.kind === "home") await rm(homeOf(kind, name), { recursive: true, force: true })
       for (const listener of removedListeners) listener(kind.program, name)
     })
   }
@@ -325,17 +366,17 @@ export const openAgentAccounts = async (options: {
     if (account === undefined || account === OWN_ACCOUNT) return EMPTY_OVERLAY
     const kind = accountsOf(program)
     expectRecord(kind, account)
-    return { [kind.homeVariable]: homeOf(kind, account) }
+    return kind.kind === "tag" ? { [kind.tagVariable]: account } : { [kind.homeVariable]: homeOf(kind, account) }
   }
 
   const sharesThreads = (program: string): boolean =>
-    PROGRAM_ACCOUNTS.some((kind) => kind.program === program && kind.sharesThreads)
+    PROGRAM_ACCOUNTS.some((kind) => kind.program === program && kind.kind === "home" && kind.sharesThreads)
 
   const markExhausted = (program: string, account: string | undefined, marked: Exhaustion): Promise<void> =>
     serially(async () => {
       if (marked.until !== null && Number.isNaN(Date.parse(marked.until))) speakably(`${JSON.stringify(marked.until)} is not a time.`)
       const name = account ?? OWN_ACCOUNT
-      const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
+      const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name && entry.window === marked.window))
       exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until }]
       await commit()
     })
@@ -361,7 +402,7 @@ export const openAgentAccounts = async (options: {
     await run.stop(detail)
   }
 
-  const startSignIn = (kind: ProgramAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
+  const startSignIn = (kind: HomeAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
     const work = options.scope.child()
     const child = options.spawn([executable, ...kind.signIn.slice(1)], {
       env: name === OWN_ACCOUNT ? { ...environment() } : { ...environment(), [kind.homeVariable]: homeOf(kind, name) },
@@ -452,7 +493,7 @@ export const openAgentAccounts = async (options: {
   }
 
   const beginSignIn = async (program: string, name: string): Promise<SignInStarted> => {
-    const kind = accountsOf(program)
+    const kind = homeAccountsOf(program)
     const [command] = kind.signIn
     if (name === OWN_ACCOUNT && kind.program !== "claude-code") speakably(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
     if (name !== OWN_ACCOUNT) expectRecord(kind, name)

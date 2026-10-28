@@ -1,14 +1,14 @@
 
-import { isAbsolute, join } from "node:path"
-import { speakably } from "./refusals"
+export type AccountProgramId = "claude-code" | "codex" | "pi"
 
-export type AccountProgramId = "claude-code" | "codex"
+export type CredentialKind = "home" | "tag"
 
 export const OWN_ACCOUNT = "own"
 
 export type HeldElsewhereMarker = { readonly file: string; readonly key: string }
 
-export type ProgramAccounts = {
+export type HomeAccounts = {
+  readonly kind: "home"
   readonly program: AccountProgramId
   readonly label: string
   readonly homeVariable: string
@@ -18,23 +18,20 @@ export type ProgramAccounts = {
   readonly heldElsewhere?: HeldElsewhereMarker
   readonly sharedWithPrimary: readonly string[]
   readonly sharesThreads: boolean
-  primaryHome(environment: Readonly<Record<string, string | undefined>>): string
+  readonly primaryHomeUnder: string
 }
 
-const homeUnder = (
-  environment: Readonly<Record<string, string | undefined>>,
-  variable: string,
-  fallback: string,
-  label: string,
-): string => {
-  const explicit = environment[variable]
-  if (explicit !== undefined && isAbsolute(explicit)) return explicit
-  const home = environment.HOME
-  if (home !== undefined && isAbsolute(home)) return join(home, fallback)
-  return speakably(`${label}'s primary home is not set: the environment carries neither an absolute ${variable} nor HOME.`)
+export type TagAccounts = {
+  readonly kind: "tag"
+  readonly program: AccountProgramId
+  readonly label: string
+  readonly tagVariable: string
 }
 
-export const CLAUDE_CODE_ACCOUNTS: ProgramAccounts = {
+export type ProgramAccounts = HomeAccounts | TagAccounts
+
+export const CLAUDE_CODE_ACCOUNTS: HomeAccounts = {
+  kind: "home",
   program: "claude-code",
   label: "Claude Code",
   homeVariable: "CLAUDE_CONFIG_DIR",
@@ -44,10 +41,11 @@ export const CLAUDE_CODE_ACCOUNTS: ProgramAccounts = {
   heldElsewhere: { file: ".claude.json", key: "oauthAccount" },
   sharedWithPrimary: [],
   sharesThreads: false,
-  primaryHome: (environment) => homeUnder(environment, "CLAUDE_CONFIG_DIR", ".claude", "Claude Code"),
+  primaryHomeUnder: ".claude",
 }
 
-export const CODEX_ACCOUNTS: ProgramAccounts = {
+export const CODEX_ACCOUNTS: HomeAccounts = {
+  kind: "home",
   program: "codex",
   label: "Codex",
   homeVariable: "CODEX_HOME",
@@ -56,7 +54,17 @@ export const CODEX_ACCOUNTS: ProgramAccounts = {
   credentialFile: "auth.json",
   sharedWithPrimary: ["sessions", "archived_sessions", "config.toml", "skills"],
   sharesThreads: true,
-  primaryHome: (environment) => homeUnder(environment, "CODEX_HOME", ".codex", "Codex"),
+  primaryHomeUnder: ".codex",
 }
 
-export const PROGRAM_ACCOUNTS: readonly ProgramAccounts[] = [CLAUDE_CODE_ACCOUNTS, CODEX_ACCOUNTS]
+export const PI_ACCOUNTS: TagAccounts = {
+  kind: "tag",
+  program: "pi",
+  label: "Pi",
+  tagVariable: "LITELLM_KEY_TAG",
+}
+
+export const PROGRAM_ACCOUNTS: readonly ProgramAccounts[] = [CLAUDE_CODE_ACCOUNTS, CODEX_ACCOUNTS, PI_ACCOUNTS]
+
+export const credentialKindOf = (program: string): CredentialKind | undefined =>
+  PROGRAM_ACCOUNTS.find((each) => each.program === program)?.kind
