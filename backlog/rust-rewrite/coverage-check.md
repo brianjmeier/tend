@@ -156,7 +156,7 @@ A row marked "a, in part" counts as a; its Proposal names the part that is not c
 | Retrospective (weekly ledger review) | `B/stations/retrospective/station.ts:150` | c | a code Tendy's rules, or drop? |
 | Shells (open a login shell) | `B/stations/shells/station.ts:11` | c | drop?, or a "Shell" press in Settings › Machines |
 | Working hours | `B/lib/working-hours.ts:13` | a. The design's "Your hours"; the plan says it lives in station config. | Move it to Settings (Tend, the runtime), as the design shows. |
-| Cheap-model seam and price cap ($0.50 per 1M) | `B/lib/cheap-model.ts:72`, `D/conversations/model-limits.ts:4` | a in part. Scout uses "Cheap 1, then Cheap 2". | Settings › Models |
+| Cheap-model seam and price cap ($0.50 per 1M; cap dropped, ladders instead, Brian 2026-10-28) | `B/lib/cheap-model.ts:72`, `D/conversations/model-limits.ts:4` | a in part. Scout uses "Cheap 1, then Cheap 2". | Settings › Models |
 | Rules engine, revision loop, lanes lib | `B/lib/rules-engine/`, `B/lib/revision-loop/`, `B/lib/lanes/` | b. The plan board needs them, but no slice ports them. | Phase 5 port. Lanes' "park on a condition" (known-issues group 15) is a plan-board cell state the `WorkState` enum lacks. |
 | Station builder (interview, preview, activate) | `examples/stations/station-builder/tend.station.ts:53` | c | drop? Scarves replace authored stations. |
 | Template stations: planner, pr-babysitters, pr-reviewers, files, delivery-* | `examples/stations/*/tend.station.ts` | c | drop? as product templates once scarves exist. They are examples, not Brian's daily work. |

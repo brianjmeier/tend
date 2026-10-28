@@ -88,8 +88,8 @@ makes the judgment.
 9. Everything else goes to that session's own **reviewer**, an unlisted
    conversation. It gets the policy file plus the conversation since its last
    check (`:259-263`). It may ask another session's reviewer whether Brian
-   said it there (`brian-said.ts`). It is held to a price ceiling, recycled
-   after 50 checks, and replaced on failure with backoff. An outage mails once
+   said it there (`brian-said.ts`). It is held to a price ceiling (dropped in
+   the rewrite, see decision 5), recycled after 50 checks, and replaced on failure with backoff. An outage mails once
    (`reviewer.ts`, `outage.ts`; README "The reviewer").
 
 The page lists refused calls with **Allow once** and **Always allow**, the
@@ -134,7 +134,7 @@ The earlier rulings carry over as stated:
 | Doors and limits (`checker`, `gated`, `warnAfter`, `stopAfter`) | the daemon | Settings › Safety › Limits |
 | Rules (allow / check / deny / denyAbsolute, per kind) | every agent | Settings › Safety › Rules, or Always allow on a refusal |
 | Repo narrowing (`.pi/permissions.json`) | one checkout | the file; it can only tighten |
-| Reviewer model | the Safety reviewer scarf | Settings › Models, as a "Safety reviewer" row under the price ceiling |
+| Reviewer model | the Safety reviewer scarf | Settings › Models, as a "Safety reviewer" row naming its ladder |
 | Your hours (off-hours Slack) | every agent | Settings › Your hours (Home, per known-issues 18) |
 
 **Recommendation: no per-garden or per-scarf rule lists at launch.** Each call
@@ -256,9 +256,11 @@ as-is. The additions:
    only inform the reviewer. *Recommended.* A garden layer that only tightens
    comes later, on first need.
 4. **Drop the lead's own word.** *Recommended*, because there are no leads.
-5. **Reviewer model.** The Safety reviewer scarf picks its model in Settings ›
-   Models, like any agent scarf, but the price ceiling still binds it.
-   *Recommended.*
+5. **Reviewer model.** **Decided (Brian 2026-10-28):** no price ceiling. The
+   Safety reviewer scarf names a ladder in Settings › Models, like any agent
+   scarf: the named ladders on main (`docs/adr/2026-10-28-agent-routing-and-credentials.md`).
+   On a spent limit or a refusal it moves to the first free rung and returns
+   up when a better rung frees. The station price cap (`34be42ac0`) is not ported.
 6. **A stopped checker.** "One restart, then stop" is **decided** for every
    code Tendy (new code). A stopped Safety gate shows at once as a Tend-wide
    outage (**Brian 2026-10-28**); the 15-minute rule stays for a flaky
