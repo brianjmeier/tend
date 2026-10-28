@@ -75,3 +75,10 @@ The check uses the person's Slack login from where Pi keeps it and sends it
 only to slack.com. Never put a token into a monitor or a command. If the
 check fails with "no Slack login", ask the person to sign in to Slack in
 Pi.\n`
+
+/** The Pi Worker's monitor skill: addMonitor and Tend's other actions sit behind Pi's codemode tool. */
+export const piMonitorGuidance = `${monitorGuidance}
+## Where Tend's actions are
+
+Tend's actions (and other MCP servers) are in the \`codemode\` tool: start with describeNamespace("tend"). \`tool_code\` does not reach them.
+`;

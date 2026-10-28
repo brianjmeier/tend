@@ -1,5 +1,5 @@
 import type { AgentProgram, ProgramEffort } from "../machines"
-import { PI_CODE_MODE, presenceFor, TEND_SKILL } from "../agent-guidance"
+import { PI_PRESENCE, TEND_SKILL } from "../agent-guidance"
 import { skillsOf } from "./instructions"
 import { piSessionFileOf, piTransport } from "../pi-transport"
 import { speakably } from "../refusals"
@@ -55,7 +55,7 @@ export const pi = (options?: {
     label: "Pi",
     install: PI_INSTALL,
     effort: { kind: "live", levels: PI_THINKING_LEVELS } satisfies ProgramEffort,
-    files: Object.freeze({ ...extensions, [PI_PRESENCE_FILE]: presenceFor(PI_CODE_MODE) }),
+    files: Object.freeze({ ...extensions, [PI_PRESENCE_FILE]: PI_PRESENCE }),
     skills,
     transport: piTransport(),
     modelDiscovery: {

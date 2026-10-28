@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { agentProgramsFor, claudeCode, codex, opencode, pi, SHIPPED_AGENT_CATALOG, withSkills } from "./agents"
 import { local } from "./machines"
 import { fakeAgent } from "./testing"
-import { GIVE_FILES, PI_CODE_MODE, presenceFor, TEND_PRESENCE } from "./agent-guidance"
+import { GIVE_FILES, PI_CODE_MODE, PI_PRESENCE, presenceFor, TEND_PRESENCE } from "./agent-guidance"
 import { CODEX_MEMO0 } from "./codex-transport"
 import type { AgentProgram } from "./index"
 
@@ -73,7 +73,7 @@ test("pi opens the session file its resume names, inside its own state directory
 
 test("pi loads its extensions from their prepared files, and refuses one not prepared", () => {
   const withTools = pi({ extensions: { "tools.ts": "export default () => {}" } })
-  expect(withTools.files).toEqual({ "tools.ts": "export default () => {}", "tend-pi.md": presenceFor(PI_CODE_MODE) })
+  expect(withTools.files).toEqual({ "tools.ts": "export default () => {}", "tend-pi.md": PI_PRESENCE })
   const args = withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tools.ts": "/prepared/tools.ts", "tend-pi.md": "/prepared/pi" } }).args
   expect(args[args.indexOf("--extension") + 1]).toBe("/prepared/tools.ts")
   expect(() => withTools.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-pi.md": "/prepared/pi" } })).toThrow(/not prepared/)
@@ -326,8 +326,16 @@ test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const)
   expect(delivered).toContain("Repeating Tend work? Save it once with code.save and rerun it by name with code.run.")
 })
 
+test("every Pi launch, whatever its model or extra args, names codemode as Tend's place and says tool_code does not reach it", () => {
+  for (const program of [pi(), pi({ args: ["--model", "litellm/venice/us/deepseek-v4-1-flash"] }), pi({ args: ["--model-profile", "sub"] })]) {
+    const plain = deliveredGuidanceOf(program).replace(/\s+/g, " ")
+    expect(plain).toContain('Tend\'s actions (and other MCP servers) are in the `codemode` tool: start with describeNamespace("tend"). `tool_code` does not reach them.')
+  }
+})
+
 test("Pi launches with Tend's presence and its code mode's rule appended to its system prompt", () => {
-  expect(deliveredGuidanceOf(pi())).toBe(presenceFor(PI_CODE_MODE))
-  expect(presenceFor(PI_CODE_MODE)).toStartWith(TEND_PRESENCE)
+  expect(deliveredGuidanceOf(pi())).toBe(PI_PRESENCE)
+  expect(PI_PRESENCE).toStartWith(presenceFor(PI_CODE_MODE))
+  expect(PI_PRESENCE).toStartWith(TEND_PRESENCE)
   expect(() => pi().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" })).toThrow(/prepared presence/)
 })

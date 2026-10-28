@@ -181,3 +181,14 @@ test("R16: no skill a Worker is taught chains one ticket after another or frames
   for (const skill of Object.values(skills)) expect(skill).not.toMatch(R16_DRIVES_WORK)
   expect(skills["worker-monitors"]).toContain("then: { kind: \"act\", action, input }")
 })
+
+test("a Pi Worker's monitor skill names codemode as where Tend's actions are; other programs' skills do not", () => {
+  const line = 'Tend\'s actions (and other MCP servers) are in the `codemode` tool: start with describeNamespace("tend"). `tool_code` does not reach them.'
+  for (const named of [undefined, "claude-code"]) {
+    for (const program of agentProgramsFor(machineOn(named))) {
+      const monitors = program.skills?.["worker-monitors"] ?? ""
+      if (program.id === "pi") expect(monitors).toContain(line)
+      else expect(monitors).not.toContain("codemode")
+    }
+  }
+})

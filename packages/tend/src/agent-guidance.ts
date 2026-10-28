@@ -163,6 +163,12 @@ ${codeModeRule(dialect.tool)}
 `
   : TEND_PRESENCE
 
+/** Pi's presence: Tend's, then the one tool that holds Tend's catalogue, named for models that reach for another. */
+export const PI_PRESENCE = `${presenceFor(PI_CODE_MODE)}
+Tend's actions (and other MCP servers) are in the \`codemode\` tool: start with
+describeNamespace("tend"). \`tool_code\` does not reach them.
+`
+
 /** Claude Code's presence: Tend's, then where its tool search may hold Tend's tools. */
 export const claudeCodePresenceFor = (dialect: ToolDialect): string => `${presenceFor(dialect)}
 Tend's tools are named \`mcp__tend__…\` and may wait behind tool search: search
