@@ -123,6 +123,7 @@ export const emptyMemory = <D, L extends string = string, C extends string = str
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
 export const MAX_ATTEMPTS = 4
+export const MAX_UNREPORTED_BRIEFS = 2
 
 export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "started"; session: Session; stamp: Stamp; relayed: Said | null; from?: L }
@@ -196,7 +197,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
       const retryable = outcome.error?.retryable !== false
       const failure: Failure = { at: outcome.stamp, count, why: failedWhyOfOutcome(outcome), retryable, by: outcome.error?.category === "station" ? "station" : "worker", limitsKnown: true }
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
-      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < attemptsOf(memory, failure), asked: memory.asked, failures: { ...memory.failures, [lane]: failure }, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
     }
     case "parked":   return { ...settled, draft: memory.draft, parked: { lane, assignmentId: outcome.assignmentId, waitsOn: outcome.waitsOn, stamp: outcome.stamp, reason: outcome.reason, met: false, pressed: memory.pressed && (memory.pressedFor === null || memory.pressedFor === lane) } }
     case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, heardWords: memory.heardWords }
@@ -265,12 +266,16 @@ export const isWaitingForMemory = <D, L extends string, C extends string>(memory
 export const isStopping = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => isBusy(memory) && sessionsOf(memory).filter(([, session]) => isRunning(session)).every(([, session]) => session.reported === true)
 export const asReadBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L): Memory<D, L, C> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }
-const isGivenUp = (failure: Failure | undefined, stamp: Stamp): failure is Failure => failure !== undefined && failure.at === stamp && (!failure.retryable || failure.count >= MAX_ATTEMPTS)
+export const isNeverReported = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure): boolean =>
+  memory.refusal === null && (failure.why === QUIT_WITHOUT_REPORTING || failure.why === NOTHING_CHANGED)
+const attemptsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure): number => (isNeverReported(memory, failure) ? MAX_UNREPORTED_BRIEFS : MAX_ATTEMPTS)
+const isGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, failure: Failure | undefined, stamp: Stamp): failure is Failure =>
+  failure !== undefined && failure.at === stamp && (!failure.retryable || failure.count >= attemptsOf(memory, failure))
 /** The lanes whose workers gave up at this stamp, each with its failure. */
 export const givenUpAt = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp): [L, Failure][] =>
-  (Object.entries(memory.failures) as [L, Failure | undefined][]).filter((entry): entry is [L, Failure] => isGivenUp(entry[1], stamp))
+  (Object.entries(memory.failures) as [L, Failure | undefined][]).filter((entry): entry is [L, Failure] => isGivenUp(memory, entry[1], stamp))
 export const hasGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp): boolean => givenUpAt(memory, stamp).length > 0
-export const hasLaneGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L): boolean => isGivenUp(memory.failures[lane], stamp)
+export const hasLaneGivenUp = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L): boolean => isGivenUp(memory, memory.failures[lane], stamp)
 export const isMutedAt = <D>(memory: Memory<D>, stamp: Stamp) => memory.mutedAt === "*" || memory.mutedAt === stamp
 export const isHandledBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, stamp: Stamp, lane: L) => memory.handled[lane] === stamp
 export const isHandledFor = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L) => memory.handled[lane] !== undefined

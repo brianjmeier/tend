@@ -170,7 +170,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       settlements += 1
       if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [] }, draft: null }
       if (report.kind === "stationFails") return { kind: "failed", session: filed.session, stamp: subject.scope, why: "Tend could not verify the push.", error: { category: "station", message: "Tend could not verify the push.", retryable: false } }
-      if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
+      if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope, why: "the tests would not pass" }
       if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
       if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null, kept: null }
       if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: { text: "Re-spec with questions", by: "station" } }
@@ -462,6 +462,19 @@ describe("one subject's failure stays with that subject", () => {
     await store.refresh()
     await store.tick()
     expect(troublesOf(store)).toBe("")
+  })
+
+  test("a worker that never reports is briefed at most twice, then the station stops and says it may lack its actions", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const { store } = await start(setup)
+    const briefed = () => setup.messages().filter((message) => message.kind === "brief" && message.session === "worker").length
+    for (let pass = 1; pass <= 4; pass += 1) {
+      setup.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
+      await store.refresh()
+      await store.tick()
+    }
+    expect(briefed()).toBeLessThanOrEqual(2)
+    expect(setup.handedOn()).toEqual([expect.stringMatching(/^one worker:fix after 1: worker received the brief but never reported; it may lack the [a-z]+ actions$/)])
   })
 
   test("a worker that gives up in the same pass another step fails on its subject is still handed on", async () => {

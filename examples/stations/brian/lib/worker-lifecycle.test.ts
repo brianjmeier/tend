@@ -267,6 +267,21 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		expect(back!.cloneRetention).toBeUndefined();
 	});
 
+	test("a Worker archived while it was off the board, without ever ending, is a Worker again once its session is back at work, whatever the station does with idle clones", async () => {
+		for (const idleClones of ["reclaim", "leave"] as const) {
+			const { roster, cleanedUp, settled } = await standing([entry("away", { sessionId: "sess-away", departed: true })], (slot) => dirtyFor(slot), false, [], { idleClones });
+			await cleanedUp([]);
+			expect((await roster.entries())[0]).toMatchObject({ archived: true, cloneRetention: expect.anything() });
+			expect((await roster.entries())[0]!.endedAt).toBeUndefined();
+			await cleanedUp([working("sess-away")]);
+			await settled();
+			const [back] = await roster.entries();
+			expect(back!.archived).toBeUndefined();
+			expect(back!.cloneRetention).toBeUndefined();
+			expect(back!.sessionId).toBe("sess-away");
+		}
+	});
+
 	test("an archived Worker whose session is not on the board, or is still ended, stays archived", async () => {
 		const { roster, cleanedUp } = await standing([entry("idle", { sessionId: "sess-idle", archived: true, endedAt: "2026-10-26T17:09:13.220Z" })]);
 		await cleanedUp([ended("sess-idle")]);

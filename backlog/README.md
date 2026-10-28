@@ -393,6 +393,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-238 — An account is saved before Tend remembers it, a rung naming a missing account is passed over, and a start the agent settings refuse waits for them to change](upkeep/issues/238-accounts-save-first-and-missing-rungs-are-passed-over.md) | bug | done |
 | [UPK-239 — The devbox Workers ladder uses the machine's own Claude sign-in, and the setup names a default ladder so a re-apply replaces the seed](upkeep/issues/239-devbox-workers-uses-own-claude-and-names-default-ladder.md) | bug | done |
 | [UPK-240 — The string-built acceptance daemons give station hosting its accounts, so a reload no longer crashes them](upkeep/issues/240-string-built-acceptance-daemons-pass-accounts.md) | bug | done |
+| [UPK-241 — A Worker that comes back gets its actions again, a Worker that never reports is briefed twice, and a re-brief names the head just read](upkeep/issues/241-a-returned-worker-gets-its-actions-and-a-silent-one-is-briefed-twice.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

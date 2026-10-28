@@ -159,7 +159,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
     }
     return Object.fromEntries(pinnedReadsOf(reads, moved))
   }
-  const ONE_SIDE = { isCaughtUp: ["readAt"], isNotMuted: ["gh.head"], isNotGivenUp: ["gh.head"] }
+  const ONE_SIDE = { isCaughtUp: ["readAt"], isNotMuted: ["gh.head"], isNotGivenUp: ["gh.head", "memory.refusal"] }
 
   test("the fix and self-review lanes pin the input, read time, author and head", async () => {
     const model = await mineModel(TODAY)

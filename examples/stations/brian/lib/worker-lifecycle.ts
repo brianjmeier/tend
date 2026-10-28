@@ -193,7 +193,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 
 	const markRestored = async (slot: string, sessionId: string): Promise<void> => {
 		await roster.patch(slot, (candidate) => ({
-			...omit(candidate, "archived", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt"),
+			...omit(candidate, "archived", "departed", "cloneRetention", "serviceData", "leaving", "leavingFailure", "leavingFailureMailedAt", "endedAt"),
 			sessionId,
 		}));
 		await forgetIntent(slot);
@@ -352,16 +352,27 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		}
 	};
 
-	const noteEnded = async (tend: Handle, sessions: readonly LifecycleSession[], entries: readonly RosterEntry[]): Promise<void> => {
-		const exited = new Set(sessions.filter((session) => session.conversation?.status === "exited").map((session) => session.id));
+	const exitedOf = (sessions: readonly LifecycleSession[]): Set<string> =>
+		new Set(sessions.filter((session) => session.conversation?.status === "exited").map((session) => session.id));
+
+	const restoreReturned = async (tend: Handle, sessions: readonly LifecycleSession[], entries: readonly RosterEntry[]): Promise<void> => {
+		const exited = exitedOf(sessions);
+		const onBoard = new Set(sessions.map((session) => session.id));
+		const alive = new Set(sessions.filter((session) => session.alive).map((session) => session.id));
+		for (const entry of entries) {
+			const id = entry.sessionId;
+			if (entry.archived !== true || id === undefined || !onBoard.has(id) || exited.has(id)) continue;
+			if (entry.endedAt === undefined && (entry.departed !== true || !alive.has(id))) continue;
+			void provision(tend, entry.slot, id).catch(() => undefined);
+			await markRestored(entry.slot, id);
+		}
+	};
+
+	const noteEnded = async (sessions: readonly LifecycleSession[], entries: readonly RosterEntry[]): Promise<void> => {
+		const exited = exitedOf(sessions);
 		const onBoard = new Set(sessions.map((session) => session.id));
 		for (const entry of entries) {
 			const id = entry.sessionId;
-			if (entry.archived === true && entry.endedAt !== undefined && id !== undefined && onBoard.has(id) && !exited.has(id)) {
-				void provision(tend, entry.slot, id).catch(() => undefined);
-				await markRestored(entry.slot, id);
-				continue;
-			}
 			if (entry.archived === true || id === undefined || !hasUnretainedClone(entry) || !onBoard.has(id)) continue;
 			if (exited.has(id) && entry.endedAt === undefined) {
 				const at = now();
@@ -414,7 +425,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		entries: readonly RosterEntry[],
 	): Promise<void> => {
 		await archiveVanished(tend, entries);
-		if (idleClones === "reclaim") await noteEnded(tend, sessions, entries);
+		await restoreReturned(tend, sessions, entries);
+		if (idleClones === "reclaim") await noteEnded(sessions, await roster.entries());
 		await startDisposing(tend, sessions);
 		await startSweeping(tend);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {

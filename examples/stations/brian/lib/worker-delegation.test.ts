@@ -1399,3 +1399,35 @@ test("the loop archives an exited Worker whose PR merged, so its clone can be re
 	await delegation.reconcile(tend, { sessions: [{ id: "sess-1", displayName: "worker:slot-1 · Fix the PR", alive: false } as never] })
 	expect(await archive).toBe("sess-1")
 })
+
+test("a PRs Worker archived while it was off the board is granted its station's actions again once its session is back at work", async () => {
+	const fixture = stationIoFixture();
+	let entries: any[] = [{
+		slot: "slot-1", sessionId: "sess-1", role: "background", origin: { kind: "station", stationId: "my-prs", goal: "Fix it" },
+		supervisor: null, root: "slot-1", goal: "Fix it", workspace: { mode: "conversation" }, departed: true, archived: true,
+	}]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => {
+			const next = change(entries); entries = next.entries; return next.result
+		},
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((entry) => entry.slot === slot ? change(entry) : entry) },
+	}
+	const sessions = new Proxy({ messages: async () => ({ messages: [], nextRevision: 0 }) }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
+	const tend = { sessions, manage: (work: () => { result: Promise<unknown> }) => work().result } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { intents: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "reclaim", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		namerFor: () => ({ name: async () => ({ title: "Fix it", settled: true, trouble: null }) }),
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+		ownerStationId: "my-prs", workersStationId: "my-workers",
+		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
+	})
+	const session = { id: "sess-1", displayName: "worker:slot-1 · Fix it" }
+	const prsActionsOf = async () => (await delegation.capabilitiesFor(session, { briefedBy: "my-prs" })).flatMap((grant) => grant.operations).filter((operation) => operation.startsWith("actions.my-prs."))
+	expect(await prsActionsOf()).toEqual([])
+	await delegation.reconcile(tend, { sessions: [{ ...session, alive: true, conversation: { status: "running", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
+	expect(await prsActionsOf()).toContain("actions.my-prs.report")
+})

@@ -171,12 +171,13 @@ describe("how a memory moves", () => {
 
   test("three failures at a stamp wake the worker again, the fourth gives up — and an error waking cannot fix gives up at once", () => {
     let memory: Memory<null, Lane> = emptyMemory()
+    const crashed = { kind: "exited", code: 1 } as const
     for (let failures = 1; failures <= 3; failures += 1) {
-      memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
-      expect(memory).toMatchObject({ failures: { fix: { at: "h1", count: failures, why: "quit without reporting" } } })
+      memory = remember(memory, { kind: "failed", session: { ...session("s"), turnEnd: crashed }, stamp: "h1" }, "fix")
+      expect(memory).toMatchObject({ failures: { fix: { at: "h1", count: failures, why: "its program exited with code 1" } } })
       expect(hasGivenUp(memory, "h1")).toBe(false)
     }
-    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "failed", session: { ...session("s"), turnEnd: crashed }, stamp: "h1" }, "fix")
     expect(hasGivenUp(memory, "h1")).toBe(true)
     expect(hasGivenUp(memory, "h2")).toBe(false)
 
@@ -188,6 +189,16 @@ describe("how a memory moves", () => {
     let recovered: Memory<null, Lane> = emptyMemory()
     recovered = remember(recovered, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(recovered).toMatchObject({ failures: { fix: { count: 1, retryable: true } } })
+  })
+
+  test("a worker briefed twice at a stamp that quit without reporting both times gives up: a third brief would land where the second did", () => {
+    let memory: Memory<null, Lane> = emptyMemory()
+    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect(memory).toMatchObject({ failures: { fix: { at: "h1", count: 1, why: "quit without reporting" } } })
+    expect(hasGivenUp(memory, "h1")).toBe(false)
+    memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
+    expect(hasGivenUp(memory, "h1")).toBe(true)
+    expect(hasGivenUp(memory, "h2")).toBe(false)
   })
 
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
