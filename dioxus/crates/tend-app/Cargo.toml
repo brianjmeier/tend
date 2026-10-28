@@ -1,0 +1,26 @@
+[package]
+name = "tend-app"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+desktop = ["dioxus/desktop", "dep:tend-client", "dep:tokio"]
+web = ["dioxus/web", "dioxus-primitives/web"]
+
+[dependencies]
+dioxus = { version = "=0.7.10" }
+dioxus-primitives = { git = "https://github.com/DioxusLabs/dioxus-components", rev = "9a758255ea26e2b20c8cecf4c1c946feb9e71da7", default-features = false }
+serde_json.workspace = true
+tend-client = { path = "../tend-client", optional = true }
+tend-wire.workspace = true
+tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[[example]]
+name = "seed"
+required-features = ["desktop"]

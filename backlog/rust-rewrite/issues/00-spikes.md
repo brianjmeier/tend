@@ -77,3 +77,25 @@ render to SVG carrying their labels; plain words are refused. In WebKit wasm a
 flowchart renders in 11 ms, but the wasm is 7.8 MB (2.9 MB gzip; 15.4 MB with all
 diagrams). Decision: **render in the daemon natively and send SVG**; heavy pure
 rendering (Mermaid, Markdown, highlighting) lives daemon-side, the wasm UI stays thin.
+
+### 6. Board drawing in Dioxus desktop — yes, 60 fps with the stream on (2026-10-27)
+`dioxus/spikes/board-draw/`: 2,000 SVG cards in a desktop window, a CSS-transform
+camera panned every `requestAnimationFrame`, and 20 cards patched every 150 ms from
+Rust. Three runs, 3 s each, frame gaps in ms:
+
+| | frames | p50 | p95 | max |
+|---|---|---|---|---|
+| camera only | 179–180 | 17 | 18 | 18–19 |
+| camera + stream | 179–180 | 17 | 18–19 | 19–20 |
+
+The stream costs nothing visible at this size.
+- **The first run hung** because the screen was locked: WebKit marks an occluded
+  window `hidden` and stops `requestAnimationFrame`, so the probe never resolved.
+  A failed eval also reports only to `join`, never to `recv`, so it waits silently.
+  The spike turns off WKWebView occlusion detection
+  (`_setWindowOcclusionDetectionEnabled: false`, private API) and reports
+  `document.visibilityState` with its numbers.
+- The numbers come from a locked screen, so the compositor ran without a display;
+  worth one rerun with the window in front.
+Build: `cd dioxus/spikes/board-draw && nix develop ../../.. --command dx build --desktop --release --features desktop`,
+then run `.cache/cargo/dx/board-draw-spike/release/macos/BoardDrawSpike.app/Contents/MacOS/board-draw-spike`.

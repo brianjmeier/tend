@@ -19,6 +19,15 @@ app and is **not the product yet**.
 
 ## Layout
 
+- `Cargo.toml` — the workspace over `crates/`; spikes stay their own workspaces.
+- `crates/tend-wire` — serde types for the board stream and the transcript RPC.
+  Its fixtures are written by the TS protocol code
+  (`bun crates/tend-wire/fixtures/write-fixtures.ts crates/tend-wire/fixtures`).
+- `crates/tend-client` — the daemon client over a Unix socket the caller names.
+  `cargo test -- --ignored` also runs it against an isolated daemon under
+  `.cache/dioxus-poc/`.
+- `crates/tend-app` — the Dioxus desktop app: sessions, the picked session's
+  board and chat. Run commands are in [its README](crates/tend-app/README.md).
 - `spikes/` — throwaway proofs from Phase 0 (components, board-decode, mermaid,
   terminal). Results in `backlog/rust-rewrite/issues/00-spikes.md`.
 
