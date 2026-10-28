@@ -426,6 +426,30 @@ export const installLocal = async (host: LocalChannelHost, mode: TestMode): Prom
 
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+const PUSH_ATTEMPTS = 5
+const REFUSED_AS_BEHIND = /\[rejected\][^\n]*\((non-fast-forward|fetch first)\)/
+
+export const pushMain = async (host: Pick<LocalChannelHost, "capture" | "environment">): Promise<{ pushed: true } | { conflicts: readonly string[] }> => {
+  const git = (args: readonly string[]): Promise<string> => host.capture(["git", ...args], host.environment)
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await git(["push", "--quiet", "origin", "main"])
+      return { pushed: true }
+    } catch (error) {
+      if (attempt === PUSH_ATTEMPTS || !REFUSED_AS_BEHIND.test(messageOf(error))) throw error
+    }
+    await git(["fetch", "--quiet", "origin"])
+    try {
+      await git(["rebase", "--quiet", "origin/main"])
+    } catch (error) {
+      const conflicts = lines(await git(["diff", "--name-only", "--diff-filter=U"]))
+      if (conflicts.length === 0) throw error
+      await git(["rebase", "--abort"])
+      return { conflicts }
+    }
+  }
+}
+
 const finishInstall = async (host: LocalChannelHost, version: string, mode: TestMode): Promise<{ installed: boolean; line: string }> => {
   try {
     host.log(await installLocalUpdates(host))
@@ -434,10 +458,12 @@ const finishInstall = async (host: LocalChannelHost, version: string, mode: Test
     const tag = `v${version}`
     await host.capture(["git", "tag", tag], host.environment)
     await host.capture(["git", "push", "--quiet", "origin", `refs/tags/${tag}`], host.environment)
-    try {
-      await host.capture(["git", "push", "--quiet", "origin", "main"], host.environment)
-    } catch (error) {
-      return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} Pushing chore(release): ${version} to origin/main failed, so push it by hand; the build is tag ${tag}: ${messageOf(error)}` }
+    const pushed = await pushMain(host).catch((error: unknown) => messageOf(error))
+    if (typeof pushed === "string") {
+      return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} Pushing chore(release): ${version} to origin/main failed, so push it by hand; the build is tag ${tag}: ${pushed}` }
+    }
+    if ("conflicts" in pushed) {
+      return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} chore(release): ${version} conflicts with origin/main in ${pushed.conflicts.join(", ")}, so it stays local, as it was; the build is tag ${tag}.` }
     }
     return { installed: true, line: `Published ${buildId} and pushed chore(release): ${version} to origin/main. ${CHECK_SENTENCES[check]}` }
   } catch (error) {

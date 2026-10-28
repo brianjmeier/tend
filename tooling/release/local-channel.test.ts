@@ -8,6 +8,7 @@ import {
   installLocalUpdates,
   playwrightChromium,
   publishInstall,
+  pushMain,
   releaseVersion,
   receiptArguments,
   uninstallLocalUpdates,
@@ -43,7 +44,7 @@ type Script = {
   status: string
   behind: number
   subject: string
-  pushed: "accepted" | "refused"
+  pushed: "accepted" | "refused" | "behind" | "conflicting"
 }
 
 const BUN = "/opt/homebrew/bin/bun"
@@ -97,7 +98,14 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (line === "git log -1 --format=%s") return `${script.subject}\n`
       if (line.startsWith("git commit --quiet -m ")) return ""
       if (line === "git push --quiet origin main" && script.pushed === "refused") throw new Error("git push --quiet origin main exited with 1: rejected")
+      if (line === "git push --quiet origin main" && script.pushed !== "accepted" && !captures.some(earlier => earlier.join(" ") === "git rebase --quiet origin/main")) {
+        throw new Error("git push --quiet origin main exited with 1: To origin\n ! [rejected]        main -> main (fetch first)")
+      }
       if (line === "git push --quiet origin main") return ""
+      if (line === "git rebase --quiet origin/main" && script.pushed === "conflicting") throw new Error("git rebase --quiet origin/main exited with 1: CONFLICT")
+      if (line === "git rebase --quiet origin/main") return ""
+      if (line === "git diff --name-only --diff-filter=U") return "native/tend-shell/tauri.conf.json\n"
+      if (line === "git rebase --abort") return ""
       if (line.startsWith("git tag v")) return ""
       if (line.startsWith("git push --quiet origin refs/tags/v")) return ""
       if (command[0] === "/bin/launchctl") return ""
@@ -703,6 +711,21 @@ test("a refused push after a publish says the build is out and the commit needs 
   expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin refs/tags/v0.0.1-alpha.191")
 })
 
+test("a push refused because origin/main moved during the install rebases the release commit and says it pushed", async () => {
+  const world = await installWorld({ pushed: "behind" })
+  const child = await childOf(world)
+  expect(await publishInstall(child.host, child.version, "changed")).toBe(true)
+  expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.191+0123456789ab and pushed chore(release): 0.0.1-alpha.191 to origin/main. Tend is checking for it now.")
+})
+
+test("a release commit that conflicts with origin/main stays local and the line names the files", async () => {
+  const world = await installWorld({ pushed: "conflicting" })
+  const child = await childOf(world)
+  expect(await publishInstall(child.host, child.version, "changed")).toBe(true)
+  expect(world.captures.map(command => command.join(" "))).toContain("git rebase --abort")
+  expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.191+0123456789ab. Tend is checking for it now. chore(release): 0.0.1-alpha.191 conflicts with origin/main in native/tend-shell/tauri.conf.json, so it stays local, as it was; the build is tag v0.0.1-alpha.191.")
+})
+
 test("the key and the password never reach a log line, a notification, a command or an error", async () => {
   const outcomes: string[] = []
   for (const overrides of [{}, { signedBy: "another key" as const }, { pushed: "refused" as const }, { built: "ba9876543210" }]) {
@@ -749,4 +772,98 @@ test("the bump commit holds exactly the four version pins, even beside untracked
   expect((await git(repo, ["show", "--name-only", "--format=", "HEAD"], "2026-10-08T09:00:00Z")).split("\n").sort()).toEqual([...PIN_PATHS].sort())
   expect(await git(repo, ["status", "--porcelain"], "2026-10-08T09:00:00Z")).toBe("?? scratch.md")
   expect(await git(repo, ["show", "HEAD:native/tend-shell/Cargo.lock"], "2026-10-08T09:00:00Z")).toBe(pins("0.0.1-alpha.191", "pubkey")["native/tend-shell/Cargo.lock"]!.trim())
+})
+
+const IDENTITY = { GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" }
+
+const releaseRace = async () => {
+  const base = await mkdtemp(join(tmpdir(), "tend-local-channel-race-"))
+  scratch.push(base)
+  const origin = join(base, "origin.git")
+  const local = join(base, "local")
+  const other = join(base, "other")
+  const at = "2026-10-28T12:00:00Z"
+  await mkdir(origin)
+  await git(origin, ["init", "-q", "--bare", "-b", "main"], at)
+  await git(base, ["clone", "-q", origin, local], at)
+  await writeFiles(local, { ...pins("0.0.1-alpha.190", "pubkey"), "README.md": "tend\n" })
+  await git(local, ["add", "."], at)
+  await git(local, ["commit", "-q", "-m", "A"], at)
+  await git(local, ["push", "-q", "origin", "main"], at)
+  await git(base, ["clone", "-q", origin, other], at)
+  await writeFiles(local, pins("0.0.1-alpha.191", "pubkey"))
+  await git(local, ["commit", "-q", "-am", "chore(release): 0.0.1-alpha.191"], at)
+  await git(local, ["tag", "v0.0.1-alpha.191"], at)
+  const built = await git(local, ["rev-parse", "HEAD"], at)
+  let landed = 0
+  const land = async (files: Record<string, string>) => {
+    landed += 1
+    await writeFiles(other, files)
+    await git(other, ["commit", "-q", "-am", `R-${landed}`], at)
+    await git(other, ["push", "-q", "origin", "main"], at)
+  }
+  const captures: Command[] = []
+  const landsBeforePush: Record<string, string>[] = []
+  const files = processLocalChannelHost(local)
+  const host: LocalChannelHost = {
+    ...files,
+    environment: { PATH: process.env.PATH ?? "/usr/bin", HOME: base, ...IDENTITY },
+    capture: async (command, environment) => {
+      captures.push(command)
+      if (command.join(" ") === "git push --quiet origin main") {
+        const files = landsBeforePush.shift()
+        if (files !== undefined) await land(files)
+      }
+      return files.capture(command, environment)
+    },
+  }
+  const head = (cwd: string, ref: string) => git(cwd, ["rev-parse", ref], at)
+  return { host, local, other, origin, built, captures, landsBeforePush, head, at }
+}
+
+test("a release commit refused because a builder landed is rebased onto the builder's commit and pushed", async () => {
+  const race = await releaseRace()
+  race.landsBeforePush.push({ "README.md": "tend, after R-1\n" })
+  expect(await pushMain(race.host)).toEqual({ pushed: true })
+  const remote = await race.head(race.origin, "main")
+  expect(remote).toBe(await race.head(race.local, "HEAD"))
+  expect(await git(race.origin, ["log", "-3", "--format=%s", "main"], race.at)).toBe("chore(release): 0.0.1-alpha.191\nR-1\nA")
+  expect(await race.head(race.local, "v0.0.1-alpha.191")).toBe(race.built)
+  expect(await git(race.local, ["show", "main:native/tend-shell/tauri.conf.json"], race.at)).toContain('"version": "0.0.1-alpha.191"')
+})
+
+test("origin/main moving again between attempts still lands the release within five pushes", async () => {
+  const race = await releaseRace()
+  race.landsBeforePush.push({ "README.md": "R-1\n" }, { "README.md": "R-2\n" }, { "README.md": "R-3\n" })
+  expect(await pushMain(race.host)).toEqual({ pushed: true })
+  expect(await git(race.origin, ["log", "-5", "--format=%s", "main"], race.at)).toBe("chore(release): 0.0.1-alpha.191\nR-3\nR-2\nR-1\nA")
+  expect(race.captures.filter(command => command.join(" ") === "git push --quiet origin main")).toHaveLength(4)
+})
+
+test("origin/main moving on every attempt gives up after five pushes with the push's own error", async () => {
+  const race = await releaseRace()
+  race.landsBeforePush.push(...[1, 2, 3, 4, 5].map(n => ({ "README.md": `R-${n}\n` })))
+  await expect(pushMain(race.host)).rejects.toThrow("[rejected]")
+  expect(race.captures.filter(command => command.join(" ") === "git push --quiet origin main")).toHaveLength(5)
+})
+
+test("a rebase conflict aborts, leaves local main exactly as it was, and names the conflicting files", async () => {
+  const race = await releaseRace()
+  race.landsBeforePush.push(pins("0.0.1-alpha.192", "pubkey"))
+  expect(await pushMain(race.host)).toEqual({ conflicts: [...PIN_PATHS].sort() })
+  expect(await race.head(race.local, "main")).toBe(race.built)
+  expect(await git(race.local, ["status", "--porcelain"], race.at)).toBe("")
+  expect(await git(race.local, ["rev-parse", "--abbrev-ref", "HEAD"], race.at)).toBe("main")
+})
+
+test("no push ever forces and nothing resets, whatever origin/main does", async () => {
+  const commands: string[] = []
+  for (const lands of [[{ "README.md": "R-1\n" }], [1, 2, 3, 4, 5].map(n => ({ "README.md": `R-${n}\n` })), [pins("0.0.1-alpha.192", "pubkey")]]) {
+    const race = await releaseRace()
+    race.landsBeforePush.push(...lands)
+    await pushMain(race.host).catch(() => undefined)
+    commands.push(...race.captures.map(command => command.join(" ")))
+  }
+  expect(commands.filter(line => line.startsWith("git push"))).not.toHaveLength(0)
+  expect(commands.filter(line => /--force|\s-f\b|\s\+|reset/.test(line))).toEqual([])
 })
