@@ -1,5 +1,5 @@
 
-import { decodeFileAndSpec, type FileAndSpec } from "./lib/item-shapes"
+import { decodeFileAndSpec, fileAndSpecOf, type FileAndSpec } from "./lib/item-shapes"
 import { isRecord } from "./lib/decode"
 
 /** Why a PR asked Backlog for a ticket: the flaky test that ejected it, or
@@ -33,19 +33,31 @@ const isFiled = (value: unknown): value is Omit<Filing, "purpose"> =>
   isRecord(value) && isWord(value.event) && typeof value.attempt === "number" && Number.isSafeInteger(value.attempt) && value.attempt >= 1 &&
   decodeFileAndSpec(value.request) !== null && isState(value)
 
+const healedRequestOf = (value: unknown): unknown => {
+  if (decodeFileAndSpec(value) !== null || !isRecord(value) || typeof value.title !== "string") return value
+  try { return fileAndSpecOf(value as FileAndSpec) } catch { return value }
+}
+const filingOf = (value: unknown, purpose: unknown): Filing | null => {
+  if (!isRecord(value)) return null
+  const filing = { ...value, purpose, request: healedRequestOf(value.request) }
+  return isFiled(filing) && isPurpose(purpose) ? (filing as Filing) : null
+}
+const purposeOf = (value: unknown): unknown => (isRecord(value) ? value.purpose : undefined)
+
 const INVALID = "Invalid PR filings file."
-const filingsOfVersion = (version: unknown, value: unknown): Filing[] => {
-  if (version === 1) {
-    if (!isFiled(value)) throw new Error(INVALID)
-    return [{ ...value, purpose: "flake" } as Filing]
-  }
-  if (!Array.isArray(value) || !value.every((filing) => isFiled(filing) && isPurpose((filing as { purpose?: unknown }).purpose))) throw new Error(INVALID)
-  return value as Filing[]
+const filingsOfVersion = (version: 1 | 2, pr: number, value: unknown, warn: (line: string) => void): Filing[] => {
+  const standing = version === 1 ? [{ value, purpose: "flake" }] : (Array.isArray(value) ? value : [value]).map((filing) => ({ value: filing, purpose: purposeOf(filing) }))
+  return standing.flatMap(({ value: filing, purpose }) => {
+    const read = filingOf(filing, purpose)
+    if (read === null) warn(`[prs] dropped #${pr}'s unreadable ${String(purpose ?? "unnamed")} filing from the filings file.`)
+    return read === null ? [] : [read]
+  })
 }
 
 /** Reads the filings file: version 2 holds every filing of each PR; version 1,
- *  the only one an older build wrote, held one flake filing per PR. */
-export const readFilings = (text: string | null): Map<number, Filing[]> => {
+ *  the only one an older build wrote, held one flake filing per PR. A title
+ *  stored before it was clipped is clipped; any other unreadable filing is dropped. */
+export const readFilings = (text: string | null, warn: (line: string) => void): Map<number, Filing[]> => {
   if (text === null) return new Map()
   const value = JSON.parse(text) as { version?: number; filings?: Record<string, unknown> }
   if ((value.version !== 1 && value.version !== 2) || value.filings === undefined || typeof value.filings !== "object" || Array.isArray(value.filings)) throw new Error(INVALID)
@@ -53,7 +65,8 @@ export const readFilings = (text: string | null): Map<number, Filing[]> => {
   for (const [key, standing] of Object.entries(value.filings)) {
     const pr = Number(key)
     if (!Number.isSafeInteger(pr) || pr <= 0) throw new Error(INVALID)
-    filings.set(pr, filingsOfVersion(value.version, standing))
+    const read = filingsOfVersion(value.version, pr, standing, warn)
+    if (read.length > 0) filings.set(pr, read)
   }
   return filings
 }
@@ -74,14 +87,14 @@ export const isStanding = (filing: Filing): boolean => filing.state !== "accepte
 export const withFlakeFiled = (standing: readonly Filing[], event: string, request: FileAndSpec): Filing[] | null =>
   flakeFilingOf(standing)?.event === event
     ? null
-    : [...standing.filter((filing) => filing.purpose !== "flake"), { purpose: "flake", event, attempt: 1, request, state: "pending" }]
+    : [...standing.filter((filing) => filing.purpose !== "flake"), { purpose: "flake", event, attempt: 1, request: fileAndSpecOf(request), state: "pending" }]
 
 /** A PR's filings once follow-ups are filed, each under its own event; an
  *  event already filed is not filed twice. */
 export const withFollowupsFiled = (standing: readonly Filing[], asked: readonly { event: string; request: FileAndSpec }[]): Filing[] => [
   ...standing,
   ...asked.filter(({ event }) => !standing.some((filing) => filing.purpose === "followup" && filing.event === event))
-    .map(({ event, request }): Filing => ({ purpose: "followup", event, attempt: 1, request, state: "pending" })),
+    .map(({ event, request }): Filing => ({ purpose: "followup", event, attempt: 1, request: fileAndSpecOf(request), state: "pending" })),
 ]
 
 export type Refused = Extract<Filing, { state: "refused" }>

@@ -1834,7 +1834,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     ladders = readLadders(await io.file.read(ladderPath(io.settings.statePath)))
     reviewerRule = readReviewerRule(await io.file.read(reviewerRulePath(io.settings.statePath)))
     handbacks = readHandbacks(await io.file.read(handbackPath(io.settings.statePath)))
-    filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)))
+    filings = readFilings(await io.file.read(filingsPath(io.settings.statePath)), (line) => console.warn(line))
     dropped = readDropped(await io.file.read(droppedPath(io.settings.statePath)))
     scope = readScope(await io.file.read(scopePath(io.settings.statePath)))
     verdicts = readTriage(await io.file.read(triagePath(io.settings.statePath)))

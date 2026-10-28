@@ -342,6 +342,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-188 — files.given stops waiting when its call is cancelled](upkeep/issues/188-files-given-stops-when-cancelled.md) | bug | done |
 | [UPK-189 — The questions widget's retry waits for queued board patches before it re-reads](upkeep/issues/189-questions-widget-retry-waits-for-the-writer-queue.md) | bug | done |
 | [UPK-190 — Pantry frees databases leased to gone sessions, caps how many run, and says why a start failed](upkeep/issues/190-pantry-frees-gone-leases-and-caps-running.md) | bug | done |
+| [UPK-191 — A filing's title is clipped before it is stored, and one bad filing no longer takes the PRs station down](upkeep/issues/191-filings-store-clipped-and-heal-on-read.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
