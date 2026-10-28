@@ -9,6 +9,7 @@ import type {
   ConversationForkInput,
   ConversationPromptAnswer,
   ConversationSteerInput,
+  ConversationRecallAnswer,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
   ConversationRecallInput,
@@ -190,7 +191,7 @@ export type ConversationTestKit = {
     withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
     /** The daemon's recall: the fake lane answers every prompt at once, so
      *  it is a plain stop that takes nothing back. */
-    recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
+    recall(input: ConversationRecallInput): Promise<ConversationRecallAnswer>
     /** The daemon's steer: the fake lane delivers every prompt at once, so
      *  no message waits to be steered. */
     steer(input: ConversationSteerInput): Promise<void>
@@ -427,7 +428,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         const lane = get(id)
         lane.aborts += 1
         lane.glance.status = "idle"
-        return { withdrawn: [] }
+        return { stopping: true, withdrawn: [] }
       },
       steer: async ({ id }) => {
         get(id)

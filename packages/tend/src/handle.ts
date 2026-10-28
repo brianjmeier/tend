@@ -525,6 +525,14 @@ export type ConversationWithdrawAnswer = {
   readonly withdrawn: readonly ConversationWithdrawn[]
 }
 
+/** A stop's answer, given once the interrupt is sent: whether a turn is
+ *  being stopped, and the person's messages Tend still held. Words the
+ *  program had and takes back afterwards return to his draft. */
+export type ConversationRecallAnswer = {
+  readonly stopping: boolean
+  readonly withdrawn: readonly ConversationWithdrawn[]
+}
+
 /** Stop the person's latest turn and take back what he said that the
  *  program has not answered yet. */
 export type ConversationRecallInput = {
@@ -1480,7 +1488,7 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  has not answered: his queued messages, and the message that started
      *  the turn while no text or tool call has followed it, which leaves
      *  the conversation. After an answer has begun it is a plain stop. */
-    recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
+    recall(input: ConversationRecallInput): Promise<ConversationRecallAnswer>
     /** Verb: speak a message that waits for the turn to end into the
      *  running turn now, by its words. It keeps its author. Refused when no
      *  turn runs, the program cannot take a message mid-turn, or the message

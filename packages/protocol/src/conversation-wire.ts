@@ -8,6 +8,7 @@ import type {
   ConversationSwitch,
   ProgramFace,
   ConversationProgramsAnswer,
+  ConversationRecallAnswer,
   ConversationTranscriptRow,
   ConversationWithdrawAnswer,
   MessageDelivery,
@@ -594,8 +595,19 @@ const decodeUploadedFileOf = (value: unknown, where: string, refuse: Refuse): Up
 export const decodeConversationWithdrawAnswer = (value: unknown, where: string, refuse: Refuse): ConversationWithdrawAnswer => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["withdrawn"], [], where, refuse)
+  return { withdrawn: decodeWithdrawnOf(record, where, refuse) }
+}
+
+export const decodeConversationRecallAnswer = (value: unknown, where: string, refuse: Refuse): ConversationRecallAnswer => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["stopping", "withdrawn"], [], where, refuse)
+  if (typeof record.stopping !== "boolean") refuse(`${where}.stopping must be a boolean`)
+  return { stopping: record.stopping as boolean, withdrawn: decodeWithdrawnOf(record, where, refuse) }
+}
+
+const decodeWithdrawnOf = (record: Record<string, unknown>, where: string, refuse: Refuse): ConversationWithdrawAnswer["withdrawn"] => {
   if (!Array.isArray(record.withdrawn)) refuse(`${where}.withdrawn must be an array`)
-  const withdrawn = (record.withdrawn as unknown[]).map((row, index) => {
+  return (record.withdrawn as unknown[]).map((row, index) => {
     const at = `${where}.withdrawn[${index}]`
     const entry = expectRecord(row, at, refuse)
     expectKeys(entry, ["message", "recall", "attachments"], [], at, refuse)
@@ -606,5 +618,4 @@ export const decodeConversationWithdrawAnswer = (value: unknown, where: string, 
       attachments: (entry.attachments as unknown[]).map((file, fileIndex) => decodeUploadedFileOf(file, `${at}.attachments[${fileIndex}]`, refuse)),
     }
   })
-  return { withdrawn }
 }

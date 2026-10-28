@@ -84,12 +84,15 @@ describe.each([...PROGRAMS])("a person's stop wins over everything in flight: $n
     expect(transcript.indexOf("a queued mail")).toBeGreaterThan(transcript.indexOf("a station steer"))
   })
 
-  test("a program that ignores the stop is hard-stopped after the grace, and reads stopped", async () => {
+  test("a program that ignores the stop is sent it again after the grace, then hard-stopped after another, and reads stopped", async () => {
     const clock = manualTimers({ startsAt: 0 })
     const { host, writer, directory } = await world({ hostTimers: clock.timers, hostClock: clock })
     const id = await running(host, program(directory, ["--ignores-stop"]))
     await host.abort(id, "person")
-    expect(runOf(writer, id).summary.status).toBe("stopping")
+    await until(() => runOf(writer, id).summary.status === "stopping" ? true : undefined, "the stop recorded")
+    await clock.whenPending(pending => pending.includes(STOP_GRACE_MS))
+    await clock.advance(STOP_GRACE_MS)
+    expect(statusOf(host, id)).toBe("running")
     await clock.whenPending(pending => pending.includes(STOP_GRACE_MS))
     await clock.advance(STOP_GRACE_MS)
     await until(() => runOf(writer, id).summary.status === "exited" ? true : undefined, "the hard stop")
@@ -121,7 +124,7 @@ test("a wake the program starts on its own after the stop is stopped again: noth
   expect(aborts()).toBe(1)
   child.speak({ type: "agent_start" })
   await until(() => aborts() === 2 ? true : undefined, "the second stop")
-  expect(runOf(writer, id).summary.status).toBe("stopping")
+  await until(() => runOf(writer, id).summary.status === "stopping" ? true : undefined, "the second stop recorded")
   child.speak({ type: "agent_settled" })
   await until(() => statusOf(host, id) === "idle" && runOf(writer, id).summary.status === "idle" ? true : undefined, "stopped again")
   expect(runOf(writer, id).summary.turnEnd).toEqual({ kind: "interrupted", by: "person" })

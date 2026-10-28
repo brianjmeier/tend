@@ -46,6 +46,9 @@ const running = (host: ConversationHost, id: string) =>
 const idle = (host: ConversationHost, id: string) =>
   until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the turn to end")
 
+const drafted = (host: ConversationHost, id: string, words: string) =>
+  until(() => host.transcript(id)?.draft === words ? true : undefined, `the draft to read "${words}"`)
+
 const firstToken = (host: ConversationHost, id: string): Promise<void> => new Promise(resolve => {
   const stop = host.subscribe(id, line => {
     if (line.type !== "progress" || line.event.kind !== "delta" || line.event.delta.op !== "open" || line.event.delta.body.kind !== "text") return
@@ -62,12 +65,12 @@ const opened = async (name: string) => {
 }
 
 describe.each(Object.keys(programs))("recalling on %s", name => {
-  test("a delivered message the model only thought about comes back, leaves the history, and the next send starts clean", async () => {
+  test("a delivered message the model only thought about: the stop answers at once, then the message leaves the history and comes back in the draft", async () => {
     const { host, writer, program, id } = await opened(name)
     await host.prompt(id, { delivery: "queue", message: "too early ponder", recall: "too early ponder" }, PERSON)
     await running(host, id)
-    const answer = await host.recall(id, "person", program)
-    expect(answer.withdrawn).toEqual([{ message: "too early ponder", recall: "too early ponder", attachments: [] }])
+    expect(await host.recall(id, "person", program)).toEqual({ stopping: true, withdrawn: [] })
+    await drafted(host, id, "too early ponder")
     await idle(host, id)
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "the right words", recall: null }, PERSON), "the right words")
     expect(said(host, id)).not.toContain("too early")
@@ -78,10 +81,10 @@ describe.each(Object.keys(programs))("recalling on %s", name => {
     const token = firstToken(host, id)
     await host.prompt(id, { delivery: "queue", message: "answer mumble", recall: "answer mumble" }, PERSON)
     await token
-    const answer = await host.recall(id, "person", program)
-    expect(answer.withdrawn).toEqual([])
+    expect(await host.recall(id, "person", program)).toEqual({ stopping: true, withdrawn: [] })
     await idle(host, id)
     await until(() => said(host, id).includes("answer mumble") ? true : undefined, "the stopped message to stay")
+    expect(host.transcript(id)?.draft).toBe("")
   })
 
   test("a message held behind a thinking turn comes back with it, and neither is delivered", async () => {
@@ -90,7 +93,8 @@ describe.each(Object.keys(programs))("recalling on %s", name => {
     await running(host, id)
     await host.prompt(id, { delivery: "queue", message: "and then this", recall: "and then this" }, PERSON)
     const answer = await host.recall(id, "person", program)
-    expect(answer.withdrawn.map(each => each.recall)).toEqual(["think ponder", "and then this"])
+    const back = () => [...answer.withdrawn.map(each => each.recall ?? each.message), host.transcript(id)?.draft ?? ""].filter(part => part !== "")
+    await until(() => [...back()].sort().join(" | ") === "and then this | think ponder" ? true : undefined, "both messages back")
     await idle(host, id)
     expect(said(host, id)).not.toContain("and then this")
     expect(said(host, id)).not.toContain("think ponder")
@@ -101,8 +105,8 @@ describe.each(Object.keys(programs))("recalling on %s", name => {
     await host.prompt(id, { delivery: "queue", message: "too early ponder", recall: "too early ponder" }, PERSON)
     await running(host, id)
     await host.deliverMail(id, "a waiting mail", "queue", "now")
-    const answer = await host.recall(id, "person", program)
-    expect(answer.withdrawn.map(each => each.recall)).toEqual(["too early ponder"])
+    expect(await host.recall(id, "person", program)).toEqual({ stopping: true, withdrawn: [] })
+    await drafted(host, id, "too early ponder")
     await idle(host, id)
     expect(said(host, id)).not.toContain("a waiting mail")
     expect(host.transcript(id)?.queue.map(queued => queued.message)).toEqual(["a waiting mail"])
@@ -114,6 +118,6 @@ describe.each(Object.keys(programs))("recalling on %s", name => {
 
 test("recall on an idle conversation takes nothing back", async () => {
   const { host, program, id } = await opened("Pi")
-  expect(await host.recall(id, "person", program)).toEqual({ withdrawn: [] })
+  expect(await host.recall(id, "person", program)).toEqual({ stopping: false, withdrawn: [] })
   expect(said(host, id)).toContain("first")
 })

@@ -85,6 +85,7 @@ import type {
   ConversationForkAnswer,
   ConversationForkInput,
   ConversationSteerInput,
+  ConversationRecallAnswer,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
   ConversationRecallInput,
@@ -403,7 +404,7 @@ export type UserSessionVerbs = {
   restart(id: string): Promise<void>
   abort(id: string): Promise<void>
   withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
-  recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
+  recall(input: ConversationRecallInput): Promise<ConversationRecallAnswer>
   steer(input: ConversationSteerInput): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
@@ -548,7 +549,7 @@ export type ConversationCustody = {
   abort(id: string, by: TurnStopper): Promise<void>
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
-  recall(id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationWithdrawAnswer>
+  recall(id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationRecallAnswer>
   steer(id: string, message: string): Promise<void>
   respond(
     id: string,
@@ -2151,12 +2152,12 @@ export const createSessionHost = (options: {
   const conversationRecall = async (
     input: ConversationRecallInput,
     withinStationId?: string,
-  ): Promise<ConversationWithdrawAnswer> => {
+  ): Promise<ConversationRecallAnswer> => {
     const found = requireOwnedConversation(input.id, withinStationId, "a station stops only its own sessions")
     const waits = (waking.get(input.id) ?? []).filter(wake => !wake.isRecalled)
     if (waits.length > 0) {
       for (const wake of waits) wake.isRecalled = true
-      return { withdrawn: waits.map(({ input: sent }) => ({ message: sent.message, recall: sent.recall, attachments: [...(sent.attachments ?? [])] })) }
+      return { stopping: false, withdrawn: waits.map(({ input: sent }) => ({ message: sent.message, recall: sent.recall, attachments: [...(sent.attachments ?? [])] })) }
     }
     return conversationsOr().recall(input.id, stopperOf(withinStationId), programAtHand(found.stationId, found.run.program).program)
   }

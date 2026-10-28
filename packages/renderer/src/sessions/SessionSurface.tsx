@@ -20,7 +20,7 @@ import { ConversationPart, DefaultConversationFooter, DefaultConversationActivit
 import { useConversationPresentation } from "../stations/RegionView"
 import { ConversationWidgets, hasConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
-import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
+import { CONVERSATION_DRAFT_MAX_BYTES, STOP_GRACE_MS } from "../../../protocol/src/wire-vocabulary"
 import { sentTurnOf, type ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
@@ -360,6 +360,8 @@ function Connected({
   const mintId = useMintId()
   const editing = editOwnerFor(controller)
   useSyncExternalStore(editing.subscribe, () => editing.version)
+  const [stopsAnswered, setStopsAnswered] = useState(0)
+  const [isStillStopping, setStillStopping] = useState(false)
   const editIntents = useIntents<EditRow>({
     identity: `chat-message-edit:${intentScopeKey(client)}:${sessionId}`,
     rows: [{ id: sessionId, model: authoritativeModel }],
@@ -367,6 +369,7 @@ function Connected({
     dispatch: async (action, input) => {
       if (action === "stop") {
         const taken = await controller.recall()
+        setStopsAnswered(count => count + 1)
         if (taken.length === 0) return {}
         const recalled = { words: taken.map(each => each.recall ?? each.message).filter(part => part.trim() !== "").join("\n\n"), files: taken.flatMap(each => each.attachments) }
         if (recalled.files.length > 0) editing.releaseRecovery = controller.retainWork()
@@ -534,6 +537,16 @@ function Connected({
   const [freshModels, setFreshModels] = useState<{ readonly sessionId: string; readonly epoch: typeof model.epoch; readonly rows: readonly ModelChoice[]; readonly catalog: ModelCatalogAge | null } | null>(null)
   const [failedModelRead, setFailedModelRead] = useState<string | null>(null)
   const timers = useTimers()
+  useEffect(() => {
+    if (!running) {
+      setStillStopping(false)
+      setStopsAnswered(0)
+      return
+    }
+    if (stopsAnswered === 0) return
+    const timer = timers.setTimeout(() => { setStillStopping(true) }, STOP_GRACE_MS)
+    return () => { timers.clearTimeout(timer) }
+  }, [running, stopsAnswered, timers])
   useEffect(() => {
     if (!surfaceActive) { setFreshModels(null); return }
     if (client.chat.agentInfo === undefined) return
@@ -1677,6 +1690,7 @@ function Connected({
           <div className={phone ? "" : "mx-auto w-full max-w-[800px]"}>
           {composerLead === undefined ? null : <div className={phone ? "px-3" : ""} data-composer-lead="">{composerLead}</div>}
           {stopState.busy ? <p role="status" className="m-0 px-3 text-meta text-muted">Stopping…</p> : null}
+          {!stopState.busy && isStillStopping ? <p role="status" className="m-0 px-3 text-meta text-muted">Still stopping…</p> : null}
           {editState.busy ? <p role="status" className="m-0 px-3 text-meta text-muted">Restoring earlier message…</p> : null}
           {editState.failure ? <p role="status" className="m-0 px-3 text-meta text-red">{editState.failure}</p> : null}
           {notes.length > 0 ? <section aria-label="Review notes" className="mb-2 grid gap-2 rounded-tab border border-line bg-surface p-3">

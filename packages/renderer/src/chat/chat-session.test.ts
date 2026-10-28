@@ -127,7 +127,7 @@ const world = (options?: {
     },
     recall: async () => {
       calls.push("recall")
-      return { withdrawn: [] }
+      return { stopping: true, withdrawn: [] }
     },
     respond: async (_id, requestId, answer) => {
       calls.push(`respond:${requestId}`)

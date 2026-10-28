@@ -35,6 +35,7 @@ import {
   type ConversationRequest,
   type ConversationSettingChange,
   type ConversationTransport,
+  type ConversationRecallAnswer,
   type ConversationWithdrawAnswer,
   type ConversationWithdrawn,
   type PreparedAttachment,
@@ -57,7 +58,7 @@ import {
   type ProgramBusyReason,
   modelNameOf,
 } from "../../../../packages/tend/src/index"
-import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type AgentWait, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_DRAFT_MAX_BYTES, STOP_GRACE_MS, isRecord, type AgentWait, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
 import { BOARD_FILE_NAME, ConversationReadFailure, heldBatchText, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, submittedWords, type ConversationReadFailureCode, type HeldMessage, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
@@ -1096,11 +1097,11 @@ export type ConversationHost = {
    *  carries the turn the daemon cut short; otherwise does nothing. */
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
-  /** Stops the person's latest turn. When the program has given no text and
-   *  no tool call since his message, the message leaves the conversation
-   *  and comes back with his queued ones; otherwise it is an ordinary stop
-   *  that gives back only what was still queued. */
-  recall(id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationWithdrawAnswer>
+  /** Stops the person's latest turn, answering once the interrupt is sent
+   *  with his messages Tend still held. What the program still queued, and
+   *  the message that started the turn while the program has given no text
+   *  and no tool call since, are taken back afterwards into his draft. */
+  recall(id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationRecallAnswer>
   steer(id: string, message: string): Promise<void>
   respond(id: string, requestId: string, answer: ConversationAnswer): Promise<void>
   configure(
@@ -1155,6 +1156,7 @@ type Running = {
   transcriptReadGeneration: number
   stop: ConversationStop
   isStopLatched: boolean
+  delivering: number
   turnSequence: number
   activity: number
   isTurnOver: boolean
@@ -1206,7 +1208,7 @@ const PROBE_PROMPT = "Reply with one word."
 const PROBE_DEADLINE_MS = 5 * 60_000
 export const CONTINUE_INSTRUCTION = "Continue the interrupted work."
 
-export const STOP_GRACE_MS = 5_000
+export { STOP_GRACE_MS }
 
 export const reportConversationDiagnostic = (
   entry: { diagnosticReportedAt?: number },
@@ -2171,7 +2173,7 @@ export const createConversationHost = (options: {
     } else if (now() - (entry.summaryWrittenAt ?? 0) >= SUMMARY_HEARTBEAT_MS) {
       writeSummaryReported(entry)
     }
-    if (isRestopped) report(operations, () => stopTurn(entry, "person"), `[tend] a turn "${entry.sessionId}" started after its stop could not be stopped again:`)
+    if (isRestopped) report(operations, () => acknowledged(entry, interrupt(entry, "person")), `[tend] a turn "${entry.sessionId}" started after its stop could not be stopped again:`)
     if (nudgeEmptyTurn) {
       entry.reasoning.isNudged = true
       report(entry.scope, () => speakInto(entry.sessionId, EMPTY_TURN_NUDGE, "queue", "now", BY_TEND).then(() => undefined), `[tend] the empty-turn nudge could not be sent to "${entry.sessionId}":`)
@@ -2268,6 +2270,7 @@ export const createConversationHost = (options: {
       transcriptReadGeneration: 0,
       stop: NO_STOP,
       isStopLatched: false,
+      delivering: 0,
       turnSequence: 0,
       activity: 0,
       isTurnOver: true,
@@ -3468,6 +3471,13 @@ export const createConversationHost = (options: {
 
   const withdraw = async (id: string, message: string | null): Promise<ConversationWithdrawAnswer> => {
     const entry = requireRunning(id)
+    const taken = takeOwnQueued(entry, message)
+    const fromProgram = message === null ? await takeProgramQueue(entry) : []
+    return { withdrawn: [...fromProgram, ...taken] }
+  }
+
+  const takeOwnQueued = (entry: Running, message: string | null): ConversationWithdrawn[] => {
+    const id = entry.sessionId
     const standing = held.get(id) ?? []
     const own = standing.filter(prompt => prompt.from.kind === "person")
     const at = message === null ? -1 : own.findIndex(prompt => prompt.message === message)
@@ -3476,7 +3486,12 @@ export const createConversationHost = (options: {
     const taken = message === null ? own : [own[at]!]
     held.set(id, standing.filter(prompt => !taken.includes(prompt)))
     showHeld(entry)
-    const fromProgram = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
+    return taken.map(prompt => ({ message: prompt.message, recall: prompt.recall, attachments: [...(prompt.attachments ?? [])] }))
+  }
+
+  const takeProgramQueue = async (entry: Running): Promise<ConversationWithdrawn[]> => {
+    const id = entry.sessionId
+    const fromProgram = entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
     const occurrences = occurrencesAfter(entry.state.items)
     const voiced = fromProgram.map(words => ({ words, voice: voiceAt(entry, words, occurrences.next(words)) }))
     for (const words of fromProgram) entry.claimed.delete(recordedTurnKey(words))
@@ -3487,10 +3502,7 @@ export const createConversationHost = (options: {
     for (const { words, voice } of voiced.filter(isSomebodyElses)) {
       hold(entry, { from: voice, message: words, recall: null, doesCarry: true, told: steers.get(words) ?? UNTOLD })
     }
-    return { withdrawn: [
-      ...voiced.filter(withdrawn => !isSomebodyElses(withdrawn)).map(({ words }) => ({ message: words, recall: null, attachments: [] })),
-      ...taken.map(prompt => ({ message: prompt.message, recall: prompt.recall, attachments: [...(prompt.attachments ?? [])] })),
-    ] }
+    return voiced.filter(withdrawn => !isSomebodyElses(withdrawn)).map(({ words }) => ({ message: words, recall: null, attachments: [] }))
   }
 
   const steerHeld = (id: string, message: string): Promise<void> =>
@@ -3536,28 +3548,48 @@ export const createConversationHost = (options: {
     return outcome.kind === "withdrawn" ? outcome.messages : []
   }
 
-  const recall = async (id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationWithdrawAnswer> => {
+  const recall = async (id: string, by: TurnStopper, program: AgentProgram | undefined): Promise<ConversationRecallAnswer> => {
     const entry = running.get(id)
-    if (entry === undefined) return { withdrawn: [] }
-    const queued = (await withdraw(id, null)).withdrawn
-    if (!isTurnActive(entry.state)) return { withdrawn: queued }
+    if (entry === undefined) return { stopping: false, withdrawn: [] }
+    const isActive = isTurnActive(entry.state)
+    const stopping = isActive || entry.delivering > 0
     const said = entry.recallable
+    const sent = stopNow(entry, by)
+    const taken = takeOwnQueued(entry, null)
     const usersSince = said === undefined ? 0 : entry.state.items.slice(said.rowsBefore).filter(row => row.item.role === "user").length
-    const isUnanswered = said !== undefined && !said.hasOutput && usersSince <= 1 && program !== undefined
-    entry.recallable = undefined
-    await abort(id, by)
-    if (!isUnanswered) return { withdrawn: queued }
-    const settled = await untilTurnOver(entry)
-    if (!settled) return { withdrawn: queued }
+    const isUnanswered = isActive && said !== undefined && !said.hasOutput && usersSince <= 1 && said.words.attachments.length === 0
+    if (stopping) entry.recallable = undefined
+    report(entry.scope, async () => {
+      if (sent !== undefined) void acknowledged(entry, sent).catch((error: unknown) => { diagnose(`[tend] "${id}" did not take its stop:`, messageOf(error)) })
+      const unanswered = isUnanswered && program !== undefined ? said : undefined
+      await takeBack(entry, unanswered?.words, program)
+    }, `[tend] the words stopped in "${id}" could not all be taken back:`)
+    return { stopping, withdrawn: taken }
+  }
+
+  const takeBack = async (entry: Running, unanswered: ConversationWithdrawn | undefined, program: AgentProgram | undefined): Promise<void> => {
+    const id = entry.sessionId
+    const fromProgram = await takeProgramQueue(entry)
+    const rewound = unanswered !== undefined && program !== undefined && await rewindUnanswered(entry, unanswered, program)
+    const words = [...(rewound ? [unanswered] : []), ...fromProgram].map(each => each.recall ?? each.message)
+    if (words.length === 0) return
+    await withGate(id, async () => {
+      if (conversationRunOf(id) === undefined) return
+      await writeDraft(id, [...words, conversationRunOf(id)?.draft ?? ""].filter(part => part.trim() !== "").join("\n\n"))
+    })
+  }
+
+  const rewindUnanswered = async (entry: Running, said: ConversationWithdrawn, program: AgentProgram): Promise<boolean> => {
+    const id = entry.sessionId
+    if (!(await untilTurnOver(entry))) return false
     const read = await readHistory(entry)
     const rows = canonicalRows(entry.prefix, read.kind === "complete" ? read.rows : [], envelopeOf(entry))
     const row = [...rows].reverse().find(each => each.item.role === "user")
-    if (row?.cursor === undefined || !textOfItem(row.item).includes(said.words.message)) return { withdrawn: queued }
-    const rewound = await relaunch(id, program, { source: program, rewind: row.cursor, keepsDraft: true }).then(() => true, (error: unknown) => {
+    if (row?.cursor === undefined || !textOfItem(row.item).includes(said.message)) return false
+    return relaunch(id, program, { source: program, rewind: row.cursor, keepsDraft: true }).then(() => true, (error: unknown) => {
       diagnose(`[tend] the stopped message stays in "${id}"; it could not be taken out:`, messageOf(error))
       return false
     })
-    return { withdrawn: rewound ? [said.words, ...queued] : queued }
   }
 
   const untilTurnOver = async (entry: Running): Promise<boolean> => {
@@ -3605,6 +3637,20 @@ export const createConversationHost = (options: {
   }
 
   const promptLive = async (
+    live: Running,
+    input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly delivery: "start" | MessageDelivery; readonly recall: string | null },
+    doesCarry: boolean,
+    voice: Voice,
+  ): Promise<CommandOutcome> => {
+    live.delivering += 1
+    try {
+      return await deliverLive(live, input, doesCarry, voice)
+    } finally {
+      live.delivering -= 1
+    }
+  }
+
+  const deliverLive = async (
     live: Running,
     input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly delivery: "start" | MessageDelivery; readonly recall: string | null },
     doesCarry: boolean,
@@ -3749,6 +3795,10 @@ export const createConversationHost = (options: {
     if (isMarked && !isAlreadyMarked) markRunning(entry)
     const markedAt = statusesHeard.get(entry) ?? 0
     const sent = entry.client.request(request)
+    if (entry.isStopLatched && isTurnActive(entry.state)) {
+      diagnose(`[tend] "${entry.sessionId}" was stopped while its words were on their way; the turn they start is stopped at once.`)
+      report(entry.scope, () => acknowledged(entry, interrupt(entry, "person")), `[tend] the turn stopped in "${entry.sessionId}" before it began did not take its stop:`)
+    }
     if (echoes && running.get(entry.sessionId) === entry) handleDecoded(entry, { events: [{ kind: "item", item: echo, cursor: sent.commandId }] })
     const outcome = await sent.outcome
     if (isMarked && !hasStartedTurn(outcome) && (statusesHeard.get(entry) ?? 0) === markedAt && running.get(entry.sessionId) === entry) {
@@ -3872,7 +3922,9 @@ export const createConversationHost = (options: {
   }
 
   const draft = async (id: string, nextDraft: string): Promise<void> =>
-    withGate(id, async () => {
+    withGate(id, () => writeDraft(id, nextDraft))
+
+  const writeDraft = async (id: string, nextDraft: string): Promise<void> => {
       requireConversation(id)
       if (
         new TextEncoder().encode(nextDraft).byteLength >
@@ -3905,7 +3957,7 @@ export const createConversationHost = (options: {
           broadcast(id, { type: "snapshot", state: live.state })
         },
       )
-    })
+  }
 
   const setKeepAlive = async (id: string, keepAlive: boolean): Promise<void> =>
     withGate(id, async () => {
@@ -5323,49 +5375,70 @@ export const createConversationHost = (options: {
 
   const abort = async (id: string, by: TurnStopper): Promise<void> => {
     const entry = requireRunning(id)
-    const wasLatched = entry.isStopLatched
-    if (by === "person" && isTurnActive(entry.state)) entry.isStopLatched = true
-    try {
-      await stopTurn(entry, by)
-    } catch (error) {
-      entry.isStopLatched = wasLatched
-      drainHeld(entry)
-      throw error
-    }
+    latch(entry, by)
+    await acknowledged(entry, interrupt(entry, by))
   }
 
-  const armStopGrace = (entry: Running): void => {
-    const turn = entry.turnSequence
-    entry.scope.runFork(foreignCallback<void>((settle) => {
-      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, STOP_GRACE_MS)
-      return () => { timers.clearTimeout(timer) }
-    }).pipe(Effect.andThen(Effect.sync(() => {
-      if (running.get(entry.sessionId) !== entry || !entry.isStopLatched || entry.turnSequence !== turn || !isTurnActive(entry.state)) return
-      diagnose(`[tend] "${entry.sessionId}" kept running ${String(STOP_GRACE_MS / 1000)} seconds after its stop; it is put to rest.`)
-      report(operations, () => rest(entry.sessionId, "person"), `[tend] "${entry.sessionId}" could not be put to rest after its stop:`)
-    }))))
+  const latch = (entry: Running, by: TurnStopper): void => {
+    if (by === "person" && (isTurnActive(entry.state) || entry.delivering > 0)) entry.isStopLatched = true
   }
 
-  const stopTurn = async (entry: Running, by: TurnStopper): Promise<void> => {
+  const stopNow = (entry: Running, by: TurnStopper): Promise<CommandOutcome> | undefined => {
+    latch(entry, by)
+    return isTurnActive(entry.state) ? interrupt(entry, by) : undefined
+  }
+
+  const interrupt = (entry: Running, by: TurnStopper): Promise<CommandOutcome> => {
+    const sent = entry.client.send({ kind: "abort" })
     const stopped = entry.state.status === "running"
       ? entry.continuationStop?.turn === entry.turnSequence ? entry.continuationStop : { turn: entry.turnSequence, accepted: false, settled: false }
       : undefined
     if (stopped !== undefined) entry.continuationStop = stopped
     const previousStop = entry.stop
     if (isTurnActive(entry.state)) entry.stop = { kind: "turn", by }
-    await writeSummary(entry, AS_RECORDED)
-    if (entry.isStopLatched) armStopGrace(entry)
-    try {
-      await request(entry, { kind: "abort" })
-      if (entry.continuationStop === stopped && stopped !== undefined && stopped.turn === entry.turnSequence) stopped.accepted = true
+    if (entry.isStopLatched) armStopGrace(entry, false)
+    writeSummaryReported(entry)
+    return sent.then((outcome) => {
+      if (outcome.kind === "accepted" && entry.continuationStop === stopped && stopped !== undefined && stopped.turn === entry.turnSequence) stopped.accepted = true
+      if (outcome.kind === "refused" && entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
+      if (outcome.kind === "refused" && !entry.isStopLatched) entry.stop = previousStop
+      if (outcome.kind === "refused") writeSummaryReported(entry)
       publishContinuation(entry)
-    } catch (error) {
-      entry.stop = previousStop
-      if (entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
-      publishContinuation(entry)
-      await writeSummary(entry, AS_RECORDED)
-      throw error
-    }
+      return outcome
+    })
+  }
+
+  const acknowledged = async (entry: Running, sent: Promise<CommandOutcome>): Promise<void> => {
+    const outcome = await sent
+    if (outcome.kind !== "refused") return
+    if (entry.isStopLatched) diagnose(`[tend] "${entry.sessionId}" did not acknowledge its stop (${outcome.message}); the stop stands and is sent again if the turn keeps running.`)
+    speakably(outcome.message)
+  }
+
+  const armStopGrace = (entry: Running, isResent: boolean): void => {
+    const turn = entry.turnSequence
+    entry.scope.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, STOP_GRACE_MS)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => {
+      if (running.get(entry.sessionId) !== entry || !entry.isStopLatched || entry.turnSequence !== turn || !isTurnActive(entry.state)) return
+      const seconds = String(STOP_GRACE_MS / 1000)
+      if (!isResent) {
+        diagnose(`[tend] "${entry.sessionId}" kept running ${seconds} seconds after its stop; the stop is sent again.`)
+        void entry.client.send({ kind: "abort" }).then((outcome) => {
+          if (outcome.kind === "refused") diagnose(`[tend] "${entry.sessionId}" did not acknowledge its second stop: ${outcome.message}`)
+        }, (error: unknown) => { diagnose(`[tend] "${entry.sessionId}" could not be sent its second stop:`, messageOf(error)) })
+        armStopGrace(entry, true)
+        return
+      }
+      diagnose(`[tend] "${entry.sessionId}" kept running ${seconds} seconds after its second stop; it is put to rest.`)
+      report(operations, () => putDown(entry), `[tend] "${entry.sessionId}" could not be put to rest after its stop:`)
+    }))))
+  }
+
+  const putDown = async (entry: Running): Promise<void> => {
+    if (running.get(entry.sessionId) !== entry) return
+    await stopResting(entry.sessionId, entry, "person")
   }
 
   const respond = async (

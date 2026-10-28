@@ -151,11 +151,13 @@ const CONVERSATION_START_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const PROGRAM_SWITCH_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + CONVERSATION_COMPACTION_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
+const STOP_FORWARD_DEADLINE_MS = 5_000 + AWAIT_FORWARD_MARGIN_MS
 const CONVERSATION_START_VERBS = new Set(["sessions.spawn", "sessions.revive"])
 const forwardDeadlineOf = (name: string, input: unknown): number | undefined => {
   if (LIFECYCLE_VERBS.has(name)) return LIFECYCLE_FORWARD_DEADLINE_MS
   if (CONVERSATION_START_VERBS.has(name)) return CONVERSATION_START_FORWARD_DEADLINE_MS
   if (name === "sessions.prompt") return PROMPT_FORWARD_DEADLINE_MS
+  if (name === "sessions.recall") return STOP_FORWARD_DEADLINE_MS
   if (name === "machines.upload.append") return uploadDeadlineMs(MACHINE_UPLOAD_CHUNK_BYTES)
   if (name === "sessions.configure" && isRecord(input) && input.compact === true) return COMPACTION_FORWARD_DEADLINE_MS
   if (name === "sessions.configure" && isRecord(input) && input.setting === "program") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
@@ -332,6 +334,7 @@ export const createRemoteProcedureRouter = (options: {
 
   const clientForSession = async (
     input: unknown,
+    collects: "always" | "when-unknown" = "always",
   ): Promise<
     | { machineId: string; client: DaemonChannelClient | undefined }
     | undefined
@@ -341,7 +344,8 @@ export const createRemoteProcedureRouter = (options: {
     if (options.view.sessionOwner(sessionId).kind === "ambiguous") {
       throw ambiguousSession(sessionId)
     }
-    if (collectArchived !== undefined) {
+    const known = installationSessionOwner(options.view.sessionOwner(sessionId), archivedOwners.get(sessionId))
+    if (collectArchived !== undefined && (collects === "always" || known.kind !== "machine")) {
       await collectArchived({}, undefined, true)
     }
     const live = options.view.sessionOwner(sessionId)
@@ -478,7 +482,7 @@ export const createRemoteProcedureRouter = (options: {
       const target =
         execution?.caller?.kind === "agent"
           ? undefined
-          : await clientForSession(input)
+          : await clientForSession(input, name === "sessions.recall" ? "when-unknown" : "always")
       const deadlineMs = forwardDeadlineOf(name, input)
       return machineForTarget(target).invoke({
         name,

@@ -39,6 +39,7 @@ import type {
   ConversationAnswer,
   ConversationForkAnswer,
   ConversationPromptAnswer,
+  ConversationRecallAnswer,
   ConversationWithdrawAnswer,
   ConversationProgramsAnswer,
   ConversationSettingChange,
@@ -577,7 +578,7 @@ export interface TendChatPort {
   ) => Promise<ConversationForkAnswer>
   readonly abort: (sessionId: string) => Promise<void>
   readonly withdraw: (sessionId: string, message: string | null) => Promise<ConversationWithdrawAnswer>
-  readonly recall: (sessionId: string) => Promise<ConversationWithdrawAnswer>
+  readonly recall: (sessionId: string) => Promise<ConversationRecallAnswer>
   readonly steer: (sessionId: string, message: string) => Promise<void>
   readonly respond: (
     sessionId: string,

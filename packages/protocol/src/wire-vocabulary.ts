@@ -87,6 +87,8 @@ export const isIconName = (value: unknown): value is IconName =>
 
 export const CONVERSATION_DRAFT_MAX_BYTES = 16 * 1024
 
+export const STOP_GRACE_MS = 5_000
+
 export const CONVERSATION_SENT_MAX = 100
 
 export const hasExactKeys = (

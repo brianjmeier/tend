@@ -218,6 +218,7 @@ const world = (options?: {
       "sessions.prompt",
       "sessions.fork",
       "sessions.abort",
+      "sessions.recall",
       "sessions.respond",
       "sessions.configure",
       "sessions.transcript",
@@ -912,6 +913,17 @@ test("a spawn's link must be homed with the spawn's station; across machines it 
   expect(localCalls.filter(({ name }) => name === "sessions.spawn").map((call) => call.input)).toMatchObject([
     { stationId: "planner", link: { session: "session-local" } },
   ])
+})
+
+test("a stop for a remote session it already knows goes to its machine at once, without waiting on the archive listings, with a stop's deadline", async () => {
+  const stalled = Promise.withResolvers<unknown>()
+  const { remoteCalls, routed } = world({ remoteRpc: async name => name === "sessions.archived" ? stalled.promise : { stopping: true, withdrawn: [] } })
+  const answer = await routed.procedures["sessions.recall"]!({ id: "session-remote" }, { caller: { kind: "user" } })
+  expect(answer).toEqual({ stopping: true, withdrawn: [] })
+  expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "sessions.recall", input: { id: "session-remote" }, deadlineMs: 15_000 },
+  ])
+  stalled.resolve({ sessions: [] })
 })
 
 test("board.patch follows the session it names; an agent's own is always local", async () => {

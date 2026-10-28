@@ -118,7 +118,7 @@ export const createConversationPagesFixture = () => {
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => { revision++; publish() },
     withdraw: async () => ({ withdrawn: [] }),
-    recall: async () => ({ withdrawn: [] }),
+    recall: async () => ({ stopping: false, withdrawn: [] }),
     steer: async () => {},
     respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }

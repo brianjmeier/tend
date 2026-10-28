@@ -20,7 +20,7 @@ import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import type { RideOut } from "../../../protocol/src/ride-out"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
-import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
+import { decodeConversationProgramsAnswer, decodeConversationRecallAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import { isRequestProgressNote } from "../../../tend/src/catalogue"
 import { decodePageFilterAnswer } from "../../../protocol/src/page-filters"
 import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PROCEDURE, decodeDownloadListing, decodeDownloadRecordAnswer } from "../../../protocol/src/given-files"
@@ -661,7 +661,7 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
           throw new Error(`The daemon answered sessions.withdraw with a malformed list: ${detail}.`)
         }),
       recall: async (sessionId) =>
-        decodeConversationWithdrawAnswer(await call("sessions.recall", { id: sessionId }), "sessions.recall", (detail) => {
+        decodeConversationRecallAnswer(await call("sessions.recall", { id: sessionId }), "sessions.recall", (detail) => {
           throw new Error(`The daemon answered sessions.recall with a malformed list: ${detail}.`)
         }),
       steer: async (sessionId, message) => {

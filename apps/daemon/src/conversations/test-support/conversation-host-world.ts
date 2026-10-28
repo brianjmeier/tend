@@ -97,7 +97,7 @@ export const handDrivenPiChild = (refuses: (command: string) => boolean = () => 
   }
 }
 
-export const controlledPiChild = (heldVerb: "respond" | "abort" | "prompt" = "respond") => {
+export const controlledPiChild = (heldVerb: "respond" | "abort" | "prompt" | "clear_queue" | "get_entries" = "respond") => {
   const encoder = new TextEncoder()
   let emit = (_bytes: Uint8Array): void => {}
   const stdout = new ReadableStream<Uint8Array>({ start(controller) { emit = (bytes) => { controller.enqueue(bytes) } } })
@@ -109,7 +109,7 @@ export const controlledPiChild = (heldVerb: "respond" | "abort" | "prompt" = "re
   let isHolding = true
   let isRefusing = false
   const answer = (id: string, command: string): void => {
-    const holds = heldVerb === "abort" ? command === "abort" : heldVerb === "prompt" ? command === "prompt" : id.includes("#respond")
+    const holds = heldVerb === "respond" ? id.includes("#respond") : command === heldVerb
     if (holds && isHolding) { held.push({ id, command }); return }
     if (holds && isRefusing) { speak({ type: "response", id, command, success: false, error: "the proof read refused" }); return }
     speak({ type: "response", id, command, success: true, data: {} })

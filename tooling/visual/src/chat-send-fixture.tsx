@@ -40,7 +40,7 @@ function scenario(changed: () => void, resting: boolean) {
     prompt: (_id, input) => new Promise((resolve, reject) => { prompts.push({ text: input.message, input, resolve, reject, confirmed: false, settled: false }); changed() }),
     transcript: async () => ({ ...snapshot(), held: alive }),
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
-    abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), recall: async () => ({ withdrawn: [] }), steer: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
+    abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), recall: async () => ({ stopping: false, withdrawn: [] }), steer: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const session: TendBoardSession = {
     id: "send-fixture", callsign: "called-send-fixture", identityRevision: 0, displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",

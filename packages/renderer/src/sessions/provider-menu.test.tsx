@@ -183,7 +183,7 @@ const controllerFor = (options: {
     draft: async () => {},
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {},
-    withdraw: async () => ({ withdrawn: [] }), recall: async () => ({ withdrawn: [] }), steer: async () => {},
+    withdraw: async () => ({ withdrawn: [] }), recall: async () => ({ stopping: false, withdrawn: [] }), steer: async () => {},
     respond: async () => {},
     configure: async (_id, change) => {
       await options.configure?.(change)

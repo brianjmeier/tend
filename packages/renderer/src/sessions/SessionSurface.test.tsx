@@ -27,6 +27,7 @@ import { ClockContext, makeMinuteClock, MINUTE_MS, ViewerZoneContext, type Clock
 import { MachineRecoveryProvider, type MachineRecovery } from "../shell/machine-recovery"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { HOUR, MINUTE, testClock } from "../../../protocol/src/test-clock"
+import { STOP_GRACE_MS } from "../../../protocol/src/wire-vocabulary"
 
 afterEach(() => {
   cleanup()
@@ -164,7 +165,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     withdraw: async () => ({ withdrawn: [] }),
     recall: async () => {
       spoken.aborts += 1
-      return { withdrawn: [] }
+      return { stopping: true, withdrawn: [] }
     },
     steer: async () => {},
     respond: async (_id, requestId, answer) => {
@@ -999,7 +1000,7 @@ describe("the composer", () => {
     ] }, { chat: {
       recall: async () => {
         order.push("recall")
-        return { withdrawn: [
+        return { stopping: true, withdrawn: [
           { message: "look here", recall: null, attachments: [] },
           { message: "first spoken", recall: "first typed", attachments: [] },
           { message: "second", recall: null, attachments: [picture] },
@@ -1019,7 +1020,7 @@ describe("the composer", () => {
   test("stopping returns the person's own queued words while an agent's queued mail stays in the queue", async () => {
     let recalls = 0
     const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "mine" }, { delivery: "queue", message: "from an agent" }] }, {
-      chat: { recall: async () => { recalls += 1; return { withdrawn: [{ message: "mine", recall: "mine", attachments: [] }] } } },
+      chat: { recall: async () => { recalls += 1; return { stopping: true, withdrawn: [{ message: "mine", recall: "mine", attachments: [] }] } } },
     })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
@@ -1053,7 +1054,7 @@ describe("the composer", () => {
     const picture = { type: "file" as const, machine: "local", id: "early-picture", name: "early.png", mimeType: "image/png", sizeBytes: 4 }
     const { view } = mount({ status: "idle", items: [] }, { alive: false, chat: {
       prompt: () => new Promise(() => {}),
-      recall: async () => ({ withdrawn: [{ message: "sent too early", recall: "sent too early", attachments: [picture] }] }),
+      recall: async () => ({ stopping: true, withdrawn: [{ message: "sent too early", recall: "sent too early", attachments: [picture] }] }),
     } })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "sent too early" } })
@@ -1068,7 +1069,7 @@ describe("the composer", () => {
 
   test("Stop with words already in the draft keeps the draft and offers the taken-back message as one-press Restore", async () => {
     const { view } = mount({ status: "running", items: [user("the early one")], draft: "a newer thought" }, { chat: {
-      recall: async () => ({ withdrawn: [{ message: "the early one", recall: "the early one", attachments: [] }] }),
+      recall: async () => ({ stopping: true, withdrawn: [{ message: "the early one", recall: "the early one", attachments: [] }] }),
     } })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: "Stop" }))
@@ -1605,7 +1606,7 @@ describe("a questions ask answers each question separately", () => {
 test("Stop shows its intent immediately while the provider acknowledgement is held", async () => {
   const acknowledgement = Promise.withResolvers<void>()
   let aborts = 0
-  const { view } = mount({ status: "running", items: [] }, { chat: { recall: async () => { aborts += 1; await acknowledgement.promise; return { withdrawn: [] } } } })
+  const { view } = mount({ status: "running", items: [] }, { chat: { recall: async () => { aborts += 1; await acknowledgement.promise; return { stopping: true, withdrawn: [] } } } })
   await ready(view)
   const stop = view.getByRole("button", { name: "Stop" })
   fireEvent.click(stop)
@@ -1617,6 +1618,18 @@ test("Stop shows its intent immediately while the provider acknowledgement is he
   expect(field(view).value).toBe("typing while stopping")
   acknowledgement.resolve()
   await waitFor(() => expect(view.queryByText("Stopping…")).toBeNull())
+})
+
+test("Stopping… clears as soon as the stop is answered, and a turn still running after the grace reads Still stopping… until it ends", async () => {
+  const { view, advanceSettled } = mount({ status: "running", items: [user("go")] }, { chat: { recall: async () => ({ stopping: true, withdrawn: [] }) } })
+  await ready(view)
+  fireEvent.click(view.getByRole("button", { name: "Stop" }))
+  await waitFor(() => expect(view.queryByText("Stopping…")).toBeNull())
+  expect(view.queryByText("Still stopping…")).toBeNull()
+  await advanceSettled(STOP_GRACE_MS)
+  expect(view.getByText("Still stopping…")).toBeDefined()
+  act(() => pushSnapshot("s1", { revision: 9, status: "idle", items: [user("go")] }))
+  await waitFor(() => expect(view.queryByText("Still stopping…")).toBeNull())
 })
 
 describe("the transcript", () => {

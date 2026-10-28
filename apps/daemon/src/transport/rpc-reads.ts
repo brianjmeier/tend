@@ -6,7 +6,7 @@ const READS: ReadonlySet<string> = new Set([
   "requests.list", "reports.list", "stations.programs", "stations.models", "stations.source", "stations.history",
   "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
 ])
-const IDEMPOTENT_WRITES: ReadonlySet<string> = new Set(["boards.present"])
+const IDEMPOTENT_WRITES: ReadonlySet<string> = new Set(["boards.present", "sessions.recall"])
 
 const isSessionStateWait = (name: string, input: unknown): boolean =>
   name === "sessions.await" && isRecord(input) && input.session !== undefined

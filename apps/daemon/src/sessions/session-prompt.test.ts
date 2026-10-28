@@ -185,7 +185,7 @@ test("Stop while the person's words wait on the revive they asked for takes them
   const picture = { type: "file" as const, machine: "local", id: "early", name: "early.png", mimeType: "image/png", sizeBytes: 4 }
   const sent = host.userVerbs().prompt({ id: ID, message: "Too early.", recall: "Too early.", delivery: "queue", attachments: [picture] })
   while (revived.length === 0) await new Promise<void>(resolve => { setImmediate(resolve) })
-  expect(await host.userVerbs().recall({ id: ID })).toEqual({ withdrawn: [{ message: "Too early.", recall: "Too early.", attachments: [picture] }] })
+  expect(await host.userVerbs().recall({ id: ID })).toEqual({ stopping: false, withdrawn: [{ message: "Too early.", recall: "Too early.", attachments: [picture] }] })
   reviving.resolve()
   expect(await sent).toEqual({ turn: "recalled" })
   expect(delivered).toEqual([])

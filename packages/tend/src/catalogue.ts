@@ -797,7 +797,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.recall",
     kind: "verb",
     description:
-      "Stop a conversation's turn and take back the person's words the program has not answered: his queued messages, and the message that started the turn while no text or tool call has followed it, which then leaves the conversation. Once an answer has begun it is a plain stop. ANSWERS {withdrawn: [{message, recall, attachments}]}.",
+      "Stop a conversation's turn at once, and take back the person's words the program has not answered. It answers as soon as the interrupt is sent, with whether a turn is being stopped and the person's queued messages Tend still held. What the program itself had queued, and the message that started the turn while no text or tool call has followed it (which then leaves the conversation), come back afterwards into the person's draft. Once an answer has begun it is a plain stop. A stop pressed while words are still being delivered stops the turn they start. ANSWERS {stopping, withdrawn: [{message, recall, attachments}]}.",
     input: sessionIdInputSchema,
   },
   {

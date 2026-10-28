@@ -22,6 +22,7 @@ import type {
   ConversationForkAnswer,
   ConversationForkInput,
   ConversationSteerInput,
+  ConversationRecallAnswer,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
   ConversationRecallInput,
@@ -166,7 +167,7 @@ export type SessionVerbs = {
   restart(id: string): Promise<void>
   abort(id: string): Promise<void>
   withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
-  recall(input: ConversationRecallInput): Promise<ConversationWithdrawAnswer>
+  recall(input: ConversationRecallInput): Promise<ConversationRecallAnswer>
   steer(input: ConversationSteerInput): Promise<void>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
