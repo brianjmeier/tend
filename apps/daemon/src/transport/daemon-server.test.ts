@@ -39,7 +39,7 @@ import {
   type ProcedureExecutionContext,
 } from "./daemon-server"
 import type { StationHost } from "../stations/station-hosting"
-import { buildProcedures } from "./procedures"
+import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
@@ -1159,6 +1159,25 @@ describe("POST /v1/rpc/<name>", () => {
       message: "[tend] a call ignored the stop and was let go:",
       error: expect.objectContaining({ message: `The actions.workers.archive call did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.` }),
     }])
+  })
+
+  test("a shutdown stops a station action call inside the bound, so nothing is let go", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const entered = Promise.withResolvers<void>()
+    const reports: Array<{ message: string; error: unknown }> = []
+    const verdict = makeActionProcedureResolver((_station, _action, _input, _agent, _start, _from, signal) => {
+      entered.resolve()
+      return new Promise((_resolve, reject) => { signal?.addEventListener("abort", () => reject(signal.reason), { once: true }) })
+    })("actions.safety.verdict")!
+    const { socketPath } = await startTestDaemon({ "actions.safety.verdict": verdict }, undefined, {}, undefined, { clock, report: (message, error) => { reports.push({ message, error }) } })
+    const answered = rpc(socketPath, "actions.safety.verdict").then(() => "answered", () => "closed")
+    await entered.promise
+
+    const stopping = runtime.shutdown(clock.timers).then(() => "clean", (error: unknown) => (error as Error).message)
+    await clock.advance(OWNER_STOP_BOUND_MS - 1)
+    expect(await stopping).toBe("clean")
+    expect(await answered).toBe("closed")
+    expect(reports).toEqual([])
   })
 
   test("a shutdown stops a sessions.transcript read inside the bound, so nothing is let go", async () => {

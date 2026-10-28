@@ -6016,6 +6016,71 @@ export default defineStation({
     ])
   })
 
+  test("a call cancelled while its admission waits on a busy review leaves at once with the stop's reason, never runs, and the next call is served", async () => {
+    const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      const ran: string[] = []
+      let releaseFirst = () => {}
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }),
+        grantReview: { async review(tend, { call }) {
+          if (call.input.answer === "first") {
+            await tend.draw({ reviewing: "first" })
+            await new Promise<void>((resolve) => { releaseFirst = resolve })
+          } else releaseFirst()
+          return { allow: true }
+        } },
+        actions: {
+          verdict: { description: "Answer one check.", input: { answer: "string" },
+            run(_tend, input) { ran.push(input.answer); return { answered: input.answer } } },
+          ran: { description: "Name the answers that ran.", input: {}, access: "user", run() { return { ran } } },
+        } })
+    `)
+    await host.tick()
+    const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Reviewer", launch: { executable: "sh" } })
+    const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["@action"],
+      operations: ["actions.workers.verdict"], epoch: "reviewed", review: "issuer" })
+    const stop = new AbortController()
+    const reason = new Error("the daemon is stopping")
+    const first = host.invokeAction("workers", "verdict", { answer: "first" }, token, undefined, undefined, stop.signal).then(() => "ran", (error: unknown) => error)
+    await eventually(() => { expect(stationsOf(writer).find((station) => station.id === "workers")?.draw).toEqual({ reviewing: "first" }) })
+    stop.abort(reason)
+    const second = host.invokeAction("workers", "verdict", { answer: "second" }, token).then(() => "second answered")
+
+    expect(await Promise.race([first, second])).toBe(reason)
+    expect(await second).toBe("second answered")
+    expect(await host.invokeAction("workers", "ran", {})).toEqual({ ran: ["second"] })
+  })
+
+  test("a call cancelled while its action is busy leaves at once with the stop's reason, and the action hears the stop", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    await writeStationDirectory(stationsRoot, "workers", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+      export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal }),
+        actions: {
+          busy: { description: "Wait until stopped.", input: {}, async run(tend, _input, ctx) {
+            await tend.draw({ busy: true })
+            if (!ctx.signal.aborted) await new Promise<void>((resolve) => ctx.signal.addEventListener("abort", () => resolve(), { once: true }))
+            await tend.draw({ heard: String(ctx.signal.reason?.message) })
+            return {}
+          } },
+        } })
+    `)
+    await host.tick()
+    const stop = new AbortController()
+    const reason = new Error("the call was cancelled")
+    const busy = host.invokeAction("workers", "busy", {}, undefined, undefined, undefined, stop.signal).then(() => "ran", (error: unknown) => error)
+    await eventually(() => { expect(stationsOf(writer).find((station) => station.id === "workers")?.draw).toEqual({ busy: true }) })
+    stop.abort(reason)
+    expect(await busy).toBe(reason)
+    await eventually(() => { expect(stationsOf(writer).find((station) => station.id === "workers")?.draw).toEqual({ heard: "the call was cancelled" }) })
+  })
+
   test("a reviewed grant whose issuer declares no review refuses every call", async () => {
     const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true })
     await writeStationDirectory(stationsRoot, "workers", `

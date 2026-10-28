@@ -156,6 +156,19 @@ const RUNNING_CODE_KINDS: readonly FrameKind[] = ["loop-failing", "arrival-faili
 
 export const STATION_QUIET_WINDOW_MS = 2_000
 
+const untilCancelled = <Value>(work: Promise<Value>, signal: AbortSignal | undefined): Promise<Value> => {
+  if (signal === undefined) return work
+  return new Promise<Value>((resolve, reject) => {
+    const leave = () => {
+      work.catch(() => undefined)
+      reject(signal.reason)
+    }
+    if (signal.aborted) { leave(); return }
+    signal.addEventListener("abort", leave, { once: true })
+    work.then(resolve, reject).finally(() => { signal.removeEventListener("abort", leave) })
+  })
+}
+
 const isValidDirectoryName = (name: string): boolean =>
   /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) && Buffer.byteLength(name) <= 255 && !name.toLowerCase().endsWith(".bak")
 
@@ -519,6 +532,7 @@ export type StationHost = {
     agent?: string | { readonly sessionId: string; readonly stationId: string; readonly callsign: string },
     start?: SessionStart,
     from?: { readonly page: string },
+    signal?: AbortSignal,
   ): Promise<unknown>
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -1249,16 +1263,17 @@ export const startStationHosting = (options: {
     agent?: string | { readonly sessionId: string; readonly stationId: string; readonly callsign: string },
     start?: SessionStart,
     from?: { readonly page: string },
+    signal?: AbortSignal,
   ): Promise<unknown> => {
-    if (agent === undefined) return invokeAs(stationId, actionName, input, { kind: "person" }, start, from)
-    if (typeof agent !== "string") return invokeAs(stationId, actionName, input, { kind: "forwarded", ...agent }, start, from)
+    if (agent === undefined) return invokeAs(stationId, actionName, input, { kind: "person" }, start, from, signal)
+    if (typeof agent !== "string") return invokeAs(stationId, actionName, input, { kind: "forwarded", ...agent }, start, from, signal)
     const identity = options.sessions?.resolveAgent?.(agent)
     if (identity === undefined) {
       throw new Error(
         CREDENTIAL_CANNOT_REACH,
       )
     }
-    return invokeAs(stationId, actionName, input, { kind: "agent", ...identity }, start, from)
+    return invokeAs(stationId, actionName, input, { kind: "agent", ...identity }, start, from, signal)
   }
 
   const onBehalfOf = (holderId: string, use: ActionInvokeInput): { readonly station: string; readonly action: string; readonly route: CallerRoute } => {
@@ -1287,7 +1302,7 @@ export const startStationHosting = (options: {
   const checkOnBehalf = async (holderId: string, use: ActionInvokeInput): Promise<ActionCheckAnswer> => {
     try {
       const target = onBehalfOf(holderId, use)
-      const call = prepareCall(target.station, target.action, use.input, target.route, undefined, undefined)
+      const call = prepareCall(target.station, target.action, use.input, target.route, undefined, undefined, undefined)
       if (call.kind !== "granted") return { ok: true }
       const check = options.sessions?.checkGrantedCall
       if (check === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
@@ -1305,6 +1320,7 @@ export const startStationHosting = (options: {
     route: CallerRoute,
     start: SessionStart | undefined,
     from: { readonly page: string } | undefined,
+    signal: AbortSignal | undefined,
   ): PreparedCall => {
     const caller: ActionCaller = route.kind === "person" ? { kind: "user" } : { kind: "agent", sessionId: route.sessionId, callsign: route.callsign }
     const agentStationId = route.kind === "person" ? undefined : route.stationId
@@ -1364,7 +1380,9 @@ export const startStationHosting = (options: {
       throw new Error(`The station "${stationId}" cannot start an agent while its owner is not running.`)
     }
     const runAction = async (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null): Promise<unknown> => {
-      const props = propsOf(activation)
+      signal?.throwIfAborted()
+      const stationProps = propsOf(activation)
+      const props = signal === undefined ? stationProps : { ...stationProps, signal: AbortSignal.any([stationProps.signal, signal]) }
       const running = Promise.resolve(action.run(
         activation.handleFor(actorOf(caller, props), {
           kind: "action",
@@ -1413,16 +1431,18 @@ export const startStationHosting = (options: {
     route: CallerRoute,
     start?: SessionStart,
     from?: { readonly page: string },
+    signal?: AbortSignal,
   ): Promise<unknown> => {
-    const call = prepareCall(stationId, actionName, input, route, start, from)
+    signal?.throwIfAborted()
+    const call = prepareCall(stationId, actionName, input, route, start, from, signal)
     if (call.kind === "person") {
       const record = options.sessions?.recordPersonCall
-      return record === undefined ? call.runAction(null) : record({ operation: call.operation, input: call.input }, () => call.runAction(null))
+      return untilCancelled(record === undefined ? call.runAction(null) : record({ operation: call.operation, input: call.input }, () => call.runAction(null)), signal)
     }
-    if (call.kind === "forwarded") return call.runAction(null)
+    if (call.kind === "forwarded") return untilCancelled(call.runAction(null), signal)
     const admit = options.sessions?.admitGrantedCall
     if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
-    return admit(call.use, call.runAction)
+    return untilCancelled(admit(call.use, call.runAction), signal)
   }
 
   const admitRemoteAgentAction: AdmitRemoteAgentAction = async (call, forward) => {

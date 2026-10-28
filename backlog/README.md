@@ -360,6 +360,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-205 — A cancelled tools listing stops waiting on station moves and declarations](upkeep/issues/205-a-cancelled-tools-listing-stops-waiting.md) | bug | done |
 | [UPK-206 — A session moved to another station lists that station's actions before its mail is spoken, and says so on its row when it can't](upkeep/issues/206-a-moved-session-lists-its-new-stations-actions-before-its-mail.md) | bug | done |
 | [UPK-207 — A station's request line reads in plain words, not its own name and an internal kind](upkeep/issues/207-station-request-line-reads-in-plain-words.md) | bug | done |
+| [UPK-208 — A cancelled station action call leaves at once with the stop's reason](upkeep/issues/208-a-cancelled-station-action-call-leaves-at-once.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
