@@ -10,6 +10,8 @@ export const manualReview = <F extends Facts>(lane: LaneName): Readonly<Obligati
 })
 
 export const isAskedToFix = (pr: PullRequest) => pr.memory.pressed && pr.memory.pressedFor === "fix" && pr.memory.asked
+/** A standing approval from an insider other than the author: comments and threads go to follow-ups, never to a fixer. */
+export const hasOutsideApproval = (pr: PullRequest) => pr.gh.approvals.length > 0
 /** A draft the station fixes only to rebase it: neither promoted nor asked to fix. */
 export const isRebaseOnlyDraft = (pr: PullRequest) => pr.gh.isDraft && pr.gh.promoteFrom === null && !isAskedToFix(pr)
 export const isDraftConflicting = (pr: PullRequest) => !pr.gh.isMerged && isRebaseOnlyDraft(pr) && pr.gh.hasConflicts
@@ -49,13 +51,13 @@ const fixRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation:
 })
 
 const feedbackRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation) =>
-  fixRow(name, (f) => (isReadyToLand(f.pr.gh) ? [] : events(f)), obligation)
+  fixRow(name, (f) => (hasOutsideApproval(f.pr) || isReadyToLand(f.pr.gh) ? [] : events(f)), obligation)
 
 const FIX_ROWS = [
   fixRow("promotion", (f) => f.pr.gh.promoteFrom === null ? [] : [f.pr.gh], (gh) => ({ id: `promotion:${promotionOf(gh)}`, reason: "stack rebase" })),
   fixRow("conflict", (f) => f.pr.gh.hasConflicts ? [f.pr.gh] : [], (gh) => ({ id: `conflict:${gh.baseHead}`, reason: "conflict with base" })),
   fixRow("ci", (f) => f.pr.gh.isCiFailing ? [f.pr.gh] : [], (gh) => ({ id: `ci:${gh.head}`, reason: "failing CI" })),
-  feedbackRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
+  fixRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
   feedbackRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" })),
   feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead.filter((comment) => comment.triage.needsWork), (comment) => ({ id: `comment:${comment.id}`, reason: comment.triage.why === null ? "standalone PR comment may be a review" : `comment from @${comment.by} needs work: ${comment.triage.why}` })),
   feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),

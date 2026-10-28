@@ -1,7 +1,7 @@
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Approval, type Dequeued } from "./facts"
-import { isRebaseOnlyDraft, isRebaseRefused } from "./obligations"
+import { hasOutsideApproval, isRebaseOnlyDraft, isRebaseRefused } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
 import { NEVER_REQUEST_REVIEWERS } from "./lib/reviewer-requests"
@@ -137,8 +137,9 @@ const draftRebaseBrief = (pr: PullRequest) => lines([
 
 export const fixBrief = (pr: PullRequest, me: string) => {
   if (isRebaseOnlyDraft(pr)) return draftRebaseBrief(pr)
-  const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
-  const standalone = pr.gh.standaloneReviewCommentsAtHead
+  const isFeedbackFollowup = hasOutsideApproval(pr)
+  const threadsOwed = isFeedbackFollowup ? 0 : threadsAwaitingAuthor(pr.gh, me).length
+  const standalone = isFeedbackFollowup ? [] : pr.gh.standaloneReviewCommentsAtHead
   const promoted = PROMOTED[String(pr.gh.isDraft)]
   return lines([
     `Fix PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
@@ -150,8 +151,8 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     isRebaseRefused(pr) && rebaseRefusedLine(pr),
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
-    pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,
-    ...pr.gh.standaloneReviewCommentsAtHead.filter((comment) => comment.triage.needsWork).map((comment) => comment.triage.why === null
+    !isFeedbackFollowup && pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,
+    ...standalone.filter((comment) => comment.triage.needsWork).map((comment) => comment.triage.why === null
       ? `- @${comment.by} left a PR comment that may ask for work; read it and address what it asks.`
       : `- @${comment.by} commented on the PR: ${comment.triage.why.replace(/[.\s]+$/, "")}. Address it.`),
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,

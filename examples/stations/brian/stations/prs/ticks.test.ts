@@ -3913,6 +3913,43 @@ describe("a PR of mine an outside reviewer approved", () => {
 		expect(row(tend, 3900)).toMatchObject({ plate: "working", headline: "reading the approvals for follow-ups", press: "Stop" });
 	});
 
+	const afterHead = Date.parse(NOW) - 60_000;
+	const feedback = { comments: [{ id: "rabbit", at: afterHead, by: "coderabbitai", isBot: true, words: "The retry never backs off." }], threads: [{ by: "reviewer-alpha", in: "COMMENTED" as const }] };
+	const fixIds = (tend: Tend) => {
+		const { assigned, outstanding } = tend.explain(3900).lanes.fix;
+		return [...assigned, ...outstanding].map(idOf);
+	};
+
+	test("while CI still runs on the approved head, its comments and threads start no fixer: the follow-ups worker reads them", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [approved({ ci: "running", ...feedback })] });
+		await tend.tick();
+		expect(fixIds(tend)).toEqual([]);
+		expect(started(tend)).toHaveLength(1);
+		expect(started(tend)[0]!.goal).toContain("kind `followups`");
+	});
+
+	test("an approved head whose CI fails owes the CI fix alone, and the fixer is not asked about the comments", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [approved({ ci: "failing", failingChecks: ["unit"], ...feedback })] });
+		await tend.tick();
+		expect(fixIds(tend)).toEqual([`ci:${headOf(3900)}`]);
+		const fixer = started(tend).find((event) => event.goal.includes("CI is failing"));
+		expect(fixer).toBeDefined();
+		expect(fixer!.goal).not.toContain("@coderabbitai");
+		expect(fixer!.goal).not.toContain("review threads await");
+	});
+
+	test("an approved head with changes requested at it still owes the change", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [approved({ changeRequestsAtHead: [{ id: "beta-change", by: "reviewer-beta" }] })] });
+		await tend.tick();
+		expect(fixIds(tend)).toEqual(["change:beta-change"]);
+	});
+
+	test("a PR nobody approved owes its comments and threads a fix", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [reviewed(mine(3900, { ci: "running", ...feedback }))] });
+		await tend.tick();
+		expect(fixIds(tend)).toEqual(["comment:rabbit", expect.stringMatching(/^thread:/)]);
+	});
+
 	test("a PR ready to land still stands with Merge while its approvals are read", async () => {
 		const tend = await standing({ prs: [approved()] });
 		await tend.tick();
@@ -3979,7 +4016,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 	test("a follow-ups reader that gives up offers Retry for itself, and holds none of the PR's own work", async () => {
 		const tend = await gaveUpReading();
 		expect(row(tend, 3900)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "station trouble · failed 4 times at this head · the program exited · with the PRs lead" });
-		tend.github(3900, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }] });
+		tend.github(3900, { ci: "failing", failingChecks: ["unit"] });
 		await tend.tick();
 		expect(started(tend).at(-1)!.goal).toContain("Fix PR #3900");
 	});

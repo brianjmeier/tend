@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS, isStacked } from "./facts"
-import { isAskedToFix, isDraftConflicting, isRebaseRefused, owesFix, owesRevision } from "./obligations"
+import { hasOutsideApproval, isAskedToFix, isDraftConflicting, isRebaseRefused, owesFix, owesRevision } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { givenUpAt, hasGivenUp as hasGivenUpAt, isMutedAt, type Failure } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -97,7 +97,7 @@ export const isReviewBotIdle      = wait("isReviewBotIdle",      "review bot is 
 export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0 || pr.gh.offHoursDismissals.length > 0)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => isResolveDue(pr) || isNudgeDue(pr))
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.heldReplyAsks.length > 0)
-export const isApprovedByOthers   = rule("isApprovedByOthers",   "no outside approval",   (pr) => pr.gh.approvals.length > 0)
+export const isApprovedByOthers   = rule("isApprovedByOthers",   "no outside approval",   hasOutsideApproval)
 export const isEjected            = rule("isEjected",            "not ejected from the merge queue", (pr) => pr.gh.dequeued !== null)
 export const isNotOnItsWay        = rule("isNotOnItsWay",        "in the merge queue or set to merge", (pr) => !pr.gh.isQueued && !pr.gh.isAutoMergeOn)
 export const isCiGreenToQueue     = wait("isCiGreenToQueue",     "CI not green",          (pr) => pr.gh.isCiGreen)
