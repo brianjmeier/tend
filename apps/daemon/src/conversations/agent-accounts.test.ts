@@ -17,6 +17,8 @@ import type { Clock } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { writeOwnerFile } from "../state/owner-file"
+import type { Report } from "../runtime/report"
 
 const temporary = temporaryDirectories()
 
@@ -80,9 +82,13 @@ const installFake = async (name: string, source: string): Promise<void> => {
 
 const OPENED = testClock({ startsAt: 0 })
 
-const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn } = {}): Promise<AgentAccounts> =>
+const ownerWrite = (path: string, contents: string): Promise<void> => writeOwnerFile(path, contents, 0o600)
+
+const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn; writeRegistry?: (path: string, contents: string) => Promise<void>; report?: Report } = {}): Promise<AgentAccounts> =>
   openAgentAccounts({
     spawn: options.spawn ?? ((argv, options) => Bun.spawn(argv, options)),
+    writeRegistry: options.writeRegistry ?? ownerWrite,
+    ...(options.report === undefined ? {} : { report: options.report }),
     randomId: testIds(0),
     stateDirectory,
     scope: runtime.scope("services"),
@@ -132,6 +138,58 @@ describe("the account registry", () => {
     ])
     expect((await stat(join(stateDirectory, "accounts-v1.json"))).mode & 0o777).toBe(0o600)
     expect((await stat(join(stateDirectory, "accounts", "codex", "personal"))).mode & 0o777).toBe(0o700)
+  })
+
+  test("an add whose registry write fails answers the failure and keeps nothing, so the next add is not a duplicate", async () => {
+    let failing = true
+    const accounts = await open({ writeRegistry: async (path, contents) => {
+      if (failing) throw new Error("the disk is full")
+      await ownerWrite(path, contents)
+    } })
+
+    await expect(accounts.add("claude-code", "personal")).rejects.toThrow("the disk is full")
+    expect((await accounts.list()).map((row) => `${row.program}/${row.name}`)).not.toContain("claude-code/personal")
+    expect(accounts.has("claude-code", "personal")).toBe(false)
+
+    failing = false
+    await accounts.add("claude-code", "personal")
+    expect(accounts.has("claude-code", "personal")).toBe(true)
+    expect((await (await open()).list()).map((row) => `${row.program}/${row.name}`)).toContain("claude-code/personal")
+  })
+
+  test("a remove whose registry write fails keeps the account", async () => {
+    let failing = false
+    const accounts = await open({ writeRegistry: async (path, contents) => {
+      if (failing) throw new Error("the disk is full")
+      await ownerWrite(path, contents)
+    } })
+    await accounts.add("codex", "work")
+    const revision = accounts.revision()
+
+    failing = true
+    await expect(accounts.remove("codex", "work")).rejects.toThrow("the disk is full")
+    expect(accounts.has("codex", "work")).toBe(true)
+    expect(accounts.revision()).toBe(revision)
+    expect((await stat(join(stateDirectory, "accounts", "codex", "work"))).isDirectory()).toBe(true)
+  })
+
+  test("each add and remove that lands moves the revision", async () => {
+    const accounts = await open()
+    const opened = accounts.revision()
+    await accounts.add("pi", "tend-base")
+    expect(accounts.revision()).toBe(opened + 1)
+    await accounts.remove("pi", "tend-base")
+    expect(accounts.revision()).toBe(opened + 2)
+  })
+
+  test("at open, a home folder with no record is reported once, by program and name", async () => {
+    await (await open()).add("claude-code", "work")
+    await mkdir(join(stateDirectory, "accounts", "claude-code", "personal"), { recursive: true })
+    const reported: string[] = []
+
+    await open({ report: (...parts) => { reported.push(parts.map(String).join(" ")) } })
+
+    expect(reported).toEqual(["[tend] account folder without a record: claude-code/personal; re-add it"])
   })
 
   test("refuses to open over a registry it cannot read rather than forgetting its accounts", async () => {

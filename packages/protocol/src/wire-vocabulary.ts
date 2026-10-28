@@ -145,6 +145,7 @@ export const FRAME_TRAITS = Object.freeze({
   "carry-conflict": { word: "Changed on the machine", failure: null, thrown: false, busy: false, recovery: null },
   "carry-run-failed": { word: "Carry step failed", failure: null, thrown: false, busy: false, recovery: null },
   "carry-failed": { word: "Carry failed", failure: null, thrown: false, busy: false, recovery: null },
+  "ladder-names-missing-account": { word: "Account missing", failure: null, thrown: false, busy: false, recovery: null },
 } as const satisfies Readonly<Record<string, FrameTrait>>)
 
 export type FrameKind = keyof typeof FRAME_TRAITS

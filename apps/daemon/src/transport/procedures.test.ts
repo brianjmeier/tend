@@ -2534,6 +2534,7 @@ describe("Settings › Agents procedures", () => {
   const fakeAccounts = () => {
     const calls: unknown[][] = []
     const accounts: AgentAccountsPort = {
+      has: () => true,
       list: async () => [
         { program: "claude-code", name: "own", state: "own", availability: [] },
         { program: "claude-code", name: "work", state: "signed-out", availability: [], exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },

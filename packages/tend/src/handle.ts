@@ -1895,6 +1895,10 @@ export type StationProps = {
    *  this station — the one Settings › Agents edits — or null when no ladder
    *  names it. Its rules' `compactFromPercent` is the one compaction floor. */
   fallback: AgentFallback | null
+  /** Moves each time an agent account is added to or removed from this
+   *  station's daemon. Read it beside `fallback` to tell whether the agent
+   *  configuration changed since a start was refused for it. */
+  accountsRevision?: number
   /** Aborts when Tend stops this work: a loop pass when its loop stops,
    *  everything else when the activation retires (a reload, a removal, the
    *  daemon stopping). `tend.manage` work and `tend.sessions.await` already

@@ -839,7 +839,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     transcriptOf: async (session) => `assistant: transcript of ${session.id}`,
     metCheckerOutage: async (session) => checkerOutages.has(session.id),
-    ledger: { append: async (record) => {
+    configuration: () => null, ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)
     } },

@@ -1,5 +1,6 @@
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
+import { ALL_ACCOUNTS_HERE } from "./accounts"
 import { join } from "node:path"
 import type { ModelDiscovery } from "../conversations/managed-model-discovery"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -63,12 +64,12 @@ export const NO_MODEL_DISCOVERY: ModelDiscovery = {
   timers: FROZEN.timers,
 }
 
-export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId" | "leaseOpen" | "carryRoots" | "recentViews"> & Partial<Pick<HostingOptions, "timers" | "randomId" | "leaseOpen" | "carryRoots" | "discoveryWorker" | "recentViews">> & {
+export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId" | "leaseOpen" | "carryRoots" | "recentViews" | "accounts"> & Partial<Pick<HostingOptions, "timers" | "randomId" | "leaseOpen" | "carryRoots" | "discoveryWorker" | "recentViews" | "accounts">> & {
   readonly pollIntervalMs?: number
   readonly modelDiscovery?: ModelDiscovery
 }
 export const startTestHosting = (options: TestHostingOptions): StationHost =>
-  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, carryRoots: [], discoveryWorker: inProcessDiscoveryWorker, ...options })
+  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, accounts: ALL_ACCOUNTS_HERE, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, carryRoots: [], discoveryWorker: inProcessDiscoveryWorker, ...options })
 
 export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker" | "timers"> & Partial<Pick<LoadOptions, "timers">>) =>
   createStationLoadService({ timers: testClock({ startsAt: 0 }).timers, ...options, discoveryWorker: inProcessDiscoveryWorker })

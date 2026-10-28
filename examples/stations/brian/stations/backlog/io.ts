@@ -10,6 +10,7 @@ import { buildersOf } from "./builders"
 import type { TicketScope } from "./filters"
 import type { Io, RosterRead } from "./lanes"
 import type { Ask } from "./lib/asks"
+import { agentConfigurationOf } from "./lib/agent-configuration"
 import { settleAndDeliver } from "./lib/asks-actions"
 import type { AsksRecord } from "./lib/asks-record"
 import { quietly } from "./lib/errors"
@@ -210,6 +211,7 @@ export const backlogIo = (world: IoWorld): Io => {
       ack: (id) => id.startsWith("builder:") ? builders.ack(id) : reports.ack(id),
     },
     ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "backlog"), record) },
+    configuration: () => agentConfigurationOf(current().ctx),
     lead: { mail: (body, requestId) => world.leadMail(current(), body, requestId) },
     warn: (line) => console.warn(`[backlog] ${line}`),
   }

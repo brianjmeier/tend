@@ -1014,6 +1014,7 @@ export type ConversationPolicy = {
     clearExhausted(program: string, account: string | undefined): Promise<void>
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
     availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
+    has(program: string, account: string | undefined): boolean
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   modelGate(stationId: string): StationModelGate | undefined
@@ -4575,15 +4576,16 @@ export const createConversationHost = (options: {
     await relaunch(id, program, { source: program, restart: true, ...(options?.guard === undefined ? {} : { guard: options.guard }) })
   }
 
-  const ledgerOf = (accounts: ConversationPolicy["accounts"]): ExhaustionLedger => {
+  const ledgerOf = (accounts: ConversationPolicy["accounts"], walked: readonly AgentChoice[]): ExhaustionLedger => {
     const at = new Date(now())
-    return {
-      at: at.getTime(),
-      marks: accounts.exhaustedAt(at).map(entry => {
-        const account = accountNamed(entry.account)
-        return { program: entry.program, ...(entry.until === null ? {} : { until: entry.until }), ...(account === undefined ? {} : { account }) }
-      }),
-    }
+    const spent = accounts.exhaustedAt(at).map(entry => {
+      const account = accountNamed(entry.account)
+      return { program: entry.program, ...(entry.until === null ? {} : { until: entry.until }), ...(account === undefined ? {} : { account }) }
+    })
+    const missing = walked
+      .filter(choice => !accounts.has(choice.program, choice.account))
+      .map(choice => ({ program: choice.program, ...(choice.account === undefined ? {} : { account: choice.account }) }))
+    return { at: at.getTime(), marks: [...spent, ...missing] }
   }
 
   const choiceOfRun = (run: ConversationRunRecord): AgentChoice => {
@@ -4892,7 +4894,7 @@ export const createConversationHost = (options: {
   }
 
   const decisionOf = (agentPolicy: ConversationPolicy, ladder: Walk, run: ConversationRunRecord, event: RoutingEvent): Decision =>
-    decide({ standing: { route: choiceOfRun(run), home: run.home === undefined ? undefined : { kind: "ladder", ladder: ladder.name } }, event, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(agentPolicy.accounts) })
+    decide({ standing: { route: choiceOfRun(run), home: run.home === undefined ? undefined : { kind: "ladder", ladder: ladder.name } }, event, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(agentPolicy.accounts, [...ladder.rungs, choiceOfRun(run)]) })
 
   const routedAsIs = (run: ConversationRunRecord): Routed => ({
     ...(run.home === undefined ? {} : { home: run.home }),
@@ -4989,13 +4991,13 @@ export const createConversationHost = (options: {
       ...(account === undefined ? {} : { account }),
     }
     const spent = policy.accounts.exhaustedAt(new Date(now())).find(entry => isSameAccount(entry, resolved))
-    if (spent === undefined) return unmoved
-    const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(policy.accounts) })
+    if (spent === undefined && policy.accounts.has(resolved.program, resolved.account)) return unmoved
+    const decision = decide({ standing: { route: resolved, home: undefined }, event: { kind: "wake" }, ladder, fence: ALLOW_EVERYTHING, ledger: ledgerOf(policy.accounts, [...ladder.rungs, resolved]) })
     if (decision.kind !== "move") return unmoved
     const target = decision.to
     const program = policy.programOf(stationId, target.program)!
     const thinkingLevel = keptEffortOf(program.effort, choice.thinkingLevel, target.effort)
-    const left: ConversationLeftFrom = { choice: resolved, window: spent.window, resetsAt: spent.until ?? new Date(now()).toISOString() }
+    const left: Routed = spent === undefined ? {} : { leftFrom: { choice: resolved, window: spent.window, resetsAt: spent.until ?? new Date(now()).toISOString() } }
     return {
       choice: {
         program,
@@ -5003,7 +5005,7 @@ export const createConversationHost = (options: {
         ...(thinkingLevel === undefined ? {} : { thinkingLevel }),
         ...(target.account === undefined ? {} : { account: target.account }),
       },
-      routed: ladder.rungs.findIndex(rung => isSameAccount(rung, target)) === 0 ? { leftFrom: left } : { home: LADDER_HOME, leftFrom: left },
+      routed: ladder.rungs.findIndex(rung => isSameAccount(rung, target)) === 0 ? left : { home: LADDER_HOME, ...left },
     }
   }
 
@@ -5136,7 +5138,7 @@ export const createConversationHost = (options: {
     }
     const target = decision.to
     const current = choiceOfRun(run)
-    const freesAt = freeAt(current, ledgerOf(agentPolicy.accounts))
+    const freesAt = freeAt(current, ledgerOf(agentPolicy.accounts, []))
     const hasStood = await handOffOnLimit(agentPolicy, entry, {
       stationId: found.stationId,
       run,
@@ -5270,7 +5272,7 @@ export const createConversationHost = (options: {
     if (policy === undefined || Object.keys(writer.current().agents?.ladders ?? {}).length === 0) return undefined
     const isWatched = [...running.values()].some(entry => entry.heldForAgent !== undefined || conversationRunOf(entry.sessionId)?.home !== undefined) || releasedWithHome().length > 0
     if (!isWatched) return undefined
-    const ledger = ledgerOf(policy.accounts)
+    const ledger = ledgerOf(policy.accounts, [])
     const frees = soonestFreeAt(ledger.marks, ledger)
     const retries = [...returnNotBefore.values()].filter(at => at > ledger.at)
     const due = [...(frees === null ? [] : [frees]), ...retries, ...(isSweepDue ? [ledger.at] : [])]

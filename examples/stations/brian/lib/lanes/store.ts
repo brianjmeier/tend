@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
-import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -36,7 +36,10 @@ export class UncertainEffect extends Error {
 export class SettlementNotApplied extends Error {}
 export class CannotRetry extends Refusal {}
 const CANNOT_RETRY_ADVICE = "Retrying cannot fix it."
+const CONFIGURATION_ADVICE = "It starts again once the agent settings or accounts change."
 const isOversizedMessage = (why: string) => /A message body is at most \d+ KiB/.test(why)
+const isConfigurationRefusal = (why: string) => /No .+ is named ".+" on this machine|is not installed on this machine|is outside its fence|crosses the fence/.test(why)
+class ConfigurationRefused extends CannotRetry { constructor(why: string, readonly configuration: string) { super(why) } }
 const isCheckoutGone = (why: string) => /The working directory .+ could not be resolved/.test(why)
 class WorkerGone extends Error { constructor(why: string, readonly gone: string) { super(why) } }
 export type Pressed = { status: "pending" | "relayed" | "started"; says: string } | { status: "waiting"; why: string }
@@ -278,7 +281,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       try { ended = await work() }
       catch (error) {
         if (error instanceof Resting || error instanceof UncertainEffect) throw error
-        await noteTrouble(key, { kind, lane, why: messageOf(error), retryable: !(error instanceof CannotRetry) })
+        await noteTrouble(key, { kind, lane, why: messageOf(error), retryable: !(error instanceof CannotRetry), ...(error instanceof ConfigurationRefused ? { configuration: error.configuration } : {}) })
         return
       }
       if (success === "clears" && ended !== false) await clearTrouble(key, kind, lane)
@@ -913,6 +916,11 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const why = messageOf(error)
         const gone = goneOf(error, captured.subject.memory.sessions[laneName])
         if (gone !== null) { await forgetWorker(key, gone.id, gone.gone); throw new WorkerGone(why, gone.gone) }
+        const configuration = io.configuration()
+        if (configuration !== null && isConfigurationRefusal(why)) {
+          await refuseStart(lane, key, why, CONFIGURATION_ADVICE)
+          throw new ConfigurationRefused(memoryOf(key).actionError ?? why, configuration)
+        }
         if (!isOversizedMessage(why)) { await refuseStart(lane, key, why, "Try again."); return null }
         await refuseStart(lane, key, why, CANNOT_RETRY_ADVICE)
         throw new CannotRetry(memoryOf(key).actionError ?? why)
@@ -1064,7 +1072,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const subjects = state.subjects.map((subject) => viewOf(lane, subject))
     await failStoppedPresses(lane, subjects)
     const picked = candidates(lane, subjects, io.settings.me, source.order).filter((subject) => {
-      if (unresolvedEffect(subject.memory) !== null || stoppedNow.has(source.keyOf(subject)) || isWaitingOut(subject.memory, "start", lane.name)) return false
+      if (unresolvedEffect(subject.memory) !== null || stoppedNow.has(source.keyOf(subject)) || isWaitingOut(subject.memory, "start", lane.name) || isHeldForConfiguration(subject.memory, lane.name, io.configuration())) return false
       if (spec.accounting.kind === "identity") return true
       if (subject.memory.reserved[lane.name] !== undefined || resumable(subject.memory, lane.name, state.engine) !== null) return true
       return spec.accounting.assignment(subject, lane.name, state.engine, "work") !== null
@@ -1151,7 +1159,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (trouble.kind === "stop") return memory.unstopped.length > 0
     if (trouble.kind === "ledger") return memory.unledgered.some((record) => record.lane === trouble.lane)
     if (SESSION_TROUBLES.includes(trouble.kind) && (trouble.lane === null || memory.sessions[trouble.lane] === undefined)) return false
-    return trouble.at === stamp || (trouble.retryable && trouble.wait > 0)
+    return trouble.at === stamp || (trouble.retryable && trouble.wait > 0) || (trouble.lane !== null && isHeldForConfiguration(memory, trouble.lane, io.configuration()))
   }
   const noteGivenUp = async (subject: S) => {
     const key = source.keyOf(subject)

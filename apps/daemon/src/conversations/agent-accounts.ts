@@ -1,6 +1,6 @@
 import type { ChildProcess } from "./child"
 
-import { lstat, mkdir, readFile, rm, symlink } from "node:fs/promises"
+import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
@@ -21,7 +21,6 @@ import { admitOperation } from "../runtime/owned-operation"
 import { reportFailure, reporterOf, type Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
-import { writeOwnerFile } from "../state/owner-file"
 import { SCHEDULED_AT } from "./agent-availability"
 
 export { OWN_ACCOUNT }
@@ -66,6 +65,8 @@ export type AgentAccounts = {
   list(): Promise<readonly AccountRow[]>
   add(program: string, name: string): Promise<AccountRow>
   remove(program: string, name: string): Promise<void>
+  has(program: string, account: string | undefined): boolean
+  revision(): number
   schedule(program: string, name: string, availability: readonly CredentialAvailability[]): Promise<AccountRow>
   availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
   overlayOf(program: string, account?: string): AccountOverlay
@@ -200,6 +201,15 @@ const readRegistry = async (path: string): Promise<RegistryFile> => {
   }
 }
 
+const namesIn = async (path: string): Promise<readonly string[]> => {
+  try {
+    return (await readdir(path, { withFileTypes: true })).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  } catch (error) {
+    if (isMissing(error)) return []
+    throw error
+  }
+}
+
 const exists = async (path: string): Promise<boolean> => {
   try {
     await lstat(path)
@@ -272,6 +282,7 @@ export type SignInSpawn = (
 
 export const openAgentAccounts = async (options: {
   readonly spawn: SignInSpawn
+  readonly writeRegistry: (path: string, contents: string) => Promise<void>
   readonly stateDirectory: string
   readonly scope: DaemonScope
   readonly launchEnvironment: LaunchEnvironment
@@ -289,6 +300,7 @@ export const openAgentAccounts = async (options: {
   const loaded = await readRegistry(registryPath)
   let accounts: readonly AccountRecord[] = loaded.accounts
   let exhaustion: readonly ExhaustionEntry[] = loaded.exhaustion
+  let revision = 0
   let queue: Promise<void> = Promise.resolve()
   const signedInListeners: ((program: string, account: string) => void)[] = []
   const clearedListeners: ((program: string, account: string) => void)[] = []
@@ -308,10 +320,13 @@ export const openAgentAccounts = async (options: {
 
   const isActive = (entry: ExhaustionEntry, at: Date): boolean => entry.until === null || Date.parse(entry.until) > at.getTime()
 
-  const commit = (): Promise<void> => {
+  const commit = async (next: { readonly accounts?: readonly AccountRecord[]; readonly exhaustion?: readonly ExhaustionEntry[] }): Promise<void> => {
     const at = now()
-    exhaustion = exhaustion.filter((entry) => isActive(entry, at))
-    return writeOwnerFile(registryPath, JSON.stringify({ accounts, exhaustion: exhaustion.map(writtenOf) }, null, 2), 0o600)
+    const nextAccounts = next.accounts ?? accounts
+    const nextExhaustion = (next.exhaustion ?? exhaustion).filter((entry) => isActive(entry, at))
+    await options.writeRegistry(registryPath, JSON.stringify({ accounts: nextAccounts, exhaustion: nextExhaustion.map(writtenOf) }, null, 2))
+    accounts = nextAccounts
+    exhaustion = nextExhaustion
   }
 
   const isAccount = (record: AccountRecord, kind: ProgramAccounts, name: string): boolean =>
@@ -371,14 +386,20 @@ export const openAgentAccounts = async (options: {
     const kind = accountsOf(program)
     const name = expectNewName(requested)
     if (accounts.some((record) => isAccount(record, kind, name))) speakably(`A ${kind.label} ${credentialWordsOf(kind)} named ${JSON.stringify(name)} already exists.`)
+    let home: string | undefined
     if (kind.kind === "home") {
-      const home = homeOf(kind, name)
+      home = homeOf(kind, name)
       await rm(home, { recursive: true, force: true })
       await mkdir(home, { recursive: true, mode: 0o700 })
       await createShadowHome(kind, home)
     }
-    accounts = [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [] }]
-    await commit()
+    try {
+      await commit({ accounts: [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [] }] })
+    } catch (error) {
+      if (home !== undefined) await rm(home, { recursive: true, force: true }).catch(reportFailure(`[tend] the folder of the unsaved account ${kind.program}/${name} could not be removed:`, report))
+      throw error
+    }
+    revision += 1
     return rowOf(kind, name, now())
   })
 
@@ -389,9 +410,11 @@ export const openAgentAccounts = async (options: {
     await stopPending(kind, name, "The account was removed.")
     await serially(async () => {
       expectRecord(kind, name)
-      accounts = accounts.filter((record) => !isAccount(record, kind, name))
-      exhaustion = exhaustion.filter((entry) => !(entry.program === kind.program && entry.account === name))
-      await commit()
+      await commit({
+        accounts: accounts.filter((record) => !isAccount(record, kind, name)),
+        exhaustion: exhaustion.filter((entry) => !(entry.program === kind.program && entry.account === name)),
+      })
+      revision += 1
       if (kind.kind === "home") await rm(homeOf(kind, name), { recursive: true, force: true })
       for (const listener of removedListeners) listener(kind.program, name)
     })
@@ -407,8 +430,7 @@ export const openAgentAccounts = async (options: {
       if (refusal !== undefined) speakably(refusal)
     }
     const rules = availability.map(({ kind: ruleKind, window, at, zone }) => ({ kind: ruleKind, window, at, zone }))
-    accounts = accounts.map((record) => isAccount(record, kind, name) ? { ...record, availability: rules } : record)
-    await commit()
+    await commit({ accounts: accounts.map((record) => isAccount(record, kind, name) ? { ...record, availability: rules } : record) })
     return rowOf(kind, name, now())
   })
 
@@ -428,7 +450,7 @@ export const openAgentAccounts = async (options: {
       const name = account ?? OWN_ACCOUNT
       const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name && entry.window === marked.window))
       exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until }]
-      await commit()
+      await commit({})
     })
 
   const clearExhausted = (program: string, account: string | undefined): Promise<void> =>
@@ -436,9 +458,12 @@ export const openAgentAccounts = async (options: {
       const name = account ?? OWN_ACCOUNT
       const wasSignedOut = exhaustion.some((entry) => entry.program === program && entry.account === name && entry.window === SIGNED_OUT_WINDOW)
       exhaustion = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
-      await commit()
+      await commit({})
       if (wasSignedOut) for (const listener of clearedListeners) listener(program, name)
     })
+
+  const has = (program: string, account: string | undefined): boolean =>
+    account === undefined || account === OWN_ACCOUNT || accounts.some((record) => record.program === program && record.name === account)
 
   const isExhausted = (program: string, account: string | undefined): boolean =>
     exhaustedEntry(program, account, now()) !== undefined
@@ -606,10 +631,19 @@ export const openAgentAccounts = async (options: {
 
   const signInSettled = (key: string): Promise<SignInStatus> => runOf(key).settled
 
+  for (const kind of PROGRAM_ACCOUNTS) {
+    if (kind.kind !== "home") continue
+    for (const name of await namesIn(join(accountsDirectory, kind.program))) {
+      if (!has(kind.program, name)) report(`[tend] account folder without a record: ${kind.program}/${name}; re-add it`)
+    }
+  }
+
   return {
     list,
     add,
     remove,
+    has,
+    revision: () => revision,
     schedule,
     availabilityOf,
     overlayOf,

@@ -42,7 +42,7 @@ describe("a provider refusal", () => {
     accounts: {
       markExhausted: async () => {},
       clearExhausted: async () => {},
-      exhaustedAt: () => [], availabilityOf: () => [],
+      exhaustedAt: () => [], availabilityOf: () => [], has: () => true,
       overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
     },
     programOf: (_stationId, programId) => programs.find(program => program.id === programId),

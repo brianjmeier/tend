@@ -25,7 +25,7 @@ import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveSta
 import { ladderCrossing } from "./agent-fence"
 import { ladderNamesWithin } from "./agent-routing"
 
-export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "schedule" | "beginSignIn" | "completeSignIn" | "signInStatus">
+export type AgentAccountsPort = Pick<AgentAccounts, "list" | "add" | "remove" | "has" | "schedule" | "beginSignIn" | "completeSignIn" | "signInStatus">
 
 export type AgentStationsPort = {
   stationAgents(input: { stationId: string }): StationAgents
@@ -231,6 +231,8 @@ export const createAgentSettings = (options: {
     return undefined
   }
 
+  const fenceOf = (stationId: string) => options.stations.stationAgents({ stationId }).fence
+
   const configure = async (change: AgentPolicyEdit): Promise<void> => {
     await options.writer.write((document) => {
       const next = changedPolicy(document.agents ?? {}, change)
@@ -240,9 +242,27 @@ export const createAgentSettings = (options: {
       }
       const twice = servedTwice(next.ladders ?? {})
       if (twice !== undefined) speakably(twice)
-      return withLadderCrossings(withPolicy(document, next), (stationId) => options.stations.stationAgents({ stationId }).fence)
+      return withLadderCrossings(withPolicy(document, next), fenceOf, options.accounts.has)
     })
   }
 
-  return { machine: options.machine, accounts: options.accounts, policy, configure }
+  const publishMissingAccounts = async (): Promise<void> => {
+    if (withLadderCrossings(options.writer.current(), fenceOf, options.accounts.has) === options.writer.current()) return
+    await options.writer.write((document) => withLadderCrossings(document, fenceOf, options.accounts.has))
+  }
+
+  const accounts: AgentAccountsPort = {
+    ...options.accounts,
+    add: async (program, name) => {
+      const row = await options.accounts.add(program, name)
+      await publishMissingAccounts()
+      return row
+    },
+    remove: async (program, name) => {
+      await options.accounts.remove(program, name)
+      await publishMissingAccounts()
+    },
+  }
+
+  return { machine: options.machine, accounts, policy, configure }
 }

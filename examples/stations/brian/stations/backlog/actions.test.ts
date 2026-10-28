@@ -53,7 +53,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     sessionAsks: () => new Map(),
     conversations: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
-    ledger: { append: async () => {} }, warn: () => {}, lead: { mail: async () => {} }, conditions: { isMet: async () => false },
+    configuration: () => null, ledger: { append: async () => {} }, warn: () => {}, lead: { mail: async () => {} }, conditions: { isMet: async () => false },
     tickets: {
       name: "Linear · THE",
       list: async () => listed,

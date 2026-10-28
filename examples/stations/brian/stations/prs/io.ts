@@ -9,6 +9,7 @@ import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { hasMetCheckerOutage } from "./lib/worker-diagnostics";
 import { appendLedger, ledgerPath } from "./lib/ledger";
+import { agentConfigurationOf } from "./lib/agent-configuration";
 import { REVISE, REVISE_UNMOVED, revisionRequestOf } from "./lib/revise-requests";
 import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
@@ -346,6 +347,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		reports: { take: (session) => mailbox.take(session.id), peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
+		configuration: () => agentConfigurationOf(current().ctx),
 		warn: (line) => console.warn(`[prs] ${line}`),
 	};
 };

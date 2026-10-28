@@ -172,6 +172,7 @@ describe("frameOf", () => {
       "carry-conflict",
       "carry-run-failed",
       "carry-failed",
+      "ladder-names-missing-account",
     ])
   })
 

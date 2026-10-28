@@ -88,9 +88,9 @@ export type Failure = { at: Stamp; count: number; why: string; retryable: boolea
 
 export const TROUBLE_KINDS = ["start", "settle", "ack", "halt", "stop", "effect", "ledger", "worker", "report", "station", "pass"] as const
 export type TroubleKind = typeof TROUBLE_KINDS[number]
-export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; at: Stamp; since: number; attempts: number; retryable: boolean; why: string; wait: number; routed: boolean }
+export type Trouble<L extends string = string> = { kind: TroubleKind; lane: L | null; at: Stamp; since: number; attempts: number; retryable: boolean; why: string; wait: number; routed: boolean; configuration?: string }
 export const TROUBLE_ATTEMPTS = 5
-export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable">
+export type TroubleSeen<L extends string = string> = Pick<Trouble<L>, "kind" | "lane" | "why" | "retryable" | "configuration">
 
 const isTroubleOf = <L extends string>(trouble: Trouble<L>, kind: TroubleKind, lane: L | null): boolean => trouble.kind === kind && trouble.lane === lane
 export const troubleOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Trouble<L> | undefined =>
@@ -100,12 +100,15 @@ export const troubled = <D, L extends string, C extends string>(memory: Memory<D
   const standing = troubleOf(memory, seen.kind, seen.lane)
   if (isGithubOutage(seen.why)) return { ...memory, troubles: [...untroubled(memory, seen.kind, seen.lane).troubles, { ...seen, why: (githubOutageOf(seen.why) ?? seen.why).slice(0, 240), retryable: true, at, since: standing?.since ?? now, attempts: standing?.attempts ?? 0, wait: 0, routed: standing?.routed ?? false }] }
   const attempts = (standing?.attempts ?? 0) + 1
-  const trouble: Trouble<L> = { ...seen, why: seen.why.slice(0, 240), at, since: standing?.since ?? now, attempts, wait: 2 ** ((seen.retryable ? Math.min(attempts, TROUBLE_ATTEMPTS) : TROUBLE_ATTEMPTS) - 1), routed: standing?.routed ?? false }
+  const wait = seen.configuration === undefined ? 2 ** ((seen.retryable ? Math.min(attempts, TROUBLE_ATTEMPTS) : TROUBLE_ATTEMPTS) - 1) : 0
+  const trouble: Trouble<L> = { ...seen, why: seen.why.slice(0, 240), at, since: standing?.since ?? now, attempts, wait, routed: standing?.routed ?? false }
   return { ...memory, troubles: [...untroubled(memory, seen.kind, seen.lane).troubles, trouble] }
 }
 export const isStuck = (trouble: Trouble<string>): boolean => !trouble.retryable || trouble.attempts >= TROUBLE_ATTEMPTS
 export const aged = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Memory<D, L, C> =>
   ({ ...memory, troubles: memory.troubles.map((trouble) => (trouble.wait === 0 ? trouble : { ...trouble, wait: trouble.wait - 1 })) })
+export const isHeldForConfiguration = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, configuration: string | null): boolean =>
+  configuration !== null && troubleOf(memory, "start", lane)?.configuration === configuration
 export const isWaitingOut = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): boolean =>
   (troubleOf(memory, kind, lane)?.wait ?? 0) > 0
 export const untroubled = <D, L extends string, C extends string>(memory: Memory<D, L, C>, kind: TroubleKind, lane: L | null): Memory<D, L, C> =>
@@ -373,7 +376,7 @@ const instructionIn = (value: unknown): Said | null => {
 }
 
 const troubleIn = <L extends string>(value: unknown): Trouble<L> => {
-  if (isRecord(value) && (TROUBLE_KINDS as readonly unknown[]).includes(value.kind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean") return value as Trouble<L>
+  if (isRecord(value) && (TROUBLE_KINDS as readonly unknown[]).includes(value.kind) && (value.lane === null || typeof value.lane === "string") && typeof value.at === "string" && typeof value.since === "number" && typeof value.attempts === "number" && typeof value.retryable === "boolean" && typeof value.why === "string" && typeof value.wait === "number" && typeof value.routed === "boolean" && (value.configuration === undefined || typeof value.configuration === "string")) return value as Trouble<L>
   throw new Error("Invalid lane trouble")
 }
 const troublesIn = <L extends string>(value: unknown): Trouble<L>[] => {

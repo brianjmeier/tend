@@ -440,7 +440,7 @@ const boot = bootDaemonWithRollback({
     })
     const launchEnvironment = await launchEnvironmentAnswer
     stamp("launch PATH read")
-    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600), report: daemonReport, launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
@@ -579,7 +579,7 @@ const boot = bootDaemonWithRollback({
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const proceduresServed = Promise.withResolvers<ReturnType<typeof buildProcedures>>()
     const isolate = createIsolateRunner({ spawn: spawnIsolate, command: isolateCommand(), timers: realTimers })
-    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, mainThread, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
+    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, mainThread, recentViews: MAXIMUM_RECENT_STATION_VIEWS, accounts: agentAccounts,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
       stationsRoot,

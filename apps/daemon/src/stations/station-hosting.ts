@@ -636,6 +636,7 @@ export const startStationHosting = (options: {
   ownedStationsPerOwner?: number
   recentViews: number
   leaseOpen: () => boolean
+  accounts: { has(program: string, account: string | undefined): boolean; revision(): number }
 }): StationHost => {
   const logLine = options.logLine ?? daemonLog.line
   const ownedStationsPerOwner = options.ownedStationsPerOwner ?? OWNED_STATIONS_PER_OWNER
@@ -750,6 +751,7 @@ export const startStationHosting = (options: {
       requests: pendingRequestsFor(document, config.id),
       asked: requestsAskedBy(document, config.id),
       fallback: stationLadderOf(document.agents, config.id) ?? null,
+      accountsRevision: options.accounts.revision(),
     }
   }
   const propsOf = (activation: Activation): StationProps => ({ ...stationProps(activation.config)(), signal: activation.signal })
@@ -2196,7 +2198,7 @@ export const startStationHosting = (options: {
               ],
             })
           }
-          const stations = withLadderCrossings({ ...document, stations: next }, fenceOfWorld).stations
+          const stations = withLadderCrossings({ ...document, stations: next }, fenceOfWorld, options.accounts.has).stations
           const unchanged =
             JSON.stringify(stations) === JSON.stringify(document.stations)
           if (

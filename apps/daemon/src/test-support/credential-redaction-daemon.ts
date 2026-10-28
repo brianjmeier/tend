@@ -1,4 +1,5 @@
 import { realTimers } from "../runtime/timers"
+import { ALL_ACCOUNTS_HERE } from "./accounts"
 import { testIds } from "./ids"
 const TEST_IDS = testIds(0)
 import { join } from "node:path"
@@ -26,7 +27,7 @@ try {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
-  const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, runtime, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, stationsRoot: join(root, "stations"), carryRoots: [], stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
+  const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, accounts: ALL_ACCOUNTS_HERE, runtime, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, stationsRoot: join(root, "stations"), carryRoots: [], stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,

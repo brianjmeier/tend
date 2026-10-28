@@ -1,3 +1,4 @@
+import { writeOwnerFile } from "../state/owner-file"
 import { testIds } from "../test-support/ids"
 import { ALLOW_EVERYTHING } from "./agent-fence"
 import { createSessionHost } from "../sessions/session-host"
@@ -91,6 +92,7 @@ describe("a usage limit", () => {
 
   const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = [], availability: readonly CredentialAvailability[] = []) => {
     const marks: ExhaustionEntry[] = []
+    const missing = new Set<string>()
     const notices: SignedOutNotice[] = []
     const policy: ConversationPolicy = {
       accounts: {
@@ -101,13 +103,17 @@ describe("a usage limit", () => {
         },
         exhaustedAt: () => marks,
         availabilityOf: () => availability,
-        overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
+        overlayOf: (program, account) => {
+          if (missing.has(`${program}/${account}`)) throw new Error(`No ${program} account is named "${account}" on this machine.`)
+          return { TEND_TEST_ACCOUNT: account ?? "own" }
+        },
+        has: (program, account) => !missing.has(`${program}/${account}`),
       },
       programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => strategies,
       signedOut: async (notice) => { notices.push(notice) },
     }
-    return { policy, marks, notices }
+    return { policy, marks, missing, notices }
   }
 
   const turnedBy = (clock: ManualTimers, startsAt: number) =>
@@ -1252,6 +1258,7 @@ describe("a usage limit", () => {
       const accountsRuntime = createDaemonRuntime()
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
+        writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600),
         randomId: testIds(0),
         stateDirectory: join(directory, "accounts-state"),
         scope: accountsRuntime.scope("services"),
@@ -1310,6 +1317,7 @@ describe("a usage limit", () => {
       signInRuntimes.push(accountsRuntime)
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
+        writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600),
         randomId: testIds(0),
         stateDirectory: join(directory, "accounts-state"),
         scope: accountsRuntime.scope("services"),
@@ -1462,6 +1470,26 @@ describe("a usage limit", () => {
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       expect(host.landing("workers", { program: source })).toEqual({ program: "fake-b", fallbackFrom: { program: "fake-a", window: "seven_day", resetsAt: RESETS } })
       expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
+    })
+
+    test("passes over a rung whose account is not on this machine to the next one that can serve", async () => {
+      const { policy, marks, missing } = policyOf([plainAgent("fake-a"), plainAgent("fake-b"), plainAgent("fake-c")])
+      marks.push({ program: "fake-a", account: "work", window: "signed_out", until: null })
+      missing.add("fake-b/personal")
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await governedBy(writer, [{ program: "fake-a", account: "work" }, { program: "fake-b", account: "personal" }, { program: "fake-c" }])
+      expect(host.landing("workers", { program: plainAgent("fake-a"), account: "work" })).toMatchObject({ program: "fake-c" })
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Past a missing account", program: plainAgent("fake-a"), account: "work" }, "first attempt")
+      expect(runOf(writer, id).program).toBe("fake-c")
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a spawn asked straight onto a missing account lands on the ladder's first rung that can serve", async () => {
+      const { policy, missing } = policyOf([plainAgent("fake-b"), plainAgent("fake-c")])
+      missing.add("fake-b/personal")
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), RESET_AT - HOUR) })
+      await governedBy(writer, [{ program: "fake-b", account: "personal" }, { program: "fake-c" }])
+      expect(host.landing("workers", { program: plainAgent("fake-b"), account: "personal" })).toMatchObject({ program: "fake-c" })
     })
 
     test("keeps the thinking level it was asked for when the landing program offers it, else wears the rung's", async () => {

@@ -1989,7 +1989,7 @@ describe("configured agent launch storage", () => {
         account === undefined ? {} : { ACCOUNT_HOME: `/accounts/${program}/${account}`, SHARED: "account" },
     }
     const policy: ConversationPolicy = {
-      accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [] },
+      accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true },
       programOf: () => undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},
@@ -2029,7 +2029,7 @@ describe("configured agent launch storage", () => {
     const policy: ConversationPolicy = {
       accounts: {
         overlayOf: (_program: string, account?: string): Record<string, string> => account === undefined || account === "own" ? {} : { LITELLM_KEY_TAG: account },
-        markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [],
+        markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true,
       },
       programOf: (_stationId, programId) => programId === fakeProgram.id ? fakeProgram : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
@@ -2076,7 +2076,7 @@ describe("configured agent launch storage", () => {
       },
     }
     const policy: ConversationPolicy = {
-      accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [] },
+      accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true },
       programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},

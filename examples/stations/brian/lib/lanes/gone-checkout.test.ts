@@ -61,7 +61,7 @@ const fixture = (how: { isCheckoutThere: boolean; isSeenAtCheck?: boolean }) => 
       retire: async () => {},
     },
     reports: { take: async () => null, peek: async () => null, ack: async () => {} },
-    ledger: { append: async () => {} },
+    configuration: () => null, ledger: { append: async () => {} },
     warn: (line) => { warnings.push(line) },
   }
   const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {

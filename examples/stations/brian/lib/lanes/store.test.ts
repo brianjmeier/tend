@@ -69,9 +69,11 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let stopRefusal: string | null = null
   let stops = 0
   let refusedStarts = 0
+  let configuration: string | null = null
   const reports: { id: string; session: string; report: Report }[] = []
   const io: LaneIo<Report> = {
     settings: { me: "me", capacity: 3, statePath: "state.json" },
+    configuration: () => configuration,
     now: () => now,
     file: {
       read: async () => saved,
@@ -215,6 +217,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     failSettlementOf: (id: string, error: Error | null) => { if (error === null) refusalsBySubject.delete(id); else refusalsBySubject.set(id, error) },
     starts: () => started,
     refuseStarts: (why: string | null) => { startRefusal = why },
+    configureAgents: (fingerprint: string | null) => { configuration = fingerprint },
     refuseStops: (why: string | null) => { stopRefusal = why },
     stops: () => stops,
     verifyAs: (next: Verified) => { verdict = next },
@@ -323,6 +326,54 @@ describe("one subject's failure stays with that subject", () => {
     for (let pass = 2; pass <= 9; pass += 1) await store.tick()
     expect(setup.refusedStarts()).toBe(1)
     expect(setup.handedOn()).toEqual(["one start:fix after 1: Could not start fix for one: A message body is at most 16 KiB; this one is 17782 bytes.. Retrying cannot fix it."])
+  })
+
+  test("a start the agent configuration refuses is tried once, handed on once, and tried again only once that configuration changes", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.configureAgents("policy-1 accounts-3")
+    setup.refuseStarts('No Claude Code account is named "personal" on this machine.')
+    await store.actions.setSwitch("working", "on")
+    for (let pass = 1; pass <= 40; pass += 1) await store.tick()
+    expect(setup.refusedStarts()).toBe(1)
+    expect(setup.handedOn()).toEqual(['one start:fix after 1: Could not start fix for one: No Claude Code account is named "personal" on this machine.. It starts again once the agent settings or accounts change.'])
+
+    setup.configureAgents("policy-1 accounts-4")
+    await store.tick()
+    expect(setup.refusedStarts()).toBe(2)
+    for (let pass = 1; pass <= 20; pass += 1) await store.tick()
+    expect(setup.refusedStarts()).toBe(2)
+
+    setup.refuseStarts(null)
+    setup.configureAgents("policy-2 accounts-4")
+    await store.tick()
+    expect(setup.refusedStarts()).toBe(2)
+    expect(troublesOf(store)).toBe("")
+  })
+
+  test("a fence crossing and a program not installed are configuration refusals too", async () => {
+    for (const why of ['The station "PRs" may not run claude-code: the agent "claude-code" is outside its fence.', "Codex is not installed on this machine."]) {
+      const setup = fixture()
+      const store = setup.create()
+      await store.refresh()
+      setup.configureAgents("policy-1 accounts-1")
+      setup.refuseStarts(why)
+      await store.actions.setSwitch("working", "on")
+      for (let pass = 1; pass <= 20; pass += 1) await store.tick()
+      expect(setup.refusedStarts()).toBe(1)
+    }
+  })
+
+  test("on a daemon that does not say its agent configuration, a configuration refusal climbs the ladder as before", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.refuseStarts('No Claude Code account is named "personal" on this machine.')
+    await store.actions.setSwitch("working", "on")
+    for (let pass = 1; pass <= 16; pass += 1) await store.tick()
+    expect(setup.refusedStarts()).toBe(5)
+    expect(setup.handedOn()).toEqual(['one start:fix after 5: Could not start fix for one: No Claude Code account is named "personal" on this machine.. Try again.'])
   })
 
   test("two steps failing on one subject each climb their own ladder, and both are handed on", async () => {

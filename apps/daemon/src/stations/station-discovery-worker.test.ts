@@ -1,4 +1,5 @@
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
+import { ALL_ACCOUNTS_HERE } from "../test-support/accounts"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
@@ -186,7 +187,7 @@ test("stopping hosting while discovery runs joins its child without a reconcilia
     await createContext(stationsRoot, "owned", "Owned")
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory, now: clock.now })
     const host = startStationHosting({
-      runtime, stationsRoot, stateDirectory, writer, carryRoots: [], recentViews: 1, leaseOpen: () => false,
+      runtime, stationsRoot, stateDirectory, writer, carryRoots: [], recentViews: 1, leaseOpen: () => false, accounts: ALL_ACCOUNTS_HERE,
       discoveryWorker: worker, modelDiscovery: NO_MODEL_DISCOVERY,
       pollIntervalMs: 500, timers: clock.timers, randomId: testIds(0),
       reportReconciliationFailure: (error) => { reported.push(error) },
@@ -226,7 +227,7 @@ test("an unexpected worker interruption during stop remains a shutdown failure",
     await createContext(stationsRoot, "owned", "Owned")
     writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory, now: clock.now })
     host = startStationHosting({
-      runtime, stationsRoot, stateDirectory, writer, carryRoots: [], recentViews: 1, leaseOpen: () => false,
+      runtime, stationsRoot, stateDirectory, writer, carryRoots: [], recentViews: 1, leaseOpen: () => false, accounts: ALL_ACCOUNTS_HERE,
       discoveryWorker: () => { entered.resolve(); return work.promise },
       modelDiscovery: NO_MODEL_DISCOVERY, pollIntervalMs: 0, timers: clock.timers, randomId: testIds(0),
     })

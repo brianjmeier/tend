@@ -141,6 +141,18 @@ export const servingCrossingOf = (document: StateDocument, stationId: string, fe
   return `The station "${title}" is served by the ladder "${serving.name}" (${rungs}), which its fence refuses: ${crossing}. Apply a ladder for "${title}" whose rungs its fence admits in Settings › Agents.`
 }
 
+/** The accounts the ladder serving a station names that this machine lacks,
+ *  as the sentence the person reads; nothing when every rung's account is here. */
+export const servingMissingOf = (document: StateDocument, stationId: string, hasAccount: (program: string, account: string | undefined) => boolean): string | undefined => {
+  const serving = stationLadderNamed(document.agents, stationId)
+  if (serving === undefined) return undefined
+  const missing = serving.ladder.rungs.flatMap((rung, index) => hasAccount(rung.program, rung.account) ? [] : [`${credentialWordsOf(rung)} (rung ${index + 1})`])
+  if (missing.length === 0) return undefined
+  const title = document.stations.find((candidate) => candidate.id === stationId)?.title ?? stationId
+  const rungs = missing.length === 1 ? "that rung is" : "those rungs are"
+  return `The ladder "${serving.name}" serving "${title}" names ${missing.join(", ")}, which ${missing.length === 1 ? "is" : "are"} not on this machine, so ${rungs} passed over. Add the account in Settings › Accounts, or take the rung off the ladder.`
+}
+
 const ladderRefusalOf = (document: StateDocument, station: StationAgents, route: AgentChoice): string | undefined => {
   const ladder = stationLadderOf(document.agents, station.stationId)
   if (ladder === undefined) return undefined

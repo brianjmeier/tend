@@ -91,7 +91,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     sessionAsks: () => new Map(),
     conversations: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
-    ledger: { append: async (record) => { ledger.push(record) } },
+    configuration: () => null, ledger: { append: async (record) => { ledger.push(record) } },
     lead: { mail: async (body, requestId) => { if (!leadMails.some((held) => held.requestId === requestId)) leadMails.push({ body, requestId }) } },
     warn: () => {},
     conditions: { isMet: async (waitsOn) => waitsOn.kind === "pr-merged" && merged.has(waitsOn.pr) },

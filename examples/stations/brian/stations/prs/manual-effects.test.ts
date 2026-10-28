@@ -20,7 +20,7 @@ test("a fresh PR manual effect after a completed Review press owes no manual rev
     settings: { me: DEV, capacity: 1, statePath: "unused" }, now: () => Date.parse(NOW),
     file: { read: unused, write: async () => {}, exists: async () => true }, roster: unused,
     workers: { findOrCreate: unused, send: unused, relay: unused, stop: unused, retire: unused },
-    reports: { take: unused }, ledger: { append: async () => {} }, warn: () => {},
+    reports: { take: unused }, configuration: () => null, ledger: { append: async () => {} }, warn: () => {},
   }
   const core = makeLaneStore<PullRequest, PullRequest, Review, LaneName, SwitchName, number, never, LaneIo<never>, HeldFor>({
     io, lanes: [], switches: [], state: { name: "prs", version: 5, keyOf: Number }, watch: UNWATCHED,
