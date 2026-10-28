@@ -985,7 +985,10 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   the lease files. Its only grant is `decideLease`: `grant` to an asker, or
   `deny`, always with a reason that everyone involved reads. Its mail quotes
   what each asker wrote as data. Brian may decide too, and only he may
-  `transfer` a lease to a session that did not ask.
+  `transfer` a lease to a session that did not ask. When a contest settles
+  before it rules (the holder lets go, or code grants a freed lease), the
+  keeper is told "#N is settled" in the contest's thread; a late ruling on a
+  settled contest answers `settled: true` and moves nothing.
 - **Restacks** (`lib/pr-restacks.ts`). When a PR's head moves, the session
   holding each PR directly on its branch is told to rebase its own PR. That
   restack moves its head in turn, which tells the next PR up, so a stack

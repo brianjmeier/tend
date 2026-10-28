@@ -70,6 +70,60 @@ describe("one lock keeper per project", () => {
 		expect(tend.leases.keeperWakes()).toHaveLength(1);
 	});
 
+	test("a contest the holder settles by letting go tells the keeper, and a late grant changes nothing", async () => {
+		const tend = await standing({ prs: [draft(4058, "brian/the-6234")] });
+		await tend.tick();
+		await tend.press.askLease(4058, MINK, "the-6235 needs a fix on it.");
+		const keeperId = (await tend.leases.keeperOf("unfiled"))!;
+		await tend.press.releaseLease(4058, PUFFIN);
+		const note = tend.leases.told().find((told) => told.to === keeperId);
+		expect(note?.body).toMatch(/^#4058 is settled: quiet-mink holds it since \S+; nothing to decide\.$/);
+		expect(note?.requestId).toStartWith("lease-contest-4058");
+		const since = (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)!.since;
+		expect(await tend.press.decideLease(4058, { kind: "session", id: keeperId }, { verdict: "grant", to: "quiet-mink", reason: "Mink's fix." })).toEqual({ pr: 4058, settled: true, holder: "quiet-mink", since, note: "already settled; your ruling changed nothing" });
+		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: MINK }));
+	});
+
+	test("a contest code settles by granting a freed lease tells the keeper", async () => {
+		const tend = await standing({ prs: [draft(4058, "brian/the-6234")] });
+		await tend.tick();
+		await tend.press.askLease(4058, MINK, "the-6235 needs a fix on it.");
+		const keeperId = (await tend.leases.keeperOf("unfiled"))!;
+		tend.leases.archive(PUFFIN);
+		await tend.tick();
+		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: MINK }));
+		expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: keeperId, body: expect.stringContaining("#4058 is settled: quiet-mink holds it since") }));
+	});
+
+	test("a grant to the current holder succeeds and changes nothing", async () => {
+		const tend = await standing({ prs: [draft(4058, "brian/the-6234")] });
+		await tend.tick();
+		await tend.press.askLease(4058, MINK, "the-6235 needs a fix on it.");
+		const keeperId = (await tend.leases.keeperOf("unfiled"))!;
+		const answer = await tend.press.decideLease(4058, { kind: "session", id: keeperId }, { verdict: "grant", to: "windy-puffin", reason: "Puffin keeps it." });
+		expect(answer).toEqual(expect.objectContaining({ pr: 4058, settled: true, holder: "windy-puffin" }));
+		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: PUFFIN }));
+	});
+
+	test("a deny for an asker who already holds the lease answers settled and leaves it with them", async () => {
+		const tend = await standing({ prs: [draft(4058, "brian/the-6234")] });
+		await tend.tick();
+		await tend.press.askLease(4058, MINK, "the-6235 needs a fix on it.");
+		const keeperId = (await tend.leases.keeperOf("unfiled"))!;
+		await tend.press.releaseLease(4058, PUFFIN);
+		const answer = await tend.press.decideLease(4058, { kind: "session", id: keeperId }, { verdict: "deny", to: "quiet-mink", reason: "Puffin is mid-restack." });
+		expect(answer).toEqual(expect.objectContaining({ pr: 4058, settled: true, holder: "quiet-mink", note: "already settled; your ruling changed nothing" }));
+		expect(await holderOf(tend, 4058)).toEqual(expect.objectContaining({ id: MINK }));
+		expect(tend.leases.told().filter((told) => told.body.includes("Puffin is mid-restack."))).toEqual([]);
+	});
+
+	test("the keeper's wake says a settled note needs no ruling", async () => {
+		const tend = await standing({ prs: [draft(4058, "brian/the-6234")] });
+		await tend.tick();
+		await tend.press.askLease(4058, MINK, "the-6235 needs a fix on it.");
+		expect(tend.leases.keeperWakes()[0]!.body).toContain('"#4058 is settled" needs no ruling');
+	});
+
 	test("Brian may decide a contest; no one else but the keeper may", async () => {
 		const tend = await standing({ prs: [draft(4058, "brian/the-6234")] });
 		await tend.tick();

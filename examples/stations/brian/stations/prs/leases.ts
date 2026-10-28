@@ -3,7 +3,7 @@ import { requestIdFrom } from "./lib/request-id";
 import { groupBy } from "./lib/group-by";
 import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "./lib/pr-gates";
 import { BECAUSE, holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
-import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, keeperOf, settledOf, withAsk, withKeeper, withoutAsks, type Decision, type KeeperBook, type LeaseAsk } from "./lib/pr-keeper";
+import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "./lib/pr-keeper";
 import type { Io } from "./lanes";
 import { Refusal } from "./lib/refusal";
 
@@ -150,11 +150,17 @@ const grantAsked = async (leases: LeaseIo, alive: readonly SessionHolder[], now:
 		return {
 			book: asks.reduce((held, ask) => withHolder(held, ask.pr, ask.by, now), book),
 			keepers: asks.reduce((open, ask) => withoutAsks(open, ask.pr), keepers),
-			result: asks,
+			result: asks.map((ask) => ({ ask, keeper: keeperOf(keepers, leaseOf(book, ask.pr)!.project) })),
 		};
 	});
-	for (const ask of granted) await leases.tell({ to: ask.by.id, requestId: requestIdFrom("lease-granted", ask.pr, now), body: grantedWords(ask.pr, ask) }).catch((error: unknown) => console.warn(`[prs] could not tell ${ask.by.id}: ${messageOf(error)}`));
+	for (const { ask, keeper } of granted) {
+		await leases.tell({ to: ask.by.id, requestId: requestIdFrom("lease-granted", ask.pr, now), body: grantedWords(ask.pr, ask) }).catch((error: unknown) => console.warn(`[prs] could not tell ${ask.by.id}: ${messageOf(error)}`));
+		await tellSettled(leases, keeper, ask.pr, ask.by, now);
+	}
 };
+
+const tellSettled = (leases: LeaseIo, keeper: string | null, pr: number, holder: Holder, since: string) =>
+	keeper === null ? Promise.resolve() : leases.tell({ to: keeper, requestId: requestIdFrom("lease-contest", pr, "settled", since), body: settledWords(pr, holder, since) }).catch((error: unknown) => console.warn(`[prs] could not tell ${keeper}: ${messageOf(error)}`));
 
 const tellHolder = (leases: LeaseIo, holder: Holder | null, requestId: string, body: string) =>
 	holder?.kind === "session" ? leases.tell({ to: holder.id, requestId, body }).catch((error: unknown) => console.warn(`[prs] could not tell ${holder.id}: ${messageOf(error)}`)) : Promise.resolve();
@@ -220,13 +226,16 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		const { alive } = await leases.sessions();
 		const now = at();
 		const passed = await leases.settle((book, keepers) => {
-			if (!moves(book)) return { book, keepers, result: { moved: false, next: null, first: null } };
+			if (!moves(book)) return { book, keepers, result: { moved: false, next: null, first: null, keeper: null } };
 			const first = firstAskOf(keepers, pr, alive);
 			const next: Holder | null = first?.by ?? otherwise;
-			return { book: withHolder(book, pr, next, now), keepers: first === null ? keepers : withoutAsks(keepers, pr), result: { moved: true, next, first } };
+			return { book: withHolder(book, pr, next, now), keepers: first === null ? keepers : withoutAsks(keepers, pr), result: { moved: true, next, first, keeper: keeperOf(keepers, leaseOf(book, pr)!.project) } };
 		});
 		const { first } = passed;
-		if (first !== null) await leases.tell({ to: first.by.id, requestId: requestIdFrom("lease-granted", pr, now), body: grantedWords(pr, first) }).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
+		if (first !== null) {
+			await leases.tell({ to: first.by.id, requestId: requestIdFrom("lease-granted", pr, now), body: grantedWords(pr, first) }).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
+			await tellSettled(leases, passed.keeper, pr, first.by, now);
+		}
 		return { ...passed, now };
 	};
 	return {
@@ -275,13 +284,16 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		decide: async (pr: number, actor: Actor, decision: Decision) => {
 			const { alive } = await leases.sessions();
 			const now = at();
-			const decided = await leases.settle((book, keepers) => {
+			type Decided = { kind: "settled"; lease: Lease } | { kind: "decided"; settled: Settled; project: string };
+			const decided = await leases.settle((book, keepers): { book: LeaseBook; keepers: KeeperBook; result: Decided } => {
 				const lease = leaseOf(book, pr);
 				if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests leases only your open pull requests.`);
 				if (actor.kind !== "brian" && (actor.kind !== "session" || keeperOf(keepers, lease.project) !== actor.id)) throw new Error(`Only ${lease.project}'s lock keeper or Brian decides who holds #${pr}.`);
+				if (isSettledFor(lease, asksOn(keepers, pr), decision)) return { book, keepers, result: { kind: "settled", lease } };
 				const settled = settledOf(lease, asksOn(keepers, pr), alive, decision, now, actor.kind === "brian" ? "brian" : "lock keeper");
-				return { book: withHolder(book, pr, settled.holder, now), keepers: withoutAsks(keepers, pr), result: { settled, project: lease.project } };
+				return { book: withHolder(book, pr, settled.holder, now), keepers: withoutAsks(keepers, pr), result: { kind: "decided", settled, project: lease.project } };
 			});
+			if (decided.kind === "settled") return { pr, settled: true, holder: decided.lease.holder === null ? "no one" : holderName(decided.lease.holder), since: decided.lease.since, note: SETTLED_NOTE };
 			await leases.feed(decided.project, [decided.settled.fed]);
 			for (const told of decided.settled.told) await leases.tell(told).catch((error: unknown) => console.warn(`[prs] could not tell ${told.to}: ${messageOf(error)}`));
 			return { pr, holder: holderName(decided.settled.holder) };
