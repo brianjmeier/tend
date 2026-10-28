@@ -391,6 +391,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-236 — The PRs source read names the step it stalls on and skips a stalled PR instead of the pass](upkeep/issues/236-prs-source-read-names-its-stalled-step.md) | bug | done |
 | [UPK-237 — A Claude sign-in whose code is still being checked says so, offers Start over, and shows Claude's refusal](upkeep/issues/237-a-sign-in-code-being-checked-offers-start-over.md) | bug | done |
 | [UPK-238 — An account is saved before Tend remembers it, a rung naming a missing account is passed over, and a start the agent settings refuse waits for them to change](upkeep/issues/238-accounts-save-first-and-missing-rungs-are-passed-over.md) | bug | done |
+| [UPK-239 — The devbox Workers ladder uses the machine's own Claude sign-in, and the setup names a default ladder so a re-apply replaces the seed](upkeep/issues/239-devbox-workers-uses-own-claude-and-names-default-ladder.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

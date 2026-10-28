@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { decodeAgentPolicy, type AgentPolicyRecord } from "../../../apps/daemon/src/state/state-document"
 import { decide, ladderCrossing, markLeft, type Fence, type Standing } from "../../../apps/daemon/src/conversations/agent-routing"
 import type { ExhaustionLedger } from "../../../apps/daemon/src/conversations/agent-policy"
 import { credentialKindOf, OWN_ACCOUNT, type CredentialAvailability } from "../../../packages/tend/src/program-accounts"
 import { BUDGET_WINDOW, type AgentChoice } from "tend"
+import { laddersEdited } from "../../../packages/protocol/src/agents-wire"
 import { PRS_AGENTS } from "./stations/prs/station"
 import { UPKEEP_AGENTS } from "./stations/upkeep/station"
 
@@ -41,7 +42,7 @@ test("every machine's policy decodes as the agent policy agents.configure writes
 
 test("the devbox declares the Claude Code homes and the Pi key tags, each tag reset by its budget at 00:00 UTC", () => {
   const devbox = credentials[DEVBOX]!
-  expect(Object.keys(devbox["claude-code"]!)).toEqual(["work", "personal"])
+  expect(Object.keys(devbox["claude-code"]!)).toEqual(["work"])
   expect(credentialKindOf("claude-code")).toBe("home")
   expect(Object.keys(devbox.pi!)).toEqual(["tend-prs", "tend-base", "tend-backup"])
   expect(credentialKindOf("pi")).toBe("tag")
@@ -50,20 +51,50 @@ test("the devbox declares the Claude Code homes and the Pi key tags, each tag re
   }
 })
 
-test("the devbox ladders: Workers and Backlog walk Claude Code then the Pi tags, PRs runs on tend-prs alone, us-only serves no station", () => {
+test("the devbox ladders: Workers and Backlog walk Claude Code on work then the machine's own sign-in then the Pi tags, PRs runs on tend-prs alone, us-only serves no station", () => {
   const { ladders } = policyOf(DEVBOX)
-  expect(Object.keys(ladders!)).toEqual(["workers", "us-only", "prs"])
+  expect(Object.keys(ladders!)).toEqual(["workers", "us-only", "prs", "default"])
   const rungsOf = (name: string) => ladders![name]!.rungs.map((rung) => `${rung.program}/${rung.account}`)
-  expect(rungsOf("workers")).toEqual(["claude-code/work", "claude-code/personal", "pi/tend-base", "pi/tend-backup"])
+  expect(rungsOf("workers")).toEqual(["claude-code/work", "claude-code/own", "pi/tend-base", "pi/tend-backup"])
   expect(ladders!.workers!.stations).toEqual(["workers", "backlog"])
   expect(ladders!.workers!.onRefusal).toEqual({ program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "modal/us/kimi-k3" } })
   expect(rungsOf("us-only")).toEqual(["pi/tend-base", "pi/tend-backup"])
   expect(ladders!["us-only"]!.stations).toEqual([])
   expect(rungsOf("prs")).toEqual(["pi/tend-prs"])
   expect(ladders!.prs!.stations).toEqual(["prs"])
-  for (const ladder of Object.values(ladders!)) {
-    for (const rung of ladder.rungs) expect(rung).toMatchObject({ model: { modelId: rung.program === "pi" ? "anthropic/us/claude-opus-5-5" : "claude-opus-5-5" }, effort: "medium" })
+  for (const name of ["workers", "us-only", "prs"]) {
+    for (const rung of ladders![name]!.rungs) expect(rung).toMatchObject({ model: { modelId: rung.program === "pi" ? "anthropic/us/claude-opus-5-5" : "claude-opus-5-5" }, effort: "medium" })
   }
+})
+
+test("the devbox names a default ladder on Pi's own Kimi for the stations no other ladder serves, leaving workflow stations to the machine default", () => {
+  const { ladders } = policyOf(DEVBOX)
+  expect(ladders!.default).toEqual({
+    rungs: [{ program: "pi", account: OWN_ACCOUNT, model: { provider: "litellm", modelId: "fireworks/global/kimi-k3" }, effort: "medium" }],
+    rules: {
+      onWarning: "stay",
+      compactFromPercent: 20,
+      returnOnReset: true,
+      probes: [{ program: "pi", account: OWN_ACCOUNT, model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" }, effort: "off", everyMinutes: 15 }],
+    },
+    onRefusal: { program: "pi", account: OWN_ACCOUNT, model: { provider: "litellm", modelId: "modal/us/kimi-k3" } },
+    stations: ["pantry", "retrospective", "safety", "shells"],
+  })
+  for (const machine of [MAC, DEVBOX]) {
+    const served = Object.values(policyOf(machine).ladders!).flatMap((ladder) => ladder.stations)
+    expect(new Set(served).size, machine).toBe(served.length)
+    expect(served.filter((station) => station.startsWith("wf-")), machine).toEqual([])
+  }
+})
+
+test("re-applying the devbox policy over the migration's seeded default, which serves every station, replaces it instead of serving Workers twice", () => {
+  const stationIds = readdirSync(join(import.meta.dir, "stations"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  const seeded = { default: { ...ladderOf(DEVBOX, "default"), stations: [...stationIds, "wf-review"] } }
+  const applied = laddersEdited(seeded, policyOf(DEVBOX).ladders!)
+  expect(() => decodeAgentPolicy({ ...policyOf(DEVBOX), ladders: applied }, DEVBOX)).not.toThrow()
+  expect(applied.default!.stations).toEqual(["pantry", "retrospective", "safety", "shells"])
+  const withoutDefault = Object.fromEntries(Object.entries(policyOf(DEVBOX).ladders!).filter(([name]) => name !== "default"))
+  expect(() => decodeAgentPolicy({ ...policyOf(DEVBOX), ladders: laddersEdited(seeded, withoutDefault) }, DEVBOX)).toThrow(/served by the ladders "default" and "workers"/)
 })
 
 test("the Mac keeps Pi on its own ChatGPT plan as a rung, and no ladder on either machine crosses the PRs or Upkeep fence it serves", () => {
@@ -83,8 +114,8 @@ test("the Mac keeps Pi on its own ChatGPT plan as a rung, and no ladder on eithe
 
 test("a Workers conversation whose tend-base key spends its budget moves to tend-backup, and returns to tend-base at 00:00 UTC", () => {
   const ladder = ladderOf(DEVBOX, "workers")
-  const [work, personal, base, backup] = ladder.rungs
-  const claudeSpent = [work!, personal!].map((rung) => ({ program: rung.program, account: rung.account, window: "seven_day", until: WEEK_AHEAD }))
+  const [work, own, base, backup] = ladder.rungs
+  const claudeSpent = [work!, own!].map((rung) => ({ program: rung.program, account: rung.account, window: "seven_day", until: WEEK_AHEAD }))
   const standing: Standing = { route: base!, home: { kind: "ladder", ladder: "workers" } }
   const mark = markLeft(base!, BUDGET_SPENT, SPENT_AT, availabilityOf(DEVBOX, base!), false)
   expect(mark.until).toBe(new Date(RESET).toISOString())

@@ -74,11 +74,16 @@ may not serve a station whose fence it crosses.
 On the devbox:
 
 - `workers` serves Workers and Backlog: Claude Code on `work`, Claude Code on
-  `personal`, Pi on the `tend-base` key, Pi on `tend-backup`, all Claude Opus
-  at medium. A refused turn moves to Kimi on `tend-base`.
+  the machine's own sign-in (Brian's personal account), Pi on the `tend-base`
+  key, Pi on `tend-backup`, all Claude Opus at medium. A refused turn moves to
+  Kimi on `tend-base`.
 - `prs` serves PRs: Pi on the `tend-prs` key alone, inside PRs' fence.
 - `us-only` serves no station: `tend-base` then `tend-backup`, for a
   conversation the person pins to keep on US-hosted models.
+- `default` serves Pantry, Retrospective, Safety and Shells: Pi's own Kimi.
+  The setup names it so a re-apply replaces the `default` ladder the
+  migration seeded for every station; `wf-*` workflow stations come and go,
+  so no ladder names them and they fall to the machine default.
 
 Each Pi rung names a LiteLLM key tag. When a key spends its budget (a 429
 `budget_exceeded`), the conversation moves to the next free rung, so a spent
@@ -90,8 +95,8 @@ serves Upkeep without LiteLLM, inside its fence; both keep Pi on the Mac's
 own ChatGPT plan as a rung.
 
 `agent-credentials.json` names, per machine, the credentials those ladders
-run on (Settings › Agents › Accounts): Claude Code account homes `work` and
-`personal`, and the Pi key tags `tend-prs`, `tend-base` and `tend-backup`,
+run on (Settings › Agents › Accounts): the Claude Code account home `work`,
+and the Pi key tags `tend-prs`, `tend-base` and `tend-backup`,
 each with its declared budget reset. A key tag names a LiteLLM key: tag
 the devbox keys first (`litellm-key tag tend-prs`, and the same for
 `tend-base` and `tend-backup`). Its `permissions` name

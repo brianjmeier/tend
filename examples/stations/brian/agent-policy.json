@@ -124,7 +124,7 @@
           },
           {
             "program": "claude-code",
-            "account": "personal",
+            "account": "own",
             "model": {
               "modelId": "claude-opus-5-5"
             },
@@ -231,6 +231,50 @@
         },
         "stations": [
           "prs"
+        ]
+      },
+      "default": {
+        "rungs": [
+          {
+            "program": "pi",
+            "account": "own",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/kimi-k3"
+            },
+            "effort": "medium"
+          }
+        ],
+        "rules": {
+          "onWarning": "stay",
+          "compactFromPercent": 20,
+          "returnOnReset": true,
+          "probes": [
+            {
+              "program": "pi",
+              "account": "own",
+              "model": {
+                "provider": "litellm",
+                "modelId": "fireworks/global/deepseek-v4-1-flash"
+              },
+              "effort": "off",
+              "everyMinutes": 15
+            }
+          ]
+        },
+        "onRefusal": {
+          "program": "pi",
+          "account": "own",
+          "model": {
+            "provider": "litellm",
+            "modelId": "modal/us/kimi-k3"
+          }
+        },
+        "stations": [
+          "pantry",
+          "retrospective",
+          "safety",
+          "shells"
         ]
       }
     },
