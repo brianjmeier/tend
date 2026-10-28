@@ -2886,6 +2886,7 @@ const agentsClient: FakeTendClientOptions = (() => {
       addAccount: async (_machine, program, name) => ({ program, name, state: "signed-out" }),
       removeAccount: async () => {},
       scheduleAccount: async (_machine, program, name, availability) => ({ program, name, state: "tag", availability }),
+      probeAccount: async (_machine, program, name) => ({ program, name, state: "tag" }),
       beginSignIn: async () => ({ key: "fixture", url: "https://example.com/device" }),
       completeSignIn: async () => ({ state: "pending" }),
       signInStatus: async () => ({ state: "pending" }),

@@ -1569,6 +1569,12 @@ export const buildProcedures = (options: {
       const availability = Array.isArray(body.availability) ? body.availability as readonly CredentialAvailability[] : speakably("availability must be a list of declared resets.")
       return accounts.schedule(expectString(body.program, "program"), expectString(body.name, "name"), availability)
     },
+    "accounts.probe": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "accounts.probe", ["machine", "program", "name"])
+      const accounts = accountsOn(body)
+      return accounts.probe(expectString(body.program, "program"), expectString(body.name, "name"))
+    },
     "accounts.signIn.begin": async (input, execution) => {
       requireUser(execution)
       const body = expectOnly(input, "accounts.signIn.begin", ["machine", "program", "name"])

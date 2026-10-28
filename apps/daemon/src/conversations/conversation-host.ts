@@ -184,7 +184,7 @@ import { freeAt } from "./agent-availability"
 import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, stationLadderNamed, stationLadderOf, type ExhaustionLedger } from "./agent-policy"
 import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
 import { handoffStrategyOf } from "./handoff-strategies"
-import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
+import { startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
@@ -1130,6 +1130,7 @@ export type ConversationHost = {
   bootReconcile(): Promise<void>
   armReleasedReturns(): void
   accountSignedIn(program: string, account: string): void
+  probeNow(probe: ProbeChoice): Promise<ProbeOutcome>
   stop(): Promise<void>
 }
 
@@ -5302,7 +5303,7 @@ export const createConversationHost = (options: {
     routingTimer = { at, stop: () => { armed.stop() } }
   }
 
-  const probeProgramOf = (agentPolicy: ConversationPolicy, probe: FallbackProbe): AgentProgram =>
+  const probeProgramOf = (agentPolicy: ConversationPolicy, probe: ProbeChoice): AgentProgram =>
     writer.current().stations.map(station => agentPolicy.programOf(station.id, probe.program)).find(program => program !== undefined) ??
     speakably(`No station offers ${probe.program}, so its probe cannot run.`)
 
@@ -5323,12 +5324,12 @@ export const createConversationHost = (options: {
     })
   }
 
-  const probeTurn = async (agentPolicy: ConversationPolicy, probe: FallbackProbe, signal: AbortSignal): Promise<ProbeOutcome> => {
+  const probeTurn = async (agentPolicy: ConversationPolicy, probe: ProbeChoice, signal: AbortSignal): Promise<ProbeOutcome> => {
     const program = probeProgramOf(agentPolicy, probe)
     const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
     const id = `sess-probe-${randomId().slice(0, 13)}`
     const stateDir = stateDirOf(id)
-    const configured: ConversationConfigured = { model: probe.model, ...(program.effort.kind !== "none" ? { thinkingLevel: probe.effort } : {}), ...(probe.account === undefined ? {} : { account: probe.account }) }
+    const configured: ConversationConfigured = { model: probe.model, ...(program.effort.kind !== "none" && probe.effort !== undefined ? { thinkingLevel: probe.effort } : {}), ...(probe.account === undefined ? {} : { account: probe.account }) }
     await mkdir(stateDir, { recursive: true, mode: 0o700 })
     try {
       const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files, syncOwnerDirectory)
@@ -5369,6 +5370,11 @@ export const createConversationHost = (options: {
     onCleared: () => { followClear() },
     report: diagnose,
   })
+
+  const probeNow = async (probe: ProbeChoice): Promise<ProbeOutcome> => {
+    if (probes === undefined) speakably("This daemon keeps no agent policy, so no probe can run.")
+    return probes.probeNow(probe)
+  }
 
   const accountSignedIn = (program: string, account: string): void => {
     if (policy === undefined) return
@@ -5867,6 +5873,7 @@ export const createConversationHost = (options: {
     bootReconcile: admitted(bootReconcile),
     armReleasedReturns,
     accountSignedIn,
+    probeNow: admitted(probeNow),
     stop,
   }
 }

@@ -65,7 +65,7 @@ export function AccountSettings({
   readonly machine: string
   readonly accounts: readonly AgentAccountRow[]
   readonly programLabel: (program: string) => string
-  readonly agents: Pick<TendAgentsPort, "addAccount" | "removeAccount" | "scheduleAccount" | "beginSignIn" | "completeSignIn" | "signInStatus">
+  readonly agents: Pick<TendAgentsPort, "addAccount" | "removeAccount" | "scheduleAccount" | "probeAccount" | "beginSignIn" | "completeSignIn" | "signInStatus">
   readonly onChanged: () => void
   readonly phone?: boolean
   readonly pollMs?: number
@@ -147,6 +147,11 @@ export function AccountSettings({
   const remove = (row: AgentAccountRow) =>
     run(`remove:${accountKeyOf(row)}`, () => agents.removeAccount(machine, row.program, row.name), "Tend could not remove the account.").then((removed) => {
       if (removed) onChanged()
+    })
+
+  const probe = (row: AgentAccountRow) =>
+    run(`probe:${accountKeyOf(row)}`, () => agents.probeAccount(machine, row.program, row.name), "Tend could not try the account.").then((answered) => {
+      if (answered) onChanged()
     })
 
   const openScheduling = (account: AgentAccountRow) => {
@@ -239,6 +244,7 @@ export function AccountSettings({
     const isSigningIn = signIn !== null && accountKeyOf(signIn.row) === key
     const canSignIn = account.state !== "tag" && (!isOwn || account.program === "claude-code")
     const dailyReset = dailyResetOf(account)
+    const canProbe = account.exhausted !== undefined && account.exhausted.window !== SIGNED_OUT_WINDOW
     return (
       <div key={key} className={inset} data-account-row={key} data-account-state={account.state}>
         <div className={row}>
@@ -249,6 +255,11 @@ export function AccountSettings({
               {exhaustedWordsOf(account.exhausted, now, zone)}
             </span>
           )}
+          {canProbe ? (
+            <Press kind="ghost" size={pressSize} busy={busy === `probe:${key}`} onClick={() => void probe(account)}>
+              Try it now
+            </Press>
+          ) : null}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
           {account.state === "tag" ? (
             <Press kind="ghost" size={pressSize} onClick={() => openScheduling(account)}>

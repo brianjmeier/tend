@@ -174,6 +174,7 @@ test("Settings reports the station's and machine default's actual policy choice 
   }
   const settings = createAgentSettings({
     machine: "dev-brian", accounts,
+    probes: { probeNow: unavailable },
     writer: { current: () => document, write: async update => { document = update(document); return document } },
     stations: {
       stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["codex", "claude-code"], models: undefined, fence: ALLOW_EVERYTHING }),
@@ -212,6 +213,7 @@ test("two machines preview their own configured program variants, not a shared s
       machine,
       writer: { current: () => document, write: async () => document },
       accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") }, has: () => true },
+      probes: { probeNow: unavailable },
       stations: {
         stationAgents: () => ({ stationId: "workers", declared: "claude-code", offered: ["claude-code"], models: undefined, fence: ALLOW_EVERYTHING }),
         stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),
@@ -236,6 +238,7 @@ test("a machine with different station variants does not pretend its global defa
   const settings = createAgentSettings({
     machine: "devbox", writer: { current: () => document, write: async () => document },
     accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") }, has: () => true },
+    probes: { probeNow: unavailable },
     stations: {
       stationAgents: ({ stationId }) => ({ stationId, declared: "claude-code", offered: ["claude-code"], models: undefined, fence: ALLOW_EVERYTHING }),
       stationPrograms: async () => ({ currentProgram: "claude-code", programs: [{ id: "claude-code", label: "Claude Code", state: "installed", available: true }] }),

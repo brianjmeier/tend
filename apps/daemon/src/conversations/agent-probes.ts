@@ -10,10 +10,13 @@ import { isSameAccount } from "./agent-policy"
 
 export type ProbeOutcome = "answered" | "refused"
 
-export type ProbeTurn = (probe: FallbackProbe, signal: AbortSignal) => Promise<ProbeOutcome>
+export type ProbeChoice = Omit<FallbackProbe, "effort" | "everyMinutes"> & { readonly effort?: string }
+
+export type ProbeTurn = (probe: ProbeChoice, signal: AbortSignal) => Promise<ProbeOutcome>
 
 export type AgentProbes = {
   wake(): void
+  probeNow(probe: ProbeChoice): Promise<ProbeOutcome>
 }
 
 const MINUTE_MS = 60_000
@@ -30,7 +33,7 @@ export const startAgentProbes = (options: {
     clearExhausted(program: string, account: string | undefined): Promise<void>
   }
   readonly probeTurn: ProbeTurn
-  readonly onCleared: (probe: FallbackProbe) => void
+  readonly onCleared: (probe: ProbeChoice) => void
   readonly report: Report
 }): AgentProbes => {
   const { scope, timers, now } = options
@@ -38,16 +41,21 @@ export const startAgentProbes = (options: {
   let isLooping = false
 
   const waiting = (): readonly FallbackProbe[] => {
-    const spent = options.accounts.exhaustedAt(new Date(now())).filter(entry => entry.until === null)
+    const spent = options.accounts.exhaustedAt(new Date(now()))
     return options.probes().filter(probe => spent.some(entry => isSameAccount(entry, probe)))
+  }
+
+  const settle = async (probe: ProbeChoice, signal: AbortSignal): Promise<ProbeOutcome> => {
+    const outcome = await options.probeTurn(probe, signal)
+    if (outcome !== "answered" || !scope.accepting) return outcome
+    await options.accounts.clearExhausted(probe.program, probe.account)
+    options.onCleared(probe)
+    return outcome
   }
 
   const probeOnce = (probe: FallbackProbe): Effect.Effect<void, unknown> => foreignPromise(async (signal) => {
     try {
-      const outcome = await options.probeTurn(probe, signal)
-      if (outcome !== "answered" || !scope.accepting) return
-      await options.accounts.clearExhausted(probe.program, probe.account)
-      options.onCleared(probe)
+      await settle(probe, signal)
     } catch (error) {
       if (!signal.aborted) options.report(`[tend] the probe on ${probe.program} did not finish:`, error)
     }
@@ -86,5 +94,15 @@ export const startAgentProbes = (options: {
     }))))
   }
 
-  return { wake }
+  const probeNow = async (probe: ProbeChoice): Promise<ProbeOutcome> => {
+    const controller = new AbortController()
+    const running = scope.child(() => { controller.abort(new Error("The daemon is stopping.")) })
+    try {
+      return await settle(probe, controller.signal)
+    } finally {
+      void running.close().catch((error: unknown) => { options.report(`[tend] the probe on ${probe.program} did not close:`, error) })
+    }
+  }
+
+  return { wake, probeNow }
 }

@@ -802,6 +802,7 @@ const boot = bootDaemonWithRollback({
         programForPreview: ({ stationId, program }) => hosting.agentPrograms(stationId).find(candidate => candidate.id === program),
       },
       accounts: agentAccounts,
+      probes: conversations,
     })
     const sessionFiles = createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) })
     sessions.wireFiles(sessionFiles)

@@ -4,7 +4,7 @@ import type { FallbackProbe } from "../../../../packages/tend/src/index"
 import { MINUTE, testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import type { ExhaustionEntry } from "./agent-accounts"
-import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
+import { startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
 
 const PROBE: FallbackProbe = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
 
@@ -23,8 +23,8 @@ afterEach(async () => {
 const world = (options: { readonly marks: ExhaustionEntry[]; readonly probes?: readonly FallbackProbe[] }) => {
   let marks = options.marks
   const answers: ProbeOutcome[] = []
-  const asked: { probe: FallbackProbe; at: number }[] = []
-  const cleared: FallbackProbe[] = []
+  const asked: { probe: ProbeChoice; at: number }[] = []
+  const cleared: ProbeChoice[] = []
   const reported: string[] = []
   const signals: AbortSignal[] = []
   let shouldHold = false
@@ -82,16 +82,53 @@ describe("the probe loop", () => {
     expect(clock.armed()).toBe(0)
   })
 
-  test("leaves alone an account with a reset time, one no probe watches, and a probe whose account is not spent", async () => {
-    const timed = world({ marks: [{ ...SPENT_UNTIL_PROBED, until: "2026-10-08T19:00:00.000Z" }] })
-    timed.probes.wake()
+  test("watches a mark with a reset time too: an answer clears it early and wakes the waiting", async () => {
+    const tenMinutes: FallbackProbe = { ...PROBE, everyMinutes: 10 }
+    const dated: ExhaustionEntry = { ...SPENT_UNTIL_PROBED, window: "budget", until: new Date(clock.now() + 120 * MINUTE).toISOString() }
+    const probed = world({ marks: [dated], probes: [tenMinutes] })
+    probed.answer("answered")
+    probed.probes.wake()
+    await clock.advance(10 * MINUTE)
+    expect(probed.asked.map(each => each.at - clock.at(0))).toEqual([10 * MINUTE])
+    expect(probed.marks()).toEqual([])
+    expect(probed.cleared).toEqual([tenMinutes])
+    expect(clock.armed()).toBe(0)
+  })
+
+  test("a refused probe leaves a dated mark and its reset time as they were", async () => {
+    const tenMinutes: FallbackProbe = { ...PROBE, everyMinutes: 10 }
+    const dated: ExhaustionEntry = { ...SPENT_UNTIL_PROBED, window: "budget", until: new Date(clock.now() + 120 * MINUTE).toISOString() }
+    const probed = world({ marks: [dated], probes: [tenMinutes] })
+    probed.probes.wake()
+    await clock.advance(10 * MINUTE)
+    expect(probed.asked).toHaveLength(1)
+    expect(probed.marks()).toEqual([dated])
+    expect(probed.cleared).toEqual([])
+  })
+
+  test("leaves alone an account no probe watches, and a probe whose account is not spent", async () => {
     const unwatched = world({ marks: [{ ...SPENT_UNTIL_PROBED, program: "codex" }] })
     unwatched.probes.wake()
     const idle = world({ marks: [] })
     idle.probes.wake()
     await clock.advance(60 * MINUTE)
-    expect([...timed.asked, ...unwatched.asked, ...idle.asked]).toEqual([])
+    expect([...unwatched.asked, ...idle.asked]).toEqual([])
     expect(clock.armed()).toBe(0)
+  })
+
+  test("probing now runs one turn at once: an answer clears the mark and wakes the waiting, a refusal keeps it", async () => {
+    const dated: ExhaustionEntry = { ...SPENT_UNTIL_PROBED, window: "budget", until: new Date(clock.now() + 120 * MINUTE).toISOString() }
+    const refused = world({ marks: [dated], probes: [] })
+    expect(await refused.probes.probeNow(PROBE)).toBe("refused")
+    expect(refused.marks()).toEqual([dated])
+    expect(refused.cleared).toEqual([])
+
+    const answered = world({ marks: [dated], probes: [] })
+    answered.answer("answered")
+    expect(await answered.probes.probeNow(PROBE)).toBe("answered")
+    expect(answered.asked.map(each => each.at)).toEqual([clock.now()])
+    expect(answered.marks()).toEqual([])
+    expect(answered.cleared).toEqual([PROBE])
   })
 
   test("each probe keeps its own cadence, and a second wake while it runs starts nothing more", async () => {

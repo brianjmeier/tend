@@ -19,9 +19,10 @@ import type {
 import { laddersEdited } from "../../../../packages/protocol/src/agents-wire"
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import type { AgentAccounts } from "./agent-accounts"
+import type { AccountRow, AgentAccounts } from "./agent-accounts"
+import type { AgentProbes, ProbeChoice } from "./agent-probes"
 import { withLadderCrossings } from "./ladder-crossings"
-import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { isSameAccount, NO_AGENT_OVERRIDE, pendingLaunchScope, probeOf, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 import { ladderCrossing } from "./agent-fence"
 import { ladderNamesWithin } from "./agent-routing"
 
@@ -36,7 +37,7 @@ export type AgentStationsPort = {
 
 export type AgentSettings = {
   readonly machine: string
-  readonly accounts: AgentAccountsPort
+  readonly accounts: AgentAccountsPort & { probe(program: string, name: string): Promise<AccountRow> }
   policy(): Promise<AgentPolicyHost>
   configure(change: AgentPolicyEdit): Promise<void>
 }
@@ -139,6 +140,7 @@ export const createAgentSettings = (options: {
   readonly writer: Pick<StateWriter, "current" | "write">
   readonly stations: AgentStationsPort
   readonly accounts: AgentAccountsPort
+  readonly probes: Pick<AgentProbes, "probeNow">
 }): AgentSettings => {
   const programRowOf = async (
     stationId: string,
@@ -251,8 +253,26 @@ export const createAgentSettings = (options: {
     await options.writer.write((document) => withLadderCrossings(document, fenceOf, options.accounts.has))
   }
 
-  const accounts: AgentAccountsPort = {
+  const probeChoiceOf = (program: string, name: string): ProbeChoice => {
+    const account = { program, account: name }
+    const ladders = Object.values(options.writer.current().agents?.ladders ?? {})
+    const named = probeOf(ladders.flatMap(ladder => ladder.rules.probes), account)
+    if (named !== undefined) return named
+    const rung = ladders.flatMap(ladder => ladder.rungs).find(candidate => isSameAccount(candidate, account) && candidate.model !== undefined)
+    if (rung?.model === undefined) speakably(`No ladder names a probe or a model for ${program} ${name}, so Tend cannot try it now.`)
+    return { program, model: rung.model, ...(rung.account === undefined ? {} : { account: rung.account }), ...(rung.effort === undefined ? {} : { effort: rung.effort }) }
+  }
+
+  const probe = async (program: string, name: string): Promise<AccountRow> => {
+    const outcome = await options.probes.probeNow(probeChoiceOf(program, name))
+    if (outcome === "refused") speakably(`${program} ${name} refused the probe, so it stays spent.`)
+    const row = (await options.accounts.list()).find(candidate => candidate.program === program && candidate.name === name)
+    return row ?? speakably(`${program} ${name} answered the probe but is no longer listed.`)
+  }
+
+  const accounts: AgentSettings["accounts"] = {
     ...options.accounts,
+    probe,
     add: async (program, name) => {
       const row = await options.accounts.add(program, name)
       await publishMissingAccounts()

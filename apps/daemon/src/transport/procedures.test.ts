@@ -14,6 +14,8 @@ import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { agentActionProjection, buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
 import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
+import { startAgentProbes, type AgentProbes, type ProbeOutcome } from "../conversations/agent-probes"
+import type { ExhaustionEntry } from "../conversations/agent-accounts"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { REARM_REQUESTS, type RearmRequest } from "../../../../packages/protocol/src/connection-state"
 import { createSessionHost, type HostingPort } from "../sessions/session-host"
@@ -2566,13 +2568,17 @@ describe("Settings › Agents procedures", () => {
     return { accounts, calls }
   }
 
-  const openAgentsWorld = async () => {
+  const NO_PROBES: Pick<AgentProbes, "probeNow"> = { probeNow: async () => { throw new Error("no probe here") } }
+
+  const openAgentsWorld = async (options: { readonly accounts?: AgentAccountsPort; readonly probes?: Pick<AgentProbes, "probeNow"> } = {}) => {
     const world = await openWorld()
-    const { accounts, calls } = fakeAccounts()
+    const faked = fakeAccounts()
+    const accounts = options.accounts ?? faked.accounts
+    const { calls } = faked
     const procedures = buildProcedures({
       sessions: world.sessions,
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) }),
-      agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts }),
+      agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts, probes: options.probes ?? NO_PROBES }),
       drawStation: async () => {},
       actionTools: () => [],
       reloadStation: async () => ({ fingerprint: "f", revision: 1 }),
@@ -2590,6 +2596,7 @@ describe("Settings › Agents procedures", () => {
       "accounts.add": { machine: "brian@dev-brian", program: "codex", name: "spare" },
       "accounts.remove": { machine: "brian@dev-brian", program: "codex", name: "spare" },
       "accounts.schedule": { machine: "brian@dev-brian", program: "pi", name: "tend-base", availability: [] },
+      "accounts.probe": { machine: "brian@dev-brian", program: "pi", name: "tend-base" },
       "accounts.signIn.begin": { machine: "brian@dev-brian", program: "claude-code", name: "work" },
       "accounts.signIn.complete": { machine: "brian@dev-brian", key: "k-1", code: "abc" },
       "accounts.signIn.status": { machine: "brian@dev-brian", key: "k-1" },
@@ -2825,6 +2832,70 @@ describe("Settings › Agents procedures", () => {
     await expect(procedures["accounts.schedule"]!({ machine: here, program: "pi", name: "tend-base", availability: "daily" }))
       .rejects.toThrow("availability must be a list")
     expect(calls).toHaveLength(6)
+    await runtime.dispose(); await writer.close()
+  })
+
+  const probedWorld = async (answer: ProbeOutcome) => {
+    const dated: ExhaustionEntry = { program: "pi", account: "tend-base", window: "budget", until: "2026-10-29T00:00:00.000Z" }
+    let marks: readonly ExhaustionEntry[] = [dated]
+    const asked: unknown[] = []
+    const woken: unknown[] = []
+    const { accounts: base } = fakeAccounts()
+    const accounts: AgentAccountsPort = {
+      ...base,
+      list: async () => [{ program: "pi", name: "tend-base", state: "tag", availability: [], ...(marks.length === 0 ? {} : { exhausted: { window: dated.window, until: dated.until } }) }],
+    }
+    const probes = startAgentProbes({
+      scope: runtime.scope("services"),
+      timers: testClock({ startsAt: Date.parse("2026-10-28T22:15:00Z") }).timers,
+      now: () => Date.parse("2026-10-28T22:15:00Z"),
+      probes: () => [],
+      accounts: {
+        exhaustedAt: () => marks,
+        clearExhausted: async (program, account) => { marks = marks.filter(mark => !(mark.program === program && mark.account === account)) },
+      },
+      probeTurn: async (probe) => { asked.push(probe); return answer },
+      onCleared: (probe) => { woken.push(probe) },
+      report: () => {},
+    })
+    const world = await openAgentsWorld({ accounts, probes })
+    await world.writer.write((document) => ({ ...document, agents: { ladders: { workers: {
+      rungs: [{ program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }],
+      rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 10 }] },
+      stations: [],
+    } } } }))
+    return { ...world, asked, woken, marks: () => marks, dated }
+  }
+
+  test("accounts.probe runs the ladder's probe for a spent account now: an answer clears the mark and wakes the waiting", async () => {
+    const { writer, procedures, asked, woken, marks } = await probedWorld("answered")
+    expect(await procedures["accounts.probe"]!({ machine: "brian@dev-brian", program: "pi", name: "tend-base" }))
+      .toEqual({ program: "pi", name: "tend-base", state: "tag", availability: [] })
+    const probe = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 10 }
+    expect(asked).toEqual([probe])
+    expect(marks()).toEqual([])
+    expect(woken).toEqual([probe])
+    await expect(procedures["accounts.probe"]!({ machine: "local", program: "pi", name: "tend-base" }))
+      .rejects.toThrow('This daemon holds the accounts of "brian@dev-brian", not "local".')
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("accounts.probe on a refusing account says so and leaves the mark as it was", async () => {
+    const { writer, procedures, woken, marks, dated } = await probedWorld("refused")
+    await expect(procedures["accounts.probe"]!({ machine: "brian@dev-brian", program: "pi", name: "tend-base" }))
+      .rejects.toThrow("pi tend-base refused the probe, so it stays spent.")
+    expect(marks()).toEqual([dated])
+    expect(woken).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("accounts.probe with no ladder probe tries the model the account's rung names, and refuses an account no ladder names", async () => {
+    const { writer, procedures, asked } = await probedWorld("answered")
+    await writer.write((document) => ({ ...document, agents: { ladders: { workers: { ...document.agents!.ladders!.workers!, rules: { ...document.agents!.ladders!.workers!.rules, probes: [] } } } } }))
+    await procedures["accounts.probe"]!({ machine: "brian@dev-brian", program: "pi", name: "tend-base" })
+    expect(asked).toEqual([{ program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }])
+    await expect(procedures["accounts.probe"]!({ machine: "brian@dev-brian", program: "pi", name: "tend-prs" }))
+      .rejects.toThrow("No ladder names a probe or a model for pi tend-prs, so Tend cannot try it now.")
     await runtime.dispose(); await writer.close()
   })
 

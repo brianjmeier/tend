@@ -33,6 +33,7 @@ const agentsOf = (initial: AgentPolicyListing, calls: unknown[][], statuses: Age
       return row
     },
     scheduleAccount: async (_machine, program, name, availability) => ({ program, name, state: "tag" as const, availability }),
+    probeAccount: async (_machine, program, name) => ({ program, name, state: "tag" as const }),
     removeAccount: async (machine, program, name) => {
       calls.push(["remove", machine, program, name])
       hostsWith((host) => ({ ...host, accounts: host.accounts.filter((row) => !(row.program === program && row.name === name)) }))

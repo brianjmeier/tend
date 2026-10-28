@@ -1099,6 +1099,7 @@ test("Settings › Agents renders the daemon's agent policy view and Credentials
         addAccount: async () => ({ program: "codex", name: "spare", state: "signed-out" }),
         removeAccount: async () => {},
         scheduleAccount: async () => { throw new Error("no schedule here") },
+        probeAccount: async () => { throw new Error("no probe here") },
         beginSignIn: async () => ({ key: "k", url: "https://example.com" }),
         completeSignIn: async () => ({ state: "signed-in" }),
         signInStatus: async () => ({ state: "pending" }),

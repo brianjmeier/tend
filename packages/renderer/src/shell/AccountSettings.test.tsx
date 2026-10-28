@@ -26,6 +26,11 @@ const settingsOf = (initial: readonly AgentAccountRow[]) => {
       calls.push(["schedule", machine, program, name, availability])
       return { program, name, state: "tag" as const, availability }
     },
+    probeAccount: async (machine: string, program: string, name: string) => {
+      calls.push(["probe", machine, program, name])
+      if (name === "tend-backup") throw new Error("pi tend-backup refused the probe, so it stays spent.")
+      return { program, name, state: "tag" as const }
+    },
     beginSignIn: async () => { throw new Error("no sign-in here") },
     completeSignIn: async () => ({ state: "pending" as const }),
     signInStatus: async () => ({ state: "pending" as const }),
@@ -74,6 +79,11 @@ const settingsInBuenosAires = (rows: readonly AgentAccountRow[]) => {
       calls.push(["schedule", machine, program, name, availability])
       return { program, name, state: "tag" as const, availability }
     },
+    probeAccount: async (machine: string, program: string, name: string) => {
+      calls.push(["probe", machine, program, name])
+      if (name === "tend-backup") throw new Error("pi tend-backup refused the probe, so it stays spent.")
+      return { program, name, state: "tag" as const }
+    },
     beginSignIn: async () => { throw new Error("no sign-in here") },
     completeSignIn: async () => ({ state: "pending" as const }),
     signInStatus: async () => ({ state: "pending" as const }),
@@ -103,6 +113,26 @@ test("a spent key tag says when it is free again on a Buenos Aires person's cloc
   expect(within(prs).getByText("Signed out Â· until you sign in")).toBeDefined()
 })
 
+test("a spent key tag offers Try it now, which probes it on its machine and shows a refusal", async () => {
+  const { view, calls } = settingsInBuenosAires([
+    { program: "pi", name: "own", state: "own" },
+    { program: "pi", name: "tend-base", state: "tag", exhausted: { window: "budget", until: "2026-10-29T00:00:00.000Z" } },
+    { program: "pi", name: "tend-backup", state: "tag", exhausted: { window: "rate_limited", until: null } },
+    { program: "pi", name: "tend-prs", state: "tag", exhausted: { window: "signed_out", until: null } },
+    { program: "pi", name: "tend-spare", state: "tag" },
+  ])
+  const rowOf = (name: string) => view.container.querySelector(`[data-account-row="pi/${name}"]`) as HTMLElement
+  expect(within(rowOf("tend-prs")).queryByRole("button", { name: "Try it now" })).toBeNull()
+  expect(within(rowOf("tend-spare")).queryByRole("button", { name: "Try it now" })).toBeNull()
+
+  fireEvent.click(within(rowOf("tend-base")).getByRole("button", { name: "Try it now" }))
+  await waitFor(() => expect(calls).toEqual([["probe", "local", "pi", "tend-base"]]))
+
+  fireEvent.click(within(rowOf("tend-backup")).getByRole("button", { name: "Try it now" }))
+  await waitFor(() => expect(view.getByText("pi tend-backup refused the probe, so it stays spent.")).toBeDefined())
+  expect(calls.at(-1)).toEqual(["probe", "local", "pi", "tend-backup"])
+})
+
 test("a key tag's daily reset is set beside it, and cleared the same way", async () => {
   const { view, calls } = settingsInBuenosAires([
     { program: "pi", name: "own", state: "own" },
@@ -130,6 +160,7 @@ test("a code still being checked replaces the code field with Checking the codeâ
     addAccount: async () => { throw new Error("no adding here") },
     removeAccount: async () => {},
     scheduleAccount: async () => { throw new Error("no schedule here") },
+    probeAccount: async () => { throw new Error("no probe here") },
     beginSignIn: async (machine: string, program: string, name: string) => {
       calls.push(["begin", machine, program, name])
       return { key: `k${calls.filter(([verb]) => verb === "begin").length}`, url: "https://claude.ai/oauth/authorize?code=true" }

@@ -623,6 +623,7 @@ export interface TendAgentsPort {
   readonly addAccount: (machine: string, program: string, name: string) => Promise<AgentAccountRow>
   readonly removeAccount: (machine: string, program: string, name: string) => Promise<void>
   readonly scheduleAccount: (machine: string, program: string, name: string, availability: readonly CredentialAvailability[]) => Promise<AgentAccountRow>
+  readonly probeAccount: (machine: string, program: string, name: string) => Promise<AgentAccountRow>
   readonly beginSignIn: (machine: string, program: string, name: string) => Promise<AgentSignInStarted>
   readonly completeSignIn: (machine: string, key: string, code: string) => Promise<AgentSignInStatus>
   readonly signInStatus: (machine: string, key: string) => Promise<AgentSignInStatus>
@@ -881,6 +882,7 @@ const agentsUnavailable: TendAgentsPort = {
   listAccounts: noDaemon,
   addAccount: noDaemon,
   scheduleAccount: noDaemon,
+  probeAccount: noDaemon,
   removeAccount: noDaemon,
   beginSignIn: noDaemon,
   completeSignIn: noDaemon,
