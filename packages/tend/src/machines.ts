@@ -530,7 +530,7 @@ export type ConversationEvent =
   | { readonly kind: "resume"; readonly resume: unknown }
   | { readonly kind: "accepted"; readonly commandId: string }
   | { readonly kind: "accepted"; readonly commandId: string; readonly disposition: PromptDisposition }
-  | { readonly kind: "refused"; readonly commandId: string; readonly message: string; readonly busy?: "compacting" }
+  | { readonly kind: "refused"; readonly commandId: string; readonly message: string; readonly busy?: "compacting" | "processing" }
   | { readonly kind: "withdrawn"; readonly commandId: string; readonly messages: readonly string[] }
   | { readonly kind: "limit"; readonly limit: UsageLimit; readonly isTurnRefused?: boolean }
   | { readonly kind: "refusal"; readonly refusal: ProviderRefusal }

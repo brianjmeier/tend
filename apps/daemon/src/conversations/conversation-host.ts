@@ -3588,7 +3588,7 @@ export const createConversationHost = (options: {
       await writeHandoff(live, sending)
       live.handoff = sending
       const handed = [...reattached, ...(attachments ?? [])]
-      const outcome = await sendPrompt(live, {
+      const outcome = await sendBehindTurn(live, {
         kind: "prompt",
         message: handoffMessageOf(live.prefix, input.message, envelope, images),
         ...(handed.length === 0 ? {} : { attachments: handed }),
@@ -3606,7 +3606,7 @@ export const createConversationHost = (options: {
       live.handoff = sent
       return outcome
     }
-    const outcome = await sendPrompt(live, {
+    const outcome = await sendBehindTurn(live, {
       kind: "prompt",
       message: input.message,
       ...(attachments === undefined ? {} : { attachments }),
@@ -3615,6 +3615,12 @@ export const createConversationHost = (options: {
     if (outcome.kind === "refused" && outcome.busy === "compacting") throw new ProgramBusy(id, "compacting", outcome.message)
     if (outcome.kind === "refused") speakably(outcome.message)
     return outcome
+  }
+
+  const sendBehindTurn = async (live: Running, request: Extract<ConversationRequest, { kind: "prompt" }>, voice: Voice): Promise<CommandOutcome> => {
+    const outcome = await sendPrompt(live, request, voice)
+    if (outcome.kind !== "refused" || outcome.busy !== "processing" || !(await untilTurnOver(live))) return outcome
+    return sendPrompt(live, request, voice)
   }
 
   const keepTurn = async (entry: Running, input: { readonly message: string; readonly recall: string; readonly attachments?: readonly UploadedFile[] }): Promise<void> => {

@@ -1044,6 +1044,40 @@ describe("a usage limit", () => {
       expect(waitingAtSend).toEqual([undefined, undefined])
       await host.rest(id, "person")
     }, 20_000)
+
+    test("an agent that comes back mid-turn takes the failed prompt when that turn ends, and nothing is reported failed (R-299)", async () => {
+      const SOON: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + HOUR).toISOString(), exhausted: true, detail: "rejected" }
+      const limited = limitedAgent("fake-a", SOON, true, 40, ["first cue"])
+      const source: AgentProgram = Object.freeze({
+        ...limited,
+        transport: {
+          ...limited.transport,
+          decode: ((frame, memo, state) => {
+            const fold = limited.transport.decode(frame, memo, state)
+            return { ...fold, events: fold.events.map(event => event.kind === "refused" && event.message.includes("mid-turn") ? { ...event, busy: "processing" as const } : event) }
+          }) satisfies ChildTransport["decode"],
+        },
+      })
+      const reported: string[] = []
+      const clock = manualTimers({ startsAt: 0 })
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
+      const { host, writer } = await world({ policy, report: (label) => { reported.push(label) }, ...turnedBy(clock, STARTED) })
+      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Back mid-turn", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
+      await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
+      await host.prompt(id, { delivery: "queue", recall: null, message: "ponder" }, PERSON)
+      await sessionLinesOf(writer, id, "fake-a", 4)
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR)
+      await until(() => runOf(writer, id).summary.waitingForAgent === undefined ? true : undefined, "the glance done waiting")
+      await host.abort(id, "person")
+      const lines = await sessionLinesOf(writer, id, "fake-a", 7)
+      expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "ponder", "the first cue"])
+      expect(reported.filter(label => label.includes("could not move"))).toEqual([])
+      await host.rest(id, "person")
+    }, 20_000)
   })
 
   describe("a conversation whose agent is signed out", () => {

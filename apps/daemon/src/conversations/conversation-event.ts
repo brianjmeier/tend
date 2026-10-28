@@ -187,7 +187,7 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
         kind,
         commandId: expectString(record.commandId, `${where}.commandId`, refuse),
         message: expectString(record.message, `${where}.message`, refuse),
-        ...(Object.hasOwn(record, "busy") ? { busy: expectOneOf(record.busy, ["compacting"] as const, `${where}.busy`, refuse) } : {}),
+        ...(Object.hasOwn(record, "busy") ? { busy: expectOneOf(record.busy, ["compacting", "processing"] as const, `${where}.busy`, refuse) } : {}),
       }
     case "withdrawn":
       expectKeys(record, ["kind", "commandId", "messages"], [], where, refuse)

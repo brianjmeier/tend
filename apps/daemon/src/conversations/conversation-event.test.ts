@@ -43,6 +43,8 @@ describe("the seam's decoder", () => {
       { kind: "accepted", commandId: "tend-cmd-3" },
       { kind: "accepted", commandId: "tend-cmd-5", disposition: "queued" },
       { kind: "refused", commandId: "tend-cmd-4", message: "no" },
+      { kind: "refused", commandId: "tend-cmd-4", message: "busy", busy: "compacting" },
+      { kind: "refused", commandId: "tend-cmd-4", message: "busy", busy: "processing" },
       { kind: "withdrawn", commandId: "tend-cmd-6", messages: ["first", "second"] },
       { kind: "exited", code: null, reason: "gone" },
       { kind: "limit", limit: { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", utilization: 0.87, exhausted: false, detail: "87% used." } },

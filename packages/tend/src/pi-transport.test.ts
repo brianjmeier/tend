@@ -665,7 +665,8 @@ describe("the resting transcript is the transport's own file, walked to its acti
 
 describe("encode turns every verb the host issues today into pi's commands", () => {
   test("prompt: plain, steered, with images inlined and files named in the manifest", () => {
-    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", streamingBehavior: "followUp", id: "tend-cmd-1" }])
+    expect(transport.encode({ kind: "prompt", delivery: "queue", message: "after this" }, context)).toEqual([{ type: "prompt", message: "after this", streamingBehavior: "followUp", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)).toEqual([
       { type: "prompt", message: "steer", streamingBehavior: "steer", id: "tend-cmd-1" },
     ])
@@ -674,6 +675,7 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [image, file] }, context)).toEqual([{
       type: "prompt",
       message: 'look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]',
+      streamingBehavior: "followUp",
       images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
       id: "tend-cmd-1",
     }])
@@ -710,6 +712,12 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     }
     expect(fold([{ type: "response", id: "tend-cmd-1", command: "prompt", success: false, error: "model overloaded" }]).events)
       .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "model overloaded" }])
+  })
+
+  test("a prompt refused because pi is mid-turn is refused as busy processing (R-299)", () => {
+    const processing = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
+    expect(fold([{ type: "response", id: "tend-cmd-1", command: "prompt", success: false, error: processing }]).events)
+      .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: processing, busy: "processing" }])
   })
 
   test("abort, configure, describe, history and the probe", () => {
