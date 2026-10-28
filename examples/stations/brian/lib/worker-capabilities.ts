@@ -3,13 +3,14 @@ import type { RosterEntry } from "./worker-roster";
 
 const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
 
+export const MONITOR_ACTIONS = ["addMonitor", "wakeAt", "watchSlack", "listMonitors", "setMonitor", "removeMonitor"] as const;
+
 const WORKERS_ACTIONS = [
 	"done", "closeDone", "message", "to-prs", "delegate", "models",
 	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
 	"stationSource", "replaceStation", "landReplacement", "defineWorkflow", "enter",
 	"planTasks", "startTask", "cancelTask",
-	"addMonitor", "wakeAt", "watchSlack", "listMonitors",
-	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel", "database", "releaseDatabase",
+	...MONITOR_ACTIONS, "requestTunnel", "releaseTunnel", "database", "releaseDatabase",
 	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
 	"removeFolder", "orderFolders", "sortFolder",
 ] as const;

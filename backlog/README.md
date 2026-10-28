@@ -348,6 +348,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-193 — A fresh named Pantry lease is seeded like main and answers with its own env file](upkeep/issues/193-named-pantry-lease-seeded-with-env-file.md) | bug | done |
 | [UPK-194 — A stall question the PRs station asked is withdrawn once its PR no longer needs it](upkeep/issues/194-stall-questions-withdrawn-once-cleared.md) | bug | done |
 | [UPK-195 — Pi gets Tend's presence like every other program, so its workers give files with files.give instead of pointing at a path on their machine](upkeep/issues/195-pi-gets-tends-presence-and-gives-files.md) | bug | done |
+| [UPK-196 — A Worker standing in a workflow node holds Workers' monitor actions](upkeep/issues/196-workflow-node-workers-hold-monitors.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

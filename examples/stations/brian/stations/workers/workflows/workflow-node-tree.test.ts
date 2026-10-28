@@ -7,7 +7,7 @@ import { claudeCode } from "tend/agents";
 
 import { collectStationTransferSnapshotInProcess } from "../../../../../../apps/daemon/src/stations/station-discovery";
 import { shippedTmuxAuthoring, shippedZellijAuthoring, type WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring";
-import { PR_SESSION_ACTIONS } from "../lib/worker-capabilities";
+import { MONITOR_ACTIONS, PR_SESSION_ACTIONS } from "../lib/worker-capabilities";
 import { writeNodeTree } from "./workflow-node-tree";
 
 const temps: string[] = [];
@@ -19,7 +19,7 @@ const resolvable = (text: string): string => text.replace(/from "tend"/g, `from 
 
 const node = { stationId: "wf-1234abcd-build", title: "Build", home: "workers", prs: "my-prs" };
 
-test("a node tree is a station the SDK admits: the orchestrator's machine and terminal with no program of its own, granting Workers' in-node verbs to whoever stands in it", async () => {
+test("a node tree is a station the SDK admits: the orchestrator's machine and terminal with no program of its own, granting Workers' in-node verbs, its monitors among them, to whoever stands in it", async () => {
 	const directory = temp();
 	const authoring = shippedZellijAuthoring({ host: "local", agent: claudeCode(), agents: [], environmentDirectory: null, runner: null });
 	writeNodeTree(directory, node, authoring);
@@ -33,7 +33,12 @@ test("a node tree is a station the SDK admits: the orchestrator's machine and te
 	expect(station.loop).toBeUndefined();
 	expect(station.actions ?? {}).toEqual({});
 	const granted = await station.sessionCapabilities!.forSession({ id: "sess-1", displayName: "w", alive: true } as never, {} as never);
-	expect(granted).toEqual([{ resources: ["@action"], operations: ["actions.workers.next", "actions.workers.leave", "actions.workers.delegate", "actions.workers.database", "actions.workers.releaseDatabase", ...PR_SESSION_ACTIONS.map((verb) => `actions.my-prs.${verb}`)] }]);
+	expect(granted).toEqual([{ resources: ["@action"], operations: [
+		"actions.workers.next", "actions.workers.leave", "actions.workers.delegate", "actions.workers.database", "actions.workers.releaseDatabase",
+		...MONITOR_ACTIONS.map((verb) => `actions.workers.${verb}`),
+		...PR_SESSION_ACTIONS.map((verb) => `actions.my-prs.${verb}`),
+	] }]);
+	for (const verb of ["addMonitor", "wakeAt", "watchSlack", "listMonitors", "setMonitor", "removeMonitor"]) expect(granted[0]!.operations).toContain(`actions.workers.${verb}`);
 	for (const verb of ["leases", "askLease", "releaseLease", "delegateLease"]) expect(granted[0]!.operations).toContain(`actions.my-prs.${verb}`);
 });
 

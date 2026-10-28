@@ -1237,6 +1237,21 @@ test("archiving a sub-Worker that stands in a workflow node archives it where it
   expect((await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
 })
 
+test("a sub-Worker standing in a workflow node arms a timer and a check as its own, and their mail wakes it there", async () => {
+  const f = await fixture()
+  const { sub } = await standingInANode(f)
+  const caller = agentCaller(sub.id)
+  const atWorkers = f.kit.props().filter((session) => session.id !== sub.id).map((session) => ({ ...session, machine: f.sessionMachine }))
+  await f.invoke("wakeAt", { name: "preview", at: "2026-10-02T12:20:00.000Z", description: "check the preview" }, caller, atWorkers)
+  await f.invoke("addMonitor", { name: "pipeline", source: 'return { status: "alert", summary: "Run finished" }', timeoutSeconds: 5, when: "turns-alert", once: true, then: { kind: "mail" } }, caller, atWorkers)
+  expect(await f.invoke("listMonitors", {}, caller, atWorkers)).toMatchObject({ monitors: [{ name: "preview" }, { name: "pipeline" }] })
+  await f.stationIo.clock.advance(21 * 60_000)
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  const woken = f.mail.filter((sent) => sent.id === sub.id).map((sent) => sent.body)
+  expect(woken.some((body) => body.startsWith("[monitor preview]") && body.includes("check the preview"))).toBe(true)
+  expect(woken.some((body) => body.includes("pipeline") && body.includes("Run finished"))).toBe(true)
+})
+
 test("a batch archive redraws the board once, however many Workers it takes", async () => {
   const f = await fixture()
   const handle = f.tend as unknown as Record<string, Record<string, unknown>>

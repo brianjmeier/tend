@@ -172,7 +172,7 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 	expect(f.hosted.map((each) => [each.expectedStationId, each.owner])).toEqual(["research", "build", "review"].map((id) => [nodeStationId(OWNER, id), { session: OWNER, stationId: "workers" }]));
 	const tree = readFileSync(join(f.hosted[0]!.directory, "tend.station.ts"), "utf8");
 	expect(tree).toContain(`id: "${nodeStationId(OWNER, "research")}"`);
-	expect(tree).toContain('["actions.workers.next","actions.workers.leave","actions.workers.delegate","actions.workers.database","actions.workers.releaseDatabase","actions.prs.find",');
+	expect(tree).toContain('["actions.workers.next","actions.workers.leave","actions.workers.delegate","actions.workers.database","actions.workers.releaseDatabase","actions.workers.addMonitor","actions.workers.wakeAt","actions.workers.watchSlack","actions.workers.listMonitors","actions.workers.setMonitor","actions.workers.removeMonitor","actions.prs.find",');
 	expect(tree).toContain('"actions.prs.askLease"');
 	expect(tree).toContain("machine: local({ terminal: zellij() })");
 
