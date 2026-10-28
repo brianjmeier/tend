@@ -3351,7 +3351,10 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
           local: true,
           fallback: null,
           handoff: "compact-on-target",
-          stations: [{ stationId: "workers", title: "Workers", declared: "pi", programs: [], smuggled: "x" }],
+          stations: [
+            { stationId: "workers", title: "Workers", declared: "pi", programs: [], smuggled: "x" },
+            { stationId: "prs", title: "PRs", declared: "codex", programs: [], pinnable: ["night"] },
+          ],
           accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
         }],
         unreachable: [],
@@ -3369,7 +3372,10 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
         local: false,
         ladders: {},
         handoff: "compact-on-target",
-        stations: [{ stationId: "workers", title: "Workers", declared: "pi", programs: [] }],
+        stations: [
+          { stationId: "workers", title: "Workers", declared: "pi", programs: [], pinnable: [] },
+          { stationId: "prs", title: "PRs", declared: "codex", programs: [], pinnable: ["night"] },
+        ],
         accounts: [{ program: "codex", name: "work", state: "signed-in", exhausted: { window: "seven_day", until: "2026-10-01T00:00:00.000Z" } }],
       },
     ],
