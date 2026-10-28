@@ -91,7 +91,7 @@ rewrite should build it differently (**redo**).
 - **Rust:** keep (receipt now, mail later). Put a deadline in the action contract that the runtime enforces, so a scarf cannot block past it.
 
 ### 12. Program fallback, usage limits and model choice
-- **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by program, provider and account. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it. A station's price cap is enforced in the picker and the daemon, and its own declared model passes it.
+- **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by (credential, window), where a credential is `home`, `tag` or `own`; the provider belongs to the model, never the credential. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it. A station's price cap is enforced in the picker and the daemon, and its own declared model passes it.
 - **Where:** core, conversations/agent policy.
 - **Covers:** UPK-08, UPK-29, UPK-42, UPK-43, UPK-48, UPK-62, UPK-124, UPK-142, UPK-178.
 - **Rust:** keep the rulings. Carry them as one landing record (`requested`, `landed`, `reason`, `until`) that every surface renders, instead of re-deriving the wording per surface (three tickets on wording alone).

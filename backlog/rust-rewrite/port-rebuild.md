@@ -95,7 +95,7 @@ The daemon itself names no station outside tests and migration fixtures.
 | Id | Feature | Code | Decision |
 |---|---|---|---|
 | port-ssh | SSH: the half that works (Brian's list) | `D/machines/machine-ssh.ts` command runner, `resolveSshIdentity` :385, `remoteUserCommand` :476; `machine-provisioner.ts`; `remote-user-service*.ts`, `remote-daemon-plan.ts`, `remote-downgrade.ts`, `remote-update-hold.ts`; `home-mail.ts`; `remote-routing.ts`; `machine-files.ts`, `downloads.ts` | One-shot SSH work: run a command, provision and update the devbox daemon, carry files, route a session verb to its hosting machine, mail between homes. It retries cleanly. Keeps KI-6's rule that session verbs route to the hosting machine. |
-| port-models | Model selection (Brian's list) | `kit/program-menu.tsx:223`, `kit/provider-model-menu.tsx`, `renderer/sessions/model-menu.tsx:40`; `D/conversations/agent-routing.ts`, `managed-model-discovery.ts`, `resting-model-catalog.ts`, `program-palette.ts` | Program, model and effort per conversation; the launch choice shown before a session exists; models read from Pi's catalog. A scarf names a ladder; Home settings map it. |
+| port-models | Model selection (Brian's list) | `kit/program-menu.tsx:223`, `kit/provider-model-menu.tsx`, `renderer/sessions/model-menu.tsx:40`; `D/conversations/agent-routing.ts`, `managed-model-discovery.ts`, `resting-model-catalog.ts`, `program-palette.ts` | Program, model and effort per conversation; the launch choice shown before a session exists; models read from Pi's catalog. A scarf never names a ladder: each of Home's ladders lists the scarves it serves (`serves`); a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback (`docs/adr/2026-10-28-agent-routing-and-credentials.md`). |
 | port-skills | Skills around tools (Brian's list) | `packages/tend/src/skills.ts`; `D/conversations/conversation-skills.ts`; `lib/caveman-skills.ts` | A scarf names its skills; Tend writes them where the running program reads them (Pi, Claude Code, Codex, OpenCode). The skills stay in the user's setup. |
 | port-desk | Desk: files, editor, reveal | `kit/desk.tsx:73`, `kit/desk-files.tsx:60`, `kit/file-editor.tsx:385`, `sessions.reveal` | Becomes regions on the Agent board (D19). CodeMirror stays. |
 | port-takeover | Take over: terminal attach | `D/sessions/terminal-attachments.ts:58`, `renderer/platform/TerminalAttachmentPanel.tsx:154` | Daemon side ports as is. Needs its own slice; the terminal widget is dxterm. |
@@ -275,10 +275,10 @@ gains generic capabilities, so a new scarf is only a new scarf:
   defaults, garden overrides.
 - Generic catalog components and HTML pages for regions; no product components.
 - One search and filter feed a scarf publishes into ⌘K.
-- Shared rate budgets as a primitive (GitHub's GraphQL budget is one).
 - Tool lists derived per call from the worn scarf; reach from owner state
   (KI-4, KI-5).
-- Models asked for by ladder name; Home maps names to ladders.
+- Ladders in Home settings, each naming the scarves it serves; a scarf never
+  names a ladder.
 - Health, a log and "one restart, then stop" for every Tendy, with no scarf
   code.
 
