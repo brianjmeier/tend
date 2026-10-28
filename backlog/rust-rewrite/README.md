@@ -133,6 +133,8 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
    - **Simplification ledger**: per module, what is merged or dropped and why.
      Removing a feature is a proposal to Brian, never silent. Line counts are
      information, never targets.
+   - **Port or rebuild**: every feature's verdict, decided by Brian, is in
+     [`port-rebuild.md`](port-rebuild.md).
 3. **App** — the catalog as one Rust enum rendered by one `match`; board,
    chat, desk, Tendy companion; then Dioxus mobile with pairing and the scanner.
 4. **Daemon in Rust** — same wire, feature by feature, gated by `tests/acceptance`.
