@@ -24,7 +24,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 
 | Owner | Cluster | Modules | Effort | Reviewed by |
 |---|---|---|---|---|
-| K1 | Contracts and acceptance | C1, C2, C3, C4, C5, C6, C7, C8, C9 | max | Each contract by the clusters that build on it most: C1, C2 by K2, K3, K9; C8 by K2, K3; C3, C7 by K7, K8, K9; C5 by K10, K12, K13; C6 by K5, K6; C4 by the integrator; C9 by the integrator, K6, K7, K8 |
+| K1 | Contracts and acceptance | C1, C2, C3, C4, C5, C6, C7, C8, C9 | max | One reviewer per contract group: C1, C2, C8 by K2; C3, C7 by K7; C5 by K10; C6 by K5; C4, C9 by K8 |
 | K2 | App shell and board | A1, A2, A3, A4, A5, A6, A14, A18, A19, A24 | high | K3 App regions, K4 Native crates, phone and ssh, K9 Link, serve and helper, K11 Gardens, boards and workflows |
 | K3 | App regions | A8, A9, A10, A11, A12, A13, A15, A17, A20, A21, A25 | mid | K2 App shell and board, K4 Native crates, phone and ssh, K5 Programs and models, K6 Conversations, K7 Sessions and worktrees, K8 State, boot and handover, K9 Link, serve and helper, K11 Gardens, boards and workflows, K12 PR work |
 | K4 | Native crates, phone and ssh | N1, N2, N3, N4, A16, A22, A23, P7 | mid | K2 App shell and board, K3 App regions, K8 State, boot and handover, K9 Link, serve and helper |
@@ -45,7 +45,7 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 
 | Step | Owner | Builds | First | Reviewed by (edges) |
 |---|---|---|---|---|
-| 0 | K1 | C1, C2, C3, C4, C5, C6, C7, C8, C9 | yes | K9 (8), K2 (13) |
+| 0 | K1 | C1, C2, C3, C4, C5, C6, C7, C8, C9 | yes | K2 (12), K7 (5), K10 (5), K5 (7), K8 (1) |
 | tracer | K2 | A4 | yes | – |
 | tracer | K3 | A10, A11 |  | – |
 | tracer | K5 | P2 |  | – |
@@ -87,7 +87,7 @@ The workflow (`.claude/workflows/rust-build.js`) runs one step at a time and rea
 
 | Step | Owners | Reviews | Always | At most |
 |---|---|---|---|---|
-| 0 | 1 | 2 | 5 | 15 |
+| 0 | 1 | 5 | 8 | 18 |
 | tracer | 7 | 0 | 16 | 51 |
 | 1 | 10 | 20 | 41 | 141 |
 | 2 | 10 | 19 | 40 | 140 |
@@ -490,7 +490,7 @@ pub trait Procedure { const NAME: &'static str; type Input: Serialize; type Outp
 ```
 
 - `crates/tend-wire (src/gen/, fixtures/)` · depends on nothing · old app slice 0
-- Owner: K1 · reviewed by K2, K3, K9
+- Owner: K1 · reviewed by K2
 - Adapters and fakes: Fixtures written by `write-fixtures.ts` from the TS protocol code; the drift test is the fake's contract.
 - Ports: `packages/tend/src/catalogue.ts`, `D/transport/procedures.ts:425-1631`, `packages/protocol/src/installation-view.ts:20`, `dioxus/crates/tend-wire` · rows fix-cli (the generated shapes), fix-open-asks (`sessions.openAsks` into the catalogue)
 - Must keep: The daemon's health answer is a generated wire shape with a fixture both the supervisor and the stager decode (d697b7e3f, UPK-231).
@@ -512,7 +512,7 @@ pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it 
 ```
 
 - `crates/tend-wire (src/next/)` · depends on nothing · old app slice 2
-- Owner: K1 · reviewed by K2, K3, K9
+- Owner: K1 · reviewed by K2
 - Adapters and fakes: Hand-written JSON fixtures per shape; C9's round trip checks the Rust daemon's served output against them.
 - Ports: `backlog/rust-rewrite/gardens-build-plan.md` §1, §2, §5, "Data the daemon lacks"; `ports/safety.md` §7; `ports/prs.md` §7 · rows dec-views, dec-asks, dec-answer-by, dec-undo, dec-handed-off, dec-handoff, fix-fallbacks (landing record), rebuild-link (states)
 - Must keep: `Landing.until` tells an at-time from "checking until it answers" and "until you sign in"; an at-time renders on the person's clock (d711ea5a8, UPK-202).
@@ -534,7 +534,7 @@ pub struct Install { pub bundle_id: BundleId, pub data_dir: PathBuf, pub socket:
 ```
 
 - `crates/tend-world` · depends on nothing
-- Owner: K1 · reviewed by K7, K8, K9
+- Owner: K1 · reviewed by K7
 - Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir.
 - Ports: `D/runtime/timers.ts`, `D/conversations/process-groups.ts`
 - Must not migrate: Every real-clock or global `sleep` call site in TS (inject-io-interfaces); any path, label or port shared with the TS app
@@ -550,7 +550,7 @@ cargo xtask leaks               // core crates, whole words only: no GitHub|Line
 ```
 
 - `xtask/` · depends on nothing
-- Owner: K1 · reviewed by the integrator
+- Owner: K1 · reviewed by K8
 - Adapters and fakes: Runs on fixture workspaces in its own tests (a scarf that depends on another scarf, a tool that depends on a scarf, and a tool that runs `git push`, must fail; `prefix` and `fixture` pass `leaks` while a bare `fix` fails; a scarf change that also lists the scarf in R2 passes `scarf-diff`).
 - Ports: `tooling/` check-deps (`bun run check-deps`) as the model · rows rebuild-core ("a check fails any scarf change that touches a core crate")
 - Must keep: `cargo xtask traceability` maps every Must keep and Test bullet of a module card to a named `#[test]` and fails on orphans; the build workflow's gates and the integrator use it.
@@ -585,7 +585,7 @@ pub trait McpTools: Send + Sync { fn list(&self, caller: &SessionId) -> ToolList
 ```
 
 - `crates/tend-sdk` · depends on C2, C3
-- Owner: K1 · reviewed by K10, K12, K13
+- Owner: K1 · reviewed by K10
 - Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`) records what it was asked. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
 - Ports: `packages/tend/src/` (handle.ts, station-config.ts, skills.ts, request-rules.ts), `lib/rules-engine/`, `lib/lanes/` · rows rebuild-core (the capability list), fix-grants, fix-secrets, fix-lanes (park outcome), dec-handoff, dec-models-scarf
 - Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
@@ -610,7 +610,7 @@ pub mod record { pub struct Recorder; /* wraps a real Running; writes event fixt
 ```
 
 - `crates/tend-programs, crates/tend-terminal` · depends on C2, C3
-- Owner: K1 · reviewed by K5, K6
+- Owner: K1 · reviewed by K5
 - Adapters and fakes: `FakeProgram` (scripted events, records deliveries, reaches tools only through the MCP server in its plan, runs its own commands only past the hook in its plan), `FakeTerminal`, `FakeTurnEvents`. The contract suite fails an adapter that offers tools any other way; for a program whose capabilities declare a blocking hook, it fails one that lets a command run without the hook's answer or runs one when the hook can't reach the gate; for one that declares none, it checks that the launch carries no hook and the session reads as ungated. Event replay fixtures come only from `record::Recorder` in a real-lane run; a hand-edited fixture fails its checksum test.
 - Ports: `packages/tend/src/programs/*.ts`, `D/conversations/transport-client.ts`, `D/sessions/terminal-runtime.ts` · rows port-skills, fix-mcp (guidance through one seam), fix-carried (never change a program's setup), dec-gate-asks
 - Must keep: Each adapter's launch guidance names where that program's MCP client puts the helper's tools, read from the program's own setup, never hard-coded; Pi's code-mode tool is Brian's setup, not core (f146f7ca7, UPK-232).
@@ -634,7 +634,7 @@ pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
 ```
 
 - `crates/tend-repo, crates/tend-link (port half)` · depends on C3
-- Owner: K1 · reviewed by K7, K8, K9
+- Owner: K1 · reviewed by K7
 - Adapters and fakes: `FakeRepo` (in-memory branches and worktrees), `FakePipe` (in-process duplex with injectable stalls and drops).
 - Ports: `lib/workspace-checkout.ts`, `D/machines/machine-ssh.ts:347-486` · rows rebuild-worktrees, rebuild-link
 - Must not migrate: KI-6: liveness from a slow request
@@ -652,7 +652,7 @@ pub fn fill(subject: &Subject, template: &Template, data: &Data, now: Instant) -
 ```
 
 - `crates/tend-view (types), tend-app/src/catalog/ stubs, fixtures/templates.json` · depends on C2 · old app slice 2
-- Owner: K1 · reviewed by K2, K3
+- Owner: K1 · reviewed by K2
 - Adapters and fakes: `fixtures/templates.json` (Home locked) and `Data::fixture()`; these are the fakes app modules render against.
 - Ports: `backlog/rust-rewrite/gardens-build-plan.md` §1 type sketch · rows dec-views
 
@@ -670,7 +670,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 ```
 
 - `tests/acceptance` · depends on C1, C2, C3, C5, C6, C7
-- Owner: K1 · reviewed by the integrator, K6, K7, K8
+- Owner: K1 · reviewed by K8
 - Adapters and fakes: Its own fakes are C3, C6 and C7's. The scenarios drive the daemon only through the wire (C1, C2) and the fakes' scripts, never a module's insides. Written in step 0b after C5, C6 and C7, by the same owners.
 - Ports: `backlog/rust-rewrite/known-issues.md` (the oracle); today's Bun `tests/acceptance` is replaced as the finish line, not ported · rows rebuild-core (blue-green), dec-updater (install handover)
 - Test: `stop_during_mail_delivery` (groups 1, 2; D5, D26): a Stop pressed while mail is mid-delivery stops the turn the mail started; the mail is held, never delivered twice, and the sender hears once.
