@@ -309,6 +309,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let daemonRefusal: string | null = null
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
+  const commentRefusals = new Map<number, string>()
   let compareRefusal: string | null = null
   let bodyRefusal: string | null = null
   const bodies = new Map<number, string>()
@@ -346,6 +347,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let commentSequence = 0
   const commentOn = async (number: number, body: string): Promise<number> => {
     if (commentRefusal !== null) throw new Error(commentRefusal)
+    if (commentRefusals.has(number)) throw new Error(commentRefusals.get(number))
+    if (/\p{Cs}/u.test(body)) throw new Error("gh exited with status 1. invalid UTF-8 string")
     const id = ++commentSequence
     happened.push({ kind: "commented", pr: number, body, id })
     if (/^<!--\s*[a-z0-9_-]+:(claim|close|held|progress|findings-left|to-workers|revision|handback)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${id}`, body, at: iso(nowMs) }])
@@ -923,6 +926,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     daemonRefusesStartsOn: (pr: number, reason: string | null) => { if (reason === null) startRefusals.delete(pr); else startRefusals.set(pr, reason) },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
+    githubRefusesCommentsOn: (pr: number, reason: string | null) => { if (reason === null) commentRefusals.delete(pr); else commentRefusals.set(pr, reason) },
     githubRefusesCompare: (reason: string | null) => { compareRefusal = reason },
     githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },

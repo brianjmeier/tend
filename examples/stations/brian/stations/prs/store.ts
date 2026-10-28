@@ -310,7 +310,10 @@ const FINDINGS_SHOWN = 8
 const FINDING_CHARS = 300
 const noteMarker = (kind: "to-workers" | "revision" | "handback", id: string) => `<!-- ${AGENT}:${kind} id=${id} -->`
 const movedComment = (id: string, reason: string | null) => [noteMarker("to-workers", id), reason === null ? `${MOVED}.` : `${MOVED}: ${reason}`].join("\n")
-const clipped = (finding: string) => (finding.length > FINDING_CHARS ? `${finding.slice(0, FINDING_CHARS - 1)}…` : finding)
+const clipped = (finding: string) => {
+  const chars = [...finding]
+  return chars.length > FINDING_CHARS ? `${chars.slice(0, FINDING_CHARS - 1).join("")}…` : finding
+}
 const findingsComment = (id: string, findings: readonly string[]) => {
   if (findings.length === 0) return [noteMarker("revision", id), `${MOVED}: the self-review asked for changes.`].join("\n")
   const shown = findings.slice(0, FINDINGS_SHOWN).map((finding) => `- ${clipped(finding)}`)
@@ -1085,13 +1088,16 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const finished = standing.filter((request) => request.state !== "pending")
     for (const request of finished) {
       const { revision } = request
-      const isOpen = isOpenAt(core.memoryOf(revision.pr), revision.head)
-      if (isOpen && request.state === "refused") await core.fail(revision.pr, "revise", `Workers could not take the self-review's findings: ${request.refusal} Work #${revision.pr} yourself or start a Worker on it; a new head gets a fresh self-review.`)
-      if (isOpen && request.state === "answered") {
-        await core.update(revision.pr, (memory) => ({ ...memory, kept: { ...memory.kept!, workerReply: { id: request.id, text: replyTextOf(request) } } }))
-        await core.clear(revision.pr, "revise")
+      try {
+        const isOpen = isOpenAt(core.memoryOf(revision.pr), revision.head)
+        if (isOpen && request.state === "refused") await core.fail(revision.pr, "revise", `Workers could not take the self-review's findings: ${request.refusal} Work #${revision.pr} yourself or start a Worker on it; a new head gets a fresh self-review.`)
+        if (isOpen && request.state === "answered") {
+          await core.update(revision.pr, (memory) => ({ ...memory, kept: { ...memory.kept!, workerReply: { id: request.id, text: replyTextOf(request) } } }))
+          await core.clear(revision.pr, "revise")
+        }
+        await outer.revisions.forget(request.id)
       }
-      await outer.revisions.forget(request.id)
+      catch (error) { await core.fail(revision.pr, "revise", `Could not settle the Workers' answer on #${revision.pr}'s findings: ${messageOf(error)}`) }
     }
     const withReviseTrouble = openPrs().filter((pr) => troubleOf(pr.memory, "station", "revise") !== undefined)
     for (const pr of withReviseTrouble.filter((each) => !isOpenAt(each.memory, each.gh.head))) await core.clear(pr.gh.number, "revise")
@@ -1806,12 +1812,13 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     Object.fromEntries(Object.entries(each).map(([name, act]) => [name, (...args: never[]) => (core.isSeeded() ? Promise.reject(new Error(seededRefusal(core.nextReadAt(), io.now()))) : act(...args))])) as A
 
   const reconcileSelfReviews = async () => {
-    if (io.reports.peek === undefined) return
+    const peek = io.reports.peek
+    if (peek === undefined) return
     for (const [n, memory] of core.read().memories) {
       const session = memory.sessions["self-review"]
       if (session !== undefined) for (const [id, effect] of Object.entries(memory.uncertainEffects)) {
-        if (effect.kind === "report" && effect.lane === "self-review" && effect.sessionId === session.id) {
-          const pending = await io.reports.peek(session)
+        if (effect.kind === "report" && effect.lane === "self-review" && effect.sessionId === session.id) await core.step(n, "self-review", async () => {
+          const pending = await peek(session)
           if (pending?.id === id && pending.report.kind === "reviewed" && pending.report.land) {
             const current = await io.github.head(n)
             if (current.head !== pending.report.head && !current.isDraft && wasDraftWhenAssigned(core.read().engine, effect.assignmentId)) {
@@ -1820,7 +1827,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
             }
             await core.reconcileReport(n, "self-review", id, { kind: "retry" })
           }
-        }
+        }, "keeps")
       }
     }
   }

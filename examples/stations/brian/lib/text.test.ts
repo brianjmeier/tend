@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { causeOf, plainTextOf, summaryLineOf } from "./text";
+import { causeOf, plainTextOf, summaryLineOf, wellFormed } from "./text";
 
 describe("plainTextOf", () => {
 	test("drops OSC, CSI and short escapes, so only the words are left", () => {
@@ -40,4 +40,9 @@ describe("summaryLineOf", () => {
 		expect(summary.startsWith("Make the sidebar read cleanly")).toBe(true);
 		expect(summaryLineOf("Fix the flaky test\nwith more detail")).toBe("Fix the flaky test");
 	});
+});
+
+test("well-formed text swaps a lone surrogate for the replacement character and keeps whole emoji", () => {
+	expect(wellFormed("found 🙂".slice(0, -1))).toBe("found �");
+	expect(wellFormed("found 🙂")).toBe("found 🙂");
 });

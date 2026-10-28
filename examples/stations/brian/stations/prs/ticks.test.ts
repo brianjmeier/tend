@@ -2467,6 +2467,40 @@ describe("self review runs to completion on its own", () => {
 		expect(note!.body).not.toContain("finding 9");
 	});
 
+	test("a finding with an emoji at the trim is posted whole-charactered: GitHub takes the comment and the finding keeps its emoji", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		const finding = `${"a".repeat(298)}🙂 and the rest of the finding`;
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: [finding], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		const [note] = commented(tend).filter((event) => event.body.includes("Moved to draft for further work"));
+		expect(note!.body).not.toMatch(/\p{Cs}/u);
+		expect(note!.body).toContain(`- ${"a".repeat(298)}🙂…`);
+	});
+
+	test("a GitHub write that throws for one PR troubles that PR alone: the other PRs in the same pass still hand their findings over", async () => {
+		const tend = await standing({ prs: [handedOver(9), handedOver(10)] });
+		await tend.tick();
+		await tend.tick();
+		const reviewers = started(tend).map((event) => ({ pr: event.pr, session: event.session }));
+		tend.githubRefusesCommentsOn(9, "gh exited with status 1. invalid UTF-8 string");
+		for (const { pr, session } of reviewers) {
+			await tend.reports.review(session, { pr, event: "REQUEST_CHANGES", hold: true, findings: [`finding on ${pr}`], why: "one finding" });
+			tend.worker(session, "resting");
+		}
+		await tend.tick();
+		await tend.tickSoon();
+		await tend.tick();
+		const notes = commented(tend).filter((event) => event.body.includes("Moved to draft for further work"));
+		expect(reviewers.map((each) => each.pr).sort((a, b) => a - b)).toEqual([9, 10]);
+		expect(notes.map((event) => event.pr)).toEqual([10]);
+		expect(tend.troubles()).toContain("#9");
+		expect(tend.troubles()).toContain("invalid UTF-8 string");
+		expect(tend.troubles()).not.toContain("#10");
+	});
+
 	test("with no Worker on the PR, the findings are handed to Workers to resolve; no fixer starts and the reviewer never fixes", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
 		await tend.tick();
@@ -2961,6 +2995,28 @@ describe("self review runs to completion on its own", () => {
 		expect(draftsFlipped(tend).at(-1)).toEqual(READY);
 		expect(autoMerged(tend)).toEqual([]);
 		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a GitHub read that throws while one PR's uncertain self-review is reconciled troubles that PR alone: the other PR's report still settles in the same pass", async () => {
+		const tend = await standing({ prs: [handedOver(9), handedOver(10)] });
+		await tend.tick();
+		await tend.tick();
+		const reviewers = started(tend).map((event) => ({ pr: event.pr, session: event.session }));
+		expect(reviewers.map((each) => each.pr).sort((a, b) => a - b)).toEqual([9, 10]);
+		const nine = reviewers.find((each) => each.pr === 9)!;
+		const ten = reviewers.find((each) => each.pr === 10)!;
+		tend.githubRefusesUndraftAfterEffectOnce("transport failed after changing draft status");
+		await tend.reports.review(nine.session, { pr: 9, event: "APPROVE", why: "simplification kept" });
+		tend.worker(nine.session, "resting");
+		await tend.tickSoon();
+		expect(tend.troubles()).toContain("transport failed after changing draft status");
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.reports.review(ten.session, { pr: 10, event: "APPROVE", why: "simplification kept" });
+		tend.worker(ten.session, "resting");
+		tend.githubRefusesHeadOnce("gh exited with status 1. invalid UTF-8 string");
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toContainEqual({ kind: "setDraft", pr: 10, draft: false });
+		expect(tend.troubles()).not.toContain("#10");
 	});
 
 	test("a failed current-head read retains the self-review report for the next tick", async () => {

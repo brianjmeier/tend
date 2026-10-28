@@ -17,6 +17,8 @@ export const plainTextOf = (output: string): string => output.replace(/\r\n?/g, 
 const CAUSE_MAX = 800;
 const ERROR_LINE = /^(error|fatal)\b/i;
 
+export const wellFormed = (text: string): string => text.replace(/\p{Cs}/gu, "\uFFFD");
+
 export const causeOf = (output: string): string => {
 	const lines = linesOf(plainTextOf(output));
 	const errorAt = lines.findIndex((line) => ERROR_LINE.test(line));

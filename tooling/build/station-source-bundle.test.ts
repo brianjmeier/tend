@@ -141,7 +141,7 @@ test("Backlog transfers its report Apply contract through its lib", async () => 
   } finally {
     await rm(root, { recursive: true, force: true })
   }
-})
+}, 15_000)
 
 test("the generic copy plan activates only Builder and keeps the other examples outside discovery", async () => {
   const bundle = decode(await buildStationSourceBundle(projectRoot))

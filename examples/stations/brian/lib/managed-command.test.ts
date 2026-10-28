@@ -2,6 +2,7 @@ import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test";
 
 import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./managed-command";
+import { wellFormed } from "./text";
 
 test("a caller abort retires and reaps its managed subprocess", async () => {
   const host: ManagedCommandHost = {
@@ -100,6 +101,18 @@ test("a command deadline is reached only when its injected clock advances", asyn
   expect(await outcome).toBeInstanceOf(Error);
   expect((await outcome as Error).message).toBe("deadline-fixture timed out after 50ms.");
   expect(clock.armed()).toBe(0);
+});
+
+test("an argument cut mid-emoji reaches the child as well-formed text, so gh never sees invalid UTF-8", async () => {
+  const host: ManagedCommandHost = { manage: async (start) => {
+    const work = start();
+    try { return await work.result; }
+    finally { await work.teardown(); }
+  } };
+  const cut = "found 🙂".slice(0, -1);
+  const result = await stationIoFixture().io.commands(host).run([process.execPath, "-e", "process.stdout.write(Buffer.from(process.argv[1]).toString('hex'))", cut], { timeoutMs: 10_000 });
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toBe(Buffer.from(wellFormed(cut)).toString("hex"));
 });
 
 const LIMIT = 8 * 1_024 * 1_024;

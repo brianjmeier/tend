@@ -2,7 +2,7 @@ import type { KitTimers } from "tend/kit";
 import { cautiousGitHubRunner, type GitHubCommandService } from "./github-service";
 import { routedGitHubRunner } from "./github-requests";
 import { isRecord } from "./decode";
-import { causeOf } from "./text";
+import { causeOf, wellFormed } from "./text";
 import type { Tend } from "tend";
 
 export type ManagedCommandResult = {
@@ -164,7 +164,7 @@ export const createManagedCommandRunner = (
 			DEFAULT_TIMEOUT_MS,
 		);
 		return tend.manage(() => {
-			const child = io.spawn([...argv], {
+			const child = io.spawn(argv.map((argument) => wellFormed(argument)), {
 				...(options.cwd === undefined ? {} : { cwd: options.cwd }),
 				env: { ...io.environment, ...options.env },
 				detached: true,
@@ -248,7 +248,7 @@ export const createManagedCommandRunner = (
 			run: (argv, options) => argv[0] !== "gh" ? local.run(argv, options) : tend.manage(() => {
 				const controller = new AbortController();
 				return {
-					result: routedGitHubRunner(tend.requests!, defaults.githubRequests!.to, local, { now: io.clock.now, wait: (ms) => io.wait(ms, controller.signal), newId: io.newId }, controller.signal).run(argv, options),
+					result: routedGitHubRunner(tend.requests!, defaults.githubRequests!.to, local, { now: io.clock.now, wait: (ms) => io.wait(ms, controller.signal), newId: io.newId }, controller.signal).run(argv.map((argument) => wellFormed(argument)), options),
 					teardown: () => controller.abort(),
 				};
 			}),
