@@ -26,7 +26,7 @@ import {
 } from "./remote-stations"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import type { AdmitRemoteAgentMail } from "../transport/procedures"
-import { createRemoteProcedureRouter, REMOTE_DISCOVERY_DEADLINE_MS, REMOTE_DISCOVERY_STALE_MS } from "./remote-routing"
+import { createRemoteProcedureRouter, REMOTE_DISCOVERY_DEADLINE_MS } from "./remote-routing"
 import type { MachineUpdate } from "./remote-station-types"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
@@ -430,6 +430,8 @@ const rememberedWorld = (options?: { readonly additionalMachineIds?: string[] })
   const clock = testClock({ startsAt: 0 })
   const reports: unknown[] = []
   let failure: Error | undefined
+  let discoveryFailure: Error | undefined
+  let offered = true
   const action = { station: "workers", stationTitle: "Workers", action: "run", operation: "actions.workers.run", description: "Run.", access: "all", delegable: false, runsOn: "here" }
   const tool = { name: action.operation, description: action.description, input: { type: "object" as const, properties: {}, required: [] } }
   const fixture = world({
@@ -437,8 +439,9 @@ const rememberedWorld = (options?: { readonly additionalMachineIds?: string[] })
     ...(options?.additionalMachineIds === undefined ? {} : { additionalMachineIds: options.additionalMachineIds }),
     remoteRpc: async name => {
       if (failure !== undefined) throw failure
-      if (name === "tools") return { tools: [tool] }
-      if (name === "stations.actions") return { actions: [action] }
+      if (discoveryFailure !== undefined && (name === "tools" || name === "stations.actions")) throw discoveryFailure
+      if (name === "tools") return { tools: offered ? [tool] : [] }
+      if (name === "stations.actions") return { actions: offered ? [action] : [] }
       return { remote: name }
     },
     projectAgentActions: async tools => [...tools],
@@ -450,50 +453,95 @@ const rememberedWorld = (options?: { readonly additionalMachineIds?: string[] })
     listed: () => fixture.routed.procedures.tools!({}, caller),
     call: () => fixture.routed.resolveProcedure("actions.workers.run")!({}, caller),
     fail: (error: Error) => { failure = error },
+    failDiscovery: (error: Error | undefined) => { discoveryFailure = error },
+    withdraw: () => { offered = false },
   }
 }
 
-test("a failed catalogue read keeps listing the remote actions from the machine's last good read", async () => {
+test("a catalogue read that times out long after the last good read keeps the station's actions", async () => {
   const remembered = rememberedWorld()
   const good = await remembered.listed()
   expect(good).toEqual({ tools: [{ ...remembered.tool, grantFor: "session" }] })
-  remembered.fail(new Error("The connection was closed"))
-  await remembered.clock.advance(REMOTE_DISCOVERY_STALE_MS - 1)
+  remembered.fail(new Error("The operation timed out"))
+  await remembered.clock.advance(15 * 60_000)
+  await expect(remembered.listed()).resolves.toEqual(good)
+  await remembered.clock.advance(24 * 60 * 60_000)
   await expect(remembered.listed()).resolves.toEqual(good)
   expect(JSON.stringify(remembered.reports)).toContain("could not read a machine's catalogue")
   remembered.merger.stop()
 })
 
-test("a remembered catalogue past the stale limit lists no remote actions", async () => {
+test("a machine whose connection closed keeps its last-known actions until it answers again", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  const clientForMachine = remembered.remote.clientForMachine
+  remembered.remote.clientForMachine = () => undefined
+  await expect(remembered.listed()).resolves.toEqual(good)
+  remembered.remote.clientForMachine = clientForMachine
+  await expect(remembered.listed()).resolves.toEqual(good)
+  remembered.merger.stop()
+})
+
+test("a discovery that recovers lists the same actions without a change", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  let changes = 0
+  const unsubscribe = remembered.merger.subscribe(() => { changes += 1 })
+  remembered.failDiscovery(new Error("The connection was closed"))
+  await expect(remembered.listed()).resolves.toEqual(good)
+  remembered.failDiscovery(undefined)
+  await expect(remembered.listed()).resolves.toEqual(good)
+  expect(changes).toBe(0)
+  unsubscribe()
+  remembered.merger.stop()
+})
+
+test("a station that unloads drops its actions and announces the change, even while discovery fails", async () => {
   const remembered = rememberedWorld()
   await remembered.listed()
-  remembered.fail(new Error("The operation was aborted"))
-  await remembered.clock.advance(REMOTE_DISCOVERY_STALE_MS)
+  let changes = 0
+  const unsubscribe = remembered.merger.subscribe(() => { changes += 1 })
+  remembered.failDiscovery(new Error("The connection was closed"))
+  remembered.merger.machine("brian@dev.internal", "dev-brian").suspendStation("workers")
+  expect(changes).toBeGreaterThan(0)
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+  unsubscribe()
+  remembered.merger.stop()
+})
+
+test("a machine that answers without the action drops it", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  remembered.failDiscovery(new Error("The connection was closed"))
+  await expect(remembered.listed()).resolves.toEqual(good)
+  remembered.failDiscovery(undefined)
+  remembered.withdraw()
+  await expect(remembered.listed()).resolves.toEqual({ tools: [] })
+  remembered.failDiscovery(new Error("The connection was closed"))
   await expect(remembered.listed()).resolves.toEqual({ tools: [] })
   remembered.merger.stop()
 })
 
-test("a removed machine or a machine whose client is gone forgets its remembered catalogue", async () => {
+test("calling a last-known action while discovery fails is routed to the station and returns its answer", async () => {
+  const remembered = rememberedWorld()
+  const good = await remembered.listed()
+  remembered.failDiscovery(new Error("The operation timed out"))
+  await expect(remembered.listed()).resolves.toEqual(good)
+  await expect(remembered.call()).resolves.toEqual({ remote: "actions.workers.run" })
+  remembered.merger.stop()
+})
+
+test("a removed machine forgets its remembered catalogue", async () => {
   const remembered = rememberedWorld()
   const { remote } = remembered
   const machineIds = remote.machineIds
-  const clientForMachine = remote.clientForMachine
   await remembered.listed()
   remembered.fail(new Error("The connection was closed"))
   remote.machineIds = () => []
   await expect(remembered.listed()).resolves.toEqual({ tools: [] })
   remote.machineIds = machineIds
   await expect(remembered.listed()).resolves.toEqual({ tools: [] })
-
-  const reconnected = rememberedWorld()
-  await reconnected.listed()
-  reconnected.fail(new Error("The connection was closed"))
-  reconnected.remote.clientForMachine = () => undefined
-  await expect(reconnected.listed()).resolves.toEqual({ tools: [] })
-  reconnected.remote.clientForMachine = clientForMachine
-  await expect(reconnected.listed()).resolves.toEqual({ tools: [] })
   remembered.merger.stop()
-  reconnected.merger.stop()
 })
 
 test("a station that moved to another machine is not served from the old machine's remembered catalogue", async () => {

@@ -1341,7 +1341,7 @@ export const startStationHosting = (options: {
       if (record?.conditions.some(condition => condition.kind === "building")) {
         throw new StationBuilding(stationId)
       }
-      throw new Error(`The station "${stationId}" is not running.`)
+      throw new Error(`The station "${stationId}" is not running. It is unloaded, or reloading after a change; its actions return when it loads again, so retry shortly, and tell the person if it stays down.`)
     }
     const actions = activation.config.actions
     const action =
@@ -1350,7 +1350,7 @@ export const startStationHosting = (options: {
         : undefined
     if (action === undefined) {
       throw new Error(
-        `The station "${stationId}" has no action "${actionName}".`,
+        `The station "${stationId}" has no action "${actionName}". Its code no longer offers it; list your tools again to see what it offers now, and tell the person if the work needs it.`,
       )
     }
     const decoded = validateActionInput(action.input, input ?? {})

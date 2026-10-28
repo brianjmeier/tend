@@ -852,6 +852,18 @@ test("a station with no record still refuses as not running while the board is b
   await expect(restarted.host.invokeAction("ghost", "version", {})).rejects.toThrow('The station "ghost" is not running.')
 })
 
+test("an action call to a station that is gone or no longer offers the action names the station, why, and what to do", async () => {
+  const { stationsRoot, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await expect(host.invokeAction("ghost", "version", {})).rejects.toThrow(
+    'The station "ghost" is not running. It is unloaded, or reloading after a change; its actions return when it loads again, so retry shortly, and tell the person if it stays down.',
+  )
+  await expect(host.invokeAction("workers", "report", {})).rejects.toThrow(
+    'The station "workers" has no action "report". Its code no longer offers it; list your tools again to see what it offers now, and tell the person if the work needs it.',
+  )
+})
+
 test("a remote identity replacement proves its transfer before retiring the previous owner", async () => {
   let active: string | undefined
   let breakCollection = false

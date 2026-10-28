@@ -260,7 +260,6 @@ type ArchiveListing = {
 }
 
 export const REMOTE_DISCOVERY_DEADLINE_MS = 3_000
-export const REMOTE_DISCOVERY_STALE_MS = 10 * 60_000
 
 const settleInOrder = async <Value>(
   operations: readonly Promise<Value>[],
@@ -304,7 +303,7 @@ export const createRemoteProcedureRouter = (options: {
     discoveryStates.set(machineId, state)
     return state
   }
-  const lastDiscovery = new Map<string, { readonly catalogue: unknown; readonly metadata: unknown; readonly readAt: number }>()
+  const lastDiscovery = new Map<string, { readonly catalogue: unknown; readonly metadata: unknown }>()
   let collectArchived:
     | ((
         input: unknown,
@@ -867,10 +866,13 @@ export const createRemoteProcedureRouter = (options: {
         }
         const candidates = await Promise.all(machineIds.map(async machineId => {
           const client = options.remote.clientForMachine(machineId)
+          const lastKnown = () => {
+            const remembered = lastDiscovery.get(machineId)
+            return remembered === undefined ? [] : candidatesOf(machineId, remembered.catalogue, remembered.metadata)
+          }
           if (client === undefined) {
-            lastDiscovery.delete(machineId)
-            discoveryState(machineId).note("[tend] remote action discovery omitted an unavailable machine.", { machineId })
-            return []
+            discoveryState(machineId).note("[tend] remote action discovery kept an unavailable machine's last-known actions, marked stale.", { machineId })
+            return lastKnown()
           }
           const deadline = new AbortController()
           const timer = discovery.clock.setTimeout(() => deadline.abort(), REMOTE_DISCOVERY_DEADLINE_MS)
@@ -881,15 +883,13 @@ export const createRemoteProcedureRouter = (options: {
               client.rpc(STATION_ACTIONS_PROCEDURE, {}, { signal }),
             ])
             const fresh = candidatesOf(machineId, catalogue, metadata)
-            lastDiscovery.set(machineId, { catalogue, metadata, readAt: discovery.clock.now() })
+            lastDiscovery.set(machineId, { catalogue, metadata })
             discoveryState(machineId).settled()
             return fresh
           } catch {
             if (execution.signal?.aborted) return []
-            discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
-            const remembered = lastDiscovery.get(machineId)
-            if (remembered === undefined || discovery.clock.now() - remembered.readAt >= REMOTE_DISCOVERY_STALE_MS) return []
-            return candidatesOf(machineId, remembered.catalogue, remembered.metadata)
+            discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue; its last-known actions stay listed, marked stale.", { machineId })
+            return lastKnown()
           } finally {
             discovery.clock.clearTimeout(timer)
           }
