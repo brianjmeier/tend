@@ -33,7 +33,7 @@ rewrite should build it differently (**redo**).
 ### 2. Mail to sessions that are not ready, gone, or badly addressed
 - **Invariant:** Mail to a session that is compacting, switching program, resting or archiving waits quietly (resting revives) and surfaces once only if the condition sticks. Mail to a session whose checkout or record is gone settles terminally, and the sender hears why once. No mail is delivered twice. `to` accepts ids and callsigns, a session can read its own callsign, and a request id Tend mints always passes its own id grammar. A prompt that meets a busy turn (Pi's "already processing") is queued behind it and sent when the turn ends, never failed.
 - **Where:** core, mail.
-- **Covers:** UPK-137, UPK-162, UPK-173, UPK-54, UPK-20, UPK-151, UPK-143, UPK-184, UPK-198.
+- **Covers:** UPK-137, UPK-162, UPK-173, UPK-54, UPK-20, UPK-151, UPK-143, UPK-184, UPK-198; reports 120, 121, 150, 160.
 - **Rust:** redo. TS grew per-state cases inside a retry loop (UPK-137: 276 wakes). Model delivery readiness as one enum (`Ready | Wait(reason) | Gone(reason)`) that the mail queue matches on. Make request ids a newtype built only by a validating constructor.
 
 ### 3. Presses answer what actually happened
@@ -45,13 +45,13 @@ rewrite should build it differently (**redo**).
 ### 4. Session moves, program switches and grant loss
 - **Invariant:** A session's tool list and grants come from its *current* station, program and grants, resolved when the call arrives. A move, a program switch, a freed-then-restored clone or a declaration that a move overtook never leaves the session with only the base tools. A call that races a move is judged against the station that holds the session, and is not logged as a stuck session. Two grant lists for one kind of session (a Worker and a workflow node's sub-Worker) cannot drift: monitors belong to every Tendy.
 - **Where:** core, capabilities; Workers (worker record restore, UPK-171); PRs/Upkeep grant lists.
-- **Covers:** UPK-02, UPK-05, UPK-07, UPK-12, UPK-65, UPK-138, UPK-140, UPK-141, UPK-170, UPK-171, UPK-196, UPK-206.
+- **Covers:** UPK-02, UPK-05, UPK-07, UPK-12, UPK-65, UPK-138, UPK-140, UPK-141, UPK-170, UPK-171, UPK-196, UPK-206; reports 5, 6, 8, 11.
 - **Rust:** redo. TS caches a declaration per issuer, then patches races with `movedFrom`, `holderFor`, `declareAfterMoves` and `agentReach` retries (five tickets for one cause). Derive capabilities on each call from the session registry, with no cached declaration. Grant lists come from the station that briefs the session, not a hard-coded allowlist (UPK-02, UPK-65).
 
 ### 5. Authority is read from owner state, never from caller input
 - **Invariant:** What a call may touch is decided from state its owner holds: the session tree (children and grandchildren), the named folder or root, the managed repository, the PR's own threads, Safety's push limits, Brian's reviewer choice. Caller text, search qualifiers and files the caller can rewrite never decide it. A project or workflow file never grants a Worker the PRs station's jobs. A peer daemon's admission of a forwarded call is final.
 - **Where:** core, admission; Safety (push limit); PRs (find, resolve, reviewers); Workers (tree reach).
-- **Covers:** UPK-13, UPK-21, UPK-31, UPK-59, UPK-64, UPK-106, UPK-166, UPK-172.
+- **Covers:** UPK-13, UPK-21, UPK-31, UPK-59, UPK-64, UPK-106, UPK-166, UPK-172; report 43.
 - **Rust:** keep the rules; redo the shape. Put one admission function per verb class that takes typed owner state, so a verb cannot skip scoping (UPK-64 was the one verb that forgot).
 
 ### 6. Cross-machine connection drops and retries
@@ -63,7 +63,7 @@ rewrite should build it differently (**redo**).
 ### 7. Cancellation: every pass, action and call stops when told
 - **Invariant:** Every station pass, health run, action, judge and core call such as `sessions.transcript` ends within the cancel grace once cancelled, and writes nothing after. Work a retired activation leaves behind fails closed for its own caller only; a reload under live work never kills the daemon.
 - **Where:** scarf runtime; Safety, Pantry, Backlog, Upkeep (each needed its own fix).
-- **Covers:** UPK-111, UPK-123, UPK-126, UPK-133, UPK-139, UPK-144, UPK-149, UPK-188, UPK-205, UPK-208.
+- **Covers:** UPK-111, UPK-123, UPK-126, UPK-133, UPK-139, UPK-144, UPK-149, UPK-188, UPK-205, UPK-208; reports 181, 182, 183, 186, 187.
 - **Rust:** redo. In TS, cancellation was opt-in: each station had to thread `ctx.signal` by hand, so seven tickets hit `ForeignWorkUnjoinedError`. Make it structural: the runtime owns each pass's task scope and aborts it (drop the future). Stores refuse writes from an aborted scope. A scarf cannot opt out.
 
 ### 8. Restart, boot revive and rest
@@ -73,15 +73,15 @@ rewrite should build it differently (**redo**).
 - **Rust:** redo. Write the boot order down as explicit phases (hosting ready → revive → release), not module init order (UPK-88 was a TDZ `z`). Give "stopped by the daemon" its own session state.
 
 ### 9. Long text and large output
-- **Invariant:** No text is refused for length: not a message, mail, brief, ask, answer or keeper hand-off. Past the inline limit it travels as an attachment with a preview. External output over its cap is read from its tail, and terminal escape codes are stripped, not refused.
+- **Invariant:** No text is refused for length: not a message, mail, brief, ask, answer or keeper hand-off. Past the inline limit it travels as an attachment with a preview. External output over its cap is read from its tail, and terminal escape codes are stripped, not refused. A field with a display cap (an ask option's label or consequence) is clipped at a character boundary by its constructor, the full text kept; it never refuses the ask.
 - **Where:** core, mail/wire (one "long" owner); Backlog/Upkeep briefs; PRs `checkLogs`.
-- **Covers:** UPK-27, UPK-39, UPK-107, UPK-127, UPK-87.
+- **Covers:** UPK-27, UPK-39, UPK-107, UPK-127, UPK-87; reports 79, 94, 96, 100, 101.
 - **Rust:** keep UPK-107's design (one owner of "long", attach at the one message seam). Build it into the message type from day one so no surface ever has its own cap.
 
 ### 10. Log and report classification and folding
 - **Invariant:** A log group is keyed by kind, reason and subject, and keeps per-subject counts with first/last seen. A station refusing bad input is an answer, not a daemon error. The watcher files only errors still happening. A report folds into another only when both name the same failure (the last call's quoted answer). Work a shutdown or handover cuts off is one warning, never an error a log group files.
 - **Where:** core, diagnostics/reports; Upkeep (watcher).
-- **Covers:** UPK-35, UPK-73, UPK-131, UPK-136, UPK-177, UPK-187, UPK-215.
+- **Covers:** UPK-35, UPK-73, UPK-131, UPK-136, UPK-177, UPK-187, UPK-215; report 51.
 - **Rust:** redo the refusal half. TS sorts by error class and text (`action-failure-line.ts`). Return `Result<Answer, Refusal>` with refusal as a typed variant, so logging classifies by type. Keep the group key and the fold rule.
 
 ### 11. Action calls answer within the agent's tool timeout
@@ -93,25 +93,25 @@ rewrite should build it differently (**redo**).
 ### 12. Program fallback, usage limits and model choice
 - **Invariant:** A fallback off a spent program is said in the delegate answer, in the child's first message and wherever peers look. Spent marks are keyed by (credential, window), where a credential is `home`, `tag` or `own`; the provider belongs to the model, never the credential. The agent taking over is told it owns the work, and the limit is not its own. A content-filter refusal walks to the configured refusal fallback. A model can be launched exactly when the picker offers it.. Each reason to leave has its own way back: a budget 429 waits for the credential's declared reset, a plain 429 five minutes, a 401 a sign-in. A conversation moves up to the best rung that frees, not only the one it left; at a reset, moves go two at a time per credential. A pin holds a conversation on one ladder. Fences stay as Home config: a ladder serves a scarf only inside that scarf's fence, checked at write, boot, migration and spawn (modules F9).
 - **Where:** core, conversations/agent policy.
-- **Covers:** UPK-08, UPK-29, UPK-42, UPK-43, UPK-48, UPK-62, UPK-124, UPK-142, UPK-178, UPK-201, UPK-202, UPK-203, UPK-213, UPK-218, UPK-219, UPK-221.
+- **Covers:** UPK-08, UPK-29, UPK-42, UPK-43, UPK-48, UPK-62, UPK-124, UPK-142, UPK-178, UPK-201, UPK-202, UPK-203, UPK-213, UPK-218, UPK-219, UPK-221; reports 15, 24, 193, 203.
 - **Rust:** keep the rulings. Carry them as one landing record (`requested`, `landed`, `reason`, `until`) that every surface renders, instead of re-deriving the wording per surface (three tickets on wording alone).
 
 ### 13. Safety: verdict delivery and reviewer liveness
 - **Invariant:** A check resolves on its verdict whenever it arrives before the caller's deadline; a failed prompt does not drop it. Each gated session gets its own reviewer. A reviewer that cannot answer (model error, no verdict tool, stopped by the daemon) is replaced at once, and its check answers "unavailable" right away, not after a 30-minute wait. A retired reviewer is deleted. Quoted greps are allowed by rule.
 - **Where:** Safety scarf.
-- **Covers:** UPK-03, UPK-40, UPK-45, UPK-46, UPK-49, UPK-50, UPK-63.
+- **Covers:** UPK-03, UPK-40, UPK-45, UPK-46, UPK-49, UPK-50, UPK-63; report 25.
 - **Rust:** keep. One reviewer per session with verdict-only resolution is the right design. Port it with reviewer health as an explicit state, not inferred from session `failed`.
 
 ### 14. Safety: whose word counts
-- **Invariant:** A reviewer judges with Brian's standing words: all of them in its own session when it is fresh, and those in the session a call cites, with what each reply answered. A call that serves an order Brian gave elsewhere passes. The cited session is found from the label Safety itself prints. Brian's typed words in an agent's own conversation naming a PR's reviewers let that agent request them.
+- **Invariant:** A reviewer judges with Brian's standing words: all of them in its own session when it is fresh, and those in the session a call cites, with what each reply answered. A call that serves an order Brian gave elsewhere passes. The cited session is found from the label Safety itself prints. Brian's typed words in an agent's own conversation naming a PR's reviewers let that agent request them. A child session's calls are judged with its delegation brief and Brian's words in each ancestor session up to the one he talks in.
 - **Where:** Safety scarf.
-- **Covers:** UPK-75, UPK-80, UPK-91, UPK-112, UPK-122, UPK-186.
+- **Covers:** UPK-75, UPK-80, UPK-91, UPK-112, UPK-122, UPK-186; report 27.
 - **Rust:** keep. Cite sessions by id, not by a printed label to be parsed back (UPK-91).
 
 ### 15. Failures outside the worker's reach do not count against the work
 - **Invariant:** A failure the worker cannot fix (checker down, usage limit, unmerged dependency, freed checkout, orphaned assignment, refused findings) parks the assignment on a condition the station can check. It never counts toward give-up, never re-sends the same brief, and is handed over once.
 - **Where:** lanes lib (PRs, Backlog, Workers).
-- **Covers:** UPK-14, UPK-44, UPK-47, UPK-71, UPK-94, UPK-152.
+- **Covers:** UPK-14, UPK-44, UPK-47, UPK-71, UPK-94, UPK-152; report 53.
 - **Rust:** keep. Make "park on a condition" a lane outcome next to success and failure, so the give-up counter only ever sees the worker's own failures.
 
 ### 16. PR lease and gates
@@ -127,9 +127,9 @@ rewrite should build it differently (**redo**).
 - **Rust:** keep UPK-157's progress invariant and unblock ladder. Port it as the scarf's main property test, not as a late add-on.
 
 ### 18. Brian's standing rulings live in code
-- **Invariant:** Each ruling is a declared setting the scarf reads, shown where it applies: working hours, which bots review, due-date asks only on projects he leads, reviewer rule, approval-only hold, squash and force-with-lease pushes not held, builders at once, cheap-model triage of stray comments.
+- **Invariant:** Each ruling is a declared setting the scarf reads, shown where it applies: working hours, which bots review, due-date asks only on projects he leads, reviewer rule, approval-only hold, squash and force-with-lease pushes not held, builders at once, cheap-model triage of stray comments. A review bot's comment never starts a fix, and nothing rebases or force-pushes except for a conflict, a stack promotion or a refused rebase.
 - **Where:** PRs, Backlog and Upkeep scarfs; shared cheap-model seam.
-- **Covers:** UPK-19, UPK-68, UPK-101, UPK-105, UPK-129, UPK-148, UPK-160.
+- **Covers:** UPK-19, UPK-68, UPK-101, UPK-105, UPK-129, UPK-148, UPK-160; reports 44, 45.
 - **Rust:** keep. These are product rulings: port them as scarf config with tests, and drop none silently (README: removing a feature is a proposal to Brian).
 
 ### 19. PRs offers every PR verb
@@ -141,7 +141,7 @@ rewrite should build it differently (**redo**).
 ### 20. Notices go once
 - **Invariant:** A condition that persists produces one alert per subject and reason, to Brian and the keeper, within minutes, plus a wake when it clears; never one per retry. A new question from an agent Brian isn't viewing raises a notice in Tend and in macOS.
 - **Where:** core notifications; Safety/PRs outages; PRs auto-merge scope.
-- **Covers:** UPK-76, UPK-78, UPK-90, UPK-130.
+- **Covers:** UPK-76, UPK-78, UPK-90, UPK-130; report 53.
 - **Rust:** keep. Dedupe on `(subject, reason)` in one notifier, not per station.
 
 ### 21. External reads degrade per item, not per pass
@@ -183,19 +183,19 @@ rewrite should build it differently (**redo**).
 ### 27. App surfaces
 - **Invariant:** One shared primitive per UI concern, and no page draws its own: one filter library in ⌘K and the Filters button, saved per page by the daemon; menus truncate with a tooltip; code blocks have Copy; the tab strip keeps the user's scroll. A list status is words, with amber only for "needs you". The sidebar shows only the path to the selected row. A project lead is a desk and a board.
 - **Where:** app / component catalog; PRs view.
-- **Covers:** UPK-34, UPK-37, UPK-72, UPK-108, UPK-115, UPK-154, UPK-156, UPK-161, UPK-163, UPK-209, UPK-216.
+- **Covers:** UPK-34, UPK-37, UPK-72, UPK-108, UPK-115, UPK-154, UPK-156, UPK-161, UPK-163, UPK-209, UPK-216; report 50.
 - **Rust:** redo by construction. The fixed component catalog (README phase 3) is the "one primitive" rule, so build these into catalog components, not per-page code.
 
 ### 28. CLI and input shapes
-- **Invariant:** `tend call`/`tend action` refuse stray arguments. A refused input names the shape the action takes now (sessions keep stale cached schemas). Every press that exists only in the app has a daemon verb (`updates.install`/`switch`).
+- **Invariant:** `tend call`/`tend action` refuse stray arguments. A refused input names the shape the action takes now (sessions keep stale cached schemas). A verb's input offers only the values the caller's current work can use (a report outcome its work cannot file is not offered). Every press that exists only in the app has a daemon verb (`updates.install`/`switch`).
 - **Where:** core, wire/CLI.
-- **Covers:** UPK-24, UPK-60, UPK-69.
+- **Covers:** UPK-24, UPK-60, UPK-69; reports 9, 10, 47, 80.
 - **Rust:** redo. Generate the CLI from the wire types (clap derive with `deny_unknown_fields`), so stray input cannot be dropped and every verb has a CLI form.
 
 ### 29. Builds and updates know what is running
 - **Invariant:** A landed fix is marked installed as soon as the running build contains its commit. A prepare that cannot read the running build names why (a typed failure) and tries again at the next check.
 - **Where:** Upkeep scarf + core build identity; updater (N3).
-- **Covers:** UPK-33, UPK-231.
+- **Covers:** UPK-33, UPK-231; report 17.
 - **Rust:** keep. Expose the build's commit set from the daemon.
 
 ### 30. Who holds a work item is read from state, not from a moment seen
@@ -262,6 +262,8 @@ rewrite should build it differently (**redo**).
 
 Covered means a ticket's fix answers the report and the report was filed before that fix landed. Twelve covered reports (139, 146, 154, 155, 157–161, 164–166) are fixed only on main after the running alpha.174. Their tickets UPK-179, 182 and 184–189 come after the 178 grouped above: UPK-184 belongs in group 2, UPK-182 in group 6, UPK-188 in group 7, UPK-187 in group 10, UPK-185 in group 19, UPK-189 in group 25, and UPK-179 (one builder per case) is new. Reports 89, 93 and 94 were filed after their fixes (UPK-88, UPK-87), but by the log watcher before UPK-131, so they count old occurrences and stay covered. Report 83 and report 162 came back after their fixes and are listed below. Since then UPK-192 answers report 162, UPK-195 and UPK-232 report 153, UPK-198 report 168, and UPK-199 report 167; the Rust notes below stand.
 
+A second pass on 2026-10-28 read the 47 reports no Upkeep ticket references (builds alpha.90 to alpha.189). Each is now named on the Covers line of the group that prevents it, in groups A–D below, or in the TS-only table at the end. Where a report showed a gap, that group's invariant grew by a sentence and the owning module in `modules.md` got the matching Must keep or Test.
+
 ### A. Mail addressed to something that is not a session
 - **Invariant:** `to` resolves through one resolver that knows sessions (id or callsign, on any machine), station roles and the person. A role ("prs", "prs-lead") goes to whoever holds that role, or waits until someone does, and the person's name becomes an ask. A stale, removed or truncated id is refused once with a typed reason (`Unknown`, `Unreachable`, `Gone`) and the live candidates closest to it. The same refused send from the same sender is one log group with a count, not a new failure each time. Test: send to a role, a removed id and a truncated id 50 times each; the role send is delivered, and each of the other two leaves one group with count 50.
 - **Where:** core, mail.
@@ -271,7 +273,7 @@ Covered means a ticket's fix answers the report and the report was filed before 
 ### B. One bad read still fails the whole pass
 - **Invariant:** A failure while reading outside data, or another scarf's data, belongs to its own item, whatever its message says. A decode error from an external tool (bad UTF-8, a bad escape, cut-off JSON) shrinks or skips that item. A scarf never parses another scarf's state file; it asks the owning scarf through a typed read, so a shape change there cannot stop its loop. Test: feed the PRs tick one item with invalid UTF-8 and the Backlog tick a roster with one unknown entry; both passes finish, and the bad item is reported once.
 - **Where:** PRs scarf (external tool reads); Backlog to Workers (roster read).
-- **Reports:** 162 (alpha.174, after UPK-146: the fix matched error text, and a new encoding error got past it), 97 (2).
+- **Reports:** 162 (alpha.174, after UPK-146: the fix matched error text, and a new encoding error got past it), 97, 145 (3). In 145 a loop failed every pass on a session that no longer exists; a reference to a gone session is that item's `Gone`, never the pass's failure.
 - **Rust:** redo group 21's fix. Classify read failures by type (`ReadError::Decode`/`Timeout`/`Shape`), never by matching stderr text. Cross-scarf reads go through the owner's API.
 
 ### C. Revive and move skip the delivery seam
@@ -281,10 +283,10 @@ Covered means a ticket's fix answers the report and the report was filed before 
 - **Rust:** redo. Model revive and move as a delivery whose mode comes from the transport's capabilities (`queue`/`followUp`/`steer`), not as a separate prompt call.
 
 ### D. Cancellation regressions on paths a fix did not reach
-- **Invariant:** Group 7, for every hook kind. A scarf's health run ends within the grace after cancellation, as its pass does.
+- **Invariant:** Group 7, for every hook kind. A scarf's health run ends within the grace after cancellation, as its pass does. A call forwarded to another machine carries the cancel across the link, and its remote scope ends within the same grace.
 - **Where:** scarf runtime; Upkeep.
-- **Reports:** 83. Filings on 10-27, after UPK-111 landed, show the Upkeep health run overrunning the grace again (1).
-- **Rust:** covered by group 7's structural cancellation if health runs are scopes the runtime owns. Add a single cancel test table over every hook kind (pass, health, action, judge, core call), so a new kind cannot be missed.
+- **Reports:** 83. Filings on 10-27, after UPK-111 landed, show the Upkeep health run overrunning the grace again; 182 and 183 are action calls forwarded to the devbox that outlived the grace (3).
+- **Rust:** covered by group 7's structural cancellation if health runs are scopes the runtime owns. Add a single cancel test table over every hook kind (pass, health, action, judge, core call, forwarded call), so a new kind cannot be missed.
 
 ### E. Authored checks get explicit first-run input
 - **Invariant:** A monitor's first check receives an explicit "no previous result", never an absent value. A check that throws when it is added is refused to its author with the error and the line, and is not logged as a station failure.
@@ -303,3 +305,8 @@ Covered means a ticket's fix answers the report and the report was filed before 
 |---|---|
 | 85 | Station code called a session verb that the running daemon did not have yet (station and daemon versions out of step). Ported stations compile into the daemon. |
 | 167 | Install-gate tests depended on a wall-clock budget and on a slow property test under load. The rule (inject the clock) is already in `inject-io-interfaces`. |
+| 46 | The setup carry rewrote tracked paths in a person's git checkout into links. Tend never changes a program's setup and carries only Tend-owned state (port-rebuild, the carry run lines). |
+| 48 | A TS install-gate test that timed by real time under shard load. TS tooling; the rule (inject the clock) is in `inject-io-interfaces`. |
+| 147 | Builders' station sync into the setup checkout left new shared files uncommitted. Station sync and the setup carry are dropped; scarves compile into the daemon. |
+| 188 | The Retrospective loop ignoring its stop signal. Retrospective is dropped (fix-retro); the cancel rule for every other loop is group 7. |
+| 201 | A ladder-crossing write after a station reload broke the TS atomic-reload test. Station reload is dropped; one atomic write is D1's commit (as UPK-235). |

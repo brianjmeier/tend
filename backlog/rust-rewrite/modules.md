@@ -1016,6 +1016,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a rule touches only its own route (b92424153, UPK-212).
 - Must keep: The runtime owns the shutting-down fact (c1e708ec3).
 - Must keep: A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting; an overrun names the step it was at (UPK-236).
+- Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
 
 #### D4 `registry` · core · M · wave 1
@@ -1046,6 +1047,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Ports: `D/conversations/conversation-host.ts` (incl. :2143), `message-delivery.ts`, `conversation-handoff.ts`, `fanout.ts`, `conversation-stream.ts`, `conversation-state.ts:148`, `transcript-access.ts`, `conversation-pages.ts` · rows fix-chat, fix-lifecycle, port-slash, port-said, port-peers
 - Must keep: `stop` sends the interrupt before any other await and answers `{stopping, withdrawn}` at once; a stop during word delivery stops the turn those words start; a failed interrupt acknowledgement keeps the stop: resent after the grace, then the turn is put to rest without waiting on the conversation gate; the take-back runs afterwards and returns the words to the draft through the stream (3733daa8e, UPK-220).
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
+- Test: A program switch that does not settle within its deadline returns the session to its prior program, or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch (report 150).
 - Must not migrate: KI-1: `isStopLatched`; KI-C: revive and move as a separate prompt call; KI-9: a length cap per surface; re-reading a session's sent turns from disk on every call (0bfaa1af0, UPK-234); re-decoding a whole read for every transcript page (4616b2c12, UPK-224)
 
 #### D6 `models` · core · M · wave 1
@@ -1075,6 +1077,7 @@ pub struct Models; impl Models { pub fn resolve_spawn(&self, scarf: &ScarfId, pr
 - Must keep: Fences (F9): `decide`, pins and spawn resolution take the scarf's fence from Home settings; no rung outside it is ever walked, pinned or spawned on (46b45d128, 22c6bf747).
 - Test: A weekly mark survives a later five-hour mark on the same credential (8c567f7c3, UPK-201).
 - Test: A ladder written across a scarf's fence is refused naming the scarf, ladder, rung and why; the same crossing found at boot or after a migration rung shows on the scarf's Tendy and in Settings › Models (UPK-233).
+- Test: Configuring a scarf onto a ladder takes it off the seeded default ladder; re-applying the same configuration succeeds and changes nothing (report 203).
 - Must not migrate: KI-12: wording derived per surface; price caps (`model-limits.ts`); Brian's credentials, tags and reset times in core: they are his setup (46b45d128, UPK-221)
 
 #### D7 `diagnostics` · core · M · wave 1
@@ -1218,6 +1221,7 @@ pub fn admit(call: &Call, roster: &Roster, reg: &Registry, owners: &OwnerState) 
 - Ports: `C:1371-1404`, `D/sessions/grant-store.ts`, `grant-journal.ts`, `grant-call-projection.ts` · rows fix-grants
 - Test: A tool whose work runs on another machine stays listed through a link timeout or drop; a call then answers `Refused` naming the machine and its link state (4388bf28c, UPK-230; optional).
 - Test: A `tools/list` cancelled by a shutdown answers within the grace; nothing is let go (UPK-205).
+- Test: A session's own credential reaches `tools/list` and every verb its scarf lists, on every machine, for every scarf and every garden node; there is no separate declare step for a credential to be refused (reports 5, 6, 8, 11).
 - Must not migrate: KI-4: cached declarations patched by `movedFrom`/`holderFor`; KI-5: authority from caller input
 
 #### D20 `gardens` · core · M · wave 3
@@ -1301,6 +1305,8 @@ pub struct Asks; impl Asks { pub fn raise(&self, s: &SessionId, a: Ask) -> AskId
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; `FakePipe` links; manual clock.
 - Ports: `C:473-602`, `D/sessions/session-asks.ts:42`, `sign-in-asks.ts:37`, `open-asks.ts`, `packages/protocol/src/open-asks-wire.ts:5` · rows dec-asks, port-answer, port-askopen, port-secret, fix-open-asks, fix-withdraw-ask, dec-answer-by, dec-undo
 - Must keep: `asks.withdraw {ask, why}` is the raiser's alone (an agent its own, a rule its scarf's own); an answered ask stays answered; a withdrawn ask settles `by: asker` with the why and mails no one (UPK-194).
+- Must keep: An ask field with a display cap (an option's label, its consequence) is clipped at a character boundary by its constructor, the full text kept in the ask's detail; a capped field never refuses the ask (reports 100, 101).
+- Test: An ask whose option label and consequence run past their caps is raised, shows clipped text, and keeps the full text (reports 100, 101).
 - Must not migrate: KI-26: a press that silently does nothing when the asker is gone; asks left open after the condition that raised them cleared (UPK-194)
 
 #### D28 `gate` · core · M · wave 3
@@ -1420,10 +1426,13 @@ pub fn owes(pr: &PrFacts, rulings: &Rulings) -> Owed;   pub fn gates(pr: &PrFact
 - Ports: `stations/prs/station.ts:429` actions, `prs/facts.ts:353`, `prs/run-comment.ts:6`, `prs/obligations.ts:53`, `B/lib/pr-gates.ts`, `B/lib/prs-settings.ts:7-40` · rows dec-prs (verbs), fix-pr-stack (claims, progress comments, drafts), fix-pr-fix (owed), dec-pr-settings
 - Must keep: While a PR has an approval from someone other than its author, its commented reviews, standalone comments and threads owe nothing and go to follow-ups; change requests, red CI, conflicts, promotion, a refused rebase and an asked fix still owe (adce76ccc, UPK-214).
 - Must keep: A draft GitHub reports CONFLICTING, neither promoted nor asked to fix, owes only its conflict (d83e05c85, UPK-204).
+- Must keep: A review bot's standalone comment, failure reply or not, never makes a fix owed; only its formal reviews and inline threads count; the bot nudge only posts a comment (report 44).
+- Must keep: The report verb's input offers only the outcomes the caller's current work can file; a mismatched outcome is refused naming the ones it takes, and no brief asks for an outcome its work cannot file (reports 9, 10).
 - Test: An approved PR with CI running, one bot comment and one open thread owes nothing, so no Builder push dismisses the approval (adce76ccc, UPK-214).
 - Test: A request review carrying the words verdict requests and records its source; a lookalike reason is refused with the ask route (UPK-186).
 - Test: Text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192).
-- Must not migrate: KI-5 (UPK-64): a verb that forgot scoping; leases, the lease book, the lock keeper (KI-16 lease parts); KI-18: rulings hard-coded instead of declared
+- Test: resolve, reply, dismiss and every other write that takes a GitHub node id check each id against the named PR's threads, reviews or comments in its managed repository, and refuse a foreign id per item, touching nothing outside the PR (report 43).
+- Must not migrate: KI-5 (UPK-64): a verb that forgot scoping; leases, the lease book, the lock keeper (KI-16 lease parts); KI-18: rulings hard-coded instead of declared; a bot comment counted as review feedback that starts a fix (report 44)
 
 #### T5 `unblock` · tool · M · wave 1
 
@@ -1597,6 +1606,7 @@ pub fn scarf() -> Scarf;   // code-only; picks github::pulls, pr::claim, pr::pro
 - Ports: `B/lib/pr-restacks.ts`, `stampTickets`, `prs/rules.ts` · rows dec-prs, fix-pr-stack
 - Must keep: One PR read that doesn't answer in 45 s skips that PR for this tick, with a log line (f66658faa, UPK-226).
 - Test: A GitHub write that fails for one PR (a self-review reconcile, a revise) troubles that PR only; the pass goes on (UPK-192).
+- Test: A tick whose state names a session that is gone gets `Gone` for that item, drops the reference and finishes the pass (report 145).
 - Must not migrate: Leases, the lease book, the lock keeper (KI-16 lease parts)
 
 #### S6 `lander` · scarf · M · wave 3
@@ -1625,6 +1635,7 @@ pub fn scarf() -> Scarf;   // agent scarf; skills: fixing; picks pr, database, r
 - Ports: `stations/workers/station.ts:829`, `prs/briefs.ts:121` (`fixBrief`) · rows dec-workers, fix-pr-fix (fixing skill), fix-errands
 - Must keep: The fixing brief on an approved PR carries no comment or thread lines (adce76ccc, UPK-214).
 - Must keep: Rebase-only brief for a conflicting draft: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft (d83e05c85, UPK-204).
+- Must keep: A fix round rebases or force-pushes only for a conflict, a stack promotion or a refused rebase; a fix with nothing to change leaves the head alone (report 44).
 - Test: Every push on an ADR PR is held for Push, including a rebase-only pass (cfd70bb04).
 - Must not migrate: Workers' `pantry`/`tunnels` switches; revise requests
 
@@ -1704,6 +1715,7 @@ pub fn scarf() -> Scarf;   // code-only; picks safety-rules, verdicts, hours; ru
 - Adapters and fakes: Fake garden running the real T1, T11 and T12; a reviewer scripted through `safety.verdict`.
 - Ports: `stations/safety/station.ts:210-380`, `reviewer.ts`, `outage.ts` · rows dec-safety
 - Must keep: An agent's request review passes when its own Safety reviewer finds Brian's typed words in that agent's conversation naming those reviewers for that PR; the answer cites them (`Brian, in words to <callsign>: “…”`); mail, another agent's paraphrase or a goal never count; otherwise it is refused, pointing to an ask (UPK-186).
+- Must keep: A child session's calls are judged with its delegation brief and Brian's words in each ancestor session, up to the one he talks in, read from the session tree; a child Brian never spoke to is not judged as if nobody asked (report 27).
 - Must not migrate: The lease check; the lead's word; the 30-minute wait; the price ceiling
 
 #### S18 `safety-reviewer` · scarf · S · wave 2
