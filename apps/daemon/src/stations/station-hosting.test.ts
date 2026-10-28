@@ -2729,6 +2729,27 @@ describe("the walking skeleton", () => {
     expect(await host.invokeAction("reader", "floor", {})).toEqual({ fallback: { ...fallback, stations: ["reader"] } })
   })
 
+  test("a fenced station served by a ladder its fence refuses wears the crossing when it activates", async () => {
+    const { stationsRoot, host, writer } = await openWorld()
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
+    await writer.write((document) => ({ ...document, agents: { ladders: { default: { rungs: [{ program: "pi", account: "own" }], rules, stations: ["guarded"] } } } }))
+    await writeStationDirectory(stationsRoot, "guarded", `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "guarded", title: "Guarded", machine: local({ terminal }), agents: { programs: ["pi"], credentials: { pi: ["tag"] } },
+      })
+    `)
+    await host.tick()
+    expect(stationsOf(writer)[0].conditions).toEqual([{
+      kind: "ladder-crosses-fence",
+      detail: 'The station "Guarded" is served by the ladder "default" (pi · own), which its fence refuses: its rung 1 crosses it: pi on its own sign-in is outside its fence. Apply a ladder for "Guarded" whose rungs its fence admits in Settings › Agents.',
+    }])
+  })
+
   test("old actions keep dispatching until reload, then the new action answers", async () => {
     const { stationsRoot, host } = await openWorld()
     const source = (answer: string) => `

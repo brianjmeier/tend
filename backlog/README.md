@@ -385,6 +385,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-230 — A station's actions stay in a session's tools when a catalogue read fails](upkeep/issues/230-station-actions-survive-a-failed-catalogue-read.md) | bug | done |
 | [UPK-231 — A failed update prepare names why the running build could not be read, and tries again on the schedule](upkeep/issues/231-a-failed-prepare-names-its-cause-and-tries-again.md) | bug | done |
 | [UPK-232 — Every Pi session is told Tend's actions are in `codemode`, and `tool_code` does not reach them](upkeep/issues/232-pi-names-codemode-as-tends-place.md) | bug | done |
+| [UPK-233 — A ladder that a station's fence refuses is surfaced on the station and in its spawn refusal](upkeep/issues/233-a-ladder-its-fence-refuses-is-surfaced.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -20,6 +20,7 @@ import { laddersEdited } from "../../../../packages/protocol/src/agents-wire"
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AgentAccounts } from "./agent-accounts"
+import { withLadderCrossings } from "./ladder-crossings"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 import { ladderCrossing } from "./agent-fence"
 import { ladderNamesWithin } from "./agent-routing"
@@ -239,7 +240,7 @@ export const createAgentSettings = (options: {
       }
       const twice = servedTwice(next.ladders ?? {})
       if (twice !== undefined) speakably(twice)
-      return withPolicy(document, next)
+      return withLadderCrossings(withPolicy(document, next), (stationId) => options.stations.stationAgents({ stationId }).fence)
     })
   }
 

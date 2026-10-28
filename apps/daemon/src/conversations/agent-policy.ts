@@ -6,7 +6,7 @@ import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agent
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import type { AgentPolicyRecord, StateDocument } from "../state/state-document"
 import { catalogRowOf, choiceRefusal, isDeclaredDefaultUsable, type StationModelGate } from "./model-limits"
-import { allowed, type Fence } from "./agent-fence"
+import { allowed, ladderCrossing, refusalRouteOf, type Fence } from "./agent-fence"
 
 export type AgentLayers = {
   readonly explicit: AgentOverride
@@ -123,8 +123,30 @@ export const resolveStationLaunch = (
   const account = launch.choice.account ?? stationLadderOf(document.agents, station.stationId)?.rungs.find(rung => rung.program === launch.choice.program)?.account
   const resolved = account === undefined ? launch.choice : { ...launch.choice, account }
   const refusal = allowed(station.fence, resolved)
-  if (refusal !== undefined) speakably(`The station "${stationTitleOf(document, station)}" may not run ${choiceWordsOf(resolved)}: ${refusal}.`)
+  if (refusal !== undefined) speakably(ladderRefusalOf(document, station, resolved) ?? `The station "${stationTitleOf(document, station)}" may not run ${choiceWordsOf(resolved)}: ${refusal}.`)
   return { ...launch, choice: resolved }
+}
+
+const credentialWordsOf = (route: AgentChoice): string => `${route.program} · ${route.account ?? OWN_ACCOUNT}`
+
+/** Why the ladder serving a station cannot launch within its fence, as the
+ *  sentence the person reads; nothing when it can or none serves it. */
+export const servingCrossingOf = (document: StateDocument, stationId: string, fence: Fence): string | undefined => {
+  const serving = stationLadderNamed(document.agents, stationId)
+  if (serving === undefined) return undefined
+  const crossing = ladderCrossing(fence, serving.ladder)
+  if (crossing === undefined) return undefined
+  const title = document.stations.find((candidate) => candidate.id === stationId)?.title ?? stationId
+  const rungs = serving.ladder.rungs.map(credentialWordsOf).join(", ")
+  return `The station "${title}" is served by the ladder "${serving.name}" (${rungs}), which its fence refuses: ${crossing}. Apply a ladder for "${title}" whose rungs its fence admits in Settings › Agents.`
+}
+
+const ladderRefusalOf = (document: StateDocument, station: StationAgents, route: AgentChoice): string | undefined => {
+  const ladder = stationLadderOf(document.agents, station.stationId)
+  if (ladder === undefined) return undefined
+  const { onRefusal } = ladder
+  const routes = onRefusal === undefined ? ladder.rungs : [...ladder.rungs, ...ladder.rungs.map((rung) => refusalRouteOf(onRefusal, rung))]
+  return routes.some((candidate) => isSameAccount(candidate, route)) ? servingCrossingOf(document, station.stationId, station.fence) : undefined
 }
 
 const stationTitleOf = (document: StateDocument, station: StationAgents): string =>

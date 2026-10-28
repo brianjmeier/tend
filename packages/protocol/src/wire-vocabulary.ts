@@ -131,6 +131,7 @@ export const FRAME_TRAITS = Object.freeze({
   reconnecting: { word: "Reconnecting", failure: null, thrown: false, busy: true, recovery: null },
   "reload-failing": { word: "Build failed", failure: "code", thrown: false, busy: false, recovery: "reload" },
   "settings-refused": { word: "Needs settings", failure: "settings", thrown: false, busy: false, recovery: "configure" },
+  "ladder-crosses-fence": { word: "Ladder refused", failure: "settings", thrown: false, busy: false, recovery: null },
   "unpinned-activation": { word: "Not pinned", failure: null, thrown: false, busy: false, recovery: "retry" },
   "program-missing": { word: "Missing program", failure: null, thrown: false, busy: false, recovery: "retry" },
   "adapter-failing": { word: "Adapter failing", failure: null, thrown: false, busy: false, recovery: "retry" },

@@ -90,6 +90,7 @@ import {
   unpinnedActivationMessage,
 } from "../runtime/product-copy"
 import { toJsonPaint, type MutationLease, type SessionVerbs, type SessionStart } from "../sessions/tend-handle"
+import { withLadderCrossings } from "../conversations/ladder-crossings"
 import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, stationAgentsOf, stationLadderOf } from "../conversations/agent-policy"
 import { ALLOW_EVERYTHING, type Fence } from "../conversations/agent-fence"
 import {
@@ -1075,6 +1076,14 @@ export const startStationHosting = (options: {
         return next === undefined ? rest : { ...rest, launchPreview: next }
       })
       return changed ? { ...document, stations } : undefined
+    })
+  }
+
+  const publishLadderCrossings = async (): Promise<void> => {
+    if (!admitting()) return
+    await writer.writeIfChanged(document => {
+      const next = withLadderCrossings(document, fenceOf)
+      return next === document ? undefined : next
     })
   }
 
@@ -2232,6 +2241,7 @@ export const startStationHosting = (options: {
       for (const { activation } of remoteRetiring) {
         void activation.retire().catch(reportRetirementFailure)
       }
+      await publishLadderCrossings().catch(reportReconciliationFailureSafely)
       return { document: published, receipt }
     } catch (error) {
       if (!committed) await Promise.allSettled(prepared.map(activation => activation.discard()))
