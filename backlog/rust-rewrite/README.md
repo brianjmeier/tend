@@ -24,9 +24,11 @@ This is the charter. It changes only by Brian's ruling.
 - **Settings** are Brian's buttons. They are set once in Home, and every new
   garden starts with Home's settings; a garden changes only what differs, and
   nothing is set again per garden.
-- **Home**: the top garden. Its **shared** scarves serve every garden; its
-  overseer tools stay Home's own. The Home Tendy is an agent in Home. Pantry,
-  Tunnels, GitHub (budget, PR verbs, placing PRs into gardens) and the
+- **Home**: the top garden. Its **shared** scarves serve every garden. No
+  tool belongs to a scarf: every tool is its own crate that any scarf can
+  pick, the overseer tools included. The Home Tendy is an agent in Home
+  wearing the Home scarf. Pantry,
+  Tunnels, GitHub (rate limit, PR verbs, placing PRs into gardens) and the
   Safety gate are code Tendies in Home. The Safety gate starts an agent Tendy
   wearing the Safety reviewer scarf for whatever its rules leave open.
 
