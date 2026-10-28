@@ -358,6 +358,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-203 — One routing module decides when a conversation leaves and comes back, and moves it up to the best free rung at every reset](upkeep/issues/203-one-routing-module-moves-up-to-the-best-free-rung.md) | bug | done |
 | [UPK-204 — PRs station rebases a conflicting draft on its own, rebase only](upkeep/issues/204-prs-rebases-a-conflicting-draft-on-its-own.md) | bug | done |
 | [UPK-205 — A cancelled tools listing stops waiting on station moves and declarations](upkeep/issues/205-a-cancelled-tools-listing-stops-waiting.md) | bug | done |
+| [UPK-206 — A session moved to another station lists that station's actions before its mail is spoken, and says so on its row when it can't](upkeep/issues/206-a-moved-session-lists-its-new-stations-actions-before-its-mail.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

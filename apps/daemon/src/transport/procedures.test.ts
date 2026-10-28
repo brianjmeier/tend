@@ -92,6 +92,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     draft: async (id: string, draft: string) => {
       drafts.push({ id, draft })
     },
+    markUnreachableActions: () => {},
   } as never)
   return {
     writer,
@@ -1423,6 +1424,22 @@ test("a session listing its Tend tools is what its first turn waits for", async 
   const as = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   let listed = false
   const waiting = sessions.whenToolsListed({ sessionId, token: "0123456789abcdef0123456789abcdef" }, new AbortController().signal).then(() => { listed = true })
+  await procedures.tools!({}, as)
+  await waiting
+  expect(listed).toBe(true)
+  await runtime.dispose(); await writer.close()
+})
+
+test("a peek at the catalogue is not the program listing its tools (R-306)", async () => {
+  const { writer, sessions, procedures } = await openWorld({}, true)
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fresh", launch: { executable: "sh" } })) as { id: string }).id
+  const as = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  let listed = false
+  const waiting = sessions.whenToolsListed({ sessionId, token: "0123456789abcdef0123456789abcdef" }, new AbortController().signal).then(() => { listed = true })
+  await procedures.tools!({ peek: true }, as)
+  await Promise.resolve()
+  expect(listed).toBe(false)
+  await expect(procedures.tools!({ peek: false }, as)).rejects.toThrow("peek: true")
   await procedures.tools!({}, as)
   await waiting
   expect(listed).toBe(true)

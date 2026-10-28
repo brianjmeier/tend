@@ -140,7 +140,7 @@ describe("tend mcp", () => {
     for (const [index, grant] of initialGrants.entries()) {
       await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-plan", for: "session", ...grant, epoch: `mcp-test-${index}` })
     }
-    sessions.wireConversations({ deliverMail: async () => {} } as never)
+    sessions.wireConversations({ deliverMail: async () => {}, markUnreachableActions: () => {} } as never)
     const offered: Record<string, string[]> = { workers: ["delegate", "triage"], prs: ["review"] }
     const inputs: Record<string, ActionTool["input"]> = {
       triage: { type: "object", additionalProperties: false, required: ["workerId"], properties: { workerId: { type: "string" } } },
@@ -718,6 +718,28 @@ describe("tend mcp", () => {
     expect(oldTools.map(({ name }) => name)).toContain("sessions.archive")
     const oldCall = await old.client.request("tools/call", { name: "sessions.draw", arguments: { card: { title: "still here" } } })
     expect(oldCall.result?.isError).toBeUndefined()
+  })
+
+  test("a move its client has not listed since is announced again on the next board change, until the client lists it (R-306)", async () => {
+    const { socketPath, writer, moveTo } = await daemon()
+    const { client, timers } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const namesOf = async () => ((await client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(await namesOf()).toContain("actions.workers.delegate")
+    const touch = () => writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
+    }))
+    await moveTo("prs")
+    await client.notice("notifications/tools/list_changed")
+    await touch()
+    timers.runOut()
+    await client.notice("notifications/tools/list_changed")
+    expect(await namesOf()).not.toContain("actions.workers.delegate")
+    await touch()
+    timers.runOut()
+    await expect(Promise.race([client.notice("notifications/tools/list_changed").then(() => "again"), client.request("tools/list", {}).then(() => "settled")])).resolves.toBe("settled")
   })
 
   test("a board change that leaves the scope alone is not announced", async () => {

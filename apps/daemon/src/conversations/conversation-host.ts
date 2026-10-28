@@ -1076,6 +1076,7 @@ export type ConversationHost = {
   ): Promise<ConversationPromptAnswer>
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   markBusyStuck(id: string, reason: ProgramBusyReason): void
+  markUnreachableActions(id: string, unreachable: boolean): void
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
@@ -1679,6 +1680,13 @@ export const createConversationHost = (options: {
     return { ...summary, statusLine: STUCK_LINES[reason] }
   }
 
+  const unreachableActions = new Set<string>()
+
+  const UNREACHABLE_LINE = clipGlanceLine("It can't reach its station's actions: its program lists none of them.")
+
+  const unreachableOver = (entry: Running, summary: ConversationSummary): ConversationSummary =>
+    unreachableActions.has(entry.sessionId) ? { ...summary, statusLine: UNREACHABLE_LINE } : summary
+
   const agentWaitOf = (held: HeldForAgent): AgentWait =>
     held.until === null && held.limit.window === SIGNED_OUT_WINDOW ? { until: null, waitsFor: "sign-in" } : { until: held.until }
 
@@ -1687,7 +1695,7 @@ export const createConversationHost = (options: {
     standing: SummaryStanding,
   ): Promise<void> => {
     const held = entry.heldForAgent
-    const summarized = stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop))
+    const summarized = unreachableOver(entry, stuckOver(entry, withStop(summarizeConversation(entry.state, entry.kept), entry.stop)))
     const summary: ConversationSummary = held === undefined ? summarized : { ...summarized, waitingForAgent: agentWaitOf(held) }
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
@@ -3840,6 +3848,13 @@ export const createConversationHost = (options: {
     writeSummaryReported(entry)
   }
 
+  const markUnreachableActions = (id: string, unreachable: boolean): void => {
+    if (unreachable) unreachableActions.add(id)
+    else unreachableActions.delete(id)
+    const entry = running.get(id)
+    if (entry !== undefined) writeSummaryReported(entry)
+  }
+
   const canSteer = (id: string): boolean => {
     const transport = transportOf(id)
     return transport !== undefined && transport.deliveries.includes("steer")
@@ -5694,6 +5709,7 @@ export const createConversationHost = (options: {
     prompt: admittedStart(prompt),
     deliverMail: admittedStart(deliverMail),
     markBusyStuck,
+    markUnreachableActions,
     canSteer,
     draft: admitted(draft),
     keepAlive: admitted(setKeepAlive),

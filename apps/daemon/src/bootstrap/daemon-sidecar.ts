@@ -951,6 +951,7 @@ const boot = bootDaemonWithRollback({
       snapshots: snapshotProjections.desktop,
       gatewaySnapshots: snapshotProjections.phone,
       subscribeToolChanges: sessions.subscribeToolChanges,
+      subscribeRelists: sessions.subscribeRelists,
       agentToolInputs: agentToolInputsOf({
         surfaceOf: sessions.toolSurfaceOf,
         actionToolsRevision: hosting.actionToolsRevision,

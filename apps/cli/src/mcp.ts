@@ -80,7 +80,7 @@ const scopeText = (entries: readonly CatalogueEntry[]): string => answerText({ t
 /** The scope as the daemon states it now; undefined while it settles. */
 const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | undefined> => {
   try {
-    return scopeText(await api.catalogue(signal))
+    return scopeText(await api.peek(signal))
   } catch (error) {
     return isCredentialRefusal(error) ? scopeText([]) : undefined
   }
@@ -163,6 +163,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   const refreshStop = new AbortController()
   let refreshing = Promise.resolve()
   let shown: readonly CatalogueEntry[] = []
+  let shownScope: string | undefined
   let owed = false
   let chases = 0
   let stopChase: (() => void) | undefined
@@ -180,7 +181,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
           owed = false
           chases = 0
         }
-        if (scope !== undefined && scope !== known) {
+        if (scope !== undefined && (scope !== known || (shownScope !== undefined && scope !== shownScope))) {
           known = scope
           for (const server of servers) server.sendToolListChanged()
         }
@@ -203,6 +204,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   const show = (entries: readonly CatalogueEntry[]): readonly CatalogueEntry[] => {
     shown = entries
     known = scopeText(entries)
+    shownScope = known
     return entries
   }
 

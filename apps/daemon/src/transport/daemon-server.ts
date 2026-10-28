@@ -250,6 +250,7 @@ export const startDaemonServer = async (options: {
   snapshots?: SnapshotSource
   gatewaySnapshots?: SnapshotSource
   subscribeToolChanges?: (listener: () => void) => () => void
+  subscribeRelists?: (listener: (sessionId: string) => void) => () => void
   agentToolInputs?: (sessionId: string) => string | undefined
   agentBridgeClosed?: (child: { readonly sessionId: string; readonly token: string }) => void
   procedures: Record<string, Procedure>
@@ -666,13 +667,18 @@ export const startDaemonServer = async (options: {
       const caller = await callerForUnstoredCall({ kind: "agent", token })
       const procedure = Object.hasOwn(procedures, "tools") ? procedures.tools : options.resolveProcedure?.("tools")
       if (caller === undefined || procedure === undefined) return "unreadable"
-      const answer = await runProcedure("tools", procedure, {}, executionFor(caller, signal))
+      const answer = await runProcedure("tools", procedure, { peek: true }, executionFor(caller, signal))
       return createHash("sha256").update(JSON.stringify(answer)).digest("hex")
     }
-    return (changed) => ({
-      ...watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report, timers: options.clock }),
-      hungUp: () => options.agentBridgeClosed?.({ sessionId: identity.sessionId, token }),
-    })
+    return (changed) => {
+      const list = watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report, timers: options.clock })
+      const stopRelists = options.subscribeRelists?.((sessionId) => { if (sessionId === identity.sessionId) changed() }) ?? (() => {})
+      return {
+        poke: list.poke,
+        stop: () => { list.stop(); stopRelists() },
+        hungUp: () => options.agentBridgeClosed?.({ sessionId: identity.sessionId, token }),
+      }
+    }
   }
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", agentToolFeed: ((changed: () => void) => AgentToolFeed) | undefined) => {
@@ -973,7 +979,7 @@ export const startDaemonServer = async (options: {
       const starting = authorization.kind === "agent"
         ? options.resolveStartingAgent?.(authorization.token)
         : undefined
-      if (name === "tools" && Object.keys(input).length === 0 && starting !== undefined) {
+      if (name === "tools" && Object.keys(input).every((key) => key === "peek") && starting !== undefined) {
         trace?.stage("authorization", "ok", { caller: "agent" })
         return Response.json({ tools: [] })
       }

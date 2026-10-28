@@ -1160,8 +1160,9 @@ export const buildProcedures = (options: {
     options.updateLine.report(line)
   }
   procedures.tools = async (input, execution) => {
-    const body = expectRecord(input, "tools")
-    if (Object.keys(body).length > 0) speakably("tools takes no input.")
+    const body = expectOnly(input, "tools", ["peek"])
+    if (body.peek !== undefined && body.peek !== true) speakably("tools takes only peek: true, for a read its program is not shown.")
+    const isShown = body.peek !== true
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
@@ -1274,8 +1275,10 @@ export const buildProcedures = (options: {
       })
       const declaredActions = options.actionTools({ kind: "agent", stationId: holder })
       const discoveredActions = projectAgentActionTools(declaredActions, grants)
-      options.sessions.noteToolsListed(caller.sessionId)
-      options.sessions.noteActionsListed(caller.sessionId, holder, declaredActions.map(({ name }) => name), discoveredActions.map(({ name }) => name))
+      if (isShown) {
+        options.sessions.noteToolsListed(caller.sessionId)
+        options.sessions.noteActionsListed(caller.sessionId, holder, declaredActions.map(({ name }) => name), discoveredActions.map(({ name }) => name))
+      }
       return {
         tools: [
           ...discoveredAgentTools,

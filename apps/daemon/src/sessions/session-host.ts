@@ -518,6 +518,7 @@ export type ConversationCustody = {
   ): Promise<ConversationPromptAnswer>
   deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   markBusyStuck(id: string, reason: ProgramBusyReason): void
+  markUnreachableActions(id: string, unreachable: boolean): void
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -634,8 +635,11 @@ export type SessionHost = {
   judgeProgramCall(sessionId: string, request: ProgramCallRequest, stop: AbortSignal | null): Promise<ProgramCallAnswer>
   judgeTendTool(sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer>
   noteToolsListed(sessionId: string): void
-  /** Warns once per session whose station declares actions when its listing holds none of them. */
+  /** Records the station a session's program last listed for; a listing that holds none of its
+   *  station's declared actions faults the session's row until a listing holds one. */
   noteActionsListed(sessionId: string, stationId: string, declared: readonly string[], listed: readonly string[]): void
+  /** Hears each ask for a moved session's program to list its tools again. */
+  subscribeRelists(listener: (sessionId: string) => void): () => void
   noteBridgeClosed(child: ConversationChild): void
   whenToolsListed(child: ConversationChild, abandon: AbortSignal): Promise<void>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
@@ -824,7 +828,10 @@ export const createSessionHost = (options: {
     port: {
       readinessOf: (stationId, session) => mailReadinessOf(stationId, session),
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
-      deliverMail: (id, message, delivery, when) => conversationsOr().deliverMail(id, message, delivery, when),
+      deliverMail: async (id, message, delivery, when) => {
+        await whenRelisted(id)
+        return conversationsOr().deliverMail(id, message, delivery, when)
+      },
       markBusyStuck: (id, reason) => conversationCustody?.markBusyStuck(id, reason),
     },
   })
@@ -1412,6 +1419,9 @@ export const createSessionHost = (options: {
       if (!next.has(id)) {
         conversationPager.forget(id)
         gate.sessionLeft(id)
+        listedStations.delete(id)
+        relistGivenUp.delete(id)
+        if (unreachableActions.delete(id)) conversationCustody?.markUnreachableActions(id, false)
       }
     }
     boardSessionIds = next
@@ -1479,13 +1489,66 @@ export const createSessionHost = (options: {
   const noteToolsListed = (sessionId: string): void => {
     toolListingWaiters.get(sessionId)?.hear("listed")
   }
-  const warnedActionless = new Set<string>()
-  const noteActionsListed = (sessionId: string, stationId: string, declared: readonly string[], listed: readonly string[]): void => {
-    if (declared.length === 0 || listed.some((name) => declared.includes(name)) || warnedActionless.has(sessionId)) return
-    warnedActionless.add(sessionId)
-    const warn = options.warn ?? caution
-    warn(`[tend] the session "${sessionId}" in "${stationId}" lists none of its station's actions (${String(declared.length)} declared); it was granted none of them.`)
+  const listedStations = new Map<string, string>()
+  const relistGivenUp = new Map<string, string>()
+  const unreachableActions = new Set<string>()
+  const relistListeners = new Set<(sessionId: string) => void>()
+  const relistWaiters = new Map<string, Set<() => void>>()
+  const liveHolderOf = (sessionId: string): string | undefined =>
+    writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId && session.alive))?.id
+  const owesListing = (sessionId: string): boolean => {
+    const listed = listedStations.get(sessionId)
+    const holder = liveHolderOf(sessionId)
+    return listed !== undefined && holder !== undefined && listed !== holder && relistGivenUp.get(sessionId) !== holder
   }
+  const askRelist = (sessionId: string): void => {
+    for (const listener of relistListeners) {
+      try { listener(sessionId) }
+      catch (error) { report("[tend] a tool relisting subscriber failed:", error) }
+    }
+  }
+  const markUnreachable = (sessionId: string, stationId: string, line: string): void => {
+    unreachableActions.add(sessionId)
+    const warn = options.warn ?? caution
+    warn(`[tend] the session "${sessionId}" in "${stationId}" ${line}`)
+    conversationCustody?.markUnreachableActions(sessionId, true)
+  }
+  const noteActionsListed = (sessionId: string, stationId: string, declared: readonly string[], listed: readonly string[]): void => {
+    const moved = listedStations.get(sessionId) !== stationId
+    listedStations.set(sessionId, stationId)
+    if (moved) relistGivenUp.delete(sessionId)
+    if (!owesListing(sessionId)) for (const hear of relistWaiters.get(sessionId) ?? []) hear()
+    const reaches = declared.length === 0 || listed.some((name) => declared.includes(name))
+    if (reaches) {
+      if (unreachableActions.delete(sessionId)) conversationCustody?.markUnreachableActions(sessionId, false)
+      return
+    }
+    if (unreachableActions.has(sessionId) && !moved) return
+    markUnreachable(sessionId, stationId, `lists none of its station's actions (${String(declared.length)} declared); it was granted none of them.`)
+  }
+  const whenRelisted = async (sessionId: string): Promise<void> => {
+    if (!owesListing(sessionId)) return
+    const holder = liveHolderOf(sessionId)!
+    const heard = Promise.withResolvers<"listed" | "given-up">()
+    const hear = () => heard.resolve("listed")
+    const waiters = relistWaiters.get(sessionId) ?? new Set<() => void>()
+    waiters.add(hear)
+    relistWaiters.set(sessionId, waiters)
+    try {
+      askRelist(sessionId)
+      const listing = await withDeadline<"listed" | "given-up">(heard.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => "given-up" })
+      if (listing === "given-up" && owesListing(sessionId) && liveHolderOf(sessionId) === holder) {
+        relistGivenUp.set(sessionId, holder)
+        markUnreachable(sessionId, holder, `had not listed its tools ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds after it moved here; it cannot reach its station's actions, and its mail no longer waits for them.`)
+      }
+    } finally {
+      waiters.delete(hear)
+      if (waiters.size === 0) relistWaiters.delete(sessionId)
+    }
+  }
+  scope.own(writer.subscribe(() => {
+    for (const sessionId of listedStations.keys()) if (owesListing(sessionId)) askRelist(sessionId)
+  }))
   const noteBridgeClosed = (child: ConversationChild): void => {
     const waiter = toolListingWaiters.get(child.sessionId)
     if (waiter?.token === child.token) waiter.hear("bridge-closed")
@@ -4255,6 +4318,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     judgeTendTool,
     noteToolsListed,
     noteActionsListed,
+    subscribeRelists: (listener) => {
+      if (!scope.accepting) return () => {}
+      relistListeners.add(listener)
+      return () => { relistListeners.delete(listener) }
+    },
     noteBridgeClosed,
     whenToolsListed,
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null, null, null),

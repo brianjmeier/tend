@@ -21,7 +21,7 @@ import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
+import { createSessionHost, FIRST_TURN_TOOLS_MS, type HostingPort, type SessionHost } from "./session-host"
 import { createMailDelivery, MAIL_BUSY_STUCK_MS, MAIL_READY, MAIL_WAKE_SLOW_MS, MailPutToRest, type MailReadiness } from "./mail-delivery"
 import {
   createSessionMail,
@@ -3238,5 +3238,146 @@ describe("mail to a session whose program rests while its record says it runs (R
     expect(lane.warned).toHaveLength(1)
     expect(lane.reported).toEqual([])
     expect(lane.live()).toEqual([])
+  })
+})
+
+describe("a conversation moved to another station lists that station's actions before its mail is spoken", () => {
+  const DECLARED: Readonly<Record<string, readonly string[]>> = {
+    workers: ["actions.workers.delegate"],
+    planner: ["actions.planner.plan", "actions.planner.review"],
+  }
+
+  const holderOf = (world: World, id: string): string =>
+    world.writer.current().stations.find((station) => station.sessions.some((session) => session.id === id))!.id
+
+  const settle = async (): Promise<void> => {
+    for (let round = 0; round < 50; round += 1) await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+
+  const programBridge = (world: World, id: string, lists: (stationId: string) => readonly string[]) => {
+    let isCompacting = false
+    let asked = 0
+    let owed = false
+    const list = (): void => {
+      owed = false
+      const stationId = holderOf(world, id)
+      world.host.noteToolsListed(id)
+      world.host.noteActionsListed(id, stationId, DECLARED[stationId]!, lists(stationId))
+    }
+    world.host.subscribeRelists((sessionId) => {
+      if (sessionId !== id) return
+      asked += 1
+      if (isCompacting) return
+      owed = true
+    })
+    return {
+      list,
+      asked: () => asked,
+      owed: () => owed,
+      compacting: (on: boolean) => { isCompacting = on },
+    }
+  }
+
+  const liveConversation = async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const spoken: string[] = []
+    const faults: string[] = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async (_id: string, message: string) => { spoken.push(message); return { spoken: Promise.resolve() } },
+      markUnreachableActions: (sessionId: string, unreachable: boolean) => { faults.push(`${sessionId} ${String(unreachable)}`) },
+    } as never)
+    return { world, id, spoken, faults }
+  }
+
+  test("a session listing Workers' actions is moved to Planner, asked to list again, and its mail is spoken only after it lists Planner's", async () => {
+    const { world, id, spoken } = await liveConversation()
+    const bridge = programBridge(world, id, (stationId) => DECLARED[stationId]!)
+    bridge.list()
+
+    await world.host.userVerbs().move(id, "planner")
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "the PRs brief" }, asUser)
+    await settle()
+    expect(bridge.owed()).toBe(true)
+    expect(spoken).toEqual([])
+
+    bridge.list()
+    await world.host.mailDelivery.settled()
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toContain("the PRs brief")
+  })
+
+  test("a move that lands while the program is compacting still asks it to list again once compaction ends", async () => {
+    const { world, id, spoken } = await liveConversation()
+    const bridge = programBridge(world, id, (stationId) => DECLARED[stationId]!)
+    bridge.list()
+
+    bridge.compacting(true)
+    await becomeConversation(world, id, { status: "compacting", revision: 5 })
+    await world.host.userVerbs().move(id, "planner")
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "after compaction" }, asUser)
+    await settle()
+    expect(bridge.asked()).toBeGreaterThan(0)
+    expect(bridge.owed()).toBe(false)
+
+    bridge.compacting(false)
+    await becomeConversation(world, id, { status: "idle", revision: 6 })
+    await settle()
+    expect(bridge.owed()).toBe(true)
+    expect(spoken).toEqual([])
+
+    bridge.list()
+    await world.host.mailDelivery.settled()
+    expect(spoken).toHaveLength(1)
+  })
+
+  test("a program that lists none of its new station's actions after listing again gets a fault on its row", async () => {
+    const { world, id, faults } = await liveConversation()
+    const bridge = programBridge(world, id, (stationId) => stationId === "workers" ? DECLARED.workers! : [])
+    bridge.list()
+    expect(faults).toEqual([])
+
+    await world.host.userVerbs().move(id, "planner")
+    await settle()
+    expect(bridge.owed()).toBe(true)
+    bridge.list()
+    expect(faults).toEqual([`${id} true`])
+  })
+
+  test("a second move checks the listing again", async () => {
+    const { world, id, faults } = await liveConversation()
+    const bridge = programBridge(world, id, () => [])
+    bridge.list()
+    expect(faults).toEqual([`${id} true`])
+
+    await world.host.userVerbs().move(id, "planner")
+    await settle()
+    bridge.list()
+    expect(faults).toEqual([`${id} true`, `${id} true`])
+
+    const fixed = programBridge(world, id, (stationId) => DECLARED[stationId]!)
+    await world.host.userVerbs().move(id, "workers")
+    await settle()
+    expect(fixed.owed()).toBe(true)
+    fixed.list()
+    expect(faults).toEqual([`${id} true`, `${id} true`, `${id} false`])
+  })
+
+  test("a program that never lists again is waited for no longer than the deadline, and its row says it cannot reach its station's actions", async () => {
+    const { world, id, spoken, faults } = await liveConversation()
+    const bridge = programBridge(world, id, (stationId) => DECLARED[stationId]!)
+    bridge.list()
+
+    await world.host.userVerbs().move(id, "planner")
+    await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", when: "now", body: "never listed" }, asUser)
+    await settle()
+    expect(spoken).toEqual([])
+    const deadline = world.scheduled.find((entry) => entry.delayMs === FIRST_TURN_TOOLS_MS && !entry.cleared)!
+    deadline.callback()
+    await world.host.mailDelivery.settled()
+    expect(spoken).toHaveLength(1)
+    expect(faults).toEqual([`${id} true`])
   })
 })

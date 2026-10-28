@@ -2334,6 +2334,24 @@ describe("the conversation host", () => {
     await until(() => host.transcript(id)?.busy === null && glanceOf() === undefined ? true : undefined, "the glance line cleared")
   })
 
+  test("a session whose program cannot reach its station's actions says so on its glance line until it can (R-306)", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person",
+      displayName: "Moved fixer",
+      program: fakeProgram,
+      prompt: { message: "hello", voice: PERSON },
+    })
+    await until(() => (host.transcript(id)?.status === "idle" ? true : undefined), "the initial settle")
+    const glanceOf = (): string | undefined => {
+      const run = recordOf(writer, id)?.run
+      return run?.kind === "conversation" ? run.summary.statusLine : undefined
+    }
+    host.markUnreachableActions(id, true)
+    await until(() => glanceOf() === "It can't reach its station's actions: its program lists none of them." ? true : undefined, "the fault line")
+    host.markUnreachableActions(id, false)
+    await until(() => glanceOf() === undefined ? true : undefined, "the fault line cleared")
+  })
+
   test("compaction is the program's own busy word until the program finishes it", async () => {
     const { host, writer } = await world()
     const release = join(fixtureDirectory("tend-compact-release-"), "release")

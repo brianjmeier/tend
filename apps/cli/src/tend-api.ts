@@ -79,6 +79,9 @@ export type TendApi = {
   readonly fetch: UnixFetch
   /** The catalogue this speaker may call, asked afresh. */
   catalogue(signal?: AbortSignal): Promise<CatalogueEntry[]>
+  /** The same catalogue, read for the bridge's own bookkeeping: the daemon
+   *  does not take it as the program listing its tools. */
+  peek(signal?: AbortSignal): Promise<CatalogueEntry[]>
   /** One call of a catalogue procedure: invocation-stamped when it acts
    *  (`mint` names the replay key), unstamped when it reads. */
   call(
@@ -124,6 +127,7 @@ export const openTendApi = (options: {
     socketPath: options.socketPath,
     fetch,
     catalogue: async (signal) => decodeCatalogue(await client.rpc("tools", {}, signal === undefined ? {} : { signal })),
+    peek: async (signal) => decodeCatalogue(await client.rpc("tools", { peek: true }, signal === undefined ? {} : { signal })),
     call: (name, input, { mint, deadlineMs, signal }) => {
       const invocationId = kindOf(name) === "verb" ? mint() : undefined
       const stamped = invocationId === undefined ? input : { ...input, invocationId }
