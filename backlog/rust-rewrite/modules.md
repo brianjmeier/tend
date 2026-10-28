@@ -2,7 +2,7 @@
 
 This file owns the rewrite's build order and parallelism. It splits the plan ([gardens-build-plan.md](gardens-build-plan.md)) and every port verdict ([port-rebuild.md](port-rebuild.md)) into modules that separate agents build at the same time. The model is [README "The model"](README.md#the-model-decided-by-brian-2026-10-28); the shape rules are the module-design skill. Nothing here re-decides a verdict.
 
-**93 modules** in six waves, plus two composition roots. Up to **38 agents** can run in wave 1. The critical path is C3 → C7 → D15 → D11 → D26 → D32 → R2 (the world, the repository port, worktrees, sessions, mail, boot and handover, then the Rust daemon passing `tests/acceptance`).
+**94 modules** in six waves, plus two composition roots. Up to **38 agents** can run in wave 1. The critical path is C3 → C7 → D15 → D11 → D26 → D32 → R2 (the world, the repository port, worktrees, sessions, mail, boot and handover, then the Rust daemon passing `tests/acceptance`).
 
 ## How agents build this
 
@@ -22,7 +22,7 @@ This file owns the rewrite's build order and parallelism. It splits the plan ([g
 | 0b | The SDK, program and machine ports, the app's view contract | C5, C6, C7, C8 | 4 (4 contract) |
 | 1 | Everything that needs only contracts: app foundation, native crates, adapters, the first core modules, most tools | A1, A2, A3, A4, A5, N1, N2, N3, N4, P1, P2, P3, P4, P5, P6, P7, D1, D2, D3, D4, D5, D6, D7, D8, D10, D15, T1, T2, T5, T6, T7, T8, T10, T11, T12, T13, T14, S19 | 38 (5 app, 4 native crate, 7 adapter, 10 core, 11 tool, 1 scarf) |
 | 2 | App regions and the desktop shell, sessions and the stores built on state, the PR tool, the scarves whose tools are ready | A6, A8, A9, A10, A11, A12, A13, A14, A15, A16, D11, D13, D14, D16, D17, T3, S2, S11, S13, S15, S17, S18, S20 | 23 (10 app, 5 core, 1 tool, 7 scarf) |
-| 3 | App screens that sit on regions, the core that sits on sessions, the scarves that pick wave 2 tools | A17, A18, A19, A20, A21, A22, A23, D19, D20, D21, D24, D26, D27, D28, D29, D30, S3, S6, S8, S9, S10 | 21 (7 app, 9 core, 5 scarf) |
+| 3 | App screens that sit on regions, the core that sits on sessions, the scarves that pick wave 2 tools | A24, A17, A18, A19, A20, A21, A22, A23, D19, D20, D21, D24, D26, D27, D28, D29, D30, S3, S6, S8, S9, S10 | 22 (8 app, 9 core, 5 scarf) |
 | 4 | Monitors (they wake through mail), comments, and boot with the blue-green handover | D23, D31, D32 | 3 (3 core) |
 | roots | One integrator per wave edits only R1 and R2 | R1, R2 | 1 |
 
@@ -119,6 +119,7 @@ flowchart LR
   end
   subgraph W3["Wave 3"]
     direction TB
+    A24["A24 windows"]
     A17["A17 take-over"]
     A18["A18 comments"]
     A19["A19 palette"]
@@ -156,6 +157,8 @@ flowchart LR
   C3 --> C7
   C2 --> C8
   N1 --> A6
+  A4 --> A24
+  A6 --> A24
   A2 --> A8
   A3 --> A8
   A4 --> A8
@@ -267,7 +270,7 @@ flowchart LR
   classDef t fill:#f4e9eb,stroke:#ac606d,color:#292430
   classDef r fill:#f6e8e6,stroke:#a64743,color:#292430
   class C1,C2,C3,C4,C5,C6,C7,C8 c
-  class A1,A2,A3,A4,A5,A6,A8,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
+  class A1,A2,A3,A4,A5,A6,A24,A8,A9,A10,A11,A12,A13,A14,A15,A16,A17,A18,A19,A20,A21,A22,A23 a
   class N1,N2,N3,N4 a
   class P1,P2,P3,P4,P5,P6,P7 p
   class D1,D2,D3,D4,D5,D6,D7,D8,D10,D11,D13,D14,D15,D16,D17,D19,D20,D21,D23,D24,D26,D27,D28,D29,D30,D31,D32 k
@@ -295,6 +298,7 @@ flowchart LR
 | A4 | `board` | App | M | 1 | C2, C8 |
 | A5 | `face` | App | M | 1 | C8 |
 | A6 | `desktop-shell` | App | M | 2 | N1, C1, C3 |
+| A24 | `windows` | App | M | 3 | A4, A6 |
 | A8 | `home-regions` | App | M | 2 | A2, A3, A4, A5 |
 | A9 | `asks` | App | L | 2 | A2, A3, A4, C1 |
 | A10 | `transcript` | App | M | 2 | A3, A4, C1 |
@@ -585,7 +589,7 @@ The one renderer: grid areas from each region, a container query that stacks und
 
 - `tend-app/src/board/` · depends on C2, C8 · old app slice 2
 - Adapters and fakes: Fixture `Filled` boards; WebKit at 1280 and 390 px.
-- Ports: `renderer/shell/Sidebar.tsx:259`, `PaneTree.tsx:224`, `renderer/app/DetachedBoardWindow.tsx:75` (all replaced) · rows rebuild-canvas, dec-camera, drop-panes, drop-detached
+- Ports: `kit/board.tsx` (replaced) · rows rebuild-canvas, dec-camera
 
 #### A5 `face` · core · M · wave 1
 
@@ -611,6 +615,20 @@ pub async fn connect(sup: &Supervisor, build: BuildId) -> Result<Client, Skew>;
 - `tend-app/src/desktop/{shell,daemon}.rs` · depends on N1, C1, C3 · old app slice 0, 15
 - Adapters and fakes: Fake `Files` and a temp-dir `Install` from C3; fake supervisor; a skewed build id shows the warning.
 - Ports: `native/tend-shell/src/desktop/mod.rs`, `apps/desktop/src/tauri-client.ts:46` · rows dec-desktop, port-skew, dec-supervision
+
+#### A24 `windows` · core · M · wave 3
+
+Tabs, splits and windows, and every window equally powerful. A window holds tabs; a tab holds a split tree of panes; each pane shows one board (Home, a garden, an agent's board with its chat region). Opening a board replaces the pane, or opens it as a new split, tab or window. Any tab, split or pane can be dragged to another window, into a new window, or back; no window is a lesser "detached" kind. Each window's tabs and splits are saved in the Rust app's own data directory and restored at launch. The phone shows one pane at a time, with tabs as the switcher.
+
+```rust
+pub struct Layout { pub windows: Vec<WindowLayout> }   pub struct WindowLayout { pub tabs: Vec<Tab>, pub active: usize }   pub enum Split { Pane(BoardPath), Row(Vec<(Split, f32)>), Column(Vec<(Split, f32)>) }
+#[component] pub fn Window(id: WindowId) -> Element;   pub fn move_to(layout: &mut Layout, what: Piece, to: Target);
+```
+
+- `tend-app/src/windows/` · depends on A4, A6 · old app slice 15
+- Adapters and fakes: Pure layout tests for open, split, close and move between windows; fake `Files` for save and restore; WebKit at 1280 px with two windows and a split.
+- Ports: `renderer/shell/PaneTree.tsx:224`, `kit/panes.tsx:14`, `renderer/app/DetachedBoardWindow.tsx:75` (rebuilt so every window is equal) · rows rebuild-windows
+- Must not migrate: A detached window that can hold only one tab; the tab strip snapping back to the active tab while scrolled (report 50)
 
 #### A8 `home-regions` · core · M · wave 2
 
@@ -1889,7 +1907,7 @@ The board renderer still comes first: A4 is in wave 1 with the catalog, and ever
 | 12 | Plan grid region | A15 `plan-grid` |
 | 13 | Settings template | A20 `settings-agents`, A21 `settings-machines` |
 | 14 | Updater and install handover | N3 `update-core`, A16 `updater` |
-| 15 | Desktop shell | A6 `desktop-shell` |
+| 15 | Desktop shell, tabs, splits and windows | A6 `desktop-shell`, A24 `windows` |
 | 16 | Phone runtime | N2 `line`, A22 `pairing`, A23 `phone` |
 
 ## Forks decided (Brian, 2026-10-28)

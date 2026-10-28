@@ -76,7 +76,7 @@ the Safety reviewer, Upkeep.
 |---|---|---|
 | `kit/rows.tsx:673-880` | `PrRow`, `LandingBar`, `LANDING_STEPS` = CI, Review, Rebase, Merge | A generic row with a stepped bar; PR words go to the GitHub and Lander scarves |
 | `packages/protocol/src/station-view-surface.ts:157-246` | Allows `PrRow`, `LandingBar`, `Intake*`, `Carry*` in views | The catalog lists generic components only |
-| `kit/panes.tsx:14` | A `"prs"` tab kind | Goes with panes (dropped) |
+| `kit/panes.tsx:14` | A `"prs"` tab kind | A tab holds boards, not kinds (rebuild-windows) |
 | `renderer/shell/SettingsPage.tsx:510` | Copy names Workers, Pull requests, Tunnels | Lists the installed scarves |
 | `renderer/shell/s2-draws.generated.ts` | Unused Workers and PRs draws | Delete |
 | `D/machines/machine-ssh.ts:61`, `D/machines/sign-in-watch.ts:22`, `native/…/google_cloud_authentication.rs` | gcloud error text and config folder | A devbox link adapter (Rebuild 5) |
@@ -356,8 +356,7 @@ layer above it is rebuilt. Revisit the relay line after launch.
 | drop-fork | Fork a session | `C:737-817` `sessions.fork` | Rarely used in the app. Dropped. |
 | drop-requests-panel | Station requests panel | `kit/request-list.tsx:162` | Gardens hand off by role; a refusal is the hand-off's answer. |
 | drop-intake | Intake form | `kit/intake.tsx:16` | Asks and pages cover it. |
-| drop-detached | Detached board windows | `renderer/app/DetachedBoardWindow.tsx:75` | The board path replaces them. |
-| drop-panes | Sidebar, panes, splits, tabs | `renderer/shell/Sidebar.tsx:259`, `PaneTree.tsx:224` | Boards and the breadcrumb replace them. A Garden board shows every agent at once. |
+| drop-sidebar | Sidebar | `renderer/shell/Sidebar.tsx:259` | The breadcrumb navigates inside a pane. Tabs, splits and windows stay (rebuild-windows). |
 | drop-shells | Shells station | `stations/shells/station.ts:11` | Take over gives a terminal. Add a Shell button on Settings › Machines if it is missed. |
 | drop-station-builder | Station builder | `examples/stations/station-builder/tend.station.ts:53` | Agents manage scarves directly. |
 | drop-templates | Template stations | `examples/stations/{planner,pr-babysitters,pr-reviewers,files,delivery-*}` | Default scarves replace them. |
@@ -404,3 +403,5 @@ layer above it is rebuilt. Revisit the relay line after launch.
 | dec-supervision | Daemon supervision, LaunchAgent, rearm | `native/…/daemon.rs:443` | Plain crates. | [README.md](README.md) 2026-10-27 |
 | dec-desktop | Single instance, window state, Dock, links, traffic lights | `native/…/desktop/mod.rs` | Rewritten on Dioxus/wry/tao. | [README.md](README.md) 2026-10-27 |
 | dec-deeplinks | Deep links | `native/tend-shell/src/mobile.rs:27` | Rewritten on Dioxus. | [README.md](README.md) 2026-10-27 |
+
+**Rebuild: tabs, splits and windows, every window equal (rebuild-windows, Brian 2026-10-28).** A window holds tabs; a tab splits into panes; each pane shows one board. Any tab, split or pane moves between windows, into a new window or back; no window is a lesser detached kind that holds one tab. Layouts are saved per window and restored at launch. Sources: `renderer/shell/PaneTree.tsx:224`, `kit/panes.tsx:14`, `renderer/app/DetachedBoardWindow.tsx:75`. Module A24.
