@@ -110,6 +110,8 @@ test("a sign-in start carries its key and address; its status is one of three", 
   expect(decodeAgentSignInStarted({ key: "k-1", url: "https://auth.openai.com/device", userCode: "ABCD-EFGH", child: 42 }))
     .toEqual({ key: "k-1", url: "https://auth.openai.com/device", userCode: "ABCD-EFGH" })
   expect(decodeAgentSignInStatus({ state: "pending" })).toEqual({ state: "pending" })
+  expect(decodeAgentSignInStatus({ state: "checking", startOver: true, code: "abc" })).toEqual({ state: "checking", startOver: true })
+  expect(() => decodeAgentSignInStatus({ state: "checking" })).toThrow("The agents answer was refused.")
   expect(decodeAgentSignInStatus({ state: "failed", detail: "The code was refused.", code: "abc" })).toEqual({ state: "failed", detail: "The code was refused." })
   expect(() => decodeAgentSignInStatus({ state: "done" })).toThrow("The agents answer was refused.")
   expect(() => decodeAgentSignInStarted({ key: "k-1" })).toThrow("The agents answer was refused.")

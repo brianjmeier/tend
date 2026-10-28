@@ -6,6 +6,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import {
   openAgentAccounts,
+  CHECKING_START_OVER_MS,
   redactedSignInOutput,
   SIGN_IN_DEADLINE_MS,
   type AgentAccounts,
@@ -500,6 +501,99 @@ describe("signing in", () => {
       state: "failed",
       detail: "The Claude Code sign-in was not finished within 10 minutes.",
     })
+  })
+
+  const silentClaude = () => {
+    const written: string[] = []
+    const signals: string[] = []
+    const exited = Promise.withResolvers<number>()
+    let output!: ReadableStreamDefaultController<Uint8Array>
+    let errors!: ReadableStreamDefaultController<Uint8Array>
+    const spawn: SignInSpawn = () => ({
+      stdout: new ReadableStream({ start(controller) {
+        output = controller
+        controller.enqueue(new TextEncoder().encode(CLAUDE_URL + "\nPaste code here if prompted > "))
+      } }),
+      stderr: new ReadableStream({ start(controller) { errors = controller } }),
+      stdin: { write: (text: string) => { written.push(text); return 0 }, flush: () => 0, end: () => 0 },
+      exited: exited.promise,
+      kill: (signal?: number | NodeJS.Signals) => {
+        signals.push(String(signal ?? "SIGTERM"))
+        output.close()
+        errors.close()
+        exited.resolve(143)
+      },
+    })
+    const say = (text: string) => errors.enqueue(new TextEncoder().encode(text))
+    const exit = (code: number) => { output.close(); errors.close(); exited.resolve(code) }
+    return { spawn, written, signals, say, exit }
+  }
+
+  test("Claude: a code that gets no answer turns the sign-in to checking, then offers a start over; a second code hears it is still checking", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
+    const child = silentClaude()
+    const accounts = await open({ timers: clock, spawn: child.spawn })
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    const answered = accounts.completeSignIn(started.key, "copied-from-another-page")
+
+    expect(child.written).toEqual(["copied-from-another-page\n"])
+    expect(accounts.signInStatus(started.key)).toEqual({ state: "checking", startOver: false })
+    await expect(accounts.completeSignIn(started.key, "second-code")).rejects.toThrow(
+      "This sign-in is still checking its first code; press Start over for a new link.",
+    )
+    expect(clock.pending()).toContain(CHECKING_START_OVER_MS)
+    expect(await driven(clock, answered)).toEqual({ state: "checking", startOver: true })
+    expect(accounts.signInStatus(started.key)).toEqual({ state: "checking", startOver: true })
+    await expect(accounts.completeSignIn(started.key, "third-code")).rejects.toThrow("still checking its first code")
+  })
+
+  test("Claude: a rejection Claude prints after the code settles the sign-in failed with Claude's own words, even while the child stays", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const child = silentClaude()
+    const accounts = await open({ spawn: child.spawn })
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    const answered = accounts.completeSignIn(started.key, "stale-code")
+    child.say("OAuth error: Invalid authorization code\n")
+
+    expect(await answered).toEqual({ state: "failed", detail: "OAuth error: Invalid authorization code" })
+    expect(child.signals.length).toBeGreaterThan(0)
+  })
+
+  test("Claude: a child that prints a rejection and exits 1 settles failed with that text", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const child = silentClaude()
+    const accounts = await open({ spawn: child.spawn })
+    await accounts.add("claude-code", "work")
+    const started = await accounts.beginSignIn("claude-code", "work")
+
+    const answered = accounts.completeSignIn(started.key, "stale-code")
+    child.say("That code was not accepted\n")
+    child.exit(1)
+
+    expect(await answered).toEqual({ state: "failed", detail: "That code was not accepted" })
+  })
+
+  test("Claude: starting over while a code is checking stops that child and offers a new run under a new key", async () => {
+    await installFake("claude", STUCK_CLAUDE_SCRIPT)
+    const child = silentClaude()
+    const fresh = silentClaude()
+    const children = [child, fresh]
+    const accounts = await open({ spawn: (argv, options) => children.shift()!.spawn(argv, options) })
+    await accounts.add("claude-code", "work")
+    const first = await accounts.beginSignIn("claude-code", "work")
+    void accounts.completeSignIn(first.key, "copied-from-another-page")
+
+    const restarted = await accounts.beginSignIn("claude-code", "work")
+
+    expect(child.signals[0]).toBe("SIGTERM")
+    expect(await accounts.signInSettled(first.key)).toEqual({ state: "failed", detail: "A newer sign-in replaced this one." })
+    expect(restarted.key).not.toBe(first.key)
+    expect(accounts.signInStatus(restarted.key)).toEqual({ state: "pending" })
   })
 
   test("the daemon's drain stops a pending sign-in", async () => {

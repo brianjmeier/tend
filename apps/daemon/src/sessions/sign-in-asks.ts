@@ -10,7 +10,7 @@ import {
   type SignInPurpose,
 } from "../../../../packages/protocol/src/session-ask"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
-import { SignInAlreadyAnswered, type AgentAccounts } from "../conversations/agent-accounts"
+import { SignInStillChecking, type AgentAccounts } from "../conversations/agent-accounts"
 import type { SignedOutNotice } from "../conversations/conversation-host"
 import type { Report } from "../runtime/report"
 import type { SessionRecord } from "../state/state-document"
@@ -110,8 +110,9 @@ export const createSignInAsks = (options: {
     if (run === null) return refusedAfterRestart(slot, SIGN_IN_ENDED)
     const shown = handed.get(slotOf(slot))
     if (shown !== undefined && shown !== run.key) return speakably(SIGN_IN_ENDED)
-    const status = await accounts.completeSignIn(run.key, values[0]!).catch((error: unknown) =>
-      error instanceof SignInAlreadyAnswered ? accounts.signInSettled(run.key) : Promise.reject(error))
+    const answered = await accounts.completeSignIn(run.key, values[0]!).catch((error: unknown) =>
+      error instanceof SignInStillChecking ? accounts.signInSettled(run.key) : Promise.reject(error))
+    const status = answered.state === "checking" ? await accounts.signInSettled(run.key) : answered
     if (status.state === "signed-in") return
     return refusedAfterRestart(slot, refusedCode(status.state === "failed" ? status.detail : "it did not finish"))
   }

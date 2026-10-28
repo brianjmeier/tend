@@ -25,10 +25,11 @@ import { writeOwnerFile } from "../state/owner-file"
 import { SCHEDULED_AT } from "./agent-availability"
 
 export { OWN_ACCOUNT }
-export class SignInAlreadyAnswered extends Error {
-  constructor() { super("That sign-in already has its code.") }
+export class SignInStillChecking extends Error {
+  constructor() { super("This sign-in is still checking its first code; press Start over for a new link.") }
 }
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
+export const CHECKING_START_OVER_MS = 20 * 1000
 
 export type Exhaustion = { readonly window: string; readonly until: string | null }
 
@@ -57,6 +58,7 @@ export type SignInStarted = { readonly key: string; readonly url: string; readon
 
 export type SignInStatus =
   | { readonly state: "pending" }
+  | { readonly state: "checking"; readonly startOver: boolean }
   | { readonly state: "signed-in" }
   | { readonly state: "failed"; readonly detail: string }
 
@@ -94,6 +96,7 @@ const CODE_AT_MOST = 4096
 const ADDRESS = /https:\/\/[^\s"'<>]+/
 const USER_CODE = /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/
 const TERMINAL_CONTROL = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g
+const REJECTION = /\b(?:invalid|expired|error|failed|denied|rejected|not accepted|unauthori[sz]ed)\b/i
 const CLOSED_MESSAGE = "The account registry is closed; no sign-in can start."
 
 const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT"
@@ -224,10 +227,13 @@ const signInStateOf = async (home: string, program: HomeAccounts): Promise<Accou
   return "signed-out"
 }
 
-const lastLineOf = (output: string): string => {
-  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "")
-  return lines[lines.length - 1] ?? "no output"
-}
+const linesOf = (output: string): readonly string[] =>
+  output.replace(TERMINAL_CONTROL, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "")
+
+const lastLineOf = (output: string): string => linesOf(output).at(-1) ?? "no output"
+
+const rejectionIn = (output: string): string | undefined =>
+  output.endsWith("\n") ? linesOf(output).find((line) => REJECTION.test(line)) : undefined
 
 const REDACTION = "•••"
 const ANY_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)\]'"<>]+/gi
@@ -467,7 +473,15 @@ export const openAgentAccounts = async (options: {
     })
     let output = ""
     let answered = ""
+    let afterCode: number | undefined
+    let rejected: string | undefined
     const offer = Promise.withResolvers<Offer>()
+    const startOver = Promise.withResolvers<SignInStatus>()
+    const heardAfterCode = (): void => {
+      if (afterCode === undefined || rejected !== undefined) return
+      rejected = rejectionIn(output.slice(afterCode))
+      if (rejected !== undefined) void kill().catch(reportFailure(`[tend] the ${kind.label} sign-in for "${name}" could not be stopped after its code was refused:`, report))
+    }
     const read = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
       const decoder = new TextDecoder()
       const reader = stream.getReader()
@@ -475,6 +489,7 @@ export const openAgentAccounts = async (options: {
         if (output.length < OUTPUT_LIMIT) output += decoder.decode(read.value, { stream: true })
         const offered = offerIn(output, kind)
         if (offered !== undefined) offer.resolve(offered)
+        heardAfterCode()
       }
     }
     const drained = Promise.all([read(child.stdout), read(child.stderr)])
@@ -486,6 +501,7 @@ export const openAgentAccounts = async (options: {
     }
     const verdictOf = (code: number): SignInStatus => {
       if (code === 0) return { state: "signed-in" }
+      if (rejected !== undefined) return { state: "failed", detail: redactedSignInOutput(rejected, answered) }
       if (stoppedDetail !== undefined) return { state: "failed", detail: stoppedDetail }
       return { state: "failed", detail: redactedSignInOutput(lastLineOf(output), answered) }
     }
@@ -515,11 +531,18 @@ export const openAgentAccounts = async (options: {
       status: { state: "pending" },
       settled,
       answer: async (code) => {
-        if (answered !== "") throw new SignInAlreadyAnswered()
+        if (answered !== "") throw new SignInStillChecking()
         answered = code
+        afterCode = output.length
+        run.status = { state: "checking", startOver: false }
+        timers.setTimeout(() => {
+          if (run.status.state !== "checking") return
+          run.status = { state: "checking", startOver: true }
+          startOver.resolve(run.status)
+        }, CHECKING_START_OVER_MS)
         child.stdin.write(`${code}\n`)
         await child.stdin.end()
-        return settled
+        return Promise.race([settled, startOver.promise])
       },
       stop: async (detail) => {
         stoppedDetail = detail
@@ -573,7 +596,7 @@ export const openAgentAccounts = async (options: {
   const completeSignIn = async (key: string, code: string): Promise<SignInStatus> => {
     const run = runOf(key)
     if (run.kind.isDeviceFlow) speakably(`${run.kind.label} completes its device sign-in on its own; ask for its status.`)
-    if (run.status.state !== "pending") speakably("That sign-in has already ended.")
+    if (run.status.state === "signed-in" || run.status.state === "failed") speakably("That sign-in has already ended.")
     const trimmed = typeof code === "string" ? code.trim() : ""
     if (trimmed === "" || trimmed.length > CODE_AT_MOST) speakably(`A sign-in code must be a non-empty string of at most ${CODE_AT_MOST} characters.`)
     return run.answer(trimmed)

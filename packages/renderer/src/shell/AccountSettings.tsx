@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, StateDot, type DotState } from "../../../kit/src/index"
 import { SIGNED_OUT_WINDOW } from "../../../tend/src/handle"
@@ -49,7 +49,9 @@ const credentialWordsOf = (program: string): string => (credentialKindOf(program
 
 const accountKeyOf = (row: Pick<AgentAccountRow, "program" | "name">): string => `${row.program}/${row.name}`
 
-type SignIn = { readonly account: string; readonly started: AgentSignInStarted }
+type Checking = { readonly startOver: boolean }
+
+type SignIn = { readonly row: AgentAccountRow; readonly started: AgentSignInStarted; readonly checking: Checking | null }
 
 export function AccountSettings({
   machine,
@@ -73,6 +75,7 @@ export function AccountSettings({
   const zone = useViewerZone()
   const [scheduling, setScheduling] = useState<{ readonly account: string; readonly at: string; readonly zone: string } | null>(null)
   const [signIn, setSignIn] = useState<SignIn | null>(null)
+  const currentKey = useRef<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
@@ -93,25 +96,31 @@ export function AccountSettings({
   }
 
   const settle = (state: "signed-in" | { readonly detail: string }) => {
+    currentKey.current = null
     setSignIn(null)
     if (state !== "signed-in") setFailure(state.detail)
     onChanged()
   }
 
-  const settleOn = (status: AgentSignInStatus) => {
+  const settleOn = (key: string, status: AgentSignInStatus) => {
+    if (currentKey.current !== key) return
     if (status.state === "signed-in") settle("signed-in")
     if (status.state === "failed") settle({ detail: status.detail })
+    if (status.state === "checking") setSignIn((current) => (current?.started.key === key ? { ...current, checking: { startOver: status.startOver } } : current))
   }
 
-  const waitingKey = signIn?.started.userCode === undefined ? null : signIn.started.key
+  const isWatched = signIn !== null && (signIn.started.userCode !== undefined || signIn.checking !== null)
+  const waitingKey = isWatched ? signIn.started.key : null
   useEffect(() => {
     if (waitingKey === null) return
     let timer: unknown
     const poll = () => {
       timer = timers.setTimeout(() => {
         void agents.signInStatus(machine, waitingKey).then(
-          settleOn,
-          (error: unknown) => settle({ detail: refusalOf(error, "Tend could not read the sign-in.") }),
+          (status) => settleOn(waitingKey, status),
+          (error: unknown) => {
+            if (currentKey.current === waitingKey) settle({ detail: refusalOf(error, "Tend could not read the sign-in.") })
+          },
         )
         poll()
       }, pollMs)
@@ -123,13 +132,16 @@ export function AccountSettings({
   const begin = (row: AgentAccountRow) =>
     run(`sign-in:${accountKeyOf(row)}`, async () => {
       const started = await agents.beginSignIn(machine, row.program, row.name)
-      setSignIn({ account: accountKeyOf(row), started })
+      currentKey.current = started.key
+      setSignIn({ row, started, checking: null })
       openExternalHref(started.url)
     }, "Tend could not start the sign-in.")
 
   const complete = async (code: string): Promise<boolean> => {
     if (signIn === null) return false
-    return run(`sign-in:${signIn.account}`, async () => settleOn(await agents.completeSignIn(machine, signIn.started.key, code)), "Tend could not finish the sign-in.")
+    const { key } = signIn.started
+    setSignIn({ ...signIn, checking: { startOver: false } })
+    return run(`sign-in:${accountKeyOf(signIn.row)}`, async () => settleOn(key, await agents.completeSignIn(machine, key, code)), "Tend could not finish the sign-in.")
   }
 
   const remove = (row: AgentAccountRow) =>
@@ -169,16 +181,26 @@ export function AccountSettings({
   const pressSize = phone ? "touch" : "sm"
   const programs = [...new Set(accounts.map((account) => account.program))]
 
-  const signInPanel = (started: AgentSignInStarted) => (
+  const checkingPanel = (account: AgentAccountRow, checking: Checking) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-meta text-muted">Checking the code…</span>
+      {checking.startOver ? <Press kind="quiet" size={pressSize} icon="external" onClick={() => void begin(account)}>Start over</Press> : null}
+    </div>
+  )
+
+  const codeEntry = (started: AgentSignInStarted) =>
+    started.userCode === undefined ? (
+      <SecretField label="Sign-in code" busy={busy !== null} autoFocus onSend={complete} />
+    ) : (
+      <p className="m-0 text-meta text-muted">
+        Enter the code <span className="font-mono text-ink">{started.userCode}</span> on that page; this row updates when the sign-in completes.
+      </p>
+    )
+
+  const signInPanel = ({ row: account, started, checking }: SignIn) => (
     <div className={cx("grid gap-2 py-2", phone && "px-4")} data-account-sign-in="">
       <Link href={started.url} variant="accent" onOpen={openExternalHref}>Open the sign-in page</Link>
-      {started.userCode === undefined ? (
-        <SecretField label="Sign-in code" busy={busy !== null} autoFocus onSend={complete} />
-      ) : (
-        <p className="m-0 text-meta text-muted">
-          Enter the code <span className="font-mono text-ink">{started.userCode}</span> on that page; this row updates when the sign-in completes.
-        </p>
-      )}
+      {checking === null ? codeEntry(started) : checkingPanel(account, checking)}
     </div>
   )
 
@@ -214,7 +236,7 @@ export function AccountSettings({
   const accountRow = (account: AgentAccountRow) => {
     const key = accountKeyOf(account)
     const isOwn = account.state === OWN_STATE
-    const isSigningIn = signIn?.account === key
+    const isSigningIn = signIn !== null && accountKeyOf(signIn.row) === key
     const canSignIn = account.state !== "tag" && (!isOwn || account.program === "claude-code")
     const dailyReset = dailyResetOf(account)
     return (
@@ -242,7 +264,7 @@ export function AccountSettings({
             <IconButton name="trash" label={`Remove ${account.name}`} size={13} box={24} tone="faint" busy={busy === `remove:${key}`} onClick={() => void remove(account)} />
           )}
         </div>
-        {isSigningIn && signIn !== null ? signInPanel(signIn.started) : null}
+        {isSigningIn && signIn !== null ? signInPanel(signIn) : null}
         {scheduling?.account === key ? schedulePanel(account, scheduling) : null}
       </div>
     )

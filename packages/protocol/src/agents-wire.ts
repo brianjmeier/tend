@@ -119,6 +119,7 @@ export type AgentSignInStarted = { readonly key: string; readonly url: string; r
 
 export type AgentSignInStatus =
   | { readonly state: "pending" }
+  | { readonly state: "checking"; readonly startOver: boolean }
   | { readonly state: "signed-in" }
   | { readonly state: "failed"; readonly detail: string }
 
@@ -291,7 +292,8 @@ export const decodeAgentSignInStarted = (value: unknown): AgentSignInStarted => 
 
 export const decodeAgentSignInStatus = (value: unknown): AgentSignInStatus => {
   const status = expectRecord(value, "sign-in")
-  const state = expectOneOf(status.state, ["pending", "signed-in", "failed"] as const, "state")
+  const state = expectOneOf(status.state, ["pending", "checking", "signed-in", "failed"] as const, "state")
   if (state === "failed") return { state, detail: expectString(status.detail, "detail") }
+  if (state === "checking") return { state, startOver: expectBoolean(status.startOver, "startOver") }
   return { state }
 }

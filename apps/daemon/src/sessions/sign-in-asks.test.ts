@@ -6,7 +6,7 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import { askCountsOf } from "../../../../packages/protocol/src/session-ask"
 import type { TendBoardSession } from "../../../../packages/protocol/src/client"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { SignInAlreadyAnswered, type SignInStatus } from "../conversations/agent-accounts"
+import { SignInStillChecking, type SignInStatus } from "../conversations/agent-accounts"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { projectStation, type SessionRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
@@ -27,6 +27,7 @@ afterEach(async () => {
 })
 
 const GOOD_CODE = "good-code-1234"
+const SLOW_CODE = "slow-code-1234"
 const SIGNED_OUT_WORDS = "Claude Code (your own account) is signed out on this machine."
 const SIGN_IN_QUESTION = "Sign in to Claude Code (your own account): open the sign-in page, sign in there, and paste the code it shows."
 const MOVED = { waits: false, assumption: "Work goes on with Pi (your own account)." } as const
@@ -82,10 +83,14 @@ const fakeAccounts = () => {
     pendingSignIn: async () => (pendingKey === undefined ? null : { key: pendingKey, url: runs.get(pendingKey)!.url }),
     completeSignIn: async (key, code) => {
       const run = runs.get(key) ?? speakably("No sign-in is known under that key.")
-      if (run.status.state !== "pending") return speakably("That sign-in has already ended.")
-      if (run.answered) throw new SignInAlreadyAnswered()
+      if (run.status.state === "signed-in" || run.status.state === "failed") return speakably("That sign-in has already ended.")
+      if (run.answered) throw new SignInStillChecking()
       run.answered = true
       await Promise.resolve()
+      if (code === SLOW_CODE) {
+        run.status = { state: "checking", startOver: true }
+        return run.status
+      }
       if (code !== GOOD_CODE) {
         finish(key, { state: "failed", detail: "invalid code" })
         return run.status
@@ -104,6 +109,7 @@ const fakeAccounts = () => {
     signedIn,
     marks,
     end: (key: string) => { finish(key, { state: "failed", detail: "ended" }) },
+    signIn: (key: string) => { finish(key, { state: "signed-in" }) },
     refuse: (words: string | undefined) => { refusal = words },
     signInFromSettings: () => { for (const listener of listeners) listener("claude-code", "own") },
     onSignedIn: (listener: (program: string, account: string) => void) => { listeners.push(listener) },
@@ -297,6 +303,18 @@ test("two codes at once: the one that finds the run already answered waits for i
   await Promise.all([answer(), answer()])
   expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
   expect(accounts.signedIn).toEqual(["claude-code/own"])
+})
+
+test("a code still being checked when the account offers a start over keeps the answer waiting for the sign-in's outcome", async () => {
+  const { host, stored, accounts } = await world()
+  await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
+  const ask = stored("s1").asks[0]!
+  const answered = host.userVerbs().answerAsk("s1", { ask: ask.id, values: [SLOW_CODE], source: { kind: "verb" } })
+  await Bun.sleep(0)
+  expect(stored("s1").asks[0]!.answer).toBeNull()
+  accounts.signIn("run-1")
+  await answered
+  expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
 })
 
 test("at boot a sign-in question whose account is no longer marked signed out is closed, and one still marked stays open", async () => {

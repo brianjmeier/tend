@@ -1,9 +1,10 @@
 import "../../test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
+import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
 
-import type { AgentAccountRow } from "../../../protocol/src/agents-wire"
+import type { AgentAccountRow, AgentSignInStatus } from "../../../protocol/src/agents-wire"
+import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { AccountSettings } from "./AccountSettings"
 import { ViewerZoneContext } from "./clock"
 import { testClock } from "../../../protocol/src/test-clock"
@@ -119,4 +120,49 @@ test("a key tag's daily reset is set beside it, and cleared the same way", async
   fireEvent.click(within(prs).getByRole("button", { name: "Resets daily 00:00 UTC" }))
   fireEvent.click(within(prs).getByRole("button", { name: "No daily reset" }))
   await waitFor(() => expect(calls.at(-1)).toEqual(["schedule", "local", "pi", "tend-prs", []]))
+})
+
+test("a code still being checked replaces the code field with Checking the code…, and offers Start over once the daemon does; a late answer from the old run is ignored", async () => {
+  const calls: unknown[][] = []
+  const statuses: AgentSignInStatus[] = [{ state: "checking", startOver: true }]
+  const oldRun = Promise.withResolvers<AgentSignInStatus>()
+  const agents = {
+    addAccount: async () => { throw new Error("no adding here") },
+    removeAccount: async () => {},
+    scheduleAccount: async () => { throw new Error("no schedule here") },
+    beginSignIn: async (machine: string, program: string, name: string) => {
+      calls.push(["begin", machine, program, name])
+      return { key: `k${calls.filter(([verb]) => verb === "begin").length}`, url: "https://claude.ai/oauth/authorize?code=true" }
+    },
+    completeSignIn: async (machine: string, key: string, code: string) => {
+      calls.push(["complete", machine, key, code])
+      return oldRun.promise
+    },
+    signInStatus: async (machine: string, key: string) => {
+      calls.push(["status", machine, key])
+      return statuses.shift() ?? { state: "pending" as const }
+    },
+  }
+  const { view, advanceSettled } = renderOnClock(
+    <AccountSettings machine="local" accounts={[{ program: "claude-code", name: "personal", state: "signed-out" }]} programLabel={(program) => LABELS[program] ?? program} agents={agents} onChanged={() => {}} pollMs={10} />,
+  )
+  const row = view.container.querySelector('[data-account-row="claude-code/personal"]') as HTMLElement
+  fireEvent.click(within(row).getByRole("button", { name: "Sign in" }))
+  const code = (await within(row).findByLabelText("Sign-in code")) as HTMLInputElement
+  fireEvent.input(code, { target: { value: "pasted-code" } })
+  fireEvent.keyDown(code, { key: "Enter" })
+
+  expect(await within(row).findByText("Checking the code…")).toBeDefined()
+  expect(within(row).queryByLabelText("Sign-in code")).toBeNull()
+  expect(within(row).queryByRole("button", { name: "Start over" })).toBeNull()
+
+  await advanceSettled(10)
+  fireEvent.click(await within(row).findByRole("button", { name: "Start over" }))
+  await waitFor(() => expect(calls).toContainEqual(["begin", "local", "claude-code", "personal"]))
+  expect(await within(row).findByLabelText("Sign-in code")).toBeDefined()
+  expect(calls.filter(([verb]) => verb === "begin")).toHaveLength(2)
+
+  await act(async () => { oldRun.resolve({ state: "failed", detail: "A newer sign-in replaced this one." }) })
+  expect(within(row).getByLabelText("Sign-in code")).toBeDefined()
+  expect(view.container.textContent).not.toContain("A newer sign-in replaced this one.")
 })
