@@ -109,8 +109,9 @@ the state document, per hosting daemon.
    and configuration does not live in the daemon. The ladders are the
    policy's `ladders`, each named and naming the stations it serves (amended
    2026-10-28, fallback case 4: `2026-10-28-agent-routing-and-credentials.md`),
-   edited in Settings › Agents and nowhere else; a station no ladder names
-   has no fallback (`stationLadderOf`). The write is
+   edited in Settings › Agents and nowhere else; one ladder may serve the
+   rest of the stations (R-352), and a station no ladder serves has no
+   fallback (`stationLadderOf`). The write is
    `agents.configure`, which names its machine and lands on that machine
    alone (amended 2026-10-09: each machine keeps its own policy, because
    what a program means differs by machine — the Mac's Pi is signed in to

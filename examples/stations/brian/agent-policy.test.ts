@@ -3,9 +3,10 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { decodeAgentPolicy, type AgentPolicyRecord } from "../../../apps/daemon/src/state/state-document"
 import { decide, ladderCrossing, markLeft, type Fence, type Standing } from "../../../apps/daemon/src/conversations/agent-routing"
-import type { ExhaustionLedger } from "../../../apps/daemon/src/conversations/agent-policy"
+import { stationLadderNamed, type ExhaustionLedger } from "../../../apps/daemon/src/conversations/agent-policy"
+import { ALLOW_EVERYTHING } from "../../../apps/daemon/src/conversations/agent-fence"
 import { credentialKindOf, OWN_ACCOUNT, type CredentialAvailability } from "../../../packages/tend/src/program-accounts"
-import { BUDGET_WINDOW, type AgentChoice } from "tend"
+import { BUDGET_WINDOW, REST_OF_STATIONS, namedStationsOf, type AgentChoice } from "tend"
 import { laddersEdited } from "../../../packages/protocol/src/agents-wire"
 import { PRS_AGENTS } from "./stations/prs/station"
 import { UPKEEP_AGENTS } from "./stations/upkeep/station"
@@ -81,7 +82,7 @@ test("every devbox ladder walking a Pi key probes that key, so a key whose budge
   }
 })
 
-test("the devbox names a default ladder on Pi's own Kimi for the stations no other ladder serves, leaving workflow stations to the machine default", () => {
+test("the devbox's default ladder is Pi's own Kimi and serves the rest, so a workflow station has it the moment it appears", () => {
   const { ladders } = policyOf(DEVBOX)
   expect(ladders!.default).toEqual({
     rungs: [{ program: "pi", account: OWN_ACCOUNT, model: { provider: "litellm", modelId: "fireworks/global/kimi-k3" }, effort: "medium" }],
@@ -92,23 +93,28 @@ test("the devbox names a default ladder on Pi's own Kimi for the stations no oth
       probes: [{ program: "pi", account: OWN_ACCOUNT, model: { provider: "litellm", modelId: "fireworks/global/deepseek-v4-1-flash" }, effort: "off", everyMinutes: 15 }],
     },
     onRefusal: { program: "pi", account: OWN_ACCOUNT, model: { provider: "litellm", modelId: "modal/us/kimi-k3" } },
-    stations: ["pantry", "retrospective", "safety", "shells"],
+    stations: REST_OF_STATIONS,
   })
   for (const machine of [MAC, DEVBOX]) {
-    const served = Object.values(policyOf(machine).ladders!).flatMap((ladder) => ladder.stations)
+    expect(ladderOf(machine, "default").stations, machine).toBe(REST_OF_STATIONS)
+    expect(stationLadderNamed(policyOf(machine), "wf-3f670f90-plan", ALLOW_EVERYTHING)?.name, machine).toBe("default")
+    const served = Object.values(policyOf(machine).ladders!).flatMap(namedStationsOf)
     expect(new Set(served).size, machine).toBe(served.length)
-    expect(served.filter((station) => station.startsWith("wf-")), machine).toEqual([])
   }
+  expect(stationLadderNamed(policyOf(DEVBOX), "workers", ALLOW_EVERYTHING)?.name).toBe("workers")
 })
 
-test("re-applying the devbox policy over the migration's seeded default, which serves every station, replaces it instead of serving Workers twice", () => {
+test("re-applying either machine's policy over a default that lists every station, or that already serves the rest, leaves default serving the rest and no station served twice", () => {
   const stationIds = readdirSync(join(import.meta.dir, "stations"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
-  const seeded = { default: { ...ladderOf(DEVBOX, "default"), stations: [...stationIds, "wf-review"] } }
-  const applied = laddersEdited(seeded, policyOf(DEVBOX).ladders!)
-  expect(() => decodeAgentPolicy({ ...policyOf(DEVBOX), ladders: applied }, DEVBOX)).not.toThrow()
-  expect(applied.default!.stations).toEqual(["pantry", "retrospective", "safety", "shells"])
-  const withoutDefault = Object.fromEntries(Object.entries(policyOf(DEVBOX).ladders!).filter(([name]) => name !== "default"))
-  expect(() => decodeAgentPolicy({ ...policyOf(DEVBOX), ladders: laddersEdited(seeded, withoutDefault) }, DEVBOX)).toThrow(/served by the ladders "default" and "workers"/)
+  for (const machine of [MAC, DEVBOX]) {
+    for (const stations of [[...stationIds, "wf-review"], REST_OF_STATIONS] as const) {
+      const applied = laddersEdited({ default: { ...ladderOf(machine, "default"), stations } }, policyOf(machine).ladders!)
+      expect(() => decodeAgentPolicy({ ...policyOf(machine), ladders: applied }, machine)).not.toThrow()
+      expect(applied.default!.stations, machine).toBe(REST_OF_STATIONS)
+    }
+  }
+  expect(() => decodeAgentPolicy({ ...policyOf(DEVBOX), ladders: { ...policyOf(DEVBOX).ladders!, spare: { ...ladderOf(DEVBOX, "us-only"), stations: REST_OF_STATIONS } } }, DEVBOX))
+    .toThrow(/The ladders "default" and "spare" both serve every other station/)
 })
 
 test("the Mac keeps Pi on its own ChatGPT plan as a rung, and no ladder on either machine crosses the PRs or Upkeep fence it serves", () => {
@@ -116,14 +122,14 @@ test("the Mac keeps Pi on its own ChatGPT plan as a rung, and no ladder on eithe
   expect(Object.values(mac).flatMap((ladder) => ladder.rungs).some((rung) => rung.program === "pi" && rung.account === undefined && rung.model !== undefined && "provider" in rung.model && rung.model.provider === "openai-codex")).toBe(true)
   const fences: Readonly<Record<string, Fence>> = { prs: PRS_AGENTS, upkeep: UPKEEP_AGENTS }
   for (const machine of [MAC, DEVBOX]) {
-    for (const [name, ladder] of Object.entries(policyOf(machine).ladders!)) {
-      for (const station of ladder.stations) {
-        const fence = fences[station]
-        if (fence !== undefined) expect(ladderCrossing(fence, ladder), `${machine} ${name} → ${station}`).toBeUndefined()
-      }
+    for (const [station, fence] of Object.entries(fences)) {
+      const serving = stationLadderNamed(policyOf(machine), station, fence)
+      if (serving !== undefined) expect(ladderCrossing(fence, serving.ladder), `${machine} ${serving.name} → ${station}`).toBeUndefined()
     }
   }
-  expect(Object.values(mac).some((ladder) => ladder.stations.includes("upkeep"))).toBe(true)
+  expect(stationLadderNamed(policyOf(MAC), "upkeep", UPKEEP_AGENTS)?.name).toBe("upkeep")
+  expect(stationLadderNamed(policyOf(MAC), "prs", PRS_AGENTS)).toBeUndefined()
+  expect(stationLadderNamed(policyOf(DEVBOX), "prs", PRS_AGENTS)?.name).toBe("prs")
 })
 
 test("a Workers conversation whose tend-base key spends its budget moves to tend-backup, and returns to tend-base at 00:00 UTC", () => {

@@ -26,7 +26,7 @@ import {
 } from "./wire-vocabulary"
 import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
-import { REFUSAL_RETURNS, RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentLadder, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
+import { REFUSAL_RETURNS, RELEASE_MINUTES_MAX, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, type AgentFallback, type AgentLadder, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
 import { PERMISSION_LIMIT_MAX, type AgentPermissions } from "../../tend/src/permissions"
 
 export type Refuse = (detail: string) => never
@@ -245,20 +245,28 @@ export const decodeAgentLadder = (value: unknown, where: string, refuse: Refuse)
   const ladder = expectRecord(value, where, refuse)
   expectKeys(ladder, ["rungs", "rules", "stations"], ["onRefusal"], where, refuse)
   const { stations, ...fallback } = ladder
+  if (stations === REST_OF_STATIONS) return { ...decodeAgentFallback(fallback, where, refuse), stations }
   if (!Array.isArray(stations) || !stations.every(isStationId) || new Set(stations).size !== stations.length) {
-    refuse(`${where}.stations must be an array of station ids, each named once`)
+    refuse(`${where}.stations must be "${REST_OF_STATIONS}" or an array of station ids, each named once`)
   }
   return { ...decodeAgentFallback(fallback, where, refuse), stations: [...stations] }
 }
 
-/** The named ladders, each station served by one at most. */
+/** Why two ladders may not both serve the rest, as the person reads it. */
+export const bothServeTheRest = (first: string, second: string): string =>
+  `The ladders "${first}" and "${second}" both serve every other station; let one serve the rest.`
+
+/** The named ladders, each station served by one at most, and one at most serving the rest. */
 export const decodeAgentLadders = (value: unknown, where: string, refuse: Refuse): Record<string, AgentLadder> => {
   const record = expectRecord(value, where, refuse)
   const servedBy = new Map<string, string>()
+  let restBy: string | undefined
   return Object.fromEntries(Object.entries(record).map(([name, entry]) => {
     if (name.trim() === "") refuse(`${where} names a ladder with no name`)
     const ladder = decodeAgentLadder(entry, `${where}.${name}`, refuse)
-    for (const stationId of ladder.stations) {
+    if (ladder.stations === REST_OF_STATIONS && restBy !== undefined) refuse(`${where}: ${bothServeTheRest(restBy, name)}`)
+    if (ladder.stations === REST_OF_STATIONS) restBy = name
+    for (const stationId of namedStationsOf(ladder)) {
       const other = servedBy.get(stationId)
       if (other !== undefined) refuse(`${where}: the station "${stationId}" is served by the ladders "${other}" and "${name}"; name it on one`)
       servedBy.set(stationId, name)

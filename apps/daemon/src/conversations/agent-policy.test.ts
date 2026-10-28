@@ -5,7 +5,7 @@ import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
 import { ALLOW_EVERYTHING, decide } from "./agent-routing"
-import { NO_AGENT_OVERRIDE, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, resolveStationChoice, stationAgentsOf, stationLadderOf, type AgentLayers, type ExhaustionLedger, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, isExhausted, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, resolveStationChoice, stationAgentsOf, stationLadderNamed, stationLadderOf, type AgentLayers, type ExhaustionLedger, type StationAgents } from "./agent-policy"
 
 const leaveFor = (rungs: readonly AgentChoice[], current: AgentChoice, ledger: ExhaustionLedger): AgentChoice | undefined => {
   const decision = decide({
@@ -314,11 +314,27 @@ describe("the fallback ladder", () => {
   test("a station walks the ladder that names it; a station no ladder names has no fallback", () => {
     const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
     const policy = { ladders: { workers: { rungs: ladder, rules, stations: ["workers", "backlog"] }, prs: { rungs: [piRung], rules, stations: ["prs"] } } }
-    expect(stationLadderOf(policy, "backlog")?.rungs).toEqual(ladder)
-    expect(stationLadderOf(policy, "prs")?.rungs).toEqual([piRung])
-    expect(stationLadderOf(policy, "shells")).toBeUndefined()
-    expect(stationLadderOf(undefined, "workers")).toBeUndefined()
-    expect(stationLadderOf({ handoff: "compact-on-target" }, "workers")).toBeUndefined()
+    expect(stationLadderOf(policy, "backlog", ALLOW_EVERYTHING)?.rungs).toEqual(ladder)
+    expect(stationLadderOf(policy, "prs", ALLOW_EVERYTHING)?.rungs).toEqual([piRung])
+    expect(stationLadderOf(policy, "shells", ALLOW_EVERYTHING)).toBeUndefined()
+    expect(stationLadderOf(undefined, "workers", ALLOW_EVERYTHING)).toBeUndefined()
+    expect(stationLadderOf({ handoff: "compact-on-target" }, "workers", ALLOW_EVERYTHING)).toBeUndefined()
+  })
+
+  test("a station a ladder names walks it; any other station walks the ladder that serves the rest, by that ladder's name", () => {
+    const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const policy = { ladders: { workers: { rungs: ladder, rules, stations: ["workers"] }, default: { rungs: [piRung], rules, stations: "rest" as const } } }
+    expect(stationLadderNamed(policy, "wf-abc-plan", ALLOW_EVERYTHING)?.name).toBe("default")
+    expect(stationLadderNamed(policy, "wf-abc-plan", ALLOW_EVERYTHING)?.ladder.rungs).toEqual([piRung])
+    expect(stationLadderNamed(policy, "workers", ALLOW_EVERYTHING)?.name).toBe("workers")
+    expect(stationLadderOf(policy, "workers", ALLOW_EVERYTHING)?.rungs).toEqual(ladder)
+  })
+
+  test("the ladder serving the rest leaves out a station whose fence its rungs cross, which keeps no fallback", () => {
+    const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
+    const policy = { ladders: { default: { rungs: [claudeRung, piRung], rules, stations: "rest" as const } } }
+    expect(stationLadderNamed(policy, "prs", { programs: ["pi"] })).toBeUndefined()
+    expect(stationLadderNamed(policy, "pantry", ALLOW_EVERYTHING)?.name).toBe("default")
   })
 
   test("a spent Claude subscription moves to Pi, and Pi spent moves back to Claude once its reset has come", () => {

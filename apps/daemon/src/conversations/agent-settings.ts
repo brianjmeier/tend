@@ -17,6 +17,8 @@ import type {
   AgentStationRow,
 } from "../../../../packages/protocol/src/agents-wire"
 import { laddersEdited } from "../../../../packages/protocol/src/agents-wire"
+import { bothServeTheRest } from "../../../../packages/protocol/src/decode"
+import { REST_OF_STATIONS, namedStationsOf } from "../../../../packages/tend/src/handoff"
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AccountRow, AgentAccounts } from "./agent-accounts"
@@ -119,9 +121,11 @@ const refusalCredentialRefusal = (name: string, ladder: AgentLadder): string | u
 }
 
 const servedTwice = (ladders: Readonly<Record<string, AgentLadder>>): string | undefined => {
+  const rest = Object.keys(ladders).filter(name => ladders[name]!.stations === REST_OF_STATIONS)
+  if (rest.length > 1) return bothServeTheRest(rest[0]!, rest[1]!)
   const servedBy = new Map<string, string>()
   for (const [name, ladder] of Object.entries(ladders)) {
-    for (const stationId of ladder.stations) {
+    for (const stationId of namedStationsOf(ladder)) {
       const other = servedBy.get(stationId)
       if (other !== undefined) return `The station "${stationId}" is served by the ladders "${other}" and "${name}"; name it on one.`
       servedBy.set(stationId, name)
@@ -225,7 +229,7 @@ export const createAgentSettings = (options: {
   }
 
   const crossingOf = (document: StateDocument, name: string, ladder: AgentLadder): string | undefined => {
-    for (const stationId of ladder.stations) {
+    for (const stationId of namedStationsOf(ladder)) {
       const crossing = ladderCrossing(options.stations.stationAgents({ stationId }).fence, ladder)
       const title = document.stations.find(station => station.id === stationId)?.title ?? stationId
       if (crossing !== undefined) return `The ladder "${name}" serves the station "${title}", whose fence it crosses: ${crossing}.`

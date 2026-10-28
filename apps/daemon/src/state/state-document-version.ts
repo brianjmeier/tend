@@ -667,6 +667,20 @@ const namedLadders: StateDocumentRung = {
   },
 }
 
+const defaultServesTheRest: StateDocumentRung = {
+  summary: "the ladder named default serves every station no other ladder names, so a station that appears later has it without being listed",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "agents", ifRecord((agents) => ({
+      ...agents,
+      ...mapped(agents, "ladders", ifRecord((ladders) => ({
+        ...ladders,
+        ...mapped(ladders, "default", ifRecord((ladder) => Array.isArray(ladder.stations) && ladder.stations.length > 0 ? { ...ladder, stations: "rest" } : ladder)),
+      }))),
+    }))),
+  }),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -701,6 +715,7 @@ const LADDER: readonly StateDocumentRung[] = [
   piCredentials,
   conversationHome,
   namedLadders,
+  defaultServesTheRest,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

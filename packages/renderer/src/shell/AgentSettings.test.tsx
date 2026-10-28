@@ -373,6 +373,24 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
   expect(await view.findByText("None — a spent agent waits for its limit to reset")).toBeDefined()
 })
 
+test("the ladder serving the rest reads as serving every other station, and the editor sets and clears it", async () => {
+  const prs = { rungs: [{ program: "pi", account: "tend-prs" }], rules: STAYING, stations: ["prs"] }
+  const rest = { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING, stations: "rest" as const }
+  const { client, calls } = daemon({ hosts: [{ ...HERE, ladders: { default: rest, prs } }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  await view.findByRole("group", { name: "default fallback 1" })
+  const restSwitch = view.getByRole("switch", { name: "default fallback serves every other station" })
+  expect(restSwitch.getAttribute("aria-checked")).toBe("true")
+  expect(view.queryByRole("switch", { name: "default fallback serves PRs" })).toBeNull()
+  expect(view.getByRole("switch", { name: "prs fallback serves every other station" }).getAttribute("aria-disabled")).toBe("true")
+  fireEvent.click(restSwitch)
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { default: { ...rest, stations: [] } } }))
+  const named = await view.findByRole("switch", { name: "default fallback serves every other station" })
+  await waitFor(() => expect(named.getAttribute("aria-checked")).toBe("false"))
+  fireEvent.click(view.getByRole("switch", { name: "prs fallback serves every other station" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", ladders: { prs: { ...prs, stations: "rest" } } }))
+})
+
 test("each ladder names the stations it serves: a station switched on moves to it in one write, and a new ladder is named before its first rung", async () => {
   const prs = { rungs: [{ program: "pi", account: "tend-prs" }], rules: STAYING, stations: ["prs"] }
   const workers = { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING, stations: ["workers"] }
@@ -418,7 +436,7 @@ test("with no fallback, Add fallback opens the first rung beside its rules, and 
   fireEvent.click(within(view.getByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Go back when the limit resets" }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] }, stations: SERVED } } },
+    { machine: "brian@dev-brian", ladders: { default: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] }, stations: "rest" } } },
   ]))
   expect(await view.findByRole("button", { name: "Remove fallback 1" })).toBeDefined()
 })

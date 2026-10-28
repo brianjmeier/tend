@@ -1,6 +1,7 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { AgentChoice, AgentLadder, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe, ProgramEffort } from "../../../../packages/tend/src/index"
+import { REST_OF_STATIONS, namedStationsOf } from "../../../../packages/tend/src/handoff"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
@@ -120,7 +121,7 @@ export const resolveStationLaunch = (
     ? choice === undefined ? undefined : { choice }
     : launchWithin(station.models, choice, explicit)
   if (launch === undefined) return undefined
-  const account = launch.choice.account ?? stationLadderOf(document.agents, station.stationId)?.rungs.find(rung => rung.program === launch.choice.program)?.account
+  const account = launch.choice.account ?? stationLadderOf(document.agents, station.stationId, station.fence)?.rungs.find(rung => rung.program === launch.choice.program)?.account
   const resolved = account === undefined ? launch.choice : { ...launch.choice, account }
   const refusal = allowed(station.fence, resolved)
   if (refusal !== undefined) speakably(ladderRefusalOf(document, station, resolved) ?? `The station "${stationTitleOf(document, station)}" may not run ${choiceWordsOf(resolved)}: ${refusal}.`)
@@ -132,7 +133,7 @@ const credentialWordsOf = (route: AgentChoice): string => `${route.program} · $
 /** Why the ladder serving a station cannot launch within its fence, as the
  *  sentence the person reads; nothing when it can or none serves it. */
 export const servingCrossingOf = (document: StateDocument, stationId: string, fence: Fence): string | undefined => {
-  const serving = stationLadderNamed(document.agents, stationId)
+  const serving = stationLadderNamed(document.agents, stationId, fence)
   if (serving === undefined) return undefined
   const crossing = ladderCrossing(fence, serving.ladder)
   if (crossing === undefined) return undefined
@@ -143,8 +144,8 @@ export const servingCrossingOf = (document: StateDocument, stationId: string, fe
 
 /** The accounts the ladder serving a station names that this machine lacks,
  *  as the sentence the person reads; nothing when every rung's account is here. */
-export const servingMissingOf = (document: StateDocument, stationId: string, hasAccount: (program: string, account: string | undefined) => boolean): string | undefined => {
-  const serving = stationLadderNamed(document.agents, stationId)
+export const servingMissingOf = (document: StateDocument, stationId: string, fence: Fence, hasAccount: (program: string, account: string | undefined) => boolean): string | undefined => {
+  const serving = stationLadderNamed(document.agents, stationId, fence)
   if (serving === undefined) return undefined
   const missing = serving.ladder.rungs.flatMap((rung, index) => hasAccount(rung.program, rung.account) ? [] : [`${credentialWordsOf(rung)} (rung ${index + 1})`])
   if (missing.length === 0) return undefined
@@ -154,7 +155,7 @@ export const servingMissingOf = (document: StateDocument, stationId: string, has
 }
 
 const ladderRefusalOf = (document: StateDocument, station: StationAgents, route: AgentChoice): string | undefined => {
-  const ladder = stationLadderOf(document.agents, station.stationId)
+  const ladder = stationLadderOf(document.agents, station.stationId, station.fence)
   if (ladder === undefined) return undefined
   const { onRefusal } = ladder
   const routes = onRefusal === undefined ? ladder.rungs : [...ladder.rungs, ...ladder.rungs.map((rung) => refusalRouteOf(onRefusal, rung))]
@@ -171,7 +172,7 @@ const resolveUncappedChoice = (
 ): AgentChoice | undefined => {
   const record = document.stations.find((candidate) => candidate.id === station.stationId)
   const stationOverride = record?.defaults?.agent ?? NO_AGENT_OVERRIDE
-  const preferred = stationLadderOf(document.agents, station.stationId)?.rungs[0] ?? document.agents?.default
+  const preferred = stationLadderOf(document.agents, station.stationId, station.fence)?.rungs[0] ?? document.agents?.default
   const global = preferred !== undefined && station.offered.includes(preferred.program) && station.models === undefined ? preferred : NO_AGENT_OVERRIDE
   const isProgramNamed = [explicit, stationOverride, global].some((layer) => layer.program !== undefined)
   if (station.declared === undefined && !isProgramNamed) return undefined
@@ -225,14 +226,18 @@ export const resolveLaunchPreview = (
     effort: shownEffort,
   }
 }
-/** The ladder serving a station, by its name; none when no ladder names it. */
-export const stationLadderNamed = (policy: AgentPolicyRecord | undefined, stationId: string): { readonly name: string; readonly ladder: AgentLadder } | undefined => {
-  const found = Object.entries(policy?.ladders ?? {}).find(([, ladder]) => ladder.stations.includes(stationId))
+/** The ladder serving a station, by its name: the one naming it, else the
+ *  one serving the rest when the station's fence admits its rungs; none
+ *  otherwise. */
+export const stationLadderNamed = (policy: AgentPolicyRecord | undefined, stationId: string, fence: Fence): { readonly name: string; readonly ladder: AgentLadder } | undefined => {
+  const ladders = Object.entries(policy?.ladders ?? {})
+  const named = ladders.find(([, ladder]) => namedStationsOf(ladder).includes(stationId))
+  const found = named ?? ladders.find(([, ladder]) => ladder.stations === REST_OF_STATIONS && ladderCrossing(fence, ladder) === undefined)
   return found === undefined ? undefined : { name: found[0], ladder: found[1] }
 }
 
-export const stationLadderOf = (policy: AgentPolicyRecord | undefined, stationId: string): AgentLadder | undefined =>
-  stationLadderNamed(policy, stationId)?.ladder
+export const stationLadderOf = (policy: AgentPolicyRecord | undefined, stationId: string, fence: Fence): AgentLadder | undefined =>
+  stationLadderNamed(policy, stationId, fence)?.ladder
 
 export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>

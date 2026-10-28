@@ -41,8 +41,14 @@ injected clock.
 - **Ladder**: the ordered routes a conversation walks, with the rules that
   walk them. Rank is a route's index on it. Ladders are named in the agent
   policy, `ladders: Record<name, { rungs, rules, onRefusal?, stations }>`,
-  and each names the stations it serves; a station serves under one ladder
-  at most, and a station no ladder names has no fallback. Station code never
+  and each names the stations it serves, or `stations: "rest"`: every
+  station no other ladder names whose fence admits its rungs, so a station
+  that appears later (a `wf-*` workflow station) has it without being
+  listed (amended 2026-10-28, R-352). A station serves under one ladder at
+  most, a named station always wins over the rest, one ladder per machine
+  may serve the rest, and a station no ladder serves has no fallback.
+  Rung 33 → 34 turns a `default` ladder that lists stations into the rest
+  ladder. Station code never
   names a ladder. A refusal route on another program than one of its rungs
   names its credential, or the ladder is refused when written.
 - **Fence**: what a station may run on, a workflow invariant in trusted

@@ -16,7 +16,7 @@ export const withLadderCrossings = (
   let changed = false
   const stations = document.stations.map((station) => {
     const crossing = servingCrossingOf(document, station.id, fenceOf(station.id))
-    const missing = servingMissingOf(document, station.id, hasAccount)
+    const missing = servingMissingOf(document, station.id, fenceOf(station.id), hasAccount)
     const kept = station.conditions.filter((condition) => condition.kind !== CROSSES && condition.kind !== MISSING)
     const conditions: FrameCondition[] = [
       ...kept,

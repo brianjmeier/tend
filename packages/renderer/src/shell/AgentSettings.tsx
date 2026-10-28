@@ -22,7 +22,7 @@ import type { AgentAccountRow, AgentLaunchPreview, AgentPolicyEdit, AgentPolicyH
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { AgentChoice, AgentLadder, AgentModel, AgentOverride } from "../../../tend/src/index"
 import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
-import { REFUSAL_RETURNS, WARNING_MOVES, refusalReturnOf, type FallbackRules, type RefusalReturn, type WarningMove } from "../../../tend/src/handoff"
+import { REFUSAL_RETURNS, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, refusalReturnOf, type FallbackRules, type LadderStations, type RefusalReturn, type WarningMove } from "../../../tend/src/handoff"
 import { ModelMenu } from "../sessions/model-menu"
 import { modelsFromInfo } from "../sessions/use-chat"
 import { accountWordsOf } from "./AccountSettings"
@@ -52,7 +52,7 @@ const UNCHOSEN = "Choose…"
 const MODEL_PLACEHOLDER = "Model"
 const EFFORT_PLACEHOLDER = "Effort"
 
-type FallbackDraft = { readonly name: string; readonly stations: readonly string[]; readonly rung: AgentChoice; readonly rules: Partial<FallbackRules> }
+type FallbackDraft = { readonly name: string; readonly stations: LadderStations; readonly rung: AgentChoice; readonly rules: Partial<FallbackRules> }
 
 const FIRST_LADDER = "default"
 
@@ -302,16 +302,16 @@ export function AgentSettings({
       if (rules === undefined) return
       write(() => client.agents.configure({ machine: held.machine, ladders: { [next.name]: { rungs: [next.rung], rules, stations: next.stations } } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
     }
-    const servesRow = (name: string, stations: readonly string[], change: (stationId: string, on: boolean) => void) => (
+    const restHeldBy = names.find((name) => ladders[name]!.stations === REST_OF_STATIONS)
+    const servesRow = (name: string, stations: LadderStations, change: (stationId: string, on: boolean) => void, serveRest: (on: boolean) => void) => (
       <div className={cx(row, inset)} data-agent-serves={name}>
         <span className="w-[72px] flex-none text-muted">Serves</span>
-        {held.stations.length === 0 ? <span className="min-w-0 flex-1 truncate text-muted">No station here runs an agent</span> : (
-          <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
-            {held.stations.map((station) => (
-              <Switch key={station.stationId} label={station.title} title={`${named(name, "Fallback")} serves ${station.title}`} on={stations.includes(station.stationId)} onFlip={(on) => change(station.stationId, on)} />
-            ))}
-          </span>
-        )}
+        <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+          <Switch label="Every other station" title={`${named(name, "Fallback")} serves every other station`} on={stations === REST_OF_STATIONS} {...(restHeldBy === undefined || restHeldBy === name ? { onFlip: serveRest } : {})} />
+          {stations === REST_OF_STATIONS ? null : held.stations.length === 0 ? <span className="min-w-0 truncate text-muted">No station here runs an agent</span> : held.stations.map((station) => (
+            <Switch key={station.stationId} label={station.title} title={`${named(name, "Fallback")} serves ${station.title}`} on={stations.includes(station.stationId)} onFlip={(on) => change(station.stationId, on)} />
+          ))}
+        </span>
       </div>
     )
     const rulesRows = (name: string, shownRules: Partial<FallbackRules>, chooseRule: (change: Partial<FallbackRules>) => void, refusal: FallbackRules | undefined) => (
@@ -383,14 +383,15 @@ export function AgentSettings({
       }
       const serve = (stationId: string, on: boolean) => {
         if (!on) {
-          writeLadder({ ...ladder, stations: ladder.stations.filter((id) => id !== stationId) })
+          writeLadder({ ...ladder, stations: namedStationsOf(ladder).filter((id) => id !== stationId) })
           return
         }
         const others = Object.fromEntries(Object.entries(ladders)
-          .filter(([other, each]) => other !== name && each.stations.includes(stationId))
-          .map(([other, each]) => [other, { ...each, stations: each.stations.filter((id) => id !== stationId) }]))
-        configure({ ladders: { ...others, [name]: { ...ladder, stations: [...ladder.stations, stationId] } } })
+          .filter(([other, each]) => other !== name && namedStationsOf(each).includes(stationId))
+          .map(([other, each]) => [other, { ...each, stations: namedStationsOf(each).filter((id) => id !== stationId) }]))
+        configure({ ladders: { ...others, [name]: { ...ladder, stations: [...namedStationsOf(ladder), stationId] } } })
       }
+      const serveRest = (on: boolean) => writeLadder({ ...ladder, stations: on ? REST_OF_STATIONS : [] })
       const onRefusal = ladder.onRefusal
       return (
         <div key={name} data-agent-ladder={name}>
@@ -401,7 +402,7 @@ export function AgentSettings({
               <IconButton name="trash" label={`Remove the ladder ${name}`} size={13} box={24} tone="faint" onClick={() => writeLadder(null)} />
             </div>
           ) : null}
-          {servesRow(name, ladder.stations, serve)}
+          {servesRow(name, ladder.stations, serve, serveRest)}
           {rungs.map((rung, index) => (
             <div key={`${index}:${rung.program}`} className={cx(row, inset)} data-agent-rung={index + 1}>
               <span className="w-[72px] flex-none text-muted">{index === 0 ? "Fallback" : ""} <span className="font-mono text-fact">{index + 1}</span></span>
@@ -447,7 +448,8 @@ export function AgentSettings({
           </div>
         ) : null}
         {servesRow(drafted.name, drafted.stations, (stationId, on) =>
-          setDraft({ ...drafted, stations: on ? [...drafted.stations, stationId] : drafted.stations.filter((id) => id !== stationId) }))}
+          setDraft({ ...drafted, stations: on ? [...namedStationsOf(drafted), stationId] : namedStationsOf(drafted).filter((id) => id !== stationId) }),
+        (on) => setDraft({ ...drafted, stations: on ? REST_OF_STATIONS : [] }))}
         <div className={cx(row, inset)} data-agent-rung="1">
           <span className="w-[72px] flex-none text-muted">Fallback <span className="font-mono text-fact">1</span></span>
           <div className="min-w-0 flex-1">
@@ -484,7 +486,7 @@ export function AgentSettings({
           <div className={cx(row, inset)}>
             <span className="w-[72px] flex-none text-muted">Fallback</span>
             <span className="min-w-0 flex-1 truncate text-muted">None — a spent agent waits for its limit to reset</span>
-            {offer("Add fallback", (program) => setDraft({ name: FIRST_LADDER, stations: held.stations.map((station) => station.stationId), rung: { program }, rules: {} }))}
+            {offer("Add fallback", (program) => setDraft({ name: FIRST_LADDER, stations: restHeldBy === undefined ? REST_OF_STATIONS : [], rung: { program }, rules: {} }))}
           </div>
         ) : null}
         {names.length === 0 ? null : (

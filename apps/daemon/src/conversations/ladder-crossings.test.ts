@@ -90,7 +90,7 @@ describe("a ladder naming an account this machine lacks is surfaced", () => {
   const hasAccount = (program: string, account: string | undefined): boolean => account === undefined || account === "own" || present.has(`${program}/${account}`)
 
   test("the station its ladder serves names the missing account once, beside no other station", () => {
-    expect(servingMissingOf(WORKERS, "prs", hasAccount)).toBe(MISSING)
+    expect(servingMissingOf(WORKERS, "prs", ALLOW_EVERYTHING, hasAccount)).toBe(MISSING)
     const stations = withLadderCrossings(WORKERS, ALL_FENCES, hasAccount).stations
     expect(stations.find((station) => station.id === "prs")?.conditions).toEqual([{ kind: "ladder-names-missing-account", detail: MISSING }])
     expect(stations.find((station) => station.id === "shells")?.conditions).toEqual([])

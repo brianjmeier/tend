@@ -68,8 +68,13 @@ and named ladders under `ladders`, each with the stations it serves and its
 rules (a usage warning changes nothing; a spent limit moves the
 conversation; compaction from 20% full — also the floor the PRs station's
 cold compaction reads; back when the limit resets): a ladder never stands
-without its rules, and a station no ladder names has no fallback. A ladder
-may not serve a station whose fence it crosses.
+without its rules. A ladder names its stations by id, or says
+`"stations": "rest"` to serve every station no other ladder names, so a
+station that appears later, such as a `wf-*` workflow station, has it at
+once; one ladder per machine may serve the rest. A ladder may not serve a
+station whose fence it crosses, and the rest ladder leaves such a station
+out: it has no fallback, as does every station when no ladder serves the
+rest.
 
 On the devbox:
 
@@ -80,14 +85,9 @@ On the devbox:
 - `prs` serves PRs: Pi on the `tend-prs` key alone, inside PRs' fence.
 - `us-only` serves no station: `tend-base` then `tend-backup`, for a
   conversation the person pins to keep on US-hosted models.
-- `default` serves Pantry, Retrospective, Safety and Shells: Pi's own Kimi.
-  The setup names it so a re-apply replaces the `default` ladder the
-  migration seeded for every station.
-
-`wf-*` workflow stations come and go, and a ladder can only name stations by
-id, so the file names none of them. A re-apply replaces `default` whole and
-drops any `wf-*` ids it served live: those stations then have no ladder (no
-fallback, no probes) and start on the machine default, Claude Code on Opus.
+- `default` serves the rest (Pantry, Retrospective, Safety, Shells, Tunnels
+  and every `wf-*` workflow station): Pi's own Kimi. Upkeep's fence refuses
+  it, so Upkeep has no fallback here.
 
 Each Pi rung names a LiteLLM key tag. When a key spends its budget (a 429
 `budget_exceeded`), the conversation moves to the next free rung, so a spent
@@ -97,9 +97,9 @@ probes every key it walks (`workers` and `us-only` probe `tend-base` and
 `tend-backup`, `prs` probes `tend-prs`) with Opus, effort off, every 10
 minutes, so a key whose budget is back returns before 00:00 UTC.
 
-On the Mac, `default` serves every station but PRs and Upkeep, and `upkeep`
-serves Upkeep without LiteLLM, inside its fence; both keep Pi on the Mac's
-own ChatGPT plan as a rung.
+On the Mac, `default` serves the rest, leaving out PRs, whose fence refuses
+it, and `upkeep` serves Upkeep without LiteLLM, inside its fence; both keep
+Pi on the Mac's own ChatGPT plan as a rung.
 
 `agent-credentials.json` names, per machine, the credentials those ladders
 run on (Settings › Agents › Accounts): the Claude Code account home `work`,

@@ -4638,7 +4638,7 @@ export const createConversationHost = (options: {
     return contextPercent === undefined ? {} : { contextPercent }
   }
 
-  const fallbackOf = (stationId: string): AgentFallback | undefined => stationLadderOf(writer.current().agents, stationId)
+  const fallbackOf = (stationId: string): AgentFallback | undefined => stationLadderOf(writer.current().agents, stationId, policy?.fenceOf(stationId) ?? ALLOW_EVERYTHING)
 
   const probesOf = (): readonly FallbackProbe[] => {
     const probes = Object.values(writer.current().agents?.ladders ?? {}).flatMap(ladder => ladder.rules.probes)
@@ -4889,7 +4889,7 @@ export const createConversationHost = (options: {
 
   const ladderOf = (agentPolicy: ConversationPolicy, stationId: string, run: ConversationRunRecord | undefined): Walk | undefined => {
     const agents = writer.current().agents
-    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: stationLadderNamed(agents, stationId)?.name, ladders: agents?.ladders ?? {} })
+    const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: stationLadderNamed(agents, stationId, agentPolicy.fenceOf(stationId))?.name, ladders: agents?.ladders ?? {} })
     if (walked === undefined) return undefined
     return { name: walked.name, rungs: walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung)), rules: walked.ladder.rules }
   }

@@ -750,7 +750,7 @@ export const startStationHosting = (options: {
       })),
       requests: pendingRequestsFor(document, config.id),
       asked: requestsAskedBy(document, config.id),
-      fallback: stationLadderOf(document.agents, config.id) ?? null,
+      fallback: stationLadderOf(document.agents, config.id, config.agents ?? ALLOW_EVERYTHING) ?? null,
       accountsRevision: options.accounts.revision(),
     }
   }

@@ -170,9 +170,20 @@ export type AgentFallback = {
   readonly onRefusal?: AgentChoice
 }
 
+/** The ladder marked so serves every station no other ladder names, when
+ *  that station's fence admits its rungs; one ladder per machine may. */
+export const REST_OF_STATIONS = "rest"
+
+/** The stations a ladder serves: the ids it names, or the rest. */
+export type LadderStations = readonly string[] | typeof REST_OF_STATIONS
+
 /** A ladder the agent policy names, and the stations it serves: a station
- *  no ladder names has no fallback. */
-export type AgentLadder = AgentFallback & { readonly stations: readonly string[] }
+ *  no ladder names, and none serves the rest, has no fallback. */
+export type AgentLadder = AgentFallback & { readonly stations: LadderStations }
+
+/** The station ids a ladder names; none for the ladder serving the rest. */
+export const namedStationsOf = (ladder: { readonly stations: LadderStations }): readonly string[] =>
+  ladder.stations === REST_OF_STATIONS ? [] : ladder.stations
 
 /** Whether a conversation is worth compacting, by the glance's
  *  `contextPercent` against the fallback's `compactFromPercent` — the one

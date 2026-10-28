@@ -50,15 +50,7 @@
             }
           ]
         },
-        "stations": [
-          "workers",
-          "backlog",
-          "safety",
-          "retrospective",
-          "pantry",
-          "shells",
-          "tunnels"
-        ]
+        "stations": "rest"
       },
       "upkeep": {
         "rungs": [
@@ -323,12 +315,7 @@
             "modelId": "modal/us/kimi-k3"
           }
         },
-        "stations": [
-          "pantry",
-          "retrospective",
-          "safety",
-          "shells"
-        ]
+        "stations": "rest"
       }
     },
     "release": {
