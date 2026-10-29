@@ -13,8 +13,8 @@ use std::sync::Mutex;
 use futures::{FutureExt, StreamExt};
 use tend_programs::record::{self, FixtureFault, REDACTED, Recorder, Recording, Scenario, Traffic};
 use tend_programs::{
-    BoxFuture, Capabilities, Delivery, FILES_GIVE, FakeProgram, FakeTurnEvents, Guidance, Hook, ItemRef, LaunchPlan, LaunchRefusal, McpServer, ModelChoice,
-    ModelId, Program, ProgramEvent, ProgramName, Running, SessionId, Step, TurnEvent, TurnEvents,
+    BoxFuture, Capabilities, Credential, Delivery, FILES_GIVE, FakeProgram, FakeTurnEvents, Guidance, Hook, ItemRef, LaunchPlan, LaunchRefusal, McpServer,
+    ModelId, Program, ProgramEvent, ProgramName, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
 };
 use tend_world::FakeWorld;
 
@@ -23,6 +23,17 @@ const EVERYTHING: Capabilities =
 
 fn name() -> ProgramName {
     ProgramName::parse("pi").unwrap()
+}
+
+/// The models the install under test has, as P1-P4 name them to the contract when they run it by hand.
+const MODELS: [&str; 2] = ["claude-opus-5-5", "claude-sonnet-5"];
+
+fn route(model: &str) -> Route {
+    Route { program: name(), credential: Credential::Own, model: Some(ModelId::parse(model).unwrap()), effort: None }
+}
+
+fn routes() -> [Route; 2] {
+    MODELS.map(route)
 }
 
 fn helper() -> McpServer {
@@ -34,7 +45,7 @@ fn plan() -> LaunchPlan {
         cwd: PathBuf::from("/work/session"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
-        model: ModelChoice { program: name(), model: ModelId::parse("opus").unwrap() },
+        route: route("opus"),
         mcp: helper(),
         hook: None,
         resume: None,
@@ -43,16 +54,16 @@ fn plan() -> LaunchPlan {
 
 /// What a bent adapter does to the plan before its program sees it: the plan, how many launches came
 /// before this one, and the model of the first launch.
-type Bend = fn(&mut LaunchPlan, usize, &ModelChoice);
+type Bend = fn(&mut LaunchPlan, usize, &Route);
 
-fn faithful(_: &mut LaunchPlan, _: usize, _: &ModelChoice) {}
+fn faithful(_: &mut LaunchPlan, _: usize, _: &Route) {}
 
 /// An adapter as P1-P4 write one: it reports its own capabilities and launches its program.
 struct Adapter {
     program: FakeProgram,
     can: Capabilities,
     bend: Bend,
-    launches: Mutex<Vec<ModelChoice>>,
+    launches: Mutex<Vec<Route>>,
 }
 
 impl Adapter {
@@ -76,7 +87,7 @@ impl Program for Adapter {
     fn launch(&self, mut plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         let (before, first) = {
             let mut launches = self.launches.lock().unwrap();
-            launches.push(plan.model.clone());
+            launches.push(plan.route.clone());
             (launches.len() - 1, launches[0].clone())
         };
         (self.bend)(&mut plan, before, &first);
@@ -89,7 +100,7 @@ impl Program for Adapter {
 }
 
 async fn contract_fails(p: &dyn Program, w: &FakeWorld) -> bool {
-    AssertUnwindSafe(tend_programs::contract::program(p, &w.world)).catch_unwind().await.is_err()
+    AssertUnwindSafe(tend_programs::contract::program(p, routes(), &w.world)).catch_unwind().await.is_err()
 }
 
 #[tokio::test]
@@ -101,8 +112,8 @@ async fn an_adapter_outside_the_crate_that_launches_its_program_faithfully_passe
     }
 }
 
-/// An adapter on a real install: its program starts only on the models that install has, as P1-P4's
-/// manual lane runs the contract.
+/// An adapter on a real install: its program starts only on the models that install has, as P1-P4
+/// run the contract by hand.
 struct Installed {
     adapter: Adapter,
     models: [&'static str; 2],
@@ -118,10 +129,10 @@ impl Program for Installed {
     }
 
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
-        if self.models.contains(&plan.model.model.as_str()) {
+        if plan.route.model.as_ref().is_some_and(|model| self.models.contains(&model.as_str())) {
             self.adapter.launch(plan)
         } else {
-            futures::future::ready(Err(LaunchRefusal::Missing(format!("this install has no model {}", plan.model.model)))).boxed()
+            futures::future::ready(Err(LaunchRefusal::Missing(format!("this install has no model {:?}", plan.route.model)))).boxed()
         }
     }
 
@@ -133,7 +144,7 @@ impl Program for Installed {
 #[tokio::test]
 async fn the_contract_runs_on_models_the_install_under_test_has() {
     let w = FakeWorld::new();
-    let installed = Installed { adapter: Adapter::new(EVERYTHING, EVERYTHING, faithful, &w), models: ["claude-opus-5-5", "claude-sonnet-5"] };
+    let installed = Installed { adapter: Adapter::new(EVERYTHING, EVERYTHING, faithful, &w), models: MODELS };
     assert!(!contract_fails(&installed, &w).await, "the contract launches on models it makes up, which no real install has");
 }
 
@@ -193,8 +204,8 @@ async fn an_adapter_whose_mcp_server_follows_the_model_fails_the_contract() {
         EVERYTHING,
         EVERYTHING,
         |plan, _, first| {
-            if &plan.model != first {
-                plan.mcp.args.push(format!("--model={}", plan.model.model));
+            if &plan.route != first {
+                plan.mcp.args.push(format!("--model={:?}", plan.route.model));
             }
         },
         &w,
@@ -396,7 +407,7 @@ fn a_listed_difference_names_its_program_and_reason() {
 async fn a_switch_between_turns_is_recorded_and_lands_at_once() {
     let turns = FakeTurnEvents::default();
     let session = SessionId::parse("s-1").unwrap();
-    let to = ModelChoice { program: name(), model: ModelId::parse("sonnet").unwrap() };
+    let to = route("sonnet");
     let mut events = turns.subscribe();
     turns.switch(&session, to.clone()).await.unwrap();
     assert_eq!(turns.switches(), vec![(session.clone(), to.clone())]);
@@ -407,7 +418,7 @@ async fn a_switch_between_turns_is_recorded_and_lands_at_once() {
 async fn a_switch_asked_mid_turn_lands_only_after_the_turn_ends() {
     let turns = FakeTurnEvents::default();
     let session = SessionId::parse("s-1").unwrap();
-    let to = ModelChoice { program: name(), model: ModelId::parse("sonnet").unwrap() };
+    let to = route("sonnet");
     let mut events = turns.subscribe();
     turns.send(session.clone(), TurnEvent::Started);
     turns.switch(&session, to.clone()).await.unwrap();

@@ -204,10 +204,10 @@ fn a_start_whose_brief_names_a_tool_the_receiver_does_not_pick_is_refused() {
     rt().block_on(async {
         let garden = Garden::new(
             vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") }), Arc::new(Hangs)])],
-            vec![scarf("lead", &["counter"], vec![]), scarf("worker", &["hangs"], vec![])],
+            vec![scarf("sender", &["counter"], vec![]), scarf("worker", &["hangs"], vec![])],
         );
-        let lead = garden.wear(&scarf_id("lead")).unwrap();
-        let answer = lead.start(&scarf_id("worker"), Brief::new("use `counter` to count")).await;
+        let sender = garden.wear(&scarf_id("sender")).unwrap();
+        let answer = sender.start(&scarf_id("worker"), Brief::new("use `counter` to count")).await;
         assert!(matches!(answer, Answer::Refused(_)), "{answer:?}");
         assert!(garden.record().starts.is_empty());
     });
@@ -218,10 +218,10 @@ fn a_start_whose_brief_names_only_picked_tools_is_recorded() {
     rt().block_on(async {
         let garden = Garden::new(
             vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") })])],
-            vec![scarf("lead", &[], vec![]), scarf("worker", &["counter"], vec![])],
+            vec![scarf("sender", &[], vec![]), scarf("worker", &["counter"], vec![])],
         );
-        let lead = garden.wear(&scarf_id("lead")).unwrap();
-        let answer = lead.start(&scarf_id("worker"), Brief::new("use `counter` to count")).await;
+        let sender = garden.wear(&scarf_id("sender")).unwrap();
+        let answer = sender.start(&scarf_id("worker"), Brief::new("use `counter` to count")).await;
         assert!(!matches!(answer, Answer::Refused(_)), "{answer:?}");
         assert_eq!(garden.record().starts.len(), 1);
     });
@@ -250,9 +250,9 @@ impl ScarfBook for Book {
 
 #[test]
 fn a_registry_outside_the_sdk_can_fill_the_scarf_book() {
-    let book = Book(vec![scarf("lead", &["counter"], vec![])]);
+    let book = Book(vec![scarf("sender", &["counter"], vec![])]);
     let dynamic: &dyn ScarfBook = &book;
-    assert_eq!(dynamic.scarf(&scarf_id("lead")).map(|s| s.tools.clone()), Some(vec![tool_id("counter")]));
+    assert_eq!(dynamic.scarf(&scarf_id("sender")).map(|s| s.tools.clone()), Some(vec![tool_id("counter")]));
     assert!(dynamic.scarf(&scarf_id("nobody")).is_none());
 }
 
@@ -277,10 +277,10 @@ fn every_watcher_sees_the_roster_a_test_writes() {
     let fake = FakeRoster::new(vec![]);
     let gate_side: tokio::sync::watch::Receiver<Arc<Roster>> = fake.watch();
     let other = fake.watch();
-    fake.put(entry("session-1", "lead"));
+    fake.put(entry("session-1", "sender"));
     assert!(gate_side.has_changed().unwrap());
     assert!(other.has_changed().unwrap());
-    assert_eq!(gate_side.borrow().find(&SessionRef::new("session-1")).map(|e| e.scarf.clone()), Some(scarf_id("lead")));
+    assert_eq!(gate_side.borrow().find(&SessionRef::new("session-1")).map(|e| e.scarf.clone()), Some(scarf_id("sender")));
 }
 
 fn entry(id: &str, scarf: &str) -> RosterEntry {
@@ -298,7 +298,7 @@ fn entry(id: &str, scarf: &str) -> RosterEntry {
 fn gated_call() -> GatedCall {
     GatedCall {
         check: CheckId::parse("check-1").unwrap(),
-        caller: Caller { who: Hand::Session(SessionId::parse("session-1").unwrap()), scarf: scarf_id("lead"), garden: GardenId::parse("garden").unwrap() },
+        caller: Caller { who: Hand::Session(SessionId::parse("session-1").unwrap()), scarf: scarf_id("sender"), garden: GardenId::parse("garden").unwrap() },
         gated: Gated::Tool { tool: tool_id("counter"), input: json!({}) },
         at: tend_sdk::world::FakeWorld::START,
     }

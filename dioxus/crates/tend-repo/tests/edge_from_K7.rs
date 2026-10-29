@@ -230,12 +230,24 @@ impl Bench for FakeBench {
         PathBuf::from("/home/tend/bench")
     }
 
+    fn touch(&self, at: &Path) {
+        self.repo.touch(at).unwrap();
+    }
+
     fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId> {
         Box::pin(ready(self.repo.commit(at).unwrap()))
     }
 
     fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId> {
         Box::pin(ready(self.repo.advance(&remote(), branch).unwrap()))
+    }
+
+    fn cut(&self) {
+        self.repo.cut(&remote());
+    }
+
+    fn mend(&self) {
+        self.repo.mend(&remote());
     }
 }
 

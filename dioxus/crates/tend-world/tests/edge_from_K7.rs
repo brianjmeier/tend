@@ -61,7 +61,7 @@ async fn killing_a_group_that_already_ended_answers_false() {
 fn killing_an_id_no_group_ever_had_answers_false() {
     let fake = fake();
 
-    assert!(!fake.world.processes.kill(&GroupId(4242)));
+    assert!(!fake.world.processes.kill(&GroupId::parse("4242@0").unwrap()));
 }
 
 #[tokio::test]

@@ -106,12 +106,16 @@ fn one_daemon_is_composed_once() {
 }
 
 #[test]
-#[should_panic(expected = "D34")]
-fn the_hand_over_step_names_the_handover_module_it_waits_on() {
+fn the_hand_over_step_composes_the_newcomer_on_the_old_daemons_machine_and_install() {
     let noting = Noting::default();
-    let daemons = Daemons::one(&noting);
+    let mut daemons = Daemons::one(&noting);
 
-    on_runtime(steps::hand_over(&daemons, 0));
+    on_runtime(steps::hand_over(&mut daemons, 0));
+
+    let composed = noting.0.lock().expect("composed");
+    assert_eq!(composed.len(), 2, "the newcomer was composed once, beside the old daemon");
+    let (old, new) = (&composed[0], &composed[1]);
+    assert_eq!((&new.data_dir, &new.socket, &new.machine), (&old.data_dir, &old.socket, &old.machine), "the two contest one writer and one socket");
 }
 
 #[test]
