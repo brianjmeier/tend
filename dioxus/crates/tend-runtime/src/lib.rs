@@ -1,0 +1,79 @@
+//! The rule runtime: every call, from an agent over MCP or from a rule through `Cx::call`, is
+//! admitted, then judged, then run, always in that order. Each call and each rule run is one run
+//! the runtime lists and owns: a cancel or a shutdown drops it where it waits, a rule run has a
+//! deadline and names the step it waits on, and a panic ends only its own run. The runtime also
+//! fills C5's `Checker`: the gate's question goes to the scarf whose rule wakes on the judge event.
+
+mod checker;
+mod host;
+mod runs;
+mod tables;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+use tend_sdk::world::World;
+use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, RuleId, ToolId};
+
+pub use runs::RunId;
+pub use tables::{RuleTable, ToolTable};
+
+/// How long a rule run may take before it is cancelled.
+pub const RUN_DEADLINE: Duration = Duration::from_secs(180);
+
+/// A step a rule run waits on longer than this logs one line, and a run longer than this logs its
+/// slowest steps when it ends.
+pub const SLOW_STEP: Duration = Duration::from_secs(30);
+
+/// The rule runtime. Cloning it shares the one runtime.
+#[derive(Clone)]
+pub struct Runtime {
+    inner: Arc<host::Inner>,
+}
+
+impl Runtime {
+    pub fn new(w: World, tools: ToolTable, rules: RuleTable, admit: Arc<dyn Admit>, judge: Arc<dyn Judge>) -> Runtime {
+        Runtime { inner: Arc::new(host::Inner::new(w, tools, rules, admit, judge)) }
+    }
+
+    /// Admits the call, has the gate judge it, then runs its tool as the caller owner state names
+    /// now. A refusal at any step ends the call there.
+    pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer {
+        self.inner.call(caller, tool, input).await
+    }
+
+    /// Runs every rule of `to`'s scarf that wakes on `e`, side by side, and answers how each ended.
+    pub async fn emit(&self, to: &Caller, e: Event) -> Vec<(RuleId, Outcome)> {
+        self.inner.emit(to, e).await
+    }
+
+    /// The context `caller` acts in outside any run, over its scarf's store.
+    pub fn cx(&self, caller: Caller) -> Cx {
+        let store = self.inner.scarf_store(&caller.scarf);
+        self.inner.cx(caller, None, store)
+    }
+
+    /// Ends the run where it waits; it answers `Gone`. Says whether the run was still going.
+    pub fn cancel(&self, run: &RunId) -> bool {
+        self.inner.runs.cancel(run)
+    }
+
+    /// Every live run, by id, with what it is and the step it waits on.
+    pub fn runs(&self) -> Vec<(RunId, String)> {
+        self.inner.runs.live()
+    }
+
+    /// Lets go of every run, each with one warning, and refuses every new call and run `Gone`.
+    pub fn shut_down(&self) {
+        self.inner.runs.shut_down();
+    }
+
+    pub fn is_shutting_down(&self) -> bool {
+        self.inner.runs.is_shutting_down()
+    }
+
+    pub fn checker(&self) -> Arc<dyn Checker> {
+        Arc::new(checker::RuntimeChecker(self.inner.clone()))
+    }
+}
