@@ -492,7 +492,7 @@ pub trait Procedure { const NAME: &'static str; type Input: Serialize; type Outp
 - `crates/tend-wire (src/gen/, fixtures/)` · depends on nothing · old app slice 0
 - Owner: K1 · reviewed by K2
 - Adapters and fakes: Fixtures written by `write-fixtures.ts` from the TS protocol code; the drift test is the fake's contract.
-- Ports: `packages/tend/src/catalogue.ts`, `D/transport/procedures.ts:425-1631`, `packages/protocol/src/installation-view.ts:20`, `dioxus/crates/tend-wire` · rows fix-cli (the generated shapes), fix-open-asks (`sessions.openAsks` into the catalogue)
+- Ports: `packages/tend/src/catalogue.ts`, `D/transport/procedures.ts:425-1631`, `packages/protocol/src/installation-view.ts:20`, `apps/cli/src/hook.ts` (the hook's `permissions.judge`), `dioxus/crates/tend-wire` · rows fix-cli (the generated shapes), fix-open-asks (`sessions.openAsks` into the catalogue)
 - Must keep: The daemon's health answer is a generated wire shape with a fixture both the supervisor and the stager decode (d697b7e3f, UPK-231).
 - Must not migrate: KI-28: no hand-written shapes that drop stray input
 
@@ -1635,7 +1635,7 @@ pub struct Asks; impl Asks { pub fn raise(&self, s: &SessionId, a: Ask) -> AskId
 
 #### D28 `gate` · core · M · wave 1
 
-The call gate every gated call passes through: calls to Tend's MCP tools, which D3 sends after admission and before the tool (D28 fills C5's `Judge` port, which D3 calls), and a program's own commands, which arrive from the helper's `hook` job through `judgeCommand`. One at a time per session, the 45 s wait, late verdicts, refusal counting, repeat, `stopAfter`, Allow once, the journal, fail closed. Asks the checker through C5's `Checker` port (D3 fills it); reads sessions from C5's `Roster` and the person's words from C6's `TurnEvents`; holds no policy. Depends on no daemon module, so it starts in wave 1.
+The call gate every gated call passes through: calls to Tend's MCP tools, which D3 sends after admission and before the tool (D28 fills C5's `Judge` port, which D3 calls), and a program's own commands, which arrive from the helper's `hook` job through `permissions.judge`. One at a time per session, the 45 s wait, late verdicts, refusal counting, repeat, `stopAfter`, Allow once, the journal, fail closed. Asks the checker through C5's `Checker` port (D3 fills it); reads sessions from C5's `Roster` and the person's words from C6's `TurnEvents`; holds no policy. Depends on no daemon module, so it starts in wave 1.
 
 ```rust
 pub struct Gate; impl Gate { pub fn new(checker: Arc<dyn Checker>, roster: watch::Receiver<Arc<Roster>>, turns: Arc<dyn TurnEvents>, w: World) -> Self; pub async fn judge(&self, c: GatedCall) -> Verdict; pub fn allow_once(&self, check: &CheckId, by: Hand) -> Answer; pub fn journal(&self) -> Vec<Check>; }

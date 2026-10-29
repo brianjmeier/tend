@@ -23,6 +23,15 @@ impl Procedure for Checks {
     type Output = types::PermissionChecksAnswer;
 }
 
+pub struct Judge;
+
+impl crate::sealed::Sealed for Judge {}
+impl Procedure for Judge {
+    const NAME: &'static str = "permissions.judge";
+    type Input = types::PermissionsJudgeInput;
+    type Output = types::ProgramJudgment;
+}
+
 /// Judge a command a station runs on behalf of one of its own sessions as that session's own shell call, at its program's door, before running it: {verdict, reason}; an allowed answer also says whether it is `standing`: true for the checker's own verdict, which the gate keeps for the same session, command and cwd until that session's gate policy changes or a refusal is recorded for it, so asking again answers at once; false for a one-time pass (an allow once or a late allow) or a program no checker gates, so the next run is judged again. Ask before every run; never keep a verdict yourself. Only `allowed` may run; a program no checker gates answers allowed. Trusted station code only; never available as an agent tool.
 pub struct JudgeCommand;
 

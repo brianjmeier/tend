@@ -141,6 +141,24 @@ impl Procedure for Draw {
     type Output = types::Empty;
 }
 
+pub struct FilesList;
+
+impl crate::sealed::Sealed for FilesList {}
+impl Procedure for FilesList {
+    const NAME: &'static str = "sessions.files.list";
+    type Input = types::SessionsFilesListInput;
+    type Output = types::SessionFolderListing;
+}
+
+pub struct FilesRead;
+
+impl crate::sealed::Sealed for FilesRead {}
+impl Procedure for FilesRead {
+    const NAME: &'static str = "sessions.files.read";
+    type Input = types::SessionsFilesReadInput;
+    type Output = types::SessionFileReading;
+}
+
 /// Fork a conversation before a previous user message and restore that message for editing.
 pub struct Fork;
 

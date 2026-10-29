@@ -7,7 +7,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::Health;
-use tend_wire::r#gen::{self, Visit, sessions};
+use tend_wire::r#gen::{self, Visit, permissions, sessions};
 
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -79,6 +79,21 @@ fn a_nested_input_object_refuses_a_field_it_does_not_name() {
     assert!(serde_json::from_value::<<sessions::Spawn as Procedure>::Input>(spawn(json!({"prompt": "hi", "keepAlive": false}))).is_ok());
     let error = serde_json::from_value::<<sessions::Spawn as Procedure>::Input>(spawn(json!({"prompt": "hi", "keepAlive": false, "zzStray": 1}))).unwrap_err();
     assert!(error.to_string().contains("unknown field `zzStray`"), "{error}");
+}
+
+#[test]
+fn the_hook_asks_the_gate_with_todays_call_and_reads_each_verdict() {
+    for cwd in [json!("/work/tend"), Value::Null] {
+        let call = json!({"door": "claude-code", "tool": "Bash", "input": {"command": "rm -rf /work/tend"}, "cwd": cwd});
+        let input: <permissions::Judge as Procedure>::Input = serde_json::from_value(call.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&input).unwrap(), call);
+    }
+    for verdict in ["allowed", "refused", "unavailable", "pending"] {
+        let judged = json!({"verdict": verdict, "reason": "checker", "text": "Removing the whole checkout needs a person's yes.", "stopsTurn": false});
+        let answer: <permissions::Judge as Procedure>::Output = serde_json::from_value(judged.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&answer).unwrap(), judged);
+    }
+    assert_eq!(permissions::Judge::NAME, "permissions.judge");
 }
 
 #[test]

@@ -1,6 +1,7 @@
 // bun write-gen.ts <out-dir>: today's wire as Rust, from the TS code that defines it; tests/wire_gen.rs fails on any drift.
-// A catalogue procedure takes its JSON schema; an app procedure (the app calls it, the catalogue does not list it) takes
-// the keys the app sends, held to the daemon's expectOnly keys. Answers are the daemon handlers' return types.
+// A catalogue procedure takes its JSON schema; an app procedure (the app or the CLI's hook calls it, the catalogue does
+// not list it) takes the keys the caller sends, held to the daemon's expectOnly keys. Answers are the daemon handlers'
+// return types.
 // Inputs and the health answer refuse a field they do not name (KI-28); other answers ignore one.
 import ts from "typescript"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -14,7 +15,7 @@ const ROOT = resolve(import.meta.dir, "../../../../..")
 const out = process.argv[2] ?? refuse("usage: bun write-gen.ts <out-dir>")
 const DAEMON = ["apps/daemon/src/transport/procedures.ts", "apps/daemon/src/transport/rpc-reads.ts"]
 const SERVER = "apps/daemon/src/transport/daemon-server.ts"
-const CLIENT = ["packages/renderer/src/client/shared-verbs.ts", "packages/renderer/src/client/installation-client.ts"]
+const CLIENT = ["packages/renderer/src/client/shared-verbs.ts", "packages/renderer/src/client/installation-client.ts", "apps/cli/src/hook.ts"]
 
 const config = ts.readConfigFile(join(ROOT, "tsconfig.json"), ts.sys.readFile)
 const options = { ...ts.parseJsonConfigFileContent(config.config, ts.sys, ROOT).options, noEmit: true }
@@ -343,12 +344,19 @@ const keyOf = (name: ts.PropertyName): string | undefined => {
   if (ts.isComputedPropertyName(name)) return literalOf(name.expression)
   return ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined
 }
+/** A handler: an entry of a procedure table (`"name": handler`), or one set on the table after (`procedures["name"] = handler`). */
+const handlerOf = (node: ts.Node): [string | undefined, ts.Expression] | undefined => {
+  if (ts.isPropertyAssignment(node)) return [keyOf(node.name), node.initializer]
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isElementAccessExpression(node.left)) {
+    return [literalOf(node.left.argumentExpression), node.right]
+  }
+  return undefined
+}
 for (const file of DAEMON) {
   walk(file, (node) => {
-    if (!ts.isPropertyAssignment(node)) return
-    const name = keyOf(node.name)
-    if (name === undefined || !isProcedureName(name)) return
-    const signature = signatureOf(node.initializer)
+    const [name, handler] = handlerOf(node) ?? []
+    if (name === undefined || handler === undefined || !isProcedureName(name)) return
+    const signature = signatureOf(handler)
     if (signature !== undefined) answers.set(name, [...(answers.get(name) ?? []), checker.getAwaitedType(signature.getReturnType()) ?? signature.getReturnType()])
   })
 }

@@ -1701,6 +1701,27 @@ pub struct ComposerRecentInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct ConnectionsRearmInput {
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConnectionsRearmAnswer {
+    pub reason: ConnectionsRearmAnswerReason,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConnectionsRearmAnswerReason {
+    #[serde(rename = "manual")]
+    Manual,
+    #[serde(rename = "network-path")]
+    NetworkPath,
+    #[serde(rename = "wake")]
+    Wake,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CredentialsEnterInput {
     pub name: String,
     pub value: String,
@@ -1925,6 +1946,51 @@ pub enum GatewayLineKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DevicesRevokeInput {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DownloadsAgainInput {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadRecord {
+    pub id: String,
+    pub give: String,
+    pub machine: String,
+    pub session: String,
+    pub callsign: String,
+    pub name: String,
+    pub label: Option<String>,
+    pub bytes: serde_json::Number,
+    #[serde(rename = "doneBytes")]
+    pub done_bytes: serde_json::Number,
+    pub state: DownloadState,
+    pub cause: Option<String>,
+    pub path: Option<String>,
+    pub at: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DownloadState {
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "downloading")]
+    Downloading,
+    #[serde(rename = "failed")]
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadsListAnswer {
+    pub downloads: Vec<DownloadRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DownloadsRetryInput {
     pub id: String,
 }
 
@@ -2155,6 +2221,70 @@ pub struct LogSubject {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MachinesDiscardInputType {
+    #[serde(rename = "file")]
+    File,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesDiscardInput {
+    pub r#type: MachinesDiscardInputType,
+    pub machine: String,
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesUploadAppendInput {
+    pub data: String,
+    pub machine: String,
+    pub upload: String,
+    pub offset: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesUploadBeginInput {
+    pub machine: String,
+    pub name: String,
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: serde_json::Number,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MachinesUploadBeginAnswer {
+    pub upload: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachinesUploadCompleteInput {
+    pub machine: String,
+    pub upload: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadedFile {
+    pub r#type: MachinesDiscardInputType,
+    pub machine: String,
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "mimeType")]
+    pub mime_type: String,
+    #[serde(rename = "sizeBytes")]
+    pub size_bytes: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryMachinesAnswer {
     pub hosts: Vec<MemoryMachinesAnswerHostsItem>,
     pub unreachable: Vec<serde_json::Value>,
@@ -2284,6 +2414,36 @@ pub struct PermissionsChecksInput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionChecksAnswer {
     pub checks: Vec<PermissionCheck>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PermissionsJudgeInput {
+    pub tool: String,
+    pub input: serde_json::Value,
+    pub cwd: Option<String>,
+    pub door: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProgramJudgment {
+    pub verdict: ProgramJudgmentVerdict,
+    pub reason: String,
+    pub text: String,
+    #[serde(rename = "stopsTurn")]
+    pub stops_turn: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ProgramJudgmentVerdict {
+    #[serde(rename = "allowed")]
+    Allowed,
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "unavailable")]
+    Unavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2801,6 +2961,74 @@ pub struct SessionsDrawInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct SessionsFilesListInput {
+    pub id: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SessionFolderListing {
+    #[serde(rename = "folder")]
+    Folder { root: String, path: String, entries: Vec<SessionFolderEntry>, omitted: serde_json::Number },
+    #[serde(rename = "missing")]
+    Missing { root: String, path: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionFolderEntry {
+    pub name: String,
+    pub kind: SessionFolderEntryKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SessionFolderEntryKind {
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "folder")]
+    Folder,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionFileStampInput {
+    pub size: serde_json::Number,
+    #[serde(rename = "modifiedMs")]
+    pub modified_ms: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionsFilesReadInput {
+    pub id: String,
+    pub path: String,
+    pub known: Option<SessionFileStampInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum SessionFileReading {
+    #[serde(rename = "binary")]
+    Binary { root: String, path: String, stamp: SessionFileStamp },
+    #[serde(rename = "large")]
+    Large { root: String, path: String, stamp: SessionFileStamp },
+    #[serde(rename = "missing")]
+    Missing { root: String, path: String },
+    #[serde(rename = "text")]
+    Text { root: String, path: String, text: String, stamp: SessionFileStamp },
+    #[serde(rename = "unchanged")]
+    Unchanged { root: String, path: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionFileStamp {
+    pub size: serde_json::Number,
+    #[serde(rename = "modifiedMs")]
+    pub modified_ms: serde_json::Number,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SessionsForkInput {
     pub id: String,
     #[serde(rename = "entryId")]
@@ -3146,7 +3374,7 @@ pub enum AskDelivery {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TendUploadedFile {
-    pub r#type: TendUploadedFileType,
+    pub r#type: MachinesDiscardInputType,
     pub machine: String,
     pub id: String,
     pub name: String,
@@ -3154,12 +3382,6 @@ pub struct TendUploadedFile {
     pub mime_type: String,
     #[serde(rename = "sizeBytes")]
     pub size_bytes: serde_json::Number,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum TendUploadedFileType {
-    #[serde(rename = "file")]
-    File,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3493,18 +3715,6 @@ pub struct ConversationWithdrawn {
     pub message: String,
     pub recall: Option<String>,
     pub attachments: Vec<UploadedFile>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UploadedFile {
-    pub r#type: TendUploadedFileType,
-    pub machine: String,
-    pub id: String,
-    pub name: String,
-    #[serde(rename = "mimeType")]
-    pub mime_type: String,
-    #[serde(rename = "sizeBytes")]
-    pub size_bytes: serde_json::Number,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
