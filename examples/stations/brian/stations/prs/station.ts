@@ -120,6 +120,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	requestReview: "Request reviewers",
 	dismiss: "Dismiss a review",
 	attach: "Put images on a pull request",
+	resolveCodeRabbit: "Ask CodeRabbit to resolve its threads",
 };
 
 export type { PrsDraw, Row } from "./view";
