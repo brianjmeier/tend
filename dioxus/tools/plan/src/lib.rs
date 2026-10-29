@@ -7,13 +7,10 @@ mod ledger;
 
 use std::sync::Arc;
 
-use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{Chip, Face, Grid, GridRow};
-use tend_sdk::{
-    Answer, At, BoxFuture, Brief, Control, Cx, Hand, Refusal, RefusalKind, ScarfId, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset, View, WorkState,
-};
+use tend_sdk::{Answer, At, Brief, Control, Cx, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, View, WorkState};
 
 pub use ledger::{Board, Holding, Receipt};
 
@@ -63,8 +60,7 @@ pub fn toolset() -> Toolset {
     let auto = SettingDecl { id: auto_id(), label: "Columns on Auto".to_owned(), default: json!([]), control: Control::Text };
     let tools: Vec<Arc<dyn Tool>> = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"]
         .into_iter()
-        .map(|name| Arc::new(Forward(id(name))) as Arc<dyn Tool>)
-        .chain([Arc::new(ledger::Ledger) as Arc<dyn Tool>])
+        .map(|name| Arc::new(ledger::Plan(id(name))) as Arc<dyn Tool>)
         .collect();
     Toolset { tools, settings: vec![auto], secrets: Vec::new() }
 }
@@ -129,31 +125,4 @@ fn answered(answer: Answer) -> Result<tend_sdk::Done, Refusal> {
 fn decode<T: serde::de::DeserializeOwned>(field: Option<&Value>) -> Result<T, Refusal> {
     serde_json::from_value(field.cloned().unwrap_or_default())
         .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("the plan answered no value: {error}") })
-}
-
-/// A public plan tool: hands its input to the ledger tool, so every plan tool shares one store.
-// shortcut: the SDK scopes a store to one tool id, so the plan tools share theirs through
-// `plan.ledger`; call the ledger's ops directly once stores are scoped to the toolset (K1 request).
-struct Forward(ToolId);
-
-impl Tool for Forward {
-    fn id(&self) -> ToolId {
-        self.0.clone()
-    }
-
-    fn input(&self) -> Schema {
-        let (description, properties) = match self.0.as_str() {
-            "plan.start" => ("Start a holder on a plan cell, or adopt the one it already has.", json!({ "cell": {}, "scarf": {}, "brief": {} })),
-            "plan.rail" => ("Whether a plan column is on Auto.", json!({ "column": { "type": "string" } })),
-            "plan.claim" => ("Hold a plan cell; one holder per ticket and step.", json!({ "cell": {} })),
-            "plan.settle" => ("Settle a plan cell and release its holder.", json!({ "cell": {}, "settle": {} })),
-            _ => ("Who holds what on a plan board, and how its cells settled.", json!({ "route": { "type": "string" } })),
-        };
-        Schema(json!({ "type": "object", "description": description, "properties": properties }))
-    }
-
-    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
-        let op = self.0.as_str().trim_start_matches("plan.").to_owned();
-        async move { cx.call(&id("plan.ledger"), json!({ "op": op, "input": input })).await }.boxed()
-    }
 }

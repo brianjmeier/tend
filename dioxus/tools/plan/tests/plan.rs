@@ -9,7 +9,7 @@ use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::{Chip, Face};
 use tend_sdk::{Answer, Brief, Cx, Hand, RefusalKind, ScarfId, View, WorkState};
 
-const PICKS: [&str; 6] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board", "plan.ledger"];
+const PICKS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
 
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()

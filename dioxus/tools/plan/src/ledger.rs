@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::{Answer, At, BoxFuture, Brief, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId};
 
-use crate::{CellRef, Held, Settle, auto_id, id};
+use crate::{CellRef, Held, Settle, auto_id};
 
 /// One route's board: who holds what, and how each cell settled, oldest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,8 +75,8 @@ fn whose(hand: &Hand) -> String {
     }
 }
 
-/// The one tool that keeps the ledger; the public plan tools hand it their input.
-pub(crate) struct Ledger;
+/// A plan tool. The plan's tools are one toolset, so they keep one ledger in its store.
+pub(crate) struct Plan(pub(crate) ToolId);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", tag = "op", content = "input")]
@@ -88,18 +88,26 @@ enum Op {
     Board { route: String },
 }
 
-impl Tool for Ledger {
+impl Tool for Plan {
     fn id(&self) -> ToolId {
-        id("plan.ledger")
+        self.0.clone()
     }
 
     fn input(&self) -> Schema {
-        Schema(json!({ "type": "object", "description": "The plan ledger behind the plan tools; call those instead." }))
+        let (description, properties) = match self.0.as_str() {
+            "plan.start" => ("Start a holder on a plan cell, or adopt the one it already has.", json!({ "cell": {}, "scarf": {}, "brief": {} })),
+            "plan.rail" => ("Whether a plan column is on Auto.", json!({ "column": { "type": "string" } })),
+            "plan.claim" => ("Hold a plan cell; one holder per ticket and step.", json!({ "cell": {} })),
+            "plan.settle" => ("Settle a plan cell and release its holder.", json!({ "cell": {}, "settle": {} })),
+            _ => ("Who holds what on a plan board, and how its cells settled.", json!({ "route": { "type": "string" } })),
+        };
+        Schema(json!({ "type": "object", "description": description, "properties": properties }))
     }
 
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        let op = self.0.as_str().trim_start_matches("plan.").to_owned();
         async move {
-            let op = match serde_json::from_value(input) {
+            let op = match serde_json::from_value(json!({ "op": op, "input": input })) {
                 Ok(op) => op,
                 Err(error) => return refused(RefusalKind::Invalid, format!("the plan tools take a cell: {error}")),
             };
