@@ -1,0 +1,92 @@
+//! A rendered page as the browser would hold it, walked from a `VirtualDom` with the app's root
+//! context: the fixture `Data` and a board path.
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
+
+use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
+use dioxus::prelude::*;
+use tend_view::{BoardPath, Data};
+
+/// An element as the page would hold it: its tag, its attributes, its own text and its children.
+pub struct El {
+    pub tag: &'static str,
+    pub attrs: Vec<(String, String)>,
+    pub text: String,
+    pub children: Vec<El>,
+}
+
+impl El {
+    pub fn attr(&self, name: &str) -> Option<&str> {
+        self.attrs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    pub fn all(&self) -> Vec<&El> {
+        std::iter::once(self).chain(self.children.iter().flat_map(El::all)).collect()
+    }
+
+    pub fn with(&self, name: &str) -> Vec<&El> {
+        self.all().into_iter().filter(|el| el.attr(name).is_some()).collect()
+    }
+
+    pub fn tagged(&self, tag: &str) -> Vec<&El> {
+        self.all().into_iter().filter(|el| el.tag == tag).collect()
+    }
+
+    pub fn words(&self) -> String {
+        let text: Vec<&str> = self.all().into_iter().flat_map(|el| el.text.split_whitespace()).collect();
+        text.join(" ")
+    }
+}
+
+pub fn render<P: Clone + 'static>(component: fn(P) -> Element, props: P, path: BoardPath) -> El {
+    render_with(component, props, Data::fixture(), path)
+}
+
+pub fn render_with<P: Clone + 'static>(component: fn(P) -> Element, props: P, data: Data, path: BoardPath) -> El {
+    let mut dom = VirtualDom::new_with_props(component, props);
+    let data = dom.in_scope(ScopeId::ROOT, || Signal::new(data));
+    let path = dom.in_scope(ScopeId::ROOT, || Signal::new(path));
+    dom.provide_root_context(data);
+    dom.provide_root_context(path);
+    dom.rebuild_in_place();
+    let mut page = El { tag: "page", attrs: Vec::new(), text: String::new(), children: Vec::new() };
+    walk(&dom, dom.base_scope().root_node(), &mut page);
+    page
+}
+
+fn walk(dom: &VirtualDom, vnode: &VNode, parent: &mut El) {
+    vnode.template.roots.iter().for_each(|root| node(dom, vnode, root, parent));
+}
+
+fn node(dom: &VirtualDom, vnode: &VNode, at: &TemplateNode, parent: &mut El) {
+    match at {
+        TemplateNode::Element { tag, attrs, children, .. } => {
+            let mut el = El { tag, attrs: attrs.iter().flat_map(|attr| attributes(vnode, attr)).collect(), text: String::new(), children: Vec::new() };
+            children.iter().for_each(|child| node(dom, vnode, child, &mut el));
+            parent.children.push(el);
+        }
+        TemplateNode::Text { text } => parent.text.push_str(text),
+        TemplateNode::Dynamic { id } => match &vnode.dynamic_nodes[*id] {
+            DynamicNode::Component(component) => walk(dom, component.mounted_scope(*id, vnode, dom).unwrap().root_node(), parent),
+            DynamicNode::Fragment(nodes) => nodes.iter().for_each(|nested| walk(dom, nested, parent)),
+            DynamicNode::Text(text) => parent.text.push_str(&text.value),
+            DynamicNode::Placeholder(_) => {}
+        },
+    }
+}
+
+fn attributes(vnode: &VNode, attr: &TemplateAttribute) -> Vec<(String, String)> {
+    match attr {
+        TemplateAttribute::Static { name, value, .. } => vec![(name.to_string(), value.to_string())],
+        TemplateAttribute::Dynamic { id } => vnode.dynamic_attrs[*id]
+            .iter()
+            .filter_map(|attr| match &attr.value {
+                AttributeValue::Text(text) => Some((attr.name.to_owned(), text.clone())),
+                AttributeValue::Bool(on) => Some((attr.name.to_owned(), on.to_string())),
+                AttributeValue::Int(n) => Some((attr.name.to_owned(), n.to_string())),
+                AttributeValue::Float(n) => Some((attr.name.to_owned(), n.to_string())),
+                AttributeValue::Listener(_) => Some((format!("on{}", attr.name.trim_start_matches("on")), String::new())),
+                _ => None,
+            })
+            .collect(),
+    }
+}

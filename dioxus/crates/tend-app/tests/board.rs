@@ -1,86 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
-use dioxus::prelude::*;
+mod common;
+
+use common::{El, render};
 use tend_app::board::{Board, Route, TopBar};
 use tend_view::fixture::templates;
-use tend_view::{BoardPath, Data, Filled, Subject, Template, View};
+use tend_view::{BoardPath, Filled, Subject, Template, View};
 use tend_wire::next::{Card, Conversation, Heading};
-
-/// An element as the page would hold it: its tag, its attributes, its own text and its children.
-struct El {
-    tag: &'static str,
-    attrs: Vec<(String, String)>,
-    text: String,
-    children: Vec<El>,
-}
-
-impl El {
-    fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
-    }
-
-    fn all(&self) -> Vec<&El> {
-        std::iter::once(self).chain(self.children.iter().flat_map(El::all)).collect()
-    }
-
-    fn with(&self, name: &str) -> Vec<&El> {
-        self.all().into_iter().filter(|el| el.attr(name).is_some()).collect()
-    }
-
-    fn words(&self) -> String {
-        let text: Vec<&str> = self.all().into_iter().flat_map(|el| el.text.split_whitespace()).collect();
-        text.join(" ")
-    }
-}
-
-fn render<P: Clone + 'static>(component: fn(P) -> Element, props: P, path: BoardPath) -> El {
-    let mut dom = VirtualDom::new_with_props(component, props);
-    let data = dom.in_scope(ScopeId::ROOT, || Signal::new(Data::fixture()));
-    let path = dom.in_scope(ScopeId::ROOT, || Signal::new(path));
-    dom.provide_root_context(data);
-    dom.provide_root_context(path);
-    dom.rebuild_in_place();
-    let mut page = El { tag: "page", attrs: Vec::new(), text: String::new(), children: Vec::new() };
-    walk(&dom, dom.base_scope().root_node(), &mut page);
-    page
-}
-
-fn walk(dom: &VirtualDom, vnode: &VNode, parent: &mut El) {
-    vnode.template.roots.iter().for_each(|root| node(dom, vnode, root, parent));
-}
-
-fn node(dom: &VirtualDom, vnode: &VNode, at: &TemplateNode, parent: &mut El) {
-    match at {
-        TemplateNode::Element { tag, attrs, children, .. } => {
-            let mut el = El { tag, attrs: attrs.iter().flat_map(|attr| attributes(vnode, attr)).collect(), text: String::new(), children: Vec::new() };
-            children.iter().for_each(|child| node(dom, vnode, child, &mut el));
-            parent.children.push(el);
-        }
-        TemplateNode::Text { text } => parent.text.push_str(text),
-        TemplateNode::Dynamic { id } => match &vnode.dynamic_nodes[*id] {
-            DynamicNode::Component(component) => walk(dom, component.mounted_scope(*id, vnode, dom).unwrap().root_node(), parent),
-            DynamicNode::Fragment(nodes) => nodes.iter().for_each(|nested| walk(dom, nested, parent)),
-            DynamicNode::Text(text) => parent.text.push_str(&text.value),
-            DynamicNode::Placeholder(_) => {}
-        },
-    }
-}
-
-fn attributes(vnode: &VNode, attr: &TemplateAttribute) -> Vec<(String, String)> {
-    match attr {
-        TemplateAttribute::Static { name, value, .. } => vec![(name.to_string(), value.to_string())],
-        TemplateAttribute::Dynamic { id } => vnode.dynamic_attrs[*id]
-            .iter()
-            .filter_map(|attr| match &attr.value {
-                AttributeValue::Text(text) => Some((attr.name.to_owned(), text.clone())),
-                AttributeValue::Bool(on) => Some((attr.name.to_owned(), on.to_string())),
-                AttributeValue::Int(n) => Some((attr.name.to_owned(), n.to_string())),
-                _ => None,
-            })
-            .collect(),
-    }
-}
 
 fn shipped(id: &str) -> Template {
     templates().into_iter().find(|template| template.id.as_str() == id).unwrap()
@@ -302,4 +228,15 @@ fn the_route_draws_the_top_bar_over_the_board_that_is_open() {
     assert_eq!(parts, ["top bar", "board"]);
     assert_eq!(crumbs(&page), ["Home", "bold-finch"]);
     assert_eq!(region_ids(&page), ["chat"]);
+}
+
+#[test]
+fn the_route_holds_one_region_for_the_toasts_any_entry_raises() {
+    let props = tend_app::board::RouteProps { board: Filled { template: shipped("home"), views: Vec::new() }, asks: 0, working: 0 };
+
+    let page = render(Route, props, BoardPath::home());
+
+    let toasts = page.with("data-toasts");
+    assert_eq!(toasts.len(), 1);
+    assert_eq!((toasts[0].attr("role"), toasts[0].attr("aria-label")), (Some("region"), Some("0 notifications")));
 }

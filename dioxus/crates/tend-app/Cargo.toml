@@ -22,6 +22,7 @@ tend-view.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 tokio = { workspace = true, optional = true }
+tracing.workspace = true
 
 [dev-dependencies]
 serde.workspace = true

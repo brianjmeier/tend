@@ -4,11 +4,13 @@
 //! root context: the breadcrumb names boards from the one and rises through the other.
 
 use dioxus::prelude::*;
+use dioxus_primitives::toast::ToastProvider;
 use tend_view::{BoardPath, Data, Filled, Subject};
 
 use crate::catalog::Show;
 
-const SHEET: &str = include_str!("board.css");
+/// The board's layout, then the catalog's entries, each reading the kit's tokens.
+const SHEETS: [&str; 2] = [include_str!("board.css"), include_str!("../catalog/catalog.css")];
 
 /// `board`'s regions that have a view, in reading order when stacked; a region with nothing to
 /// show takes no space.
@@ -24,7 +26,7 @@ pub fn Board(board: Filled) -> Element {
     let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
     rsx! {
         div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
-            style { {SHEET} }
+            style { {SHEETS.concat()} }
             div { "data-grid": "",
                 for (region, view) in regions {
                     div {
@@ -69,20 +71,22 @@ pub fn TopBar(path: BoardPath, asks: u32, working: u32) -> Element {
     }
 }
 
-/// The app's one route: the top bar over the board open now. Esc rises to the board it was
-/// opened from.
+/// The app's one route: the top bar over the board open now, and the toasts any entry raises with
+/// `dioxus_primitives::toast::use_toast`. Esc rises to the board it was opened from.
 #[component]
 pub fn Route(board: Filled, asks: u32, working: u32) -> Element {
     let mut path = use_context::<Signal<BoardPath>>();
     rsx! {
-        div {
-            onkeydown: move |event| {
-                if event.key() == Key::Escape {
-                    path.write().rise();
-                }
-            },
-            TopBar { path: path(), asks, working }
-            Board { board }
+        ToastProvider { "data-toasts": "",
+            div {
+                onkeydown: move |event| {
+                    if event.key() == Key::Escape {
+                        path.write().rise();
+                    }
+                },
+                TopBar { path: path(), asks, working }
+                Board { board }
+            }
         }
     }
 }
