@@ -5544,6 +5544,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-attach"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tempfile",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-client"
 version = "0.0.0"
 dependencies = [
