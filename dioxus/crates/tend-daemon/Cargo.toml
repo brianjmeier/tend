@@ -1,0 +1,25 @@
+[package]
+name = "tend-daemon"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+tend-programs.workspace = true
+tend-repo.workspace = true
+tend-runtime.workspace = true
+tend-sdk.workspace = true
+tend-serve.workspace = true
+tend-turns.workspace = true
+tend-wire.workspace = true
+tend-world = { workspace = true, features = ["real"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true

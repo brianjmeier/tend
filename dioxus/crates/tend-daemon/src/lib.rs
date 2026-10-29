@@ -1,0 +1,176 @@
+//! R2, the daemon's composition root: the one place that lists programs, tools and scarves and
+//! wires the modules on them. `compose` is what the binary runs and what C9's harness calls with
+//! fakes; modules never wire each other.
+//!
+//! Wired so far, the tracer slice: D2 serves the wire and the MCP endpoint, D3 runs every tool
+//! call (admitted and judged by the `Admit` and `Judge` it is handed), D5 holds each conversation,
+//! and the helper (D8) is handed to every launch by absolute path.
+
+mod sessions;
+pub mod tracer;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use futures::FutureExt;
+use futures::future::BoxFuture;
+use serde_json::Value;
+use tend_programs::Program;
+use tend_repo::Repo;
+use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
+use tend_sdk::{Admit, Answer, Caller, Judge, Listed, McpTools, Scarf, SessionId, ToolId, ToolListing, Toolset, Verb, Verbs};
+use tend_serve::{BuildId, ServeFault, Server};
+use tend_wire::r#gen::{permissions, sessions as wire};
+use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId};
+use tend_world::{Install, MachineId, World};
+use tokio::task::JoinHandle;
+
+use crate::sessions::Sessions;
+
+/// What a daemon is composed on besides its world and install: the binary hands the real ones
+/// (and the tracer's stand-ins), C9's harness hands fakes.
+pub struct Parts {
+    pub build: BuildId,
+    pub machine: MachineId,
+    /// The program every session runs.
+    /// shortcut: one program for every session, until P1-P4 land and D11 launches each on its route.
+    pub program: Arc<dyn Program>,
+    /// The helper inside the app bundle, by absolute path: every launch's MCP server and hook.
+    pub helper: PathBuf,
+    /// What every session wears and where it sits.
+    /// shortcut: one scarf and garden for all, until D11 records each session's own.
+    pub scarf: ScarfId,
+    pub garden: GardenId,
+    pub admit: Arc<dyn Admit>,
+    pub judge: Arc<dyn Judge>,
+    pub repo: Arc<dyn Repo>,
+    pub toolsets: Vec<Toolset>,
+    pub scarves: Vec<Scarf>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ComposeFault {
+    #[error(transparent)]
+    Serve(#[from] ServeFault),
+    #[error("the daemon stopped serving: {0}")]
+    Stopped(String),
+}
+
+/// A composed daemon, serving on its install's socket. Dropping it stops serving.
+pub struct Daemon {
+    serving: JoinHandle<Result<(), ServeFault>>,
+}
+
+impl Daemon {
+    /// Serves until the socket fails.
+    ///
+    /// # Errors
+    /// The socket's fault, or the serving task's end.
+    pub async fn run(mut self) -> Result<(), ComposeFault> {
+        match (&mut self.serving).await {
+            Ok(served) => Ok(served?),
+            Err(error) => Err(ComposeFault::Stopped(error.to_string())),
+        }
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        self.serving.abort();
+    }
+}
+
+/// Composes a daemon on `w` and `install` and starts serving on the install's socket; it answers
+/// once the socket takes connections.
+///
+/// # Errors
+/// The socket cannot be bound.
+pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon, ComposeFault> {
+    let tools = tools_of(&parts.toolsets);
+    let sessions = Sessions::new(w.clone(), &install, &parts);
+    let ports = Ports { admit: parts.admit, judge: parts.judge, sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
+    let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), RuleTable::new(parts.scarves), ports);
+
+    let mut server = Server::new(parts.build, sessions.clone());
+    server.stream(sessions.board());
+    server.mcp(Arc::new(SessionTools { runtime, tools, sessions: sessions.clone() }));
+    let s = sessions.clone();
+    server.handle::<wire::Spawn>(move |input| {
+        let s = s.clone();
+        async move { s.spawn(input).await }
+    });
+    let s = sessions.clone();
+    server.handle::<wire::Prompt>(move |input| {
+        let s = s.clone();
+        async move { s.prompt(input).await }
+    });
+    let s = sessions.clone();
+    server.handle::<wire::Recall>(move |input| {
+        let s = s.clone();
+        async move { s.recall(input).await }
+    });
+    let s = sessions.clone();
+    server.handle::<wire::Transcript>(move |input| futures::future::ready(s.transcript(&input)));
+    server.handle_as::<permissions::Judge>(|_, _| futures::future::ready(Err(unwired("the gate behind an agent's hook waits on D28"))));
+
+    let socket = install.socket.clone();
+    let mut serving = async move { server.serve(&socket).await }.boxed();
+    // The first poll binds the socket, so a socket the daemon cannot take fails the compose.
+    match (&mut serving).now_or_never() {
+        Some(Err(fault)) => return Err(fault.into()),
+        Some(Ok(())) => return Err(ComposeFault::Stopped("the server ended as it started".to_owned())),
+        None => {}
+    }
+    Ok(Daemon { serving: tokio::spawn(serving) })
+}
+
+fn unwired(what: &str) -> Refusal {
+    Refusal { kind: RefusalKind::Unreachable, why: format!("not wired yet: {what}") }
+}
+
+fn tools_of(toolsets: &[Toolset]) -> ToolListing {
+    ToolListing { tools: toolsets.iter().flat_map(|set| set.tools.iter()).map(|tool| Listed { id: tool.id(), input: tool.input() }).collect() }
+}
+
+/// The MCP endpoint's tools: each call goes to D3 as the calling session wears now.
+struct SessionTools {
+    runtime: Runtime,
+    /// shortcut: every session lists every tool, until D19's listing names what each scarf picks.
+    tools: ToolListing,
+    sessions: Arc<Sessions>,
+}
+
+impl McpTools for SessionTools {
+    fn list(&self, _caller: &SessionId) -> ToolListing {
+        self.tools.clone()
+    }
+
+    fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {
+        let caller: Option<Caller> = self.sessions.caller(caller);
+        let tool = tool.clone();
+        async move {
+            match caller {
+                Some(caller) => self.runtime.call(caller, &tool, input).await,
+                None => Answer::Refused(Refusal { kind: RefusalKind::Gone, why: "no session here speaks for that credential".to_owned() }),
+            }
+        }
+        .boxed()
+    }
+}
+
+/// The verbs no module owns yet: hand-offs (D20), starts (D11), asks (D27), draws (D21) and
+/// monitors (D23).
+struct Unwired;
+
+impl Verbs for Unwired {
+    fn act<'a>(&'a self, _caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
+        let owner = match verb {
+            Verb::HandOff { .. } => "a hand-off waits on D20",
+            Verb::Start { .. } => "a start waits on D11",
+            Verb::Ask(_) => "an ask waits on D27",
+            Verb::Draw { .. } => "a draw waits on D21",
+            Verb::Monitor(_) => "a monitor waits on D23",
+        };
+        futures::future::ready(Answer::Refused(unwired(owner))).boxed()
+    }
+}

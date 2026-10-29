@@ -10,6 +10,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tend-client",
+ "tend-daemon",
  "tend-link",
  "tend-programs",
  "tend-repo",
@@ -5437,6 +5438,27 @@ dependencies = [
  "tempfile",
  "tend-wire",
  "tokio",
+]
+
+[[package]]
+name = "tend-daemon"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "futures",
+ "serde_json",
+ "tend-programs",
+ "tend-repo",
+ "tend-runtime",
+ "tend-sdk",
+ "tend-serve",
+ "tend-turns",
+ "tend-wire",
+ "tend-world",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
