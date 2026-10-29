@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures::StreamExt;
-use futures::future::{Either, select};
+use futures::future::{Either, ready, select};
 use tend_world::Bytes;
 
 use crate::record::Recording;
@@ -53,7 +53,7 @@ async fn folder(w: &World) -> PathBuf {
 
 async fn next(running: &mut dyn Running, w: &World) -> ProgramEvent {
     let deadline = w.timers.sleep_until(w.clock.now() + WAIT);
-    let mut events = running.events();
+    let mut events = running.events().filter(|event| ready(!matches!(event, ProgramEvent::Resumable(_))));
     match select(events.next(), deadline).await {
         Either::Left((Some(event), _)) => event,
         Either::Left((None, _)) => panic!("the program ended its events early"),
@@ -79,7 +79,8 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 /// one, and a fork only when it advertises one; one turn whose commands, with a hook that cannot
 /// reach the gate, never run; a stopped turn that ends while the program lives on, each stop saying
 /// what it did; and each delivery mode taken mid-turn exactly when advertised. A program that
-/// advertises a fork is not asked for one: the suite has no conversation to fork.
+/// advertises a fork is not asked for one, and the suite reads past the program naming its
+/// conversation, until P1-P4 settle when each program names it.
 pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     let [route, other_route] = on;
     assert_ne!(route, other_route, "the suite needs two routes to tell an MCP server that follows the route");

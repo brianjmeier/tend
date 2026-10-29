@@ -11,7 +11,7 @@ use futures::{FutureExt, StreamExt};
 use tend_programs::record::{Recorder, Recording, Scenario, Traffic};
 use tend_programs::{
     BoxFuture, Capabilities, Credential, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef,
-    LaunchPlan, LaunchRefusal, McpServer, ModelRefusal, Program, ProgramEvent, ProgramName, Route, Running, Step, World, contract,
+    LaunchPlan, LaunchRefusal, McpServer, ModelRefusal, Program, ProgramEvent, ProgramName, ResumeToken, Route, Running, Step, World, contract,
 };
 use tend_world::{Bytes, FakeWorld, Files};
 
@@ -647,6 +647,7 @@ fn every_semantic_event_reads_back_from_the_fake_programs_traffic() {
     let w = FakeWorld::new();
     let program = fake(gated(), &w);
     let events = [
+        ProgramEvent::Resumable(ResumeToken("conversation-1".to_owned())),
         ProgramEvent::TurnStarted,
         ProgramEvent::ItemOpened { item: item("msg-1"), kind: ItemKind::Message },
         ProgramEvent::TextDelta { item: item("msg-1"), text: "Nine o'clock.".to_owned() },

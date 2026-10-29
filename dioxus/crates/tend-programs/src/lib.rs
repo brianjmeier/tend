@@ -213,6 +213,8 @@ pub enum DeliveryFault {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum ProgramEvent {
     Launched(Launched),
+    /// The conversation a later launch resumes, once the program names it; it may name it again.
+    Resumable(ResumeToken),
     TurnStarted,
     ItemOpened {
         item: ItemRef,

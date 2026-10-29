@@ -1,7 +1,8 @@
 //! A program that plays turns a test scripted, behaving as the port requires: it reaches Tend's tools
 //! only through the MCP server in its plan, runs its own commands only past the hook in its plan, and
-//! takes no request its capabilities do not advertise. Its traffic is its events as JSON lines, one
-//! event to a message, and every delivery it took.
+//! takes no request its capabilities do not advertise. A launch names its conversation as it
+//! starts: the one it continues, else a new one. Its traffic is its events as JSON lines, one event
+//! to a message, and every delivery it took.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,7 +17,7 @@ use tend_world::World;
 use crate::record::Traffic;
 use crate::{
     BoxFuture, Capabilities, Delivery, DeliveryFault, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, Mode, ModelRefusal,
-    Program, ProgramEvent, ProgramName, Refusal, Resume, Route, Running, SessionId, TurnEvent, TurnEvents,
+    Program, ProgramEvent, ProgramName, Refusal, Resume, ResumeToken, Route, Running, SessionId, TurnEvent, TurnEvents,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,6 +104,10 @@ impl FakeProgram {
             return Err(LaunchRefusal::Invalid(format!("{} does not fork", self.name)));
         }
         lock(&self.launches).push(plan.clone());
+        let conversation = match &plan.resume {
+            Some(Resume::Continue(token)) => token.clone(),
+            _ => ResumeToken(format!("conversation-{}", self.world.ids.mint())),
+        };
         let launched =
             Launched { guidance: plan.guidance.render(Self::TOOLS_AT), tools_at: Self::TOOLS_AT.to_owned(), mcp: plan.mcp.clone(), hook: plan.hook.clone() };
         Ok(Box::new(FakeRunning {
@@ -113,7 +118,7 @@ impl FakeProgram {
             refused_stops: self.refused_stops.clone(),
             deliveries: self.deliveries.clone(),
             traffic: self.traffic.clone(),
-            pending: VecDeque::from([Pending::Event(ProgramEvent::Launched(launched))]),
+            pending: VecDeque::from([Pending::Event(ProgramEvent::Launched(launched)), Pending::Event(ProgramEvent::Resumable(conversation))]),
             items: 0,
             busy: false,
             ended: false,

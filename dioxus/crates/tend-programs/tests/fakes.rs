@@ -2,7 +2,8 @@
 
 use std::path::PathBuf;
 
-use futures::{FutureExt, StreamExt};
+use futures::future::ready;
+use futures::{FutureExt, Stream, StreamExt};
 use tend_programs::record::Traffic;
 use tend_programs::{
     Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
@@ -36,14 +37,28 @@ fn ends(code: i32) -> Script {
     Script::Ends(Output { exit: Exit::Code(code), stdout: Bytes::new(), stderr: Bytes::new() })
 }
 
-/// The events of one launch through the end of its first turn, after the launch itself.
+/// A launch's events from the start of its turn.
+fn from_turn(running: &mut dyn Running) -> impl Stream<Item = ProgramEvent> {
+    running.events().skip_while(|event| ready(*event != ProgramEvent::TurnStarted))
+}
+
+/// The events of a launch's first turn, from its start through its end.
 async fn turn(running: &mut dyn Running) -> Vec<ProgramEvent> {
     let mut seen = Vec::new();
-    let mut events = running.events().skip(1);
+    let mut events = from_turn(running);
     while seen.last() != Some(&ProgramEvent::TurnEnded) {
         seen.push(events.next().await.unwrap());
     }
     seen
+}
+
+/// The conversation a launch named before it was prompted.
+fn named(running: &mut dyn Running) -> Option<ResumeToken> {
+    let mut events = running.events();
+    std::iter::from_fn(|| events.next().now_or_never().flatten()).find_map(|event| match event {
+        ProgramEvent::Resumable(token) => Some(token),
+        _ => None,
+    })
 }
 
 /// What the turn's messages say, in order.
@@ -104,7 +119,7 @@ async fn a_command_waits_for_as_long_as_its_hook_does_not_answer() {
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
     running.deliver(Delivery::prompt("List the folder.")).await.unwrap();
 
-    let mut events = running.events().skip(3);
+    let mut events = running.events().skip_while(|event| ready(!matches!(event, ProgramEvent::ItemOpened { .. }))).skip(1);
 
     assert_eq!(events.next().now_or_never(), None);
 }
@@ -131,6 +146,21 @@ async fn only_a_program_that_forks_is_launched_as_a_fork() {
     assert!(matches!(refused, Err(LaunchRefusal::Invalid(why)) if why.contains("does not fork")));
     assert!(forked.is_ok());
     assert_eq!(forking.launches(), vec![fork]);
+}
+
+#[tokio::test]
+async fn a_launch_names_its_conversation_and_one_that_continues_it_names_the_same_one() {
+    let w = FakeWorld::new();
+    let program = FakeProgram::new("fake".parse().unwrap(), Capabilities { fork: true, blocking_hook: true, ..Capabilities::default() }, w.world.clone());
+    let resuming = |resume| LaunchPlan { resume, ..plan(Some(hook())) };
+
+    let first = named(program.launch(resuming(None)).await.unwrap().as_mut()).unwrap();
+    let continued = named(program.launch(resuming(Some(Resume::Continue(first.clone())))).await.unwrap().as_mut());
+    let forked = named(program.launch(resuming(Some(Resume::Fork(first.clone())))).await.unwrap().as_mut()).unwrap();
+    let fresh = named(program.launch(resuming(None)).await.unwrap().as_mut()).unwrap();
+
+    assert_eq!(continued, Some(first.clone()));
+    assert!(forked != first && fresh != first && fresh != forked, "a fork or a new launch named an earlier conversation: {forked:?}, {fresh:?}");
 }
 
 #[tokio::test]
@@ -201,7 +231,7 @@ async fn a_stop_mid_turn_is_accepted_ends_the_turn_and_the_program_takes_the_nex
     program.play(vec![Step::Say("One.".to_owned()), Step::Say("Two.".to_owned())]);
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
     running.deliver(Delivery::prompt("Count.")).await.unwrap();
-    assert_eq!(running.events().skip(1).next().await, Some(ProgramEvent::TurnStarted));
+    assert_eq!(from_turn(running.as_mut()).next().await, Some(ProgramEvent::TurnStarted));
 
     assert_eq!(running.stop().await, Interrupt::Accepted);
 
@@ -230,7 +260,7 @@ async fn a_stop_the_program_refuses_says_why_and_the_turn_runs_on() {
     program.refuse_stop("compacting");
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
     running.deliver(Delivery::prompt("Count.")).await.unwrap();
-    assert_eq!(running.events().skip(1).next().await, Some(ProgramEvent::TurnStarted));
+    assert_eq!(from_turn(running.as_mut()).next().await, Some(ProgramEvent::TurnStarted));
 
     assert_eq!(running.stop().await, Interrupt::Refused("compacting".to_owned()));
 
@@ -248,9 +278,9 @@ async fn a_program_that_exits_reports_it_and_takes_nothing_more() {
 
     running.deliver(Delivery::prompt("Leave.")).await.unwrap();
 
-    let rest: Vec<ProgramEvent> = running.events().skip(1).collect().await;
+    let rest: Vec<ProgramEvent> = from_turn(running.as_mut()).collect().await;
     assert_eq!(said(&rest), ["Bye."]);
-    assert_eq!((rest.first(), rest.last()), (Some(&ProgramEvent::TurnStarted), Some(&ProgramEvent::Exited { code: Some(1) })));
+    assert_eq!(rest.last(), Some(&ProgramEvent::Exited { code: Some(1) }));
     assert_eq!(running.deliver(Delivery::prompt("Hello?")).await, Err(DeliveryFault::Gone));
 }
 
