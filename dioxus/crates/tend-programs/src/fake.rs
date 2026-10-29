@@ -3,7 +3,7 @@
 //! takes no request its capabilities do not advertise. Its traffic is its events as JSON lines, one
 //! event to a message, and every delivery it took.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use futures::channel::mpsc;
@@ -298,11 +298,25 @@ impl Running for FakeRunning {
 pub struct FakeTurnEvents {
     listeners: Mutex<Vec<mpsc::UnboundedSender<(SessionId, TurnEvent)>>>,
     switches: Mutex<Vec<(SessionId, Route)>>,
+    /// Each session whose turn has started and not ended, with the switches asked meanwhile.
+    turns: Mutex<BTreeMap<SessionId, Vec<Route>>>,
 }
 
 impl FakeTurnEvents {
+    /// Sends `event`; an ended turn's held switches land right after it.
     pub fn send(&self, s: SessionId, event: TurnEvent) {
-        lock(&self.listeners).retain(|listener| listener.unbounded_send((s.clone(), event.clone())).is_ok());
+        let held = match event {
+            TurnEvent::Started => {
+                lock(&self.turns).entry(s.clone()).or_default();
+                Vec::new()
+            }
+            TurnEvent::Ended => lock(&self.turns).remove(&s).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        let mut listeners = lock(&self.listeners);
+        for event in std::iter::once(event).chain(held.into_iter().map(TurnEvent::Switched)) {
+            listeners.retain(|listener| listener.unbounded_send((s.clone(), event.clone())).is_ok());
+        }
     }
 
     /// Every switch asked for, in order.
@@ -318,10 +332,16 @@ impl TurnEvents for FakeTurnEvents {
         events.boxed()
     }
 
-    /// Lands at once: a fake has no turn to wait out.
+    /// Lands at once between turns; asked mid-turn, it lands once that turn ends.
     fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
         lock(&self.switches).push((s.clone(), to.clone()));
-        self.send(s.clone(), TurnEvent::Switched(to));
+        let mut turns = lock(&self.turns);
+        if let Some(held) = turns.get_mut(s) {
+            held.push(to);
+        } else {
+            drop(turns);
+            self.send(s.clone(), TurnEvent::Switched(to));
+        }
         ready(Ok(())).boxed()
     }
 }

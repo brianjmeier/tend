@@ -87,7 +87,7 @@ pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     let first = plan(p, route, &cwd);
     let (running, seen) = launched(p, first.clone(), w).await;
     for item in &first.guidance.items {
-        assert!(seen.guidance.contains(&item.text), "the launch's guidance lacks {:?}", item.text);
+        assert!(seen.guidance.contains(item), "the launch's guidance lacks {item:?}");
     }
     assert!(!seen.tools_at.trim().is_empty(), "the launch does not say where its MCP client puts Tend's tools");
     assert!(seen.guidance.contains(&seen.tools_at), "the guidance does not name where Tend's tools are: {}", seen.tools_at);

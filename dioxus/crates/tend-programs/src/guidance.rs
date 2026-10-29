@@ -10,25 +10,19 @@ const PRESENCE: &str = "This conversation runs in Tend, the workspace the person
                         Tend's operations are tools on its MCP server.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuidanceItem {
-    pub text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guidance {
-    pub items: Vec<GuidanceItem>,
+    pub items: Vec<String>,
 }
 
 impl Guidance {
     /// What every Tend agent is told, on every program.
     pub fn tend() -> Guidance {
-        Guidance { items: [PRESENCE, FILES_GIVE].map(|text| GuidanceItem { text: text.to_owned() }).to_vec() }
+        Guidance { items: [PRESENCE, FILES_GIVE].map(str::to_owned).to_vec() }
     }
 
     /// The text a program's model reads: every item, then where its MCP client puts Tend's tools,
     /// as the program's own setup reports it (`tools_at`).
     pub fn render(&self, tools_at: &str) -> String {
-        let items: Vec<&str> = self.items.iter().map(|item| item.text.as_str()).collect();
-        format!("{}\n\nTend's tools are at {tools_at}.\n", items.join("\n\n"))
+        format!("{}\n\nTend's tools are at {tools_at}.\n", self.items.join("\n\n"))
     }
 }

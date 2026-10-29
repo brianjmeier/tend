@@ -630,7 +630,7 @@ pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration 
 pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>; }
 pub struct Attach { pub screen: BoxStream<'static, Bytes>, pub keys: Box<dyn Keys> }   // what the pane shows, until it closes, and the keys it takes
 pub trait Keys: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), PaneFault>>; fn resize(&mut self, size: Size) -> BoxFuture<'_, Result<(), PaneFault>>; }   pub struct Size { pub cols: u16, pub rows: u16 }
-pub mod contract { pub async fn program(p: &dyn Program, on: [Route; 2], w: &World); pub async fn translation(p: &dyn Program, r: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // program: on two routes the install under test has, in a folder it makes through `w.files`
+pub mod contract { pub async fn program(p: &dyn Program, on: [Route; 2], w: &World); pub async fn translation(p: &dyn Program, r: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // program: on two routes the install under test has, in a folder it makes through `w.files`; terminal: its pane's program prints each size it is given, so a size that never reaches the pane fails
 pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */ }
 ```
 

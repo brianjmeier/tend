@@ -1,5 +1,6 @@
-//! Panes in memory. Each pane echoes the keys it takes to every screen attached to it, as a shell
-//! running `cat` would, and shows what a test writes to it.
+//! Panes in memory. Each pane echoes the keys it takes to every screen attached to it, as a
+//! terminal does, prints each size it is given as `<rows> <cols>`, as the contract's program does,
+//! and shows what a test writes to it.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -99,13 +100,9 @@ impl Keys for FakeKeys {
 
     fn resize(&mut self, size: Size) -> BoxFuture<'_, Result<(), PaneFault>> {
         let mut panes = lock(&self.panes);
-        let resized = match panes.open.get_mut(&self.pane) {
-            Some(open) => {
-                open.size = Some(size);
-                Ok(())
-            }
-            None => Err(PaneFault::Gone(self.pane.clone())),
-        };
-        ready(resized).boxed()
+        if let Some(open) = panes.open.get_mut(&self.pane) {
+            open.size = Some(size);
+        }
+        ready(panes.show(&self.pane, &Bytes::from(format!("{} {}\n", size.rows, size.cols)))).boxed()
     }
 }

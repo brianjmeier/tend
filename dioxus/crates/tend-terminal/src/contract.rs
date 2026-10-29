@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use futures::StreamExt;
 use futures::future::{Either, select};
+use futures::{Stream, StreamExt};
 
 use crate::{Bytes, Command, PaneFault, PaneSpec, Size, Terminal, World};
 
@@ -13,10 +13,33 @@ pub const WAIT: Duration = Duration::from_secs(30);
 
 const MARK: &str = "tend-contract";
 
-/// A pane runs its program, shows the keys it is sent, takes a size, and once closed ends every
-/// attached screen and can no longer be attached; a pane never opened cannot be attached either.
+/// An odd size, so giving it changes whatever size the pane opened at and its program hears it.
+const SIZE: Size = Size { cols: 97, rows: 31 };
+
+/// The pane's program: the terminal echoes the keys it takes, and each new size makes it print
+/// `<rows> <cols>`, as `stty size` does.
+fn program() -> Command {
+    Command::new("/bin/sh", "/tmp").args(["-c", "trap 'stty size' WINCH; while :; do sleep 1; done"])
+}
+
+/// Reads the screen until it shows `text`, failing the adapter once `WAIT` passes on `w`'s clock.
+async fn shows(screen: &mut (impl Stream<Item = Bytes> + Unpin), text: &str, w: &World, what: &str) {
+    let mut shown = String::new();
+    while !shown.contains(text) {
+        let deadline = w.timers.sleep_until(w.clock.now() + WAIT);
+        match select(screen.next(), deadline).await {
+            Either::Left((Some(bytes), _)) => shown.push_str(&String::from_utf8_lossy(&bytes)),
+            Either::Left((None, _)) => panic!("the screen ended while the pane was open"),
+            Either::Right(_) => panic!("the pane did not show {what} within {} s", WAIT.as_secs()),
+        }
+    }
+}
+
+/// A pane runs its program, shows the keys it is sent, passes each size it is given to its
+/// program, and once closed ends every attached screen and can no longer be attached; a pane never
+/// opened cannot be attached either.
 pub async fn terminal(t: &dyn Terminal, w: &World) {
-    let spec = PaneSpec { name: "contract".to_owned(), command: Command::new("/bin/cat", "/tmp") };
+    let spec = PaneSpec { name: "contract".to_owned(), command: program() };
     let pane = match t.open(spec).await {
         Ok(pane) => pane,
         Err(fault) => panic!("the host would not open a pane: {fault:?}"),
@@ -28,18 +51,11 @@ pub async fn terminal(t: &dyn Terminal, w: &World) {
     if let Err(fault) = attached.keys.send(Bytes::from(format!("{MARK}\n"))).await {
         panic!("an attached pane refused keys: {fault:?}");
     }
-    let mut shown = String::new();
-    while !shown.contains(MARK) {
-        let deadline = w.timers.sleep_until(w.clock.now() + WAIT);
-        match select(attached.screen.next(), deadline).await {
-            Either::Left((Some(bytes), _)) => shown.push_str(&String::from_utf8_lossy(&bytes)),
-            Either::Left((None, _)) => panic!("the screen ended while the pane was open"),
-            Either::Right(_) => panic!("the pane did not show the keys it was sent within {} s", WAIT.as_secs()),
-        }
-    }
-    if let Err(fault) = attached.keys.resize(Size { cols: 80, rows: 24 }).await {
+    shows(&mut attached.screen, MARK, w, "the keys it was sent").await;
+    if let Err(fault) = attached.keys.resize(SIZE).await {
         panic!("an attached pane refused a size: {fault:?}");
     }
+    shows(&mut attached.screen, &format!("{} {}", SIZE.rows, SIZE.cols), w, "the size it was given").await;
 
     t.close(&pane).await;
     let deadline = w.timers.sleep_until(w.clock.now() + WAIT);

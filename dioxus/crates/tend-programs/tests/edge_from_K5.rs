@@ -216,7 +216,7 @@ async fn an_adapter_whose_mcp_server_follows_the_model_fails_the_contract() {
 #[tokio::test]
 async fn an_adapter_whose_launch_loses_the_files_give_trigger_fails_the_contract() {
     let w = FakeWorld::new();
-    let adapter = Adapter::new(EVERYTHING, EVERYTHING, |plan, _, _| plan.guidance.items.retain(|item| item.text != FILES_GIVE), &w);
+    let adapter = Adapter::new(EVERYTHING, EVERYTHING, |plan, _, _| plan.guidance.items.retain(|item| item != FILES_GIVE), &w);
     assert!(contract_fails(&adapter, &w).await);
 }
 

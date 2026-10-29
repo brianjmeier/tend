@@ -288,11 +288,9 @@ async fn turn_events_reach_every_subscriber_and_a_switch_to_another_credential_o
     let session = "s-1".parse().unwrap();
     let to = Route { credential: Credential::Tag("spare".parse().unwrap()), ..plan(None).route };
 
-    events.send("s-1".parse().unwrap(), TurnEvent::Started);
     events.switch(&session, to.clone()).await.unwrap();
 
-    assert_eq!(first.next().await, Some((session.clone(), TurnEvent::Started)));
-    assert_eq!(second.next().await, Some((session.clone(), TurnEvent::Started)));
     assert_eq!(first.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
+    assert_eq!(second.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(events.switches(), vec![(session, to)]);
 }

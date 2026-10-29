@@ -261,9 +261,7 @@ fn tends_guidance_names_no_tool_or_place_of_one_programs_setup() {
 // traces: C6 keep "files.give names its trigger: whenever you would point the person at a path on your machine"
 #[test]
 fn tends_guidance_gives_files_give_its_trigger() {
-    let items: Vec<String> = Guidance::tend().items.into_iter().map(|item| item.text).collect();
-
-    assert!(items.contains(&FILES_GIVE.to_owned()));
+    assert!(Guidance::tend().items.contains(&FILES_GIVE.to_owned()));
     assert!(FILES_GIVE.contains("Whenever you would point the person at a path on your machine"));
     assert!(FILES_GIVE.contains("`files.give`"));
 }

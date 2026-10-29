@@ -21,7 +21,7 @@ pub use tend_wire::next::{At, Hand, ModelId, ProgramName, Refusal, RefusalKind, 
 pub use tend_world::{BoxFuture, World};
 
 pub use fake::{FakeProgram, FakeTurnEvents, Step};
-pub use guidance::{FILES_GIVE, Guidance, GuidanceItem};
+pub use guidance::{FILES_GIVE, Guidance};
 
 tend_wire::ids! {
     /// A credential by the name the person gave it on this machine.
