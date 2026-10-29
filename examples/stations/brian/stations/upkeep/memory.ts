@@ -66,7 +66,7 @@ export type Watcher = {
 
 export type Sweep = { at: number; lastAt: number; freed: number; bytes: number }
 
-export type State = { next: number; cases: readonly Case[]; keeper: string | null; retired: readonly string[]; watcher: Watcher; agents: Agents; sweep: Sweep | null }
+export type State = { next: number; cases: readonly Case[]; keeper: string | null; retired: readonly string[]; watcher: Watcher; agents: Agents; sweep: Sweep | null; failuresMailed: readonly string[] }
 
 const EMPTY_STATE: State = {
   next: 1,
@@ -76,6 +76,7 @@ const EMPTY_STATE: State = {
   watcher: { on: true, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
   agents: DEFAULT_AGENTS,
   sweep: null,
+  failuresMailed: [],
 }
 
 export const WATCH_EVERY_MS = 5 * 60 * 1000
@@ -383,6 +384,17 @@ export const watcherPassed = (state: State, at: number, listing: LogGroupListing
   }
 }
 
+export const failureKeyOf = (machine: string, stationId: string, detail: string): string => `${machine}\n${stationId}\n${detail.replace(/\d+/g, "#")}`
+
+export const failuresHeard = (state: State, machines: readonly string[], failing: readonly string[]): { state: State; fresh: readonly string[] } => {
+  const mailed = new Set(state.failuresMailed)
+  const standing = state.failuresMailed.filter((key) => failing.includes(key) || !machines.some((machine) => key.startsWith(`${machine}\n`)))
+  return { state: { ...state, failuresMailed: standing }, fresh: [...new Set(failing)].filter((key) => !mailed.has(key)) }
+}
+
+export const failureMailed = (state: State, key: string): State =>
+  state.failuresMailed.includes(key) ? state : { ...state, failuresMailed: [...state.failuresMailed, key] }
+
 const STATE = { name: "upkeep.json", version: 2 }
 
 const { refused, record, text, textOrNull, instant, instantOrNull, list, texts, flag, oneOf } = decoderRefusing(`${STATE.name} does not hold Upkeep's state.`)
@@ -480,9 +492,10 @@ const decodeState = (value: unknown): State => {
     watcher: { on: flag(watcher.on), session: textOrNull(watcher.session), seen: texts(watcher.seen), lastPassAt: instantOrNull(watcher.lastPassAt),
       filtered: instant(watcher.filtered), sent: instant(watcher.sent) },
     sweep: sweepOf(stored.sweep),
+    failuresMailed: stored.failuresMailed === undefined ? [] : texts(stored.failuresMailed),
   }
 }
 
-const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, keeper: state.keeper, retired: state.retired, watcher: state.watcher, agents: state.agents, sweep: state.sweep })
+const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, keeper: state.keeper, retired: state.retired, watcher: state.watcher, agents: state.agents, sweep: state.sweep, failuresMailed: state.failuresMailed })
 
 export const STATE_FILE: StoredFile<State> = { name: STATE.name, decode: decodeState, encode: encodeState, empty: EMPTY_STATE }

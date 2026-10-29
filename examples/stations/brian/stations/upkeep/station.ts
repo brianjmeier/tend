@@ -4,7 +4,7 @@ import { zellij } from "tend/terminals"
 
 import {
   BUILDER_REVIVED, buildBrief, closedWords, dismissedWords, failedAgainWords, fixBrief, fixedWords, groupsWords, handedMail, healthyWords, holdWords, KEEPER_NAME, keeperBrief, landedKeeperWords,
-  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, WATCHER_BRIEF, yourReportWords,
+  landedWords, noAnswerWords, rebuildWords, reporterAnswerWords, reporterQuestionWords, stationFailingWords, WATCHER_BRIEF, yourReportWords,
 } from "./brief"
 import { afterHealth, cannotFix, failingStationsOf, failureOf, FIXES_FILE, fixNamed, landable, landedFix, letGo, openFixOf, opened, stationOn, withFixer, type Fix, type Moved } from "./fixes"
 import { CLONE_SWEEP_EVERY_MS, createCloneSweep, type CloneSweepIo, type KeptClone } from "./clones"
@@ -26,7 +26,7 @@ import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./lib/worker-diagnostics"
 import {
-  askedOnBoard, askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderRevived, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
+  askedOnBoard, askedReporters, askedYou, askMarkOf, BUILDER_IDLE_MS, builderBack, builderExited, builderRevived, builderStopped, keeperCase, STOPPED, buildRefused, buildStarted, builderName, caseNamed, dismissed, failureKeyOf, failureMailed, failuresHeard, handed, held, installed, isLiteLLM, isWatchDue, joinedTo, keeperOnly, keeperRenewed,
   landed, merged, pickId, REPORTER_ANSWERS_MS, reporterAnswered, reportOfCase, retiredAll, specWritten, startedByYou, STATE_FILE, swept, toBuild, toHand, toldAll,
   uplifterPicked, watcherPassed, watcherPicked, watcherSession, watcherSwitched, withReports, youAnswered,
   type AgentPick, type Case, type GroupSeen, type State,
@@ -514,6 +514,23 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     healthy: healthyWords,
   }
 
+  const mailFailures = async (tend: UpkeepTend, ctx: StationProps, heard: StationHealthListing): Promise<void> => {
+    const failing = failingStationsOf(heard, stationId).map((one) => ({ ...one, key: failureKeyOf(one.machine, one.station.stationId, one.failure.detail) }))
+    const machines = heard.hosts.map((host) => host.machine)
+    const fresh = await upkeepFile.update((standing) => {
+      const after = failuresHeard(standing, machines, failing.map((one) => one.key))
+      return { next: after.state, value: after.fresh }
+    })
+    for (const one of failing.filter((candidate) => fresh.includes(candidate.key))) {
+      try {
+        await toKeeper(tend, ctx, stationFailingWords(one.machine, one.station.stationId, one.station.title, one.failure), [], newRequestId())
+        await upkeepFile.update((standing) => ({ next: failureMailed(standing, one.key), value: null }))
+      } catch (error) {
+        console.error(`[upkeep] could not tell the keeper that ${one.station.stationId} on ${one.machine} is failing:`, error)
+      }
+    }
+  }
+
   const moveFixes = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
     const heard = health
     if (heard === null) return
@@ -674,6 +691,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         try {
           await wait("reading station health", Promise.resolve())
           health = heard
+          await wait("mailing failures", mailFailures(tend as UpkeepTend, ctx, heard))
           await wait("moving fixes", moveFixes(tend as UpkeepTend, ctx))
           await wait("drawing", draw(tend))
         } catch (error) {

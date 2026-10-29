@@ -987,6 +987,59 @@ test("a failing station on either machine stands under Stations with Fix in Upke
   await expect(f.invoke("fix", { stationId: "alpha", machine: "local" })).rejects.toThrow("Alpha on local is not failing.")
 })
 
+const pantryFailing = (count: number, fingerprint = "fp-p") => healthOf("pantry", "Pantry", fingerprint,
+  [{ kind: "loop-failing", detail: `requests.progress.note is ${count} characters; it keeps at most 1000` }],
+  ["at progress (pantry/leases.ts:41:9)", "at pass (pantry/station.ts:120:3)"])
+const failureMails = (f: ReturnType<typeof fixture>) => {
+  const keeper = f.keeper()
+  return keeper === undefined ? 0 : f.wordsTo(keeper.id).split("Pantry on brian@dev-brian is failing").length - 1
+}
+
+test("a station failing in its own code on another machine mails the keeper once, with the machine, the station, the failure and its frames", async () => {
+  const f = fixture()
+  f.health([], [pantryFailing(1172)])
+  await f.heard()
+  const words = f.wordsTo(f.keeper().id)
+  expect(words).toContain("Pantry on brian@dev-brian is failing in its own code (pantry)")
+  expect(words).toContain("loop-failing — requests.progress.note is 1172 characters; it keeps at most 1000")
+  expect(words).toContain("    at progress (pantry/leases.ts:41:9)\n    at pass (pantry/station.ts:120:3)")
+  expect(words).toContain("Fix in Upkeep")
+  expect(failureMails(f)).toBe(1)
+})
+
+test("the same failure heard again, or with another count in its text, is not mailed again; healthy then failing mails anew", async () => {
+  const f = fixture()
+  f.health([], [pantryFailing(1172)])
+  await f.heard()
+  await f.heard()
+  f.health([], [pantryFailing(1294)])
+  await f.heard()
+  expect(failureMails(f)).toBe(1)
+  f.health([], [healthOf("pantry", "Pantry", "fp-p")])
+  await f.heard()
+  f.health([], [pantryFailing(1294)])
+  await f.heard()
+  expect(failureMails(f)).toBe(2)
+})
+
+test("a settings refusal and Upkeep's own failure are not mailed to the keeper", async () => {
+  const f = fixture()
+  f.health([healthOf("upkeep", "Upkeep", "fp-u", [{ kind: "loop-failing", detail: "It threw." }])],
+    [healthOf("alpha", "Alpha", null, [{ kind: "settings-refused", detail: 'The setting "login" of "alpha" is not set.' }])])
+  await f.heard()
+  expect(f.keeper()).toBeUndefined()
+})
+
+test("a failure already mailed before a reload is not mailed again", async () => {
+  const f = fixture()
+  f.health([], [pantryFailing(1172)])
+  await f.heard()
+  f.reactivate()
+  f.health([], [pantryFailing(1294)])
+  await f.heard()
+  expect(failureMails(f)).toBe(1)
+})
+
 test("a station its settings refused is left to Configure: it never stands under Stations, and Fix in Upkeep refuses it", async () => {
   const f = fixture()
   f.health([healthOf("alpha", "Alpha", null, [{ kind: "settings-refused", detail: 'The setting "login" of "alpha" is not set.' }])], [])

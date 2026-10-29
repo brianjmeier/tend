@@ -269,7 +269,18 @@ const failureLine = (failure: Failure): string => `${failure.kind} — ${failure
 const stackLines = (failure: Failure): string[] =>
   failure.stack.length === 0 ? [] : ["", "Where its code threw, newest frame first:", "", ...failure.stack.map((frame) => `    ${frame}`)]
 
-const authorOf = (author: StationChangeAuthor): string => {
+const FAILURE_MAIL_FRAMES = 5
+
+export const stationFailingWords = (machine: string, stationId: string, title: string, failure: Failure): string => [
+  `${title} on ${machine} is failing in its own code (${stationId}). Upkeep heard it in the stations' health; it mails you once per failure.`,
+  "",
+  failureLine(failure),
+  ...stackLines({ ...failure, stack: failure.stack.slice(0, FAILURE_MAIL_FRAMES) }),
+  "",
+  `Fix in Upkeep is offered for it under Stations. Spec it into the backlog when the cause is in Tend, or tell Brian to press Fix in Upkeep when it is in the station's own code.`,
+].join("\n")
+
+const authorOf =(author: StationChangeAuthor): string => {
   if (author.kind === "user") return "Brian"
   return `${author.kind} ${author.id}`
 }
