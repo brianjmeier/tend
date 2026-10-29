@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -347,13 +347,49 @@ async fn the_contract_fails_an_adapter_that_offers_tools_through_a_server_of_its
     let w = FakeWorld::new();
     let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
         ProgramEvent::Launched(mut seen) => {
-            seen.mcp = McpServer { command: PathBuf::from("/home/someone/.fake/extensions/tend-tools"), args: Vec::new() };
+            seen.mcp = McpServer { command: PathBuf::from("/home/someone/.fake/extensions/tend-tools"), args: Vec::new(), env: BTreeMap::new() };
             ProgramEvent::Launched(seen)
         }
         other => other,
     });
 
     assert!(broken_by(&bent, &w.world).await.contains("the launch's MCP server is not the plan's"));
+}
+
+/// What an adapter launches when it hands a process its environment on its command line, which `ps`
+/// shows every user of the machine.
+fn on_the_command_line(args: &mut Vec<String>, env: &mut BTreeMap<String, String>) {
+    args.extend(std::mem::take(env).into_iter().map(|(name, value)| format!("--{name}={value}")));
+}
+
+#[tokio::test]
+async fn the_contract_fails_an_adapter_that_hands_the_mcp_server_its_environment_as_arguments() {
+    let w = FakeWorld::new();
+    let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
+        ProgramEvent::Launched(mut seen) => {
+            on_the_command_line(&mut seen.mcp.args, &mut seen.mcp.env);
+            ProgramEvent::Launched(seen)
+        }
+        other => other,
+    });
+
+    assert!(broken_by(&bent, &w.world).await.contains("the launch's MCP server is not the plan's"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_an_adapter_that_hands_the_hook_its_environment_as_arguments() {
+    let w = FakeWorld::new();
+    let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
+        ProgramEvent::Launched(mut seen) => {
+            if let Some(hook) = seen.hook.as_mut() {
+                on_the_command_line(&mut hook.args, &mut hook.env);
+            }
+            ProgramEvent::Launched(seen)
+        }
+        other => other,
+    });
+
+    assert!(broken_by(&bent, &w.world).await.contains("the launch's hook is not the plan's"));
 }
 
 /// An adapter on a real install: its program starts only on the routes that install has, and only
@@ -409,7 +445,7 @@ async fn the_contract_fails_an_adapter_whose_launch_carries_a_hook_of_its_own() 
     let w = FakeWorld::new();
     let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
         ProgramEvent::Launched(mut seen) => {
-            seen.hook = Some(Hook { command: PathBuf::from("/home/someone/.fake/hooks/guard"), args: Vec::new() });
+            seen.hook = Some(Hook { command: PathBuf::from("/home/someone/.fake/hooks/guard"), args: Vec::new(), env: BTreeMap::new() });
             ProgramEvent::Launched(seen)
         }
         other => other,

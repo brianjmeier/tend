@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -60,8 +60,8 @@ impl Harness for OneSessionEach {
                     model: Some("provider-a:large".parse().unwrap()),
                     effort: None,
                 },
-                mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
-                hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }),
+                mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: BTreeMap::new() },
+                hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()], env: BTreeMap::new() }),
                 resume: None,
             };
             let running = fakes.program.launch(plan).await.unwrap();

@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -37,7 +37,7 @@ fn routes() -> [Route; 2] {
 }
 
 fn helper() -> McpServer {
-    McpServer { command: PathBuf::from("/Applications/Tend.app/Contents/MacOS/tend-helper"), args: vec!["mcp".into()] }
+    McpServer { command: PathBuf::from("/Applications/Tend.app/Contents/MacOS/tend-helper"), args: vec!["mcp".into()], env: BTreeMap::new() }
 }
 
 fn plan() -> LaunchPlan {
@@ -163,7 +163,7 @@ async fn an_adapter_without_a_blocking_hook_that_launches_one_fails_the_contract
     let adapter = Adapter::new(
         EVERYTHING,
         reported,
-        |plan, _, _| plan.hook = Some(Hook { command: PathBuf::from("/Applications/Tend.app/Contents/MacOS/tend-helper"), args: vec!["hook".into()] }),
+        |plan, _, _| plan.hook = Some(Hook { command: helper().command, args: vec!["hook".into()], env: BTreeMap::new() }),
         &w,
     );
     assert!(contract_fails(&adapter, &w).await);
@@ -175,7 +175,7 @@ async fn an_adapter_that_offers_tools_through_another_server_fails_the_contract(
     let adapter = Adapter::new(
         EVERYTHING,
         EVERYTHING,
-        |plan, _, _| plan.mcp = McpServer { command: PathBuf::from("/opt/pi-extension/tend-tools"), args: Vec::new() },
+        |plan, _, _| plan.mcp = McpServer { command: PathBuf::from("/opt/pi-extension/tend-tools"), args: Vec::new(), env: BTreeMap::new() },
         &w,
     );
     assert!(contract_fails(&adapter, &w).await);

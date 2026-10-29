@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use futures::future::ready;
 use futures::{FutureExt, Stream, StreamExt};
@@ -19,14 +20,14 @@ fn plan(hook: Option<Hook>) -> LaunchPlan {
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: Route { program: "fake".parse().unwrap(), credential: Credential::Own, model: Some("provider-a:large".parse().unwrap()), effort: None },
-        mcp: McpServer { command: PathBuf::from(HOOK), args: vec!["mcp".to_owned()] },
+        mcp: McpServer { command: PathBuf::from(HOOK), args: vec!["mcp".to_owned()], env: BTreeMap::new() },
         hook,
         resume: None,
     }
 }
 
 fn hook() -> Hook {
-    Hook { command: PathBuf::from(HOOK), args: vec!["hook".to_owned()] }
+    Hook { command: PathBuf::from(HOOK), args: vec!["hook".to_owned()], env: BTreeMap::new() }
 }
 
 fn gated(w: &FakeWorld) -> FakeProgram {
@@ -95,6 +96,25 @@ async fn a_command_runs_only_when_the_hook_lets_it() {
     running.deliver(Delivery::prompt("List the folder.")).await.unwrap();
 
     assert_eq!(ran(&turn(running.as_mut()).await, "ls"), Some(ItemOutcome::Done));
+}
+
+// The process the hook runs as is the contract here: the helper reads its session's credential from
+// its environment, and `ps` shows a process's arguments to every user of the machine.
+#[tokio::test]
+async fn the_hook_runs_with_its_plans_environment_and_none_of_it_in_its_arguments() {
+    let w = FakeWorld::new();
+    w.processes.script(HOOK, ends(0));
+    let program = gated(&w);
+    program.play(vec![Step::Run("ls".to_owned())]);
+    let credential = BTreeMap::from([("TEND_SESSION_TOKEN".to_owned(), "5f0c9e1d2b3a48767f6e5d4c3b2a1908".to_owned())]);
+    let mut running = program.launch(plan(Some(Hook { env: credential.clone(), ..hook() }))).await.unwrap();
+
+    running.deliver(Delivery::prompt("List the folder.")).await.unwrap();
+    turn(running.as_mut()).await;
+
+    let asked = w.processes.ran().into_iter().find(|command| command.program == Path::new(HOOK)).unwrap();
+    assert_eq!(asked.env, credential.into_iter().collect::<Vec<_>>());
+    assert_eq!(asked.args, ["hook", "ls"]);
 }
 
 #[tokio::test]

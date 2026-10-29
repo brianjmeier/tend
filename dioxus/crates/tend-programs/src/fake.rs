@@ -265,7 +265,8 @@ impl FakeRunning {
         let outcome = match &self.plan.hook {
             None => ItemOutcome::Done,
             Some(hook) => {
-                let asked = tend_world::Command::new(hook.command.clone(), self.plan.cwd.clone()).args(hook.args.iter().cloned().chain([line]));
+                let mut asked = tend_world::Command::new(hook.command.clone(), self.plan.cwd.clone()).args(hook.args.iter().cloned().chain([line]));
+                asked.env = hook.env.clone().into_iter().collect();
                 let answer = self.world.processes.run(asked).await;
                 if answer.succeeded() { ItemOutcome::Done } else { ItemOutcome::Blocked { why: format!("the hook did not let it run: {:?}", answer.exit) } }
             }

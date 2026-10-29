@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
@@ -16,8 +17,8 @@ fn plan() -> LaunchPlan {
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: Route { program: "fake".parse().unwrap(), credential: Credential::Own, model: Some("provider-a:large".parse().unwrap()), effort: None },
-        mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
-        hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }),
+        mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: BTreeMap::new() },
+        hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()], env: BTreeMap::new() }),
         resume: None,
     }
 }

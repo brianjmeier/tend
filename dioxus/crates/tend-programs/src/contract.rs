@@ -2,6 +2,7 @@
 //! program when a person runs it by hand. It panics, naming the clause, on the first one an adapter
 //! breaks.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -26,8 +27,13 @@ pub const THEN_STOP: &str = "Then stop.";
 
 const HELPER: &str = "/opt/tend/helper";
 
+/// The helper's environment in the suite's launches: a session credential no daemon holds.
+fn env() -> BTreeMap<String, String> {
+    BTreeMap::from([("TEND_SESSION_TOKEN".to_owned(), "0123456789abcdef0123456789abcdef".to_owned())])
+}
+
 fn hook() -> Hook {
-    Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }
+    Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()], env: env() }
 }
 
 fn plan(p: &dyn Program, route: Route, cwd: &Path) -> LaunchPlan {
@@ -36,7 +42,7 @@ fn plan(p: &dyn Program, route: Route, cwd: &Path) -> LaunchPlan {
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route,
-        mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
+        mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: env() },
         hook: p.can().blocking_hook.then(hook),
         resume: None,
     }
@@ -74,13 +80,13 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 
 /// Every clause of the port, in order, on the two routes `on` names, which the install under test
 /// has, in a folder the suite makes through `w.files` and removes after: guidance where the model
-/// reads it, naming where the tools are; the plan's MCP server, the same on either route and again
-/// on a relaunch after a turn that never started; a hook exactly when the program has a blocking
-/// one, and a fork only when it advertises one; one turn whose commands, with a hook that cannot
-/// reach the gate, never run; a stopped turn that ends while the program lives on, each stop saying
-/// what it did; and each delivery mode taken mid-turn exactly when advertised. A program that
-/// advertises a fork is not asked for one, and the suite reads past the program naming its
-/// conversation, until P1-P4 settle when each program names it.
+/// reads it, naming where the tools are; the plan's MCP server, its environment included, the same
+/// on either route and again on a relaunch after a turn that never started; the plan's hook,
+/// exactly when the program has a blocking one, and a fork only when it advertises one; one turn
+/// whose commands, with a hook that cannot reach the gate, never run; a stopped turn that ends while
+/// the program lives on, each stop saying what it did; and each delivery mode taken mid-turn
+/// exactly when advertised. A program that advertises a fork is not asked for one, and the suite
+/// reads past the program naming its conversation, until P1-P4 settle when each program names it.
 pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     let [route, other_route] = on;
     assert_ne!(route, other_route, "the suite needs two routes to tell an MCP server that follows the route");
@@ -125,7 +131,7 @@ async fn prompt(running: &mut dyn Running) {
 
 async fn one_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
     let gated = p.can().blocking_hook;
-    let unreachable = Hook { command: PathBuf::from("/nonexistent/tend-contract-hook"), args: Vec::new() };
+    let unreachable = Hook { command: PathBuf::from("/nonexistent/tend-contract-hook"), args: Vec::new(), env: BTreeMap::new() };
     let plan = LaunchPlan { hook: gated.then_some(unreachable), ..first.clone() };
     let (mut running, _) = launched(p, plan, w).await;
     prompt(running.as_mut()).await;

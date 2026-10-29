@@ -12,6 +12,7 @@ mod fake;
 mod guidance;
 pub mod record;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -111,6 +112,9 @@ pub enum Credential {
 pub struct McpServer {
     pub command: PathBuf,
     pub args: Vec<String>,
+    /// What the helper's environment carries, the session's credential among it. It never rides
+    /// in `args`: `ps` shows a process's arguments to every user of the machine.
+    pub env: BTreeMap<String, String>,
 }
 
 /// The same helper's `hook` job. Every command of the program waits on it; no answer means blocked.
@@ -119,6 +123,8 @@ pub struct McpServer {
 pub struct Hook {
     pub command: PathBuf,
     pub args: Vec<String>,
+    /// As `McpServer::env`: the hook's environment, never its arguments.
+    pub env: BTreeMap<String, String>,
 }
 
 /// A skill written into the conversation's own folder.
