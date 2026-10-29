@@ -1,0 +1,10 @@
+# Words a core crate keeps despite `cargo xtask leaks`, each with why. A word kept here is kept for
+# the whole crate, so keep this list short and the reasons specific.
+
+[tend-wire]
+fix = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
+pr = "src/gen is today's wire, generated from the TS catalogue's own descriptions"
+review = "src/gen is today's wire: grants.mint takes a `review` field"
+
+[tend-client]
+gcloud = "the manual lane isolates the TS daemon's gcloud config inside a temp home"

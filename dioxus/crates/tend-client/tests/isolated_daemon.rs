@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -96,7 +98,7 @@ fn drawn(snapshot: &Snapshot, session: &str) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "starts an isolated daemon from this worktree under .cache/dioxus-poc"]
+#[ignore = "manual lane: starts an isolated TS daemon from this worktree under .cache/dioxus-poc"]
 async fn reads_a_real_session_board_and_chat() {
     let worktree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
     let root = worktree.join(".cache/dioxus-poc");

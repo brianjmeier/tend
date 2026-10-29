@@ -125,17 +125,17 @@ fn a_done_answer_that_says_nothing_neither_encodes_nor_decodes() {
         assert!(serde_json::from_value::<Answer>(json!({ "done": empty })).is_err(), "{empty} decoded as a success");
     }
     assert!(serde_json::from_value::<Answer>(json!({ "ok": true })).is_err());
-    assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "merged": "PR 418" } })).unwrap(), Answer::Done(json!({ "merged": "PR 418" })));
+    assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files" } })).unwrap(), Answer::Done(json!({ "sent": "3 files" })));
 }
 
 // traces: C2 not "KI-A"
 #[test]
 fn an_address_is_typed_and_a_bare_name_is_not_an_address() {
     assert!(serde_json::from_value::<Address>(json!("quiet-heron")).is_err());
-    assert!(serde_json::from_value::<Address>(json!("prs")).is_err());
+    assert!(serde_json::from_value::<Address>(json!("builder")).is_err());
     assert!(serde_json::from_value::<Address>(json!({ "session": "two words" })).is_err());
-    assert_eq!(serde_json::from_value::<Address>(json!({ "role": "prs" })).unwrap(), Address::Role(RoleName::parse("prs").unwrap()));
-    assert_eq!(serde_json::from_value::<Address>(json!({ "session": "prs" })).unwrap(), Address::Session(SessionId::parse("prs").unwrap()));
+    assert_eq!(serde_json::from_value::<Address>(json!({ "role": "builder" })).unwrap(), Address::Role(RoleName::parse("builder").unwrap()));
+    assert_eq!(serde_json::from_value::<Address>(json!({ "session": "builder" })).unwrap(), Address::Session(SessionId::parse("builder").unwrap()));
     assert_eq!(serde_json::from_value::<Address>(json!("person")).unwrap(), Address::Person);
 }
 

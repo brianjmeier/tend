@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use tend_app::model::{Drawn, Label, Look, Problems, SessionRow, Turn, view_model};
 use tend_wire::board::{BoardEvent, Snapshot};
 use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader};
