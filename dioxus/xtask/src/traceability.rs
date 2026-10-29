@@ -50,6 +50,8 @@ fn plain(text: &str) -> String {
     text.replace('`', "").replace("\\\"", "\"").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+const BULLETS: [(&str, Kind); 3] = [("- Must keep: ", Kind::Keep), ("- Test: ", Kind::Test), ("- Must not migrate: ", Kind::Not)];
+
 /// The bullets of every module card in `modules.md`.
 pub fn bullets(cards: &str) -> Vec<Bullet> {
     let mut found = Vec::new();
@@ -57,18 +59,11 @@ pub fn bullets(cards: &str) -> Vec<Bullet> {
     for line in cards.lines() {
         if let Some(heading) = line.strip_prefix("#### ") {
             module = heading.split_whitespace().next().map(str::to_owned);
-            continue;
-        }
-        if line.starts_with("## ") || line.starts_with("### ") {
+        } else if line.starts_with("## ") || line.starts_with("### ") {
             module = None;
-            continue;
-        }
-        let Some(module) = &module else { continue };
-        let kinds = [("- Must keep: ", Kind::Keep), ("- Test: ", Kind::Test), ("- Must not migrate: ", Kind::Not)];
-        for (prefix, kind) in kinds {
-            if let Some(text) = line.strip_prefix(prefix) {
-                found.push(Bullet { module: module.clone(), kind, text: plain(text) });
-            }
+        } else if let Some(module) = &module {
+            let bullet = BULLETS.iter().find_map(|(prefix, kind)| line.strip_prefix(prefix).map(|text| (*kind, text)));
+            found.extend(bullet.map(|(kind, text)| Bullet { module: module.clone(), kind, text: plain(text) }));
         }
     }
     found
@@ -79,34 +74,40 @@ fn quoted(words: &str) -> Option<&str> {
     words.trim().strip_prefix('"')?.strip_suffix('"')
 }
 
+const MARK: &str = "// traces: ";
+
+/// The test right below line `n`: the `fn` after its attributes and comments, when one of them is
+/// a test attribute.
+fn test_below(lines: &[&str], n: usize) -> Option<String> {
+    let below: Vec<&str> = lines[n + 1..].iter().map(|line| line.trim_start()).filter(|line| !line.is_empty()).collect();
+    let attributes = below.iter().take_while(|line| line.starts_with("#[") || line.starts_with("//"));
+    let is_test = attributes.clone().any(|line| line.starts_with("#[test]") || line.starts_with("#[tokio::test"));
+    let signature = below.get(attributes.count())?;
+    let rest = signature.strip_prefix("fn ").or_else(|| signature.strip_prefix("async fn "))?;
+    is_test.then(|| rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or_default().to_owned())
+}
+
+fn trace_at(file: &str, lines: &[&str], n: usize, claim: &str) -> Result<Trace, String> {
+    let at = format!("{file}:{}", n + 1);
+    let mut parts = claim.splitn(3, ' ');
+    let (Some(module), Some(kind), Some(words)) = (parts.next(), parts.next().and_then(Kind::of), parts.next().and_then(quoted)) else {
+        return Err(format!("{at}: write `{MARK}<module> keep|test|not \"<words of the bullet>\"`"));
+    };
+    match test_below(lines, n) {
+        Some(test) => Ok(Trace { module: module.to_owned(), kind, words: plain(words), test, at }),
+        None => Err(format!("{at}: a trace must sit right above a #[test] fn")),
+    }
+}
+
 /// The traces in one source file. A trace that is not right above a test is an error.
 pub fn traces(file: &str, text: &str) -> (Vec<Trace>, Vec<String>) {
-    let (mut found, mut errors) = (Vec::new(), Vec::new());
     let lines: Vec<&str> = text.lines().collect();
-    for (n, line) in lines.iter().enumerate() {
-        let Some(claim) = line.trim_start().strip_prefix("// traces: ") else { continue };
-        let at = format!("{file}:{}", n + 1);
-        let mut parts = claim.splitn(3, ' ');
-        let (Some(module), Some(kind), Some(words)) = (parts.next(), parts.next().and_then(Kind::of), parts.next().and_then(quoted)) else {
-            errors.push(format!("{at}: write `// traces: <module> keep|test|not \"<words of the bullet>\"`"));
-            continue;
-        };
-        let mut is_test = false;
-        let mut name = None;
-        for next in &lines[n + 1..] {
-            let next = next.trim_start();
-            if next.starts_with("#[test]") || next.starts_with("#[tokio::test") {
-                is_test = true;
-            } else if let Some(rest) = next.strip_prefix("fn ").or_else(|| next.strip_prefix("async fn ")) {
-                name = rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next().map(str::to_owned);
-                break;
-            } else if !(next.is_empty() || next.starts_with("//") || next.starts_with("#[")) {
-                break;
-            }
-        }
-        match (is_test, name) {
-            (true, Some(test)) => found.push(Trace { module: module.to_owned(), kind, words: plain(words), test, at }),
-            _ => errors.push(format!("{at}: a trace must sit right above a #[test] fn")),
+    let claims = lines.iter().enumerate().filter_map(|(n, line)| line.trim_start().strip_prefix(MARK).map(|claim| (n, claim)));
+    let (mut found, mut errors) = (Vec::new(), Vec::new());
+    for (n, claim) in claims {
+        match trace_at(file, &lines, n, claim) {
+            Ok(trace) => found.push(trace),
+            Err(error) => errors.push(error),
         }
     }
     (found, errors)

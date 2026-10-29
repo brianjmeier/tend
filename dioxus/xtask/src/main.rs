@@ -96,12 +96,11 @@ fn trace(root: &Path, modules: &[String]) -> Result<Vec<String>, String> {
 fn edge_tests(root: &Path, base: &str) -> Result<Vec<String>, String> {
     let repo = repo_of(root);
     let mut found = Vec::new();
-    for line in git(&repo, &["log", "--format=%H%x1f%s", &format!("{base}..HEAD")])?.lines() {
-        let Some((sha, subject)) = line.split_once('\u{1f}') else { continue };
-        if subject.starts_with(history::EDGE_SUBJECT) {
-            let touched = in_workspace(root, &git(&repo, &["diff-tree", "--no-commit-id", "--name-only", "-r", sha])?);
-            found.extend(history::edge_commit(sha, subject, &touched));
-        }
+    let log = git(&repo, &["log", "--format=%H%x1f%s", &format!("{base}..HEAD")])?;
+    let edge_commits = log.lines().filter_map(|line| line.split_once('\u{1f}')).filter(|(_, subject)| subject.starts_with(history::EDGE_SUBJECT));
+    for (sha, subject) in edge_commits {
+        let touched = in_workspace(root, &git(&repo, &["diff-tree", "--no-commit-id", "--name-only", "-r", sha])?);
+        found.extend(history::edge_commit(sha, subject, &touched));
     }
     for (file, text) in sources(root)? {
         if history::is_edge_test(&file) {

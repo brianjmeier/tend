@@ -127,8 +127,8 @@ pub fn check(ws: &Workspace, kept: &Kept) -> Vec<String> {
     let mut found = Vec::new();
     // The checks name the words they look for.
     for member in ws.members.iter().filter(|m| m.dir != "xtask") {
-        for path in crate::workspace::rust_files(&ws.root.join(&member.dir)) {
-            let Ok(text) = fs::read_to_string(&path) else { continue };
+        let sources = crate::workspace::rust_files(&ws.root.join(&member.dir)).into_iter().filter_map(|path| Some((fs::read_to_string(&path).ok()?, path)));
+        for (text, path) in sources {
             let file = path.strip_prefix(&ws.root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
             if matches!(member.kind, Kind::Core | Kind::Root) {
                 for (line, word) in words_in(&text.replace(MANUAL_LANE, "")) {
