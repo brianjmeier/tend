@@ -3,7 +3,7 @@
   { "kind": "row", "items": [ { "kind": "chip", "state": { "state": "working", "verb": "reading" } } ] },
   { "kind": "card", "items": [ { "kind": "note", "by": "Tendy", "at": "2026-10-28T10:40:00Z", "text": "stepped in: restarted quiet-heron" } ] },
   { "kind": "list", "items": [ { "kind": "prose", "html": "<p>3 databases</p>" } ] },
-  { "kind": "face", "session": "quiet-heron" },
+  { "kind": "face", "session": "s-quiet-heron" },
   {
     "kind": "grid",
     "columns": ["Spec", "Build", "Review"],
@@ -12,24 +12,24 @@
         "header": "Refund webhook",
         "cells": [
           { "kind": "chip", "state": { "state": "done", "handedTo": "builder" } },
-          { "kind": "face", "session": "bold-finch" },
+          { "kind": "face", "session": "s-bold-finch" },
           { "kind": "chip", "state": { "state": "waits", "forStep": "build" } }
         ]
       }
     ]
   },
-  { "kind": "ask", "session": "quiet-heron", "ask": "ask-7" },
+  { "kind": "ask", "session": "s-calm-otter", "ask": "ask-7" },
   { "kind": "progress", "value": 40, "max": 100 },
-  { "kind": "board", "session": "quiet-heron", "board": "plan" },
-  { "kind": "conversation", "session": "quiet-heron" },
-  { "kind": "terminal", "session": "quiet-heron" },
-  { "kind": "desk", "session": "quiet-heron" },
+  { "kind": "board", "session": "s-quiet-heron", "board": "plan" },
+  { "kind": "conversation", "session": "s-quiet-heron" },
+  { "kind": "terminal", "session": "s-quiet-heron" },
+  { "kind": "desk", "session": "s-quiet-heron" },
   { "kind": "setting", "id": "appearance.theme", "label": "Theme", "value": "dark", "control": { "select": { "options": ["light", "dark"] } } },
   { "kind": "setting", "id": "agents.sound", "label": "Sound", "value": true, "control": "toggle" },
   { "kind": "press", "label": "Retry", "action": "retry", "input": { "step": "build" } },
   { "kind": "timeLeft", "startedAt": "2026-10-28T10:02:00Z", "ms": 600000 },
   { "kind": "opens", "label": "Payments", "subject": { "garden": "payments" } },
   { "kind": "opens", "label": "Home", "subject": "home" },
-  { "kind": "page", "session": "quiet-heron", "page": "report" },
+  { "kind": "page", "session": "s-quiet-heron", "page": "report" },
   { "kind": "sparkline", "points": [1, 2, 3] }
 ]
