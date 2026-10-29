@@ -1,7 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use dioxus::dioxus_core::{AttributeValue, DynamicNode, TemplateAttribute, TemplateNode, VNode, VirtualDom};
+use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
+use dioxus::prelude::Signal;
 use tend_app::catalog::{Show, ShowProps};
+use tend_view::Data;
 use tend_wire::next::{Card, List, Row, Stack, View};
 
 const VIEWS: &str = include_str!("../../tend-wire/fixtures/next/view.json");
@@ -22,6 +24,8 @@ fn with_nested(view: View) -> Vec<View> {
 
 fn shown(view: View) -> Vec<String> {
     let mut dom = VirtualDom::new_with_props(Show, ShowProps { view });
+    let data = dom.in_scope(ScopeId::ROOT, || Signal::new(Data::fixture()));
+    dom.provide_root_context(data);
     dom.rebuild_in_place();
     let mut kinds = Vec::new();
     walk(&dom, dom.base_scope().root_node(), &mut kinds);
