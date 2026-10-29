@@ -37,6 +37,20 @@ fn rising_returns_to_the_board_the_open_one_was_opened_from() {
 }
 
 #[test]
+fn opening_a_board_already_on_the_path_rises_to_it_instead_of_repeating_it() {
+    let mut path = BoardPath::home();
+    path.open(garden());
+    path.open(agent());
+
+    path.open(garden());
+    let mut home = path.clone();
+    home.open(Subject::Home);
+
+    assert_eq!(path.subjects(), [Subject::Home, garden()]);
+    assert_eq!(home.subjects(), [Subject::Home]);
+}
+
+#[test]
 fn rising_from_home_stays_on_home() {
     let mut path = BoardPath::home();
 

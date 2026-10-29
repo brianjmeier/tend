@@ -9,8 +9,13 @@ impl BoardPath {
         BoardPath(vec![Subject::Home])
     }
 
+    /// Opens `subject` over the open board; a board already on the path is risen to, so the path
+    /// never holds a board twice.
     pub fn open(&mut self, subject: Subject) {
-        self.0.push(subject);
+        match self.0.iter().position(|open| *open == subject) {
+            Some(at) => self.0.truncate(at + 1),
+            None => self.0.push(subject),
+        }
     }
 
     /// Back to the board the open one was opened from; Home stays open.
