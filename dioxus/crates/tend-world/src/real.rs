@@ -126,6 +126,11 @@ impl GroupHandle for RealGroup {
     }
 }
 
+/// The pid the group with this id is signalled through. Never pid 1: `kill(-1)` signals every process.
+fn leader(group: &GroupId) -> Option<Pid> {
+    i32::try_from(group.0).ok().and_then(Pid::from_raw).filter(|pid| !pid.is_init())
+}
+
 impl Processes for RealProcesses {
     fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
         run(cmd).boxed()
@@ -136,10 +141,14 @@ impl Processes for RealProcesses {
             let spawned = command(&cmd).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
             let child = spawned.map_err(|error| fault_of(&cmd.program, &error))?;
             let pid = child.id().ok_or_else(|| SpawnFault::Other(format!("{} ended before it had a pid", cmd.program.display())))?;
-            let leader = i32::try_from(pid).ok().and_then(Pid::from_raw);
-            Ok(Group::new(GroupId(pid), Box::new(RealGroup { child, leader })))
+            let id = GroupId(pid);
+            Ok(Group::new(id, Box::new(RealGroup { child, leader: leader(&id) })))
         }
         .boxed()
+    }
+
+    fn kill(&self, group: &GroupId) -> bool {
+        leader(group).is_some_and(|leader| kill_process_group(leader, Signal::KILL).is_ok())
     }
 }
 
@@ -242,5 +251,17 @@ impl Http for RealHttp {
             Ok(HttpResponse { status, headers, body })
         }
         .boxed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Through the port, a guard that let pid 1 by would signal every process this user owns.
+    #[test]
+    fn no_group_is_signalled_through_pid_0_pid_1_or_a_pid_that_cannot_be() {
+        assert_eq!([0, 1, u32::MAX].map(|id| leader(&GroupId(id))), [None, None, None]);
+        assert!(leader(&GroupId(4242)).is_some());
     }
 }

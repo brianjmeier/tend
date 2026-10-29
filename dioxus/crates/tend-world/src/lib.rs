@@ -186,6 +186,10 @@ pub trait Processes: Send + Sync {
     fn run(&self, cmd: Command) -> BoxFuture<'_, Output>;
     /// Starts a program as the leader of a new process group.
     fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
+    /// Kills every process in the group with this id, without waiting, and answers whether it
+    /// killed a running group. An owner that kept only the id, as one does after a restart, ends
+    /// its group so.
+    fn kill(&self, group: &GroupId) -> bool;
 }
 
 pub trait Files: Send + Sync {

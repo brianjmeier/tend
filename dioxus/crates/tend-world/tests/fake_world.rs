@@ -44,6 +44,17 @@ async fn a_dropped_group_is_gone_and_a_group_ended_by_its_script_says_how() {
 }
 
 #[tokio::test]
+async fn a_group_killed_by_its_id_alone_is_no_longer_live() {
+    let fake = World::fake();
+    fake.processes.script("/bin/agent", Script::Runs);
+    let group = fake.world.processes.group(Command::new("/bin/agent", "/work")).await.unwrap();
+
+    assert!(fake.world.processes.kill(&group.id()));
+
+    assert!(fake.processes.live().is_empty(), "a group killed by its id kept running");
+}
+
+#[tokio::test]
 async fn scripted_http_answers_each_script_once_in_order() {
     let fake = World::fake();
     let answer = |status| Ok(HttpResponse { status, headers: Vec::new(), body: Bytes::new() });

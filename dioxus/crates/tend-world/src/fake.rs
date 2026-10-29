@@ -158,19 +158,17 @@ impl FakeProcesses {
     }
 }
 
-fn finish(state: &Mutex<ProcessState>, group: GroupId, exit: Exit) {
+fn finish(state: &Mutex<ProcessState>, group: GroupId, exit: Exit) -> bool {
     let waiters = {
         let mut state = lock(state);
-        let Some(entry) = state.groups.get_mut(&group) else { return };
-        if entry.exit.is_some() {
-            return;
-        }
+        let Some(entry) = state.groups.get_mut(&group).filter(|entry| entry.exit.is_none()) else { return false };
         entry.exit = Some(exit.clone());
         std::mem::take(&mut entry.waiters)
     };
     for waiter in waiters {
         let _ = waiter.send(exit.clone());
     }
+    true
 }
 
 struct FakeGroup {
@@ -237,6 +235,10 @@ impl Processes for FakeProcesses {
         };
         let group = Group::new(id, Box::new(FakeGroup { id, state: self.state.clone() }));
         futures::future::ready(Ok(group)).boxed()
+    }
+
+    fn kill(&self, group: &GroupId) -> bool {
+        finish(&self.state, *group, Exit::Signal(KILLED))
     }
 }
 

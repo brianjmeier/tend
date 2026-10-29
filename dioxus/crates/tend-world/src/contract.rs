@@ -56,6 +56,11 @@ pub async fn processes(p: &dyn Processes, cwd: &Path, programs: Programs<'_>) {
 
     let group = p.group(Command::new(programs.sleep, cwd).args(["30"])).await.expect("sleep did not start");
     assert!(matches!(group.kill().await, Exit::Signal(9)), "a killed group did not end by its signal");
+
+    let mut known = p.group(Command::new(programs.sleep, cwd).args(["30"])).await.expect("sleep did not start");
+    assert!(p.kill(&known.id()), "a running group was not there to kill by its id");
+    assert!(matches!(known.wait().await, Exit::Signal(9)), "a group killed by its id did not end by its signal");
+    assert!(!p.kill(&known.id()), "a group that had ended was there to kill again");
 }
 
 /// Files, inside `root` (an empty folder the suite may fill).
