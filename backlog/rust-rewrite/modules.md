@@ -533,6 +533,8 @@ pub trait Files: Send + Sync { fn read(&self, p: &Path) -> BoxFuture<'_, io::Res
 pub trait Http: Send + Sync { fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>>; }
 pub struct World { pub clock: Arc<dyn Clock>, pub timers: Arc<dyn Timers>, pub ids: Arc<dyn Ids>, pub processes: Arc<dyn Processes>, pub files: Arc<dyn Files>, pub http: Arc<dyn Http> }
 pub struct Install { pub bundle_id: BundleId, pub data_dir: PathBuf, pub socket: PathBuf, pub ports: Ports, pub launchd_label: String, pub version: Version }   // dev.tend; never a dev.michiadas.tend path
+pub struct MachineId(String); pub struct Branch(String); pub struct RefName(String); pub struct CommitId(String);   // names more than one port shares (C5's Cx::push, C7's Repo and Pipe), each built only by `parse`
+pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher's worktree head to `to`: with a lease the remote ref must still be at it, without one only a fast-forward is sent
 ```
 
 - `crates/tend-world` · depends on nothing
@@ -610,9 +612,12 @@ pub struct McpServer { pub command: PathBuf, pub args: Vec<String> }   // the he
 pub struct Hook { pub command: PathBuf, pub args: Vec<String> }        // the same helper, `hook` job; every program command waits on it, and no answer means blocked
 pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, Interrupt>; }
 pub enum Interrupt { Accepted, NothingRunning, Refused(String) }   // what a stop did: the turn is interrupted and ends with TurnEnded; no turn was running; the program would not, and the turn runs on
+pub struct Launched { pub guidance: String, pub tools_at: String, pub mcp: McpServer, pub hook: Option<Hook> }   // ProgramEvent::Launched, every launch's first event: the launch as the program received it; the contract reads every launch clause from it
 pub trait TurnEvents: Send + Sync { fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>; fn switch(&self, s: &SessionId, to: ModelChoice) -> BoxFuture<'_, Result<(), Refusal>>; }   // D5 fills it; switch lands between turns
 pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration }, Compacting, Switched(ModelChoice), Stopped(Hand) }
 pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>; }
+pub struct Attach { pub screen: BoxStream<'static, Bytes>, pub keys: Box<dyn Keys> }   // what the pane shows, until it closes, and the keys it takes
+pub trait Keys: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), PaneFault>>; fn resize(&mut self, size: Size) -> BoxFuture<'_, Result<(), PaneFault>>; }   pub struct Size { pub cols: u16, pub rows: u16 }
 pub mod contract { pub async fn program(p: &dyn Program, routes: [ModelChoice; 2], w: &World); pub async fn translation(p: &dyn Program, r: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // routes come from the caller's install
 pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */ }
 ```
@@ -643,6 +648,13 @@ pub trait Repo: Send + Sync { fn ensure(&self, r: &Remote) -> BoxFuture<'_, Resu
 pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>; }
 pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
+pub struct Channel { pub incoming: BoxStream<'static, Bytes>, pub outgoing: Box<dyn Outgoing> }   // incoming ends only when its connection drops
+pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>>; }   // whole, and after everything sent before
+pub struct Remote(String);       // parsed: no empty address, no whitespace or control characters, no leading `-`
+pub struct RepoDir(pub PathBuf); // where a remote's clone lives on this machine
+pub enum RepoFault { Unreachable(String), Missing(PathBuf), Taken { branch: Branch, at: PathBuf }, Rejected { to: RefName, why: String }, Refused(String) }
+pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World); }   // `echo`: a machine whose far end sends back every byte
+pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> PathBuf; fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId>; fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId>; }   // contract::Bench: commits are made by agents and other pushers, never by the port
 ```
 
 - `crates/tend-repo, crates/tend-link (port half)` · depends on C3
@@ -659,6 +671,8 @@ The app's internal contract: the subject, the filled board, the resolved face va
 pub enum Subject { Home, Garden(GardenId), Agent(SessionId), CodeTendy(TendyId), Settings }
 pub struct Filled { pub template: Template, pub views: Vec<(RegionId, View)> }
 pub struct Resolved { pub dot: Dot, pub pose: Pose, pub word: String }
+pub struct Data { pub gardens: Vec<Garden>, pub scarves: Vec<ScarfInfo>, pub agents: Vec<Agent>, pub code_tendies: Vec<CodeTendy>, pub asks: Vec<Ask>, pub drawn: Vec<Drawn> }   // what the app holds from the daemon, as fill reads it; A2's owner confirms or changes these fields through the contract lane before building fill
+pub struct Agent { pub session: SessionId, pub callsign: String, pub scarf: ScarfId, pub garden: Option<GardenId>, pub state: WorkState }   pub struct Drawn { pub session: SessionId, pub region: RegionId, pub view: View }
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;   // signature only; A2 builds it; `now` is the wall time the data's own times (`answer_by`, `since`) are read against
 #[component] pub fn Show(view: View) -> Element;                                         // match with one arm per entry; each arm calls a stub in its own file
 ```
@@ -675,8 +689,14 @@ The Rust daemon's finish line. One named Rust scenario per known-issues group th
 ```rust
 pub struct Scenario { pub name: &'static str, pub groups: &'static [KiGroup], pub needs: &'static [ModuleId], pub run: fn(&mut Daemons) -> BoxFuture<'_, ()> }
 pub trait Harness { fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle>; }   // src/harness.rs calls R2's compose; the integrator writes that one file
+pub struct Fakes { pub machine: MachineId, pub program: Arc<FakeProgram>, pub pipe: FakePipe, pub repo: FakeRepo, pub terminal: FakeTerminal }   // what one daemon is composed on; daemons composed together share the pipe and the repository
+pub struct DaemonHandle(pub Box<dyn Any + Send>);   // whatever keeps a composed daemon running; dropping it stops that daemon
 pub struct Daemons; impl Daemons { pub fn one(h: &dyn Harness) -> Self; pub fn two(h: &dyn Harness) -> Self; pub fn client(&self, at: usize) -> Client;
-                                   pub fn program(&self, at: usize) -> &FakeProgram; pub fn pipe(&self) -> &FakePipe; pub fn repo(&self) -> &FakeRepo; pub fn clock(&self) -> &ManualClock; }   // every session daemon `at` launches runs on its one program, so no launch has to name its session
+                                   pub fn program(&self, at: usize) -> &FakeProgram; pub fn pipe(&self) -> &FakePipe; pub fn repo(&self) -> &FakeRepo; pub fn clock(&self) -> &ManualClock;   // every session daemon `at` launches runs on its one program, so no launch has to name its session
+                                   pub fn machine(&self, at: usize) -> &MachineId; pub fn world(&self, at: usize) -> &FakeWorld; }   // a scenario cuts a machine's link by its id and reads its live processes
+pub fn waits_on(needs: &[ModuleId], wired: &[ModuleId]) -> Vec<ModuleId>;   pub fn check(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons);   pub fn check_lane(name: &str, needs: &[ModuleId]);
+pub fn arm(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons, h: Option<&dyn Harness>, wired: &[ModuleId]);   // check with the harness and the wired modules given
+pub mod harness { pub const WIRED: &[ModuleId]; pub fn harness() -> Option<Box<dyn Harness>>; }   // the integrator's one file: the modules R2 wires so far, and R2's compose once tend-daemon exports it
 cargo test -p acceptance                            // armed scenarios must pass; unarmed ones name the module they wait on
 cargo test -p acceptance --features real-process    // the handover lane: two daemon binaries on temp Installs
 ```
