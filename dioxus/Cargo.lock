@@ -5514,6 +5514,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-admission"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-repo",
+ "tend-runtime",
+ "tend-sdk",
+ "tokio",
+]
+
+[[package]]
 name = "tend-app"
 version = "0.0.0"
 dependencies = [
