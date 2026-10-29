@@ -1,0 +1,209 @@
+//! Upkeep as an ordinary garden's code Tendy. On every tick its watcher files each report group
+//! whose errors are still happening to the `keeper` role, once, and tells the reporters of a
+//! landed fix when the running build holds its commit. Each tick is one short run: what it cannot
+//! read now it names and leaves for the next tick, so nothing of Upkeep's runs on past its run.
+//!
+//! What it reads lives under the `upkeep.root` folder: `reports/*.json` (one report group each),
+//! `fixes.json` (the fixes that landed, with whom they answer) and `build.json` (the commits the
+//! running build holds).
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tend_sdk::wire::{Control, IdError};
+use tend_sdk::{
+    Answer, At, BoxFuture, Brief, Cx, Event, EventKind, MonitorSpec, Outcome, Refusal, RefusalKind, RoleName, Rule, RuleId, Scarf, SessionId, SettingDecl,
+    SettingId, Then, When, Work,
+};
+
+const ROOT: &str = "upkeep.root";
+const KEEPER: &str = "keeper";
+/// How recently a group's last error must have happened for it to count as still happening.
+const LIVE: Duration = Duration::from_secs(15 * 60);
+
+/// An id from a literal this crate spells; its tests parse every one.
+fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
+    text.parse().unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn unreachable(why: String) -> Refusal {
+    Refusal { kind: RefusalKind::Unreachable, why }
+}
+
+/// One log or report group: keyed by kind, reason and subject, with when it was first and last seen.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Report {
+    group: String,
+    level: Level,
+    summary: String,
+    first_seen: At,
+    last_seen: At,
+    count: u64,
+}
+
+/// A refusal is an answer a station gave, and a warning is work a shutdown cut off: neither is
+/// filed (KI-10).
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Level {
+    Error,
+    Warning,
+    Refusal,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Fix {
+    report: String,
+    commit: String,
+    reporters: Vec<SessionId>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Build {
+    commits: Vec<String>,
+}
+
+fn root(cx: &Cx) -> Result<PathBuf, Refusal> {
+    cx.setting::<Option<String>>(&id(ROOT))
+        .map(PathBuf::from)
+        .ok_or_else(|| Refusal { kind: RefusalKind::Invalid, why: format!("set {ROOT} in the garden's settings: the folder Upkeep reads reports from") })
+}
+
+/// The file at `path`, or `None` when there is none.
+async fn read<T: DeserializeOwned>(cx: &Cx, path: &Path) -> Result<Option<T>, Refusal> {
+    let bytes = match cx.world().files.read(path).await {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(unreachable(format!("Upkeep cannot read {}: {error}", path.display()))),
+    };
+    serde_json::from_slice(&bytes).map(Some).map_err(|error| unreachable(format!("{} is not what Upkeep reads: {error}", path.display())))
+}
+
+fn keep(cx: &Cx, key: &str, value: Value) -> Result<(), Refusal> {
+    cx.store().put(key, value).map_err(|fault| unreachable(format!("Upkeep could not keep {key}: {fault:?}")))
+}
+
+fn ended(result: Result<(), Refusal>) -> Outcome {
+    result.map_or_else(Outcome::Failed, |()| Outcome::Settled)
+}
+
+fn is_live(report: &Report, now: At) -> bool {
+    report.level == Level::Error && report.last_seen.checked_add(LIVE).is_ok_and(|until| now <= until)
+}
+
+/// Files every group still erroring that it has not filed yet. A group that cannot be read is
+/// left for the next tick; the rest are filed now.
+async fn watch(cx: &Cx, at: At) -> Result<(), Refusal> {
+    let folder = root(cx)?.join("reports");
+    let mut paths = cx.world().files.list(&folder).await.map_err(|error| unreachable(format!("Upkeep cannot list {}: {error}", folder.display())))?;
+    paths.sort();
+    let mut unread = Vec::new();
+    for path in paths.iter().filter(|path| path.extension().is_some_and(|ext| ext == "json")) {
+        let report: Report = match read(cx, path).await {
+            Ok(Some(report)) => report,
+            Ok(None) => continue,
+            Err(refusal) => {
+                unread.push(refusal.why);
+                continue;
+            }
+        };
+        let key = format!("filed:{}", report.group);
+        if !is_live(&report, at) || cx.store().get(&key).is_some() {
+            continue;
+        }
+        let brief = Brief::new(format!(
+            "{} ({} times, first {}, last {}). Group: {}. Write it up in the backlog and keep it until its fix lands.",
+            report.summary, report.count, report.first_seen, report.last_seen, report.group
+        ));
+        if let Answer::Refused(refused) = cx.hand_off(id::<RoleName>(KEEPER), Work { title: report.summary.clone(), brief }).await {
+            return Err(refused);
+        }
+        keep(cx, &key, json!(at.to_string()))?;
+    }
+    match unread.is_empty() {
+        true => Ok(()),
+        false => Err(unreachable(unread.join("; "))),
+    }
+}
+
+/// Tells the reporters of each landed fix the running build holds, once. A build that cannot be
+/// read is named, and the next tick tries again.
+async fn installed(cx: &Cx, at: At) -> Result<(), Refusal> {
+    let root = root(cx)?;
+    let fixes: Vec<Fix> = read(cx, &root.join("fixes.json")).await?.unwrap_or_default();
+    let waiting: Vec<&Fix> = fixes.iter().filter(|fix| cx.store().get(&format!("installed:{}", fix.report)).is_none()).collect();
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    let path = root.join("build.json");
+    let build: Build = read(cx, &path)
+        .await
+        .and_then(|build| build.ok_or_else(|| unreachable(format!("Upkeep cannot read {}: there is none.", path.display()))))
+        .map_err(|refusal| unreachable(format!("{} Upkeep tries again at the next check.", refusal.why)))?;
+    for fix in waiting.into_iter().filter(|fix| build.commits.contains(&fix.commit)) {
+        for reporter in &fix.reporters {
+            let body = format!("The fix for your report {} is installed: the running build holds {}.", fix.report, fix.commit);
+            if let Answer::Refused(refused) = cx.monitor(MonitorSpec { when: When::At(at), then: Then::Wake { to: reporter.clone(), body } }).await {
+                return Err(refused);
+            }
+        }
+        keep(cx, &format!("installed:{}", fix.report), json!(fix.commit))?;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Which {
+    Watch,
+    Installed,
+}
+
+struct UpkeepRule(Which);
+
+impl Rule for UpkeepRule {
+    fn id(&self) -> RuleId {
+        id(match self.0 {
+            Which::Watch => "upkeep.watch",
+            Which::Installed => "upkeep.installed",
+        })
+    }
+
+    fn wakes_on(&self) -> &[EventKind] {
+        &[EventKind::Tick]
+    }
+
+    fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
+        Box::pin(async move {
+            let Event::Tick { at } = event else { return Outcome::Settled };
+            ended(match self.0 {
+                Which::Watch => watch(cx, at).await,
+                Which::Installed => installed(cx, at).await,
+            })
+        })
+    }
+}
+
+pub fn scarf() -> Scarf {
+    Scarf {
+        id: id("upkeep"),
+        code_only: true,
+        tools: Vec::new(),
+        rules: vec![Arc::new(UpkeepRule(Which::Watch)), Arc::new(UpkeepRule(Which::Installed))],
+        skills: Vec::new(),
+        settings: vec![SettingDecl {
+            id: id::<SettingId>(ROOT),
+            label: "The folder Upkeep reads reports, landed fixes and the running build from".to_owned(),
+            default: Value::Null,
+            control: Control::Text,
+        }],
+        secrets: Vec::new(),
+        template: id("code-tendy"),
+    }
+}

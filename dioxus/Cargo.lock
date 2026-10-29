@@ -5178,6 +5178,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "scarf-upkeep"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
