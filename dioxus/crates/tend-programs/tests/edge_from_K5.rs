@@ -101,6 +101,42 @@ async fn an_adapter_outside_the_crate_that_launches_its_program_faithfully_passe
     }
 }
 
+/// An adapter on a real install: its program starts only on the models that install has, as P1-P4's
+/// manual lane runs the contract.
+struct Installed {
+    adapter: Adapter,
+    models: [&'static str; 2],
+}
+
+impl Program for Installed {
+    fn name(&self) -> ProgramName {
+        self.adapter.name()
+    }
+
+    fn can(&self) -> Capabilities {
+        self.adapter.can()
+    }
+
+    fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        if self.models.contains(&plan.model.model.as_str()) {
+            self.adapter.launch(plan)
+        } else {
+            futures::future::ready(Err(LaunchRefusal::Missing(format!("this install has no model {}", plan.model.model)))).boxed()
+        }
+    }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.adapter.translate(message)
+    }
+}
+
+#[tokio::test]
+async fn the_contract_runs_on_models_the_install_under_test_has() {
+    let w = FakeWorld::new();
+    let installed = Installed { adapter: Adapter::new(EVERYTHING, EVERYTHING, faithful, &w), models: ["claude-opus-5-5", "claude-sonnet-5"] };
+    assert!(!contract_fails(&installed, &w).await, "the contract launches on models it makes up, which no real install has");
+}
+
 #[tokio::test]
 async fn an_adapter_that_drops_the_hook_it_declares_fails_the_contract() {
     let w = FakeWorld::new();
