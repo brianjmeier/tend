@@ -1,0 +1,41 @@
+[data-face] {
+  --face: 32px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--face);
+  height: var(--face);
+  border: 2px solid var(--scarf);
+  border-radius: 50%;
+}
+
+[data-face] > [data-sprite] {
+  position: absolute;
+  inset: 0 calc(var(--face) / 32);
+  background-repeat: no-repeat;
+  background-size: 800% 1200%;
+}
+
+[data-state-dot] {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-card);
+  border-radius: 50%;
+}
+
+[data-state-dot="you"] {
+  background: var(--color-amber);
+}
+
+[data-state-dot="stall"] {
+  background: var(--color-red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-face] > [data-sprite] {
+    animation: none !important;
+  }
+}

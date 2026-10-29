@@ -1,0 +1,125 @@
+/* Generated from the sprite manifest; tests/face.rs fails when it drifts. */
+@keyframes tendy-quiet {
+  0% { background-position: 0% 0%; }
+  30.6122% { background-position: 14.2857% 0%; }
+  32.0748% { background-position: 28.5714% 0%; }
+  33.5374% { background-position: 42.8571% 0%; }
+  35% { background-position: 57.1429% 0%; }
+  36.4626% { background-position: 71.4286% 0%; }
+  37.9252% { background-position: 85.7143% 0%; }
+  39.3878% { background-position: 100% 0%; }
+  40.8503% { background-position: 0% 9.0909%; }
+  42.3129% { background-position: 14.2857% 9.0909%; }
+  43.7755% { background-position: 28.5714% 9.0909%; }
+  45.2381% { background-position: 42.8571% 9.0909%; }
+  46.7007% { background-position: 57.1429% 9.0909%; }
+  48.1633% { background-position: 71.4286% 9.0909%; }
+  49.6259% { background-position: 85.7143% 9.0909%; }
+  51.0884% { background-position: 100% 9.0909%; }
+  52.551% { background-position: 0% 18.1818%; }
+  54.0136% { background-position: 14.2857% 18.1818%; }
+  55.4422% { background-position: 28.5714% 18.1818%; }
+  56.8707% { background-position: 42.8571% 18.1818%; }
+  58.2993% { background-position: 57.1429% 18.1818%; }
+  59.7279% { background-position: 71.4286% 18.1818%; }
+  61.1565% { background-position: 85.7143% 18.1818%; }
+  62.585% { background-position: 0% 0%; }
+  100% { background-position: 0% 0%; }
+}
+[data-face][data-pose="quiet"] [data-sprite] {
+  background-position: 0% 0%;
+  animation: tendy-quiet 2940ms step-end infinite;
+}
+@keyframes tendy-attentive {
+  0% { background-position: 0% 27.2727%; }
+  22.8758% { background-position: 14.2857% 27.2727%; }
+  24.7712% { background-position: 28.5714% 27.2727%; }
+  26.6667% { background-position: 42.8571% 27.2727%; }
+  28.5621% { background-position: 57.1429% 27.2727%; }
+  30.4575% { background-position: 71.4286% 27.2727%; }
+  32.3529% { background-position: 85.7143% 27.2727%; }
+  34.2484% { background-position: 100% 27.2727%; }
+  36.1111% { background-position: 0% 36.3636%; }
+  37.9739% { background-position: 14.2857% 36.3636%; }
+  39.8366% { background-position: 28.5714% 36.3636%; }
+  41.6993% { background-position: 42.8571% 36.3636%; }
+  43.5621% { background-position: 57.1429% 36.3636%; }
+  45.4248% { background-position: 71.4286% 36.3636%; }
+  47.2876% { background-position: 85.7143% 36.3636%; }
+  49.1503% { background-position: 100% 36.3636%; }
+  51.0131% { background-position: 0% 45.4545%; }
+  52.8758% { background-position: 14.2857% 45.4545%; }
+  54.7386% { background-position: 28.5714% 45.4545%; }
+  56.6013% { background-position: 42.8571% 45.4545%; }
+  58.4641% { background-position: 57.1429% 45.4545%; }
+  60.3268% { background-position: 71.4286% 45.4545%; }
+  62.1895% { background-position: 85.7143% 45.4545%; }
+  64.0523% { background-position: 0% 27.2727%; }
+  100% { background-position: 0% 27.2727%; }
+}
+[data-face][data-pose="attentive"] [data-sprite] {
+  background-position: 0% 27.2727%;
+  animation: tendy-attentive 3060ms step-end infinite;
+}
+@keyframes tendy-working {
+  0% { background-position: 0% 54.5455%; }
+  11.5789% { background-position: 14.2857% 54.5455%; }
+  14.6316% { background-position: 28.5714% 54.5455%; }
+  17.6842% { background-position: 42.8571% 54.5455%; }
+  20.7368% { background-position: 57.1429% 54.5455%; }
+  23.7895% { background-position: 71.4286% 54.5455%; }
+  26.8421% { background-position: 85.7143% 54.5455%; }
+  29.8947% { background-position: 100% 54.5455%; }
+  32.8947% { background-position: 0% 63.6364%; }
+  35.8947% { background-position: 14.2857% 63.6364%; }
+  38.8947% { background-position: 28.5714% 63.6364%; }
+  41.8947% { background-position: 42.8571% 63.6364%; }
+  44.8947% { background-position: 57.1429% 63.6364%; }
+  47.8947% { background-position: 71.4286% 63.6364%; }
+  50.8947% { background-position: 85.7143% 63.6364%; }
+  53.8947% { background-position: 100% 63.6364%; }
+  56.8947% { background-position: 0% 72.7273%; }
+  59.8947% { background-position: 14.2857% 72.7273%; }
+  62.8947% { background-position: 28.5714% 72.7273%; }
+  65.8947% { background-position: 42.8571% 72.7273%; }
+  68.8947% { background-position: 57.1429% 72.7273%; }
+  71.8947% { background-position: 71.4286% 72.7273%; }
+  74.8947% { background-position: 85.7143% 72.7273%; }
+  77.8947% { background-position: 0% 54.5455%; }
+  100% { background-position: 0% 54.5455%; }
+}
+[data-face][data-pose="working"] [data-sprite] {
+  background-position: 0% 54.5455%;
+  animation: tendy-working 1900ms step-end infinite;
+}
+@keyframes tendy-presenting {
+  0% { background-position: 0% 81.8182%; }
+  18.75% { background-position: 14.2857% 81.8182%; }
+  21.0268% { background-position: 28.5714% 81.8182%; }
+  23.3036% { background-position: 42.8571% 81.8182%; }
+  25.5804% { background-position: 57.1429% 81.8182%; }
+  27.8571% { background-position: 71.4286% 81.8182%; }
+  30.1339% { background-position: 85.7143% 81.8182%; }
+  32.4107% { background-position: 100% 81.8182%; }
+  34.6875% { background-position: 0% 90.9091%; }
+  36.9643% { background-position: 14.2857% 90.9091%; }
+  39.2411% { background-position: 28.5714% 90.9091%; }
+  41.5179% { background-position: 42.8571% 90.9091%; }
+  43.7946% { background-position: 57.1429% 90.9091%; }
+  46.0714% { background-position: 71.4286% 90.9091%; }
+  48.3482% { background-position: 85.7143% 90.9091%; }
+  50.625% { background-position: 100% 90.9091%; }
+  52.9018% { background-position: 0% 100%; }
+  55.1786% { background-position: 14.2857% 100%; }
+  57.4554% { background-position: 28.5714% 100%; }
+  59.7321% { background-position: 42.8571% 100%; }
+  62.0089% { background-position: 57.1429% 100%; }
+  64.2857% { background-position: 71.4286% 100%; }
+  66.5179% { background-position: 85.7143% 100%; }
+  68.75% { background-position: 100% 100%; }
+  100% { background-position: 100% 100%; }
+}
+[data-face][data-pose="presenting"] [data-sprite] {
+  background-position: 100% 100%;
+  animation: tendy-presenting 2240ms step-end 1 forwards;
+}

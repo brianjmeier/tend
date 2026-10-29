@@ -9,8 +9,8 @@ use tend_view::{BoardPath, Data, Filled, Subject};
 
 use crate::catalog::Show;
 
-/// The board's layout, then the catalog's entries, each reading the kit's tokens.
-const SHEETS: [&str; 2] = [include_str!("board.css"), include_str!("../catalog/catalog.css")];
+/// The board's layout, then the catalog's entries and the face, each reading the kit's tokens.
+const SHEETS: [&str; 4] = [include_str!("board.css"), include_str!("../catalog/catalog.css"), crate::face::SHEETS[0], crate::face::SHEETS[1]];
 const TOP_BAR: &str = include_str!("top_bar.css");
 
 /// `board`'s regions that have a view, in reading order when stacked; a region with nothing to

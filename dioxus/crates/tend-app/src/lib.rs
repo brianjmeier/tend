@@ -1,5 +1,6 @@
 pub mod board;
 pub mod catalog;
+pub mod face;
 pub mod model;
 pub mod options;
 pub mod view;
