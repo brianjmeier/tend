@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
@@ -14,6 +14,7 @@ use tend_wire::next::{
 };
 use tend_world::{FakeWorld, Push};
 
+use super::contract::Bench;
 use super::{id, lock};
 use crate::tool::refused;
 use crate::{
@@ -68,8 +69,7 @@ pub struct Record {
 /// The fake garden every tool and scarf is tested in. Its library holds every tool of the toolsets
 /// it is given; a session wears one of its scarves and calls only what that scarf picks. A start
 /// or hand-off whose brief names a tool the receiving scarf does not pick is refused. Each rule run
-/// and each tool call gets a store that closes when it ends or is dropped, so work it leaves behind
-/// writes nothing (KI-7).
+/// and each tool call gets its own `Cx::for_run`, which ends when the run ends or is dropped (KI-7).
 pub struct Garden {
     grounds: Arc<Grounds>,
 }
@@ -130,8 +130,8 @@ impl Garden {
         let rules = self.grounds.scarves.get(scarf).map(|worn| worn.rules.clone()).unwrap_or_default();
         let mut outcomes = Vec::new();
         for rule in rules.iter().filter(|rule| rule.wakes_on().contains(&event.kind())) {
-            let (store, _open) = self.grounds.run_store(&scarf_scope(scarf));
-            outcomes.push((rule.id(), rule.run(&cx.with_store(store), event.clone()).await));
+            let (run, _open) = cx.for_run(self.grounds.store(&scarf_scope(scarf)));
+            outcomes.push((rule.id(), rule.run(&run, event.clone()).await));
         }
         outcomes
     }
@@ -148,6 +148,16 @@ impl Garden {
 
     pub fn record(&self) -> Record {
         lock(&self.grounds.state).record.clone()
+    }
+}
+
+impl Bench for Garden {
+    fn wear(&self, scarf: &ScarfId) -> Result<Cx, Refusal> {
+        Garden::wear(self, scarf)
+    }
+
+    fn emit<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>> {
+        Garden::emit(self, cx, event).boxed()
     }
 }
 
@@ -182,12 +192,6 @@ impl Grounds {
 
     fn store(&self, scope: &str) -> Arc<MemStore> {
         lock(&self.state).stores.entry(scope.to_owned()).or_default().clone()
-    }
-
-    /// The store of `scope` as one run sees it, open until the returned guard drops.
-    fn run_store(&self, scope: &str) -> (Arc<dyn Store>, Open) {
-        let open = Arc::new(AtomicBool::new(true));
-        (Arc::new(RunStore { values: self.store(scope), open: open.clone() }), Open(open))
     }
 
     fn unknown_scarf(&self, scarf: &ScarfId) -> Refusal {
@@ -246,8 +250,8 @@ impl Host for Grounds {
                     refused(RefusalKind::Unknown { closest }, format!("no tool is called {tool}"))
                 }
                 (true, Some(found)) => {
-                    let (store, _open) = self.run_store(&format!("tool:{tool}"));
-                    run_tool(found.as_ref(), &cx.with_store(store), input).await
+                    let (run, _open) = cx.for_run(self.store(&format!("tool:{tool}")));
+                    run_tool(found.as_ref(), &run, input).await
                 }
             }
         }
@@ -328,46 +332,5 @@ impl Store for MemStore {
 
     fn keys(&self) -> Vec<String> {
         lock(&self.values).keys().cloned().collect()
-    }
-}
-
-/// Keeps a run's store open; dropping it closes the store to writes.
-struct Open(Arc<AtomicBool>);
-
-impl Drop for Open {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
-    }
-}
-
-struct RunStore {
-    values: Arc<MemStore>,
-    open: Arc<AtomicBool>,
-}
-
-impl RunStore {
-    fn writable(&self) -> Result<(), StoreFault> {
-        match self.open.load(Ordering::Acquire) {
-            true => Ok(()),
-            false => Err(StoreFault::Closed),
-        }
-    }
-}
-
-impl Store for RunStore {
-    fn get(&self, key: &str) -> Option<Value> {
-        self.values.get(key)
-    }
-
-    fn put(&self, key: &str, value: Value) -> Result<(), StoreFault> {
-        self.writable().and_then(|()| self.values.put(key, value))
-    }
-
-    fn remove(&self, key: &str) -> Result<(), StoreFault> {
-        self.writable().and_then(|()| self.values.remove(key))
-    }
-
-    fn keys(&self) -> Vec<String> {
-        self.values.keys()
     }
 }

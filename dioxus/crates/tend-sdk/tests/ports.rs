@@ -91,6 +91,17 @@ fn the_tree_below_a_session_holds_its_children_and_theirs() {
 }
 
 #[test]
+fn a_parent_loop_lists_each_session_below_once_and_never_the_root() {
+    let roster = FakeRoster::new(vec![entry("one", "a", Some("two")), entry("two", "b", Some("one")), entry("itself", "c", Some("itself"))]);
+
+    let snapshot = roster.roster();
+    let below = |root: &str| snapshot.tree(&session(root)).iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>();
+
+    assert_eq!(below("one"), ["two"]);
+    assert!(below("itself").is_empty());
+}
+
+#[test]
 fn a_book_of_scarves_finds_each_scarf_by_its_id_and_none_it_lacks() {
     let book = vec![fixture::scarf("planner", &[], Vec::new()), fixture::scarf("helper", &[], Vec::new())];
 

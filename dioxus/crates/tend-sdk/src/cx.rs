@@ -1,12 +1,14 @@
 //! The context a tool or rule runs in, the host behind it, and the store it keeps state in.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, CheckId, GardenId, Hand, RegionId, RoleName, ScarfId, SettingId, View};
+use tend_wire::next::{Answer, Ask, CheckId, GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SettingId, View};
 use tend_world::{Push, World};
 
+use crate::tool::refused;
 use crate::{BoxFuture, Brief, MonitorSpec, ToolId, Verdict, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
@@ -57,23 +59,79 @@ pub trait Host: Send + Sync {
 }
 
 /// The context a tool or rule runs in. It has no cancellation signal to opt into: a cancelled run
-/// is dropped where it waits, so it writes nothing after (KI-7).
+/// is dropped where it waits, and once a run has ended its context refuses every verb `Gone` and its
+/// store every write, so what the run left behind does nothing (KI-7).
 #[derive(Clone)]
 pub struct Cx {
     host: Arc<dyn Host>,
     caller: Caller,
     world: World,
     store: Arc<dyn Store>,
+    open: Arc<AtomicBool>,
+}
+
+/// Keeps one run's context and store open; dropping it ends the run for both.
+pub struct Open(Arc<AtomicBool>);
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// A store as one run sees it: closed to writes once the run has ended.
+struct RunStore {
+    store: Arc<dyn Store>,
+    open: Arc<AtomicBool>,
+}
+
+impl RunStore {
+    fn writable(&self) -> Result<(), StoreFault> {
+        match self.open.load(Ordering::Acquire) {
+            true => Ok(()),
+            false => Err(StoreFault::Closed),
+        }
+    }
+}
+
+impl Store for RunStore {
+    fn get(&self, key: &str) -> Option<Value> {
+        self.store.get(key)
+    }
+
+    fn put(&self, key: &str, value: Value) -> Result<(), StoreFault> {
+        self.writable().and_then(|()| self.store.put(key, value))
+    }
+
+    fn remove(&self, key: &str) -> Result<(), StoreFault> {
+        self.writable().and_then(|()| self.store.remove(key))
+    }
+
+    fn keys(&self) -> Vec<String> {
+        self.store.keys()
+    }
 }
 
 impl Cx {
+    /// A session's context, open for as long as the session holds it.
     pub fn new(host: Arc<dyn Host>, caller: Caller, world: World, store: Arc<dyn Store>) -> Cx {
-        Cx { host, caller, world, store }
+        Cx { host, caller, world, store, open: Arc::new(AtomicBool::new(true)) }
     }
 
-    /// The same caller and host over another store: the called tool's own, when a call reaches it.
-    pub fn with_store(&self, store: Arc<dyn Store>) -> Cx {
-        Cx { store, ..self.clone() }
+    /// The same caller and host for one run over `store`, the scarf's for a rule run and the tool's
+    /// for a call, open until the `Open` drops. Every host starts its runs here.
+    pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open) {
+        let open = Arc::new(AtomicBool::new(true));
+        let store = Arc::new(RunStore { store, open: open.clone() });
+        (Cx { store, open: open.clone(), ..self.clone() }, Open(open))
+    }
+
+    /// What `verb` answers, or `Gone` once the run this context was handed to has ended.
+    async fn act<'a>(&'a self, verb: impl FnOnce(&'a dyn Host) -> BoxFuture<'a, Answer>) -> Answer {
+        match self.open.load(Ordering::Acquire) {
+            true => verb(self.host.as_ref()).await,
+            false => refused(RefusalKind::Gone, "the run this context was handed to has ended".to_owned()),
+        }
     }
 
     pub fn caller(&self) -> &Caller {
@@ -81,23 +139,23 @@ impl Cx {
     }
 
     pub async fn call(&self, tool: &ToolId, input: Value) -> Answer {
-        self.host.call(self, tool, input).await
+        self.act(|host| host.call(self, tool, input)).await
     }
 
     pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer {
-        self.host.hand_off(self, to, work).await
+        self.act(|host| host.hand_off(self, to, work)).await
     }
 
     pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer {
-        self.host.start(self, scarf, brief).await
+        self.act(|host| host.start(self, scarf, brief)).await
     }
 
     pub async fn ask(&self, ask: Ask) -> Answer {
-        self.host.ask(self, ask).await
+        self.act(|host| host.ask(self, ask)).await
     }
 
     pub async fn draw(&self, region: RegionId, view: View) -> Answer {
-        self.host.draw(self, region, view).await
+        self.act(|host| host.draw(self, region, view)).await
     }
 
     /// The setting's value: the person's choice when it decodes as `T`, else the declared default.
@@ -120,7 +178,7 @@ impl Cx {
     }
 
     pub async fn monitor(&self, m: MonitorSpec) -> Answer {
-        self.host.monitor(self, m).await
+        self.act(|host| host.monitor(self, m)).await
     }
 
     pub fn world(&self) -> &World {
@@ -129,12 +187,12 @@ impl Cx {
 
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes.
     pub async fn push(&self, p: Push) -> Answer {
-        self.host.push(self, p).await
+        self.act(|host| host.push(self, p)).await
     }
 
     /// Settles the check the gate waits on with a reviewer's verdict. A check nothing waits on is
     /// refused `Unknown`; one already settled, or given up on, `Gone`.
     pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer {
-        self.host.verdict(self, check, v).await
+        self.act(|host| host.verdict(self, check, v)).await
     }
 }

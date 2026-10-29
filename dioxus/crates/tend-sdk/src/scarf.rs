@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tend_wire::next::{ActionId, Address, Answered, At, Condition, Hand, Refusal, ScarfId, SessionId, TemplateId, WorkState};
+use tend_wire::next::{ActionId, Address, Answer, Answered, At, Condition, Hand, Refusal, ScarfId, SessionId, TemplateId, WorkState};
 
 use crate::{BoxFuture, Cx, GatedCall, MonitorId, RuleId, SecretDecl, SettingDecl, SkillName, ToolId};
 
@@ -37,6 +37,18 @@ pub enum Outcome {
     Settled,
     Parked(Condition),
     Failed(Refusal),
+}
+
+/// How a run that ends on an answer ends: done settles it, queued parks it on the same condition,
+/// refused fails it.
+impl From<Answer> for Outcome {
+    fn from(answer: Answer) -> Outcome {
+        match answer {
+            Answer::Done(_) => Outcome::Settled,
+            Answer::Queued(condition) => Outcome::Parked(condition),
+            Answer::Refused(refusal) => Outcome::Failed(refusal),
+        }
+    }
 }
 
 /// What wakes a rule.

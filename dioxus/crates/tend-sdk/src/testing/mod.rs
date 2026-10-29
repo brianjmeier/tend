@@ -1,6 +1,8 @@
-//! The fake garden every tool and scarf is tested in, a fake of each shared port, fixture tools and
-//! scarves, and the recorder that writes replay fixtures during a run against the real service.
+//! The fake garden every tool and scarf is tested in, the scenarios every garden passes, a fake of
+//! each shared port, fixture tools and scarves, and the recorder that writes replay fixtures during
+//! a run against the real service.
 
+pub mod contract;
 mod fakes;
 pub mod fixture;
 mod garden;

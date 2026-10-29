@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::FutureExt;
-use futures::future::{pending, ready};
-use serde_json::{Value, json};
+use futures::future::pending;
+use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, Tool, ToolId, Toolset};
 
@@ -26,18 +26,6 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
         Answer::Refused(Refusal { kind, .. }) => Some(kind),
         _ => None,
     }
-}
-
-// traces: C5 not "KI-3 `{}` success"
-#[tokio::test]
-async fn a_tools_success_reaches_its_caller_saying_what_happened() {
-    let echo = fixture::tool("echo", |_, input| ready(Answer::Done(Done::new("echoed", input))).boxed());
-    let garden = Garden::new(vec![toolset(vec![echo])], vec![fixture::scarf("caller", &["echo"], Vec::new())]);
-    let caller = garden.wear(&scarf("caller")).unwrap();
-
-    let answer = caller.call(&tool("echo"), json!("hello")).await;
-
-    assert_eq!(answer, Answer::Done(Done::new("echoed", "hello")));
 }
 
 // traces: C5 not "KI-7 opt-in `ctx.signal`"
@@ -86,76 +74,15 @@ async fn a_tool_that_never_answers_is_refused_at_the_deadline() {
     assert_eq!(kind(&answer), Some(&RefusalKind::Unreachable));
 }
 
-fn outcome_of(answer: Answer) -> Outcome {
-    match answer {
-        Answer::Done(_) => Outcome::Settled,
-        Answer::Queued(condition) => Outcome::Parked(condition),
-        Answer::Refused(refusal) => Outcome::Failed(refusal),
-    }
-}
-
 // traces: C5 not "KI-15 parks counted as failures"
-#[tokio::test]
-async fn work_waiting_on_what_its_wearer_cannot_change_parks_and_is_never_a_failure() {
+#[test]
+fn an_answer_that_waits_ends_a_run_parked_and_only_a_refusal_ends_one_failed() {
     let waiting = Condition { waits_for: "the checker to answer again".to_owned() };
-    let queued = waiting.clone();
-    let gate = fixture::tool("gate.ask", move |_, _| ready(Answer::Queued(queued.clone())).boxed());
-    let land = fixture::rule("land", &[EventKind::Started], |cx, _| async move { outcome_of(cx.call(&tool("gate.ask"), json!({})).await) }.boxed());
-    let garden = Garden::new(vec![toolset(vec![gate])], vec![fixture::scarf("lander", &["gate.ask"], vec![land])]);
-    let lander = garden.wear(&scarf("lander")).unwrap();
+    let refusal = Refusal { kind: RefusalKind::Denied, why: "lander does not pick gate.ask".to_owned() };
 
-    let ran = garden.emit(&lander, Event::Started).await;
-
-    assert_eq!(ran, vec![("land".parse().unwrap(), Outcome::Parked(waiting))]);
-}
-
-// traces: C5 not "KI-B reading another scarf's files"
-#[tokio::test]
-async fn a_scarf_never_reads_another_scarfs_state() {
-    let note = fixture::rule("note", &[EventKind::Started], |cx, _| {
-        async move {
-            cx.store().put("plan", json!({ "step": 2 })).unwrap();
-            Outcome::Settled
-        }
-        .boxed()
-    });
-    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], vec![note]), fixture::scarf("visitor", &[], Vec::new())]);
-    garden.emit(&garden.wear(&scarf("keeper")).unwrap(), Event::Started).await;
-
-    let visitor = garden.wear(&scarf("visitor")).unwrap();
-    let another_keeper = garden.wear(&scarf("keeper")).unwrap();
-
-    assert_eq!(visitor.store().get("plan"), None);
-    assert!(visitor.store().keys().is_empty());
-    assert_eq!(another_keeper.store().get("plan"), Some(json!({ "step": 2 })));
-}
-
-fn spend() -> Arc<dyn Tool> {
-    fixture::tool("spend", |cx, _| {
-        async move {
-            let left = cx.store().get("left").and_then(|left| left.as_u64()).unwrap_or(2);
-            match left.checked_sub(1) {
-                None => Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "nothing is left to spend".to_owned() }),
-                Some(now) => match cx.store().put("left", Value::from(now)) {
-                    Ok(()) => Answer::Done(Done::new("left", now)),
-                    Err(fault) => Answer::Refused(Refusal { kind: RefusalKind::Gone, why: format!("{fault:?}") }),
-                },
-            }
-        }
-        .boxed()
-    })
-}
-
-// traces: C5 not "a budget primitive"
-#[tokio::test]
-async fn a_shared_allowance_is_its_tools_own_store_so_every_scarf_that_picks_the_tool_spends_from_one() {
-    let garden = Garden::new(vec![toolset(vec![spend()])], vec![fixture::scarf("one", &["spend"], Vec::new()), fixture::scarf("two", &["spend"], Vec::new())]);
-    let one = garden.wear(&scarf("one")).unwrap();
-    let two = garden.wear(&scarf("two")).unwrap();
-
-    assert_eq!(one.call(&tool("spend"), json!({})).await, Answer::Done(Done::new("left", 1)));
-    assert_eq!(two.call(&tool("spend"), json!({})).await, Answer::Done(Done::new("left", 0)));
-    assert_eq!(kind(&one.call(&tool("spend"), json!({})).await), Some(&RefusalKind::Denied));
+    assert_eq!(Outcome::from(Answer::Queued(waiting.clone())), Outcome::Parked(waiting));
+    assert_eq!(Outcome::from(Answer::Done(Done::new("landed", 1))), Outcome::Settled);
+    assert_eq!(Outcome::from(Answer::Refused(refusal.clone())), Outcome::Failed(refusal));
 }
 
 // traces: C5 not "a budget primitive"

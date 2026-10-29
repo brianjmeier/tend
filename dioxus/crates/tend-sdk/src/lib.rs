@@ -11,7 +11,7 @@ mod scarf;
 pub mod testing;
 mod tool;
 
-pub use cx::{Caller, Cx, Host, SettingValue, Store, StoreFault};
+pub use cx::{Caller, Cx, Host, Open, SettingValue, Store, StoreFault};
 pub use futures::future::BoxFuture;
 pub use ids::{MonitorId, RuleId, SkillName, ToolId};
 pub use ports::{

@@ -45,15 +45,6 @@ fn two_scarves() -> Garden {
 }
 
 #[tokio::test]
-async fn a_session_calls_the_tools_its_scarf_picks_and_is_denied_the_rest() {
-    let garden = two_scarves();
-    let helper = garden.wear(&scarf("helper")).unwrap();
-
-    assert_eq!(helper.call(&tool("hours.now"), json!({})).await, Answer::Done(Done::new("hour", 9)));
-    assert_eq!(kind(&helper.call(&tool("notes.add"), json!({})).await), Some(&RefusalKind::Denied));
-}
-
-#[tokio::test]
 async fn a_picked_tool_no_toolset_offers_is_unknown_and_the_closest_names_are_offered() {
     let garden = Garden::new(vec![toolset(vec![answering("hours.now", Done::new("hour", 9))])], vec![fixture::scarf("clock", &["hours.nwo"], Vec::new())]);
     let clock = garden.wear(&scarf("clock")).unwrap();

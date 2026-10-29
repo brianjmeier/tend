@@ -3,7 +3,7 @@
 //! registry fills the scarf book; admission, the gate and the runtime fill `Admit`, `Judge` and
 //! `Checker`; the daemon root builds `McpTools`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -39,10 +39,19 @@ impl Roster {
         self.entries.iter().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str())
     }
 
-    /// Every session below `root`: its children, theirs, and so on.
+    /// Every session below `root`: its children, theirs, and so on, each once, even where a bad row
+    /// makes the parents loop.
     pub fn tree(&self, root: &SessionId) -> Vec<&RosterEntry> {
-        let children = self.entries.iter().filter(|entry| entry.parent.as_ref() == Some(root));
-        children.flat_map(|child| std::iter::once(child).chain(self.tree(&child.id))).collect()
+        let (mut seen, mut below, mut parents) = (BTreeSet::from([root]), Vec::new(), vec![root]);
+        while let Some(parent) = parents.pop() {
+            for child in self.entries.iter().filter(|entry| entry.parent.as_ref() == Some(parent)) {
+                if seen.insert(&child.id) {
+                    below.push(child);
+                    parents.push(&child.id);
+                }
+            }
+        }
+        below
     }
 }
 

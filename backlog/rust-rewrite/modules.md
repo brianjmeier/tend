@@ -576,18 +576,21 @@ pub struct Toolset { pub tools: Vec<Arc<dyn Tool>>, pub settings: Vec<SettingDec
 pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>, pub rules: Vec<Arc<dyn Rule>>, pub skills: Vec<SkillName>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl>, pub template: TemplateId }   // every scarves/* crate exports `pub fn scarf() -> Scarf`; no ladder: Home's ladders name the scarves they serve (D6)
 pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema; fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>; }
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }
-pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }
+pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15)
 impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer;
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
           pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes
-          pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer; }   // a reviewer settles the check the gate waits on (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
+          pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer;   // a reviewer settles the check the gate waits on (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
+          pub fn new(host: Arc<dyn Host>, caller: Caller, world: World, store: Arc<dyn Store>) -> Cx; pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open); }   // every host starts each rule run and tool call with `for_run`: once its `Open` drops, that run's Cx refuses every verb `Gone` and its store every write (KI-7)
 // store(): scoped to the calling tool's id, so every scarf that imports a tool shares its state (one GitHub budget, one pool)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
 pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), manual clock */
-                  pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */ }
+                  pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */
+                  pub mod contract { pub trait Bench { fn wear(&self, s: &ScarfId) -> Result<Cx, Refusal>; fn emit<'a>(&'a self, cx: &'a Cx, e: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>; }
+                                     pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B); /* and stores, briefs: the scenarios Garden and D3's runtime both pass */ } }
 // shared daemon types and ports
-pub struct Roster { /* every session: id, callsign, scarf worn, garden, host machine, state, tree */ }   pub struct OwnerState { /* what each owner holds: tree, folders, repositories, PR threads */ }
+pub struct Roster { /* every session: id, callsign, scarf worn, garden, host machine, state, tree; `tree(root)` lists each session below once, even where parents loop */ }   pub struct OwnerState { /* what each owner holds: tree, folders, repositories, PR threads */ }
 pub trait SessionLookup: Send + Sync { fn find(&self, r: &SessionRef) -> Option<RosterEntry>; fn watch(&self) -> watch::Receiver<Arc<Roster>>; }
 pub trait ScarfBook: Send + Sync { fn scarf(&self, s: &ScarfId) -> Option<&Scarf>; }
 pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, Refusal>; }   pub trait Judge: Send + Sync { fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }
