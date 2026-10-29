@@ -598,17 +598,20 @@ pub trait McpTools: Send + Sync { fn list(&self, caller: &SessionId) -> ToolList
 The port every agent program fills (Pi, Claude Code, Codex, OpenCode) and the terminal host port, each with a fake and a contract suite every adapter must pass. Every program reaches Tend's tools one way: the helper (D8) as a standard stdio MCP server, launched by absolute path. The port has no other tool path. The program's own commands (Claude Code's Bash and the like) go through exactly one hook per program, also the helper (its `hook` job), which asks the gate (D28) and blocks the command whenever the gate can't answer. A program with no blocking hook runs without the gate: its own commands are not judged, its capabilities say so, and its Tendy's row says it runs ungated (ruling A, F8). Its tools still go through MCP and D3's admit, gate, call. The port also declares `TurnEvents`, the turn events of every conversation: D5 fills it, R2 hands it to D11 (working, resting, stalled; the routing decision between turns) and D28 (the person's words). Spike 7 answers, per program, whether a blocking hook exists and whether its MCP client acts on `tools/list_changed`; the answers set each adapter's `Capabilities`.
 
 ```rust
-pub trait Program: Send + Sync { fn name(&self) -> ProgramName; fn can(&self) -> Capabilities; fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>; }
-pub struct Capabilities { pub steer: bool, pub queue: bool, pub follow_up: bool, pub own_approval_asks: bool, pub blocking_hook: bool, pub tools_list_changed: bool }   // from spike 7
-pub struct LaunchPlan { pub cwd: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub model: ModelChoice, pub mcp: McpServer, pub hook: Option<Hook>, pub resume: Option<ResumeToken> }  // hook is Some exactly when blocking_hook; the program's own setup is read, never written
+pub trait Program: Send + Sync { fn name(&self) -> ProgramName; fn can(&self) -> Capabilities; fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>;
+    fn translate(&self, message: &str) -> Vec<ProgramEvent>; }   // only translates; D5's assembler owns ids, order and lifecycle
+pub struct Capabilities { pub steer: bool, pub queue: bool, pub follow_up: bool, pub fork: bool, pub own_approval_asks: bool, pub blocking_hook: bool, pub tools_list_changed: bool }   // from spike 7; narrowed_to(declared) is the field-wise AND
+pub struct LaunchPlan { pub cwd: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub model: ModelChoice, pub mcp: McpServer, pub hook: Option<Hook>, pub resume: Option<Resume> }  // hook is Some exactly when blocking_hook; the program's own setup is read, never written
+pub enum Resume { Continue(ResumeToken), Fork(ResumeToken) }   // Fork only when can().fork
+pub enum ProgramEvent { Launched, Resumable(ResumeToken), TurnStarted, ItemOpened, TextDelta, ItemClosed, Usage, SessionReset, ModelRefused, TurnEnded, Exited }   // Resumable: once the program names its conversation (settle with P1-P4 before D32's scenario is armed)
 pub struct McpServer { pub command: PathBuf, pub args: Vec<String> }   // the helper inside the app bundle, by absolute path; the same for every program
 pub struct Hook { pub command: PathBuf, pub args: Vec<String> }        // the same helper, `hook` job; every program command waits on it, and no answer means blocked
 pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, ()>; }
 pub trait TurnEvents: Send + Sync { fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>; fn switch(&self, s: &SessionId, to: ModelChoice) -> BoxFuture<'_, Result<(), Refusal>>; }   // D5 fills it; switch lands between turns
 pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration }, Compacting, Switched(ModelChoice), Stopped(Hand) }
 pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>; }
-pub mod contract { pub async fn program(p: &dyn Program, w: &World); pub async fn terminal(t: &dyn Terminal, w: &World); }
-pub mod record { pub struct Recorder; /* wraps a real Running; writes event fixtures only from a real-lane run, stamped with program, version, date and checksum */ }
+pub mod contract { pub async fn program(p: &dyn Program, routes: [ModelChoice; 2], w: &World); pub async fn translation(p: &dyn Program, r: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // routes come from the caller's install
+pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */ }
 ```
 
 - `crates/tend-programs, crates/tend-terminal` · depends on C2, C3
