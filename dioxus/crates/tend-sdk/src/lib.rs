@@ -15,8 +15,8 @@ pub use cx::{Caller, Cx, Host, Open, SettingValue, Store, StoreFault};
 pub use futures::future::BoxFuture;
 pub use ids::{MonitorId, RuleId, SkillName, ToolId};
 pub use ports::{
-    Admit, Admitted, Call, Checker, Gated, GatedCall, Held, Judge, Listed, McpTools, OwnerState, Roster, RosterEntry, ScarfBook, SessionLookup, SessionRef,
-    ToolListing, Verb, Verbs, Verdict,
+    Admit, Admitted, Call, Checker, Gated, GatedCall, Held, Judge, Judgment, Listed, McpTools, OwnerState, Roster, RosterEntry, ScarfBook, SessionLookup,
+    SessionRef, ToolListing, Verb, Verbs, Verdict,
 };
 pub use scarf::{Brief, Event, EventKind, MonitorSpec, Outcome, Rule, Scarf, Then, When, Work};
 pub use serde_json::Value;

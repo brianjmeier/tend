@@ -13,8 +13,8 @@ use tokio::sync::watch;
 
 use super::lock;
 use crate::{
-    Admit, Admitted, BoxFuture, Call, Caller, Checker, GatedCall, Judge, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId, ToolListing, Verb,
-    Verbs, Verdict,
+    Admit, Admitted, BoxFuture, Call, Caller, Checker, GatedCall, Judge, Judgment, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId,
+    ToolListing, Verb, Verbs, Verdict,
 };
 
 /// The roster a test writes: every watcher sees each change.
@@ -116,25 +116,25 @@ impl Admit for FakeAdmit {
     }
 }
 
-/// Answers every gated call with one verdict, never, or once the test answers its check, keeping
-/// every call it was asked.
-struct Verdicts {
-    answers: Answers,
+/// Answers every gated call with one answer (a judge's judgment, a checker's verdict), never, or
+/// once the test answers its check, keeping every call it was asked.
+struct Verdicts<T> {
+    answers: Answers<T>,
     asked: Mutex<Vec<GatedCall>>,
 }
 
-enum Answers {
-    Every(Verdict),
+enum Answers<T> {
+    Every(T),
     Never,
-    Held(Mutex<BTreeMap<CheckId, oneshot::Sender<Verdict>>>),
+    Held(Mutex<BTreeMap<CheckId, oneshot::Sender<T>>>),
 }
 
-impl Verdicts {
-    fn new(answers: Answers) -> Verdicts {
+impl<T: Clone + From<Verdict> + Send + 'static> Verdicts<T> {
+    fn new(answers: Answers<T>) -> Verdicts<T> {
         Verdicts { answers, asked: Mutex::default() }
     }
 
-    fn answer(&self, call: GatedCall) -> BoxFuture<'_, Verdict> {
+    fn answer(&self, call: GatedCall) -> BoxFuture<'_, T> {
         let check = call.check.clone();
         lock(&self.asked).push(call);
         match &self.answers {
@@ -143,13 +143,13 @@ impl Verdicts {
             Answers::Held(waiting) => {
                 let (tell, told) = oneshot::channel();
                 lock(waiting).insert(check, tell);
-                told.map(|told| told.unwrap_or_else(|_| Verdict::Unavailable { why: "the test never answered".to_owned() })).boxed()
+                told.map(|told| told.unwrap_or_else(|_| Verdict::Unavailable { why: "the test never answered".to_owned() }.into())).boxed()
             }
         }
     }
 
     /// Hands `verdict` to the held call on `check`, and answers whether one still waited on it.
-    fn settle(&self, check: &CheckId, verdict: Verdict) -> bool {
+    fn settle(&self, check: &CheckId, verdict: T) -> bool {
         match &self.answers {
             Answers::Held(waiting) => lock(waiting).remove(check).is_some_and(|tell| tell.send(verdict).is_ok()),
             Answers::Every(_) | Answers::Never => false,
@@ -163,12 +163,12 @@ impl Verdicts {
 
 /// The gate as the runtime sees it.
 pub struct FakeJudge {
-    verdicts: Verdicts,
+    verdicts: Verdicts<Judgment>,
 }
 
 impl FakeJudge {
-    pub fn answering(verdict: Verdict) -> FakeJudge {
-        FakeJudge { verdicts: Verdicts::new(Answers::Every(verdict)) }
+    pub fn answering(judgment: impl Into<Judgment>) -> FakeJudge {
+        FakeJudge { verdicts: Verdicts::new(Answers::Every(judgment.into())) }
     }
 
     /// A gate that never answers, for the deadline its caller keeps.
@@ -183,8 +183,8 @@ impl FakeJudge {
 
     /// Answers the held call on `check`, and says whether one still waited on it: a call dropped
     /// first, or never made, hears nothing.
-    pub fn answer(&self, check: &CheckId, verdict: Verdict) -> bool {
-        self.verdicts.settle(check, verdict)
+    pub fn answer(&self, check: &CheckId, judgment: impl Into<Judgment>) -> bool {
+        self.verdicts.settle(check, judgment.into())
     }
 
     pub fn asked(&self) -> Vec<GatedCall> {
@@ -193,14 +193,14 @@ impl FakeJudge {
 }
 
 impl Judge for FakeJudge {
-    fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict> {
+    fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment> {
         self.verdicts.answer(call)
     }
 }
 
 /// The scarf that answers the gate's judge event, as the gate sees it.
 pub struct FakeChecker {
-    verdicts: Verdicts,
+    verdicts: Verdicts<Verdict>,
 }
 
 impl FakeChecker {

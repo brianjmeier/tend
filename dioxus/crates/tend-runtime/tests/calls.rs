@@ -15,7 +15,7 @@ use futures::channel::oneshot;
 use futures::future::{Either, join, pending, ready, select};
 use serde_json::json;
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Answer, Cx, EventKind, Hand, Outcome, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict};
+use tend_sdk::{Answer, Condition, Cx, EventKind, Hand, Judgment, Outcome, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict};
 
 fn count() -> ToolId {
     id("count")
@@ -59,6 +59,18 @@ fn a_gate_that_cannot_answer_fails_the_call_closed() {
 
     assert_eq!(kind(&answer), &RefusalKind::Unreachable);
     assert!(refusal(&answer).why.contains("the checker is down"));
+    assert_eq!(reached.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_call_the_gate_is_still_deciding_parks_on_what_the_gate_waits_for_and_never_runs_its_tool() {
+    let (tool, reached) = counted("count");
+    let deciding = Judgment::Pending { why: "the checker has not answered yet".to_owned() };
+    let bed = bed(vec![tool], vec![scarf("worker", &["count"], vec![])], FakeJudge::answering(deciding));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &count(), json!({})));
+
+    assert_eq!(answer, Answer::Queued(Condition { waits_for: "the checker has not answered yet".to_owned() }));
     assert_eq!(reached.load(Ordering::SeqCst), 0);
 }
 

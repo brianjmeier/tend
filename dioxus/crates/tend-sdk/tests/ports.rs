@@ -7,8 +7,8 @@ use futures::FutureExt;
 use serde_json::json;
 use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWorld, Garden, McpCall, fixture};
 use tend_sdk::{
-    Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
-    RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
+    Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Judgment, Listed, MachineId, McpTools, MonitorSpec, OwnerState,
+    Refusal, RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -162,10 +162,12 @@ fn admission_answers_the_caller_as_owner_state_has_it_now_not_as_the_call_carrie
 }
 
 #[tokio::test]
-async fn the_judge_answers_its_verdict_and_keeps_every_call() {
+async fn the_judge_answers_its_verdict_or_that_it_is_still_deciding_and_keeps_every_call() {
     let judge = FakeJudge::answering(Verdict::Allow { by: Hand::Person });
+    let deciding = Judgment::Pending { why: "the checker has not answered yet".to_owned() };
 
-    assert_eq!(judge.judge(gated("check-1")).await, Verdict::Allow { by: Hand::Person });
+    assert_eq!(judge.judge(gated("check-1")).await, Judgment::Verdict(Verdict::Allow { by: Hand::Person }));
+    assert_eq!(FakeJudge::answering(deciding.clone()).judge(gated("check-2")).await, deciding);
     assert_eq!(judge.asked(), vec![gated("check-1")]);
 }
 
@@ -182,7 +184,7 @@ fn a_silent_judge_or_checker_never_answers() {
 #[tokio::test]
 async fn a_held_judge_answers_each_call_only_when_the_test_answers_its_check() {
     let judge = FakeJudge::held();
-    let allow = Verdict::Allow { by: Hand::Person };
+    let allow = Judgment::Verdict(Verdict::Allow { by: Hand::Person });
     let mut waiting = judge.judge(gated("check-1"));
     assert_eq!((&mut waiting).now_or_never(), None);
 

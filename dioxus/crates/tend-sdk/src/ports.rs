@@ -149,7 +149,8 @@ pub enum Gated {
     Tool { tool: ToolId, input: Value },
 }
 
-/// The gate's answer. One that cannot be had is `Unavailable`, and the gate fails closed on it.
+/// What a gated call may do. One that cannot be had is `Unavailable`, and the gate fails closed on
+/// it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Allow { by: Hand },
@@ -157,8 +158,23 @@ pub enum Verdict {
     Unavailable { why: String },
 }
 
+/// The gate's answer: a verdict, or, once its wait is over with none, that it is still deciding. A
+/// pending call did not run and is not refused; its verdict comes later. Only the gate answers
+/// pending: a checker answers, and a reviewer settles, a verdict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Judgment {
+    Verdict(Verdict),
+    Pending { why: String },
+}
+
+impl From<Verdict> for Judgment {
+    fn from(verdict: Verdict) -> Judgment {
+        Judgment::Verdict(verdict)
+    }
+}
+
 pub trait Judge: Send + Sync {
-    fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>;
+    fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment>;
 }
 
 /// Asks the scarf whose rule answers the judge event.
