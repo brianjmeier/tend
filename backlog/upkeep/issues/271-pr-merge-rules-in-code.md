@@ -23,3 +23,4 @@ Tests: `lib/merge-rules.test.ts`, `stations/prs/merge-rules.test.ts`.
 ## Comments
 
 - Landed in the commit carrying `R-382 · UPK-271`.
+- Follow-up: an auto-merge or ready press on a ruled PR reads the live head from GitHub, so a head no pass has judged yet still counts its at-head rules unmet.

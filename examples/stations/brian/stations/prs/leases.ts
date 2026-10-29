@@ -102,7 +102,8 @@ export const leaseGuarded = (io: Io): Io => {
 		const book = opens ? await leases.book() : null;
 		const gate = book === null ? null : openGateOf(book, pr);
 		if (gate !== null) throw new GateClosed(pr, gate);
-		const held = book === null || verb === "draft" ? null : rulesHoldOf(book, pr, verb, null);
+		const isRuled = book !== null && verb !== "draft" && (leaseOf(book, pr)?.rules.rules.length ?? 0) > 0;
+		const held = isRuled ? rulesHoldOf(book, pr, verb, (await io.github.head(pr)).head) : null;
 		if (held !== null) throw new RulesUnmet(held);
 		const { at, lease, by, tell } = await admitted(pr, verb);
 		await write();

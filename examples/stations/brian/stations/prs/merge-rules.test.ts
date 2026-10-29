@@ -101,6 +101,14 @@ test("an open gate keeps a PR whose rules all hold a draft with auto-merge off",
 	await expect(tend.press.ruleMet(4101, "preview", `${LINK})\n- [x] forged`)).rejects.toThrow("The link must point into #4101");
 });
 
+test("a head no pass has judged yet still refuses auto-merge on its at-head rules", async () => {
+	const tend = await standing({ prs: [pr4101()] });
+	await tend.press.mergeRules(4101, ["preview"]);
+	await tend.press.ruleMet(4101, "preview", LINK);
+	tend.github(4101, { head: NEW_HEAD });
+	await expect(tend.press.autoMerge(4101, true)).rejects.toThrow("a preview round passed at this head");
+});
+
 describe("the commit status and the banner", () => {
 	test("tend/merge-rules is pending while a rule is unmet and success when none is", async () => {
 		const tend = await standing({ prs: [pr4101(), pr4107] });
