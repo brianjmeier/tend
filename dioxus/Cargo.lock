@@ -5619,6 +5619,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-registry"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-sdk",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "tend-repo"
 version = "0.0.0"
 dependencies = [
