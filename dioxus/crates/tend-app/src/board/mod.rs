@@ -1,0 +1,99 @@
+//! The one renderer. Every board, Home's included, is a `Filled` drawn by `Board`: each region in
+//! the grid area its template gives it, and under 640 px the same DOM stacked in `stacked` order.
+//! The top bar over it is the only chrome. The app's `Signal<Data>` and `Signal<BoardPath>` are
+//! root context: the breadcrumb names boards from the one and rises through the other.
+
+use dioxus::prelude::*;
+use tend_view::{BoardPath, Data, Filled, Subject};
+
+use crate::catalog::Show;
+
+const SHEET: &str = include_str!("board.css");
+
+/// `board`'s regions that have a view, in reading order when stacked; a region with nothing to
+/// show takes no space.
+#[component]
+pub fn Board(board: Filled) -> Element {
+    let mut regions: Vec<_> = board
+        .template
+        .regions
+        .iter()
+        .filter_map(|region| board.views.iter().find(|(id, _)| *id == region.id).map(|(_, view)| (region, view.clone())))
+        .collect();
+    regions.sort_by_key(|(region, _)| region.stacked);
+    let columns = board.template.regions.iter().fold(1, |columns, region| columns.max(region.area.columns.1.saturating_sub(1)));
+    rsx! {
+        div { "data-board": "{board.template.id}", style: "--board-columns: {columns}",
+            style { {SHEET} }
+            div { "data-grid": "",
+                for (region, view) in regions {
+                    div {
+                        key: "{region.id}",
+                        "data-region": "{region.id}",
+                        style: "--columns: {region.area.columns.0} / {region.area.columns.1}; --rows: {region.area.rows.0} / {region.area.rows.1}",
+                        Show { view }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The breadcrumb from Home to the open board, each board above it a press that rises to it, and
+/// the counts of open asks and working agents.
+#[component]
+pub fn TopBar(path: BoardPath, asks: u32, working: u32) -> Element {
+    let data = use_context::<Signal<Data>>();
+    let mut open = use_context::<Signal<BoardPath>>();
+    let names: Vec<String> = path.subjects().iter().map(|subject| name(subject, &data.read())).collect();
+    let current = names.len().saturating_sub(1);
+    let asks_word = if asks == 1 { "ask" } else { "asks" };
+    rsx! {
+        header { "data-top-bar": "",
+            nav { aria_label: "Board path",
+                for (depth, name) in names.into_iter().enumerate() {
+                    if depth == current {
+                        span { "data-crumb": "", aria_current: "page", "{name}" }
+                    } else {
+                        button {
+                            "data-crumb": "",
+                            onclick: move |_| (depth..current).for_each(|_| open.write().rise()),
+                            "{name}"
+                        }
+                    }
+                }
+            }
+            span { "data-count": "", "{asks} {asks_word}" }
+            span { "data-count": "", "{working} working" }
+        }
+    }
+}
+
+/// The app's one route: the top bar over the board open now. Esc rises to the board it was
+/// opened from.
+#[component]
+pub fn Route(board: Filled, asks: u32, working: u32) -> Element {
+    let mut path = use_context::<Signal<BoardPath>>();
+    rsx! {
+        div {
+            onkeydown: move |event| {
+                if event.key() == Key::Escape {
+                    path.write().rise();
+                }
+            },
+            TopBar { path: path(), asks, working }
+            Board { board }
+        }
+    }
+}
+
+/// What the breadcrumb calls `subject`: its name in `data`, or its id once `data` no longer holds it.
+fn name(subject: &Subject, data: &Data) -> String {
+    match subject {
+        Subject::Home => "Home".to_owned(),
+        Subject::Settings => "Settings".to_owned(),
+        Subject::Garden(id) => data.gardens.iter().find(|garden| garden.id == *id).map_or_else(|| id.to_string(), |garden| garden.name.clone()),
+        Subject::Agent(id) => data.agents.iter().find(|agent| agent.session == *id).map_or_else(|| id.to_string(), |agent| agent.callsign.clone()),
+        Subject::CodeTendy(id) => data.code_tendies.iter().find(|tendy| tendy.id == *id).map_or_else(|| id.to_string(), |tendy| tendy.name.clone()),
+    }
+}

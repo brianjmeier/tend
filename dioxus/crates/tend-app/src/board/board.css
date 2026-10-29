@@ -1,0 +1,26 @@
+[data-board] {
+  container-type: inline-size;
+}
+
+[data-board] > [data-grid] {
+  display: grid;
+  grid-template-columns: repeat(var(--board-columns), minmax(0, 1fr));
+  gap: 16px;
+}
+
+[data-region] {
+  grid-column: var(--columns);
+  grid-row: var(--rows);
+  min-width: 0;
+}
+
+@container (width < 640px) {
+  [data-board] > [data-grid] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-region] {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}

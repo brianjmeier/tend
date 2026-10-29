@@ -3,7 +3,9 @@
 //! the `Data` app modules render against until the daemon serves them.
 
 pub mod fixture;
+mod path;
 
+pub use path::BoardPath;
 pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState};
 
 /// A board ready to render: its template, and a view for each region filled. A region with no
