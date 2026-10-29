@@ -13,14 +13,14 @@ use tend_repo::FakeRepo;
 use tend_runtime::{RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::contract::{self, Bench};
 use tend_sdk::testing::{FakeJudge, FakeRoster, FakeVerbs, FakeWorld};
-use tend_sdk::{Admit, Admitted, BoxFuture, Call, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfBook, ScarfId, Toolset};
+use tend_sdk::{Admit, Admitted, BoxFuture, Call, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfId, Toolset};
 
 /// Admission as far as the scenarios need it: a session calls only what its scarf picks.
 struct Picks(Vec<Scarf>);
 
 impl Admit for Picks {
     fn admit(&self, call: &Call) -> Result<Admitted, Refusal> {
-        match self.0.scarf(&call.caller.scarf).is_some_and(|scarf| scarf.tools.contains(&call.tool)) {
+        match self.0.iter().any(|scarf| scarf.id == call.caller.scarf && scarf.tools.contains(&call.tool)) {
             true => Ok(Admitted { caller: call.caller.clone() }),
             false => Err(Refusal { kind: RefusalKind::Denied, why: format!("{} does not pick {}", call.caller.scarf, call.tool) }),
         }

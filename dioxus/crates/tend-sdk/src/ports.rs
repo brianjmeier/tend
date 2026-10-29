@@ -107,14 +107,11 @@ pub trait SessionLookup: Send + Sync {
     fn watch(&self) -> watch::Receiver<Arc<Roster>>;
 }
 
+/// The compiled scarves and tools: each scarf by its id, and the input each tool takes, which
+/// `tools/list` shows.
 pub trait ScarfBook: Send + Sync {
     fn scarf(&self, s: &ScarfId) -> Option<&Scarf>;
-}
-
-impl ScarfBook for Vec<Scarf> {
-    fn scarf(&self, s: &ScarfId) -> Option<&Scarf> {
-        self.iter().find(|scarf| &scarf.id == s)
-    }
+    fn input(&self, tool: &ToolId) -> Option<Schema>;
 }
 
 /// A call on its way to a tool: admitted, then gated, then run.

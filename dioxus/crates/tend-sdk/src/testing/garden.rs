@@ -18,8 +18,8 @@ use super::contract::Bench;
 use super::{FakeRoster, id, lock};
 use crate::tool::refused;
 use crate::{
-    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RuleId, Scarf, SettingValue, Store, StoreFault, Tool, ToolId, Toolset,
-    Verdict, Work, run_tool,
+    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RuleId, Scarf, ScarfBook, Schema, SettingValue, Store, StoreFault,
+    Tool, ToolId, Toolset, Verdict, Work, run_tool,
 };
 
 /// A brief as its receiver reads it, and the scarf it went to.
@@ -168,6 +168,17 @@ impl Garden {
 
     pub fn record(&self) -> Record {
         lock(&self.grounds.state).record.clone()
+    }
+}
+
+/// The garden's scarves and the tools of its toolsets, as the registry would compile them.
+impl ScarfBook for Garden {
+    fn scarf(&self, s: &ScarfId) -> Option<&Scarf> {
+        self.grounds.scarves.get(s)
+    }
+
+    fn input(&self, tool: &ToolId) -> Option<Schema> {
+        self.grounds.tools.get(tool).map(|(_, found)| found.input())
     }
 }
 

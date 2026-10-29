@@ -239,21 +239,28 @@ fn a_push_through_the_context_is_recorded() {
     });
 }
 
-// D4 fills ScarfBook over the scarves it compiled; D19 reads it as `&dyn ScarfBook`.
-struct Book(Vec<Scarf>);
+// D4 fills ScarfBook over the toolsets and scarves it compiled; D19 reads it as `&dyn ScarfBook`,
+// and lists each tool a scarf picks with the input the book gives it.
+struct Book(Vec<Scarf>, Vec<Arc<dyn Tool>>);
 
 impl ScarfBook for Book {
     fn scarf(&self, s: &ScarfId) -> Option<&Scarf> {
         self.0.iter().find(|scarf| &scarf.id == s)
     }
+
+    fn input(&self, t: &ToolId) -> Option<Schema> {
+        self.1.iter().find(|tool| &tool.id() == t).map(|tool| tool.input())
+    }
 }
 
 #[test]
 fn a_registry_outside_the_sdk_can_fill_the_scarf_book() {
-    let book = Book(vec![scarf("sender", &["counter"], vec![])]);
+    let book = Book(vec![scarf("sender", &["counter"], vec![])], vec![Arc::new(Counter { id: tool_id("counter") })]);
     let dynamic: &dyn ScarfBook = &book;
     assert_eq!(dynamic.scarf(&scarf_id("sender")).map(|s| s.tools.clone()), Some(vec![tool_id("counter")]));
     assert!(dynamic.scarf(&scarf_id("nobody")).is_none());
+    assert_eq!(dynamic.input(&tool_id("counter")), Some(Schema(json!({ "type": "object" }))));
+    assert!(dynamic.input(&tool_id("nobody")).is_none());
 }
 
 // D3, D19 and D28 hand each other these ports as trait objects across threads; R2 composes them.

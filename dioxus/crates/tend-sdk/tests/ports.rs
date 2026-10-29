@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWorld, McpCall, fixture};
+use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWorld, Garden, McpCall, fixture};
 use tend_sdk::{
     Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
     RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
@@ -114,12 +114,16 @@ fn a_parent_loop_lists_each_session_below_once_and_never_the_root() {
 }
 
 #[test]
-fn a_book_of_scarves_finds_each_scarf_by_its_id_and_none_it_lacks() {
-    let book = vec![fixture::scarf("planner", &[], Vec::new()), fixture::scarf("helper", &[], Vec::new())];
+fn the_garden_as_a_scarf_book_finds_each_scarf_and_each_tools_input_and_none_it_lacks() {
+    let hours = fixture::tool("hours.now", |_, _| futures::future::pending().boxed());
+    let scarves = vec![fixture::scarf("planner", &[], Vec::new()), fixture::scarf("helper", &["hours.now"], Vec::new())];
+    let book = Garden::new(vec![fixture::toolset(vec![hours.clone()])], scarves);
 
     let found = |id: &str| book.scarf(&id.parse().unwrap()).map(|scarf| scarf.id.to_string());
+    let input = |id: &str| book.input(&id.parse().unwrap());
 
     assert_eq!((found("helper"), found("planner"), found("scout")), (Some("helper".to_owned()), Some("planner".to_owned()), None));
+    assert_eq!((input("hours.now"), input("notes.add")), (Some(hours.input()), None));
 }
 
 #[test]

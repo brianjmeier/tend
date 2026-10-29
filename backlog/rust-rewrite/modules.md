@@ -606,7 +606,7 @@ pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool
 // shared daemon types and ports
 pub struct Roster { /* every session: id, callsign, scarf worn, garden, host machine, worktree (where its pushes go from), state, tree; `tree(root)` lists each session below once, even where parents loop */ }   pub struct OwnerState { /* what each owner holds: tree, folders, repositories, PR threads */ }
 pub trait SessionLookup: Send + Sync { fn find(&self, r: &SessionRef) -> Option<RosterEntry>; fn watch(&self) -> watch::Receiver<Arc<Roster>>; }
-pub trait ScarfBook: Send + Sync { fn scarf(&self, s: &ScarfId) -> Option<&Scarf>; }
+pub trait ScarfBook: Send + Sync { fn scarf(&self, s: &ScarfId) -> Option<&Scarf>; fn input(&self, tool: &ToolId) -> Option<Schema>; }   // D4 fills it from the scarves and toolsets it compiled; D19 lists each tool a scarf picks with its input
 pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, Refusal>; }   pub trait Judge: Send + Sync { fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }
 pub struct Admitted { pub caller: Caller }   // the caller as owner state has it now, read on this call, never the call's own copy (KI-4); D3 builds the gated call and the tool's Cx from it
 pub trait Checker: Send + Sync { fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }   // the gate asks the scarf that answers its judge event
@@ -617,7 +617,7 @@ pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Ve
 
 - `crates/tend-sdk` · depends on C2, C3
 - Owner: K1 · reviewed by K10
-- Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`, `FakeVerbs`) records what it was asked. `FakeAdmit::wears(caller)` admits a hand as the scarf it wears now; `FakeJudge` and `FakeChecker` answer at once (`answering`), never (`silent`), or once the test answers the check (`held`, then `answer(check, verdict)`); `FakeVerbs::answering(answer)` answers every verb so. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
+- Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`, `FakeVerbs`) records what it was asked; `Garden` is the fake `ScarfBook`, its scarves and the input of each tool its toolsets hold. `FakeAdmit::wears(caller)` admits a hand as the scarf it wears now; `FakeJudge` and `FakeChecker` answer at once (`answering`), never (`silent`), or once the test answers the check (`held`, then `answer(check, verdict)`); `FakeVerbs::answering(answer)` answers every verb so. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
 - Ports: `packages/tend/src/` (handle.ts, station-config.ts, skills.ts, request-rules.ts), `lib/rules-engine/`, `lib/lanes/` · rows rebuild-core (the capability list), fix-grants, fix-secrets, fix-lanes (park outcome), dec-handoff, dec-models-scarf
 - Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
 - Must not migrate: KI-3 `{}` success; KI-7 opt-in `ctx.signal`; KI-11 actions that block; KI-15 parks counted as failures; KI-B reading another scarf's files; a budget primitive
@@ -1559,16 +1559,18 @@ pub struct Gateway; impl Gateway { pub async fn pair(&self, offer: PairOffer) ->
 
 #### D19 `admission` · core · M · wave 1
 
-Who may call what: the tool list derived on each call from the scarf the caller wears now (also the list half of `McpTools`, MCP's `tools/list`), and reach read from owner state, one admission function per verb class. Fills C5's `Admit` port; D3 calls it before the gate. Reads only C5's `Roster`, `OwnerState` and `ScarfBook`, so it starts in wave 1.
+Who may call what: the tool list derived on each call from the scarf the caller wears now (also the list half of `McpTools`, MCP's `tools/list`), and reach read from owner state, one admission function per verb class. Fills C5's `Admit` port; D3 calls it before the gate. A call names no target, so `admit` reads only the scarf worn; the module that serves a verb class calls that class's reach function on the typed target it acts on, before it acts (KI-5). Reads only C5's `Roster`, `OwnerState` and `ScarfBook`, so it starts in wave 1.
 
 ```rust
-pub fn admit(call: &Call, roster: &Roster, scarves: &dyn ScarfBook, owners: &OwnerState) -> Result<Admitted, Refusal>;
-pub fn listing(caller: &SessionId, roster: &Roster, scarves: &dyn ScarfBook) -> ToolListing;
+pub fn admit(call: &Call, roster: &Roster, scarves: &dyn ScarfBook) -> Result<Admitted, Refusal>;   // the scarf the caller wears now picks the tool
+pub fn listing(caller: &SessionId, roster: &Roster, scarves: &dyn ScarfBook) -> ToolListing;   // each tool that scarf picks, with the input the book gives it
+pub fn reach_session<'r>(caller: &SessionId, target: &SessionRef, roster: &'r Roster) -> Result<&'r RosterEntry, Refusal>;   // the caller or a session below it in its tree, whatever each wears
+pub fn reach_held(caller: &SessionId, held: &Held, owners: &OwnerState) -> Result<(), Refusal>;   // what owner state has the caller holding
 ```
 
 - `crates/tend-admission` · depends on C5
 - Owner: K10 · reviewed by K7, K9
-- Adapters and fakes: `FakeRoster` and a fixture `ScarfBook` from C5.
+- Adapters and fakes: `FakeRoster`, and `Garden` as the `ScarfBook`, from C5.
 - Ports: `C:1371-1404`, `D/sessions/grant-store.ts`, `grant-journal.ts`, `grant-call-projection.ts` · rows fix-grants
 - Must keep: A `verdict` is admitted only from a caller whose scarf picks T12 (verdicts); any other caller is refused before the gate hears it, and a test says so on the fake `Cx` and the real one.
 - Test: A tool whose work runs on another machine stays listed through a link timeout or drop; a call then answers `Refused` naming the machine and its link state (4388bf28c, UPK-230; optional).
