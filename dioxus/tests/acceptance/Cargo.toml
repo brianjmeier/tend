@@ -22,3 +22,6 @@ tend-terminal.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[dev-dependencies]
+serde_json.workspace = true

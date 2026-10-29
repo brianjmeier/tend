@@ -35,3 +35,27 @@ fn handover_mid_turn() {
 fn c2_round_trip() {
     check(&scenarios::C2_ROUND_TRIP, Daemons::one);
 }
+
+// traces: C9 test "tools_follow_a_move"
+#[test]
+fn tools_follow_a_move() {
+    check(&scenarios::TOOLS_FOLLOW_A_MOVE, Daemons::one);
+}
+
+// traces: C9 test "long_text_travels"
+#[test]
+fn long_text_travels() {
+    check(&scenarios::LONG_TEXT_TRAVELS, Daemons::one);
+}
+
+// traces: C9 test "mail_to_what_is_not_a_session"
+#[test]
+fn mail_to_what_is_not_a_session() {
+    check(&scenarios::MAIL_TO_WHAT_IS_NOT_A_SESSION, Daemons::one);
+}
+
+// traces: C9 test "revive_and_move_through_delivery"
+#[test]
+fn revive_and_move_through_delivery() {
+    check(&scenarios::REVIVE_AND_MOVE_THROUGH_DELIVERY, Daemons::one);
+}

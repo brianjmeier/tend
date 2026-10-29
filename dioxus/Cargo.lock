@@ -7,6 +7,7 @@ name = "acceptance"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "serde_json",
  "tempfile",
  "tend-client",
  "tend-link",

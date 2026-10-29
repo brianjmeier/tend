@@ -7,11 +7,12 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_programs::record::Traffic;
-use tend_programs::{LaunchPlan, Program, ProgramEvent, Resume, Step};
+use tend_programs::{Delivery, LaunchPlan, Mode, Program, ProgramEvent, Resume, Step};
 use tend_repo::{Remote, Repo};
 use tend_wire::r#gen::sessions;
-use tend_wire::r#gen::types::{SessionsAwaitInputSessionUntil as Until, SessionsShowInput};
-use tend_world::{RefName, Script};
+use tend_wire::r#gen::types::{ConversationGlanceStatus, SessionsAwaitInputSessionUntil as Until, SessionsShowInput, SessionsTranscriptAnswer};
+use tend_wire::next::{Address, Answer, Refusal, RefusalKind, RoleName, SessionId};
+use tend_world::{Files, RefName};
 
 use crate::{Daemons, KiGroup, ModuleId, Scenario, steps};
 
@@ -31,7 +32,7 @@ fn stop_during_mail_delivery<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let sender = steps::spawn(&person, "sender").await;
         let receiver = steps::spawn(&person, "receiver").await;
         d.program(0).play(vec![Step::Say("reading the mail".to_owned()), Step::Run("make test".to_owned())]);
-        steps::mail(d, &sender, &receiver, MAIL).await;
+        steps::mail(d, &sender, &Address::Session(receiver.clone()), MAIL).await;
         steps::until(&person, &receiver, Until::Running).await;
         steps::stop(&person, &receiver).await;
         d.clock().advance(Duration::from_mins(15));
@@ -128,8 +129,7 @@ fn handover_mid_turn<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let person = d.client(0);
         let s = steps::spawn(&person, "builder").await;
         steps::until(&person, &s, Until::Alive).await;
-        let hook = d.program(0).launches().into_iter().find_map(|plan| plan.hook).unwrap_or_else(|| panic!("{s} is alive with no launch that has a hook"));
-        d.world(0).processes.script(hook.command, Script::Runs);
+        steps::commands_hold(d, 0);
         d.program(0).play(vec![Step::Say("building".to_owned()), Step::Run("make build".to_owned())]);
         d.program(0).play(vec![Step::Run("make build".to_owned())]);
         steps::prompt(&person, &s, "build the refund step").await;
@@ -193,9 +193,165 @@ fn c2_round_trip<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     .boxed()
 }
 
+/// The station a scenario moves a session to, away from `builder`.
+const MOVED_TO: &str = "reviewer";
+
+pub const TOOLS_FOLLOW_A_MOVE: Scenario =
+    Scenario { name: "tools_follow_a_move", groups: &[KiGroup("4")], needs: &[ModuleId("D11"), ModuleId("D19"), ModuleId("D2")], run: tools_follow_a_move };
+
+fn tools_follow_a_move<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let s = steps::spawn(&person, "mover").await;
+        let holder = steps::spawn_on(&person, MOVED_TO, "holder").await;
+        steps::until(&person, &s, Until::Alive).await;
+        steps::until(&person, &holder, Until::Alive).await;
+        let (before, served_there) = (steps::tools(d, &s).await, steps::tools(d, &holder).await);
+        let tool =
+            served_there.iter().find(|tool| !before.contains(tool)).unwrap_or_else(|| panic!("{MOVED_TO} serves no tool builder does not: {served_there:?}"));
+        steps::move_to(&person, &s, MOVED_TO).await;
+        let judged = steps::call(d, &s, tool).await;
+        assert!(!matches!(judged, Answer::Refused(_)), "a call made on the list read before the move is judged against {MOVED_TO}: {judged:?}");
+        assert_eq!(steps::tools(d, &s).await, served_there, "its next tool list is {MOVED_TO}'s, never only the base tools");
+    }
+    .boxed()
+}
+
+pub const LONG_TEXT_TRAVELS: Scenario =
+    Scenario { name: "long_text_travels", groups: &[KiGroup("9")], needs: &[ModuleId("D26"), ModuleId("D5")], run: long_text_travels };
+
+/// A megabyte of text that starts with `head`.
+fn long(head: &str) -> String {
+    format!("{head} {}", "x".repeat(1 << 20))
+}
+
+/// How many rows show the long text that starts with `head` as an attachment: its start, with a
+/// preview that leaves the rest out.
+fn attached(transcript: &SessionsTranscriptAnswer, head: &str) -> usize {
+    steps::saying(transcript, &format!("{head} x"))
+        .filter(|row| row.preview.as_ref().and_then(|preview| preview.omitted.as_ref()).is_some_and(|omitted| omitted.bytes.as_u64() > Some(0)))
+        .count()
+}
+
+fn long_text_travels<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let sender = steps::spawn(&person, "sender").await;
+        let receiver = steps::spawn(&person, "receiver").await;
+        let mailed = steps::mail(d, &sender, &Address::Session(receiver.clone()), &long("mail-ledger")).await;
+        assert!(!matches!(mailed, Answer::Refused(_)), "a 1 MB mail is not refused for length: {mailed:?}");
+        let briefed = steps::briefed(&person, "briefed", &long("brief-ledger")).await;
+        let asker = steps::spawn(&person, "asker").await;
+        let ask = steps::raise_ask(d, &asker, "Which ledger lines go out tonight?").await;
+        steps::answer(&person, &asker, &ask, &long("answer-ledger")).await;
+        for (s, head) in [(&receiver, "mail-ledger"), (&briefed, "brief-ledger"), (&asker, "answer-ledger")] {
+            let transcript = steps::transcript(&person, s).await;
+            assert_eq!(attached(&transcript, head), 1, "the 1 MB {head} arrives once, as an attachment with a preview");
+        }
+    }
+    .boxed()
+}
+
+pub const MAIL_TO_WHAT_IS_NOT_A_SESSION: Scenario = Scenario {
+    name: "mail_to_what_is_not_a_session",
+    groups: &[KiGroup("A")],
+    needs: &[ModuleId("D26"), ModuleId("D11"), ModuleId("D7")],
+    run: mail_to_what_is_not_a_session,
+};
+
+const SENDS: u64 = 50;
+
+fn mail_to_what_is_not_a_session<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let sender = steps::spawn(&person, "sender").await;
+        let removed = steps::spawn(&person, "removed").await;
+        steps::end(&person, &removed).await;
+        let id = sender.as_str();
+        let truncated = SessionId::parse(&id[..id.len() / 2]).unwrap_or_else(|error| panic!("{error}"));
+        let role = Address::Role(RoleName::parse("prs").unwrap_or_else(|error| panic!("{error}")));
+        let (to_removed, to_truncated, live) = (Address::Session(removed.clone()), Address::Session(truncated), sender.to_string());
+        for _ in 0..SENDS {
+            let to_role = steps::mail(d, &sender, &role, MAIL).await;
+            assert!(!matches!(to_role, Answer::Refused(_)), "a role send is delivered or waits for a holder: {to_role:?}");
+            let gone = steps::mail(d, &sender, &to_removed, MAIL).await;
+            assert!(
+                matches!(&gone, Answer::Refused(Refusal { kind: RefusalKind::Gone | RefusalKind::Unknown { .. }, .. })),
+                "a removed id is refused with its reason: {gone:?}"
+            );
+            let unknown = steps::mail(d, &sender, &to_truncated, MAIL).await;
+            let names_live = matches!(&unknown, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest.contains(&live));
+            assert!(names_live, "a truncated id is refused as unknown, naming the live session closest to it: {unknown:?}");
+        }
+        let groups = steps::log_groups(&person).await;
+        let counted = groups.iter().filter(|group| group.count.as_u64() == Some(SENDS)).count();
+        assert_eq!(counted, 2, "each bad id's {SENDS} refusals are one log group with a count: {groups:?}");
+    }
+    .boxed()
+}
+
+pub const REVIVE_AND_MOVE_THROUGH_DELIVERY: Scenario = Scenario {
+    name: "revive_and_move_through_delivery",
+    groups: &[KiGroup("C")],
+    needs: &[ModuleId("D32"), ModuleId("D5"), ModuleId("D11")],
+    run: revive_and_move_through_delivery,
+};
+
+fn revive_and_move_through_delivery<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let s = steps::spawn(&person, "builder").await;
+        steps::until(&person, &s, Until::Alive).await;
+        steps::commands_hold(d, 0);
+        d.program(0).play(vec![Step::Run("make build".to_owned())]);
+        steps::prompt(&person, &s, "build the refund step").await;
+        steps::until(&person, &s, Until::Running).await;
+        let delivered = d.program(0).deliveries().len();
+        steps::move_to(&person, &s, MOVED_TO).await;
+        let moved = d.program(0).deliveries().split_off(delivered);
+        assert!(matches!(moved.as_slice(), [Delivery { mode: Mode::Queue, .. }]), "the move's prompt is queued behind the running turn: {moved:?}");
+
+        let resting = steps::spawn(&person, "resting").await;
+        steps::until(&person, &resting, Until::Alive).await;
+        steps::rest(&person, &resting).await;
+        steps::until(&person, &resting, Until::Resting).await;
+        let inputs = steps::launch_inputs(d, &resting).await;
+        for input in &inputs {
+            d.world(0).files.remove(input).await.unwrap_or_else(|error| panic!("{}: {error}", input.display()));
+        }
+        let launched = d.program(0).launches().len();
+        steps::revive(&person, &resting).await;
+        d.clock().advance(Duration::from_mins(15));
+        match d.program(0).launches().len() - launched {
+            0 => {
+                let parked = steps::transcript(&person, &resting).await;
+                let why = parked.status_line.clone().flatten().unwrap_or_default();
+                assert!(parked.status == Some(ConversationGlanceStatus::Waiting) && !why.is_empty(), "unrevived, it is parked with its reason: {parked:?}");
+            }
+            1 => {
+                for input in &inputs {
+                    assert!(d.world(0).files.read(input).await.is_ok(), "revived, its launch input {} is written again", input.display());
+                }
+            }
+            relaunched => panic!("{resting} relaunched {relaunched} times: a revive that cannot launch waits, with no retry loop"),
+        }
+    }
+    .boxed()
+}
+
 /// The named scenarios, in the order of the card.
-pub const ALL: &[&Scenario] =
-    &[&STOP_DURING_MAIL_DELIVERY, &ASK_ANSWERED_FROM_HOME_ACROSS_TWO_DAEMONS, &END_FREES_EVERYTHING, &CANCEL_TABLE, &HANDOVER_MID_TURN, &C2_ROUND_TRIP];
+pub const ALL: &[&Scenario] = &[
+    &STOP_DURING_MAIL_DELIVERY,
+    &ASK_ANSWERED_FROM_HOME_ACROSS_TWO_DAEMONS,
+    &END_FREES_EVERYTHING,
+    &CANCEL_TABLE,
+    &HANDOVER_MID_TURN,
+    &C2_ROUND_TRIP,
+    &TOOLS_FOLLOW_A_MOVE,
+    &LONG_TEXT_TRAVELS,
+    &MAIL_TO_WHAT_IS_NOT_A_SESSION,
+    &REVIVE_AND_MOVE_THROUGH_DELIVERY,
+];
 
 /// The real-process lane's modules: R2's binary, the helper, boot and the handover.
 pub const HANDOVER_TWO_BINARIES: &[ModuleId] = &[ModuleId("R2"), ModuleId("D8"), ModuleId("D32"), ModuleId("D34")];

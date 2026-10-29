@@ -5,12 +5,14 @@
 //! shows what it still needs.
 
 use std::fmt::Display;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tend_client::Client;
-use tend_wire::r#gen::{sessions, types};
-use tend_wire::next::SessionId;
-use tend_wire::transcript::{Part, Transcript};
+use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
+use tend_wire::r#gen::{logs, sessions, types};
+use tend_wire::next::{Address, Answer, SessionId};
+use tend_world::Script;
 
 use crate::{Daemons, PROGRAM};
 
@@ -22,10 +24,29 @@ fn owed(step: &str, until: &str) -> ! {
     panic!("the {step} step waits on {until} (contract lane)")
 }
 
+const AGENT_CALL: &str = "a scripted agent call that reaches the daemon (C6's fake program through the plan's MCP server)";
+
+/// The station a scenario's sessions start on.
+pub const BUILDER: &str = "builder";
+
 /// A session on a conversation that stays alive, with no first prompt.
 pub async fn spawn(person: &Client, name: &str) -> SessionId {
+    spawn_on(person, BUILDER, name).await
+}
+
+/// A session held by `station`, with no first prompt.
+pub async fn spawn_on(person: &Client, station: &str, name: &str) -> SessionId {
+    spawn_with(person, station, name, None).await
+}
+
+/// A session whose first prompt is its station's `brief`.
+pub async fn briefed(person: &Client, name: &str, brief: &str) -> SessionId {
+    spawn_with(person, BUILDER, name, Some(brief.to_owned())).await
+}
+
+async fn spawn_with(person: &Client, station: &str, name: &str, prompt: Option<String>) -> SessionId {
     let conversation = types::SessionsSpawnInputConversation {
-        prompt: None,
+        prompt,
         program: Some(PROGRAM.to_owned()),
         cwd: None,
         env: None,
@@ -36,7 +57,7 @@ pub async fn spawn(person: &Client, name: &str) -> SessionId {
         keep_alive: true,
     };
     let input = types::SessionsSpawnInput {
-        station_id: "builder".to_owned(),
+        station_id: station.to_owned(),
         display_name: name.to_owned(),
         subtitle: None,
         refs: None,
@@ -95,18 +116,50 @@ pub async fn end(person: &Client, s: &SessionId) {
     person.call::<sessions::Delete>(&types::SessionsAbortInput { id: s.to_string() }).await.unwrap_or_else(|error| refused("sessions.delete", error));
 }
 
-pub async fn transcript(person: &Client, s: &SessionId) -> Transcript {
+/// The person moves `s` to `station`.
+pub async fn move_to(person: &Client, s: &SessionId, station: &str) {
+    let input = types::SessionsMoveInput { id: s.to_string(), station_id: station.to_owned() };
+    person.call::<sessions::Move>(&input).await.unwrap_or_else(|error| refused("sessions.move", error));
+}
+
+pub async fn rest(person: &Client, s: &SessionId) {
+    person.call::<sessions::Rest>(&types::SessionsRestInput { id: s.to_string() }).await.unwrap_or_else(|error| refused("sessions.rest", error));
+}
+
+/// Revives a resting `s` on the conversation it had.
+pub async fn revive(person: &Client, s: &SessionId) {
+    let input = types::SessionsReviveInput { id: s.to_string(), then: types::SessionsReviveInputThen::Continue, expected_input_revision: None, refresh: None };
+    person.call::<sessions::Revive>(&input).await.unwrap_or_else(|error| refused("sessions.revive", error));
+}
+
+/// Every log group the person's daemon collects.
+pub async fn log_groups(person: &Client) -> Vec<types::LogGroup> {
+    let answer = person.call::<logs::Groups>(&types::NoInput {}).await.unwrap_or_else(|error| refused("logs.groups", error));
+    answer.hosts.into_iter().flat_map(|host| host.groups).collect()
+}
+
+/// The conversation's status and its rows, with their previews.
+pub async fn transcript(person: &Client, s: &SessionId) -> SessionsTranscriptAnswer {
     let input = types::SessionsTranscriptInput { id: s.to_string(), read: None, cursor: None, content_id: None, offset: None };
-    person.transcript(&input).await.unwrap_or_else(|error| refused("sessions.transcript", error))
+    person.call::<sessions::Transcript>(&input).await.unwrap_or_else(|error| refused("sessions.transcript", error))
+}
+
+/// The transcript's rows whose words or notes say `words`.
+pub fn saying<'t>(transcript: &'t SessionsTranscriptAnswer, words: &str) -> impl Iterator<Item = &'t ConversationTranscriptRow> {
+    let says = move |part: &ConversationPart| matches!(part, ConversationPart::Text { text } | ConversationPart::Note { text, .. } if text.contains(words));
+    transcript.items.iter().flatten().filter(move |row| row.item.parts.iter().any(says))
 }
 
 /// How many of the transcript's rows say `words`.
-pub fn mentions(transcript: &Transcript, words: &str) -> usize {
-    let says = |part: &Part| match part {
-        Part::Text { text } | Part::Note { text, .. } => text.contains(words),
-        _ => false,
-    };
-    transcript.items.iter().filter(|row| row.item.parts.iter().any(says)).count()
+pub fn mentions(transcript: &SessionsTranscriptAnswer, words: &str) -> usize {
+    saying(transcript, words).count()
+}
+
+/// Every turn daemon `at` plays from here holds at its first command until the session's process
+/// group is killed: the command waits on its hook, scripted to run until killed.
+pub fn commands_hold(d: &Daemons<'_>, at: usize) {
+    let hook = d.program(at).launches().into_iter().find_map(|plan| plan.hook).unwrap_or_else(|| panic!("daemon {at} launched nothing with a hook"));
+    d.world(at).processes.script(hook.command, Script::Runs);
 }
 
 /// How many board fills and given files the daemon still holds for `s`.
@@ -114,14 +167,29 @@ pub async fn holdings(_person: &Client, _s: &SessionId) -> usize {
     owed("holdings", "a wire read of a session's board fills and given files (D21, D29)")
 }
 
-/// `from`'s agent mails `to`.
-pub async fn mail(_d: &Daemons<'_>, _from: &SessionId, _to: &SessionId, _words: &str) {
-    owed("mail", "a scripted agent call that reaches the daemon (C6's fake program through the plan's MCP server)")
+/// `from`'s agent mails `to`, and hears the daemon's answer.
+pub async fn mail(_d: &Daemons<'_>, _from: &SessionId, _to: &Address, _words: &str) -> Answer {
+    owed("mail", AGENT_CALL)
 }
 
 /// `from`'s agent asks the person `question`; answers the ask's id.
 pub async fn raise_ask(_d: &Daemons<'_>, _from: &SessionId, _question: &str) -> String {
-    owed("raise_ask", "a scripted agent call that reaches the daemon (C6's fake program through the plan's MCP server)")
+    owed("raise_ask", AGENT_CALL)
+}
+
+/// The tools `s`'s program is served now, by name, as its MCP client lists them.
+pub async fn tools(_d: &Daemons<'_>, _s: &SessionId) -> Vec<String> {
+    owed("tools", AGENT_CALL)
+}
+
+/// `s`'s agent calls `tool`, and hears the daemon's answer.
+pub async fn call(_d: &Daemons<'_>, _s: &SessionId, _tool: &str) -> Answer {
+    owed("call", AGENT_CALL)
+}
+
+/// The files on its daemon's machine a launch of `s` reads, which Tend writes before it launches.
+pub async fn launch_inputs(_d: &Daemons<'_>, _s: &SessionId) -> Vec<PathBuf> {
+    owed("launch_inputs", "a session's launch inputs named where the daemon keeps them (D32, D11)")
 }
 
 /// The hook kinds cancellation must reach, each as a scarf or a call runs it.
