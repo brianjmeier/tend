@@ -5615,8 +5615,11 @@ dependencies = [
 name = "tend-worktrees"
 version = "0.0.0"
 dependencies = [
+ "tempfile",
+ "tend-git",
  "tend-repo",
  "tend-wire",
+ "tend-world",
  "tokio",
 ]
 
