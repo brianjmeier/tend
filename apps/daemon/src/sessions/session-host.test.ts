@@ -2971,7 +2971,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await host.verbsFor("workers").archive(id)
     expect(writer.current().archived[0].session.refs).toEqual([onTicket])
-    expect(host.userVerbs().archived()).toEqual([{ stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/), displayName: "Builder", refs: [onTicket] }])
+    expect(host.userVerbs().archived()).toEqual({ revision: expect.any(String), sessions: [expect.objectContaining({ stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/), displayName: "Builder", refs: [onTicket] })] })
     await host.userVerbs().restore(id)
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await runtime.dispose(); await writer.close()
@@ -3177,9 +3177,21 @@ describe("archive, restore, rename — amendment 01", () => {
       launch: { executable: "sh" },
     })
     await host.userVerbs().archive(id)
-    expect(host.userVerbs().archived()).toEqual([
-      { stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/), displayName: "Shelved one", subtitle: "Archived subtitle" },
-    ])
+    const first = host.userVerbs().archived()
+    expect(first).toEqual({
+      revision: expect.any(String),
+      sessions: [expect.objectContaining({ stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/), displayName: "Shelved one", subtitle: "Archived subtitle", machine: "local" })],
+    })
+    const listed = "sessions" in first ? first.sessions : []
+    expect(Object.keys(listed[0]!)).not.toContain("mail")
+    expect(Object.keys(listed[0]!)).not.toContain("run")
+    expect(host.userVerbs().archived(first.revision)).toEqual({ unchanged: true, revision: first.revision })
+
+    const { id: next } = await host.verbsFor("workers").spawn({ displayName: "Shelved two", launch: { executable: "sh" } })
+    await host.userVerbs().archive(next)
+    const second = host.userVerbs().archived(first.revision)
+    expect(second.revision).not.toBe(first.revision)
+    expect("sessions" in second ? second.sessions.map((session) => session.id) : []).toEqual([id, next])
     await runtime.dispose(); await writer.close()
   })
 

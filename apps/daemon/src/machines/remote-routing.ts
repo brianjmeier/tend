@@ -224,14 +224,22 @@ const decodeAttach = (value: unknown): AttachCommand => {
   }
 }
 
-const decodeArchived = (
-  value: unknown,
-): { readonly sessions: unknown[]; readonly unreachable: { machineId: string; detail: string }[] } => {
+type ArchiveRead = {
+  readonly sessions: unknown[]
+  readonly unreachable: { machineId: string; detail: string }[]
+  readonly revision?: string
+}
+
+const decodeArchived = (value: unknown, known?: ArchiveRead): ArchiveRead => {
+  if (
+    isRecord(value) && value.unchanged === true && known?.revision !== undefined && value.revision === known.revision
+  ) return known
   if (!isRecord(value) || !Array.isArray(value.sessions)) {
     throw new Error("The remote sessions response was refused.")
   }
-  const extra = Object.keys(value).filter((key) => key !== "sessions" && key !== "unreachable")
+  const extra = Object.keys(value).filter((key) => key !== "sessions" && key !== "unreachable" && key !== "revision")
   if (extra.length > 0) throw new Error("The remote sessions response was refused.")
+  if (value.revision !== undefined && typeof value.revision !== "string") throw new Error("The remote sessions response was refused.")
   const unreachable = Array.isArray(value.unreachable)
     ? value.unreachable.flatMap((entry) =>
         isRecord(entry) && typeof entry.machineId === "string" && typeof entry.detail === "string"
@@ -239,7 +247,21 @@ const decodeArchived = (
           : [],
       )
     : []
-  return { sessions: value.sessions, unreachable }
+  return { sessions: value.sessions, unreachable, ...(value.revision === undefined ? {} : { revision: value.revision }) }
+}
+
+const archiveAsk = (known: ArchiveRead | undefined): Record<string, string> =>
+  known?.revision === undefined ? {} : { revision: known.revision }
+
+const archiveRevisionAsked = (input: unknown): string | undefined => {
+  if (!isRecord(input)) throw new Error("sessions.archived input must be an object.")
+  for (const key of Object.keys(input)) {
+    if (key !== "revision") throw new Error(`sessions.archived does not know the key "${key}".`)
+  }
+  if (input.revision !== undefined && typeof input.revision !== "string") {
+    throw new Error("sessions.archived revision must be the revision an earlier answer gave.")
+  }
+  return input.revision
 }
 
 const decodeList = (
@@ -259,6 +281,7 @@ const decodeList = (
 type ArchiveListing = {
   sessions: unknown[]
   unreachable: { machineId: string; detail: string }[]
+  revision?: string
 }
 
 export const REMOTE_DISCOVERY_DEADLINE_MS = 3_000
@@ -310,6 +333,7 @@ export const createRemoteProcedureRouter = (options: {
     const owner = options.view.stationOwner(station.id)
     return owner.kind === "machine" && owner.machineId === machineId
   }))
+  const archiveReads = new Map<string, ArchiveRead>()
   let collectArchived:
     | ((
         input: unknown,
@@ -698,9 +722,18 @@ export const createRemoteProcedureRouter = (options: {
           execution?: ProcedureExecutionContext,
           tolerateUnavailable = false,
         ): Promise<ArchiveListing> => {
+          archiveRevisionAsked(input)
           const request = archives.beginRefresh()
           const unreachable: ArchiveListing["unreachable"] = []
-          const sources: { machineId: string; sessions?: unknown[] }[] = [{ machineId: "local", sessions: decodeList(await localArchived(input, execution), "sessions") }]
+          const read = async (machineId: string, ask: (input: Record<string, string>) => Promise<unknown>): Promise<ArchiveRead> => {
+            const known = archiveReads.get(machineId)
+            const answer = decodeArchived(await ask(archiveAsk(known)), known)
+            archiveReads.set(machineId, answer)
+            return answer
+          }
+          const localRead = await read("local", (asked) => localArchived(asked, execution))
+          const revisions: (string | undefined)[] = [localRead.revision === undefined ? undefined : `local=${localRead.revision}`]
+          const sources: { machineId: string; sessions?: unknown[] }[] = [{ machineId: "local", sessions: localRead.sessions }]
           const machineIds = options.remote
             .machineIds()
             .sort((left, right) => left.localeCompare(right))
@@ -711,19 +744,19 @@ export const createRemoteProcedureRouter = (options: {
                 if (client === undefined) {
                   throw new MachineUnavailable({ machineId })
                 }
-                const listing = decodeArchived(
-                  await callRemote(
-                    { machineId, client },
-                    "sessions.archived",
-                    input,
-                    execution,
-                  ),
-                )
+                const listing = await read(machineId, (asked) => callRemote(
+                  { machineId, client },
+                  "sessions.archived",
+                  asked,
+                  execution,
+                ))
                 unreachable.push(...listing.unreachable)
+                revisions.push(listing.revision === undefined ? undefined : `${machineId}=${listing.revision}`)
                 return listing.sessions
               } catch (error) {
                 if (tolerateUnavailable && isMachineUnavailable(error, machineId)) {
                   unreachable.push({ machineId, detail: (error as MachineUnavailable).message })
+                  revisions.push(undefined)
                   return undefined
                 }
                 throw error
@@ -737,11 +770,18 @@ export const createRemoteProcedureRouter = (options: {
           const claims = archives.refresh(sources, request)
           archivedOwners.clear()
           for (const [sessionId, owners] of claims.owners) archivedOwners.set(sessionId, owners)
-          return { sessions: claims.sessions, unreachable }
+          const revision = unreachable.length === 0 && revisions.every((part) => part !== undefined)
+            ? revisions.sort().join(";")
+            : undefined
+          return { sessions: claims.sessions, unreachable, ...(revision === undefined ? {} : { revision }) }
         }
   if (localArchived !== undefined) {
-    procedures["sessions.archived"] = async (input, execution) =>
-      collectArchived!(input, execution, true)
+    procedures["sessions.archived"] = async (input, execution) => {
+      const listing = await collectArchived!(input, execution, true)
+      return listing.revision !== undefined && archiveRevisionAsked(input) === listing.revision
+        ? { unchanged: true, revision: listing.revision }
+        : listing
+    }
   }
 
   for (const name of ["sessions.restore", "sessions.delete"] as const) {

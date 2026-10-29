@@ -201,11 +201,22 @@ adapter can vary; they are not themselves a measure of depth.
   deploy to that remote does the same with the remote's own slot
   (`machines/remote-downgrade.ts`).
   The writer commits the document as a spine and its parts
-  (`state-document-parts.ts`, layout `parts-v1`): every session record,
-  every station's draw, the archive and the invocation store are each a
-  content-addressed file `state-parts/<sha256>.json`, and
+  (`state-document-parts.ts`, layout `parts-v2`): every session record,
+  every station's draw, every archived session and the invocation store
+  are each a content-addressed file `state-parts/<sha256>.json`, and
   `state-document.json` keeps the rest of the document with each of those
-  places naming its part's hash. A commit writes and syncs only the parts no
+  places naming its part's hash. The archive is named by its index
+  (`archive-index.ts`): a part listing per archived session only what lists
+  and lookups need (id, callsign, station, name, a subtitle cut to 80
+  characters, refs, machine, dates, board ids) and the hash of its cold
+  record, so archiving one session writes that record and the index, never
+  the archived mail and runs again. The same index answers
+  `sessions.archived` with a `revision`; a caller passing the revision it
+  holds is answered `{ unchanged: true }`, and the home daemon and the
+  installation client ask each machine with the revision it last gave.
+  A `parts-v1` spine, whose archive part holds whole records, still opens
+  and is rewritten as `parts-v2` on its next commit; its before slot keeps
+  `tend rollback` working. A commit writes and syncs only the parts no
   file holds yet (the encoder remembers each frozen record it already
   hashed, so an unchanged record costs nothing), syncs `state-parts/` once,
   then commits the spine exactly as above. After the commit, a part no
@@ -317,7 +328,7 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`, `.before-<build>`, `.rolled-back-<build>[.~N~]`) | that daemon's own hosted canvas: stations, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, any file the daemon refused set aside by name, the document the build before this one wrote, and the documents `tend rollback` set aside; the spine of the `parts-v1` layout |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`, `.before-<build>`, `.rolled-back-<build>[.~N~]`) | that daemon's own hosted canvas: stations, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, any file the daemon refused set aside by name, the document the build before this one wrote, and the documents `tend rollback` set aside; the spine of the `parts-v2` layout |
 | `state-parts/` | the document's content-addressed parts — sessions, draws, archive, invocation store — named by `sha256` and kept while any `state-document.json*` file names them |
 | `machines/<id>/downgrade` + `machines/<id>/remote-build` | the reading daemon's per-remote downgrade choice (`tend rollback` writes it, the next deploy spends it) and the build that remote last ran |
 | `remote-station-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |

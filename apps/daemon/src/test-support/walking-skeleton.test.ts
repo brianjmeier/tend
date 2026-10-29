@@ -1054,13 +1054,14 @@ describe("an action over the wire — §7's complete integration", () => {
       bearerCases.map(() => ({
         status: 200,
         body: {
+          revision: expect.any(String),
           sessions: [
-            {
+            expect.objectContaining({
               stationId: "workers",
               id: archived.id,
               callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/),
               displayName: "Archived",
-            },
+            }),
           ],
         },
       })),

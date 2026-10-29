@@ -32,6 +32,7 @@ import type {
 import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, RunningNeedsSteer, SessionNotFound, TurnNotRunning } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import { archivedEntryOf } from "../state/archive-index"
 
 export const MAIL_MAX_MESSAGES = 1_000
 export const MAIL_MAX_BYTES = 1024 * 1024
@@ -127,7 +128,7 @@ const findArchived = (
   document: StateDocument,
   id: string,
 ): SessionRecord | undefined =>
-  document.archived.find((entry) => entry.session.id === id)?.session
+  archivedEntryOf(document, id)?.session
 
 export const isTurnRunning = (session: SessionRecord): boolean =>
   session.alive && session.run?.kind === "conversation" && session.run.summary.status === "running"
@@ -514,7 +515,7 @@ export const createSessionMail = (options: {
       if (findLive(document, input.id) !== undefined) {
         speakably(`The session "${input.id}" stands on the board; mail is withdrawn only from an archived session.`)
       }
-      const entry = document.archived.find((archived) => archived.session.id === input.id)
+      const entry = archivedEntryOf(document, input.id)
       if (entry === undefined) speakably(`The session "${input.id}" is not in the archive.`)
       const mailbox = entry.session.mail
       const message = mailbox?.messages.find((candidate) => candidate.id === messageId)

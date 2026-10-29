@@ -27,6 +27,7 @@ import { DOWNLOADS_AGAIN_PROCEDURE, DOWNLOADS_LIST_PROCEDURE, DOWNLOADS_RETRY_PR
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
+  TendArchivedSince,
   TendStationChange,
   TendStationLoadReceipt,
   TendStationRequest,
@@ -196,6 +197,12 @@ const decodeArchivedSessions = (
       ...(entry.refs === undefined ? {} : { refs: decodeSessionRefs(entry.refs, "sessions.archived.refs", malformedArchive) }),
     }
   })
+}
+
+const decodeArchivedSince = (value: unknown): TendArchivedSince => {
+  if (isObject(value) && value.unchanged === true && typeof value.revision === "string") return { unchanged: true, revision: value.revision }
+  const sessions = decodeArchivedSessions(value)
+  return isObject(value) && typeof value.revision === "string" ? { sessions, revision: value.revision } : { sessions }
 }
 
 const decodeArchivedBoards = (value: unknown): readonly TendArchivedBoard[] => {
@@ -609,6 +616,8 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),
       archived: async () =>
         decodeArchivedSessions(await call("sessions.archived", {})),
+      archivedSince: async (revision) =>
+        decodeArchivedSince(await call("sessions.archived", revision === undefined ? {} : { revision })),
       archiveListing: async () =>
         decodeArchiveListing(await call("sessions.archived", {})),
     },

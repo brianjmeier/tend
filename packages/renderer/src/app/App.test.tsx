@@ -120,6 +120,7 @@ const sessionVerbs = (
     nextRevision: afterRevision,
   }),
   archived: async () => [],
+  archivedSince: async () => ({ sessions: [] }),
   ...overrides,
 })
 

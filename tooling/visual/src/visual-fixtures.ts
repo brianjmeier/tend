@@ -2703,6 +2703,7 @@ const unstagedVerbs = {
   messages: (_id: string, afterRevision: number) =>
     Promise.resolve({ messages: [], nextRevision: afterRevision }),
   archived: () => Promise.resolve([]),
+  archivedSince: () => Promise.resolve({ sessions: [] }),
   openAsks: () => Promise.resolve({ hosts: [], unreachable: [] }),
 } satisfies TendSessionVerbsPort
 
@@ -2710,6 +2711,7 @@ const archivedSessionVerbs: TendSessionVerbsPort = {
   ...unstagedVerbs,
   restore: () => Promise.resolve(),
   archived: () => Promise.resolve(archivedEntries),
+  archivedSince: () => Promise.resolve({ sessions: archivedEntries }),
 }
 
 const archivedBoardEntries = [

@@ -26,7 +26,7 @@ const source = (initial: TendBoardSnapshot) => {
   const answers = new Map<string, unknown>([["sessions.archived", { sessions: [] }]])
   const fake = createFakeTendClient({ status: "ready", snapshot: initial, settings })
   const client: PageTendClient = {
-    ...fake, rpc: async (name, body) => { calls.push(`${name}:${JSON.stringify(body)}`); return answers.get(name) ?? {} },
+    ...fake, rpc: async (name, body) => { calls.push(`${name}:${JSON.stringify(body)}`); const answer = answers.get(name); return typeof answer === "function" ? answer(body) : answer ?? {} },
     heartbeat: async () => { calls.push("heartbeat") }, streamGeneration: () => generation,
     stop: async () => { stops += 1 },
     isStopped: () => stops > 0,
@@ -221,6 +221,30 @@ test("archive reads merge source claims and restore addresses the peer owner whi
   home.publish({ status: "ready", settings, snapshot: snapshot("tunnels") })
   await expect(client.sessions.restore("old")).rejects.toThrow("More than one machine")
   expect(peer.calls.filter(call => call.startsWith("sessions.restore:"))).toHaveLength(1)
+  await client.stop()
+})
+
+const revisioned = (revision: string, sessions: unknown[]) => (body: unknown) =>
+  typeof body === "object" && body !== null && "revision" in body && body.revision === revision
+    ? { unchanged: true, revision }
+    : { sessions, revision }
+
+test("the archive read asks each machine with the revision it last gave, and answers unchanged while none moved", async () => {
+  const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
+  const archived = { id: "old", callsign: "called-old", stationId: "workers", displayName: "Old worker" }
+  home.answer("sessions.archived", revisioned("h1", []))
+  peer.answer("sessions.archived", revisioned("p1", [archived]))
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+
+  const first = await client.sessions.archivedSince(undefined)
+  expect("sessions" in first ? first.sessions : []).toEqual([archived])
+  expect(await client.sessions.archivedSince(first.revision)).toEqual({ unchanged: true, revision: first.revision! })
+  expect(peer.calls.at(-1)).toBe("sessions.archived:{\"revision\":\"p1\"}")
+
+  peer.answer("sessions.archived", revisioned("p2", []))
+  const moved = await client.sessions.archivedSince(first.revision)
+  expect(moved).toEqual({ sessions: [], revision: expect.any(String) })
   await client.stop()
 })
 

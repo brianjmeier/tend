@@ -405,6 +405,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-250 — A session's bridge stops asking for tools on every change feed frame, and a session that owes a listing is asked again only when it changes](upkeep/issues/250-a-bridge-lists-tools-once-per-real-change.md) | bug | done |
 | [UPK-251 — PRs: GitHub calls run four at a time, and a pass that waits in line says so](upkeep/issues/251-github-calls-run-side-by-side.md) | bug | done |
 | [UPK-252 — PRs: a watch can fire on a new push, so "on every push, comment X" runs without a session](upkeep/issues/252-a-pr-watch-fires-on-a-new-head.md) | bug | done |
+| [UPK-253 — The session archive is a slim index over one cold record per session, and sessions.archived answers by revision](upkeep/issues/253-the-archive-is-a-slim-index-over-cold-records.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

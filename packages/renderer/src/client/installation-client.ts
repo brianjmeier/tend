@@ -38,6 +38,21 @@ const OWN_MACHINE = "local"
 
 /** One installation view, with independent authenticated transports. Each
  * source speaks only for the snapshot served by its own daemon gateway. */
+type ArchiveRead = { readonly sessions: readonly unknown[]; readonly unreachable: readonly unknown[]; readonly revision?: string }
+
+const archiveAskOf = (known: ArchiveRead | undefined): object =>
+  known?.revision === undefined ? {} : { revision: known.revision }
+
+const archiveReadOf = (answer: unknown, known: ArchiveRead | undefined): ArchiveRead => {
+  if (isRecord(answer) && answer.unchanged === true && known?.revision !== undefined && answer.revision === known.revision) return known
+  if (!isRecord(answer) || !Array.isArray(answer.sessions)) throw new Error("The daemon answered a malformed archived-sessions list.")
+  return {
+    sessions: answer.sessions,
+    unreachable: Array.isArray(answer.unreachable) ? answer.unreachable : [],
+    ...(typeof answer.revision === "string" ? { revision: answer.revision } : {}),
+  }
+}
+
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
   readonly rideOut: RideOut
@@ -189,27 +204,28 @@ export const createInstallationTendClient = (options: {
   const stationSource = (id: string): Source => resolveOwner(view.stationOwner(id), "station", id)
   const sessionSource = (id: string): Source => resolveOwner(installationSessionOwner(view.sessionOwner(id), archivedOwners.get(id)), "session", id)
   let archivedOwners: ReadonlyMap<string, readonly InstallationArchiveOwner[]> = new Map()
+  const archiveReads = new Map<string, ArchiveRead>()
   const ownFirst = (source: Source): number => source.machineId === OWN_MACHINE ? 0 : 1
-  const acrossMachines = async (name: string, input: object, signal?: AbortSignal) =>
+  const acrossMachines = async (name: string, input: object | ((machineId: string) => object), signal?: AbortSignal) =>
     Promise.all([...sources.values()].sort((left, right) => ownFirst(left) - ownFirst(right) || left.machineId.localeCompare(right.machineId)).map(async source => {
-      try { return { machineId: source.machineId, answer: await requireMachine(source.machineId).client.rpc(name, input, signal === undefined ? source.callbacks.signal : AbortSignal.any([signal, source.callbacks.signal])) } }
+      try { return { machineId: source.machineId, answer: await requireMachine(source.machineId).client.rpc(name, typeof input === "function" ? input(source.machineId) : input, signal === undefined ? source.callbacks.signal : AbortSignal.any([signal, source.callbacks.signal])) } }
       catch (error) { signal?.throwIfAborted(); return { machineId: source.machineId, failure: error instanceof Error ? error.message : String(error) } }
     }))
   const collectArchives = async (signal?: AbortSignal) => {
     const epoch = archiveEpoch
     const request = archives.beginRefresh()
-    const answers = await acrossMachines("sessions.archived", {}, signal)
-    const lists: { machineId: string; sessions?: readonly unknown[] }[] = answers.map(answer => {
-      if (answer.failure !== undefined) return { machineId: answer.machineId }
-      if (!isRecord(answer.answer) || !Array.isArray(answer.answer.sessions)) throw new Error("The daemon answered a malformed archived-sessions list.")
-      return { machineId: answer.machineId, sessions: answer.answer.sessions }
-    })
+    const asked = await acrossMachines("sessions.archived", machineId => archiveAskOf(archiveReads.get(machineId)), signal)
+    const answers = asked.map(answer => answer.failure !== undefined ? answer : { ...answer, answer: archiveReadOf(answer.answer, archiveReads.get(answer.machineId)) })
+    for (const answer of answers) if (answer.failure === undefined) archiveReads.set(answer.machineId, answer.answer)
+    const lists: { machineId: string; sessions?: readonly unknown[] }[] = answers.map(answer =>
+      answer.failure !== undefined ? { machineId: answer.machineId } : { machineId: answer.machineId, sessions: answer.answer.sessions })
+    const revisions = answers.flatMap(answer => answer.failure === undefined && answer.answer.revision !== undefined ? [`${answer.machineId}=${answer.answer.revision}`] : [])
     const claims = !stopped && epoch === archiveEpoch ? archives.refresh(lists, request)
       : collectInstallationArchiveClaims(lists.flatMap(source => source.sessions === undefined ? [] : [{ machineId: source.machineId, sessions: source.sessions }]))
     const unreachable = answers.flatMap(answer => answer.failure === undefined
-      ? isRecord(answer.answer) && Array.isArray(answer.answer.unreachable) ? answer.answer.unreachable : []
+      ? answer.answer.unreachable
       : [{ machineId: answer.machineId, detail: answer.failure }])
-    return { ...claims, unreachable, epoch }
+    return { ...claims, unreachable, epoch, ...(revisions.length < answers.length || unreachable.length > 0 ? {} : { revision: revisions.join(";") }) }
   }
   const ensureArchives = async (): Promise<Awaited<ReturnType<typeof collectArchives>>> => {
     if (archiveRefresh !== undefined) return archiveRefresh
@@ -229,7 +245,13 @@ export const createInstallationTendClient = (options: {
     return archiveRefresh
   }
   const aggregate = async (kind: "archives" | "deleteArchived" | "hosts" | "tools", name: string, input: object, signal?: AbortSignal): Promise<unknown> => {
-    if (kind === "archives") { const answer = await collectArchives(signal); if (stopped || answer.epoch !== archiveEpoch) throw new Error("The installation changed while its archive was being read."); archivedOwners = answer.owners; return { sessions: answer.sessions, unreachable: answer.unreachable } }
+    if (kind === "archives") {
+      const answer = await collectArchives(signal)
+      if (stopped || answer.epoch !== archiveEpoch) throw new Error("The installation changed while its archive was being read.")
+      archivedOwners = answer.owners
+      if (answer.revision !== undefined && isRecord(input) && input.revision === answer.revision) return { unchanged: true, revision: answer.revision }
+      return { sessions: answer.sessions, unreachable: answer.unreachable, ...(answer.revision === undefined ? {} : { revision: answer.revision }) }
+    }
     const answers = await acrossMachines(name, input, signal)
     const unreachable = answers.flatMap(answer => answer.failure === undefined
       ? isRecord(answer.answer) && Array.isArray(answer.answer.unreachable) ? answer.answer.unreachable : []

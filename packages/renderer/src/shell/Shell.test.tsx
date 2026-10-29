@@ -133,6 +133,7 @@ const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
   send: async () => {},
   messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
   archived: async () => [],
+  archivedSince: async () => ({ sessions: [] }),
 })
 
 const box = (left: number, top: number, width: number, height: number) =>

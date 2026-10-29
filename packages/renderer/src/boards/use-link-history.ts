@@ -15,8 +15,8 @@ export const useLinkHistory = (
   const needs = linkHistoryNeeds(targets, heldBy)
   const asked = JSON.stringify(needs)
   const [history, setHistory] = useState<LinkHistory>(UNREAD)
-  const askedOf = useRef({ client, sessions: new Set<string>(), boards: new Set<string>() })
-  if (askedOf.current.client !== client) askedOf.current = { client, sessions: new Set(), boards: new Set() }
+  const askedOf = useRef<{ client: typeof client; sessions: Set<string>; boards: Set<string>; revision: string | undefined }>({ client, sessions: new Set(), boards: new Set(), revision: undefined })
+  if (askedOf.current.client !== client) askedOf.current = { client, sessions: new Set(), boards: new Set(), revision: undefined }
   const asking = askedOf.current
   const mounted = useRef(true)
   useEffect(() => {
@@ -29,9 +29,11 @@ export const useLinkHistory = (
     const unseenSessions = needs.sessions.filter((sessionId) => !asking.sessions.has(sessionId))
     if (unseenSessions.length > 0) {
       for (const sessionId of unseenSessions) asking.sessions.add(sessionId)
-      client.sessions.archived().then(
-        (sessions) => {
-          if (mounted.current) setHistory((held) => ({ ...held, archivedSessions: new Set(sessions.map((session) => session.id)) }))
+      client.sessions.archivedSince(asking.revision).then(
+        (answer) => {
+          if ("unchanged" in answer) return
+          asking.revision = answer.revision
+          if (mounted.current) setHistory((held) => ({ ...held, archivedSessions: new Set(answer.sessions.map((session) => session.id)) }))
         },
         () => {},
       )

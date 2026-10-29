@@ -41,6 +41,7 @@ import {
   type ResolvedHolder,
 } from "./session-boards"
 import { withMailTo } from "./session-mail"
+import { archivedEntryOf } from "../state/archive-index"
 
 type CallOptions = { assertLive?: () => void }
 
@@ -313,7 +314,7 @@ export const createBoardComments = (options: {
 
   const recipientRefusal = (document: StateDocument, holder: ResolvedHolder, boardId: string, to: string): string | undefined => {
     if (findLive(document, to) === undefined) {
-      if (document.archived.some((entry) => entry.session.id === to)) {
+      if (archivedEntryOf(document, to) !== undefined) {
         return `The session "${to}" is archived; comments are sent to a session on the board. Your drafts are kept.`
       }
       return `The session "${to}" does not exist here; your drafts are kept.`

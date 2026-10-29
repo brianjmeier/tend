@@ -46,6 +46,7 @@ const sessions = (
   send: async () => {},
   messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
   archived: async () => [],
+  archivedSince: async () => ({ sessions: [] }),
   ...overrides,
 })
 

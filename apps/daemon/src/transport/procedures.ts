@@ -1336,10 +1336,13 @@ export const buildProcedures = (options: {
     },
     "sessions.archived": async (input) => {
       const body = expectRecord(input, "sessions.archived")
-      if (Object.keys(body).length > 0) {
-        speakably("sessions.archived takes no input.")
+      for (const key of Object.keys(body)) {
+        if (key !== "revision") speakably(`sessions.archived does not know the key "${key}".`)
       }
-      return { sessions: user.archived() }
+      if (body.revision !== undefined && typeof body.revision !== "string") {
+        speakably("sessions.archived revision must be the revision an earlier answer gave.")
+      }
+      return user.archived(body.revision)
     },
     "sessions.attach": async (input) => {
       const body = expectOnly(input, "sessions.attach", ["id"])

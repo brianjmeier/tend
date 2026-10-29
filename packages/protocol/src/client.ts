@@ -410,6 +410,10 @@ export interface TendArchivedSession {
   readonly refs?: WireSessionRef[]
 }
 
+export type TendArchivedSince =
+  | { readonly unchanged: true; readonly revision: string }
+  | { readonly sessions: readonly TendArchivedSession[]; readonly revision?: string }
+
 export interface TendArchiveListing {
   readonly sessions: readonly TendArchivedSession[]
   readonly unreachable: readonly { readonly machineId: string; readonly detail: string }[]
@@ -511,6 +515,7 @@ export interface TendSessionVerbsPort {
     afterRevision: number,
   ) => Promise<TendMailboxPage>
   readonly archived: () => Promise<readonly TendArchivedSession[]>
+  readonly archivedSince: (revision: string | undefined) => Promise<TendArchivedSince>
   readonly archiveListing?: () => Promise<TendArchiveListing>
 }
 
@@ -805,6 +810,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   messages: (_id, afterRevision) =>
     Promise.resolve({ messages: [], nextRevision: afterRevision }),
   archived: () => Promise.resolve([]),
+  archivedSince: () => Promise.resolve({ sessions: [] }),
 }
 
 const boardArchiveUnavailable: TendBoardArchivePort = {

@@ -237,6 +237,7 @@ const neverVerbs = {
   send: async () => {},
   messages: async (_id: string, afterRevision: number) => ({ messages: [], nextRevision: afterRevision }),
   archived: async () => [],
+  archivedSince: async () => ({ sessions: [] }),
 }
 
 const field = (view: ReturnType<typeof render>) => view.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement

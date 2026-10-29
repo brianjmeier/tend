@@ -8,6 +8,7 @@ import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
+import { archivedEntryOf, archiveIndexOf, type ArchiveIndexEntry } from "../state/archive-index"
 import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, holdingStationOf, isConfiguredAgentLaunch, movedAway, programLabelOf } from "../state/state-document"
 import type { ConversationPinnedBy, PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
@@ -56,6 +57,11 @@ import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
 import type { DeleteArchivedAnswer, SessionAnswerAskInput, SessionAskAnswer, SessionWithdrawAskInput, SessionLanding, SessionLandingInput, SessionRevealInput, SpawnAnswer } from "../../../../packages/tend/src/handle"
+
+export type ArchivedAnswer =
+  | { readonly sessions: readonly ArchiveIndexEntry[]; readonly revision: string }
+  | { readonly unchanged: true; readonly revision: string }
+
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = ProgramJudgment
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput, type PermissionJudgeCommandInput, type PermissionJudgment } from "../../../../packages/tend/src/permissions"
@@ -398,7 +404,7 @@ export type UserSessionVerbs = {
   reveal(id: string, what: SessionRevealInput): Promise<void>
   answerAsk(id: string, input: SessionAnswerAskInput): Promise<void>
   askOpen(id: string, ask: string, field: string | null): Promise<AskOpened>
-  archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
+  archived(known?: string): ArchivedAnswer
   prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -3486,9 +3492,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     lease?: MutationLease,
   ) => {
     refuseHeldForRemoval(id, "it can be restored")
-    const entry = writer
-      .current()
-      .archived.find((candidate) => candidate.session.id === id)
+    const entry = archivedEntryOf(writer.current(), id)
     if (entry === undefined) {
       speakably(`The session "${id}" is not in the archive.`)
     }
@@ -3523,9 +3527,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
         refuseHeldForRemoval(id, "it can be restored")
-        const committed = document.archived.find(
-          (candidate) => candidate.session.id === id,
-        )
+        const committed = archivedEntryOf(document, id)
         if (committed === undefined) {
           speakably(`The session "${id}" is not in the archive.`)
         }
@@ -3628,7 +3630,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       if (liveSessionIn(document, id) !== undefined) {
         speakably(`The session "${id}" returned to the board mid-delete; delete it again.`)
       }
-      const entry = document.archived.find(candidate => candidate.session.id === id)
+      const entry = archivedEntryOf(document, id)
       if (entry === undefined) speakably(`The session "${id}" is not in the archive.`)
       requireOwnership(id, entry.stationId, withinStationId,
         "a station deletes only its own archived sessions")
@@ -4319,15 +4321,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),
       stationPrograms: (input) => stationPrograms(input),
       stationAgents,
-      archived: () =>
-        writer.current().archived.map((entry) => ({
-          stationId: entry.stationId,
-          id: entry.session.id,
-          callsign: entry.session.callsign,
-          displayName: entry.session.displayName,
-          ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
-          ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
-        })),
+      archived: (known) => {
+        const index = archiveIndexOf(writer.current().archived)
+        return known === index.revision
+          ? { unchanged: true, revision: index.revision }
+          : { sessions: index.entries, revision: index.revision }
+      },
     }),
     moveAll: moveAllSessions,
     resolveAgent,

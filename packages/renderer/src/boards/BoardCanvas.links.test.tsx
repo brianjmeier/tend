@@ -82,7 +82,7 @@ const mount = (port: BoardPlacesPort | null) => {
   })
   const client = {
     ...archived,
-    sessions: { ...archived.sessions, archived: () => Promise.resolve([{ stationId: "workers", id: "s-old", callsign: "c", displayName: "Old" }]) },
+    sessions: { ...archived.sessions, archivedSince: () => Promise.resolve({ sessions: [{ stationId: "workers", id: "s-old", callsign: "c", displayName: "Old" }] }) },
     boardArchive: { ...archived.boardArchive, archived: (sessionId: string) => Promise.resolve(sessionId === "s-w1" ? [{ sessionId, boardId: "drafts" }] : []) },
   }
   const canvas = (shown: BoardPlacesPort | null) => (
@@ -167,7 +167,7 @@ describe("a box that goes to another board", () => {
     const fake = createFakeTendClient({ status: "ready" } as never)
     const client = {
       ...fake,
-      sessions: { ...fake.sessions, archived: () => Promise.resolve(archivedSessions.map((id) => ({ stationId: "workers", id, callsign: "c", displayName: id }))) },
+      sessions: { ...fake.sessions, archivedSince: () => Promise.resolve({ sessions: archivedSessions.map((id) => ({ stationId: "workers", id, callsign: "c", displayName: id })) }) },
       boardArchive: { ...fake.boardArchive, archived: (sessionId: string) => Promise.resolve(sessionId === "s-w1" ? closedBoards.map((boardId) => ({ sessionId, boardId })) : []) },
     }
     const holder = sessionOf("s-lead", "Lead", { index: roster })
@@ -184,6 +184,44 @@ describe("a box that goes to another board", () => {
     await settle()
     expect(view.getByRole("button", { name: "Go to six — Archived" }).textContent).toBe("Archived")
     expect(view.getByRole("button", { name: "Go to plans — Closed" }).textContent).toBe("Closed")
+  })
+
+  test("a new link asks for the archive with the revision it holds, and an unchanged archive is not listed again", async () => {
+    const roster: BoardRecord = {
+      name: "Index",
+      revision: 1,
+      shapes: [
+        { id: "w7", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "seven", link: { to: { session: "s-w7", board: "seven" } } },
+        { id: "w6", kind: "rect", x: 0, y: 100, w: 160, h: 60, text: "six", link: { to: { session: "s-w6", board: "six" } } },
+      ],
+    }
+    const page: BoardRecord = { name: "Page", revision: 1, shapes: [] }
+    const asked: (string | undefined)[] = []
+    let listings = 0
+    const fake = createFakeTendClient({ status: "ready" } as never)
+    const client = {
+      ...fake,
+      sessions: {
+        ...fake.sessions,
+        archivedSince: (revision: string | undefined) => {
+          asked.push(revision)
+          if (revision === "r1") return Promise.resolve({ unchanged: true as const, revision: "r1" })
+          listings += 1
+          return Promise.resolve({ sessions: [{ stationId: "workers", id: "s-w7", callsign: "c", displayName: "Seven" }], revision: "r1" })
+        },
+      },
+    }
+    const holder = sessionOf("s-lead", "Lead", { index: roster })
+    const canvas = (held: readonly TendBoardSession[]) => (
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={holder} stations={[{ id: "workers", title: "Workers", sessions: [holder, ...held] } as unknown as TendBoardStation]} initialCamera={{ x: 0, y: 0, scale: 1 }} />
+    )
+    const view = render(canvas([sessionOf("s-w6", "Six", { six: page })]))
+    await settle()
+    view.rerender(canvas([]))
+    await settle()
+    expect(asked).toEqual([undefined, "r1"])
+    expect(listings).toBe(1)
+    expect(view.getByRole("button", { name: "Go to seven — Archived" }).textContent).toBe("Archived")
   })
 
   test("Go and Open in window stand in the island of a selected linked box", () => {

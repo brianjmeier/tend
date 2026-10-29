@@ -1,4 +1,5 @@
 import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -101,6 +102,7 @@ const openAskSession = (id: string, displayName: string, question: string) => ({
 
 const world = (options?: {
   readonly localArchived?: unknown[]
+  readonly localArchivedAnswer?: (input: unknown) => unknown
   readonly localTools?: unknown[]
   readonly remoteArchived?: unknown[]
   readonly additionalMachineIds?: string[]
@@ -269,7 +271,7 @@ const world = (options?: {
       async (input: unknown) => {
         localCalls.push({ name, input })
         if (name === "sessions.archived") {
-          return { sessions: options?.localArchived ?? [] }
+          return options?.localArchivedAnswer?.(input) ?? { sessions: options?.localArchived ?? [] }
         }
         if (name === "sessions.deleteArchived") {
           return {
@@ -2481,6 +2483,42 @@ test("remote archives merge into the global read and restore routes back to thei
     input: { id: "archived-remote" },
     deadlineMs: 70_000,
   })
+})
+
+const revisioned = (archive: { revision: string; sessions: unknown[] }) => (input: unknown): unknown =>
+  isRecord(input) && input.revision === archive.revision
+    ? { unchanged: true, revision: archive.revision }
+    : { sessions: archive.sessions, revision: archive.revision }
+
+test("the global archive read asks each machine with the revision it last gave, and answers unchanged while none moved", async () => {
+  const localArchive = { revision: "local-1", sessions: [{ stationId: "workers", id: "archived-local", callsign: "called-archived-local", displayName: "Here" }] }
+  const remoteArchive = { revision: "remote-1", sessions: [{ stationId: "workers", id: "archived-remote", callsign: "called-archived-remote", displayName: "Old" }] }
+  const { localCalls, remoteCalls, routed } = world({
+    localArchivedAnswer: revisioned(localArchive),
+    remoteRpc: async (name, input) => name === "sessions.archived" ? revisioned(remoteArchive)(input) : {},
+  })
+  const read = routed.procedures["sessions.archived"]!
+
+  const first = await read({}) as { revision: string; sessions: { id: string }[] }
+  expect(first.sessions.map((session) => session.id)).toEqual(["archived-local", "archived-remote"])
+  expect(typeof first.revision).toBe("string")
+  expect(await read({ revision: first.revision })).toEqual({ unchanged: true, revision: first.revision })
+  expect(localCalls.filter((call) => call.name === "sessions.archived").at(-1)?.input).toEqual({ revision: "local-1" })
+  expect(remoteCalls.filter((call) => call.name === "sessions.archived").at(-1)?.input).toEqual({ revision: "remote-1" })
+
+  remoteArchive.revision = "remote-2"
+  remoteArchive.sessions = [...remoteArchive.sessions, { stationId: "workers", id: "archived-newer", callsign: "called-archived-newer", displayName: "Newer" }]
+  const moved = await read({ revision: first.revision }) as { revision: string; sessions: { id: string }[] }
+  expect(moved.revision).not.toBe(first.revision)
+  expect(moved.sessions.map((session) => session.id)).toEqual(["archived-local", "archived-remote", "archived-newer"])
+})
+
+test("a machine whose archive answer carries no revision is asked plainly, and the global read gives no revision", async () => {
+  const { remoteCalls, routed } = world({ localArchivedAnswer: revisioned({ revision: "local-1", sessions: [] }) })
+  const read = routed.procedures["sessions.archived"]!
+  expect(await read({})).not.toHaveProperty("revision")
+  await read({})
+  expect(remoteCalls.filter((call) => call.name === "sessions.archived").map((call) => call.input)).toEqual([{}, {}])
 })
 
 test("delete locates a remote archive and routes to its owning daemon", async () => {

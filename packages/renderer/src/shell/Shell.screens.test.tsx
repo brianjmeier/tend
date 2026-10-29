@@ -119,6 +119,7 @@ const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   send: async () => {},
   messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),
   archived: async () => [],
+  archivedSince: async () => ({ sessions: [] }),
 })
 const tap = (element: Element) => {
   fireEvent.pointerDown(element, { pointerType: "touch", isPrimary: true })

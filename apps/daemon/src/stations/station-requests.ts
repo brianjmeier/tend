@@ -11,6 +11,7 @@ import type {
   MessageAuthor,
   RequestListAnswer,
 } from "../../../../packages/tend/src/index"
+import { archivedEntryOf } from "../state/archive-index"
 import {
   askedBy,
   decodeRequestForget,
@@ -71,7 +72,7 @@ const worldOf = (document: StateDocument): RequestWorld => ({
     if (from.kind === "station") return !holdsStation(document, from.stationId)
     if (from.kind === "agent") {
       return holdingStationOf(document, from.sessionId) === undefined &&
-        !document.archived.some((entry) => entry.session.id === from.sessionId)
+        archivedEntryOf(document, from.sessionId) === undefined
     }
     return false
   },

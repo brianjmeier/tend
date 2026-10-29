@@ -23,6 +23,7 @@ import { preRenameDigest } from "../state/pre-rename-spelling"
 import { RIDE_OUT_LADDER_MS } from "../../../../packages/protocol/src/ride-out"
 import { isProgramBusy, isSessionResting, isTurnNotRunning, type ProgramBusyReason } from "../../../../packages/tend/src/turn-running"
 import { mailDeliveryText, type MailHeader, type HeaderSender, type MailVia, type Presser } from "../../../../packages/protocol/src/conversation-pages"
+import { archivedEntryOf } from "../state/archive-index"
 
 export type HandedMail = { readonly spoken: Promise<void> }
 
@@ -506,9 +507,8 @@ export const createMailDelivery = (options: {
     ])
     const departed = [...known].filter((id) => !onTheBoard.has(id) && !running.has(id))
     if (departed.length === 0) return
-    const shelved = new Set(document.archived.map((entry) => entry.session.id))
     for (const id of departed) {
-      if (shelved.has(id)) continue
+      if (archivedEntryOf(document, id) !== undefined) continue
       handed.delete(id)
       refused.delete(id)
       spokenThrough.delete(id)

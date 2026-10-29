@@ -7,6 +7,8 @@ import { keptBoard, type SessionFiles } from "./session-files"
 import { writeOwnerFile } from "./owner-file"
 import type { StateDocument } from "./state-document"
 import {
+  archiveIndexHashOf,
+  archiveRecordsIn,
   createStatePartEncoder,
   isSplitStateDocument,
   joinStateDocument,
@@ -122,12 +124,12 @@ const encodeStateSpineFile = (spine: Record<string, unknown>, buildId: string): 
     2,
   )}\n`
 
-const partsNamedIn = (text: string): ReadonlySet<string> => {
+const parsedSpine = (text: string): Record<string, unknown> | undefined => {
   try {
     const raw: unknown = JSON.parse(text)
-    return isSplitStateDocument(raw) ? partsNamedBy(raw) : new Set()
+    return isSplitStateDocument(raw) ? raw : undefined
   } catch {
-    return new Set()
+    return undefined
   }
 }
 
@@ -136,6 +138,24 @@ const isStateDocumentFile = (name: string): boolean =>
 
 const createSpineIndex = (stateDirectory: string): (() => Promise<ReadonlySet<string>>) => {
   const read = new Map<string, { readonly stamp: string; readonly named: ReadonlySet<string> }>()
+  const archives = new Map<string, readonly string[]>()
+  const archiveRecordsOf = async (hash: string): Promise<readonly string[]> => {
+    const known = archives.get(hash)
+    if (known !== undefined) return known
+    const records = archiveRecordsIn(await readFile(join(stateDirectory, STATE_PARTS_DIRECTORY, `${hash}.json`), "utf8"))
+    archives.set(hash, records)
+    return records
+  }
+  const partsNamedIn = async (text: string): Promise<ReadonlySet<string>> => {
+    const raw = parsedSpine(text)
+    if (raw === undefined) return new Set()
+    try {
+      const index = archiveIndexHashOf(raw)
+      return partsNamedBy(raw, index === undefined ? [] : await archiveRecordsOf(index))
+    } catch {
+      return new Set()
+    }
+  }
   const namedBy = async (name: string): Promise<ReadonlySet<string>> => {
     const path = join(stateDirectory, name)
     let standing: Awaited<ReturnType<typeof lstat>>
@@ -149,7 +169,7 @@ const createSpineIndex = (stateDirectory: string): (() => Promise<ReadonlySet<st
     const stamp = `${standing.ino}:${standing.size}:${standing.mtimeMs}`
     const known = read.get(name)
     if (known?.stamp === stamp) return known.named
-    const named = partsNamedIn(await readFile(path, "utf8"))
+    const named = await partsNamedIn(await readFile(path, "utf8"))
     read.set(name, { stamp, named })
     return named
   }
@@ -157,7 +177,9 @@ const createSpineIndex = (stateDirectory: string): (() => Promise<ReadonlySet<st
     const names = (await readdir(stateDirectory)).filter(isStateDocumentFile)
     const named = await Promise.all(names.map(namedBy))
     for (const name of [...read.keys()].filter((known) => !names.includes(known))) read.delete(name)
-    return new Set(named.flatMap((set) => [...set]))
+    const all = new Set(named.flatMap((set) => [...set]))
+    for (const hash of [...archives.keys()].filter((known) => !all.has(known))) archives.delete(hash)
+    return all
   }
 }
 

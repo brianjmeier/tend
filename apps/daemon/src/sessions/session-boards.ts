@@ -67,6 +67,7 @@ import type { PageCaptures } from "../boards/page-captures"
 import { pageDrawnOf, type PageFace } from "../../../../packages/boards/src/board-page-face"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
+import { archivedEntryOf } from "../state/archive-index"
 
 const encoder = new TextEncoder()
 
@@ -245,7 +246,7 @@ export const resolveBoardOwner = (
 ): { session: SessionRecord; run: Extract<RunRecord, { kind: "conversation" }> } => {
   const session = findLive(document, sessionId)
   if (session === undefined) {
-    if (document.archived.some((entry) => entry.session.id === sessionId)) {
+    if (archivedEntryOf(document, sessionId) !== undefined) {
       speakably(`The session "${sessionId}" is archived; a board is drawn on a session that is on the board.`)
     }
     speakably(`The session "${sessionId}" does not exist.`)
@@ -349,7 +350,7 @@ type Revised = {
 
 const withoutGoneLinks = (document: StateDocument, board: BoardRecord): BoardRecord => {
   const known = (id: string): boolean =>
-    findLive(document, id) !== undefined || document.archived.some((entry) => entry.session.id === id)
+    findLive(document, id) !== undefined || archivedEntryOf(document, id) !== undefined
   const keeps = (shape: BoardShape): boolean => {
     const session = linkedSession(shape.link)
     return session === null || known(session)

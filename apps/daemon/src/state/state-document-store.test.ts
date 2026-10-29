@@ -169,7 +169,7 @@ test("a save keeps a small spine and one part per session, draw, archive and inv
 
   expect(await partsIn(directory)).toHaveLength(5)
   const spine = JSON.parse(await readFile(stateDocumentGenerationPath(directory, 0), "utf8"))
-  expect(spine).toMatchObject({ layout: "parts-v1", buildId: BUILD, revision: 4 })
+  expect(spine).toMatchObject({ layout: "parts-v2", buildId: BUILD, revision: 4 })
   expect(JSON.stringify(spine)).not.toContain("Alpha")
   expect((await open(directory, BUILD)).document).toEqual(document)
   expect(await readJoinedStateDocument(directory, 0)).toEqual(JSON.parse(encodeStateDocumentFile(document, BUILD)))
@@ -259,7 +259,7 @@ test("a before slot another build's spine fills keeps the parts it names", async
   }
 
   const slot = JSON.parse(await readFile(stateDocumentBeforeSlotPath(directory, "0.0.1-alpha.88"), "utf8"))
-  expect(slot.layout).toBe("parts-v1")
+  expect(slot.layout).toBe("parts-v2")
   const texts = await Promise.all((await partsIn(directory)).map((name) => readFile(join(directory, STATE_PARTS_DIRECTORY, name), "utf8")))
   expect(texts.some((text) => text.includes("from alpha.88"))).toBe(true)
 })

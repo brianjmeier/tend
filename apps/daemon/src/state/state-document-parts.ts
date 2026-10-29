@@ -3,11 +3,13 @@ import { lstat, mkdir, readdir, readFile, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
-import type { StateDocument } from "./state-document"
+import { archiveIndexOf } from "./archive-index"
+import type { ArchivedSessionRecord, StateDocument } from "./state-document"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 
 export const STATE_PARTS_DIRECTORY = "state-parts"
-export const STATE_PARTS_LAYOUT = "parts-v1"
+export const STATE_PARTS_LAYOUT = "parts-v2"
+const WHOLE_ARCHIVE_LAYOUT = "parts-v1"
 
 const PART_FILE = /^([0-9a-f]{64})\.json$/
 const PART_TEMPORARY = /^[0-9a-f]{64}\.json\.[0-9a-f-]{36}\.tmp$/
@@ -36,12 +38,21 @@ export const createStatePartEncoder = (): ((document: StateDocument) => SplitSta
     if (cacheable) cache.set(value, encoded)
     return encoded
   }
+  const indexes = new WeakMap<readonly ArchivedSessionRecord[], readonly object[]>()
   return (document) => {
     const parts = new Map<string, string>()
     const named = (value: unknown): string => {
       const { hash, text } = encode(value)
       parts.set(hash, text)
       return hash
+    }
+    const archiveNamed = (archived: readonly ArchivedSessionRecord[]): string => {
+      const records = archived.map(named)
+      const known = indexes.get(archived)
+      if (known !== undefined) return named(known)
+      const index = archiveIndexOf(archived).entries.map((entry, at) => ({ ...entry, record: records[at]! }))
+      indexes.set(archived, index)
+      return named(index)
     }
     const { stations, archived, invocations, ...rest } = document
     return {
@@ -52,7 +63,7 @@ export const createStatePartEncoder = (): ((document: StateDocument) => SplitSta
           draw: named(draw),
           sessions: sessions.map(named),
         })),
-        archived: named(archived),
+        archived: archiveNamed(archived),
         invocations: named(invocations),
       },
       parts,
@@ -72,10 +83,23 @@ const sessionsAt = (station: Record<string, unknown>, index: number): readonly u
   Array.isArray(station.sessions) ? station.sessions : refuse(`stations[${index}].sessions must be an array`)
 
 export const isSplitStateDocument = (raw: unknown): raw is Record<string, unknown> =>
-  isRecord(raw) && raw.layout === STATE_PARTS_LAYOUT
+  isRecord(raw) && (raw.layout === STATE_PARTS_LAYOUT || raw.layout === WHOLE_ARCHIVE_LAYOUT)
 
-export const partsNamedBy = (raw: Record<string, unknown>): ReadonlySet<string> => {
-  const named = new Set<string>([hashAt(raw.archived, "archived"), hashAt(raw.invocations, "invocations")])
+const keepsArchiveIndex = (raw: Record<string, unknown>): boolean => raw.layout === STATE_PARTS_LAYOUT
+
+const recordsIn = (index: unknown): readonly string[] => {
+  if (!Array.isArray(index)) refuse("the archive index must be an array")
+  return (index as unknown[]).map((entry, at) =>
+    hashAt(isRecord(entry) ? entry.record : undefined, `the archive index[${at}].record`))
+}
+
+export const archiveIndexHashOf = (raw: Record<string, unknown>): string | undefined =>
+  keepsArchiveIndex(raw) ? hashAt(raw.archived, "archived") : undefined
+
+export const archiveRecordsIn = (indexText: string): readonly string[] => recordsIn(JSON.parse(indexText))
+
+export const partsNamedBy = (raw: Record<string, unknown>, archiveRecords: readonly string[] = []): ReadonlySet<string> => {
+  const named = new Set<string>([hashAt(raw.archived, "archived"), hashAt(raw.invocations, "invocations"), ...archiveRecords])
   stationsAt(raw).forEach((station, index) => {
     named.add(hashAt(station.draw, `stations[${index}].draw`))
     sessionsAt(station, index).forEach((session, at) => named.add(hashAt(session, `stations[${index}].sessions[${at}]`)))
@@ -108,7 +132,9 @@ export const joinStateDocument = async (
   return {
     ...rest,
     stations,
-    archived: await part(hashAt(raw.archived, "archived")),
+    archived: keepsArchiveIndex(raw)
+      ? await Promise.all(recordsIn(await part(hashAt(raw.archived, "archived"))).map(part))
+      : await part(hashAt(raw.archived, "archived")),
     invocations: await part(hashAt(raw.invocations, "invocations")),
   }
 }
