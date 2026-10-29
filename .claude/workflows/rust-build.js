@@ -150,6 +150,8 @@ const buildPrompt = (o, extra) => `${RULES}
 You are owner ${o.id} (${o.name}) of the Rust rewrite, building step "${wave}". You own these modules for the whole build; this step you build: ${o.modules.join(', ')}.
 Your memory across steps is ${ledger(o.id)}: read it first (and your reviewers' ledgers: ${o.reviewers.map(ledger).join(', ') || 'none'}), and after each module's commit append to yours what you built, the interfaces you agreed with neighbours, and what is still open, committing it with the module.
 
+Load the rust-skills, ponytail, simplify and leanness-review skills before writing code: idiomatic Rust, the smallest change that fully satisfies the card (ponytail), nothing the card does not ask for, and a simplify pass over each module before its commit.
+
 1. \`git fetch origin\`. Work on branch ${branchOf(o.id)}: if it exists, \`git switch --detach\` to its tip and \`git branch -f\` it as you commit; otherwise create it at origin/main.
 2. For each module in order: read its card in ${PLAN} and the known-issues it names. Write the failing tests first (every Must keep and Test bullet becomes a named test; every Must not migrate line becomes a test that would catch it), then the code, until the module's Done when holds.
 3. Run every gate per module; commit as you go on ${branchOf(o.id)}.
@@ -174,7 +176,7 @@ ${recheck
 
 A test of yours that fails on their head is a finding, unless the interface on the card is itself in question: then it is a contract request. Verdict "approve" only if your edge tests pass and nothing blocks; otherwise "changes" with findings (module, edge, problem, and the named test that shows it). Never commit anything but test files, and never to their branch.`
 
-const fixPrompt = (o, built, reviews, lane) => `${buildPrompt(o, `This is a fix round after your neighbours' review. First merge each reviewer's edge-test branch into ${branchOf(o.id)}: ${reviews.map((v) => v.testsBranch).join(', ')} (they are based on your head ${built.head}). Then fix the findings until every edge test and every gate passes. Load rust-skills and simplify first; fix toward less code, never around it, and before handing back run the simplify skill over everything you changed in this round.
+const fixPrompt = (o, built, reviews, lane) => `${buildPrompt(o, `This is a fix round after your neighbours' review. First merge each reviewer's edge-test branch into ${branchOf(o.id)}: ${reviews.map((v) => v.testsBranch).join(', ')} (they are based on your head ${built.head}). Then fix the findings until every edge test and every gate passes. Fix toward less code, never around it, and before handing back run the simplify skill over everything you changed in this round.
 Findings: ${JSON.stringify(reviews.flatMap((v) => v.findings))}
 ${lane ? `The contract lane answered: landed ${JSON.stringify(lane.landed)}; refused ${JSON.stringify(lane.refused)}.` : ''}`)}`
 
@@ -182,7 +184,7 @@ const contractLane = (requests, from) => onMain(() => agent(
   `${RULES}
 
 You are owner K1, the contract lane (C1-C9). Owners filed these contract change requests during step "${wave}": ${JSON.stringify(requests)} (from ${from}).
-For each: decide whether the contract really must change (a request that only suits one builder is refused, with the reason). Land the accepted ones yourself: \`git fetch origin\`, create a branch at origin/main, change the contract, its contract suite and fixtures test-first, run every gate on the whole workspace, \`git rebase origin/main\`, and \`git push origin HEAD:main\`. Record each landed change in ${ledger('K1')}. Hand back what landed (one line each), what was refused and why, and main's head.`,
+For each: decide whether the contract really must change (a request that only suits one builder is refused, with the reason). Load the rust-skills, ponytail, simplify and leanness-review skills before writing code: idiomatic Rust, the smallest change that fully satisfies the request (ponytail), nothing the request does not need, and a simplify pass over each change before its commit. Land the accepted ones yourself: \`git fetch origin\`, create a branch at origin/main, change the contract, its contract suite and fixtures test-first, run every gate on the whole workspace, \`git rebase origin/main\`, and \`git push origin HEAD:main\`. Record each landed change in ${ledger('K1')}. Hand back what landed (one line each), what was refused and why, and main's head.`,
   { label: `contracts:${from}`, phase: 'Build', schema: CONTRACT_SCHEMA, model: MODEL, effort: 'max', isolation: 'worktree' },
 )).then((lane) => {
   if (lane) contractsLanded.push(...lane.landed)
