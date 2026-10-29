@@ -1,0 +1,326 @@
+//! D2 serve: the daemon side of the wire. One private Unix socket carries the health answer with
+//! the build id, the procedures the root registers, the board stream resumed from a revision, and
+//! the MCP endpoint the helper (D8) bridges an agent's program to. The endpoint's tools are
+//! whatever the root hands in through C5's `McpTools`, so this crate knows none of them.
+
+mod mcp;
+
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use bytes::Bytes;
+use futures::FutureExt;
+use futures::future::{BoxFuture, ready};
+use futures::stream::{Stream, StreamExt};
+use http_body_util::combinators::BoxBody;
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::{Frame, Incoming};
+use hyper::header::{AUTHORIZATION, CONTENT_TYPE};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use tend_sdk::McpTools;
+use tend_wire::Procedure;
+use tend_wire::r#gen::types::Health;
+use tend_wire::next::{Refusal, RefusalKind};
+use tend_wire::stream::PROTOCOL_VERSION;
+use tokio::net::UnixListener;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+
+pub use mcp::{Listings, Speakers};
+
+/// The build this daemon runs, as `hello` and the health answer name it, so an app of another
+/// build can refuse it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildId(String);
+
+impl BuildId {
+    pub fn new(text: impl Into<String>) -> BuildId {
+        BuildId(text.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Answers one procedure. The root registers one per procedure it serves; a closure from the
+/// generated input to the generated answer is one.
+pub trait Handler<P: Procedure>: Send + Sync + 'static {
+    fn handle(&self, input: P::Input) -> BoxFuture<'static, Result<P::Output, Refusal>>;
+}
+
+impl<P, F, Fut> Handler<P> for F
+where
+    P: Procedure,
+    F: Fn(P::Input) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<P::Output, Refusal>> + Send + 'static,
+{
+    fn handle(&self, input: P::Input) -> BoxFuture<'static, Result<P::Output, Refusal>> {
+        self(input).boxed()
+    }
+}
+
+/// The board at one revision, as the stream's `snapshot` event carries it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    pub revision: u64,
+    pub stations: Value,
+}
+
+/// Where the board stream reads the board: the latest snapshot, and a wake on each new one.
+pub trait SnapshotSource {
+    fn subscribe(&self) -> watch::Receiver<Snapshot>;
+}
+
+impl SnapshotSource for watch::Receiver<Snapshot> {
+    fn subscribe(&self) -> watch::Receiver<Snapshot> {
+        self.clone()
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ServeFault {
+    #[error("cannot listen on the daemon's socket: {0}")]
+    Bind(std::io::Error),
+    #[error("the daemon's socket stopped taking connections: {0}")]
+    Accept(std::io::Error),
+}
+
+type Body = BoxBody<Bytes, Infallible>;
+type Reply = Response<Body>;
+type Dispatch = Arc<dyn Fn(Bytes) -> BoxFuture<'static, Reply> + Send + Sync>;
+
+pub struct Server {
+    build: BuildId,
+    procedures: HashMap<&'static str, Dispatch>,
+    board: Option<watch::Receiver<Snapshot>>,
+    mcp: Option<mcp::Endpoint>,
+}
+
+impl Server {
+    pub fn new(build: BuildId) -> Self {
+        Server { build, procedures: HashMap::new(), board: None, mcp: None }
+    }
+
+    /// Serves `P` with `h`. An input that is not `P`'s generated input, a stray field included,
+    /// is refused before `h` sees it (KI-28).
+    pub fn handle<P>(&mut self, h: impl Handler<P>)
+    where
+        P: Procedure + 'static,
+        P::Output: Send,
+    {
+        let h = Arc::new(h);
+        let dispatch: Dispatch = Arc::new(move |body: Bytes| match serde_json::from_slice::<P::Input>(&body) {
+            Err(error) => ready(refused(StatusCode::BAD_REQUEST, "invalid", &format!("{} takes another input: {error}", P::NAME))).boxed(),
+            Ok(input) => h
+                .handle(input)
+                .map(|answer| match answer {
+                    Ok(output) => json_reply(StatusCode::OK, &output),
+                    Err(refusal) => refused(StatusCode::BAD_REQUEST, code(&refusal.kind), &refusal.why),
+                })
+                .boxed(),
+        });
+        self.procedures.insert(P::NAME, dispatch);
+    }
+
+    pub fn stream(&mut self, s: impl SnapshotSource) {
+        self.board = Some(s.subscribe());
+    }
+
+    /// Serves `tools` to the agents `speakers` names, and answers the listings each session's
+    /// program asked for, so a row can say a session cannot reach its tools.
+    pub fn mcp(&mut self, tools: Arc<dyn McpTools>, speakers: Arc<dyn Speakers>) -> Listings {
+        let endpoint = mcp::Endpoint::new(tools, speakers, self.build.clone());
+        let listings = endpoint.listings();
+        self.mcp = Some(endpoint);
+        listings
+    }
+
+    /// Serves until the socket fails. Dropping the future closes every connection it holds.
+    pub async fn serve(self, sock: &Path) -> Result<(), ServeFault> {
+        let listener = UnixListener::bind(sock).map_err(ServeFault::Bind)?;
+        let routes = Arc::new(Routes { server: self, streams: AtomicU64::new(0) });
+        let mut connections = JoinSet::new();
+        loop {
+            let (stream, _) = listener.accept().await.map_err(ServeFault::Accept)?;
+            let routes = routes.clone();
+            connections.spawn(async move {
+                let service = service_fn(move |request| {
+                    let routes = routes.clone();
+                    async move { Ok::<_, Infallible>(routes.route(request).await) }
+                });
+                // A connection ends when its caller hangs up; that is no fault of the daemon's.
+                let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service).await;
+            });
+            while connections.try_join_next().is_some() {}
+        }
+    }
+}
+
+struct Routes {
+    server: Server,
+    streams: AtomicU64,
+}
+
+impl Routes {
+    async fn route(&self, request: Request<Incoming>) -> Reply {
+        let method = request.method().clone();
+        let path = request.uri().path().to_owned();
+        let query = request.uri().query().map(str::to_owned);
+        let credential =
+            request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")).map(str::to_owned);
+        let server = &self.server;
+        match (method, path.as_str()) {
+            (Method::GET, "/v1/health") => json_reply(StatusCode::OK, &self.health()),
+            (Method::GET, "/v1/board/stream") => self.board(query.as_deref()),
+            (Method::GET, "/v1/mcp/changes") => match &server.mcp {
+                Some(endpoint) => endpoint.changes(credential.as_deref(), server.board.clone()),
+                None => serves_no_mcp(),
+            },
+            (Method::POST, "/v1/mcp") => match (&server.mcp, body(request).await) {
+                (None, _) => serves_no_mcp(),
+                (Some(_), Err(error)) => unread(&error),
+                (Some(endpoint), Ok(body)) => endpoint.message(credential.as_deref(), &body).await,
+            },
+            (Method::POST, route) => match route.strip_prefix("/v1/rpc/").and_then(|name| server.procedures.get(name)) {
+                Some(dispatch) => match body(request).await {
+                    Ok(body) => dispatch(body).await,
+                    Err(error) => unread(&error),
+                },
+                None => refused(StatusCode::NOT_FOUND, "unknown", &format!("this daemon serves no {route}")),
+            },
+            (_, route) => refused(StatusCode::NOT_FOUND, "unknown", &format!("this daemon serves no {route}")),
+        }
+    }
+
+    fn health(&self) -> Health {
+        let build = self.server.build.as_str().to_owned();
+        // shortcut: the build id stands in for the instance id until boot (D32) mints one per start.
+        Health {
+            gateway: None,
+            status: "ok".to_owned(),
+            artifact_generation: None,
+            protocol_version: PROTOCOL_VERSION.into(),
+            daemon_instance_id: build.clone(),
+            build_id: build,
+        }
+    }
+
+    /// `hello` with the build, then each snapshot past `from` (the revision the caller already
+    /// holds), as the board moves.
+    fn board(&self, query: Option<&str>) -> Reply {
+        let Some(board) = self.server.board.clone() else {
+            return refused(StatusCode::NOT_FOUND, "unknown", "this daemon serves no board");
+        };
+        let from = match query.and_then(|query| query.strip_prefix("from=")).map(str::parse::<u64>) {
+            None => None,
+            Some(Ok(revision)) => Some(revision),
+            Some(Err(_)) => return refused(StatusCode::BAD_REQUEST, "invalid", "from= takes a revision"),
+        };
+        let head = Head { instance: self.server.build.as_str().to_owned(), stream: format!("board-{}", self.streams.fetch_add(1, Ordering::Relaxed)) };
+        let build = self.server.build.as_str().to_owned();
+        // shortcut: each snapshot is one plain line, so a board past the reader's 128 KiB line limit is refused; send begin/block/end transfers once boards grow.
+        let lines = async_stream::stream! {
+            let mut board = board;
+            yield head.line(0, json!({ "type": "hello", "buildId": build, "artifactGeneration": null }));
+            let (mut sequence, mut held) = (1, from);
+            loop {
+                let due = {
+                    let snapshot = board.borrow_and_update();
+                    held.is_none_or(|held| snapshot.revision > held).then(|| (snapshot.revision, json!({ "type": "snapshot", "snapshot": { "revision": snapshot.revision, "stations": snapshot.stations } })))
+                };
+                if let Some((revision, event)) = due {
+                    yield head.line(sequence, event);
+                    sequence += 1;
+                    held = Some(revision);
+                }
+                if board.changed().await.is_err() {
+                    break;
+                }
+            }
+        };
+        streaming(lines)
+    }
+}
+
+/// The head every line of one stream carries, so a reader knows the stream and its order.
+struct Head {
+    instance: String,
+    stream: String,
+}
+
+impl Head {
+    fn line(&self, sequence: u64, event: Value) -> Bytes {
+        let mut object = Map::from_iter([
+            ("protocolVersion".to_owned(), json!(PROTOCOL_VERSION)),
+            ("daemonInstanceId".to_owned(), json!(self.instance)),
+            ("streamId".to_owned(), json!(self.stream)),
+            ("sequence".to_owned(), json!(sequence)),
+        ]);
+        if let Value::Object(fields) = event {
+            object.extend(fields);
+        }
+        ndjson(&Value::Object(object))
+    }
+}
+
+async fn body(request: Request<Incoming>) -> Result<Bytes, hyper::Error> {
+    Ok(request.into_body().collect().await?.to_bytes())
+}
+
+fn unread(error: &hyper::Error) -> Reply {
+    refused(StatusCode::BAD_REQUEST, "invalid", &format!("the request's body did not arrive: {error}"))
+}
+
+fn serves_no_mcp() -> Reply {
+    refused(StatusCode::NOT_FOUND, "unknown", "this daemon serves no MCP endpoint")
+}
+
+fn ndjson(value: &Value) -> Bytes {
+    let mut line = value.to_string();
+    line.push('\n');
+    Bytes::from(line)
+}
+
+fn streaming(lines: impl Stream<Item = Bytes> + Send + Sync + 'static) -> Reply {
+    let body = StreamBody::new(lines.map(|line| Ok::<_, Infallible>(Frame::data(line))));
+    reply(StatusCode::OK, "application/x-ndjson", BodyExt::boxed(body))
+}
+
+fn json_reply(status: StatusCode, value: &impl Serialize) -> Reply {
+    match serde_json::to_vec(value) {
+        Ok(bytes) => reply(status, "application/json", Full::new(Bytes::from(bytes)).boxed()),
+        Err(error) => refused(StatusCode::INTERNAL_SERVER_ERROR, "invalid", &format!("the answer could not be written: {error}")),
+    }
+}
+
+/// A refusal as today's wire carries it: `{"error": {"message", "code"}}`.
+fn refused(status: StatusCode, code: &str, message: &str) -> Reply {
+    let body = json!({ "error": { "message": message, "code": code } }).to_string();
+    reply(status, "application/json", Full::new(Bytes::from(body)).boxed())
+}
+
+fn reply(status: StatusCode, content_type: &'static str, body: Body) -> Reply {
+    let mut response = Response::new(body);
+    *response.status_mut() = status;
+    response.headers_mut().insert(CONTENT_TYPE, hyper::header::HeaderValue::from_static(content_type));
+    response
+}
+
+fn code(kind: &RefusalKind) -> &'static str {
+    match kind {
+        RefusalKind::Unknown { .. } => "unknown",
+        RefusalKind::Unreachable => "unreachable",
+        RefusalKind::Gone => "gone",
+        RefusalKind::Denied => "denied",
+        RefusalKind::Invalid => "invalid",
+    }
+}
