@@ -1,0 +1,160 @@
+//! The verbs other modules own: a push goes to the repository from the pusher's worktree, and
+//! hand-offs, starts, asks, draws and monitors go to `Verbs`, each with its caller as owner state
+//! has it.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use common::*;
+use futures::FutureExt;
+use serde_json::json;
+use tend_repo::{Branch, Remote, Repo};
+use tend_sdk::testing::{FakeJudge, fixture};
+use tend_sdk::wire::{Heading, Wait};
+use tend_sdk::world::Push;
+use tend_sdk::{
+    Address, Answer, Ask, Brief, Caller, Cx, GardenId, Hand, MachineId, MonitorSpec, RefusalKind, RosterEntry, Then, Verb, View, When, Work, WorkState,
+};
+
+fn worker(at: Option<&str>) -> RosterEntry {
+    RosterEntry {
+        id: id("s-1"),
+        callsign: "quiet-heron".to_owned(),
+        scarf: id("worker"),
+        garden: GardenId::parse("garden").unwrap(),
+        host: MachineId::parse("mac").unwrap(),
+        worktree: at.map(PathBuf::from),
+        state: WorkState::Idle,
+        parent: None,
+    }
+}
+
+fn to_feature() -> Push {
+    Push { to: Branch::parse("feature").unwrap().refname(), lease: None }
+}
+
+/// A tool that pushes the caller's worktree to `feature`.
+fn lands() -> std::sync::Arc<dyn tend_sdk::Tool> {
+    fixture::tool("land", |cx, _| async move { cx.push(to_feature()).await }.boxed())
+}
+
+/// A remote served by the bed's repository, with a worktree on `feature` at `/work/s-1` holding
+/// one commit the remote does not have yet.
+fn served(bed: &Bed) -> (Remote, tend_repo::CommitId) {
+    let remote = Remote::parse("git@example.com:tend").unwrap();
+    bed.repo.serve(&remote);
+    let dir = run(bed.repo.ensure(&remote)).unwrap();
+    run(bed.repo.add_worktree(&dir, &Branch::parse("feature").unwrap(), &PathBuf::from("/work/s-1"))).unwrap();
+    let commit = bed.repo.commit(&PathBuf::from("/work/s-1")).unwrap();
+    (remote, commit)
+}
+
+#[test]
+fn a_push_goes_to_the_repository_from_the_worktree_the_roster_names_for_the_pusher() {
+    let bed = bed(vec![lands()], vec![scarf("worker", &["land"], vec![])], FakeJudge::answering(allow()));
+    let (remote, commit) = served(&bed);
+    bed.roster.put(worker(Some("/work/s-1")));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("land"), json!({})));
+
+    assert_eq!(answer, done("pushed", json!("refs/heads/feature")));
+    assert_eq!(bed.repo.tip(&remote, &to_feature().to), Some(commit));
+}
+
+#[test]
+fn a_session_that_holds_no_worktree_is_refused_and_pushes_nothing() {
+    let bed = bed(vec![lands()], vec![scarf("worker", &["land"], vec![])], FakeJudge::answering(allow()));
+    let (remote, _) = served(&bed);
+    bed.roster.put(worker(None));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("land"), json!({})));
+
+    assert_eq!(kind(&answer), &RefusalKind::Invalid);
+    assert!(refusal(&answer).why.contains("s-1 holds no worktree"), "{answer:?}");
+    assert_eq!(bed.repo.tip(&remote, &to_feature().to), None);
+}
+
+#[test]
+fn a_push_the_repository_cannot_send_answers_why() {
+    let bed = bed(vec![lands()], vec![scarf("worker", &["land"], vec![])], FakeJudge::answering(allow()));
+    let (remote, _) = served(&bed);
+    bed.roster.put(worker(Some("/work/s-1")));
+    bed.repo.cut(&remote);
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("land"), json!({})));
+
+    assert_eq!(kind(&answer), &RefusalKind::Unreachable);
+}
+
+#[test]
+fn only_a_session_pushes() {
+    let bed = bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow()));
+    let tend = Caller { who: Hand::Tend, ..caller("s-1", "worker") };
+
+    let answer = run(bed.runtime.cx(tend).push(to_feature()));
+
+    assert_eq!(kind(&answer), &RefusalKind::Invalid);
+}
+
+fn monitor() -> MonitorSpec {
+    MonitorSpec { when: When::Every(Duration::from_secs(60)), then: Then::Wake { to: Address::Person, body: "Look again.".to_owned() } }
+}
+
+fn heading() -> View {
+    View::Heading(Heading { text: "Today".to_owned(), level: 1 })
+}
+
+fn ask(cx: &Cx) -> Ask {
+    let now = cx.world().clock.wall();
+    Ask { id: id("ask-1"), session: id("s-1"), context: "The hour is late.".to_owned(), questions: vec![], wait: Wait::Blocks, raised_at: now, answer_by: now }
+}
+
+fn work() -> Work {
+    Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes.") }
+}
+
+#[test]
+fn hand_offs_starts_asks_draws_and_monitors_go_to_the_verbs_as_the_caller_owner_state_names() {
+    let acts = fixture::tool("acts", |cx, _| {
+        async move {
+            let answers = [
+                cx.hand_off(id("reviewer"), work()).await,
+                cx.start(&id("scribe"), Brief::new("Write it down.")).await,
+                cx.ask(ask(cx)).await,
+                cx.draw(id("summary"), heading()).await,
+                cx.monitor(monitor()).await,
+            ];
+            done("answers", json!(answers.iter().filter(|answer| matches!(answer, Answer::Done(_))).count()))
+        }
+        .boxed()
+    });
+    let bed = bed(vec![acts], vec![scarf("worker", &["acts"], vec![]), scarf("builder", &["acts"], vec![])], FakeJudge::answering(allow()));
+    bed.admit.wears(caller("s-1", "builder"));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("acts"), json!({})));
+
+    assert_eq!(answer, done("answers", json!(5)), "a verb's answer did not come back as the verbs gave it");
+    let verbs = [
+        Verb::HandOff { to: id("reviewer"), work: work() },
+        Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down.") },
+        Verb::Ask(ask(&bed.runtime.cx(caller("s-1", "builder")))),
+        Verb::Draw { region: id("summary"), view: heading() },
+        Verb::Monitor(monitor()),
+    ];
+    assert_eq!(bed.verbs.asked(), verbs.map(|verb| (caller("s-1", "builder"), verb)).to_vec());
+}
+
+#[test]
+fn a_start_whose_brief_names_a_tool_its_scarf_does_not_pick_is_refused_before_the_verbs_hear_it() {
+    let (note, _) = counted("notes.add");
+    let bed = bed(vec![note], vec![scarf("planner", &[], vec![]), scarf("helper", &[], vec![])], FakeJudge::answering(allow()));
+
+    let answer = run(bed.runtime.cx(caller("s-1", "planner")).start(&id("helper"), Brief::new("Write each hour down with `notes.add`.")));
+
+    assert_eq!(kind(&answer), &RefusalKind::Invalid);
+    assert!(refusal(&answer).why.contains("`notes.add`, which helper does not pick"), "{answer:?}");
+    assert!(bed.verbs.asked().is_empty());
+}

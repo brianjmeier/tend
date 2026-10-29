@@ -3,6 +3,8 @@
 //! the runtime lists and owns: a cancel or a shutdown drops it where it waits, a rule run has a
 //! deadline and names the step it waits on, and a panic ends only its own run. The runtime also
 //! fills C5's `Checker`: the gate's question goes to the scarf whose rule wakes on the judge event.
+//! The verbs other modules own go to the ports R2 hands in: pushes to the repository from the
+//! pusher's worktree, everything else to `Verbs`.
 
 mod checker;
 mod host;
@@ -13,8 +15,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
+use tend_repo::Repo;
 use tend_sdk::world::World;
-use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, RuleId, ToolId};
+use tend_sdk::{Admit, Answer, Caller, Checker, Cx, Event, Judge, Outcome, RuleId, SessionLookup, ToolId, Verbs};
 
 pub use runs::RunId;
 pub use tables::{RuleTable, ToolTable};
@@ -26,6 +29,15 @@ pub const RUN_DEADLINE: Duration = Duration::from_secs(180);
 /// slowest steps when it ends.
 pub const SLOW_STEP: Duration = Duration::from_secs(30);
 
+/// What R2 hands the runtime.
+pub struct Ports {
+    pub admit: Arc<dyn Admit>,
+    pub judge: Arc<dyn Judge>,
+    pub sessions: Arc<dyn SessionLookup>,
+    pub repo: Arc<dyn Repo>,
+    pub verbs: Arc<dyn Verbs>,
+}
+
 /// The rule runtime. Cloning it shares the one runtime.
 #[derive(Clone)]
 pub struct Runtime {
@@ -33,8 +45,8 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    pub fn new(w: World, tools: ToolTable, rules: RuleTable, admit: Arc<dyn Admit>, judge: Arc<dyn Judge>) -> Runtime {
-        Runtime { inner: Arc::new(host::Inner::new(w, tools, rules, admit, judge)) }
+    pub fn new(w: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Runtime {
+        Runtime { inner: Arc::new(host::Inner::new(w, tools, rules, ports)) }
     }
 
     /// Admits the call, has the gate judge it, then runs its tool as the caller owner state names

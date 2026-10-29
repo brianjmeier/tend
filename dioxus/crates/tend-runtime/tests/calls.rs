@@ -4,12 +4,15 @@
 
 mod common;
 
+use std::future::Future;
+use std::pin::pin;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use common::*;
 use futures::FutureExt;
-use futures::future::{join, pending, ready};
+use futures::channel::oneshot;
+use futures::future::{Either, join, pending, ready, select};
 use serde_json::json;
 use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::{Answer, Cx, EventKind, Hand, Outcome, Refusal, RefusalKind, StoreFault, TOOL_DEADLINE, ToolId, Verdict};
@@ -253,4 +256,55 @@ fn a_tool_that_panics_is_refused_with_its_message_logged_once_and_the_next_call_
     assert_eq!(next, done("count", json!(1)));
     assert_eq!(reached.load(Ordering::SeqCst), 1);
     assert!(bed.runtime.runs().is_empty());
+}
+
+/// Where a call came from: this machine's own caller, or another machine's through the link.
+#[derive(Debug, Clone, Copy)]
+enum Origin {
+    ThisMachine,
+    AnotherMachine,
+}
+
+/// Serves a call another machine forwarded: it runs here until it answers or the link carries the
+/// remote caller's cancel, which drops it where it waits.
+async fn served_until_the_link_cancels(call: impl Future<Output = Answer>, link: oneshot::Receiver<()>) -> Option<Answer> {
+    match select(pin!(call), link).await {
+        Either::Left((answer, _)) => Some(answer),
+        Either::Right(_) => None,
+    }
+}
+
+// traces: D3 test "The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does"
+// traces: D3 not "KI-7 and KI-D: opt-in cancellation"
+#[test]
+fn a_call_forwarded_from_another_machine_ends_its_scope_on_the_cancel_the_link_carries_as_a_local_call_does() {
+    for origin in [Origin::ThisMachine, Origin::AnotherMachine] {
+        let left = Arc::default();
+        let bed = bed(vec![hangs(&left)], vec![scarf("worker", &["hangs"], vec![])], FakeJudge::answering(allow()));
+        let started = bed.fake.world.clock.now();
+        let hangs = id("hangs");
+        let call = bed.runtime.call(caller("s-1", "worker"), &hangs, json!({}));
+
+        match origin {
+            Origin::ThisMachine => {
+                let mut call = call.boxed();
+                assert!((&mut call).now_or_never().is_none());
+                drop(call);
+            }
+            Origin::AnotherMachine => {
+                let (cancel, link) = oneshot::channel();
+                let remote = async {
+                    yield_now().await;
+                    assert_eq!(bed.runtime.runs().len(), 1, "the forwarded call is not one of this machine's runs");
+                    cancel.send(()).unwrap();
+                };
+                let (answer, ()) = run(join(served_until_the_link_cancels(call, link), remote));
+                assert_eq!(answer, None, "the forwarded call answered before its cancel crossed the link");
+            }
+        }
+
+        assert!(bed.runtime.runs().is_empty(), "{origin:?}: the call outlived its cancel");
+        assert_eq!(bed.fake.world.clock.now(), started, "{origin:?}: the scope ended only after time passed");
+        acts_no_more(&left);
+    }
 }

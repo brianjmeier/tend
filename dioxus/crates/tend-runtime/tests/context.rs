@@ -3,15 +3,12 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use common::*;
 use futures::FutureExt;
 use futures::future::ready;
 use serde_json::{Value, json};
-use tend_runtime::{RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeWorld, fixture};
-use tend_sdk::{Admit, Control, Event, EventKind, Judge, Outcome, Scarf, SecretDecl, SettingDecl, Toolset};
+use tend_sdk::testing::{FakeJudge, fixture};
+use tend_sdk::{Control, Event, EventKind, Outcome, Scarf, SecretDecl, SettingDecl, Toolset};
 
 fn setting(name: &str, default: Value) -> SettingDecl {
     SettingDecl { id: id(name), label: name.to_owned(), default, control: Control::Toggle }
@@ -32,9 +29,7 @@ fn a_tool_and_a_rule_read_the_defaults_their_toolset_and_scarf_declare() {
     });
     let mut worker: Scarf = scarf("worker", &["reads"], vec![notes]);
     worker.settings = vec![setting("quiet", json!(true))];
-    let admit: Arc<dyn Admit> = Arc::new(FakeAdmit::default());
-    let judge: Arc<dyn Judge> = Arc::new(FakeJudge::answering(allow()));
-    let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(vec![toolset]), RuleTable::new(vec![worker]), admit, judge);
+    let runtime = bed_of(vec![toolset], vec![worker], FakeJudge::answering(allow())).runtime;
 
     let read = run(runtime.call(caller("s-1", "worker"), &id("reads"), json!({})));
     run(runtime.emit(&caller("s-1", "worker"), Event::Started));

@@ -8,10 +8,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use common::*;
 use futures::FutureExt;
+use serde_json::json;
+use tend_repo::FakeRepo;
 use tend_runtime::{RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::contract::{self, Bench};
-use tend_sdk::testing::{FakeJudge, FakeWorld};
-use tend_sdk::{Admit, Admitted, BoxFuture, Call, Cx, Event, Judge, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfBook, ScarfId, Toolset};
+use tend_sdk::testing::{FakeJudge, FakeRoster, FakeVerbs, FakeWorld};
+use tend_sdk::{Admit, Admitted, BoxFuture, Call, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfBook, ScarfId, Toolset};
 
 /// Admission as far as the scenarios need it: a session calls only what its scarf picks.
 struct Picks(Vec<Scarf>);
@@ -31,9 +33,9 @@ struct OnRuntime {
 }
 
 fn runtime(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> OnRuntime {
-    let admit: Arc<dyn Admit> = Arc::new(Picks(scarves.clone()));
-    let judge: Arc<dyn Judge> = Arc::new(FakeJudge::answering(allow()));
-    let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(toolsets), RuleTable::new(scarves), admit, judge);
+    let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
+    let ports = ports(Arc::new(Picks(scarves.clone())), Arc::new(FakeJudge::answering(allow())), &FakeRoster::new(Vec::new()), &FakeRepo::default(), verbs);
+    let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(toolsets), RuleTable::new(scarves), ports);
     OnRuntime { runtime, minted: AtomicU64::new(0) }
 }
 
@@ -58,4 +60,9 @@ fn the_runtime_passes_the_calls_contract() {
 #[test]
 fn the_runtime_passes_the_stores_contract() {
     run(contract::stores(runtime));
+}
+
+#[test]
+fn the_runtime_passes_the_briefs_contract() {
+    run(contract::briefs(runtime));
 }

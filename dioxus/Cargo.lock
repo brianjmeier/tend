@@ -5362,6 +5362,7 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "serde_json",
+ "tend-repo",
  "tend-sdk",
  "tracing",
  "tracing-subscriber",

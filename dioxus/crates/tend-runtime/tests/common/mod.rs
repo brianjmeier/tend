@@ -1,5 +1,5 @@
-//! What every runtime test builds: a runtime over a fake world, fake admission and a fake gate,
-//! and the log lines it wrote.
+//! What every runtime test builds: a runtime over a fake world, fake admission, a fake gate, a
+//! fake roster, repository and verbs, and the log lines it wrote.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use std::fmt::Debug;
@@ -12,8 +12,9 @@ use std::task::Poll;
 use futures::FutureExt;
 use futures::future::{poll_fn, ready};
 use serde_json::{Value, json};
-use tend_runtime::{RuleTable, Runtime, ToolTable};
-use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeWorld, fixture};
+use tend_repo::FakeRepo;
+use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
+use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, fixture};
 use tend_sdk::{Admit, Answer, Caller, Done, Hand, Judge, Refusal, RefusalKind, Rule, Scarf, Tool, Toolset, Verdict};
 
 pub fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
@@ -60,18 +61,33 @@ pub struct Bed {
     pub fake: FakeWorld,
     pub admit: Arc<FakeAdmit>,
     pub judge: Arc<FakeJudge>,
+    pub roster: FakeRoster,
+    pub repo: FakeRepo,
+    pub verbs: Arc<FakeVerbs>,
     pub runtime: Runtime,
 }
 
-/// A runtime over a fake world, admitting every call and judging each with `judge`.
+/// The ports a runtime takes, over `admit`, `judge`, an empty roster, a repository serving
+/// nothing yet and verbs that answer `verbs`.
+pub fn ports(admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, roster: &FakeRoster, repo: &FakeRepo, verbs: Arc<FakeVerbs>) -> Ports {
+    Ports { admit, judge, sessions: Arc::new(FakeLookup::new(roster.clone())), repo: Arc::new(repo.clone()), verbs }
+}
+
+/// A runtime over a fake world, admitting every call and judging each with `judge`; every verb
+/// it hands on is answered `done`.
 pub fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed {
+    bed_of(vec![fixture::toolset(tools)], scarves, judge)
+}
+
+pub fn bed_of(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed {
     let fake = FakeWorld::new();
     let admit = Arc::new(FakeAdmit::default());
     let judge = Arc::new(judge);
-    let toolsets: Vec<Toolset> = vec![fixture::toolset(tools)];
-    let runtime =
-        Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves), admit.clone() as Arc<dyn Admit>, judge.clone() as Arc<dyn Judge>);
-    Bed { fake, admit, judge, runtime }
+    let (roster, repo) = (FakeRoster::new(Vec::new()), FakeRepo::default());
+    let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
+    let ports = ports(admit.clone(), judge.clone(), &roster, &repo, verbs.clone());
+    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves), ports);
+    Bed { fake, admit, judge, roster, repo, verbs, runtime }
 }
 
 /// Where a test's log lines go.

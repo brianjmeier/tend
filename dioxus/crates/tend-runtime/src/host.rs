@@ -1,28 +1,29 @@
 //! The real `Cx`'s host: the one call path, rule runs, stores and settings, and the verbs owned
-//! elsewhere that the runtime does not reach yet.
+//! elsewhere, each handed to its port as a step of the run that awaits it.
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::{join_all, ready};
 use serde_json::Value;
+use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
-    Admit, Answer, Ask, BoxFuture, Brief, Call, Caller, CheckId, Cx, Event, Gated, GatedCall, Hand, Host, Judge, MonitorSpec, Outcome, Refusal, RefusalKind,
-    RegionId, RoleName, RuleId, ScarfId, SettingId, SettingValue, Store, StoreFault, ToolId, Verdict, View, Work, run_tool,
+    Answer, Ask, BoxFuture, Brief, Call, Caller, CheckId, Cx, Done, Event, Gated, GatedCall, Hand, Host, MonitorSpec, Outcome, Refusal, RefusalKind, RegionId,
+    RoleName, RuleId, ScarfId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
 use crate::runs::{Live, Runs, lock};
-use crate::{RUN_DEADLINE, RuleTable, ToolTable};
+use crate::{Ports, RUN_DEADLINE, RuleTable, ToolTable};
 
 pub(crate) struct Inner {
     world: World,
     tools: ToolTable,
     pub(crate) rules: RuleTable,
-    admit: Arc<dyn Admit>,
-    judge: Arc<dyn Judge>,
+    ports: Ports,
     pub(crate) runs: Runs,
     pub(crate) checks: Mutex<Checks>,
     // shortcut: stores live in memory and die with the daemon; they move onto the state document (D1).
@@ -43,8 +44,8 @@ fn who(hand: &Hand) -> &str {
 }
 
 impl Inner {
-    pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, admit: Arc<dyn Admit>, judge: Arc<dyn Judge>) -> Inner {
-        Inner { world, tools, rules, admit, judge, runs: Runs::default(), checks: Mutex::default(), stores: Mutex::default() }
+    pub(crate) fn new(world: World, tools: ToolTable, rules: RuleTable, ports: Ports) -> Inner {
+        Inner { world, tools, rules, ports, runs: Runs::default(), checks: Mutex::default(), stores: Mutex::default() }
     }
 
     fn store(&self, scope: String) -> Arc<MemStore> {
@@ -67,7 +68,7 @@ impl Inner {
     }
 
     async fn call_in(self: &Arc<Self>, live: Arc<Live>, call: Call) -> Answer {
-        let admitted = match self.admit.admit(&call) {
+        let admitted = match self.ports.admit.admit(&call) {
             Ok(admitted) => admitted,
             Err(refusal) => return Answer::Refused(refusal),
         };
@@ -84,7 +85,7 @@ impl Inner {
             gated: Gated::Tool { tool: call.tool.clone(), input: call.input.clone() },
             at: self.world.clock.wall(),
         };
-        match self.judge.judge(gated).await {
+        match self.ports.judge.judge(gated).await {
             Verdict::Allow { .. } => {}
             Verdict::Refuse { reason, .. } => return refused(RefusalKind::Denied, reason),
             Verdict::Unavailable { why } => return refused(RefusalKind::Unreachable, why),
@@ -111,6 +112,12 @@ impl Inner {
         .await
     }
 
+    /// The tools `brief` names that `scarf` does not pick, by the rule `Garden` refuses them by.
+    fn foreign_tools(&self, scarf: &ScarfId, brief: &Brief) -> Vec<String> {
+        let picks = self.rules.picks(scarf);
+        self.tools.ids().filter(|tool| brief.names(tool) && !picks.contains(tool)).map(|tool| format!("`{tool}`")).collect()
+    }
+
     fn setting(&self, id: &SettingId) -> Option<SettingValue> {
         let default = self.tools.default(id).or_else(|| self.rules.default(id))?.clone();
         // shortcut: the person's choices are not read until settings (D13) exist; every setting reads its default.
@@ -125,46 +132,85 @@ struct RunHost {
     run: Option<Arc<Live>>,
 }
 
-fn unwired<'a>(verb: &str) -> BoxFuture<'a, Answer> {
-    // shortcut: these verbs belong to sessions, asks, boards, monitors and the repository; the runtime reaches them once their ports exist.
-    ready(refused(RefusalKind::Unreachable, format!("the runtime cannot {verb} yet"))).boxed()
+impl RunHost {
+    /// Awaits `work` as the step `name` of this context's run; outside a run, just awaits it.
+    fn stepped<'a, T: Send + 'a>(&'a self, name: String, work: impl Future<Output = T> + Send + 'a) -> BoxFuture<'a, T> {
+        match &self.run {
+            Some(live) => live.step(&self.inner.world, name, work).boxed(),
+            None => work.boxed(),
+        }
+    }
+
+    fn hand_on<'a>(&'a self, cx: &'a Cx, name: String, verb: Verb) -> BoxFuture<'a, Answer> {
+        self.stepped(name, self.inner.ports.verbs.act(cx.caller(), verb))
+    }
+
+    /// Sends the pusher's worktree, as the roster names it, to the remote's `p.to`.
+    async fn push_from_worktree(&self, cx: &Cx, p: Push) -> Answer {
+        let Hand::Session(session) = &cx.caller().who else {
+            return refused(RefusalKind::Invalid, format!("only a session pushes, not {}", who(&cx.caller().who)));
+        };
+        let Some(worktree) = self.inner.ports.sessions.find(&SessionRef::from(session)).and_then(|entry| entry.worktree) else {
+            return refused(RefusalKind::Invalid, format!("{session} holds no worktree to push from"));
+        };
+        match self.inner.ports.repo.push(&worktree, &p).await {
+            Ok(()) => Answer::Done(Done::new("pushed", p.to.as_str())),
+            Err(fault) => pushed_nothing(fault),
+        }
+    }
+}
+
+fn pushed_nothing(fault: RepoFault) -> Answer {
+    let (kind, why) = match fault {
+        RepoFault::Unreachable(why) => (RefusalKind::Unreachable, why),
+        RepoFault::Missing(at) => (RefusalKind::Gone, format!("no worktree at {}", at.display())),
+        RepoFault::Taken { branch, at } => (RefusalKind::Invalid, format!("{} is checked out at {}", branch.as_str(), at.display())),
+        RepoFault::Rejected { to, why } => (RefusalKind::Denied, format!("the remote refused the push to {}: {why}", to.as_str())),
+        RepoFault::Dirty(at) => (RefusalKind::Invalid, format!("{} has changes no commit holds", at.display())),
+        RepoFault::Refused(why) => (RefusalKind::Denied, why),
+    };
+    refused(kind, why)
 }
 
 impl Host for RunHost {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer> {
-        let call = self.inner.call(cx.caller().clone(), tool, input);
-        match &self.run {
-            Some(live) => live.step(&self.inner.world, format!("calling {tool}"), call).boxed(),
-            None => call.boxed(),
+        self.stepped(format!("calling {tool}"), self.inner.call(cx.caller().clone(), tool, input))
+    }
+
+    fn hand_off<'a>(&'a self, cx: &'a Cx, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("handing work to {to}"), Verb::HandOff { to, work })
+    }
+
+    fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {
+        let foreign = self.inner.foreign_tools(scarf, &brief);
+        if !foreign.is_empty() {
+            return ready(refused(RefusalKind::Invalid, format!("the brief names {}, which {scarf} does not pick", foreign.join(", ")))).boxed();
         }
+        self.hand_on(cx, format!("starting {scarf}"), Verb::Start { scarf: scarf.clone(), brief })
     }
 
-    fn hand_off<'a>(&'a self, _cx: &'a Cx, _to: RoleName, _work: Work) -> BoxFuture<'a, Answer> {
-        unwired("hand work off")
+    fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, "asking the person".to_owned(), Verb::Ask(ask))
     }
 
-    fn start<'a>(&'a self, _cx: &'a Cx, _scarf: &'a ScarfId, _brief: Brief) -> BoxFuture<'a, Answer> {
-        unwired("start a session")
+    fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("drawing {region}"), Verb::Draw { region, view })
     }
 
-    fn ask<'a>(&'a self, _cx: &'a Cx, _ask: Ask) -> BoxFuture<'a, Answer> {
-        unwired("ask the person")
+    fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, "adding a monitor".to_owned(), Verb::Monitor(m))
     }
 
-    fn draw<'a>(&'a self, _cx: &'a Cx, _region: RegionId, _view: View) -> BoxFuture<'a, Answer> {
-        unwired("draw")
-    }
-
-    fn monitor<'a>(&'a self, _cx: &'a Cx, _m: MonitorSpec) -> BoxFuture<'a, Answer> {
-        unwired("add a monitor")
-    }
-
-    fn push<'a>(&'a self, _cx: &'a Cx, _p: Push) -> BoxFuture<'a, Answer> {
-        unwired("push")
+    fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer> {
+        self.stepped(format!("pushing to {}", p.to.as_str()), self.push_from_worktree(cx, p))
     }
 
     fn verdict<'a>(&'a self, _cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer> {
         ready(self.inner.settle(check, v)).boxed()
+    }
+
+    fn step<'a>(&'a self, _cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
+        self.stepped(name.to_owned(), work)
     }
 
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {

@@ -1,7 +1,8 @@
 //! The tools a call can reach and the scarves whose rules events wake, with the defaults of the
-//! settings and secrets they declare.
+//! settings and secrets they declare. Both are compiled in, so each is indexed once, when built:
+//! an event reads only its own scarf's rules (UPK-212).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -23,6 +24,10 @@ impl ToolTable {
         ToolTable { tools, defaults }
     }
 
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &ToolId> {
+        self.tools.keys()
+    }
+
     pub(crate) fn get(&self, id: &ToolId) -> Option<&Arc<dyn Tool>> {
         self.tools.get(id)
     }
@@ -41,25 +46,41 @@ impl ToolTable {
 }
 
 pub struct RuleTable {
-    scarves: BTreeMap<ScarfId, Scarf>,
+    picks: BTreeMap<ScarfId, Vec<ToolId>>,
+    waking: BTreeMap<(ScarfId, EventKind), Vec<Arc<dyn Rule>>>,
+    judging: Option<ScarfId>,
     defaults: BTreeMap<SettingId, Value>,
 }
 
 impl RuleTable {
     pub fn new(scarves: Vec<Scarf>) -> RuleTable {
         let defaults = defaults(scarves.iter().flat_map(|s| &s.settings), scarves.iter().flat_map(|s| &s.secrets));
-        RuleTable { scarves: scarves.into_iter().map(|scarf| (scarf.id.clone(), scarf)).collect(), defaults }
+        let mut waking: BTreeMap<(ScarfId, EventKind), Vec<Arc<dyn Rule>>> = BTreeMap::new();
+        for scarf in &scarves {
+            for rule in &scarf.rules {
+                for kind in rule.wakes_on().iter().collect::<BTreeSet<_>>() {
+                    waking.entry((scarf.id.clone(), *kind)).or_default().push(rule.clone());
+                }
+            }
+        }
+        let judging = waking.keys().find(|(_, kind)| *kind == EventKind::Judge).map(|(scarf, _)| scarf.clone());
+        let picks = scarves.into_iter().map(|scarf| (scarf.id, scarf.tools)).collect();
+        RuleTable { picks, waking, judging, defaults }
     }
 
     /// The rules of `scarf` that wake on `kind`, in the scarf's order.
     pub(crate) fn waking(&self, scarf: &ScarfId, kind: EventKind) -> Vec<Arc<dyn Rule>> {
-        let rules = self.scarves.get(scarf).map(|worn| worn.rules.as_slice()).unwrap_or_default();
-        rules.iter().filter(|rule| rule.wakes_on().contains(&kind)).cloned().collect()
+        self.waking.get(&(scarf.clone(), kind)).cloned().unwrap_or_default()
     }
 
-    /// The scarf whose rule answers judge events.
+    /// The scarf whose rule answers judge events: the first by id.
     pub(crate) fn judging(&self) -> Option<&ScarfId> {
-        self.scarves.values().find(|scarf| scarf.rules.iter().any(|rule| rule.wakes_on().contains(&EventKind::Judge))).map(|scarf| &scarf.id)
+        self.judging.as_ref()
+    }
+
+    /// The tools `scarf` picks; none for a scarf the table does not hold.
+    pub(crate) fn picks(&self, scarf: &ScarfId) -> &[ToolId] {
+        self.picks.get(scarf).map(Vec::as_slice).unwrap_or_default()
     }
 
     pub(crate) fn default(&self, id: &SettingId) -> Option<&Value> {

@@ -4,6 +4,8 @@
 
 mod common;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use common::*;
@@ -12,7 +14,7 @@ use futures::future::{join, ready};
 use serde_json::json;
 use tend_runtime::{RUN_DEADLINE, SLOW_STEP};
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Event, EventKind, Outcome, RefusalKind, Tool};
+use tend_sdk::{BoxFuture, Cx, Event, EventKind, Outcome, RefusalKind, Rule, RuleId, Tool};
 
 /// A tool that answers once `after` has passed on the world's clock.
 fn slow(after: Duration) -> std::sync::Arc<dyn Tool> {
@@ -160,4 +162,97 @@ fn a_cancelled_run_ends_failed_gone_and_the_call_it_waited_on_with_it() {
     let [(_, Outcome::Failed(refusal))] = ran.as_slice() else { panic!("{ran:?}") };
     assert_eq!(refusal.kind, RefusalKind::Gone);
     assert!(bed.runtime.runs().is_empty(), "the call the run waited on outlived it");
+}
+
+/// A rule that waits `after` on the world's clock inside the step it names "reading the ledger".
+fn reads_the_ledger(after: Duration) -> Arc<dyn Rule> {
+    fixture::rule("ledger", &[EventKind::Started], move |cx, _| {
+        async move {
+            let world = cx.world().clone();
+            cx.step("reading the ledger", world.timers.sleep_until(world.clock.now() + after)).await;
+            Outcome::Settled
+        }
+        .boxed()
+    })
+}
+
+// traces: D3 keep "A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting"
+#[test]
+fn a_step_the_rule_names_itself_logs_one_line_past_thirty_seconds_and_keeps_waiting() {
+    let bed = bed(vec![], vec![scarf("keeper", &[], vec![reads_the_ledger(Duration::from_secs(40))])], FakeJudge::answering(allow()));
+    let clock = bed.fake.clock.clone();
+    let advance = async move {
+        yield_now().await;
+        clock.advance(Duration::from_secs(31));
+        yield_now().await;
+        clock.advance(Duration::from_secs(10));
+    };
+
+    let ((ran, ()), logs) = logged(|| run(join(bed.runtime.emit(&caller("s-1", "keeper"), Event::Started), advance)));
+
+    assert_eq!(ran, vec![(id("ledger"), Outcome::Settled)]);
+    assert_eq!(lines(&logs, "WARN", "rule ledger of keeper on Started: reading the ledger waited past 30 s").len(), 1, "{logs:?}");
+}
+
+// traces: D3 keep "an overrun names the step it was at"
+#[test]
+fn an_overrun_names_the_step_the_rule_named() {
+    let bed = bed(vec![], vec![scarf("keeper", &[], vec![reads_the_ledger(Duration::from_secs(3600))])], FakeJudge::answering(allow()));
+    let clock = bed.fake.clock.clone();
+    let advance = async move {
+        yield_now().await;
+        clock.advance(RUN_DEADLINE);
+    };
+
+    let ((ran, ()), logs) = logged(|| run(join(bed.runtime.emit(&caller("s-1", "keeper"), Event::Started), advance)));
+
+    assert!(matches!(ran.as_slice(), [(_, Outcome::Failed(_))]), "{ran:?}");
+    assert_eq!(lines(&logs, "WARN", "waited past 180 s at reading the ledger").len(), 1, "{logs:?}");
+}
+
+/// A rule that counts how often its wake-up kinds are read and how often it runs.
+struct Counted {
+    rule: Arc<dyn Rule>,
+    reads: Arc<AtomicUsize>,
+    runs: Arc<AtomicUsize>,
+}
+
+impl Rule for Counted {
+    fn id(&self) -> RuleId {
+        self.rule.id()
+    }
+
+    fn wakes_on(&self) -> &[EventKind] {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.rule.wakes_on()
+    }
+
+    fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        self.rule.run(cx, event)
+    }
+}
+
+// traces: D3 keep "Settled assignments and receipts are indexed by route once per revision; a rule touches only its own route"
+#[test]
+fn rules_are_indexed_by_route_once_and_an_event_reads_and_runs_only_its_own_routes_rules() {
+    let (reads, runs) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let note = |n: usize| -> Arc<dyn Rule> {
+        let rule = fixture::rule(&format!("note-{n}"), &[EventKind::Started, EventKind::Started], |cx, _| {
+            cx.store().put(cx.caller().scarf.as_str(), json!(true)).unwrap();
+            ready(Outcome::Settled).boxed()
+        });
+        Arc::new(Counted { rule, reads: reads.clone(), runs: runs.clone() })
+    };
+    let scarves = (0..300).map(|s| scarf(&format!("route-{s}"), &[], (0..11).map(note).collect())).collect();
+    let bed = bed(vec![], scarves, FakeJudge::answering(allow()));
+    assert_eq!(reads.load(Ordering::SeqCst), 3300, "the table did not read each rule's wake-ups once when built");
+
+    let ran: Vec<_> = (0..50).flat_map(|_| run(bed.runtime.emit(&caller("s-1", "route-7"), Event::Started))).collect();
+
+    assert_eq!(reads.load(Ordering::SeqCst), 3300, "an event read the rules again");
+    assert_eq!(ran.len(), 50 * 11, "a rule ran twice for one event, or not at all");
+    assert_eq!(runs.load(Ordering::SeqCst), 50 * 11, "a rule of another route ran");
+    assert_eq!(bed.runtime.cx(caller("s-2", "route-7")).store().keys(), vec!["route-7".to_owned()]);
+    assert!(bed.runtime.cx(caller("s-3", "route-8")).store().keys().is_empty(), "a rule touched another route's store");
 }
