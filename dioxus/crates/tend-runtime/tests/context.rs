@@ -29,7 +29,7 @@ fn a_tool_and_a_rule_read_the_defaults_their_toolset_and_scarf_declare() {
     });
     let mut worker: Scarf = scarf("worker", &["reads"], vec![notes]);
     worker.settings = vec![setting("quiet", json!(true))];
-    let runtime = bed_of(vec![toolset], vec![worker], FakeJudge::answering(allow())).runtime;
+    let runtime = bed_of(vec![toolset], vec![worker], None, FakeJudge::answering(allow())).runtime;
 
     let read = run(runtime.call(caller("s-1", "worker"), &id("reads"), json!({})));
     run(runtime.emit(&caller("s-1", "worker"), Event::Started));

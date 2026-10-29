@@ -35,7 +35,7 @@ struct OnRuntime {
 fn runtime(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> OnRuntime {
     let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
     let ports = ports(Arc::new(Picks(scarves.clone())), Arc::new(FakeJudge::answering(allow())), &FakeRoster::new(Vec::new()), &FakeRepo::default(), verbs);
-    let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(toolsets), RuleTable::new(scarves), ports);
+    let runtime = Runtime::new(FakeWorld::new().world, ToolTable::new(toolsets), RuleTable::new(scarves, None).unwrap(), ports);
     OnRuntime { runtime, minted: AtomicU64::new(0) }
 }
 

@@ -205,8 +205,8 @@ impl Host for RunHost {
         self.stepped(format!("pushing to {}", p.to.as_str()), self.push_from_worktree(cx, p))
     }
 
-    fn verdict<'a>(&'a self, _cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer> {
-        ready(self.inner.settle(check, v)).boxed()
+    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer> {
+        ready(self.inner.settle(check, v, &cx.caller().who)).boxed()
     }
 
     fn step<'a>(&'a self, _cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {

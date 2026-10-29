@@ -10,7 +10,7 @@ use common::*;
 use futures::FutureExt;
 use futures::future::{join, ready};
 use serde_json::json;
-use tend_runtime::Runtime;
+use tend_runtime::{RuleTable, Runtime};
 use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::{Answer, At, CheckId, Event, EventKind, Gated, GatedCall, Hand, Outcome, Refusal, RefusalKind, Rule, Verdict};
 
@@ -35,22 +35,44 @@ fn judges(verdict: Verdict) -> Arc<dyn Rule> {
     })
 }
 
+/// A runtime whose `gatekeeper`, named to answer judge events, wears `rules`.
 fn checker_over(rules: Vec<Arc<dyn Rule>>) -> Runtime {
-    bed(vec![], vec![scarf("worker", &[], vec![]), scarf("gatekeeper", &[], rules)], FakeJudge::answering(allow())).runtime
+    let scarves = vec![scarf("worker", &[], vec![]), scarf("gatekeeper", &[], rules)];
+    bed_of(vec![fixture::toolset(vec![])], scarves, Some(id("gatekeeper")), FakeJudge::answering(allow())).runtime
 }
 
+// traces: D3 keep "is refused when it is built, never resolved by iteration order"
 #[test]
-fn the_scarf_whose_rule_wakes_on_the_judge_event_answers_the_check() {
-    let refuse = Verdict::Refuse { reason: "it deletes the build".to_owned(), by: Hand::Tend };
-    let runtime = checker_over(vec![judges(refuse.clone())]);
+fn a_table_whose_judge_rules_are_not_exactly_the_named_scarfs_is_refused_when_built() {
+    let judging = || vec![scarf("auditor", &[], vec![judges(allow())]), scarf("gatekeeper", &[], vec![judges(allow())])];
+    let only_auditor = || vec![scarf("auditor", &[], vec![judges(allow())]), scarf("gatekeeper", &[], vec![])];
+
+    let two = RuleTable::new(judging(), Some(id("gatekeeper")));
+    let unnamed = RuleTable::new(only_auditor(), None);
+    let misnamed = RuleTable::new(only_auditor(), Some(id("gatekeeper")));
+
+    for built in [two, unnamed, misnamed] {
+        let Err(refusal) = built else { panic!("the table was built") };
+        assert_eq!(refusal.kind, RefusalKind::Invalid);
+        assert!(refusal.why.contains("auditor"), "{}", refusal.why);
+    }
+}
+
+// traces: D3 keep "The scarf that answers judge events is named by R2"
+// traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
+#[test]
+fn the_scarf_r2_names_answers_the_check_by_its_rules_hand_not_the_one_the_verdict_names() {
+    let refuse = |by| Verdict::Refuse { reason: "it deletes the build".to_owned(), by };
+    let runtime = checker_over(vec![judges(refuse(Hand::Person))]);
 
     let verdict = run(runtime.checker().check(gated("check-1")));
 
-    assert_eq!(verdict, refuse);
+    assert_eq!(verdict, refuse(Hand::Tend));
 }
 
+// traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
 #[test]
-fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended() {
+fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_reviewers_hand() {
     let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned() })).boxed());
     let runtime = checker_over(vec![parks]);
     let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
@@ -61,7 +83,7 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended() {
     };
     let (verdict, settled) = run(join(runtime.checker().check(gated("check-1")), later));
 
-    assert_eq!(verdict, allow());
+    assert_eq!(verdict, Verdict::Allow { by: Hand::Session(id("s-9")) });
     assert_eq!(settled, done("settled", json!("check-1")));
 }
 
@@ -83,14 +105,14 @@ fn a_verdict_on_a_settled_check_is_gone_and_on_no_check_unknown() {
 }
 
 #[test]
-fn a_check_the_gate_gave_up_on_answers_a_late_verdict_gone() {
+fn a_check_the_gate_gave_up_on_answers_a_late_verdict_gone_and_an_unknown_one_names_no_waiting_check() {
     let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned() })).boxed());
     let runtime = checker_over(vec![parks]);
     let checker = runtime.checker();
     let mut check = checker.check(gated("check-1"));
     assert!((&mut check).now_or_never().is_none());
     let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
-    assert_eq!(kind(&run(run_verdict(&reviewer, "check-2", allow()))), &RefusalKind::Unknown { closest: vec!["check-1".to_owned()] });
+    assert_eq!(kind(&run(run_verdict(&reviewer, "check-2", allow()))), &RefusalKind::Unknown { closest: vec![] });
 
     drop(check);
 
@@ -103,7 +125,7 @@ fn with_no_scarf_to_judge_or_a_judge_rule_that_fails_the_check_is_unavailable() 
         ready(Outcome::Failed(Refusal { kind: RefusalKind::Unreachable, why: "the reviewer is gone".to_owned() })).boxed()
     });
 
-    let nobody = run(checker_over(vec![]).checker().check(gated("check-1")));
+    let nobody = run(bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow())).runtime.checker().check(gated("check-1")));
     let broken = run(checker_over(vec![fails]).checker().check(gated("check-1")));
 
     assert!(matches!(nobody, Verdict::Unavailable { .. }), "{nobody:?}");

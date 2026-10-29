@@ -2,7 +2,7 @@
 //! admitted, then judged, then run, always in that order. Each call and each rule run is one run
 //! the runtime lists and owns: a cancel or a shutdown drops it where it waits, a rule run has a
 //! deadline and names the step it waits on, and a panic ends only its own run. The runtime also
-//! fills C5's `Checker`: the gate's question goes to the scarf whose rule wakes on the judge event.
+//! fills C5's `Checker`: the gate's question goes to the scarf R2 names to answer judge events.
 //! The verbs other modules own go to the ports R2 hands in: pushes to the repository from the
 //! pusher's worktree, everything else to `Verbs`.
 

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::Value;
-use tend_sdk::{EventKind, Rule, Scarf, ScarfId, SecretDecl, SettingDecl, SettingId, Tool, ToolId, Toolset};
+use tend_sdk::{EventKind, Refusal, RefusalKind, Rule, Scarf, ScarfId, SecretDecl, SettingDecl, SettingId, Tool, ToolId, Toolset};
 
 fn defaults<'a>(settings: impl Iterator<Item = &'a SettingDecl>, secrets: impl Iterator<Item = &'a SecretDecl>) -> BTreeMap<SettingId, Value> {
     settings.map(|s| (s.id.clone(), s.default.clone())).chain(secrets.map(|s| (s.id.clone(), Value::Null))).collect()
@@ -53,7 +53,12 @@ pub struct RuleTable {
 }
 
 impl RuleTable {
-    pub fn new(scarves: Vec<Scarf>) -> RuleTable {
+    /// Indexes `scarves`, with `judging` as the one scarf whose rules answer judge events.
+    ///
+    /// # Errors
+    /// `Invalid` when the scarves that wake on `Judge` are not exactly `judging`: two of them, one
+    /// R2 did not name, or a named one with no judge rule.
+    pub fn new(scarves: Vec<Scarf>, judging: Option<ScarfId>) -> Result<RuleTable, Refusal> {
         let defaults = defaults(scarves.iter().flat_map(|s| &s.settings), scarves.iter().flat_map(|s| &s.secrets));
         let mut waking: BTreeMap<(ScarfId, EventKind), Vec<Arc<dyn Rule>>> = BTreeMap::new();
         for scarf in &scarves {
@@ -63,9 +68,15 @@ impl RuleTable {
                 }
             }
         }
-        let judging = waking.keys().find(|(_, kind)| *kind == EventKind::Judge).map(|(scarf, _)| scarf.clone());
+        let judges: Vec<&ScarfId> = waking.keys().filter(|(_, kind)| *kind == EventKind::Judge).map(|(scarf, _)| scarf).collect();
+        if !judges.iter().copied().eq(judging.as_ref()) {
+            let named = judging.as_ref().map_or_else(|| "none".to_owned(), ToString::to_string);
+            let woken = if judges.is_empty() { "none".to_owned() } else { judges.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ") };
+            let why = format!("R2 names {named} to answer judge events, but the scarves that wake on Judge are {woken}");
+            return Err(Refusal { kind: RefusalKind::Invalid, why });
+        }
         let picks = scarves.into_iter().map(|scarf| (scarf.id, scarf.tools)).collect();
-        RuleTable { picks, waking, judging, defaults }
+        Ok(RuleTable { picks, waking, judging, defaults })
     }
 
     /// The rules of `scarf` that wake on `kind`, in the scarf's order.
@@ -73,7 +84,7 @@ impl RuleTable {
         self.waking.get(&(scarf.clone(), kind)).cloned().unwrap_or_default()
     }
 
-    /// The scarf whose rule answers judge events: the first by id.
+    /// The scarf whose rules answer judge events, as R2 named it.
     pub(crate) fn judging(&self) -> Option<&ScarfId> {
         self.judging.as_ref()
     }

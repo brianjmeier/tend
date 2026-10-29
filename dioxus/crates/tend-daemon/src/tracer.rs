@@ -58,5 +58,6 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
         repo,
         toolsets: vec![Toolset { tools: vec![Arc::new(Echo { id: ToolId::parse(ECHO)? })], settings: Vec::new(), secrets: Vec::new() }],
         scarves: Vec::new(),
+        judging: None,
     })
 }

@@ -14,7 +14,7 @@ use futures::future::{join, ready};
 use serde_json::json;
 use tend_runtime::{RUN_DEADLINE, SLOW_STEP};
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{BoxFuture, Cx, Event, EventKind, Outcome, RefusalKind, Rule, RuleId, Tool};
+use tend_sdk::{BoxFuture, Control, Cx, Event, EventKind, Outcome, RefusalKind, Rule, RuleId, SettingDecl, Tool};
 
 /// A tool that answers once `after` has passed on the world's clock.
 fn slow(after: Duration) -> std::sync::Arc<dyn Tool> {
@@ -118,18 +118,26 @@ fn a_rule_that_panics_fails_logged_once_while_the_other_runs_settle() {
         let _limit: u32 = cx.setting(&id("undeclared"));
         ready(Outcome::Settled).boxed()
     });
+    let typed = fixture::rule("typed", &[EventKind::Started], |cx, _| {
+        let _quiet: u32 = cx.setting(&id("quiet"));
+        ready(Outcome::Settled).boxed()
+    });
     let fine = fixture::rule("fine", &[EventKind::Started], |cx, _| {
         cx.store().put("ran", json!(true)).unwrap();
         ready(Outcome::Settled).boxed()
     });
-    let bed = bed(vec![], vec![scarf("worker", &[], vec![wrong, fine])], FakeJudge::answering(allow()));
+    let mut worker = scarf("worker", &[], vec![wrong, typed, fine]);
+    worker.settings = vec![SettingDecl { id: id("quiet"), label: "quiet".to_owned(), default: json!(true), control: Control::Toggle }];
+    let bed = bed(vec![], vec![worker], FakeJudge::answering(allow()));
 
     let (ran, logs) = logged(|| run(bed.runtime.emit(&caller("s-1", "worker"), Event::Started)));
 
-    let [(first, Outcome::Failed(refusal)), (second, Outcome::Settled)] = ran.as_slice() else { panic!("{ran:?}") };
-    assert_eq!((first.as_str(), second.as_str()), ("wrong", "fine"));
-    assert!(refusal.why.contains("nothing declares the setting undeclared"), "{refusal:?}");
+    let [(first, Outcome::Failed(undeclared)), (second, Outcome::Failed(mistyped)), (third, Outcome::Settled)] = ran.as_slice() else { panic!("{ran:?}") };
+    assert_eq!((first.as_str(), second.as_str(), third.as_str()), ("wrong", "typed", "fine"));
+    assert!(undeclared.why.contains("nothing declares the setting undeclared"), "{undeclared:?}");
+    assert!(mistyped.why.contains("the setting quiet is declared as another type"), "{mistyped:?}");
     assert_eq!(lines(&logs, "ERROR", "rule wrong of worker on Started panicked").len(), 1, "{logs:?}");
+    assert_eq!(lines(&logs, "ERROR", "rule typed of worker on Started panicked").len(), 1, "{logs:?}");
     assert_eq!(bed.runtime.cx(caller("s-2", "worker")).store().get("ran"), Some(json!(true)));
 }
 

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, fixture};
-use tend_sdk::{Admit, Answer, Caller, Done, Hand, Judge, Refusal, RefusalKind, Rule, Scarf, Tool, Toolset, Verdict};
+use tend_sdk::{Admit, Answer, Caller, Done, Hand, Judge, Refusal, RefusalKind, Rule, Scarf, ScarfId, Tool, Toolset, Verdict};
 
 pub fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
     text.parse().unwrap()
@@ -76,17 +76,18 @@ pub fn ports(admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, roster: &FakeRoster, 
 /// A runtime over a fake world, admitting every call and judging each with `judge`; every verb
 /// it hands on is answered `done`.
 pub fn bed(tools: Vec<Arc<dyn Tool>>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed {
-    bed_of(vec![fixture::toolset(tools)], scarves, judge)
+    bed_of(vec![fixture::toolset(tools)], scarves, None, judge)
 }
 
-pub fn bed_of(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judge: FakeJudge) -> Bed {
+/// A runtime as `bed` builds one, over `toolsets`, with `judging` answering judge events.
+pub fn bed_of(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judging: Option<ScarfId>, judge: FakeJudge) -> Bed {
     let fake = FakeWorld::new();
     let admit = Arc::new(FakeAdmit::default());
     let judge = Arc::new(judge);
     let (roster, repo) = (FakeRoster::new(Vec::new()), FakeRepo::default());
     let verbs = Arc::new(FakeVerbs::answering(done("acted", json!(true))));
     let ports = ports(admit.clone(), judge.clone(), &roster, &repo, verbs.clone());
-    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves), ports);
+    let runtime = Runtime::new(fake.world.clone(), ToolTable::new(toolsets), RuleTable::new(scarves, judging).unwrap(), ports);
     Bed { fake, admit, judge, roster, repo, verbs, runtime }
 }
 

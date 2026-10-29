@@ -46,6 +46,8 @@ pub struct Parts {
     pub repo: Arc<dyn Repo>,
     pub toolsets: Vec<Toolset>,
     pub scarves: Vec<Scarf>,
+    /// The scarf whose rules answer the gate's judge events; none while no scarf judges.
+    pub judging: Option<ScarfId>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -54,6 +56,8 @@ pub enum ComposeFault {
     Serve(#[from] ServeFault),
     #[error("the daemon stopped serving: {0}")]
     Stopped(String),
+    #[error("the rule table is refused: {}", .0.why)]
+    Rules(Refusal),
 }
 
 /// A composed daemon, serving on its install's socket. Dropping it stops serving.
@@ -89,7 +93,8 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let tools = tools_of(&parts.toolsets);
     let sessions = Sessions::new(w.clone(), &install, &parts);
     let ports = Ports { admit: parts.admit, judge: parts.judge, sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
-    let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), RuleTable::new(parts.scarves), ports);
+    let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
+    let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), rules, ports);
 
     let mut server = Server::new(parts.build, sessions.clone());
     server.stream(sessions.board());
