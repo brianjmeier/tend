@@ -1165,6 +1165,8 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/pi.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
 - Must keep: LiteLLM's budget 429 decodes as a spent window, any other 429 as `rate_limited`, a 401 or an expired key as `signed_out` (d711ea5a8, UPK-202).
+- Must keep: Pi's commands are held by a small Pi extension the launch loads by absolute path: on every `tool_call` it runs the helper's `hook` job and throws on a refusal, on any failure and on its own timer, since Pi waits on a handler without one. The extension carries no tools (spike 7).
+- Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
 - Test: Pi's "already processing" refusal decodes as `Busy`, and the prompt is sent again once the turn ends (b0b5a77ab, UPK-198; optional).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
@@ -1181,8 +1183,10 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Owner: K5 · reviewed by K6, K9
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/claude-code.ts:66,142`, `apps/cli/src/hook.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Must keep: Claude Code is launched with its `PreToolUse` hook in exec form (`command` and `args`) and `onFailure: "block"`, so a hook that times out or cannot start blocks the command; a gated launch on a Claude Code older than 2.1.295 is refused with the version it needs (spike 7).
+- Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
-- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
+- Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture; a hook wired as `tend hook claude-code || exit 2` with a `timeout`, which lets the command run when Claude Code kills the hook (spike 7)
 
 #### P3 `codex` · core · M · wave 1
 
@@ -1211,6 +1215,8 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Owner: K5 · reviewed by K6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/opencode.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Must keep: OpenCode's commands are held by a small plugin the launch names by absolute path in `OPENCODE_CONFIG_CONTENT`: `tool.execute.before` runs the helper's `hook` job and rejects on a refusal, on any failure and on its own timer, since OpenCode waits on it without one; the program's own setup is never written (spike 7).
+- Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
@@ -1288,7 +1294,7 @@ pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn hand
 - Ports: `D/transport/daemon-server.ts`, `answer-frames.ts`, `encoded-events.ts`, `apps/cli/src/mcp.ts` (server half) · rows port-skew, fix-phone-line (resume from a revision), fix-mcp
 - Must keep: The tool list per session is versioned and its answer encoded once per version; a session is told `tools/list_changed` only when its own list changes (reconnect, a move, a handover onto a build with other tools), never because another session or a board changed (R-356); the daemon's own reads of a listing are peeks, never a client's listing; a session whose last listing lacks its scarf's tools shows "can't reach its tools" on its row (fa94e4649, UPK-206).
 - Must keep: A `tools/call` names a tool in that session's current listing or is refused `Unknown`; a name is never parsed into a tool id the listing does not hold.
-- Must keep: Procedures and the board stream answer only the app's credential; a session's credential reaches the MCP endpoint and nothing else, so an agent cannot call a procedure past admission and the gate.
+- Must keep: Procedures and the board stream answer only the app's credential; a session's credential reaches the MCP endpoint and the gate behind its hook (`permissions.judge`) and nothing else, so an agent cannot call a procedure past admission and the gate.
 - Test: Five helpers see 100 board changes and make no `tools/list` call; a change to one session's tools costs that session's helper exactly one listing and the others none (R-356).
 - Test: No procedure answers a growing collection whole on every call: a list answer carries its revision, a caller that already holds it is answered `Unchanged`, and a list without a bound (ended sessions, log groups, reports) is paged; with 1,000 ended sessions a repeated call at the same revision answers in under 1 KB (R-359).
 - Must not migrate: Streams that restart from a whole snapshot
@@ -1312,9 +1318,9 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a rule touches only its own route (b92424153, UPK-212).
 - Must keep: The runtime owns the shutting-down fact (c1e708ec3).
 - Must keep: A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting; an overrun names the step it was at (UPK-236).
-- Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run `Failed` with the panic's message logged once; the daemon and every other run keep going.
+- Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run (a rule `Failed`, a tool call `Refused` `Unreachable`) with the panic's message logged once; the daemon and every other run keep going.
 - Must keep: A settled verdict's `by` is the settling caller's hand, never a value the verdict carries.
-- Must keep: The scarf that answers judge events is named by R2; a table in which two scarves wake on `Judge` is refused when it is built, never resolved by iteration order.
+- Must keep: The scarf that answers judge events is named by R2; a table whose scarves waking on `Judge` are not exactly the one R2 names is refused when it is built, never resolved by iteration order.
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
 
