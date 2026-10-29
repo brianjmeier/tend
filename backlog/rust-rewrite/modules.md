@@ -528,7 +528,8 @@ pub trait Clock: Send + Sync { fn now(&self) -> Instant; fn wall(&self) -> At; }
 pub trait Timers: Send + Sync { fn sleep_until(&self, at: Instant) -> BoxFuture<'static, ()>; }
 pub trait Ids: Send + Sync { fn mint(&self) -> Id; }
 pub trait Processes: Send + Sync { fn run(&self, cmd: Command) -> BoxFuture<'_, Output>; fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
-    fn kill(&self, group: &GroupId) -> bool; }   // a group known only by its stored id (an owner after a restart); answers whether it killed a running group
+    fn kill(&self, group: &GroupId) -> bool; }   // a group known only by its stored id (an owner after a restart); answers whether it killed a running group, and false, signalling nothing, for an id from another boot
+pub struct GroupId { pgid: u32, boot: i64 }   // minted only by `group`, with the boot it was minted in; stored as its `Display` text, read back by `parse`
 pub trait Files: Send + Sync { fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>>; fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>; /* list, rename, remove */ }
 pub trait Http: Send + Sync { fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>>; }
 pub struct World { pub clock: Arc<dyn Clock>, pub timers: Arc<dyn Timers>, pub ids: Arc<dyn Ids>, pub processes: Arc<dyn Processes>, pub files: Arc<dyn Files>, pub http: Arc<dyn Http> }
@@ -539,9 +540,10 @@ pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher
 
 - `crates/tend-world` · depends on nothing
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir.
+- Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir. `FakeProcesses::reboot()` ends every group and starts pgids over in a new boot.
 - Ports: `D/runtime/timers.ts`, `D/conversations/process-groups.ts`
 - Must keep: A development build derives its `Install` from its checkout: its own data directory and ports from a hash of the checkout path, so worktree builds run beside each other and beside both installed apps without colliding.
+- Must keep: A process group's id carries the boot it was minted in: `kill` with an id from another boot answers false and signals nothing, even when a group holds that pgid now.
 - Test: Two `Install`s derived from two checkout paths share no directory, socket, port or launchd label with each other or with the installed `dev.tend`.
 - Must not migrate: Every real-clock or global `sleep` call site in TS (inject-io-interfaces); any path, label or port shared with the TS app
 

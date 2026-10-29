@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::FutureExt;
 use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::time::{ClockId, clock_gettime};
 use tokio::io::AsyncWriteExt;
 
 use crate::{
@@ -23,7 +24,7 @@ pub(crate) fn world() -> World {
         clock: time.clone(),
         timers: time,
         ids: Arc::new(RealIds),
-        processes: Arc::new(RealProcesses),
+        processes: Arc::new(RealProcesses { boot: boot() }),
         files: Arc::new(RealFiles { written: AtomicU64::new(0) }),
         http: Arc::new(RealHttp { client: reqwest::Client::new() }),
     }
@@ -61,7 +62,24 @@ impl Ids for RealIds {
     }
 }
 
-struct RealProcesses;
+struct RealProcesses {
+    /// When this machine booted, in seconds since the epoch, read once.
+    boot: i64,
+}
+
+/// How far two readings of one boot may differ: each is the wall clock less the time since boot,
+/// and the wall clock may be stepped between them.
+const BOOT_JITTER_S: u64 = 5;
+
+/// When this machine booted, in seconds since the epoch: the wall clock less the time since boot,
+/// sleep included (Apple's monotonic clock counts sleep; elsewhere the boot-time clock does).
+fn boot() -> i64 {
+    #[cfg(target_vendor = "apple")]
+    const SINCE_BOOT: ClockId = ClockId::Monotonic;
+    #[cfg(not(target_vendor = "apple"))]
+    const SINCE_BOOT: ClockId = ClockId::Boottime;
+    clock_gettime(ClockId::Realtime).tv_sec - clock_gettime(SINCE_BOOT).tv_sec
+}
 
 fn command(cmd: &Command) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(&cmd.program);
@@ -128,7 +146,7 @@ impl GroupHandle for RealGroup {
 
 /// The pid the group with this id is signalled through. Never pid 1: `kill(-1)` signals every process.
 fn leader(group: &GroupId) -> Option<Pid> {
-    i32::try_from(group.0).ok().and_then(Pid::from_raw).filter(|pid| !pid.is_init())
+    i32::try_from(group.pgid).ok().and_then(Pid::from_raw).filter(|pid| !pid.is_init())
 }
 
 impl Processes for RealProcesses {
@@ -141,14 +159,14 @@ impl Processes for RealProcesses {
             let spawned = command(&cmd).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
             let child = spawned.map_err(|error| fault_of(&cmd.program, &error))?;
             let pid = child.id().ok_or_else(|| SpawnFault::Other(format!("{} ended before it had a pid", cmd.program.display())))?;
-            let id = GroupId(pid);
+            let id = GroupId { pgid: pid, boot: self.boot };
             Ok(Group::new(id, Box::new(RealGroup { child, leader: leader(&id) })))
         }
         .boxed()
     }
 
     fn kill(&self, group: &GroupId) -> bool {
-        leader(group).is_some_and(|leader| kill_process_group(leader, Signal::KILL).is_ok())
+        group.boot.abs_diff(self.boot) <= BOOT_JITTER_S && leader(group).is_some_and(|leader| kill_process_group(leader, Signal::KILL).is_ok())
     }
 }
 
@@ -261,7 +279,7 @@ mod tests {
     // Through the port, a guard that let pid 1 by would signal every process this user owns.
     #[test]
     fn no_group_is_signalled_through_pid_0_pid_1_or_a_pid_that_cannot_be() {
-        assert_eq!([0, 1, u32::MAX].map(|id| leader(&GroupId(id))), [None, None, None]);
-        assert!(leader(&GroupId(4242)).is_some());
+        assert_eq!([0, 1, u32::MAX].map(|pgid| leader(&GroupId { pgid, boot: 0 })), [None, None, None]);
+        assert!(leader(&GroupId { pgid: 4242, boot: 0 }).is_some());
     }
 }

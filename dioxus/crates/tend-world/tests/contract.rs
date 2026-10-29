@@ -14,6 +14,7 @@ fn ok(body: &'static str) -> Result<HttpResponse, tend_world::HttpFault> {
     Ok(HttpResponse { status: 200, headers: Vec::new(), body: Bytes::from_static(body.as_bytes()) })
 }
 
+// traces: C3 keep "A process group's id carries the boot it was minted in"
 #[tokio::test]
 async fn the_fake_world_keeps_the_contract() {
     let fake = World::fake();
@@ -52,6 +53,7 @@ async fn serve() -> String {
     format!("http://{address}")
 }
 
+// traces: C3 keep "A process group's id carries the boot it was minted in"
 #[tokio::test(flavor = "multi_thread")]
 async fn the_real_world_keeps_the_contract() {
     let world = World::real();

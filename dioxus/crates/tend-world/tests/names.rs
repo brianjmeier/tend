@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use tend_world::{Branch, CommitId, MachineId, RefName};
+use tend_world::{Branch, CommitId, GroupId, MachineId, RefName};
 
 #[test]
 fn a_branch_ref_commit_or_machine_outside_its_grammar_is_refused() {
@@ -28,4 +28,12 @@ fn a_branch_ref_commit_or_machine_outside_its_grammar_is_refused() {
 #[test]
 fn a_branch_names_its_full_ref() {
     assert_eq!(Branch::parse("main").unwrap().refname(), RefName::parse("refs/heads/main").unwrap());
+}
+
+#[test]
+fn a_stored_group_id_reads_back_and_text_outside_its_grammar_is_refused() {
+    assert_eq!(GroupId::parse("4242@1767603600").unwrap().to_string(), "4242@1767603600");
+    for bad in ["", "4242", "@1767603600", "4242@", "pid@1767603600", "4242@boot", "4242@1@2", "-1@1767603600", "4294967296@1"] {
+        assert!(GroupId::parse(bad).is_err(), "{bad:?} passed as a group id");
+    }
 }

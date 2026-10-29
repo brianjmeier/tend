@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use futures::FutureExt;
-use tend_world::{Bytes, Command, Exit, FakeWorld, HttpFault, HttpRequest, HttpResponse, Method, Script, World};
+use tend_world::{Bytes, Command, Exit, FakeWorld, GroupId, HttpFault, HttpRequest, HttpResponse, Method, Script, World};
 
 // traces: C3 not "Every real-clock or global `sleep` call site in TS"
 #[test]
@@ -52,6 +52,23 @@ async fn a_group_killed_by_its_id_alone_is_no_longer_live() {
     assert!(fake.world.processes.kill(&group.id()));
 
     assert!(fake.processes.live().is_empty(), "a group killed by its id kept running");
+}
+
+#[tokio::test]
+async fn after_a_reboot_an_id_kept_from_before_kills_nothing_not_even_the_group_that_took_its_pgid() {
+    let fake = World::fake();
+    fake.processes.script("/bin/agent", Script::Runs);
+    let mut before = fake.world.processes.group(Command::new("/bin/agent", "/work")).await.unwrap();
+    let kept = before.id();
+
+    fake.processes.reboot();
+    let after = fake.world.processes.group(Command::new("/bin/agent", "/work")).await.unwrap();
+
+    let pgid = |id: GroupId| id.to_string().split_once('@').map(|(pgid, _)| pgid.to_owned());
+    assert_eq!(pgid(after.id()), pgid(kept), "the new boot's group did not take the kept id's pgid");
+    assert_eq!(before.wait().await, Exit::Signal(9), "a group outlived the reboot");
+    assert!(!fake.world.processes.kill(&kept), "an id from before the reboot killed a group");
+    assert_eq!(fake.processes.live(), vec![after.id()]);
 }
 
 #[tokio::test]

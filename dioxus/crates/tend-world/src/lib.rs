@@ -131,12 +131,30 @@ pub enum SpawnFault {
     Other(String),
 }
 
-/// A process group's id (its leader's pid on a real machine).
+/// A process group's id: its leader's pid and the boot it was minted in, so an id kept past a
+/// reboot never names the group that holds its pgid since. Only `Processes::group` mints one; it is
+/// stored as its `Display` text and read back by `parse`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct GroupId(pub u32);
+pub struct GroupId {
+    pgid: u32,
+    boot: i64,
+}
+
+impl GroupId {
+    pub fn parse(text: &str) -> Result<GroupId, NameError> {
+        let read = |(pgid, boot): (&str, &str)| Some(GroupId { pgid: pgid.parse().ok()?, boot: boot.parse().ok()? });
+        text.split_once('@').and_then(read).ok_or_else(|| NameError { kind: "process group id", text: text.to_owned() })
+    }
+}
+
+impl fmt::Display for GroupId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}@{}", self.pgid, self.boot)
+    }
+}
 
 /// What a `Processes` adapter hands a `Group`.
-pub trait GroupHandle: Send {
+pub(crate) trait GroupHandle: Send {
     fn wait(&mut self) -> BoxFuture<'_, Exit>;
     /// Kills every process in the group, without waiting.
     fn kill_now(&mut self);
@@ -149,7 +167,7 @@ pub struct Group {
 }
 
 impl Group {
-    pub fn new(id: GroupId, handle: Box<dyn GroupHandle>) -> Group {
+    pub(crate) fn new(id: GroupId, handle: Box<dyn GroupHandle>) -> Group {
         Group { id, handle }
     }
 
@@ -188,7 +206,7 @@ pub trait Processes: Send + Sync {
     fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
     /// Kills every process in the group with this id, without waiting, and answers whether it
     /// killed a running group. An owner that kept only the id, as one does after a restart, ends
-    /// its group so.
+    /// its group so. An id from another boot kills nothing and answers false.
     fn kill(&self, group: &GroupId) -> bool;
 }
 

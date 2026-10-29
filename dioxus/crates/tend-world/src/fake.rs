@@ -120,6 +120,7 @@ struct ProcessState {
     ran: Vec<Command>,
     groups: BTreeMap<GroupId, GroupState>,
     next_group: u32,
+    boot: i64,
 }
 
 #[derive(Default)]
@@ -148,6 +149,17 @@ impl FakeProcesses {
     /// A running group's leader ends with `exit`.
     pub fn end(&self, group: GroupId, exit: Exit) {
         finish(&self.state, group, exit);
+    }
+
+    /// The machine restarts: every running group ends by the kill signal, and the new boot hands
+    /// out pgids from the start again, so an id kept from before names none of its groups.
+    pub fn reboot(&self) {
+        for group in self.live() {
+            finish(&self.state, group, Exit::Signal(KILLED));
+        }
+        let mut state = lock(&self.state);
+        state.boot += 1;
+        state.next_group = 0;
     }
 
     fn started(&self, cmd: Command) -> Option<Script> {
@@ -225,7 +237,7 @@ impl Processes for FakeProcesses {
         let id = {
             let mut state = lock(&self.state);
             state.next_group += 1;
-            let id = GroupId(state.next_group);
+            let id = GroupId { pgid: state.next_group, boot: state.boot };
             let exit = match script {
                 Script::Ends(output) => Some(output.exit),
                 Script::Runs => None,

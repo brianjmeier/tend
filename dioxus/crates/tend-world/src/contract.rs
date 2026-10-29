@@ -10,9 +10,11 @@ use std::time::Duration;
 
 use futures::FutureExt;
 
-use crate::{Bytes, Clock, Command, Exit, Files, Http, HttpFault, HttpRequest, Ids, Method, Processes, SpawnFault, Timers};
+use crate::{Bytes, Clock, Command, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, SpawnFault, Timers};
 
 const STEP: Duration = Duration::from_millis(20);
+/// How much earlier the boot of an id kept from another boot is: far past any adapter's jitter.
+const A_DAY_S: i64 = 24 * 60 * 60;
 
 /// Time: the clock never runs backwards, a sleep until now resolves at once, a later one only once
 /// that much time has passed. `pass` lets the given amount of time pass.
@@ -58,7 +60,10 @@ pub async fn processes(p: &dyn Processes, cwd: &Path, programs: Programs<'_>) {
     assert!(matches!(group.kill().await, Exit::Signal(9)), "a killed group did not end by its signal");
 
     let mut known = p.group(Command::new(programs.sleep, cwd).args(["30"])).await.expect("sleep did not start");
-    assert!(p.kill(&known.id()), "a running group was not there to kill by its id");
+    let id = known.id();
+    assert_eq!(GroupId::parse(&id.to_string()), Ok(id), "a group id did not read back from the text it is stored as");
+    assert!(!p.kill(&GroupId { boot: id.boot - A_DAY_S, ..id }), "an id from another boot was there to kill");
+    assert!(p.kill(&id), "a running group was not there to kill by its id, or an id from another boot signalled it");
     assert!(matches!(known.wait().await, Exit::Signal(9)), "a group killed by its id did not end by its signal");
     assert!(!p.kill(&known.id()), "a group that had ended was there to kill again");
 }
