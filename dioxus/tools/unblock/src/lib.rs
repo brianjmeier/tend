@@ -1,0 +1,213 @@
+//! The unblock ladder for any stuck work item. Each step climbs one rung for the item and the
+//! reason it is stuck: a stall is aborted first, then the work is retried three times, then given
+//! back, and the last rung hands it to the Home Tendy, once. A new head or a new reason starts the
+//! climb again. Every item moves or asks, once per reason (KI-17). A quiet holder is settled from
+//! what is true now, never from a running→idle edge seen between two reads (KI-30).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::FutureExt;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tend_sdk::{Answer, At, BoxFuture, Brief, Cx, Done, Refusal, RefusalKind, RoleName, Schema, SessionId, Tool, ToolId, Toolset, Work};
+
+/// A holder idle, unreported and unasked for this long has gone quiet.
+pub const QUIET: Duration = Duration::from_secs(10 * 60);
+/// Retries before the work is given back.
+pub const RETRIES: u8 = 3;
+
+pub fn step_id() -> ToolId {
+    ToolId::parse("unblock.step").unwrap_or_else(|error| unreachable!("{error}"))
+}
+
+/// The role the last rung hands work to.
+pub fn home() -> RoleName {
+    RoleName::parse("home").unwrap_or_else(|error| unreachable!("{error}"))
+}
+
+/// A stuck work item as its owner sees it now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkRef {
+    /// The item, as its owner names it (`o/r#4101`, a ticket id).
+    pub item: String,
+    /// What the item stands at now: a commit, a revision.
+    pub head: String,
+    /// Its holder as the roster shows it now, if one holds it.
+    pub holder: Option<Holder>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Holder {
+    pub session: SessionId,
+    pub running: bool,
+    pub reported: bool,
+    pub open_ask: bool,
+    pub parked: bool,
+    /// Since when it has not run.
+    pub idle_since: At,
+    /// The head its last brief named.
+    pub briefed_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "reason")]
+pub enum StuckReason {
+    /// Its holder makes no progress.
+    Stalled,
+    /// An attempt failed, for the reason the owner names.
+    Failed { why: String },
+    /// Its holder went idle without reporting.
+    Quiet,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "rung")]
+pub enum Rung {
+    /// Abort the stalled attempt.
+    Abort,
+    /// Retry it; the count says which retry this is.
+    Retry { attempt: u8 },
+    /// Give the work back to its owner.
+    GiveBack,
+    /// The work was handed to the Home Tendy; nothing more goes to it until it moves.
+    ToHome,
+    /// The quiet holder pushed past its brief: settle it as pushed.
+    Pushed,
+    /// Nothing to do yet: the holder still works, reported, waits on an ask, is parked, or has
+    /// not been quiet long enough.
+    Wait,
+}
+
+/// The next rung for `item`, stuck for `why`.
+pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Refusal> {
+    match cx.call(&step_id(), json!({ "item": item, "why": why })).await {
+        Answer::Done(done) => serde_json::from_value(done.fields().get("step").cloned().unwrap_or_default())
+            .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("unblock.step answered no rung: {error}") }),
+        Answer::Queued(condition) => Err(Refusal { kind: RefusalKind::Unreachable, why: format!("unblock.step waits for {}", condition.waits_for) }),
+        Answer::Refused(refusal) => Err(refusal),
+    }
+}
+
+pub fn toolset() -> Toolset {
+    Toolset { tools: vec![Arc::new(Step)], settings: Vec::new(), secrets: Vec::new() }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Input {
+    item: WorkRef,
+    why: StuckReason,
+}
+
+/// How far one item has climbed for one reason at one head.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Climb {
+    head: String,
+    why: StuckReason,
+    rungs: u8,
+    asked: bool,
+}
+
+struct Step;
+
+impl Tool for Step {
+    fn id(&self) -> ToolId {
+        step_id()
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "description": "The next rung of the unblock ladder for a stuck work item: abort a stall, retry three times, give it back, then hand it to the Home Tendy once.",
+            "properties": { "item": { "type": "object" }, "why": { "type": "object" } },
+            "required": ["item", "why"],
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        async move {
+            let Input { item, why } = match serde_json::from_value(input) {
+                Ok(input) => input,
+                Err(error) => return Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("unblock.step takes an item and why: {error}") }),
+            };
+            match climb(cx, &item, why).await {
+                Ok(rung) => Answer::Done(Done::new("step", json!(rung))),
+                Err(refusal) => Answer::Refused(refusal),
+            }
+        }
+        .boxed()
+    }
+}
+
+/// One climb per item and reason, so a reason that comes back finds its own climb.
+// shortcut: climbs are never pruned; prune an item's climbs when its owner settles it, once T6 lands settle.
+fn key(item: &WorkRef, why: &StuckReason) -> String {
+    format!("climb:{}:{}", item.item, words(why))
+}
+
+async fn climb(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Refusal> {
+    let now = cx.world().clock.wall();
+    let key = key(item, &why);
+    let kept: Option<Climb> = cx.store().get(&key).and_then(|kept| serde_json::from_value(kept).ok());
+    let mut climb = kept.filter(|kept| kept.head == item.head).unwrap_or(Climb { head: item.head.clone(), why, rungs: 0, asked: false });
+    let rung = match &climb.why {
+        StuckReason::Quiet => quiet(item, now)?,
+        StuckReason::Stalled => ladder(climb.rungs, true),
+        StuckReason::Failed { .. } => ladder(climb.rungs, false),
+    };
+    if rung == Rung::ToHome && !climb.asked {
+        let work = Work { title: format!("{} is stuck: {}", item.item, words(&climb.why)), brief: Brief::new(brief(item, &climb.why)) };
+        if let Answer::Refused(refusal) = cx.hand_off(home(), work).await {
+            return Err(refusal);
+        }
+        climb.asked = true;
+    }
+    if matches!(rung, Rung::Abort | Rung::Retry { .. } | Rung::GiveBack) {
+        climb.rungs = climb.rungs.saturating_add(1);
+    }
+    cx.store().put(&key, json!(climb)).map_err(|_| Refusal { kind: RefusalKind::Gone, why: "the step was cancelled".to_owned() })?;
+    Ok(rung)
+}
+
+/// The rung after `climbed` rungs: abort first for a stall, then three retries, give back, home.
+fn ladder(climbed: u8, stalled: bool) -> Rung {
+    let retries = climbed.saturating_sub(u8::from(stalled));
+    match (stalled && climbed == 0, retries) {
+        (true, _) => Rung::Abort,
+        (false, done) if done < RETRIES => Rung::Retry { attempt: done + 1 },
+        (false, done) if done == RETRIES => Rung::GiveBack,
+        _ => Rung::ToHome,
+    }
+}
+
+/// A quiet holder, read from what is true now: one still running, reported, asked, parked or
+/// quiet for less than `QUIET` waits; one whose head moved past its brief pushed; else ask once.
+fn quiet(item: &WorkRef, now: At) -> Result<Rung, Refusal> {
+    let Some(holder) = &item.holder else {
+        return Err(Refusal { kind: RefusalKind::Invalid, why: format!("{} has no holder to be quiet", item.item) });
+    };
+    let lately = holder.idle_since.checked_add(QUIET).is_ok_and(|due| now < due);
+    let waits = holder.running || holder.reported || holder.parked || holder.open_ask || lately;
+    Ok(match (waits, holder.briefed_at != item.head) {
+        (true, _) => Rung::Wait,
+        (false, true) => Rung::Pushed,
+        (false, false) => Rung::ToHome,
+    })
+}
+
+fn words(why: &StuckReason) -> String {
+    match why {
+        StuckReason::Stalled => "it stalled".to_owned(),
+        StuckReason::Failed { why } => why.clone(),
+        StuckReason::Quiet => "its worker went quiet without reporting".to_owned(),
+    }
+}
+
+fn brief(item: &WorkRef, why: &StuckReason) -> String {
+    let holder = item.holder.as_ref().map(|holder| format!(" Its holder is {}.", holder.session)).unwrap_or_default();
+    format!("{} at {} is stuck: {}. Nothing on the ladder moved it.{holder} Ask the person what to do.", item.item, item.head, words(why))
+}
