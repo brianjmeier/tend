@@ -138,6 +138,30 @@ test("a PR watch that acts runs the action as its owner for each PR newly met", 
 	expect(w.mail[0]!.body).toContain("ran actions.prs.auto-merge");
 });
 
+test("a new-head watch that comments runs once for each head it has not fired for, before CI says anything", async () => {
+	const w = world();
+	const monitors = w.open();
+	await monitors.watchPrs({ sessionId: LEAD }, { name: "resolve-1", prs: ["1"], require: ["new-head"], then: { kind: "act", action: "actions.prs.comment", input: { body: "@coderabbitai resolve" } } });
+	await monitors.pass([LEAD], [pr(1, A, { isCiGreen: false, reviewBotVerdictAtHead: null })]);
+	expect(w.calls).toEqual([{ as: LEAD, operation: "actions.prs.comment", input: { body: "@coderabbitai resolve", pr: 1 } }]);
+	await monitors.pass([LEAD], [pr(1, A, { isCiGreen: false, reviewBotVerdictAtHead: null })]);
+	expect(w.calls).toHaveLength(1);
+	await monitors.pass([LEAD], [pr(1, B, { isCiGreen: false, reviewBotVerdictAtHead: null })]);
+	expect(w.calls.map((call) => call.input)).toEqual([{ body: "@coderabbitai resolve", pr: 1 }, { body: "@coderabbitai resolve", pr: 1 }]);
+});
+
+test("new-head with ci-green-at-head fires only once CI is green at that head", async () => {
+	const w = world();
+	const monitors = w.open();
+	await monitors.watchPrs({ sessionId: LEAD }, { name: "green-12", prs: ["12"], require: ["new-head", "ci-green-at-head"] });
+	await monitors.pass([LEAD], [pr(12, A, { isCiGreen: false })]);
+	expect(w.mail).toEqual([]);
+	await monitors.pass([LEAD], [pr(12, A)]);
+	expect(w.mail.map((sent) => sent.body)).toEqual([expect.stringContaining("#12 at aaaaaaa")]);
+	await monitors.pass([LEAD], [pr(12, A)]);
+	expect(w.mail).toHaveLength(1);
+});
+
 test("a PR watch names real PR numbers and known requirements", async () => {
 	const w = world();
 	const monitors = w.open();

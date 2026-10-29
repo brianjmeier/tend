@@ -12,15 +12,15 @@ export const ONLY_THE_LEAD = "Only this station's lead holds monitors here; a Wo
 export const watchPrsInput = {
 	name: wakeAtInput.name,
 	prs: { type: "array", items: { type: "string" }, description: 'The pull requests to watch by number ("3958"), or ["open"] for every open pull request, including ones opened later.' },
-	require: { type: "array", items: { type: "string", enum: [...PR_REQUIREMENTS] }, description: "What must hold at a PR's current head: ci-green-at-head (CI is green on it), bot-approved-at-head (the review bot's latest review approves it)." },
+	require: { type: "array", items: { type: "string", enum: [...PR_REQUIREMENTS] }, description: "What must hold at a PR's current head: new-head (a head this watch has not fired for yet, including the one it first sees, so it fires once soon after arming and again on every push), ci-green-at-head (CI is green on it), bot-approved-at-head (the review bot's latest review approves it). Listed together, all must hold." },
 	description: { type: "string", optional: true, description: "What to do when it fires; the mail repeats it." },
 	then: {
 		type: "object",
 		optional: true,
-		description: 'What firing does: { kind: "mail" } (the default) mails you; { kind: "act", action, input } runs that action as you for each PR met, with pr added to input; it names its PRs, never ["open"], and is checked for each when armed.',
+		description: 'What firing does: { kind: "mail" } (the default) mails you; { kind: "act", action, input } runs that action as you for each PR met, with pr added to input; it names its PRs, never ["open"], and is checked for each when armed. One action per watch: arm a second watch for a second action.',
 		properties: {
 			kind: { type: "string", enum: ["mail", "act"] },
-			action: { type: "string", optional: true, description: 'For kind "act": an operation you may call, e.g. actions.prs.auto-merge.' },
+			action: { type: "string", optional: true, description: 'For kind "act": an operation you may call, e.g. actions.prs.comment or actions.prs.auto-merge.' },
 			input: { type: "string", optional: true, description: 'For kind "act": the action\'s input as JSON object text, without pr.' },
 		},
 	},
@@ -54,7 +54,7 @@ export const leadMonitorActions = (monitors: SessionMonitors, leadOf: (caller: A
 			run: async (_tend: unknown, input: { monitorId: string }, ctx: Called) => monitors.remove(leadCalling(ctx), input.monitorId),
 		},
 		watchPrs: {
-			description: "Mail me once per head when pull requests are ready there — CI green, the review bot approved that head — one mail a pass naming every PR newly met, until I remove it. Answers the monitor's id.",
+			description: "Mail me, or run one action, once per head when pull requests meet what I require there — a new head, CI green, the review bot approved that head — one mail a pass naming every PR newly met, until I remove it. Answers the monitor's id.",
 			input: watchPrsInput,
 			run: async (tend: Pick<Tend, "actions">, input: WatchPrsActionInput, ctx: Called) => {
 				const owner = leadCalling(ctx);

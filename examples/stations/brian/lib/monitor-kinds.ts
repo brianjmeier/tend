@@ -33,6 +33,7 @@ export const dueTimers = (records: readonly MonitorRecord[], now: number): Fired
 	});
 
 const HOLDS: Readonly<Record<PrRequirement, (pr: PrHead) => boolean>> = {
+	"new-head": () => true,
 	"ci-green-at-head": (pr) => pr.isCiGreen,
 	"bot-approved-at-head": (pr) => pr.reviewBotVerdictAtHead === "APPROVED",
 };

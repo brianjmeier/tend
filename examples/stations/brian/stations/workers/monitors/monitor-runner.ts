@@ -136,6 +136,7 @@ const ranOf = (record: Pick<CheckMonitor, "then" | "act">): string | null =>
 	record.then.kind === "act" && record.act?.state === "acted" && record.act.outcome === "ran" ? record.then.action.replace(/^actions\./, "") : null;
 
 const REQUIREMENT_WORDS: Readonly<Record<PrRequirement, string>> = {
+	"new-head": "a new head",
 	"ci-green-at-head": "CI green at head",
 	"bot-approved-at-head": "bot approval at head",
 };

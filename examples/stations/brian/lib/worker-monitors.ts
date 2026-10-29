@@ -58,7 +58,7 @@ export type MonitorTimer = { at?: string; everyMinutes?: number; dueAt: string }
 
 export type TimerMonitor = MonitorBase & { kind: "timer"; slot?: string; timer: MonitorTimer };
 
-export const PR_REQUIREMENTS = ["ci-green-at-head", "bot-approved-at-head"] as const;
+export const PR_REQUIREMENTS = ["new-head", "ci-green-at-head", "bot-approved-at-head"] as const;
 
 export type PrRequirement = (typeof PR_REQUIREMENTS)[number];
 

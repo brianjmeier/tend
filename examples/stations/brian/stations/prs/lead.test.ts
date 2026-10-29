@@ -34,6 +34,13 @@ describe("the PRs lead", () => {
 		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain("Use it, not `watch`, for CI and review-bot conditions.");
 	});
 
+	test("its skill shows a new-head watch that comments, and says requestReview acts only on reviewers Brian chose", () => {
+		const skill = prsLead("prs", WATCH, NO_MONITORS).skill;
+		expect(skill).toContain('require: ["new-head"], then: {kind: "act", action: "actions.prs.comment", input: {body: "@coderabbitai resolve"}}');
+		expect(skill).toContain("`actions.prs.requestReview` is a watch's act only when Brian chose those reviewers");
+		expect(skill).toContain("one action per watch");
+	});
+
 	test("its skill names every read and press", () => {
 		for (const action of LEAD_ACTIONS) expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain(`actions.prs.${action}`);
 		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain("actions.backlog.collaborate");
