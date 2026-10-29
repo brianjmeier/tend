@@ -1079,7 +1079,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const merges = mergeWatch()
-  const watch = tickWatch("the pull requests tick", { now: () => outer.now(), pause: (ms, signal) => outer.pause(ms, signal), warn: (line) => outer.warn(line) })
+  const watch = tickWatch("the pull requests tick", { now: () => outer.now(), pause: (ms, signal) => outer.pause(ms, signal), warn: (line) => outer.warn(line), githubLine: (since) => outer.githubLine(since) })
   const openNumbers = (): number[] => core.read().subjects.filter((pr) => !pr.gh.isMerged).map((pr) => pr.gh.number)
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
     io: stamped,

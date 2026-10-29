@@ -24,6 +24,7 @@ export type WorkflowProfile = Readonly<{
 		commands: StationIo["commands"];
 		workspaceStorage: StationIo["workspaceStorage"];
 		newId: StationIo["newId"];
+		githubLine: StationIo["githubLine"];
 		agentShell: string | null;
 		authoring: WorkflowMachineAuthoring;
 		machine(withAgent?: boolean): ProfileMachine;
@@ -50,11 +51,12 @@ export type WorkflowProfile = Readonly<{
 
 export const createWorkflowExecution = (
 	authoring: WorkflowMachineAuthoring,
-	{ commands, workspaceStorage, newId, agentShell }: Pick<WorkflowProfile["execution"], "commands" | "workspaceStorage" | "newId" | "agentShell">,
+	{ commands, workspaceStorage, newId, githubLine, agentShell }: Pick<WorkflowProfile["execution"], "commands" | "workspaceStorage" | "newId" | "githubLine" | "agentShell">,
 ): WorkflowProfile["execution"] => ({
 	commands,
 	workspaceStorage,
 	newId,
+	githubLine,
 	agentShell,
 	authoring,
 	machine: (withAgent = true) => authoring.machine(withAgent),
@@ -101,6 +103,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			commands: io.commands,
 			workspaceStorage: io.workspaceStorage,
 			newId: io.newId,
+			githubLine: io.githubLine,
 			agentShell: shell ?? null,
 		}),
 		identity: { login: settings.login },

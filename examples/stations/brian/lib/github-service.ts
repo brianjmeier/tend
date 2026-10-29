@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { githubOperation, isGitHubRead } from "./github-argv";
+import { githubOperation, githubPullOf, isGitHubRead } from "./github-argv";
 import type {
 	ManagedCommandOptions,
 	ManagedCommandResult,
@@ -16,6 +16,8 @@ type QueuedCommand = {
 	source: string;
 	operation: string;
 	queuedAt: number;
+	ahead: number;
+	writesTo: number | null;
 	runner: ManagedCommandRunner;
 	argv: readonly string[];
 	options: ManagedCommandOptions | undefined;
@@ -23,7 +25,11 @@ type QueuedCommand = {
 	reject(error: unknown): void;
 };
 
-const GITHUB_COMMAND_SERVICE_VERSION = 2 as const;
+const GITHUB_COMMAND_SERVICE_VERSION = 3 as const;
+
+export const GITHUB_CONCURRENCY = 4;
+
+export type GitHubLine = { waitedMs: number; behind: number; answeringMs: number };
 
 export type GitHubCommandService = {
 	version: typeof GITHUB_COMMAND_SERVICE_VERSION;
@@ -32,6 +38,7 @@ export type GitHubCommandService = {
 		argv: readonly string[],
 		options?: ManagedCommandOptions,
 	): Promise<ManagedCommandResult>;
+	line(since: number): GitHubLine | null;
 };
 
 export type GitHubCommandEvent = {
@@ -45,6 +52,7 @@ export type GitHubCommandEvent = {
 	operation: string;
 	queueDepth: number;
 	waitMs?: number;
+	active?: number;
 	durationMs?: number;
 	outcome?: "success" | "failure" | "error";
 	exitCode?: number;
@@ -55,6 +63,7 @@ type GitHubCommandServiceOptions = {
 	now: () => number;
 	requestId: () => string;
 	pid: number;
+	concurrency: number;
 };
 
 const commandKey = (
@@ -93,10 +102,12 @@ export const createGitHubCommandService = (
 		string,
 		{ requestId: string; result: Promise<ManagedCommandResult> }
 	>();
-	const { now } = options;
+	const unfinished = new Map<string, { queuedAt: number; startedAt: number | null; ahead: number }>();
+	const writing = new Set<number>();
+	const { now, concurrency } = options;
 	const nextRequestId = options.requestId;
 	const pid = options.pid;
-	let active = false;
+	let active = 0;
 
 	const record = (
 		command: Pick<QueuedCommand, "requestId" | "requestKey" | "source" | "operation">,
@@ -113,20 +124,21 @@ export const createGitHubCommandService = (
 				phase,
 				source: command.source,
 				operation: command.operation,
-				queueDepth: queue.length + (active ? 1 : 0),
+				queueDepth: queue.length + active,
 				...extra,
 			});
 		} catch {
 		}
 	};
 
-	const pump = (): void => {
-		if (active) return;
-		const command = queue.shift();
-		if (command === undefined) return;
-		active = true;
+	const isFree = (command: QueuedCommand): boolean => command.writesTo === null || !writing.has(command.writesTo);
+
+	const start = (command: QueuedCommand): void => {
+		active += 1;
+		if (command.writesTo !== null) writing.add(command.writesTo);
 		const startedAt = now();
-		record(command, "started", { waitMs: startedAt - command.queuedAt });
+		unfinished.set(command.requestId, { queuedAt: command.queuedAt, startedAt, ahead: command.ahead });
+		record(command, "started", { waitMs: startedAt - command.queuedAt, active });
 		void command.runner
 			.run(command.argv, command.options)
 			.then(
@@ -147,13 +159,33 @@ export const createGitHubCommandService = (
 				},
 			)
 			.finally(() => {
-				active = false;
+				active -= 1;
+				if (command.writesTo !== null) writing.delete(command.writesTo);
+				unfinished.delete(command.requestId);
 				pump();
 			});
 	};
 
+	const pump = (): void => {
+		while (active < concurrency) {
+			const index = queue.findIndex(isFree);
+			if (index < 0) return;
+			const [command] = queue.splice(index, 1);
+			start(command!);
+		}
+	};
+
+	const line = (since: number): GitHubLine | null => {
+		const at = now();
+		const lines = [...unfinished.values()]
+			.filter((each) => each.queuedAt >= since)
+			.map((each) => ({ waitedMs: (each.startedAt ?? at) - each.queuedAt, behind: each.ahead, answeringMs: each.startedAt === null ? 0 : at - each.startedAt }));
+		return lines.sort((a, b) => b.waitedMs - a.waitedMs || b.answeringMs - a.answeringMs)[0] ?? null;
+	};
+
 	return {
 		version: GITHUB_COMMAND_SERVICE_VERSION,
+		line,
 		run: (runner, argv, options) => {
 			const key = isGitHubRead(argv) ? commandKey(argv, options) : undefined;
 			const source = safeSource(options?.source);
@@ -178,8 +210,11 @@ export const createGitHubCommandService = (
 			const requestKey = requestFingerprint(key ?? commandKey(argv, options));
 			const queuedAt = now();
 			const command = { requestId, requestKey, source, operation };
+			const writesTo = key === undefined ? githubPullOf(argv) : null;
+			const ahead = queue.length + active;
+			unfinished.set(requestId, { queuedAt, startedAt: null, ahead });
 			const result = new Promise<ManagedCommandResult>((resolve, reject) => {
-				queue.push({ ...command, queuedAt, runner, argv, options, resolve, reject });
+				queue.push({ ...command, queuedAt, ahead, writesTo, runner, argv, options, resolve, reject });
 				record(command, "queued");
 				pump();
 			});

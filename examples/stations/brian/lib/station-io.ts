@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { KitTimers } from "tend/kit";
-import { createGitHubCommandService, type GitHubCommandEvent } from "./github-service";
+import { createGitHubCommandService, GITHUB_CONCURRENCY, type GitHubCommandEvent, type GitHubLine } from "./github-service";
 import { createGitHubTelemetry } from "./github-telemetry";
 import { createManagedCommandRunner, type CommandDefaults, type CommandIo, type ManagedCommandHost, type ManagedCommandRunner, type ManagedRequests } from "./managed-command";
 import type { Tend } from "tend";
@@ -13,6 +13,7 @@ export type StationIo = {
 	readonly processes: Pick<CommandIo, "spawn" | "signal"> & { readonly pid: number; readonly platform: string; readonly arch: string };
 	readonly newId: () => string;
 	readonly workspaceStorage: WorkspaceStorage;
+	readonly githubLine: (since: number) => GitHubLine | null;
 	wait(ms: number, signal?: AbortSignal): Promise<void>;
 	commands(tend: ManagedCommandHost & ManagedRequests, defaults?: CommandDefaults): ManagedCommandRunner;
 };
@@ -30,13 +31,15 @@ export const createStationIo = (ports: {
 	arch: string;
 	recordGitHub: (event: GitHubCommandEvent) => void;
 }): StationIo => {
+	const configured = Number(ports.environment.TEND_GITHUB_CONCURRENCY);
+	const concurrency = Number.isSafeInteger(configured) && configured > 0 ? configured : GITHUB_CONCURRENCY;
 	const wait: StationIo["wait"] = (ms, signal) => new Promise<void>(resolve => {
 		if (signal?.aborted) { resolve(); return; }
 		const done = () => { ports.clock.clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
 		const timer = ports.clock.setTimeout(done, ms);
 		signal?.addEventListener("abort", done, { once: true });
 	});
-	const github = createGitHubCommandService({ now: ports.clock.now, requestId: ports.newId, pid: ports.pid, record: ports.recordGitHub });
+	const github = createGitHubCommandService({ now: ports.clock.now, requestId: ports.newId, pid: ports.pid, record: ports.recordGitHub, concurrency });
 	return {
 		clock: ports.clock,
 		environment: ports.environment,
@@ -44,6 +47,7 @@ export const createStationIo = (ports: {
 		processes: { spawn: ports.spawn, signal: ports.signal, pid: ports.pid, platform: ports.platform, arch: ports.arch },
 		newId: ports.newId,
 		workspaceStorage: ports.workspaceStorage,
+		githubLine: github.line,
 		wait,
 		commands: (tend, defaults) => createManagedCommandRunner(tend, { ...ports, github, wait }, defaults),
 	};

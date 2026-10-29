@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
-import { cautiousGitHubRunner, createGitHubCommandService } from "./lib/github-service";
+import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "./lib/github-service";
 import type { ManagedCommandOptions, ManagedCommandResult } from "./lib/managed-command";
 import { PAGE_BYTES, prReads } from "./reads";
 
@@ -16,7 +16,7 @@ const variable = (argv: readonly string[], name: string) => argv.find((arg) => a
 const world = (answer: (argv: readonly string[]) => Answer, sized: (argv: readonly string[], options: ManagedCommandOptions | undefined) => Answer | null = () => null) => {
 	const calls: Call[] = [];
 	const at = 1_000_000;
-	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1 });
+	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1, concurrency: GITHUB_CONCURRENCY });
 	const fake = {
 		run: async (argv: readonly string[], options?: ManagedCommandOptions) => {
 			calls.push({ argv, options });

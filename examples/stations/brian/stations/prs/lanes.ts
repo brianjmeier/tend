@@ -1,4 +1,5 @@
 import type { CheapModel } from "./lib/cheap-model"
+import type { GitHubLine } from "./lib/github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
 
 import type { Prepared } from "./push"
@@ -34,6 +35,8 @@ export type Io = LaneIo<Report> & {
   settings: Settings
   /** Resolves after `ms` unless `signal` aborts first: the timer a pass bounds its waits with. */
   pause: (ms: number, signal: AbortSignal) => Promise<void>
+  /** How long GitHub calls queued since a moment have waited in the station's line, and how long GitHub has taken on them. */
+  githubLine: (since: number) => GitHubLine | null
   /** Asks the cheap model whether a standalone comment needs work before a fixer starts for it. */
   cheap: CheapModel
   /** What Backlog last published: its ticket → project index and its builders' PRs. */

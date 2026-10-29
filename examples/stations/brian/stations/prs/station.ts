@@ -175,7 +175,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, pause: sleep, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, pause: sleep, githubLine: profile.execution.githubLine, environment, gate, githubRunnerOf, databaseWrites, stationId, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, cheapOf: (tend) => profile.models.cheap(profile.execution.commands(tend), stationPrices(tend, stationId)), newId: profile.execution.newId, leadMail, leases, checkoutExists }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }

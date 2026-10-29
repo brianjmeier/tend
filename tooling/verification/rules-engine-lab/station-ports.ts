@@ -8,7 +8,7 @@ import { createWorkflowExecution, createWorkflowProfile, type WorkflowProfile } 
 import type { WorkflowMachineAuthoring } from "../../../examples/stations/brian/lib/workflow-machine-authoring";
 import { realStationIo, type StationIo } from "../../../examples/stations/brian/lib/station-io";
 import { routedGitHubRunner } from "../../../examples/stations/brian/lib/github-requests";
-import { cautiousGitHubRunner, createGitHubCommandService } from "../../../examples/stations/brian/lib/github-service";
+import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "../../../examples/stations/brian/lib/github-service";
 import { createGitHubTelemetry } from "../../../examples/stations/brian/lib/github-telemetry";
 import type { ManagedCommandOptions, ManagedCommandResult, ManagedCommandRunner } from "../../../examples/stations/brian/lib/managed-command";
 import type { ManagedRepositories } from "../../../examples/stations/brian/lib/managed-repositories";
@@ -229,7 +229,7 @@ const fixtureDatabase = async (argv: readonly string[]): Promise<ManagedCommandR
   return { exitCode: 0, stdout: "", stderr: "" };
 };
 const telemetry = createGitHubTelemetry({ environment });
-const github = createGitHubCommandService({ now: io.clock.now, requestId: io.newId, pid: process.pid, record: telemetry.record });
+const github = createGitHubCommandService({ now: io.clock.now, requestId: io.newId, pid: process.pid, record: telemetry.record, concurrency: GITHUB_CONCURRENCY });
 const commands: WorkflowProfile["execution"]["commands"] = (tend, defaults) => {
   const base: ManagedCommandRunner = { run: async (argv, options) => {
     if (argv[0] === "git") return runGit(argv.slice(1), options);
@@ -272,7 +272,7 @@ const authoring: WorkflowMachineAuthoring = {
 };
 export const labProfile = (): WorkflowProfile => {
   const profile = createWorkflowProfile({ machine: "local", login: "fixture-dev", repositories: [], gcloudAuth: false, tunnels: false, pantry: true }, io);
-  return { ...profile, execution: createWorkflowExecution(authoring, { commands, workspaceStorage: profile.execution.workspaceStorage, newId: profile.execution.newId, agentShell: null }), identity: { login: "fixture-dev" }, repositories: { default: "fixture-repo", allowed: ["fixture-repo", "monorepo"], catalog },
+  return { ...profile, execution: createWorkflowExecution(authoring, { commands, workspaceStorage: profile.execution.workspaceStorage, newId: profile.execution.newId, githubLine: github.line, agentShell: null }), identity: { login: "fixture-dev" }, repositories: { default: "fixture-repo", allowed: ["fixture-repo", "monorepo"], catalog },
     providers: { gcloudAuth: false, tunnels: false, pantry: true } };
 };
 export const labNewId = randomUUID;

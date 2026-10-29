@@ -65,6 +65,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
     pause: () => new Promise(() => {}),
+    githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -105,6 +106,7 @@ test("words a PR's worker could not be brought back for tell the sender the PR, 
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
     pause: () => new Promise(() => {}),
+    githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: unused, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -135,6 +137,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
     pause: () => new Promise(() => {}),
+    githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),
@@ -166,6 +169,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "prs.json" },
     pause: () => new Promise(() => {}),
+    githubLine: () => null,
     backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
     backlogStation: "backlog",
     isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),

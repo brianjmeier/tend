@@ -36,6 +36,7 @@ describe("a store reading a budgeted GitHub", () => {
     const io: Io = {
       settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "unused" },
       pause: () => new Promise(() => {}),
+      githubLine: () => null,
       backlog: async () => NO_ITEMS, revisions: { open: async () => {}, unmoved: async () => {}, standing: async () => [], forget: async () => {} }, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       backlogStation: "backlog",
       isLeaseReady: async () => false, isCheckerAnswering: async () => false, leases: memoryLeases(),

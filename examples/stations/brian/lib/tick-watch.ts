@@ -1,7 +1,10 @@
+import type { GitHubLine } from "./github-service"
+
 export type TickWatchIo = {
   readonly now: () => number
   readonly pause: (ms: number, signal: AbortSignal) => Promise<void>
   readonly warn: (line: string) => void
+  readonly githubLine: (since: number) => GitHubLine | null
 }
 
 export type TickLimits = {
@@ -15,8 +18,8 @@ export type TickLimits = {
 export const TICK_LIMITS: TickLimits = { subjectMs: 45_000, stepMs: 30_000, phaseMs: 180_000, slowPassMs: 30_000, slowPhaseMs: 10_000 }
 
 export class PhaseOverran extends Error {
-  constructor(readonly phase: string, readonly ms: number, readonly step: string | null) {
-    super(`${phase}${step === null ? "" : ` (at ${step})`} waited past ${Math.round(ms / 1000)} s, so this pass stopped there; the next pass tries again.`)
+  constructor(readonly phase: string, readonly ms: number, readonly step: string | null, why: string) {
+    super(`${phase}${step === null ? "" : ` (at ${step})`} waited past ${Math.round(ms / 1000)} s${why}, so this pass stopped there; the next pass tries again.`)
     this.name = "PhaseOverran"
   }
 }
@@ -37,6 +40,12 @@ const OVERRAN: Overrun = { kind: "overran" }
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
 const wholeSeconds = (ms: number): string => `${Math.round(ms / 1000)} s`
+const callsText = (count: number): string => `${count} GitHub ${count === 1 ? "call" : "calls"}`
+const whyOf = (line: GitHubLine | null): string => {
+  if (line === null) return ""
+  if (line.waitedMs >= line.answeringMs) return `: it waited ${wholeSeconds(line.waitedMs)} in line behind ${callsText(line.behind)}`
+  return `: GitHub was slow, taking ${wholeSeconds(line.answeringMs)} to answer`
+}
 const timedText = (timed: readonly Timed[]): string => timed.map((each) => `${each.name} ${seconds(each.ms)}`).join(", ")
 
 export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TICK_LIMITS) => {
@@ -45,7 +54,8 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
   let subjects: Timed[] = []
   const phasesNow: string[] = []
   const subjectsNow: string[] = []
-  const stepsNow: string[] = []
+  const stepsNow: { readonly label: string; readonly at: number }[] = []
+  const why = (label: string | undefined, since: number): string => (label !== undefined && /\bGitHub\b/.test(label) ? whyOf(io.githubLine(since)) : "")
 
   const within = async <A>(ms: number, work: () => Promise<A>): Promise<A | Overrun> => {
     const stop = new AbortController()
@@ -61,7 +71,8 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
     phasesNow.push(phaseName)
     try {
       const result = await within(limits.phaseMs, work)
-      if (result === OVERRAN) throw new PhaseOverran(phaseName, limits.phaseMs, stepsNow.at(-1) ?? null)
+      const inside = stepsNow.at(-1)
+      if (result === OVERRAN) throw new PhaseOverran(phaseName, limits.phaseMs, inside?.label ?? null, why(inside?.label, inside?.at ?? at))
       return result as A
     }
     finally {
@@ -84,26 +95,27 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
     }
   }
 
-  const stepping = async <A>(label: string, work: () => Promise<A>): Promise<A> => {
-    stepsNow.push(label)
-    try { return await work() }
-    finally { stepsNow.splice(stepsNow.lastIndexOf(label), 1) }
+  const stepping = async <A>(label: string, work: (at: number) => Promise<A>): Promise<A> => {
+    const entry = { label, at: io.now() }
+    stepsNow.push(entry)
+    try { return await work(entry.at) }
+    finally { stepsNow.splice(stepsNow.lastIndexOf(entry), 1) }
   }
 
-  const step = <A>(label: string, work: () => Promise<A>): Promise<A> => stepping(label, async () => {
+  const step = <A>(label: string, work: () => Promise<A>): Promise<A> => stepping(label, async (at) => {
     const during = phasesNow.at(-1) ?? name
     const running = work()
     const result = await within(limits.stepMs, () => running)
     if (result !== OVERRAN) return result as A
-    io.warn(`${during}: ${label} waited past ${wholeSeconds(limits.stepMs)}.`)
+    io.warn(`${during}: ${label} waited past ${wholeSeconds(limits.stepMs)}${why(label, at)}.`)
     return running
   })
 
-  const attempt = <A>(label: string, work: () => Promise<A>): Promise<Attempted<A>> => stepping(label, async () => {
+  const attempt = <A>(label: string, work: () => Promise<A>): Promise<Attempted<A>> => stepping(label, async (at) => {
     const during = phasesNow.at(-1) ?? name
     const result = await within(limits.subjectMs, work)
     if (result !== OVERRAN) return { kind: "done", value: result as A }
-    io.warn(`${during}: ${label} waited past ${wholeSeconds(limits.subjectMs)}, so it was skipped this pass; the next pass tries it again.`)
+    io.warn(`${during}: ${label} waited past ${wholeSeconds(limits.subjectMs)}${why(label, at)}, so it was skipped this pass; the next pass tries it again.`)
     return SKIPPED
   })
 
@@ -125,7 +137,7 @@ export const tickWatch = (name: string, io: TickWatchIo, limits: TickLimits = TI
   const where = (): string => {
     const at = phasesNow.at(-1)
     const on = subjectsNow.at(-1)
-    const inside = stepsNow.at(-1)
+    const inside = stepsNow.at(-1)?.label
     return `${name}${at === undefined ? "" : `, in ${at}`}${on === undefined ? "" : `, on ${on}`}${inside === undefined ? "" : `, at ${inside}`}`
   }
 

@@ -521,6 +521,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   })
   const io: Io = {
     pause,
+    githubLine: () => null,
     leases,
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", workingHours: world.workingHours ?? ALWAYS_WORKING, reviewWindowHours: world.reviewWindowHours ?? 24, owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,

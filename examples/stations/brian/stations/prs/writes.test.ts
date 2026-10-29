@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
-import { cautiousGitHubRunner, createGitHubCommandService } from "./lib/github-service";
+import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "./lib/github-service";
 import type { ManagedCommandResult } from "./lib/managed-command";
 import { askBrianForReviewers, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
 import { prReads } from "./reads";
@@ -21,7 +21,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
-	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1 });
+	const service = createGitHubCommandService({ record: () => {}, now: () => at, requestId: () => `r${calls.length}`, pid: 1, concurrency: GITHUB_CONCURRENCY });
 	const prFacts = {
 		data: {
 			viewer: { login: "me" },

@@ -14,6 +14,7 @@ import { REVISE, REVISE_UNMOVED, revisionRequestOf } from "./lib/revise-requests
 import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
+import type { GitHubLine } from "./lib/github-service";
 import { findOrCreateSession, isNotArchived, SessionGone } from "./lib/find-or-create-session";
 import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects/stamp";
 import { compactIfWorthIt } from "./lib/cold-compaction";
@@ -88,6 +89,7 @@ export const writePrsFile = async (path: string, text: string): Promise<void> =>
 export type PrsWorld = {
 	readonly now: () => number;
 	readonly pause: (ms: number, signal: AbortSignal) => Promise<void>;
+	readonly githubLine: (since: number) => GitHubLine | null;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (activation: Activation) => ManagedCommandRunner;
@@ -255,6 +257,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		settings,
 		now: world.now,
 		pause: world.pause,
+		githubLine: world.githubLine,
 		cheap: { ask: (input) => world.cheapOf(current().tend).ask(input) },
 		backlog: () => readBacklogItems(world.environment),
 		tickets: {
