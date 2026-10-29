@@ -1200,7 +1200,10 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Owner: K5 · reviewed by K6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/codex.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Must keep: Codex is gated through its own approval asks: it runs with `approval_policy = "untrusted"`, the gate (D28) answers each ask, and no answer is a refusal. Codex never asks about commands it treats as known-safe, so those run unjudged and its row says so. Its capabilities are `blocking_hook: false`, `own_approval_asks: true`, `tools_list_changed: false` (spike 7).
+- Must keep: Codex never lists its tools again, so a Codex session whose tool list changed is relaunched on its own conversation (`Resume::Continue`) when its turn ends, as a handover relaunches it; it never works a turn on a list it was not told about (spike 7).
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
+- Test: Through the real D5 with Codex's recorded events: a tool-list change mid-turn lets the turn finish, then relaunches the session once on the same conversation, and its next turn lists the new tools.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P4 `opencode` · core · M · wave 1
