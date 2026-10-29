@@ -131,12 +131,17 @@ const { blocked } = await agent(
   `${RULES}
 
 You check which modules of step "${wave}" cannot start yet. The step's modules: ${stepModules.join(', ')}. Read their cards in ${PLAN} for their dependencies, and backlog/rust-rewrite/issues/00-spikes.md.
-A module is blocked when a dependency is not on main yet (\`git fetch origin\`, \`git log origin/main\` and dioxus/ for the crates), and P1-P4 are blocked while spike 7 (blocking hooks and tools/list_changed per program) has no result in 00-spikes.md. Hand back only the blocked ones, each with what it waits on.`,
+A dependency that is itself one of this step's modules never blocks: its owner builds the step in dependency order. A module is blocked when a dependency outside this step is not on main yet (\`git fetch origin\`, \`git log origin/main\` and dioxus/ for the crates), and P1-P4 are blocked while spike 7 (blocking hooks and tools/list_changed per program) has no result in 00-spikes.md. Hand back only the blocked ones, each with what it waits on.`,
   { label: `plan:${wave}`, phase: 'Plan', schema: BLOCKED_SCHEMA, model: MODEL, effort: 'medium' },
 )
 const isBlocked = new Set(blocked.map((b) => b.module))
 const owners = step
-  .map((o) => ({ ...o, modules: o.modules.filter((m) => !isBlocked.has(m)) }))
+  .map((o) => {
+    const modules = o.modules.filter((m) => !isBlocked.has(m))
+    const touches = (e) => modules.some((m) => new RegExp(`\\b${m}\\b`).test(e))
+    const reviewers = o.reviewers.filter((r) => o.edges.some((e) => e.startsWith(`${r}:`) && touches(e)))
+    return { ...o, modules, reviewers, edges: o.edges.filter((e) => reviewers.some((r) => e.startsWith(`${r}:`))) }
+  })
   .filter((o) => o.modules.length)
   .sort((a, b) => a.priority - b.priority)
 log(`step ${wave}: ${owners.length} owners; blocked: ${blocked.map((b) => `${b.module} (${b.waitsOn})`).join(', ') || 'none'}`)
