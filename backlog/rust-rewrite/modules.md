@@ -656,7 +656,7 @@ pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
 The app's internal contract: the subject, the filled board, the resolved face values, the five shipped templates as a fixture, and one stub component file per catalog entry so app agents each own one file.
 
 ```rust
-pub enum Subject { Home, Garden(GardenRef), Agent(SessionId), CodeTendy(TendyRef), Settings }
+pub enum Subject { Home, Garden(GardenId), Agent(SessionId), CodeTendy(TendyId), Settings }
 pub struct Filled { pub template: Template, pub views: Vec<(RegionId, View)> }
 pub struct Resolved { pub dot: Dot, pub pose: Pose, pub word: String }
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;   // signature only; A2 builds it; `now` is the wall time the data's own times (`answer_by`, `since`) are read against
@@ -1404,7 +1404,7 @@ pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), Fil
 Declared settings and secrets from tools and scarves: Home defaults, garden overrides, typed reads, one write procedure per id, secret storage, sign-ins a tool needs.
 
 ```rust
-pub struct Settings; impl Settings { pub fn read<T>(&self, garden: &GardenRef, id: &SettingId) -> T; pub fn write(&self, at: Scope, id: &SettingId, v: Value) -> Answer; pub fn secret(&self, id: &SecretId) -> Option<Secret>; }
+pub struct Settings; impl Settings { pub fn read<T>(&self, garden: &GardenId, id: &SettingId) -> T; pub fn write(&self, at: Scope, id: &SettingId, v: Value) -> Answer; pub fn secret(&self, id: &SecretId) -> Option<Secret>; }
 ```
 
 - `crates/tend-settings` · depends on D1, D4
@@ -1493,7 +1493,7 @@ pub fn listing(caller: &SessionId, roster: &Roster, scarves: &dyn ScarfBook) -> 
 Gardens: create, goal, end condition, delete (which ends its sessions), Home with shared scarves, which scarves a garden picks, hand-off to a role resolved by the garden's rule, the standing Errands garden.
 
 ```rust
-pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer; pub fn end(&self, g: &GardenRef, why: EndReason) -> Answer; pub fn resolve(&self, g: &GardenRef, role: &RoleName) -> Resolved<SessionId>; }
+pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer; pub fn end(&self, g: &GardenId, why: EndReason) -> Answer; pub fn resolve(&self, g: &GardenId, role: &RoleName) -> Resolved<SessionId>; }
 ```
 
 - `crates/tend-gardens` · depends on D11, D13, D4, D14
@@ -1539,7 +1539,7 @@ pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, 
 Code Tendies: running a scarf's rules as a Tendy on a chosen machine, its log, buttons, the four states, health, one restart then stop.
 
 ```rust
-pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &MachineId) -> TendyRef; pub fn state(&self, t: &TendyRef) -> TendyState; pub fn log(&self, t: &TendyRef, from: Cursor) -> Vec<LogRow>; pub async fn press(&self, t: &TendyRef, b: &ButtonId) -> Answer; }
+pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &MachineId) -> TendyId; pub fn state(&self, t: &TendyId) -> TendyState; pub fn log(&self, t: &TendyId, from: Cursor) -> Vec<LogRow>; pub async fn press(&self, t: &TendyId, b: &ButtonId) -> Answer; }
 ```
 
 - `crates/tend-tendies` · depends on D3, D4, D11

@@ -4,7 +4,7 @@
 
 pub mod fixture;
 
-pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenRef, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyRef, View, WorkState};
+pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenId, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyId, View, WorkState};
 
 /// A board ready to render: its template, and a view for each region filled. A region with no
 /// view is empty and takes no space.
@@ -58,7 +58,7 @@ pub struct Agent {
     pub session: SessionId,
     pub callsign: String,
     pub scarf: ScarfId,
-    pub garden: Option<GardenRef>,
+    pub garden: Option<GardenId>,
     pub state: WorkState,
 }
 

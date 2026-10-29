@@ -101,7 +101,7 @@ fn every_name_in_the_fixture_data_points_at_something_it_holds() {
 }
 
 #[test]
-fn a_subject_names_a_garden_and_a_code_tendy_by_their_refs() {
+fn a_subject_names_a_garden_and_a_code_tendy_by_their_ids() {
     let data = Data::fixture();
 
     let garden = Subject::Garden(data.gardens[0].id.clone());

@@ -7,7 +7,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use super::{ActionId, AskId, At, BoardId, GardenRef, PageId, SessionId, SettingId, TendyRef, WorkState};
+use super::{ActionId, AskId, At, BoardId, GardenId, PageId, SessionId, SettingId, TendyId, WorkState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
@@ -208,9 +208,9 @@ pub struct Page {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Subject {
     Home,
-    Garden(GardenRef),
+    Garden(GardenId),
     Agent(SessionId),
-    CodeTendy(TendyRef),
+    CodeTendy(TendyId),
     Settings,
 }
 
