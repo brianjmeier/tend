@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { askOf, decodeKeeperBook, EMPTY_KEEPERS, keeperBookText, settledOf, withAsk, type KeeperBook, type LeaseAsk } from "./pr-keeper";
 import type { Holder, Lease, LeaseBook, SessionHolder } from "./pr-leases";
 import { restacksOf } from "./pr-restacks";
+import { NO_RULES } from "./merge-rules";
 
 const AT = "2026-10-26T21:00:00.000Z";
 const session = (id: string): SessionHolder => ({ kind: "session", id, name: id.replace("sess-", "") });
 const PUFFIN = session("sess-puffin");
 const MINK = session("sess-mink");
 const OTTER = session("sess-otter");
-const lease = (pr: number, holder: Holder | null, branch = `b-${pr}`): Lease => ({ pr, branch, project: "doc-id", holder, since: AT, head: "a".repeat(40), headAt: AT, delegated: [], gates: [], pending: null, released: [], woke: null });
+const lease = (pr: number, holder: Holder | null, branch = `b-${pr}`): Lease => ({ pr, branch, project: "doc-id", holder, since: AT, head: "a".repeat(40), headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null });
 const book = (...leases: Lease[]): LeaseBook => ({ version: 1, leases });
 const ask = (by: SessionHolder): LeaseAsk => ({ pr: 4058, by, why: "a fix", at: AT });
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeLeaseBook, EMPTY_BOOK, IDLE_WAKE_MS, leasePushRefusal, leaseStatesOf, reconcileLeases, WAKE_GRACE_MS, withHolder, withReleased, writeOf, type IdleHolder, type LeaseBook, type LeaseFacts, type LeasePr } from "./pr-leases";
+import { NO_RULES } from "./merge-rules";
 
 const HEAD = "a".repeat(40);
 const MOVED = "b".repeat(40);
@@ -13,7 +14,7 @@ const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "b
 const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
-	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], pending: null, released: [], woke: null, ...over }],
+	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, ...over }],
 });
 const holderOf = (book: LeaseBook, number = 4058) => book.leases.find((lease) => lease.pr === number)?.holder;
 

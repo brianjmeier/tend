@@ -18,7 +18,7 @@ export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "explain", "refresh",
 	"fix", "review", "verdict", "followups", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
 	"push", "post", "discard", "set-draft", "auto-merge", "rebase", "squash", "close", "reassignLease",
-	"fixing", "reviewing", "setReviewerRule", "clearReviewerRule", "watchPrs", "resolveCodeRabbit",
+	"fixing", "reviewing", "setReviewerRule", "clearReviewerRule", "watchPrs", "resolveCodeRabbit", "mergeRules", "ruleMet",
 ] as const;
 
 export const leadSkill = (station: string): LeadSkill => ({
@@ -36,6 +36,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.rebase\` and \`actions.${station}.squash\` (both rewrite his branch; a conflict starts a fixer), \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
 		`Who pushes to a PR, only on his word: \`actions.${station}.reassignLease\` with \`{pr, to}\` gives its lease to a session id standing now, or to Pull Requests with \`to: "prs"\`; the old holder and the new one hear it. \`actions.${station}.leases\` reads every lease, its holder's state and since when it has been idle.`,
+		`What must hold before a PR merges, beyond approvals and checks, is set once in code and kept by the station, never carried in your memory or mail: \`actions.${station}.mergeRules\` with \`{pr, rules}\` (\`after: #4107\` for merge order, \`preview\`, \`testRecord\`, \`approvals: 2\`, \`note: <text>\` that only Brian clears) replaces the PR's rules. Once a preview round or test record is posted at the current head, \`actions.${station}.ruleMet\` with \`{pr, rule, link}\` records it with the comment's link; a new head unmeets it. The station keeps the banner, the draft state, auto-merge and the \`tend/merge-rules\` status, and refuses merge and auto-merge while a rule is unmet.`,
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 		`His reviewer rule, only when he asks: \`actions.${station}.setReviewerRule\` with \`{logins, project?}\` (GitHub logins; a Linear project id narrows it to that project's PRs) requests them on each of his ready, green PRs with no reviewer, now and on every pass, until \`actions.${station}.clearReviewerRule\`. Do not request reviewers by hand for a PR the rule covers.`,

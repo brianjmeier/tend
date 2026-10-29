@@ -1,6 +1,7 @@
 import type { CheapModel } from "./lib/cheap-model"
 import type { GitHubLine } from "./lib/github-service"
 import { LeaseRefusal, type LeaseIo } from "./leases"
+import type { StatusState } from "./lib/merge-rules"
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
@@ -84,6 +85,8 @@ export type Io = LaneIo<Report> & {
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
     /** Dismisses a review, by its GraphQL id, with the message GitHub shows on the PR. */
     dismissReview: (number: number, reviewId: string, message: string) => Promise<void>
+    /** Posts the merge rules' commit status on a head. */
+    setStatus: (head: Head, state: StatusState, description: string) => Promise<void>
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
   git: {

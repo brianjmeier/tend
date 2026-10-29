@@ -170,7 +170,7 @@ describe("the brief spells the report action's exact shape", () => {
 	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 	const verdict = verdictBrief(pull({ number: 3813, author: ME }), { id: "drop-1", reason: "failed_checks", at: "2026-09-11T11:00:00Z" });
-	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM" }]);
+	const followups = followupsBrief(pull({ number: 3814, author: ME }), [{ id: "PRR_1", by: "reviewer-alpha", body: "LGTM", head: null }]);
 
 	test("the follow-ups worker reads the approvals through the PRs station, not raw gh", () => {
 		expect(followups).toContain('`actions.prs.view({ pr: 3814, include: ["reviews", "threads"] })`');

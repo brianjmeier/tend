@@ -85,7 +85,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
       .map((review) => ({ id: review.id, by: loginOf(review.by, dev) })),
     approvals: [...new Map((pull.recordedReviews ?? []).filter((review) => review.state !== "COMMENTED").map((review) => [loginOf(review.by, dev), review])).values()]
       .filter((review) => review.state === "APPROVED" && review.isBot !== true && review.isOutsider !== true && loginOf(review.by, dev) !== author)
-      .map((review) => ({ id: review.id, by: loginOf(review.by, dev), body: review.body })),
+      .map((review) => ({ id: review.id, by: loginOf(review.by, dev), body: review.body, head: review.head })),
     changesRequestedAtOlderHeadBy,
     reviewAsks,
     heldReplyAsks: heldNoticeAt === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > heldNoticeAt),

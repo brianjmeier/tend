@@ -708,6 +708,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           throw new Error(reason)
         }
       },
+      setStatus: async (head, state, description) => { happened.push({ kind: "status", head, state, description }) },
       dismissReview: async (number, reviewId, message) => {
         happened.push({ kind: "reviewDismissed", pr: number, review: reviewId, message })
         pulls.set(number, { ...pull(number), recordedReviews: (pull(number).recordedReviews ?? []).filter((review) => review.id !== reviewId) })
@@ -1030,6 +1031,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesCompare: (reason: string | null) => { compareRefusal = reason },
     githubRefusesCommentDeletes: (reason: string | null) => { commentDeleteRefusal = reason },
     githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
+    body: (pr: number) => bodies.get(pr) ?? "",
+    writeBody: (pr: number, body: string) => { bodies.set(pr, body) },
     githubForgetsNotices: (number: number) => { said.delete(number) },
     githubDeletesComment: (id: number) => { for (const [pr, comments] of said) said.set(pr, comments.filter((comment) => comment.id !== `said-${id}`)) },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
@@ -1138,6 +1141,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       releaseLease: (pr: number, session: string) => store.leases.release(pr, session),
       setGate: (pr: number, by: Actor, gate: GateInput) => store.leases.setGate(pr, by, gate),
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
+      mergeRules: (pr: number, rules: string[], by: Actor = BRIAN) => store.mergeRules.set(pr, by, rules),
+      ruleMet: (pr: number, rule: "preview" | "testRecord", link: string, by: Actor = BRIAN) => store.mergeRules.met(pr, by, rule, link),
       askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: workerEntries.get(session)?.slot ?? session }, why),
       decideLease: (pr: number, by: Actor, decision: Decision) => store.leases.decide(pr, by, decision),
       leases: (pr: number | null = null) => store.leases.read(pr),

@@ -20,6 +20,7 @@ import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
+import { MERGE_RULES_CHECK } from "./lib/merge-rules";
 import { isRecord } from "./lib/decode";
 import { causeOf } from "./lib/text";
 import { pullAlias } from "./facts";
@@ -371,6 +372,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				}
 				return "deleted";
 			},
+			setStatus: async (head, state, description) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/statuses/${head}`, "-f", `state=${state}`, "-f", `context=${MERGE_RULES_CHECK}`, "-f", `description=${description}`]); },
 			dismissReview: async (_number, reviewId, message) => {
 				await gh(current(), ["api", "graphql", "-f", "query=mutation($id: ID!, $message: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $id, message: $message }) { pullRequestReview { id } } }", "-f", `id=${reviewId}`, "-f", `message=${message}`]);
 			},

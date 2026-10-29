@@ -1,4 +1,5 @@
 import { isRecord } from "./decode";
+import { isRuleBook, NO_RULES, type RuleBook } from "./merge-rules";
 import { restacksOf, restackTold } from "./pr-restacks";
 import { requestIdFrom } from "./request-id";
 
@@ -17,7 +18,7 @@ export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; nam
 export type Gate = { name: string; until: GateUntil; setBy: string; at: string };
 export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; because: Because; at: string };
 export type Released = { sessionId: string; at: string };
-export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; pending: PendingWrite | null; released: Released[]; woke: string | null };
+export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; rules: RuleBook; pending: PendingWrite | null; released: Released[]; woke: string | null };
 export type LeaseBook = { version: 1; leases: Lease[] };
 export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
 export type Told = { to: string; requestId: string; body: string };
@@ -36,20 +37,21 @@ const isGate = (value: unknown): value is Gate => isRecord(value) && isWord(valu
 const isPending = (value: unknown): value is PendingWrite =>
 	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && (value.because === "delegated" || value.because === "pressed") && isWord(value.at);
 const isReleased = (value: unknown): value is Released => isRecord(value) && isWord(value.sessionId) && isWord(value.at);
-type StoredLease = Omit<Lease, "released" | "woke"> & { released?: Released[]; woke?: string | null };
+type StoredLease = Omit<Lease, "released" | "woke" | "rules"> & { released?: Released[]; woke?: string | null; rules?: RuleBook };
 const isLease = (value: unknown): value is StoredLease =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
 	isWord(value.since) && isWord(value.head) && isWord(value.headAt) &&
 	Array.isArray(value.delegated) && value.delegated.every((verb) => typeof verb === "string" && isLeaseVerb(verb)) &&
 	Array.isArray(value.gates) && value.gates.every(isGate) && (value.pending === null || isPending(value.pending)) &&
 	(value.released === undefined || (Array.isArray(value.released) && value.released.every(isReleased))) &&
-	(value.woke === undefined || value.woke === null || isWord(value.woke));
+	(value.woke === undefined || value.woke === null || isWord(value.woke)) &&
+	(value.rules === undefined || isRuleBook(value.rules));
 
 export const decodeLeaseBook = (text: string | null): LeaseBook => {
 	if (text === null) return EMPTY_BOOK;
 	const parsed = JSON.parse(text) as unknown;
 	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Pull Requests starts a fresh one.");
-	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, released: lease.released ?? [], woke: lease.woke ?? null })) };
+	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, rules: lease.rules ?? NO_RULES, released: lease.released ?? [], woke: lease.woke ?? null })) };
 };
 export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
 
@@ -195,6 +197,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			head: pr.head, headAt: lease?.head === pr.head ? lease.headAt : facts.now,
 			delegated: isSame ? lease.delegated : [],
 			gates: lease?.gates ?? [],
+			rules: lease?.rules ?? NO_RULES,
 			pending: moved ? null : pending,
 			released: unmarkedFor(stillReleased, holder),
 			woke: isWaking ? facts.now : isSame ? lease.woke : null,

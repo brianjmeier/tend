@@ -51,7 +51,7 @@ test("an approval to read for follow-ups is another member's standing approval, 
 	] }] };
 	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
 	const facts = factsOf(node, { me: "brian", reviewBot: "coderabbitai[bot]", now: Date.parse("2026-09-25T12:00:00Z"), reviewHours: IN_HOURS });
-	expect(facts.approvals).toEqual([{ id: "approval-older", by: "reviewer-alpha", body: "Later, cover the retry edge." }]);
+	expect(facts.approvals).toEqual([{ id: "approval-older", by: "reviewer-alpha", body: "Later, cover the retry edge.", head: "b".repeat(40) }]);
 });
 
 test("a valid ask remains visible after a newer review submission and a second request remains distinct", () => {

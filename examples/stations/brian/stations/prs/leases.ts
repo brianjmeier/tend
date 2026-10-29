@@ -6,6 +6,7 @@ import { BECAUSE, FREE_WORDS, holderName, leaseOf, leaseStatesOf, reconcileLease
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "./lib/pr-keeper";
 import type { Io } from "./lanes";
 import { Refusal } from "./lib/refusal";
+import { isHeldDraft, rulesRefusalOf } from "./lib/merge-rules";
 
 export type LeaseSessions = HolderLives;
 export type LeaseIo = {
@@ -36,6 +37,13 @@ export class GateClosed extends LeaseRefusal {
 		super(gateRefusal(pr, gate));
 	}
 }
+
+export class RulesUnmet extends LeaseRefusal {}
+export const rulesHoldOf = (book: LeaseBook, pr: number, verb: "ready" | "auto-merge" | "merge", head: string | null): string | null => {
+	const lease = leaseOf(book, pr);
+	if (lease === null || (verb === "ready" && !isHeldDraft(lease.rules))) return null;
+	return rulesRefusalOf(pr, lease.rules, head ?? lease.head);
+};
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const clockOf = (at: string) => at.slice(11, 16);
@@ -91,8 +99,11 @@ export const leaseGuarded = (io: Io): Io => {
 		return result;
 	};
 	const keepingHead = async (pr: number, verb: "draft" | "ready" | "auto-merge", what: string, opens: boolean, write: () => Promise<void>): Promise<void> => {
-		const gate = opens ? openGateOf(await leases.book(), pr) : null;
+		const book = opens ? await leases.book() : null;
+		const gate = book === null ? null : openGateOf(book, pr);
 		if (gate !== null) throw new GateClosed(pr, gate);
+		const held = book === null || verb === "draft" ? null : rulesHoldOf(book, pr, verb, null);
+		if (held !== null) throw new RulesUnmet(held);
 		const { at, lease, by, tell } = await admitted(pr, verb);
 		await write();
 		if (lease === null) return;

@@ -16,7 +16,7 @@ export type ChangeRequest = { id: string; by: string }
 export type StandaloneReviewComment = { id: string; by: string; triage: CommentTriage }
 export type CommentedReview = { id: string; by: string }
 /** An outside reviewer's standing approval, with what it said. */
-export type Approval = { id: string; by: string; body: string }
+export type Approval = { id: string; by: string; body: string; head: Head | null }
 export type SeenReview = { state: ReviewState; head: Head | null; by: string; byBot: boolean; body: string }
 export type PostedReview = { id: string; head: Head | null; state: ReviewState; body: string | null }
 export type ForwardPage = { hasNextPage: boolean; endCursor?: string | null }
@@ -328,7 +328,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     changeRequestsAtHead: changeRequestsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
     standaloneReviewCommentsAtHead,
     commentedReviewsAtHead: commentedReviewsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
-    approvals: approvals.map((review) => ({ id: review.id, by: review.author?.login ?? "", body: review.body })),
+    approvals: approvals.map((review) => ({ id: review.id, by: review.author?.login ?? "", body: review.body, head: review.commit?.oid ?? null })),
     changesRequestedAtOlderHeadBy,
     reviewAsks,
     heldReplyAsks: lastHeld === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > Date.parse(lastHeld.createdAt)),

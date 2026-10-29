@@ -36,7 +36,7 @@ const VERDICT_WORD: Readonly<Record<Verdict, string>> = { approve: "approved", c
 const PENDING_BLOCKS = /pending review/i;
 
 const FACTS = `query PrFacts($owner: String!, $name: String!, $number: Int!) { viewer { login } repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-	id number title state isDraft url baseRefName headRefName author { login } autoMergeRequest { enabledAt mergeMethod } reviewDecision
+	id number title state isDraft url baseRefName headRefName headRefOid author { login } autoMergeRequest { enabledAt mergeMethod } reviewDecision
 	reviews(states: [PENDING], first: 20) { nodes { databaseId author { login } } }
 } } }`;
 
@@ -54,7 +54,7 @@ const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b
 const RESOLVE = "mutation ResolveThread($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 const UNRESOLVE = "mutation UnresolveThread($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 
-type Facts = { viewer: string; author: string; head: string; pending: number[]; autoMergeMethod: MergeMethod | null; now: Now };
+type Facts = { viewer: string; author: string; head: string; headSha: string; pending: number[]; autoMergeMethod: MergeMethod | null; now: Now };
 type Now = { state: string; draft: boolean; title: string; base: string; autoMerge: string | null; reviewDecision: string; url: string };
 
 const nowOf = (pr: unknown): Now => ({
@@ -89,7 +89,7 @@ const whole = (value: number | undefined, name: string): void => {
 /** Called before an edit GitHub answers by turning auto merge off, while it is still on. */
 export type DroppingAutoMerge = (repo: string, pr: number, by: DroppedBy, method: MergeMethod) => Promise<void>;
 
-export type GateOf = (repo: string, pr: number) => Promise<string | null>;
+export type GateOf = (repo: string, pr: number, head: string) => Promise<string | null>;
 /** Brian's standing sources of reviewers on a PR: his ladder answer naming them, and his reviewer rule. */
 export type ReviewerSourcesOf = (repo: string, pr: number) => Promise<readonly ReviewerSource[]>;
 export type RequestedBy = "user" | "agent";
@@ -111,6 +111,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 			viewer,
 			author: text(field(read, "author", "login")) ?? "",
 			head: text(field(read, "headRefName")) ?? "",
+			headSha: text(field(read, "headRefOid")) ?? "",
 			pending: list(field(read, "reviews", "nodes")).filter((review) => text(field(review, "author", "login")) === viewer).map((review) => count(field(review, "databaseId"))),
 			autoMergeMethod: MERGE_METHODS.find((method) => method === text(field(read, "autoMergeRequest", "mergeMethod"))?.toLowerCase()) ?? null,
 			now: nowOf(read),
@@ -323,7 +324,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		const method: MergeMethod = oneOf(MERGE_METHODS, input.method ?? "squash", "method");
 		const facts = await factsOf(repo, input.pr);
 		ownOnly(facts, input.pr, "merge");
-		const gated = input.auto === false ? null : await gateOf(repo.full, input.pr);
+		const gated = input.auto === false ? null : await gateOf(repo.full, input.pr, facts.headSha);
 		if (gated !== null) throw new Refused(gated);
 		const mode = input.auto === undefined ? [] : [input.auto ? "--auto" : "--disable-auto"];
 		const argv = input.auto === false ? ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, "--disable-auto"] : ["gh", "pr", "merge", String(input.pr), "--repo", repo.full, `--${method}`, ...mode];

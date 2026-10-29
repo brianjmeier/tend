@@ -1003,6 +1003,17 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   draft with auto-merge off, any drift is put back and fed, and merge is
   refused. The gate lifts when its condition is met, or when Brian presses
   `liftGate`.
+- **Merge rules** (`lib/merge-rules.ts`, `merge-rules.ts`). `mergeRules`
+  sets what must hold before a PR merges, kept on its lease: `after: #<pr>`,
+  `preview`, `testRecord` and `approvals: <n>` (the last three at the current
+  head, so a new head unmeets them; `ruleMet` records a preview or test
+  record with its comment link) and `note: <text>`, which only Brian clears.
+  Every pass judges them, rewrites one banner block at the top of the body,
+  posts the `tend/merge-rules` status (pending or success) at the head, turns
+  auto-merge off while a rule is unmet, puts an approved PR back to draft,
+  and marks it ready and queues it again once every rule holds. Merge,
+  auto-merge and, while the rules hold the draft, ready are refused with the
+  unmet rules named, for Brian's press too.
 - **Asking** (`lib/pr-keeper.ts`). `askLease` on an unheld lease is granted by
   code. On a held one, the holder hears the why, and the project's lock keeper
   is woken once per contest. When the holder lets go or exits, code grants the

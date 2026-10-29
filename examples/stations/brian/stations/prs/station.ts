@@ -52,6 +52,8 @@ import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./re
 import { headAtOf } from "./progress";
 import { prWrites, WRITE_ACTIONS, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
 import { gateRefusal, openGateOf } from "./lib/pr-gates";
+import { rulesHoldOf } from "./leases";
+import { RULE_KINDS, type ProofKind } from "./lib/merge-rules";
 import { writeActionsOf } from "./write-actions";
 import { repliesAs } from "./reply-outcome";
 import { progressInput, REVIEW_STEPS } from "./run-comment";
@@ -98,6 +100,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	delegateLease: "Let Pull Requests write on your pull request",
 	setGate: "Hold a pull request as a draft until something is done",
 	liftGate: "Lift a gate on a pull request",
+	mergeRules: "Set what must hold before a pull request merges",
+	ruleMet: "Record that a merge rule is met at this head",
 	decideLease: "Decide who holds a contested pull request lease",
 	reassignLease: "Give a pull request's lease to a session or to Pull Requests",
 	fixing: "Set the Fixing switch",
@@ -137,6 +141,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 
 export const PRS_AGENTS: StationAgentsFence = { programs: ["pi"], credentials: { pi: ["tag"] } };
 
+const callerActor = (ctx: ActionProps): Actor => (ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" });
 const LOCK_KEEPER_REF = "prs-lock-keeper";
 const LOCK_KEEPER_GRANTS = [{ operations: ["actions.prs.decideLease"], resources: ["@action"] }];
 const isLockKeeper = (session: { refs?: readonly { kind: string }[] }): boolean => session.refs?.some((ref) => ref.kind === LOCK_KEEPER_REF) ?? false;
@@ -252,6 +257,15 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		file: { type: "string", optional: true, description: "Lift the gate once a file matching this path exists under the Workers state directory, like handoffs/the-6234/attack-*.md (a * only in the file name)." },
 		check: { type: "string", optional: true, description: "Lift the gate once the check with this name passes at the PR's head. Give file or check, not both." },
 	} as const;
+	const mergeRulesInput = {
+		...prInput,
+		rules: { type: "array", items: "string", description: `Every rule this PR must meet before it merges, replacing the ones it has: any of ${RULE_KINDS}. preview, testRecord and approvals count only at the current head, so a new head unmeets them. An empty list clears them.` },
+	} as const;
+	const ruleMetInput = {
+		...prInput,
+		rule: { type: "string", enum: ["preview", "testRecord"], description: "The rule met at the current head." },
+		link: { type: "string", description: "The PR comment that records it, like https://github.com/owner/repo/pull/4101#issuecomment-123." },
+	} as const;
 	const liftGateInput = { ...prInput, name: { type: "string", description: "The name of the gate to lift." } } as const;
 	const decideLeaseInput = {
 		...prInput,
@@ -295,9 +309,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			console.warn(`[prs] GitHub requests are answered only on the loop again: ${error instanceof Error ? error.message : String(error)}`);
 		});
 	};
-	const gateOf: GateOf = async (repo, pr) => {
-		const gate = repo === repository ? openGateOf(await leases.book(), pr) : null;
-		return gate === null ? null : gateRefusal(pr, gate);
+	const gateOf: GateOf = async (repo, pr, head) => {
+		if (repo !== repository) return null;
+		const book = await leases.book();
+		const gate = openGateOf(book, pr);
+		return gate === null ? rulesHoldOf(book, pr, "merge", head) : gateRefusal(pr, gate);
 	};
 	const reviewerSourcesOf: ReviewerSourcesOf = async (repo, pr) => (repo === repository ? (await storeOf()).reviewers.sourcesOf(pr) : []);
 	const headPushOf: HeadPushOf = async (repo, pr) => {
@@ -584,6 +600,16 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					const actor: Actor = ctx.caller.kind === "agent" ? { kind: "session", id: ctx.caller.sessionId } : { kind: "brian" };
 					return (await storeOf()).leases.setGate(input.pr, actor, { name: input.name, ...(input.file === undefined ? {} : { file: input.file }), ...(input.check === undefined ? {} : { check: input.check }) });
 				}),
+			},
+			mergeRules: {
+				description: "Set what must hold before a pull request of mine merges, beyond approvals and checks: merge order, a preview round or test record at the current head, approvals at the current head, or a note only Brian clears. Pull Requests keeps a banner at the top of its description listing each rule as met or unmet, posts the tend/merge-rules commit status, refuses to merge it or switch auto-merge on while a rule is unmet, puts it back to draft once approved with a rule unmet, and marks it ready and queues it again once every rule holds. Only Brian or whoever set a rule removes it; only Brian clears a note.",
+				input: mergeRulesInput, access: "all",
+				run: (tend, input: InferActionInput<typeof mergeRulesInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.set(input.pr, callerActor(ctx), input.rules)),
+			},
+			ruleMet: {
+				description: "Record that a pull request's preview or testRecord merge rule is met at its current head, with the PR comment that shows it. A new head unmeets it again.",
+				input: ruleMetInput, access: "all",
+				run: (tend, input: InferActionInput<typeof ruleMetInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).mergeRules.met(input.pr, callerActor(ctx), input.rule as ProofKind, input.link)),
 			},
 			liftGate: {
 				description: "Lift a gate on this pull request of mine before its condition is met.",
