@@ -36,13 +36,15 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
 
 /// Calls: a session calls only what its scarf picks, a tool's answer reaches its caller as the tool
 /// gave it (KI-3), and a rule whose call waits on what its wearer cannot change parks, never fails
-/// (KI-15).
+/// (KI-15), even when it waits inside a named step.
 pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
     let waiting = Condition { waits_for: "the checker to answer again".to_owned() };
     let queued = waiting.clone();
     let echo = fixture::tool("echo", |_, input| ready(Answer::Done(Done::new("echoed", input))).boxed());
     let gate = fixture::tool("gate.ask", move |_, _| ready(Answer::Queued(queued.clone())).boxed());
-    let land = fixture::rule("land", &[EventKind::Started], |cx, _| async move { cx.call(&id("gate.ask"), json!({})).await.into() }.boxed());
+    let land = fixture::rule("land", &[EventKind::Started], |cx, _| {
+        async move { cx.step("asking the gate", cx.call(&id("gate.ask"), json!({}))).await.into() }.boxed()
+    });
     let scarves = vec![fixture::scarf("lander", &["echo", "gate.ask"], vec![land]), fixture::scarf("bystander", &[], Vec::new())];
     let garden = make(vec![fixture::toolset(vec![echo, gate])], scarves);
     let lander = wear(&garden, "lander");

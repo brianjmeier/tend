@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use futures::FutureExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tend_wire::next::{Answer, Ask, CheckId, GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SettingId, View};
@@ -54,6 +55,8 @@ pub trait Host: Send + Sync {
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer>;
     fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer>;
+    /// Runs `work` to its end as the step `name` of the run `cx` acts in.
+    fn step<'a>(&'a self, cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()>;
     /// The setting as this caller sees it; `None` when nothing declares it.
     fn setting(&self, cx: &Cx, id: &SettingId) -> Option<SettingValue>;
 }
@@ -194,5 +197,17 @@ impl Cx {
     /// refused `Unknown`; one already settled, or given up on, `Gone`.
     pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer {
         self.act(|host| host.verdict(self, check, v)).await
+    }
+
+    /// Awaits `work` as the step `name` of this run, so the host can say what the run waits on.
+    ///
+    /// # Panics
+    ///
+    /// When the host ends the step without running `work` to its end: a bug in the host.
+    pub async fn step<T: Send>(&self, name: &str, work: impl Future<Output = T> + Send) -> T {
+        let mut answer = None;
+        self.host.step(self, name, async { answer = Some(work.await) }.boxed()).await;
+        let Some(answer) = answer else { panic!("the host ended the step {name} without running it") };
+        answer
     }
 }

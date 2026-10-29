@@ -295,6 +295,10 @@ impl Host for Grounds {
         ready(answer).boxed()
     }
 
+    fn step<'a>(&'a self, _cx: &'a Cx, _name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
+        work
+    }
+
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {
         let default = self.defaults.get(id)?.clone();
         Some(SettingValue { chosen: lock(&self.state).chosen.get(id).cloned(), default })
