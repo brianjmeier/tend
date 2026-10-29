@@ -173,6 +173,30 @@ fn a_store_refuses_writes_once_its_run_has_ended() {
     });
 }
 
+// KI-7 is "writes nothing after", and a push, a start or a draw is a write as much as a store's
+// put. The Cx a run detached must be refused by every verb once its run has ended, so the
+// runtime (D3) can keep that rule without every Host re-deriving which run a Cx belongs to.
+#[test]
+fn a_context_kept_past_its_run_pushes_and_starts_nothing() {
+    rt().block_on(async {
+        let kept = Arc::new(Mutex::new(None));
+        let rule: Arc<dyn Rule> = Arc::new(Detaches { kept: kept.clone() });
+        let garden = Garden::new(vec![], vec![scarf("keeper", &[], vec![rule])]);
+        let cx = garden.wear(&scarf_id("keeper")).unwrap();
+        garden.emit(&cx, Event::Tick { at: tend_sdk::world::FakeWorld::START }).await;
+        let detached = kept.lock().unwrap().take().expect("the rule ran");
+
+        let push = Push { to: RefName::parse("refs/heads/topic").unwrap(), lease: None };
+        let pushed = detached.push(push).await;
+        let started = detached.start(&scarf_id("keeper"), Brief::new("carry on")).await;
+
+        assert!(matches!(pushed, Answer::Refused(_)), "a detached push answered {pushed:?}");
+        assert!(matches!(started, Answer::Refused(_)), "a detached start answered {started:?}");
+        assert!(garden.record().pushes.is_empty());
+        assert!(garden.record().starts.is_empty());
+    });
+}
+
 // The C5 card's Test bullet, on the edge D3 shares: a brief that names a tool the receiving
 // scarf does not pick is refused, never delivered (devbox reports 24, 42, 45).
 #[test]
