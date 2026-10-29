@@ -1,0 +1,240 @@
+//! K12's edge D15 -> T13: the push tool works in the worktree D15 checks out and sends its branch
+//! through the repository port (P6), the one push path. What T13 needs from D15: the worktree a
+//! push runs from is the one `held()` names for its owner, a branch push lands on `refs/heads/…`
+//! and frees the worktree for `release`, an archive never moves the branch the tool pushes, a push
+//! refused on its lease leaves the commits held, and a squashed branch pushed under its lease
+//! releases cleanly on real git.
+
+#![allow(clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+
+use tend_git::{Git, repo};
+use tend_repo::{Branch, FakeRepo, Push, Remote, Repo, RepoFault};
+use tend_wire::next::SessionId;
+use tend_worktrees::{CheckoutSpec, Released, Root, Worktree, Worktrees};
+use tend_world::World;
+
+fn owner(id: &str) -> SessionId {
+    SessionId::parse(id).expect("a session id")
+}
+
+fn branch(name: &str) -> Branch {
+    Branch::parse(name).expect("a branch")
+}
+
+fn on_fake() -> (FakeRepo, Worktrees, Remote) {
+    let fake = FakeRepo::default();
+    let remote = Remote::parse("git@example.com:tend/garden.git").expect("a remote");
+    fake.serve(&remote);
+    let root = Root::parse(Path::new("/work/tendies")).expect("a root");
+    let worktrees = Worktrees::new(Arc::new(fake.clone()), root);
+    (fake, worktrees, remote)
+}
+
+async fn checkout(worktrees: &Worktrees, who: &str, remote: &Remote, b: &str) -> Worktree {
+    worktrees.checkout(&owner(who), CheckoutSpec { remote: remote.clone(), branch: branch(b) }).await.expect("a checkout")
+}
+
+#[tokio::test]
+async fn a_branch_pushed_from_the_worktree_lands_and_release_then_removes_it() {
+    let (fake, worktrees, remote) = on_fake();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/push").await;
+    let commit = fake.commit(&wt.path).expect("a commit");
+
+    fake.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+
+    assert_eq!(fake.tip(&remote, &wt.branch.refname()), Some(commit));
+    assert_eq!(worktrees.release(&wt).await, Released::Removed);
+}
+
+#[tokio::test]
+async fn the_worktree_held_for_an_owner_is_the_one_its_pushes_run_from() {
+    let (fake, worktrees, remote) = on_fake();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/push").await;
+    checkout(&worktrees, "builder-2", &remote, "feat/other").await;
+
+    let held = worktrees.held().await.expect("the worktrees held");
+    let mine: Vec<&Worktree> = held.iter().filter(|w| w.owner == owner("builder-1")).collect();
+    assert_eq!(mine, vec![&wt]);
+
+    let commit = fake.commit(&mine[0].path).expect("a commit");
+    fake.push(&mine[0].path, &Push { to: mine[0].branch.refname(), lease: None }).await.expect("the push lands");
+    assert_eq!(fake.tip(&remote, &branch("feat/push").refname()), Some(commit));
+}
+
+#[tokio::test]
+async fn a_push_refused_on_its_lease_leaves_the_commits_held_by_release() {
+    let (fake, worktrees, remote) = on_fake();
+    let b = branch("feat/shared");
+    let seen = fake.advance(&remote, &b).expect("someone pushes first");
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/shared").await;
+    let mine = fake.commit(&wt.path).expect("a commit");
+    fake.advance(&remote, &b).expect("someone pushes again");
+
+    let refused = fake.push(&wt.path, &Push { to: b.refname(), lease: Some(seen) }).await;
+
+    assert!(matches!(refused, Err(RepoFault::Rejected { ref to, .. }) if *to == b.refname()), "{refused:?}");
+    assert_eq!(worktrees.release(&wt).await, Released::HasUnpushed(vec![mine]));
+}
+
+#[tokio::test]
+async fn an_archive_never_moves_the_branch_the_push_tool_owns() {
+    let (fake, worktrees, remote) = on_fake();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/push").await;
+    let pushed = fake.commit(&wt.path).expect("a commit");
+    fake.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+    let archived = fake.commit(&wt.path).expect("a later commit");
+
+    let to = worktrees.archive(&wt).await.expect("the archive lands");
+
+    assert!(to.as_str().starts_with("refs/tend/archive/"), "{to}");
+    assert_eq!(fake.tip(&remote, &to), Some(archived));
+    assert_eq!(fake.tip(&remote, &wt.branch.refname()), Some(pushed));
+}
+
+#[tokio::test]
+async fn a_push_from_a_released_worktree_is_missing() {
+    let (fake, worktrees, remote) = on_fake();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/push").await;
+    assert_eq!(worktrees.release(&wt).await, Released::Removed);
+
+    let gone = fake.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
+
+    assert_eq!(gone, Err(RepoFault::Missing(wt.path.clone())));
+}
+
+const GIT: &str = "/usr/bin/git";
+
+/// The person's and agent's side on real git: a bare remote and commits made in a worktree.
+struct Bench {
+    dir: tempfile::TempDir,
+}
+
+impl Bench {
+    fn new() -> Bench {
+        Bench { dir: tempfile::Builder::new().prefix("edge-k12-").tempdir().expect("a temp dir") }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    fn env(&self) -> Vec<(String, String)> {
+        let home = self.path("home");
+        std::fs::create_dir_all(&home).expect("a home");
+        vec![
+            ("HOME".to_owned(), home.display().to_string()),
+            ("GIT_CONFIG_NOSYSTEM".to_owned(), "1".to_owned()),
+            ("GIT_AUTHOR_NAME".to_owned(), "Agent".to_owned()),
+            ("GIT_AUTHOR_EMAIL".to_owned(), "agent@example.com".to_owned()),
+            ("GIT_COMMITTER_NAME".to_owned(), "Agent".to_owned()),
+            ("GIT_COMMITTER_EMAIL".to_owned(), "agent@example.com".to_owned()),
+        ]
+    }
+
+    fn git(&self, at: &Path, args: &[&str]) -> String {
+        let out = Command::new(GIT).args(args).current_dir(at).env_clear().envs(self.env()).output().expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    fn remote(&self) -> Remote {
+        let bare = self.path("remote.git");
+        let seed = self.path("seed");
+        std::fs::create_dir_all(&bare).expect("a bare folder");
+        std::fs::create_dir_all(&seed).expect("a seed folder");
+        self.git(&bare, &["init", "--bare", "--initial-branch=main"]);
+        self.git(&seed, &["init", "--initial-branch=main"]);
+        std::fs::write(seed.join("README"), "garden\n").expect("a file");
+        self.git(&seed, &["add", "."]);
+        self.git(&seed, &["commit", "-m", "first"]);
+        self.git(&seed, &["push", bare.to_str().expect("utf-8"), "main"]);
+        Remote::parse(bare.to_str().expect("utf-8")).expect("a remote")
+    }
+
+    fn commit(&self, at: &Path, file: &str) -> String {
+        std::fs::write(at.join(file), file).expect("a file");
+        self.git(at, &["add", "."]);
+        self.git(at, &["commit", "-m", file]);
+        self.git(at, &["rev-parse", "HEAD"])
+    }
+
+    fn tip(&self, remote: &Remote, refname: &str) -> String {
+        self.git(Path::new(remote.as_str()), &["rev-parse", refname])
+    }
+
+    fn worktrees(&self) -> (Arc<dyn Repo>, Worktrees) {
+        let clones = self.path("clones");
+        let root = self.path("tendies");
+        std::fs::create_dir_all(&clones).expect("a clones folder");
+        std::fs::create_dir_all(&root).expect("a root folder");
+        let git: Arc<dyn Repo> = Arc::new(repo(World::real(), Git { program: PathBuf::from(GIT), clones, env: self.env() }));
+        let worktrees = Worktrees::new(git.clone(), Root::parse(&root).expect("a root"));
+        (git, worktrees)
+    }
+}
+
+fn lease(id: &str) -> Option<tend_repo::CommitId> {
+    Some(tend_repo::CommitId::parse(id).expect("a commit id"))
+}
+
+#[tokio::test]
+async fn on_git_a_squashed_branch_pushed_under_its_lease_lands_and_then_releases() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/squash").await;
+    let base = bench.git(&wt.path, &["rev-parse", "HEAD"]);
+    bench.commit(&wt.path, "one");
+    let first = bench.commit(&wt.path, "two");
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the first push lands");
+
+    bench.git(&wt.path, &["reset", "--soft", &base]);
+    bench.git(&wt.path, &["commit", "-m", "squashed"]);
+    let squashed = bench.git(&wt.path, &["rev-parse", "HEAD"]);
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: lease(&first) }).await.expect("the squash lands under its lease");
+
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/squash"), squashed);
+    assert_eq!(worktrees.release(&wt).await, Released::Removed);
+}
+
+#[tokio::test]
+async fn on_git_a_squash_on_a_stale_lease_is_refused_and_release_keeps_it() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/squash").await;
+    let base = bench.git(&wt.path, &["rev-parse", "HEAD"]);
+    let first = bench.commit(&wt.path, "one");
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the first push lands");
+    bench.commit(&wt.path, "two");
+    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the second push lands");
+
+    bench.git(&wt.path, &["reset", "--soft", &base]);
+    bench.git(&wt.path, &["commit", "-m", "squashed"]);
+    let squashed = bench.git(&wt.path, &["rev-parse", "HEAD"]);
+    let refused = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: lease(&first) }).await;
+
+    assert!(matches!(refused, Err(RepoFault::Rejected { .. })), "{refused:?}");
+    let kept = tend_repo::CommitId::parse(&squashed).expect("a commit id");
+    assert_eq!(worktrees.release(&wt).await, Released::HasUnpushed(vec![kept]));
+}
+
+#[tokio::test]
+async fn on_git_the_worktree_held_for_an_owner_is_where_its_push_lands_from() {
+    let bench = Bench::new();
+    let remote = bench.remote();
+    let (git, worktrees) = bench.worktrees();
+    let wt = checkout(&worktrees, "builder-1", &remote, "feat/held").await;
+
+    let held = worktrees.held().await.expect("the worktrees held");
+    assert_eq!(held, vec![wt.clone()]);
+
+    let commit = bench.commit(&held[0].path, "work");
+    git.push(&held[0].path, &Push { to: held[0].branch.refname(), lease: None }).await.expect("the push lands");
+    assert_eq!(bench.tip(&remote, "refs/heads/feat/held"), commit);
+    assert_eq!(worktrees.release(&wt).await, Released::Removed);
+}
