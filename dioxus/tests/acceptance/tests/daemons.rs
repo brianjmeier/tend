@@ -1,29 +1,40 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use acceptance::{DaemonHandle, Daemons, Fakes, Harness, ModuleId, Scenario, arm};
+use acceptance::{DaemonHandle, Daemons, Fakes, Harness, ModuleId, Scenario, arm, check, check_lane};
 use futures::FutureExt;
 use futures::future::BoxFuture;
+use tend_link::{FakePipe, Lane, Pipe};
 use tend_programs::{Guidance, Hook, LaunchPlan, McpServer, ModelChoice, Program};
-use tend_world::{Bytes, FakeWorld, Files, Install, World};
+use tend_repo::{FakeRepo, Remote, Repo};
+use tend_world::{Bytes, Clock, FakeWorld, Files, Ids, Install, World};
 
 const HELPER: &str = "/opt/tend/helper";
+
+/// What one daemon was composed on.
+struct Composed {
+    machine: String,
+    install: Install,
+    pipe: FakePipe,
+    repo: FakeRepo,
+}
 
 /// Stands in for R2: each daemon launches one session on its program, in a folder named after its
 /// machine.
 #[derive(Default)]
 struct OneSessionEach {
-    composed: Mutex<Vec<(String, Install)>>,
+    composed: Mutex<Vec<Composed>>,
 }
 
 impl Harness for OneSessionEach {
     fn compose(&self, _: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle> {
         let machine = fakes.machine.to_string();
-        self.composed.lock().unwrap().push((machine.clone(), install));
+        self.composed.lock().unwrap().push(Composed { machine: machine.clone(), install, pipe: fakes.pipe.clone(), repo: fakes.repo.clone() });
         async move {
             let plan = LaunchPlan {
                 cwd: PathBuf::from("/work").join(&machine),
@@ -47,8 +58,8 @@ fn one_composes_the_macs_daemon_and_two_adds_the_devboxs_each_on_its_own_socket(
 
     let (_one, _two) = (Daemons::one(&alone), Daemons::two(&paired));
 
-    let machines = |h: &OneSessionEach| h.composed.lock().unwrap().iter().map(|(machine, _)| machine.clone()).collect::<Vec<_>>();
-    let sockets: Vec<PathBuf> = paired.composed.lock().unwrap().iter().map(|(_, install)| install.socket.clone()).collect();
+    let machines = |h: &OneSessionEach| h.composed.lock().unwrap().iter().map(|composed| composed.machine.clone()).collect::<Vec<_>>();
+    let sockets: Vec<PathBuf> = paired.composed.lock().unwrap().iter().map(|composed| composed.install.socket.clone()).collect();
     assert_eq!((machines(&alone), machines(&paired)), (vec!["mac".to_owned()], vec!["mac".to_owned(), "devbox".to_owned()]));
     assert_ne!(sockets[0], sockets[1]);
     assert!(sockets.iter().all(|socket| socket.parent().is_some_and(|folder| folder.is_dir())));
@@ -65,6 +76,41 @@ fn two_daemons_keep_one_clock_and_each_its_own_files() {
     assert_eq!(d.world(0).world.clock.wall(), d.world(1).world.clock.wall());
     assert_ne!(d.world(1).world.clock.wall(), FakeWorld::START);
     assert!(futures::executor::block_on(d.world(1).files.read(&note)).is_err());
+}
+
+#[test]
+fn a_daemons_clock_moved_by_the_scenario_wakes_what_another_daemon_sleeps_on() {
+    let d = Daemons::two(&OneSessionEach::default());
+    let woken = d.world(1).world.timers.sleep_until(d.world(1).world.clock.now() + Duration::from_secs(60));
+
+    d.world(0).clock.advance(Duration::from_secs(60));
+
+    assert_eq!(woken.now_or_never(), Some(()));
+    assert_ne!(d.clock().wall(), FakeWorld::START);
+}
+
+#[test]
+fn every_daemon_of_a_scenario_mints_from_one_id_source() {
+    let d = Daemons::two(&OneSessionEach::default());
+
+    let minted = [d.world(0).world.ids.mint(), d.world(1).world.ids.mint(), d.world(0).ids.mint(), d.world(1).ids.mint()];
+
+    assert_eq!(minted.iter().collect::<BTreeSet<_>>().len(), minted.len());
+}
+
+#[test]
+fn a_scenario_scripts_the_pipe_and_the_repository_its_daemons_were_composed_on() {
+    let h = OneSessionEach::default();
+    let d = Daemons::two(&h);
+    let remote = Remote::parse("git@example.com:tend/refunds.git").unwrap();
+    d.pipe().echo(d.machine(1));
+    d.repo().serve(&remote);
+
+    let (pipe, repo) = h.composed.lock().unwrap().first().map(|composed| (composed.pipe.clone(), composed.repo.clone())).unwrap();
+
+    assert!(futures::executor::block_on(pipe.open(d.machine(1), Lane::Control)).is_ok());
+    assert_eq!(d.pipe().opened(d.machine(1)), [Lane::Control]);
+    assert!(futures::executor::block_on(repo.ensure(&remote)).is_ok());
 }
 
 #[test]
@@ -110,4 +156,28 @@ fn an_armed_scenario_runs_on_the_daemons_its_harness_composes_and_an_unarmed_one
 #[should_panic(expected = "probe is armed, but no harness composes R2")]
 fn an_armed_scenario_with_no_harness_fails() {
     arm(&PROBE, Daemons::one, None, &[ModuleId("D5")]);
+}
+
+/// Needs modules no map has, so nothing ever arms it.
+const UNWIRED: Scenario = Scenario { name: "unwired", groups: &[], needs: &[ModuleId("X1"), ModuleId("X2")], run: probe };
+
+/// Run on its own by the test below, which reads what it says.
+#[test]
+fn unwired() {
+    check(&UNWIRED, Daemons::one);
+}
+
+#[test]
+fn an_unarmed_scenario_says_what_it_waits_on_past_the_test_capture() {
+    // The line is written past the capture, so only a run of this test binary shows it.
+    let run = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "unwired"]).output().unwrap();
+
+    assert!(run.status.success(), "{run:?}");
+    assert!(String::from_utf8_lossy(&run.stderr).contains("unwired waits on X1, X2"), "{run:?}");
+}
+
+#[test]
+#[should_panic(expected = "handover_now is armed: write its steps against R2's binary")]
+fn a_real_process_lane_whose_modules_are_all_wired_asks_for_its_steps() {
+    check_lane("handover_now", &[]);
 }

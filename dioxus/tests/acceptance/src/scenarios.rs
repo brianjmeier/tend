@@ -33,7 +33,7 @@ fn stop_during_mail_delivery(d: &mut Daemons) -> BoxFuture<'_, ()> {
         steps::mail(d, &sender, &receiver, MAIL).await;
         steps::until(&person, &receiver, Until::Running).await;
         steps::stop(&person, &receiver).await;
-        d.clock().advance(Duration::from_secs(15 * 60));
+        d.clock().advance(Duration::from_mins(15));
         let (received, heard) = (steps::transcript(&person, &receiver).await, steps::transcript(&person, &sender).await);
         assert_eq!(steps::mentions(&received, MAIL), 1, "the mail started one turn, and the stop holds it");
         assert_eq!(steps::mentions(&heard, receiver.as_str()), 1, "the sender hears once");
