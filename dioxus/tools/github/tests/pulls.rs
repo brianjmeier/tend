@@ -1,0 +1,307 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::time::Duration;
+
+use common::{answer, detail, garden, heads, list_page, ok, query, wear};
+use futures::executor::block_on;
+use github::{Ci, Fault, Item, Mergeable, ReviewState, pulls};
+use serde_json::json;
+use tend_sdk::testing::fixture;
+use tend_sdk::world::{Bytes, Clock, HttpResponse};
+use tend_sdk::{RefusalKind, SettingId};
+
+fn minutes(n: u64) -> Duration {
+    Duration::from_secs(n * 60)
+}
+
+#[test]
+fn a_pass_answers_every_open_pr_with_its_facts() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1), (2, 1)]));
+    answer(world, detail(1, 1));
+    answer(world, detail(2, 1));
+
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    let Item::Read { facts, read_at } = &items[0] else { panic!("{items:?}") };
+    assert_eq!((facts.number, facts.mergeable, facts.ci, facts.draft), (1, Mergeable::Mergeable, Some(Ci::Green), false));
+    assert_eq!(facts.reviews[0].state, ReviewState::Approved);
+    assert!(facts.comments[0].by.bot);
+    assert_eq!(facts.threads[0].opened_by.login, "ana");
+    assert_eq!(*read_at, world.clock.wall());
+    assert_eq!(heads(&items).len(), 2);
+}
+
+// traces: T2 keep "The PR read is a light list (head, base, mergeable, queue, auto-merge, CI rollup), then a detail read only for a PR whose list fields changed or whose detail is over 10 min old"
+#[test]
+fn an_unchanged_pr_with_a_fresh_detail_is_not_read_again() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    answer(world, list_page(&[(1, 1), (2, 1)]));
+    answer(world, detail(1, 1));
+    answer(world, detail(2, 1));
+    block_on(pulls(&cx, query())).unwrap();
+    world.clock.advance(minutes(9));
+    answer(world, list_page(&[(1, 1), (2, 1)]));
+
+    let items = block_on(pulls(&cx, query())).unwrap();
+
+    assert_eq!(world.http.sent().len(), 3 + 1, "the second pass sends the list alone");
+    assert_eq!(heads(&items), vec![common::head(1, 1), common::head(2, 1)]);
+    assert!(items.iter().all(|item| item.caught_up(world.clock.wall() - Duration::from_secs(1))));
+}
+
+// traces: T2 keep "then a detail read only for a PR whose list fields changed"
+#[test]
+fn a_pr_whose_list_fields_changed_is_read_again_alone() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    answer(world, list_page(&[(1, 1), (2, 1)]));
+    answer(world, detail(1, 1));
+    answer(world, detail(2, 1));
+    block_on(pulls(&cx, query())).unwrap();
+    answer(world, list_page(&[(1, 1), (2, 2)]));
+    answer(world, detail(2, 2));
+
+    let items = block_on(pulls(&cx, query())).unwrap();
+
+    assert_eq!(world.http.sent().len(), 3 + 2);
+    assert_eq!(heads(&items), vec![common::head(1, 1), common::head(2, 2)]);
+}
+
+// traces: T2 keep "or whose detail is over 10 min old"
+#[test]
+fn a_detail_over_ten_minutes_old_is_read_again() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, detail(1, 1));
+    block_on(pulls(&cx, query())).unwrap();
+    world.clock.advance(minutes(10));
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, detail(1, 1));
+
+    block_on(pulls(&cx, query())).unwrap();
+
+    assert_eq!(world.http.sent().len(), 2 + 2);
+}
+
+// traces: T2 not "KI-21 and KI-B: a pass failed by one item"
+#[test]
+fn one_unreadable_pr_fails_only_its_own_item() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1), (2, 1), (3, 1)]));
+    answer(world, detail(1, 1));
+    answer(world, HttpResponse { status: 200, headers: Vec::new(), body: Bytes::from_static(b"{\"data\": {\"repository\": \xff") });
+    answer(world, detail(3, 1));
+
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    assert_eq!(heads(&items), vec![common::head(1, 1), "#2 failed".to_owned(), common::head(3, 1)]);
+    assert!(matches!(&items[1], Item::Failed { fault: Fault::Decode { .. }, .. }));
+}
+
+#[test]
+fn a_pr_github_no_longer_has_open_is_left_out() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1), (2, 1)]));
+    answer(world, detail(1, 1));
+    answer(world, ok(json!({ "data": { "repository": { "pullRequest": null } } })));
+
+    let items = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    assert_eq!(heads(&items), vec![common::head(1, 1)]);
+}
+
+// traces: T2 not "failures classified by stderr text"
+#[test]
+fn a_rate_limit_is_read_from_what_github_answers_never_from_its_words() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    let says_rate_limit = HttpResponse { status: 502, headers: Vec::new(), body: Bytes::from_static(b"API rate limit exceeded") };
+    answer(world, says_rate_limit);
+    answer(world, list_page(&[]));
+
+    let first = block_on(pulls(&cx, query())).unwrap_err();
+    let second = block_on(pulls(&cx, query()));
+
+    assert_eq!(first.why, "GitHub answered HTTP 502");
+    assert_eq!(second, Ok(Vec::new()), "a 502 that says rate limit starts no rest");
+}
+
+#[test]
+fn a_named_retry_after_rests_every_call_until_then() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    let refused = HttpResponse { status: 403, headers: vec![("Retry-After".to_owned(), "120".to_owned())], body: Bytes::new() };
+    answer(world, refused);
+    answer(world, list_page(&[]));
+
+    let refusal = block_on(pulls(&cx, query())).unwrap_err();
+    world.clock.advance(Duration::from_secs(119));
+    let resting = block_on(pulls(&cx, query())).unwrap_err();
+    world.clock.advance(Duration::from_secs(1));
+    let after = block_on(pulls(&cx, query()));
+
+    assert_eq!(refusal.kind, RefusalKind::Unreachable);
+    assert_eq!(refusal.why, "GitHub rate limit hit, resting until 2026-01-05T09:02:00Z");
+    assert_eq!(resting.why, refusal.why);
+    assert_eq!(after, Ok(Vec::new()));
+    assert_eq!(world.http.sent().len(), 2, "nothing is sent while resting");
+}
+
+#[test]
+fn blind_rests_double_up_to_thirty_minutes() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    let mut rests = Vec::new();
+    for _ in 0..5 {
+        answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
+        let start = world.clock.wall();
+        let refusal = block_on(pulls(&cx, query())).unwrap_err();
+        let until: tend_sdk::At = refusal.why.rsplit(' ').next().unwrap().parse().unwrap();
+        rests.push(until.duration_since(start).as_secs() / 60);
+        world.clock.advance(until.duration_since(start).unsigned_abs());
+    }
+
+    assert_eq!(rests, vec![5, 10, 20, 30, 30]);
+}
+
+#[test]
+fn an_answer_ends_the_run_of_refusals() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
+    block_on(pulls(&cx, query())).unwrap_err();
+    world.clock.advance(minutes(5));
+    answer(world, list_page(&[]));
+    block_on(pulls(&cx, query())).unwrap();
+    answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
+
+    let refusal = block_on(pulls(&cx, query())).unwrap_err();
+
+    assert_eq!(refusal.why, "GitHub rate limit hit, resting until 2026-01-05T09:10:00Z", "five minutes again, not ten");
+}
+
+#[test]
+fn an_exhausted_graphql_budget_rests_until_its_reset() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    answer(
+        world,
+        ok(json!({ "data": {
+        "rateLimit": { "cost": 1, "remaining": 0, "resetAt": "2026-01-05T09:30:00Z" },
+        "repository": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    } })),
+    );
+    block_on(pulls(&cx, query())).unwrap();
+
+    let refusal = block_on(pulls(&cx, query())).unwrap_err();
+
+    assert_eq!(refusal.why, "GitHub rate limit hit, resting until 2026-01-05T09:30:00Z");
+}
+
+// traces: T2 not "a budget primitive in core"
+#[test]
+fn every_scarf_that_picks_github_pulls_shares_one_budget() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
+    block_on(pulls(&wear(&garden, "lander"), query())).unwrap_err();
+
+    let other = block_on(pulls(&wear(&garden, "reviewer"), query())).unwrap_err();
+
+    assert_eq!(other.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");
+}
+
+#[test]
+fn a_read_before_the_last_act_is_not_caught_up() {
+    let garden = garden();
+    let world = garden.world();
+    answer(world, list_page(&[(1, 1)]));
+    answer(world, detail(1, 1));
+    let acted_at = world.clock.wall();
+    let before = block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+    world.clock.advance(Duration::from_secs(1));
+
+    assert!(!before[0].caught_up(acted_at), "read in the same moment as the act");
+    assert!(before[0].caught_up(acted_at - Duration::from_secs(1)));
+    assert!(!Item::<()>::Failed { number: 1, fault: Fault::Timeout }.caught_up(acted_at - minutes(60)));
+}
+
+#[test]
+fn a_read_without_the_token_is_refused_naming_it() {
+    let garden = tend_sdk::testing::Garden::new(vec![github::toolset()], vec![fixture::scarf("lander", &["github.pulls"], Vec::new())]);
+
+    let refusal = block_on(pulls(&wear(&garden, "lander"), query())).unwrap_err();
+
+    assert_eq!((refusal.kind, refusal.why.as_str()), (RefusalKind::Invalid, "github.token is not given yet"));
+    assert!(garden.world().http.sent().is_empty());
+}
+
+#[test]
+fn the_token_goes_to_github_as_a_bearer_header() {
+    let garden = garden();
+    answer(garden.world(), list_page(&[]));
+    garden.choose(SettingId::parse("github.token").unwrap(), json!("s3cret"));
+
+    block_on(pulls(&wear(&garden, "lander"), query())).unwrap();
+
+    let sent = garden.world().http.sent();
+    assert!(sent[0].headers.contains(&("authorization".to_owned(), "bearer s3cret".to_owned())));
+}
+
+#[test]
+fn a_scarf_that_does_not_pick_github_pulls_is_refused() {
+    let garden = tend_sdk::testing::Garden::new(vec![github::toolset()], vec![fixture::scarf("scout", &[], Vec::new())]);
+
+    let refusal = block_on(pulls(&wear(&garden, "scout"), query())).unwrap_err();
+
+    assert_eq!(refusal.kind, RefusalKind::Denied);
+}
+
+#[test]
+fn a_graphql_rate_limited_error_rests_and_doubles_like_any_refusal() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    let limited = || ok(json!({ "data": null, "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded" }] }));
+    answer(world, limited());
+    let first = block_on(pulls(&cx, query())).unwrap_err();
+    world.clock.advance(minutes(5));
+    answer(world, limited());
+
+    let second = block_on(pulls(&cx, query())).unwrap_err();
+
+    assert_eq!(first.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");
+    assert_eq!(second.why, "GitHub rate limit hit, resting until 2026-01-05T09:15:00Z");
+}
+
+#[test]
+fn an_answer_beside_a_refusal_keeps_the_rest_in_force() {
+    let garden = garden();
+    let world = garden.world();
+    let cx = wear(&garden, "lander");
+    answer(world, list_page(&[(1, 1), (2, 1)]));
+    answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
+    answer(world, detail(2, 1));
+
+    let items = block_on(pulls(&cx, query())).unwrap();
+    let after = block_on(pulls(&cx, query())).unwrap_err();
+
+    assert!(matches!(&items[0], Item::Failed { fault: Fault::Resting { .. }, .. }));
+    assert_eq!(after.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");
+}

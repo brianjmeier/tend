@@ -1,0 +1,206 @@
+//! GitHub reads and the GitHub client: one query for PR facts per item, the caught-up rule,
+//! per-item read failures, the last-read cache, and GitHub's GraphQL rate limit. Budget and cache
+//! live in the tool's store, so every scarf that picks `github.pulls` shares one budget.
+
+mod client;
+mod facts;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::future::{self, Either};
+use futures::{FutureExt, StreamExt, stream};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset};
+
+pub use client::{Client, Fault, client};
+pub use facts::{Author, Ci, Comment, Mergeable, PrFacts, Review, ReviewState, Thread};
+
+/// A PR's detail is read again once it is this old, even when its list fields did not change.
+pub const DETAIL_MAX_AGE: Duration = Duration::from_secs(10 * 60);
+/// Detail reads in flight at once.
+pub const DETAIL_READS_AT_ONCE: usize = 4;
+/// A detail read that has not answered by now stalls, and its PR keeps its last detail this pass.
+pub const DETAIL_STALL: Duration = Duration::from_secs(20);
+
+pub fn pulls_id() -> ToolId {
+    ToolId::parse("github.pulls").unwrap_or_else(|error| unreachable!("{error}"))
+}
+
+/// Which repository's open PRs to read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PullsQuery {
+    pub owner: String,
+    pub repo: String,
+}
+
+/// One item of a read: what was read and when, or why this item alone could not be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "item")]
+pub enum Item<T> {
+    /// `read_at` is when GitHub last showed these facts: the pass's moment for a fresh read, the
+    /// earlier read's for facts kept after this pass's read stalled or failed.
+    Read {
+        facts: T,
+        read_at: At,
+    },
+    Failed {
+        number: u64,
+        fault: Fault,
+    },
+}
+
+impl<T> Item<T> {
+    /// The caught-up rule: these facts were read after `acted_at`, the last time Tend acted on the
+    /// item, so they show what that act did.
+    pub fn caught_up(&self, acted_at: At) -> bool {
+        matches!(self, Item::Read { read_at, .. } if *read_at > acted_at)
+    }
+}
+
+pub fn toolset() -> Toolset {
+    let token = SecretDecl { id: client::token_id(), label: "GitHub token".to_owned() };
+    Toolset { tools: vec![Arc::new(Pulls)], settings: Vec::new(), secrets: vec![token] }
+}
+
+/// The open PRs of `q`'s repository, each read on its own: one failed item is `Item::Failed`,
+/// never a failed pass.
+pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Refusal> {
+    match cx.call(&pulls_id(), json!(q)).await {
+        Answer::Done(done) => {
+            let items = done.fields().get("items").cloned().unwrap_or_default();
+            serde_json::from_value(items).map_err(|error| refusal(RefusalKind::Invalid, format!("github.pulls answered no items: {error}")))
+        }
+        Answer::Queued(condition) => Err(refusal(RefusalKind::Unreachable, format!("github.pulls waits for {}", condition.waits_for))),
+        Answer::Refused(refused) => Err(refused),
+    }
+}
+
+fn refusal(kind: RefusalKind, why: String) -> Refusal {
+    Refusal { kind, why }
+}
+
+fn refused_for(fault: &Fault) -> Refusal {
+    let kind = match fault {
+        Fault::NoToken => RefusalKind::Invalid,
+        _ => RefusalKind::Unreachable,
+    };
+    refusal(kind, fault.to_string())
+}
+
+struct Pulls;
+
+impl Tool for Pulls {
+    fn id(&self) -> ToolId {
+        pulls_id()
+    }
+
+    fn input(&self) -> Schema {
+        Schema(json!({
+            "type": "object",
+            "description": "Every open PR of a GitHub repository with its facts; a PR that could not be read comes back as a failed item.",
+            "properties": { "owner": { "type": "string" }, "repo": { "type": "string" } },
+            "required": ["owner", "repo"],
+            "additionalProperties": false,
+        }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        async move {
+            let q: PullsQuery = match serde_json::from_value(input) {
+                Ok(q) => q,
+                Err(error) => return Answer::Refused(refusal(RefusalKind::Invalid, format!("github.pulls takes owner and repo: {error}"))),
+            };
+            match read(cx, &q).await {
+                Ok(items) => Answer::Done(Done::new("items", json!(items))),
+                Err(fault) => Answer::Refused(refused_for(&fault)),
+            }
+        }
+        .boxed()
+    }
+}
+
+/// The last detail read of one PR, and the list fields it was read under.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Detail {
+    listed: Value,
+    at: At,
+    facts: PrFacts,
+}
+
+fn details_of(q: &PullsQuery) -> String {
+    format!("detail:{}/{}#", q.owner, q.repo)
+}
+
+fn detail_key(q: &PullsQuery, number: u64) -> String {
+    format!("{}{number}", details_of(q))
+}
+
+async fn read(cx: &Cx, q: &PullsQuery) -> Result<Vec<Item<PrFacts>>, Fault> {
+    let client = client(cx);
+    let listed = list(&client, q).await?;
+    let now = cx.world().clock.wall();
+    let open: Vec<String> = listed.iter().filter_map(|node| node.get("number")?.as_u64()).map(|number| detail_key(q, number)).collect();
+    let items: Vec<Option<Item<PrFacts>>> = stream::iter(listed).map(|node| item_of(cx, &client, q, node, now)).buffered(DETAIL_READS_AT_ONCE).collect().await;
+    let prefix = details_of(q);
+    for gone in cx.store().keys().into_iter().filter(|key| key.starts_with(&prefix) && !open.contains(key)) {
+        let _ = cx.store().remove(&gone);
+    }
+    Ok(items.into_iter().flatten().collect())
+}
+
+/// Every open PR's list fields, page by page.
+async fn list(client: &Client, q: &PullsQuery) -> Result<Vec<Value>, Fault> {
+    let mut listed = Vec::new();
+    let mut after = Value::Null;
+    loop {
+        let data = client.graphql(facts::LIST_QUERY, json!({ "owner": q.owner, "name": q.repo, "after": after })).await?;
+        let page = &data["repository"]["pullRequests"];
+        let Some(nodes) = page["nodes"].as_array() else { return Err(Fault::Decode { why: format!("no open PRs listed for {}/{}", q.owner, q.repo) }) };
+        listed.extend(nodes.iter().cloned());
+        let next = &page["pageInfo"]["endCursor"];
+        if page["pageInfo"]["hasNextPage"] != Value::Bool(true) || next.is_null() || *next == after {
+            return Ok(listed);
+        }
+        after = next.clone();
+    }
+}
+
+async fn item_of(cx: &Cx, client: &Client, q: &PullsQuery, listed: Value, now: At) -> Option<Item<PrFacts>> {
+    let Some(number) = listed.get("number").and_then(Value::as_u64) else {
+        return Some(Item::Failed { number: 0, fault: Fault::Decode { why: "a listed PR has no number".to_owned() } });
+    };
+    let key = detail_key(q, number);
+    let cached: Option<Detail> = cx.store().get(&key).and_then(|kept| serde_json::from_value(kept).ok());
+    let fresh = |detail: &Detail| detail.listed == listed && now.duration_since(detail.at).unsigned_abs() < DETAIL_MAX_AGE;
+    if let Some(detail) = cached.as_ref().filter(|detail| fresh(detail)) {
+        return Some(Item::Read { facts: detail.facts.clone(), read_at: now });
+    }
+    match detail(cx, client, q, number).await {
+        Ok(Some(facts)) => {
+            let _ = cx.store().put(&key, json!(Detail { listed, at: now, facts: facts.clone() }));
+            Some(Item::Read { facts, read_at: now })
+        }
+        Ok(None) => None,
+        Err(fault) => Some(match cached {
+            Some(kept) => Item::Read { facts: kept.facts, read_at: kept.at },
+            None => Item::Failed { number, fault },
+        }),
+    }
+}
+
+/// One PR's detail, or `Timeout` once it has stalled for `DETAIL_STALL`.
+async fn detail(cx: &Cx, client: &Client, q: &PullsQuery, number: u64) -> Result<Option<PrFacts>, Fault> {
+    let world = cx.world();
+    let stall = world.timers.sleep_until(world.clock.now() + DETAIL_STALL);
+    let read = client.graphql(facts::DETAIL_QUERY, json!({ "owner": q.owner, "name": q.repo, "number": number }));
+    let data = match future::select(read.boxed(), stall).await {
+        Either::Left((answer, _)) => answer?,
+        Either::Right(((), _)) => return Err(Fault::Timeout),
+    };
+    let pull = data.get("repository").and_then(|repo| repo.get("pullRequest")).cloned().unwrap_or_default();
+    facts::facts_of(pull).map_err(|error| Fault::Decode { why: error.to_string() })
+}

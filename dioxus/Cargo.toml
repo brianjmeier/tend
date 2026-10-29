@@ -64,6 +64,9 @@ wasm-bindgen-futures = "0.4"
 web-sys = "0.3"
 
 acceptance = { path = "tests/acceptance" }
+github = { path = "tools/github" }
+plan = { path = "tools/plan" }
+push = { path = "tools/push" }
 scarf-upkeep = { path = "scarves/upkeep" }
 tend-client = { path = "crates/tend-client" }
 tend-daemon = { path = "crates/tend-daemon" }
@@ -86,6 +89,8 @@ tend-terminal = { path = "crates/tend-terminal" }
 tend-turns = { path = "crates/tend-turns" }
 tend-view = { path = "crates/tend-view" }
 tend-wire = { path = "crates/tend-wire" }
+tickets = { path = "tools/tickets" }
+unblock = { path = "tools/unblock" }
 # A member that needs the real machine names `features = ["real"]`; only roots, adapter tests and a core
 # crate's tests on the adapter of a port it uses do.
 tend-world = { path = "crates/tend-world", default-features = false }

@@ -2450,6 +2450,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "github"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
 name = "glib"
 version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
