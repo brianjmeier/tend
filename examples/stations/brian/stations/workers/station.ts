@@ -459,10 +459,10 @@ export const createWorkersStation = (
 					releaseDatabase: {
 						description: "Give back a database you hold from the Pantry station (an isolated one is dropped): name its lease, or name none to give back every one. Releasing main puts your .env back. Name a holder (a session id) to give back that Worker's databases instead: its supervisor and the person may.",
 						access: "all" as const,
-						input: { lease: databaseInput.lease, holder: { type: "string", description: "The session id of a Worker you supervise whose databases to give back; leave it out for your own." } },
+						input: { lease: databaseInput.lease, holder: { type: "string", optional: true, description: "The session id of a Worker you supervise whose databases to give back; leave it out for your own." } },
 						run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { lease?: string; holder?: string }, ctx: ActionProps) => {
 							const slot = input.lease === undefined ? undefined : slotOf(input.lease);
-							if (input.holder === undefined) return databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it, or by naming its holder."), slot);
+							if (input.holder === undefined || input.holder.trim() === "") return databases.release(tend.requests, agentSessionOf(ctx.caller, "A database is released by the Worker that holds it, or by naming its holder."), slot);
 							const refusal = holderReleaseRefusal(callerOf(ctx.caller), input.holder, standing?.workers ?? []);
 							if (refusal !== null) throw new Error(refusal);
 							return databases.release(tend.requests, input.holder, slot);

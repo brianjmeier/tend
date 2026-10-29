@@ -413,6 +413,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-258 — PRs takes back a lease whose holding Worker has stopped](upkeep/issues/258-prs-takes-back-a-lease-from-an-exited-worker.md) | bug | done |
 | [UPK-259 — Approval follow-ups are titled "[Follow-up from THE-X]" and related to the PR's ticket in Linear, and the ones already filed are backfilled](upkeep/issues/259-approval-followups-name-and-relate-the-prs-ticket.md) | bug | done |
 | [UPK-260 — Backlog's lane follows a Workers retry to the replacement session](upkeep/issues/260-backlog-follows-a-workers-retry-to-the-replacement-session.md) | bug | done |
+| [UPK-261 — A Worker gives back its own Pantry database: releaseDatabase no longer demands a holder](upkeep/issues/261-a-worker-gives-back-its-own-pantry-database.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

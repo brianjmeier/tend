@@ -50,10 +50,12 @@ export const databaseInput = {
 	},
 	lease: {
 		type: "string",
+		optional: true,
 		description: "Which of your databases, named in 1 to 24 lowercase letters, digits or dashes: main (the default) is the one your .env points at; any other name (a, b, pr-3974) is another database of your own, whose keys Workers writes to .pantry/<name>.env in your checkout. You hold up to 3.",
 	},
 	fresh: {
 		type: "boolean",
+		optional: true,
 		description: "true starts a clean database of your own from the schema with the repository's standard seed, never the shared one and never one you held before.",
 	},
 } as const;

@@ -30,6 +30,9 @@ import { configureClone, databaseWritesOf } from "./lib/database-writes"
 import { monorepo } from "./lib/database-adapters/monorepo"
 import { leaseRequestId, PANTRY_RELEASE } from "./lib/pantry-protocol"
 import { DATABASE_WAIT_MS } from "./database"
+import { validateActionInput } from "../../../../../packages/tend/src/action-schema"
+import { createPantryStation } from "../pantry/station"
+import { pantrySettingsOf } from "../pantry/settings"
 import type { ManagedCommandRunner } from "./lib/managed-command"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 
@@ -470,6 +473,38 @@ test("the Pantry switch carries the database verbs, published to every station's
   expect(on.actions?.releaseDatabase).toMatchObject({ access: "all" })
   expect(Object.keys(on.machine.agent?.skills ?? {})).toContain("worker-databases")
   expect(createWorkersStation(work(), io()).actions).not.toHaveProperty("database")
+})
+
+const leavesOut = /leave it out|omit|optional|\(the default\)/i
+const fieldsLeftOut = (input: Record<string, unknown>): string[] => Object.entries(input).flatMap(([name, node]) => {
+  const field = node as { description?: string; optional?: boolean }
+  return typeof field.description === "string" && leavesOut.test(field.description) && field.optional !== true ? [name] : []
+})
+
+test("every Workers and Pantry action input whose description says to leave it out is optional in the published schema", () => {
+  const workers = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [], pantry: true }), stationIoFixture().io), io())
+  const pantry = createPantryStation(pantrySettingsOf({ machine: "dev-example", setupRoot: "../..", carryRequestsTo: "workers" }), { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands, wait: stationIoFixture().io.wait })
+  const required = [...Object.entries(workers.actions ?? {}), ...Object.entries(pantry.actions ?? {})].flatMap(([action, section]) =>
+    fieldsLeftOut((section.input ?? {}) as Record<string, unknown>).map((field) => `${action}.${field}`))
+  expect(required).toEqual([])
+})
+
+test("a Worker gives back its own databases through the published releaseDatabase schema: a lease alone, none, or a blank holder is its own; a holder it does not supervise is refused by name", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  f.tend.requests = requests.handle("workers")
+  const schema = f.station.actions!.releaseDatabase!.input!
+  const release = (input: object, caller: ActionProps["caller"] = agentCaller(f.isolated.id)) => f.invoke("releaseDatabase", validateActionInput(schema, input), caller)
+  const released = () => requests.props("pantry").requests.filter((request) => request.kind === PANTRY_RELEASE).map((request) => request.input)
+  await release({ lease: "main" })
+  await release({})
+  await release({ lease: "a", holder: "" })
+  await release({ holder: "  " })
+  expect(released()).toEqual([{ holder: f.isolated.id, slot: "main" }, { holder: f.isolated.id }, { holder: f.isolated.id, slot: "a" }, { holder: f.isolated.id }])
+  await expect(release({ holder: "sess-stranger" })).rejects.toThrow("Only sess-stranger itself or the person may release sess-stranger's databases.")
+  expect(released()).toHaveLength(4)
 })
 
 test("Workers chooses the lease mode: isolated when the checkout's changes touch migrations or seeds, shared otherwise, and the agent is never asked", async () => {
