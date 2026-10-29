@@ -5590,6 +5590,7 @@ dependencies = [
  "tend-programs",
  "tend-sdk",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

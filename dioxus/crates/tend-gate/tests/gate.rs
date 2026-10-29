@@ -10,12 +10,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use futures::FutureExt;
 use futures::executor::block_on;
+use futures::future::{BoxFuture, ready};
+use futures::stream::{self, BoxStream};
+use futures::{FutureExt, StreamExt};
 use tend_gate::{CHECK_WAIT, Check, Decided, Gate, LATE_PASS, STOP_AFTER};
-use tend_programs::{FakeTurnEvents, TurnEvent};
+use tend_programs::{FakeTurnEvents, Route, TurnEvent, TurnEvents};
 use tend_sdk::testing::{FakeChecker, FakeRoster, FakeWorld};
-use tend_sdk::{Answer, Caller, CheckId, Done, Gated, GatedCall, Hand, MachineId, RefusalKind, RosterEntry, Verdict, WorkState};
+use tend_sdk::{
+    Answer, Caller, CheckId, Done, Gated, GatedCall, Hand, Judge, Judgment, MachineId, Refusal, RefusalKind, RosterEntry, SessionId, Verdict, WorkState,
+};
 
 fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
     text.parse().unwrap()
@@ -52,6 +56,28 @@ fn bed(checker: FakeChecker) -> Bed {
     Bed { fake, checker, roster, turns, gate, minted: AtomicU32::new(0) }
 }
 
+/// Turn events whose every stop is refused, as D5 refuses a session with no conversation here.
+struct StopRefused;
+
+impl TurnEvents for StopRefused {
+    fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)> {
+        stream::pending().boxed()
+    }
+
+    fn switch(&self, _: &SessionId, _: Route) -> BoxFuture<'_, Result<(), Refusal>> {
+        ready(Ok(())).boxed()
+    }
+
+    fn stop(&self, s: &SessionId, _: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
+        ready(Err(Refusal { kind: RefusalKind::Gone, why: format!("{s} has no conversation here") })).boxed()
+    }
+}
+
+/// Every event a subscription has heard so far.
+fn heard(events: &mut BoxStream<'static, (SessionId, TurnEvent)>) -> Vec<(SessionId, TurnEvent)> {
+    std::iter::from_fn(|| events.next().now_or_never().flatten()).collect()
+}
+
 impl Bed {
     /// The shell command `line`, as `session` makes it.
     fn call(&self, session: &str, line: &str) -> GatedCall {
@@ -60,8 +86,12 @@ impl Bed {
         GatedCall { check, caller, gated: Gated::Command { line: line.to_owned(), cwd: PathBuf::from("/work") }, at: FakeWorld::START }
     }
 
+    /// The verdict on `call`, from a checker that answers at once.
     fn judge(&self, call: GatedCall) -> Verdict {
-        block_on(self.gate.judge(call))
+        match block_on(self.gate.judge(call)) {
+            Judgment::Verdict(verdict) => verdict,
+            Judgment::Pending { why } => panic!("the call is still being decided: {why}"),
+        }
     }
 
     fn person_said(&self, session: &str) {
@@ -128,16 +158,66 @@ fn the_person_speaking_in_one_session_leaves_another_sessions_count_alone() {
 }
 
 #[test]
-fn the_count_warns_then_stops_the_turn_at_the_limit() {
+fn the_count_warns_then_tend_stops_the_turn_at_the_limit() {
     let bed = bed(FakeChecker::answering(refuse("no")));
+    let mut events = bed.turns.subscribe();
 
-    let reasons: Vec<String> = (0..STOP_AFTER).map(|n| reason(&bed.judge(bed.call("s-1", &format!("cmd {n}")))).to_owned()).collect();
+    let reasons: Vec<String> = (0..STOP_AFTER - 1).map(|n| reason(&bed.judge(bed.call("s-1", &format!("cmd {n}")))).to_owned()).collect();
+    assert!(heard(&mut events).is_empty(), "the turn was stopped before the limit");
+    let last = reason(&bed.judge(bed.call("s-1", &format!("cmd {}", STOP_AFTER - 1)))).to_owned();
 
     assert!(reasons[0].contains("refusal 1") && reasons[0].contains("no"), "{reasons:?}");
     assert!(reasons[STOP_AFTER - 2].contains("WARNING"), "{reasons:?}");
-    let last = &reasons[STOP_AFTER - 1];
-    assert!(last.contains(&format!("{STOP_AFTER} refusals")) && last.contains("Stop this turn"), "{last}");
+    assert_eq!(heard(&mut events), [(id("s-1"), TurnEvent::Stopped(Hand::Tend))], "Tend did not stop the turn at the limit");
+    assert!(last.contains(&format!("{STOP_AFTER} refusals")) && last.contains("This turn is stopped"), "{last}");
     assert!(last.contains("cmd 0") && last.contains(&format!("cmd {}", STOP_AFTER - 1)), "the block does not list the refused calls: {last}");
+}
+
+#[test]
+fn a_repeat_that_reaches_the_limit_stops_the_turn_too() {
+    let bed = bed(FakeChecker::answering(refuse("no")));
+    let mut events = bed.turns.subscribe();
+
+    for _ in 0..STOP_AFTER {
+        bed.judge(bed.call("s-1", "make clean"));
+    }
+
+    assert_eq!(bed.last().decided, Decided::Repeat);
+    assert_eq!(heard(&mut events), [(id("s-1"), TurnEvent::Stopped(Hand::Tend))]);
+}
+
+#[test]
+fn a_stop_that_is_refused_tells_the_agent_to_stop_its_turn_itself() {
+    let fake = FakeWorld::new();
+    let roster = FakeRoster::new(vec![entry("s-1")]);
+    let gate = Gate::new(Arc::new(FakeChecker::answering(refuse("no"))), roster.watch(), Arc::new(StopRefused), fake.world.clone());
+    let caller = Caller { who: Hand::Session(id("s-1")), scarf: id("worker"), garden: id("billing") };
+    let call = |n: usize| GatedCall {
+        check: id(&format!("check-{n}")),
+        caller: caller.clone(),
+        gated: Gated::Command { line: format!("cmd {n}"), cwd: PathBuf::from("/work") },
+        at: FakeWorld::START,
+    };
+
+    let last = (0..STOP_AFTER).map(|n| block_on(gate.judge(call(n)))).last().unwrap();
+
+    let Judgment::Verdict(last) = last else { panic!("{last:?}") };
+    assert!(reason(&last).contains("could not stop this turn") && reason(&last).contains("no conversation here"), "{last:?}");
+}
+
+#[test]
+fn a_refusal_after_the_person_spoke_starts_the_count_again_and_stops_nothing() {
+    let bed = bed(FakeChecker::answering(refuse("no")));
+    let mut events = bed.turns.subscribe();
+    for n in 0..STOP_AFTER - 1 {
+        bed.judge(bed.call("s-1", &format!("cmd {n}")));
+    }
+
+    bed.person_said("s-1");
+    let after = bed.judge(bed.call("s-1", "cmd again"));
+
+    assert!(reason(&after).contains("refusal 1"), "{after:?}");
+    assert_eq!(heard(&mut events), [(id("s-1"), TurnEvent::PersonSaid)], "a refusal in a new stretch stopped the turn");
 }
 
 #[test]
@@ -156,7 +236,7 @@ fn a_sessions_calls_are_judged_one_at_a_time_and_other_sessions_do_not_wait() {
     assert_eq!(asked, [first_check.clone(), id("check-3")], "a session's second call reached the checker before its first was answered");
 
     assert!(bed.checker.answer(&first_check, allow()));
-    assert_eq!(judged_first.as_mut().now_or_never(), Some(allow()));
+    assert_eq!(judged_first.as_mut().now_or_never(), Some(allow().into()));
     assert!(judged_second.as_mut().now_or_never().is_none());
     assert_eq!(bed.checker.asked().len(), 3, "the second call was not asked once the first was answered");
 }
@@ -171,7 +251,8 @@ fn a_checker_silent_for_45_seconds_fails_the_call_closed_and_its_late_allow_lets
 
     bed.fake.clock.advance(CHECK_WAIT);
     let waited = judged.as_mut().now_or_never().unwrap();
-    assert!(matches!(&waited, Verdict::Unavailable { why } if why.contains("45 s")), "{waited:?}");
+    assert!(matches!(&waited, Judgment::Pending { why } if why.contains("45 s")), "past the wait a call is still being decided, not unavailable: {waited:?}");
+    assert!(bed.gate.journal().is_empty(), "a call still being decided was journalled");
 
     assert!(bed.checker.answer(&check, allow()), "the late verdict found no check waiting for it");
     assert_eq!(bed.judge(bed.call("s-1", "cargo publish")), allow());
@@ -180,6 +261,42 @@ fn a_checker_silent_for_45_seconds_fails_the_call_closed_and_its_late_allow_lets
     let mut asked_again = Box::pin(bed.gate.judge(bed.call("s-1", "cargo publish")));
     assert!(asked_again.as_mut().now_or_never().is_none(), "a late allow let the call run more than once");
     assert_eq!(bed.checker.asked().len(), 2);
+}
+
+#[test]
+fn a_call_queued_behind_its_sessions_earlier_call_for_45_seconds_is_still_being_decided() {
+    let bed = bed(FakeChecker::held());
+    let mut first = Box::pin(bed.gate.judge(bed.call("s-1", "cargo build")));
+    let mut queued = Box::pin(bed.gate.judge(bed.call("s-1", "cargo test")));
+    assert!(first.as_mut().now_or_never().is_none());
+    assert!(queued.as_mut().now_or_never().is_none());
+
+    bed.fake.clock.advance(CHECK_WAIT);
+
+    assert!(matches!(queued.as_mut().now_or_never(), Some(Judgment::Pending { .. })));
+    assert_eq!(bed.checker.asked().len(), 1, "the queued call reached the checker");
+}
+
+#[test]
+fn a_call_tend_makes_that_waits_45_seconds_is_still_being_decided() {
+    let bed = bed(FakeChecker::held());
+    let mut call = bed.call("s-1", "ls");
+    call.caller.who = Hand::Tend;
+    let mut judged = Box::pin(bed.gate.judge(call));
+    assert!(judged.as_mut().now_or_never().is_none());
+
+    bed.fake.clock.advance(CHECK_WAIT);
+
+    assert!(matches!(judged.as_mut().now_or_never(), Some(Judgment::Pending { .. })));
+}
+
+#[test]
+fn the_gate_is_the_judge_the_runtime_asks() {
+    let bed = bed(FakeChecker::answering(allow()));
+    let judge: &dyn Judge = &bed.gate;
+
+    assert_eq!(block_on(judge.judge(bed.call("s-1", "ls"))), Judgment::Verdict(allow()));
+    assert_eq!(bed.last().decided, Decided::Checker);
 }
 
 #[test]
@@ -217,6 +334,32 @@ fn a_late_refusal_counts_toward_the_stretch_that_made_the_call() {
     assert_eq!((journalled.id, journalled.decided), (check, Decided::Checker));
     assert_eq!(bed.last().decided, Decided::Repeat);
     assert!(reason(&repeat).contains("refusal 2"), "{repeat:?}");
+}
+
+#[test]
+fn a_late_refusal_that_reaches_the_limit_stops_the_turn_when_the_gate_next_judges() {
+    let bed = bed(FakeChecker::held());
+    let mut events = bed.turns.subscribe();
+    for n in 0..STOP_AFTER - 1 {
+        let call = bed.call("s-1", &format!("cmd {n}"));
+        let check = call.check.clone();
+        let mut judged = Box::pin(bed.gate.judge(call));
+        assert!(judged.as_mut().now_or_never().is_none());
+        bed.checker.answer(&check, refuse("no"));
+        assert!(judged.as_mut().now_or_never().is_some());
+    }
+    let call = bed.call("s-1", "cmd late");
+    let check = call.check.clone();
+    let mut judged = Box::pin(bed.gate.judge(call));
+    assert!(judged.as_mut().now_or_never().is_none());
+    bed.fake.clock.advance(CHECK_WAIT);
+    assert!(judged.as_mut().now_or_never().is_some());
+
+    bed.checker.answer(&check, refuse("no"));
+    let mut next = Box::pin(bed.gate.judge(bed.call("s-2", "ls")));
+    assert!(next.as_mut().now_or_never().is_none());
+
+    assert_eq!(heard(&mut events), [(id("s-1"), TurnEvent::Stopped(Hand::Tend))]);
 }
 
 #[test]

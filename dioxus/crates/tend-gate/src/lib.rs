@@ -1,13 +1,14 @@
 //! The call gate every gated call passes through: a Tend tool call (the runtime asks it after
 //! admission) and a program's own command (from the helper's hook). It holds no policy: the
 //! checker judges, and the gate keeps the order and the memory around it. A session's calls are
-//! judged one at a time; a call waits at most 45 s and then fails closed, while its check goes on
-//! and a late verdict still lands (a late allow lets the same call run once within 3 minutes, a late
-//! refusal counts). Refusals are counted, and an identical call is refused again without asking,
-//! only within one stretch of the person's words. The person may let one refused call run once.
-//! Every check is journalled, newest first.
+//! judged one at a time; a call waits at most 45 s and is then still being decided (it does not run),
+//! while its check goes on and a late verdict still lands (a late allow lets the same call run once
+//! within 3 minutes, a late refusal counts). Refusals are counted, and an identical call is refused
+//! again without asking, only within one stretch of the person's words; at the limit Tend stops the
+//! turn. The person may let one refused call run once. Every check is journalled, newest first.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -16,10 +17,12 @@ use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{TurnEvent, TurnEvents};
 use tend_sdk::world::{Instant, World};
-use tend_sdk::{Answer, At, Caller, CheckId, Checker, Done, Gated, GatedCall, Hand, Refusal, RefusalKind, Roster, SessionId, SessionRef, Verdict};
+use tend_sdk::{
+    Answer, At, Caller, CheckId, Checker, Done, Gated, GatedCall, Hand, Judge, Judgment, Refusal, RefusalKind, Roster, SessionId, SessionRef, Verdict,
+};
 use tokio::sync::watch;
 
-/// How long a gated call waits for the checker before it fails closed.
+/// How long a gated call waits for the checker before it answers that it is still being decided.
 pub const CHECK_WAIT: Duration = Duration::from_secs(45);
 /// How long an allow that came after its call stopped waiting lets the same call run once.
 pub const LATE_PASS: Duration = Duration::from_secs(180);
@@ -82,12 +85,15 @@ struct State {
     sessions: HashMap<SessionId, Session>,
     journal: VecDeque<Check>,
     allowed_once: HashSet<CheckId>,
+    /// Sessions whose refusals reached `STOP_AFTER`, whose turn Tend has not stopped yet.
+    stops: HashSet<SessionId>,
 }
 
 pub struct Gate {
     checker: Arc<dyn Checker>,
     roster: watch::Receiver<Arc<Roster>>,
-    turns: Mutex<BoxStream<'static, (SessionId, TurnEvent)>>,
+    turns: Arc<dyn TurnEvents>,
+    heard: Mutex<BoxStream<'static, (SessionId, TurnEvent)>>,
     w: World,
     state: Mutex<State>,
 }
@@ -107,13 +113,13 @@ fn label(gated: &Gated) -> String {
     }
 }
 
-fn waiting(what: &str) -> Verdict {
+fn waiting(what: &str) -> Judgment {
     let late = LATE_PASS.as_secs() / 60;
     let why = format!(
         "{what} has not been judged within {} s, so it did not run. It is not refused and the checker is not down: make the same call again later and it answers with the checker's verdict; an allow that comes late lets it run once within {late} minutes.",
         CHECK_WAIT.as_secs()
     );
-    Verdict::Unavailable { why }
+    Judgment::Pending { why }
 }
 
 impl State {
@@ -130,8 +136,8 @@ impl State {
     /// Journals the refusal and counts it when its call's stretch is the session's now.
     fn refuse(&mut self, call: &GatedCall, reason: String, by: Hand, decided: Decided, stretch: u64) -> Verdict {
         self.record(call, Verdict::Refuse { reason: reason.clone(), by: by.clone() }, decided);
-        let Hand::Session(session) = &call.caller.who else { return Verdict::Refuse { reason, by } };
-        let session = self.sessions.entry(session.clone()).or_default();
+        let Hand::Session(id) = &call.caller.who else { return Verdict::Refuse { reason, by } };
+        let session = self.sessions.entry(id.clone()).or_default();
         if session.stretch != stretch {
             let reason = format!("{reason}\n\nThe call was made before the person last spoke, so it does not count toward the refusals since.");
             return Verdict::Refuse { reason, by };
@@ -141,13 +147,11 @@ impl State {
         let reason = match count {
             n if n >= STOP_AFTER => {
                 let calls: Vec<String> = session.refused.iter().map(|gated| format!("- {}", label(gated))).collect();
-                format!(
-                    "{reason}\n\n{count} refusals since the person last spoke (limit {STOP_AFTER}). Stop this turn now and ask the person how to proceed. Refused calls:\n{}",
-                    calls.join("\n")
-                )
+                self.stops.insert(id.clone());
+                format!("{reason}\n\n{count} refusals since the person last spoke (limit {STOP_AFTER}). Refused calls:\n{}", calls.join("\n"))
             }
             n if n >= WARN_AFTER => format!(
-                "{reason}\n\nWARNING: {count} refusals since the person last spoke. Stop attempting refused calls and ask the person how to proceed; {} more and this turn must stop.",
+                "{reason}\n\nWARNING: {count} refusals since the person last spoke. Stop attempting refused calls and ask the person how to proceed; {} more will stop this turn.",
                 STOP_AFTER - count
             ),
             _ => format!(
@@ -220,27 +224,49 @@ impl Drop for Waiting<'_> {
 
 impl Gate {
     pub fn new(checker: Arc<dyn Checker>, roster: watch::Receiver<Arc<Roster>>, turns: Arc<dyn TurnEvents>, w: World) -> Gate {
-        Gate { checker, roster, turns: Mutex::new(turns.subscribe()), w, state: Mutex::default() }
+        Gate { checker, roster, heard: Mutex::new(turns.subscribe()), turns, w, state: Mutex::default() }
     }
 
-    pub async fn judge(&self, c: GatedCall) -> Verdict {
+    /// The verdict on `c`, or, once it has waited 45 s with none, still deciding. When this call's
+    /// refusal reaches the limit, Tend stops the session's turn before it answers.
+    pub async fn judge(&self, c: GatedCall) -> Judgment {
         let deadline = self.w.clock.now() + CHECK_WAIT;
         self.sweep();
+        let late = mem::take(&mut lock(&self.state).stops);
+        for session in late {
+            if let Err(refusal) = self.turns.stop(&session, Hand::Tend).await {
+                tracing::warn!(%session, why = %refusal.why, "a late refusal reached the limit, and Tend could not stop the turn");
+            }
+        }
+        let who = c.caller.who.clone();
+        let (judgment, stop) = self.decide(c, deadline).await;
+        let (true, Hand::Session(session)) = (stop, who) else { return judgment };
+        let stopped = self.turns.stop(&session, Hand::Tend).await;
+        let Judgment::Verdict(Verdict::Refuse { reason, by }) = judgment else { return judgment };
+        let reason = match stopped {
+            Ok(()) => format!("{reason}\n\nThis turn is stopped."),
+            Err(refusal) => format!("{reason}\n\nTend could not stop this turn ({}): stop it now and ask the person how to proceed.", refusal.why),
+        };
+        Verdict::Refuse { reason, by }.into()
+    }
+
+    /// The judgment on `c`, and whether its session's turn is due to stop.
+    async fn decide(&self, c: GatedCall, deadline: Instant) -> (Judgment, bool) {
         let Hand::Session(session) = c.caller.who.clone() else {
             return match select(self.checker.check(c.clone()), self.w.timers.sleep_until(deadline)).await {
-                Either::Left((verdict, _)) => lock(&self.state).settle(&c, verdict, 0),
-                Either::Right(_) => waiting("This call"),
+                Either::Left((verdict, _)) => (lock(&self.state).settle(&c, verdict, 0).into(), false),
+                Either::Right(_) => (waiting("This call"), false),
             };
         };
         let queue = lock(&self.state).sessions.entry(session.clone()).or_default().queue.clone();
         let Either::Left((_turn, _)) = select(queue.lock(), self.w.timers.sleep_until(deadline)).await else {
-            return waiting("This session's earlier calls are still being judged, so this call");
+            return (waiting("This session's earlier calls are still being judged, so this call"), false);
         };
         self.sweep();
         let (pending, check, stretch) = {
             let mut state = lock(&self.state);
             if let Some(verdict) = state.at_once(&session, &c, self.w.clock.now()) {
-                return verdict;
+                return (verdict.into(), state.stops.remove(&session));
             }
             let held = state.sessions.entry(session.clone()).or_default();
             let at = held.deciding.iter().position(|d| d.call.gated == c.gated).unwrap_or_else(|| {
@@ -258,9 +284,9 @@ impl Gate {
             Either::Left((verdict, _)) => {
                 let mut state = lock(&self.state);
                 state.take_deciding(&session, &check, true);
-                state.settle(&c, verdict, stretch)
+                (state.settle(&c, verdict, stretch).into(), state.stops.remove(&session))
             }
-            Either::Right(_) => waiting("This call"),
+            Either::Right(_) => (waiting("This call"), false),
         }
     }
 
@@ -298,8 +324,8 @@ impl Gate {
     fn sweep(&self) {
         let mut said = Vec::new();
         {
-            let mut turns = lock(&self.turns);
-            while let Some(Some((session, event))) = turns.next().now_or_never() {
+            let mut heard = lock(&self.heard);
+            while let Some(Some((session, event))) = heard.next().now_or_never() {
                 if event == TurnEvent::PersonSaid {
                     said.push(session);
                 }
@@ -315,6 +341,7 @@ impl Gate {
                 }
             }
             state.sessions.retain(|session, _| roster.find(&SessionRef::from(session)).is_some());
+            state.stops.retain(|session| roster.find(&SessionRef::from(session)).is_some());
             let unwaited = state.sessions.iter().flat_map(|(session, held)| held.deciding.iter().filter(|d| !d.waited).map(move |d| (session, d)));
             unwaited.map(|(session, d)| (session.clone(), d.call.check.clone(), d.verdict.clone())).collect::<Vec<_>>()
         };
@@ -328,5 +355,11 @@ impl Gate {
                 state.settle_late(&session, deciding, verdict, now);
             }
         }
+    }
+}
+
+impl Judge for Gate {
+    fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment> {
+        Gate::judge(self, call).boxed()
     }
 }
