@@ -65,7 +65,7 @@ describe("backfilling the approval follow-ups already filed", () => {
 
   test("a description that only mentions the sentence, or names no PR, is not one of them", async () => {
     const { backfill, writes } = world([
-      filing("THE-1", `Context: @x approved https://github.com/acme/repo/pull/12, ${SENTENCE}`),
+      filing("THE-1", `Note: @x approved https://github.com/acme/repo/pull/12, ${SENTENCE}`),
       filing("THE-2", "@x approved https://github.com/acme/repo/pull/12 at head abc1234."),
       filing("THE-3", `@x approved the plan, ${SENTENCE}`),
     ], { 12: { headRef: "brian/the-1234-retry", title: "Retry" } })

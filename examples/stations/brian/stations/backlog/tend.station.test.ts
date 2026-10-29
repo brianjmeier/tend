@@ -2370,3 +2370,73 @@ test("a pass never stopped runs every step through to the draw", async () => {
   expect(s.steps.at(-1)).toBe("warm")
   expect(s.draws).toHaveLength(1)
 })
+
+const retriedBuilder = async () => {
+  const state = temp("tend-backlog-state-")
+  const daemon = requestTestKit({ stations: ["backlog", "workers"] })
+  let entries: RosterEntry[] = []
+  const listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
+  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  const station = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }, {
+    environment: { XDG_STATE_HOME: state },
+    checkoutExists: async () => true,
+    now: () => NOW,
+    entries: async () => entries,
+    workers: { workspacesFor: () => workspaces },
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async (id) => listed.find((candidate) => candidate.id === id)!, search: async () => [], projectTickets: async () => [], dueDates: async () => [], facets: async () => ({ members: [], projects: [{ id: "p1", name: "Deadlines" }], cycles: [] }), index: async () => INDEX, comment: async () => "c1", create: async () => "x", update: async () => {} }),
+  })
+  const kit = conversationTestKit()
+  const draws: BacklogDraw[] = []
+  const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
+  const ctx = (caller: ActionProps["caller"] = { kind: "user" }): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } })
+  const entryOf = (slot: string, sessionId: string, goal: string, retryOf?: string): RosterEntry => ({ slot, sessionId, role: "frontline", supervisor: null, root: slot, origin: { kind: "station", stationId: "backlog", goal }, goal, ...(retryOf === undefined ? {} : { retryOf }) })
+  const loop = () => station.loop!.run(tend, ctx())
+  const report = (sessionId: string) => Promise.resolve(station.actions!.report!.run(tend, { kind: "done", summary: "PR open", pr: "#12", why: "one file, tests green" } as never, ctx(agentCaller(sessionId))))
+  await loop()
+  await station.actions!.keep!.run(tend, { id: "THE-1" } as never, ctx())
+  await station.actions!.start!.run(tend, { id: "THE-1" } as never, ctx())
+  await loop()
+  let goal = ""
+  await launchRequested({ tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers") } }, async (request) => {
+    goal = request.input.goal
+    entries = [entryOf("slot-1", "sess-builder", goal)]
+    return { slot: "slot-1" }
+  })
+  await loop()
+  return {
+    loop, report, draws,
+    retry: (slot: string, sessionId: string, retryOf: string) => { entries = [...entries, entryOf(slot, sessionId, goal, retryOf)] },
+    stray: (slot: string, sessionId: string, retryOf: string) => { entries = [...entries, entryOf(slot, sessionId, `Build something else`, retryOf)] },
+  }
+}
+
+test("a builder Workers retried onto another program holds its ticket: the replacement's done report completes the assignment, and the session it replaced is refused", async () => {
+  const f = await retriedBuilder()
+  f.retry("slot-2", "sess-retry", "slot-1")
+  await f.loop()
+  expect(f.draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { id: "sess-retry" } } })
+  expect(await f.report("sess-retry")).toEqual({ accepted: true })
+  await f.loop()
+  expect(f.draws.at(-1)!.rows[0]).toMatchObject({ headline: "Built · #12 · one file, tests green", refs: [{ kind: "pr", id: "#12" }], sessions: { start: { id: "sess-retry", reported: true } } })
+  await expect(f.report("sess-builder")).rejects.toThrow("No current Backlog assignment belongs to this session.")
+})
+
+test("a retry of a retry holds the ticket through its newest session", async () => {
+  const f = await retriedBuilder()
+  f.retry("slot-2", "sess-retry", "slot-1")
+  await f.loop()
+  f.retry("slot-3", "sess-retry-again", "slot-2")
+  await f.loop()
+  expect(f.draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { id: "sess-retry-again" } } })
+  await expect(f.report("sess-retry")).rejects.toThrow("No current Backlog assignment belongs to this session.")
+  expect(await f.report("sess-retry-again")).toEqual({ accepted: true })
+})
+
+test("a retry of a Worker Backlog never started changes nothing: the builder it started still holds the ticket", async () => {
+  const f = await retriedBuilder()
+  f.stray("slot-9", "sess-stray", "slot-elsewhere")
+  await f.loop()
+  expect(f.draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { id: "sess-builder" } } })
+  await expect(f.report("sess-stray")).rejects.toThrow("No current Backlog assignment belongs to this session.")
+  expect(await f.report("sess-builder")).toEqual({ accepted: true })
+})

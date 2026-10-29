@@ -53,13 +53,19 @@ export type Standing =
 	| { state: "refused"; id: string; refusal: string }
 	| { state: "launched"; id: string; slot: string; entry: RosterEntry | null };
 
+const newestOf = (slot: string, entries: readonly RosterEntry[], followed: ReadonlySet<string> = new Set()): RosterEntry | null => {
+	const entry = entries.find((candidate) => candidate.slot === slot) ?? null;
+	const replacement = entries.filter((candidate) => candidate.retryOf === slot && !followed.has(candidate.slot)).at(-1);
+	return replacement === undefined ? entry : newestOf(replacement.slot, entries, new Set([...followed, slot]));
+};
+
 const standingOf = (request: StationRequest, entries: readonly RosterEntry[]): Standing => {
 	const { outcome } = request;
 	if (outcome.state === "pending") return { state: "pending", id: request.id };
 	if (outcome.state === "refused") return { state: "refused", id: request.id, refusal: outcome.refusal };
 	const slot = isLaunched(outcome.result) ? outcome.result.slot : null;
 	if (slot === null) return { state: "refused", id: request.id, refusal: "Workers answered without a slot." };
-	return { state: "launched", id: request.id, slot, entry: entries.find((entry) => entry.slot === slot) ?? null };
+	return { state: "launched", id: request.id, slot, entry: newestOf(slot, entries) };
 };
 
 export const delegations = (to: string, now: () => string) => {
