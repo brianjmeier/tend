@@ -40,6 +40,10 @@ impl Bench for FakeBench {
         PathBuf::from("/work")
     }
 
+    fn touch(&self, at: &Path) {
+        self.repo.touch(at).unwrap();
+    }
+
     fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId> {
         ready(self.repo.commit(at).unwrap()).boxed()
     }
@@ -47,58 +51,68 @@ impl Bench for FakeBench {
     fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId> {
         ready(self.repo.advance(&self.remote, branch).unwrap()).boxed()
     }
+
+    fn cut(&self) {
+        self.repo.cut(&self.remote);
+    }
+
+    fn mend(&self) {
+        self.repo.mend(&self.remote);
+    }
 }
 
-async fn broken_by(r: &dyn Repo, bench: &dyn Bench) -> String {
+async fn broken_by(bend: Bend) -> String {
     let w = FakeWorld::new();
-    match AssertUnwindSafe(contract::repo(r, bench, &w.world)).catch_unwind().await {
+    let bent = Bent { bench: FakeBench::new(), bend, ensured: AtomicUsize::new(0) };
+    match AssertUnwindSafe(contract::repo(&bent, &bent.bench, &w.world)).catch_unwind().await {
         Ok(()) => panic!("the contract passed a repo that breaks it"),
         Err(payload) => payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_owned())).unwrap_or_default(),
     }
 }
 
-/// A repo that sends every push as a force, whatever the remote holds.
-struct Forcing(FakeBench);
-
-impl Repo for Forcing {
-    fn ensure(&self, r: &Remote) -> BoxFuture<'_, Result<RepoDir, RepoFault>> {
-        self.0.repo.ensure(r)
-    }
-
-    fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
-        self.0.repo.add_worktree(d, b, at)
-    }
-
-    fn worktrees(&self, d: &RepoDir) -> BoxFuture<'_, Result<Vec<(PathBuf, Branch)>, RepoFault>> {
-        self.0.repo.worktrees(d)
-    }
-
-    fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
-        self.0.repo.remove_worktree(at)
-    }
-
-    fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>> {
-        self.0.repo.unpushed(at)
-    }
-
-    fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
-        let forced = Push { to: p.to.clone(), lease: self.0.repo.tip(&self.0.remote, &p.to) };
-        let at = at.to_path_buf();
-        async move { self.0.repo.push(&at, &forced).await }.boxed()
-    }
+/// How a faulty adapter bends the fake.
+#[derive(PartialEq)]
+enum Bend {
+    /// Sends every push as a force, whatever the remote holds.
+    ForcesPushes,
+    /// Makes a new clone on every ensure.
+    ClonesAgain,
+    /// Answers its stale clone when the fetch cannot reach the remote.
+    FallsBackToItsClone,
+    /// Fetches before it lists its clones.
+    ListsClonesOnline,
+    /// Commits what a worktree holds so that its removal goes through.
+    ForcesRemovals,
 }
 
-/// A repo that makes a new clone on every ensure.
-struct Recloning {
+struct Bent {
     bench: FakeBench,
+    bend: Bend,
     ensured: AtomicUsize,
 }
 
-impl Repo for Recloning {
+impl Repo for Bent {
     fn ensure(&self, r: &Remote) -> BoxFuture<'_, Result<RepoDir, RepoFault>> {
         let times = self.ensured.fetch_add(1, Ordering::Relaxed);
-        let ensured = self.bench.repo.ensure(r);
-        async move { ensured.await.map(|dir| RepoDir(dir.0.join(times.to_string()))) }.boxed()
+        let r = r.clone();
+        async move {
+            match (self.bench.repo.ensure(&r).await, &self.bend) {
+                (Ok(dir), Bend::ClonesAgain) => Ok(RepoDir(dir.0.join(times.to_string()))),
+                (Err(RepoFault::Unreachable(_)), Bend::FallsBackToItsClone) => Ok(self.bench.repo.clones().await?.remove(0).1),
+                (answer, _) => answer,
+            }
+        }
+        .boxed()
+    }
+
+    fn clones(&self) -> BoxFuture<'_, Result<Vec<(Remote, RepoDir)>, RepoFault>> {
+        async move {
+            if self.bend == Bend::ListsClonesOnline {
+                self.bench.repo.ensure(&self.bench.remote).await?;
+            }
+            self.bench.repo.clones().await
+        }
+        .boxed()
     }
 
     fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
@@ -110,6 +124,9 @@ impl Repo for Recloning {
     }
 
     fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
+        if self.bend == Bend::ForcesRemovals {
+            let _ = self.bench.repo.commit(at);
+        }
         self.bench.repo.remove_worktree(at)
     }
 
@@ -118,7 +135,9 @@ impl Repo for Recloning {
     }
 
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
-        self.bench.repo.push(at, p)
+        let lease = if self.bend == Bend::ForcesPushes { self.bench.repo.tip(&self.bench.remote, &p.to) } else { p.lease.clone() };
+        let (at, sent) = (at.to_path_buf(), Push { to: p.to.clone(), lease });
+        async move { self.bench.repo.push(&at, &sent).await }.boxed()
     }
 }
 
@@ -132,33 +151,27 @@ async fn the_fake_repo_passes_the_contract() {
 
 #[tokio::test]
 async fn the_contract_fails_a_repo_that_forces_every_push() {
-    let forcing = Forcing(FakeBench::new());
-
-    assert!(broken_by(&forcing, &forcing.0).await.contains("not a fast-forward went without a lease"));
+    assert!(broken_by(Bend::ForcesPushes).await.contains("not a fast-forward went without a lease"));
 }
 
 #[tokio::test]
 async fn the_contract_fails_a_repo_that_clones_again_on_every_ensure() {
-    let recloning = Recloning { bench: FakeBench::new(), ensured: AtomicUsize::new(0) };
-
-    assert!(broken_by(&recloning, &recloning.bench).await.contains("a second ensure made a second clone"));
+    assert!(broken_by(Bend::ClonesAgain).await.contains("a second ensure made a second clone"));
 }
 
 #[tokio::test]
-async fn a_remote_that_cannot_be_reached_refuses_a_clone_and_a_push_until_it_mends() {
-    let bench = FakeBench::new();
-    let repo = &bench.repo;
-    let dir = repo.ensure(&remote()).await.unwrap();
-    repo.add_worktree(&dir, &branch("hours"), Path::new("/work/hours")).await.unwrap();
-    repo.commit(Path::new("/work/hours")).unwrap();
-    let send = Push { to: branch("hours").refname(), lease: None };
+async fn the_contract_fails_a_repo_that_answers_its_stale_clone_when_the_remote_is_cut_off() {
+    assert!(broken_by(Bend::FallsBackToItsClone).await.contains("an ensure of a remote that was cut off did not answer Unreachable"));
+}
 
-    repo.cut(&remote());
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_needs_the_remote_to_list_its_clones() {
+    assert!(broken_by(Bend::ListsClonesOnline).await.contains("clones failed: Unreachable"));
+}
 
-    assert!(matches!(repo.ensure(&remote()).await, Err(RepoFault::Unreachable(_))));
-    assert!(matches!(repo.push(Path::new("/work/hours"), &send).await, Err(RepoFault::Unreachable(_))));
-    repo.mend(&remote());
-    assert_eq!(repo.push(Path::new("/work/hours"), &send).await, Ok(()));
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_removes_a_worktree_with_uncommitted_changes() {
+    assert!(broken_by(Bend::ForcesRemovals).await.contains("a worktree with uncommitted changes was not refused Dirty"));
 }
 
 #[tokio::test]

@@ -15,12 +15,15 @@ pub use fake::FakeRepo;
 pub trait Repo: Send + Sync {
     /// The remote's one full clone on this machine: cloned the first time, fetched every time after.
     fn ensure(&self, r: &Remote) -> BoxFuture<'_, Result<RepoDir, RepoFault>>;
+    /// Every clone on this machine, with its remote, read without reaching any remote.
+    fn clones(&self) -> BoxFuture<'_, Result<Vec<(Remote, RepoDir)>, RepoFault>>;
     /// Checks `b` out in a new worktree at `at`: the clone's own `b` when it has one, else a new
     /// branch at the remote's `b`, else at the remote's default branch.
     fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
     /// Every worktree added to the clone, with its branch, never the clone itself.
     fn worktrees(&self, d: &RepoDir) -> BoxFuture<'_, Result<Vec<(PathBuf, Branch)>, RepoFault>>;
-    /// Removes the worktree at `at`; its branch and commits stay in the clone.
+    /// Removes the worktree at `at`; its branch and commits stay in the clone. A worktree with
+    /// changes no commit holds is left in place and refused `Dirty`.
     fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
     /// The worktree's commits that no ref of the remote holds, as last fetched or sent, newest first.
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>;
@@ -66,6 +69,8 @@ pub enum RepoFault {
     Taken { branch: Branch, at: PathBuf },
     /// The remote refused the push: not a fast-forward, or the ref has moved off the lease.
     Rejected { to: RefName, why: String },
+    /// The worktree at that path has changes no commit holds.
+    Dirty(PathBuf),
     /// Git refused anything else; the words say why.
     Refused(String),
 }

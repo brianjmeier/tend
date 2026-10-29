@@ -32,6 +32,7 @@ struct Local {
 struct Worktree {
     dir: PathBuf,
     branch: Branch,
+    dirty: bool,
 }
 
 #[derive(Default)]
@@ -100,13 +101,25 @@ impl Repos {
             let start = start.ok_or_else(|| RepoFault::Refused(format!("{} has no branch {b} and no default branch", local.remote)))?;
             local.branches.insert(b.clone(), start);
         }
-        self.worktrees.insert(at.to_path_buf(), Worktree { dir: d.0.clone(), branch: b.clone() });
+        self.worktrees.insert(at.to_path_buf(), Worktree { dir: d.0.clone(), branch: b.clone(), dirty: false });
         Ok(())
     }
 
     fn worktrees(&mut self, d: &RepoDir) -> Result<Vec<(PathBuf, Branch)>, RepoFault> {
         self.local(&d.0)?;
         Ok(self.worktrees.iter().filter(|(_, tree)| tree.dir == d.0).map(|(at, tree)| (at.clone(), tree.branch.clone())).collect())
+    }
+
+    fn worktree(&mut self, at: &Path) -> Result<&mut Worktree, RepoFault> {
+        self.worktrees.get_mut(at).ok_or_else(|| RepoFault::Missing(at.to_path_buf()))
+    }
+
+    fn remove_worktree(&mut self, at: &Path) -> Result<(), RepoFault> {
+        if self.worktree(at)?.dirty {
+            return Err(RepoFault::Dirty(at.to_path_buf()));
+        }
+        self.worktrees.remove(at);
+        Ok(())
     }
 
     fn unpushed(&self, at: &Path) -> Result<Vec<CommitId>, RepoFault> {
@@ -149,12 +162,20 @@ impl FakeRepo {
         first
     }
 
-    /// Commits on the branch of the worktree at `at`, as an agent would, and answers the commit.
+    /// Changes the worktree at `at` without committing, as an agent mid-edit leaves it.
+    pub fn touch(&self, at: &Path) -> Result<(), RepoFault> {
+        lock(&self.repos).worktree(at)?.dirty = true;
+        Ok(())
+    }
+
+    /// Commits every change on the branch of the worktree at `at`, as an agent would, and answers
+    /// the commit.
     pub fn commit(&self, at: &Path) -> Result<CommitId, RepoFault> {
         let mut repos = lock(&self.repos);
         let (dir, branch, tip) = repos.head(at)?;
         let commit = repos.mint(Some(tip));
         repos.local(&dir)?.branches.insert(branch, commit.clone());
+        repos.worktree(at)?.dirty = false;
         Ok(commit)
     }
 
@@ -197,6 +218,11 @@ impl Repo for FakeRepo {
         ready(lock(&self.repos).ensure(r)).boxed()
     }
 
+    fn clones(&self) -> BoxFuture<'_, Result<Vec<(Remote, RepoDir)>, RepoFault>> {
+        let clones = lock(&self.repos).clones.iter().map(|(dir, local)| (local.remote.clone(), RepoDir(dir.clone()))).collect();
+        ready(Ok(clones)).boxed()
+    }
+
     fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
         ready(lock(&self.repos).add_worktree(d, b, at)).boxed()
     }
@@ -206,8 +232,7 @@ impl Repo for FakeRepo {
     }
 
     fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
-        let removed = lock(&self.repos).worktrees.remove(at).map(drop).ok_or_else(|| RepoFault::Missing(at.to_path_buf()));
-        ready(removed).boxed()
+        ready(lock(&self.repos).remove_worktree(at)).boxed()
     }
 
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>> {

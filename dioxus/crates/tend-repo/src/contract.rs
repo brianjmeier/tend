@@ -13,13 +13,19 @@ use crate::{BoxFuture, Branch, CommitId, Push, RefName, Remote, Repo, RepoFault,
 pub const WAIT: Duration = Duration::from_secs(120);
 
 /// What the suite needs beside the port: a remote with a default branch `main` it may send to, an
-/// empty folder for its worktrees, and hands that commit in a worktree, as an agent would, and move
-/// the remote on, as someone else's push would.
+/// empty folder for its worktrees, and hands that change and commit in a worktree, as an agent would,
+/// move the remote on, as someone else's push would, and cut this machine off from it and mend that.
 pub trait Bench: Send + Sync {
     fn remote(&self) -> Remote;
     fn base(&self) -> PathBuf;
+    /// Changes the worktree at `at` without committing, as an agent mid-edit leaves it.
+    fn touch(&self, at: &Path);
+    /// Commits every change in the worktree at `at`, and answers the commit.
     fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId>;
     fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId>;
+    /// The remote cannot be reached from this machine until `mend`.
+    fn cut(&self);
+    fn mend(&self);
 }
 
 async fn within<T>(w: &World, call: &str, answer: BoxFuture<'_, T>) -> T {
@@ -37,9 +43,11 @@ fn name<T, E: std::fmt::Display>(parsed: Result<T, E>) -> T {
     parsed.unwrap_or_else(|error| panic!("{error}"))
 }
 
-/// One clone per remote; a branch in one worktree at a time; a worktree's new commits unpushed
-/// until a ref holds them, archive refs included; a push sent only as a fast-forward or under a
-/// lease that still holds; a removed worktree gone, with its branch kept.
+/// One clone per remote, listed without the network; a remote cut off is unreachable to a fetch
+/// and a push, clone or no clone, until it mends; a branch in one worktree at a time; a worktree's
+/// new commits unpushed until a ref holds them, archive refs included; a push sent only as a
+/// fast-forward or under a lease that still holds; a worktree with uncommitted changes kept; a
+/// removed worktree gone, with its branch kept.
 pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let remote = bench.remote();
     let dir = done("ensure", within(w, "ensure", r.ensure(&remote)).await);
@@ -61,6 +69,15 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let unpushed = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert_eq!(unpushed, vec![second, first], "the worktree's new commits, newest first, are not what is unpushed");
     let archive = Push { to: name(RefName::parse("refs/tend/archive/tend-contract")), lease: None };
+    bench.cut();
+    let cut_off = within(w, "ensure", r.ensure(&remote)).await;
+    assert!(matches!(cut_off, Err(RepoFault::Unreachable(_))), "an ensure of a remote that was cut off did not answer Unreachable: {cut_off:?}");
+    let clones = done("clones", within(w, "clones", r.clones()).await);
+    assert_eq!(clones, vec![(remote.clone(), dir.clone())], "the clones listed while the remote was cut off are not the one ensure made");
+    let unsent = within(w, "push", r.push(&at, &archive)).await;
+    assert!(matches!(unsent, Err(RepoFault::Unreachable(_))), "a push to a remote that was cut off did not answer Unreachable: {unsent:?}");
+    bench.mend();
+    assert_eq!(done("an ensure after a mend", within(w, "ensure", r.ensure(&remote)).await), dir, "an ensure after a mend made another clone");
     done("a push to an archive ref", within(w, "push", r.push(&at, &archive)).await);
     let archived = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert!(archived.is_empty(), "commits an archive ref holds still read as unpushed: {archived:?}");
@@ -75,6 +92,11 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     bench.commit(&at).await;
     done("a fast-forward push", within(w, "push", r.push(&at, &Push { to: ours, lease: None })).await);
 
+    bench.touch(&at);
+    let dirty = within(w, "remove_worktree", r.remove_worktree(&at)).await;
+    assert_eq!(dirty, Err(RepoFault::Dirty(at.clone())), "a worktree with uncommitted changes was not refused Dirty");
+    let still = done("worktrees", within(w, "worktrees", r.worktrees(&dir)).await);
+    assert_eq!(still, vec![(at.clone(), work.clone())], "a worktree refused Dirty was not left in place");
     let last = bench.commit(&at).await;
     done("remove_worktree", within(w, "remove_worktree", r.remove_worktree(&at)).await);
     let left = done("worktrees", within(w, "worktrees", r.worktrees(&dir)).await);
