@@ -77,6 +77,10 @@ fn sources(root: &Path) -> Result<Vec<(String, String)>, String> {
 fn trace(root: &Path, modules: &[String]) -> Result<Vec<String>, String> {
     let cards_path = repo_of(root).join("backlog/rust-rewrite/modules.md");
     let cards = fs::read_to_string(&cards_path).map_err(|error| format!("{}: {error}", cards_path.display()))?;
+    let carded = traceability::modules(&cards);
+    if let Some(unknown) = modules.iter().find(|module| !carded.contains(module.as_str())) {
+        return Err(format!("no card in {} is headed `#### {unknown} `", cards_path.display()));
+    }
     let mut traces = Vec::new();
     let mut found = Vec::new();
     for (file, text) in sources(root)? {

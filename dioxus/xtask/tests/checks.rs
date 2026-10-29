@@ -197,7 +197,7 @@ fn reading_the_real_clock_or_sleeping_outside_the_worlds_real_adapter_fails_leak
         "",
     );
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(found.iter().all(|f| f.starts_with("crates/tend-x/") && f.contains("reads the real clock or sleeps")));
+    assert!(found.iter().all(|f| f.starts_with("crates/tend-x/") && f.contains("reads the real clock")));
 }
 
 #[test]

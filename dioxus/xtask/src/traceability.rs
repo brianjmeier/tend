@@ -52,13 +52,23 @@ fn plain(text: &str) -> String {
 
 const BULLETS: [(&str, Kind); 3] = [("- Must keep: ", Kind::Keep), ("- Test: ", Kind::Test), ("- Must not migrate: ", Kind::Not)];
 
+/// The module a card's heading names: `#### C2 ...` heads C2's card.
+fn card_of(line: &str) -> Option<&str> {
+    line.strip_prefix("#### ")?.split_whitespace().next()
+}
+
+/// Every module `modules.md` has a card for.
+pub fn modules(cards: &str) -> BTreeSet<&str> {
+    cards.lines().filter_map(card_of).collect()
+}
+
 /// The bullets of every module card in `modules.md`.
 pub fn bullets(cards: &str) -> Vec<Bullet> {
     let mut found = Vec::new();
     let mut module: Option<String> = None;
     for line in cards.lines() {
-        if let Some(heading) = line.strip_prefix("#### ") {
-            module = heading.split_whitespace().next().map(str::to_owned);
+        if line.starts_with("#### ") {
+            module = card_of(line).map(str::to_owned);
         } else if line.starts_with("## ") || line.starts_with("### ") {
             module = None;
         } else if let Some(module) = &module {
