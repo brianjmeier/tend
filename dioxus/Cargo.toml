@@ -77,6 +77,7 @@ tend-repo = { path = "crates/tend-repo" }
 tend-runtime = { path = "crates/tend-runtime" }
 tend-sdk = { path = "crates/tend-sdk" }
 tend-serve = { path = "crates/tend-serve" }
+tend-supervise = { path = "crates/tend-supervise" }
 tend-terminal = { path = "crates/tend-terminal" }
 tend-turns = { path = "crates/tend-turns" }
 tend-view = { path = "crates/tend-view" }
