@@ -26,7 +26,7 @@ import {
   type RemoteMachineGateway,
 } from "./remote-stations"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
-import type { AdmitRemoteAgentMail } from "../transport/procedures"
+import type { AdmitInstallationRead, AdmitRemoteAgentMail } from "../transport/procedures"
 import { createRemoteProcedureRouter, REMOTE_DISCOVERY_DEADLINE_MS } from "./remote-routing"
 import type { MachineUpdate } from "./remote-station-types"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
@@ -113,6 +113,7 @@ const world = (options?: {
   ) => Promise<unknown>
   readonly admitAgentAction?: AdmitRemoteAgentAction
   readonly admitAgentMail?: AdmitRemoteAgentMail
+  readonly admitInstallationRead?: AdmitInstallationRead
   readonly clientless?: boolean
   readonly projectAgentActions?: NonNullable<Parameters<typeof createRemoteProcedureRouter>[0]["agentDiscovery"]>["project"]
   readonly clock?: Clock
@@ -267,6 +268,7 @@ const world = (options?: {
       "stations.health",
       "sessions.openAsks",
       "reports.list",
+      "logs.groups",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -294,6 +296,7 @@ const world = (options?: {
         if (name === "stations.health") return { hosts: [{ machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [], stack: [] }] }], unreachable: [] }
         if (name === "sessions.openAsks") return { hosts: [{ machine: "local", local: true, sessions: [openAskSession("sess-fixer", "Fixer", "Which branch?")] }], unreachable: [] }
         if (name === "reports.list") return { hosts: [{ machine: "local", local: true, reports: [], ...(isRecord(input) && input.since !== undefined ? { newest: 4 } : {}) }], unreachable: [] }
+        if (name === "logs.groups") return { hosts: [{ machine: "local", local: true, groups: [] }], unreachable: [] }
         return { local: name }
       },
     ]),
@@ -326,6 +329,7 @@ const world = (options?: {
     remote,
     admitAgentAction: options?.admitAgentAction ?? ((_call, forward) => forward()),
     admitAgentMail: options?.admitAgentMail ?? ((_call, forward) => forward()),
+    admitInstallationRead: options?.admitInstallationRead ?? ((_call, _forward, local) => local()),
     agentDiscovery: options?.projectAgentActions === undefined ? undefined : { project: options.projectAgentActions, clock: options.clock ?? realClock },
     report: options?.report,
     localFacts: (stationId) =>
@@ -770,6 +774,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: (stationId) =>
       stationId === "workers" ? { machine: "local", terminal: "fake" } : undefined,
   })
@@ -925,6 +930,7 @@ const expectLostResponseReplay = async (options: {
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
   const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
@@ -1313,6 +1319,7 @@ test("a forwarded remote action keeps the originating agent identity and callsig
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
   const token = "a".repeat(32)
@@ -1401,6 +1408,7 @@ test("an agent's mail crosses to the daemon holding its recipient as a forwarded
       machineIds: () => [machineId], wrapAttach: (_machineId, command) => command },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
   const token = "b".repeat(32)
@@ -1491,6 +1499,7 @@ test("a stamped call forwarded to a station the machine is still building stays 
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
   const readingServer = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
@@ -1655,6 +1664,7 @@ test("an unreachable declared remote station never falls through to local execut
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -1699,6 +1709,7 @@ test("an action on a frozen row of an updating machine is refused with the updat
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -1743,6 +1754,7 @@ test("a read on an updating machine is still forwarded to its client", async () 
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -1805,6 +1817,7 @@ test("an unreachable retained remote session never falls through to local execut
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -1845,6 +1858,7 @@ test("a live local session routes local while an archive-owning machine is unrea
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -1957,6 +1971,7 @@ test("a session live only on an unreachable machine still refuses, never falling
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -2091,6 +2106,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     remote,
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
   const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
@@ -2648,6 +2664,7 @@ test("archive refresh starts every remote read together and collects in stable m
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -2730,6 +2747,7 @@ test("tool discovery starts every remote read together and preserves machine ord
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -2810,6 +2828,7 @@ test("archive refresh drains every started machine read before reporting the fir
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -3064,6 +3083,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
     },
     admitAgentAction: (_call, forward) => forward(),
     admitAgentMail: (_call, forward) => forward(),
+    admitInstallationRead: (_call, _forward, local) => local(),
     localFacts: () => undefined,
   })
 
@@ -3631,4 +3651,70 @@ test("a reports listing carries since to each machine, and an older machine that
   expect(answer.unreachable.map(({ machineId }) => machineId)).toEqual(["brian@dev.internal"])
   expect(away.remoteCalls).toHaveLength(1)
   away.merger.stop()
+})
+
+test("a granted agent reads a remote session's transcript by callsign: this daemon admits it, then the owning machine answers", async () => {
+  const admitted: unknown[] = []
+  const forwarded: unknown[] = []
+  const { routed, localCalls } = world({
+    admitInstallationRead: async (call, forward) => {
+      admitted.push(call)
+      return forward()
+    },
+    remoteRpc: async (name, input, callOptions) => {
+      forwarded.push({ name, input, forwardedAgent: callOptions?.forwardedAgent })
+      return name === "sessions.archived" ? { sessions: [] } : { revision: 7 }
+    },
+  })
+
+  expect(await routed.procedures["sessions.transcript"]!({ id: "called-session-remote" }, MAC_KEEPER)).toEqual({ revision: 7 })
+
+  expect(admitted).toEqual([{ sessionId: "session-local", stationId: "upkeep", operation: "sessions.transcript", input: { id: "session-remote" } }])
+  expect(forwarded.filter((call) => (call as { name: string }).name === "sessions.transcript")).toEqual([
+    { name: "sessions.transcript", input: { id: "session-remote" }, forwardedAgent: undefined },
+  ])
+  expect(localCalls.filter(({ name }) => name === "sessions.transcript")).toEqual([])
+})
+
+test("an agent without the grant reads a remote session's transcript only as this daemon's own refusal", async () => {
+  const forwarded: string[] = []
+  const { routed, localCalls } = world({
+    remoteRpc: async (name) => {
+      forwarded.push(name)
+      return name === "sessions.archived" ? { sessions: [] } : { revision: 7 }
+    },
+  })
+
+  expect(await routed.procedures["sessions.transcript"]!({ id: "called-session-remote" }, MAC_KEEPER)).toEqual({ local: "sessions.transcript" })
+  expect(forwarded).not.toContain("sessions.transcript")
+  expect(localCalls.filter(({ name }) => name === "sessions.transcript").map(({ input }) => input)).toEqual([{ id: "called-session-remote" }])
+})
+
+test("an agent this daemon admits to reports.list and logs.groups reads every machine's, as the person does", async () => {
+  const forwarded: unknown[] = []
+  const { routed } = world({
+    remoteRpc: async (name, _input, callOptions) => {
+      forwarded.push({ name, forwardedAgent: callOptions?.forwardedAgent })
+      if (name === "reports.list") return { hosts: [{ machine: "brian@dev.internal", local: true, reports: [] }], unreachable: [] }
+      return { hosts: [{ machine: "brian@dev.internal", local: true, groups: [] }], unreachable: [] }
+    },
+  })
+
+  expect(await routed.procedures["reports.list"]!({}, MAC_KEEPER)).toEqual({
+    hosts: [{ machine: "local", local: true, reports: [] }, { machine: "brian@dev.internal", local: false, reports: [] }],
+    unreachable: [],
+  })
+  expect(await routed.procedures["logs.groups"]!({}, MAC_KEEPER)).toEqual({
+    hosts: [{ machine: "local", local: true, groups: [] }, { machine: "brian@dev.internal", local: false, groups: [] }],
+    unreachable: [],
+  })
+  expect(forwarded).toEqual([{ name: "reports.list", forwardedAgent: undefined }, { name: "logs.groups", forwardedAgent: undefined }])
+})
+
+test("an agent still reads only this machine's credentials, policy and health", async () => {
+  const forwarded: string[] = []
+  const { routed } = world({ remoteRpc: async (name) => { forwarded.push(name); return { hosts: [], unreachable: [] } } })
+
+  for (const name of ["credentials.list", "agents.policy", "accounts.list", "stations.health"]) await routed.procedures[name]!({}, MAC_KEEPER)
+  expect(forwarded).toEqual([])
 })

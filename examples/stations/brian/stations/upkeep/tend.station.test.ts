@@ -273,6 +273,23 @@ test("Upkeep stands on this Mac; Brian's presses are his, the keeper's and build
   expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
 })
 
+test("the keeper alone holds the grants to reach every session and read every machine's reports and logs; builders and strangers do not", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", { ...f.spec, report: "R-1" }, f.as(keeper))
+  const scopesOf = async (id: string) => f.station.sessionCapabilities!.forSession({ id, displayName: "someone", alive: true }, { machine: "local", id: "upkeep", title: "Upkeep", sessions: [] } as never)
+  const reach = { operations: ["sessions.send", "sessions.transcript"], resources: ["@sessions"] }
+  const listings = { operations: ["reports.list", "logs.groups"], resources: ["@tool"] }
+  expect(await scopesOf(keeper)).toEqual(expect.arrayContaining([reach, listings]))
+  for (const other of [f.builders()[0]!.id, "stranger"]) {
+    expect(await scopesOf(other)).not.toContainEqual(reach)
+    expect(await scopesOf(other)).not.toContainEqual(listings)
+  }
+  expect(f.wordsTo(keeper)).toContain("never ssh")
+})
+
 test("the keeper alone holds the grant to install and switch Tend updates; builders and strangers do not", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))

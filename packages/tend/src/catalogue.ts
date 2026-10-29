@@ -107,6 +107,10 @@ export type TendToolDefinition = {
  * such calls. Target-bearing operations use the decoded target verbatim. */
 export const AGENT_TOOL_RESOURCE = "@tool"
 
+/** The resource a grant names to reach every session of this installation,
+ *  on every machine, through sessions.send and sessions.transcript. */
+export const INSTALLATION_SESSIONS_RESOURCE = "@sessions"
+
 /** Ordered input paths that select a grant resource. The first supplied path
  *  wins, so discovery and invocation use the same target precedence. */
 export const agentToolResourcePaths = (name: TendToolName): readonly (readonly string[])[] => {
@@ -1548,10 +1552,11 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "reports.list",
     kind: "read",
-    description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}. With `since` ({machine: revision}), each machine answers only reports whose revision is newer, and its `newest` revision.",
+    description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}. With `since` ({machine: revision}), each machine answers only reports whose revision is newer, and its `newest` revision. A session reaches it only with a grant.",
     input: { type: "object", additionalProperties: false, required: [], properties: {
       since: { type: "object", additionalProperties: { type: "number", description: "Nonnegative safe integer: the newest revision of that machine already read." } },
     } },
+    agent: { omit: [] },
   },
   {
     name: "code.save",
@@ -1611,8 +1616,9 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "logs.groups",
     kind: "read",
-    description: "Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups: {hosts: [{machine, local, groups}], unreachable}. A group is one message and one reason (its detail's first line); its count spans every session, report, PR or machine its lines named, listed latest first as subjects: [{id, count, firstAt, lastAt}] with moreSubjects counting the rest, so the group's count is never one subject's count.",
+    description: "Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups: {hosts: [{machine, local, groups}], unreachable}. A group is one message and one reason (its detail's first line); its count spans every session, report, PR or machine its lines named, listed latest first as subjects: [{id, count, firstAt, lastAt}] with moreSubjects counting the rest, so the group's count is never one subject's count. A session reaches it only with a grant.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
+    agent: { omit: [] },
   },
   {
     name: "memory.machines",

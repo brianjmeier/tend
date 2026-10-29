@@ -78,7 +78,7 @@ import {
   supervisingPidFromArgument,
   watchSupervisingProcess,
 } from "./daemon-supervisor"
-import { agentActionProjection, buildProcedures, makeActionProcedureResolver, remoteAgentMailAdmission } from "../transport/procedures"
+import { agentActionProjection, buildProcedures, installationReadAdmission, makeActionProcedureResolver, remoteAgentMailAdmission } from "../transport/procedures"
 import {
   assertEmbeddedProgramAdapterSources,
   createProgramAdapterPathPolicy,
@@ -908,6 +908,7 @@ const boot = bootDaemonWithRollback({
             localFacts: hosting.declaredFacts,
             admitAgentAction: hosting.admitRemoteAgentAction,
             admitAgentMail: remoteAgentMailAdmission(sessions),
+            admitInstallationRead: installationReadAdmission(sessions),
             agentDiscovery: { project: agentActionProjection(sessions), clock: realClock },
           })
         : undefined

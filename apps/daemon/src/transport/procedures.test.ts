@@ -29,6 +29,7 @@ import { nodePageFiltersFiles, openPageFilters } from "../state/page-filters"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
+  INSTALLATION_SESSIONS_RESOURCE,
   TEND_TOOL_DEFINITIONS,
   type PermissionChecksAnswer,
   type Terminal,
@@ -521,6 +522,28 @@ describe("the user's session procedures", () => {
     expect(await procedures["reports.list"]!({ since: { elsewhere: 9 } })).toEqual({ hosts: [{ machine: "local", local: true, reports: [report(1, 3), report(2, 5)], newest: 5 }], unreachable: [] })
     await expect(procedures["reports.list"]!({ since: { local: 1.5 } })).rejects.toThrow("nonnegative whole revision")
     await expect(procedures["reports.list"]!({ since: { local: "5" } })).rejects.toThrow()
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a session reads every machine's reports and log groups only with a grant on them", async () => {
+    const report = { machine: "local", number: 1, revision: 1, title: "Push refused", build: "b", fold: null, count: 1, filings: [] }
+    const group = { key: "error\nx", kind: "error" as const, message: "x", detail: [], count: 2, firstAt: "a", lastAt: "b", subjects: [], moreSubjects: 0 }
+    const reports = { machine: "local", fileByAgent: async () => { throw new Error("not here") }, fileByStation: async () => { throw new Error("not here") }, list: async () => [report] }
+    const { writer, procedures, sessions } = await openWorld({ reports, logGroups: { machine: "local", groups: { read: async () => [group] } } } as never, true)
+    const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+    const keeper = await spawn("Keeper")
+    const other = await spawn("Other")
+    const agent = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
+    const names = async (sessionId: string) => ((await procedures.tools!({}, agent(sessionId))) as { tools: Array<{ name: string }> }).tools.map(({ name }) => name)
+    await sessions.verbsFor("workers").mintGrant!({ sessionId: keeper, for: "session", resources: ["@tool"], operations: ["reports.list", "logs.groups"], epoch: "keeper-listings" })
+    expect(await procedures["reports.list"]!({}, agent(keeper))).toEqual({ hosts: [{ machine: "local", local: true, reports: [report] }], unreachable: [] })
+    expect(await procedures["logs.groups"]!({}, agent(keeper))).toEqual({ hosts: [{ machine: "local", local: true, groups: [group] }], unreachable: [] })
+    expect(await names(keeper)).toEqual(expect.arrayContaining(["reports.list", "logs.groups"]))
+    await expect(procedures["reports.list"]!({}, agent(other))).rejects.toThrow("no current grant")
+    await expect(procedures["logs.groups"]!({}, agent(other))).rejects.toThrow("no current grant")
+    expect(await names(other)).not.toContain("reports.list")
+    const forwarded = { caller: { kind: "agent" as const, sessionId: keeper, callsign: `called-${keeper}`, stationId: "workers", forwarded: true as const } }
+    await expect(procedures["reports.list"]!({}, forwarded as never)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
     await runtime.dispose(); await writer.close()
   })
 
@@ -1296,6 +1319,38 @@ test("granted mail names who may be mailed and takes their callsigns", async () 
   expect(tool.description).toContain(`You may mail only: ${callsignOf(recipient)} (${recipient}); others through the station that holds them.`)
   await procedures["sessions.send"]!({ requestId: nextKey(), id: callsignOf(recipient), body: "by callsign", delivery: "queue", when: "now" }, caller)
   expect(writer.current().stations[0]!.sessions.find((session) => session.id === recipient)!.mail!.messages.map(({ body }) => body)).toEqual(["by callsign"])
+  await runtime.dispose(); await writer.close()
+})
+
+test("a grant on every session of the installation mails any session by callsign under granted mail, and its menu leaves id open", async () => {
+  const { writer, sessions, procedures } = await openWorld({}, true)
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const keeper = await spawn("Keeper")
+  const scoped = await spawn("Scoped")
+  const recipient = await spawn("Recipient")
+  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  const reach = { resources: [INSTALLATION_SESSIONS_RESOURCE], operations: ["sessions.send", "sessions.transcript"] }
+  sessions.wireHosting({
+    sessionCapabilityGeneration: () => "activation-one",
+    runSessionCapabilities: async (_station: string, session: { id: string }) => session.id === keeper ? [reach] : [],
+    runSessionMailPolicy: async () => "granted",
+    runGrantReview: async () => ({ allow: true }),
+    mailRelations: () => [],
+  } as never)
+  const agent = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: callsignOf(sessionId), stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
+  const send = (from: string, id: string) => procedures["sessions.send"]!({ requestId: nextKey(), id, body: `from ${from}`, delivery: "queue", when: "now" }, agent(from))
+  const menu = async (sessionId: string) => (await procedures.tools!({}, agent(sessionId)) as { tools: Array<{ name: string; description: string; input: { properties: { id: Record<string, unknown> } } }> }).tools.find(tool => tool.name === "sessions.send")
+  await send(keeper, callsignOf(recipient))
+  expect((await sessions.agentGrants(keeper, "workers")).map(({ for: principal, resources, operations }) => ({ for: principal, resources, operations }))).toEqual([{ for: "session", ...reach }])
+  expect(await sessions.agentGrants(scoped, "workers")).toEqual([])
+  await expect(send(scoped, callsignOf(recipient))).rejects.toThrow("no current grant")
+  expect(writer.current().stations[0]!.sessions.find((session) => session.id === recipient)!.mail!.messages.map(({ body, from }) => ({ body, from }))).toEqual([
+    { body: `from ${keeper}`, from: { kind: "agent", sessionId: keeper } },
+  ])
+  const tool = (await menu(keeper))!
+  expect(tool.input.properties.id.enum).toBeUndefined()
+  expect(tool.description).toContain("Your grant reaches every session on every machine of this installation")
+  expect(await menu(scoped)).toBeUndefined()
   await runtime.dispose(); await writer.close()
 })
 

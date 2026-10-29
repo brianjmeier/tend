@@ -13,7 +13,7 @@ impl Procedure for File {
     type Output = types::ReportReceipt;
 }
 
-/// Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}. With `since` ({machine: revision}), each machine answers only reports whose revision is newer, and its `newest` revision.
+/// Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}. With `since` ({machine: revision}), each machine answers only reports whose revision is newer, and its `newest` revision. A session reaches it only with a grant.
 pub struct List;
 
 impl crate::sealed::Sealed for List {}

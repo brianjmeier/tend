@@ -3,7 +3,7 @@
 use super::types;
 use crate::Procedure;
 
-/// Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups: {hosts: [{machine, local, groups}], unreachable}. A group is one message and one reason (its detail's first line); its count spans every session, report, PR or machine its lines named, listed latest first as subjects: [{id, count, firstAt, lastAt}] with moreSubjects counting the rest, so the group's count is never one subject's count.
+/// Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups: {hosts: [{machine, local, groups}], unreachable}. A group is one message and one reason (its detail's first line); its count spans every session, report, PR or machine its lines named, listed latest first as subjects: [{id, count, firstAt, lastAt}] with moreSubjects counting the rest, so the group's count is never one subject's count. A session reaches it only with a grant.
 pub struct Groups;
 
 impl crate::sealed::Sealed for Groups {}

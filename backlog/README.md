@@ -425,6 +425,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-270 — A station whose owner left sends its sessions home, and its former owner or Brian can clear it](upkeep/issues/270-a-station-whose-owner-left-sends-its-sessions-home.md) | bug | done |
 | [UPK-271 — PR merge rules in code: merge order, a preconditions banner and draft/undraft, and no merge or auto-merge while a rule is unmet](upkeep/issues/271-pr-merge-rules-in-code.md) | bug | done |
 | [UPK-272 — Safety names a provider refusal and holds while the key is out of budget](upkeep/issues/272-safety-names-a-provider-refusal-and-holds-while-the-key-is-out-of-budget.md) | bug | done |
+| [UPK-273 — Upkeep's keeper messages any Worker on any machine and reads every machine's reports and logs through Tend, with no ssh](upkeep/issues/273-keeper-reaches-every-machine-through-tend.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -35,7 +35,7 @@ import {
 } from "../sessions/session-mail"
 import { INSTALLATION_PROCEDURE_TARGETS, INSTALLATION_READS_WHILE_UPDATING, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
-import type { AdmitRemoteAgentMail } from "../transport/procedures"
+import type { AdmitInstallationRead, AdmitRemoteAgentMail } from "../transport/procedures"
 import { isForwardedAgentProcedure } from "../transport/daemon-forwarded-agent"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
@@ -308,6 +308,7 @@ export const createRemoteProcedureRouter = (options: {
   ) => { machine: string; terminal: string } | undefined
   readonly admitAgentAction: AdmitRemoteAgentAction
   readonly admitAgentMail: AdmitRemoteAgentMail
+  readonly admitInstallationRead: AdmitInstallationRead
   readonly agentDiscovery?: {
     readonly project: (tools: readonly ActionTool[], execution: ProcedureExecutionContext) => Promise<readonly ActionTool[]>
     readonly clock: Clock
@@ -503,10 +504,32 @@ export const createRemoteProcedureRouter = (options: {
     )
   }
 
+  const forwardAgentTranscript = async (
+    local: Procedure,
+    input: unknown,
+    execution: ProcedureExecutionContext & { readonly caller: Extract<ProcedureCaller, { readonly kind: "agent" }> },
+  ): Promise<unknown> => {
+    const reference = sessionIdOf(input)
+    if (reference === undefined || "forwarded" in execution.caller) return local(input, execution)
+    const id = remoteSessionIdOf(reference)
+    const target = await clientForSession({ id })
+    if (target === undefined) return local(input, execution)
+    const addressed = { ...(input as Record<string, unknown>), id }
+    const { caller } = execution
+    return options.admitInstallationRead(
+      { sessionId: caller.sessionId, stationId: caller.stationId, operation: "sessions.transcript", input: addressed, signal: execution.signal },
+      () => callRemote(target, "sessions.transcript", addressed, execution),
+      () => local(input, execution),
+    )
+  }
+
   const forwardSession = (name: string, local: Procedure): Procedure =>
     async (input, execution) => {
       if (execution?.caller?.kind === "agent" && name === "sessions.send") {
         return forwardAgentMail(local, input, { ...execution, caller: execution.caller })
+      }
+      if (execution?.caller?.kind === "agent" && name === "sessions.transcript") {
+        return forwardAgentTranscript(local, input, { ...execution, caller: execution.caller })
       }
       const target =
         execution?.caller?.kind === "agent"
@@ -991,13 +1014,14 @@ export const createRemoteProcedureRouter = (options: {
   const acrossMachines = <Host extends { readonly local: boolean }>(
     name: string,
     decode: (value: unknown) => { readonly hosts: readonly Host[]; readonly unreachable: readonly MachineUnreachable[] },
+    agents: "this-machine" | "every-machine" = "this-machine",
     olderInput: (input: unknown) => unknown = () => null,
   ): void => {
     const local = options.local[name]
     if (local === undefined) return
     procedures[name] = async (input, execution) => {
       const here = decode(await local(input, execution))
-      if (execution?.caller?.kind === "agent") return here
+      if (execution?.caller?.kind === "agent" && agents === "this-machine") return here
       const machineIds = options.remote.machineIds().sort((left, right) => left.localeCompare(right))
       const answers = await settleInOrder(
         machineIds.map(async (machineId) => {
@@ -1021,8 +1045,8 @@ export const createRemoteProcedureRouter = (options: {
   acrossMachines("credentials.list", decodeCredentialListing)
   acrossMachines("agents.policy", decodeAgentPolicyListing)
   acrossMachines("accounts.list", decodeAgentAccountListing)
-  acrossMachines("reports.list", decodeReportListing, (input) => isRecord(input) && input.since !== undefined ? {} : null)
-  acrossMachines("logs.groups", decodeLogGroupListing)
+  acrossMachines("reports.list", decodeReportListing, "every-machine", (input) => isRecord(input) && input.since !== undefined ? {} : null)
+  acrossMachines("logs.groups", decodeLogGroupListing, "every-machine")
   acrossMachines("stations.health", decodeStationHealthListing)
   acrossMachines("memory.machines", decodeMemoryListing)
   acrossMachines(OPEN_ASKS_PROCEDURE, decodeOpenAsksListing)

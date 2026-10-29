@@ -48,6 +48,7 @@ import {
   agentToolOwnTargetPaths,
   AGENT_TOOL_RESOURCE,
   AGENT_BASE_TOOLS,
+  INSTALLATION_SESSIONS_RESOURCE,
   isAgentBaseCall,
   type ConversationConfigureInput,
   type SessionPinInput,
@@ -249,9 +250,22 @@ const scopedInputOf = (
   return projected
 }
 
+const reachesInstallation = (grants: readonly GrantScope[], operation: string): boolean =>
+  grants.some((grant) => grant.for === "session" && grant.operations.includes(operation) && grant.resources.includes(INSTALLATION_SESSIONS_RESOURCE))
+
+const INSTALLATION_REACH_WORDS = " Your grant reaches every session on every machine of this installation, by id or callsign."
+
+const isTargetResource = (resource: string): boolean =>
+  resource !== AGENT_TOOL_RESOURCE && resource !== "@action" && resource !== INSTALLATION_SESSIONS_RESOURCE
+
+const grantedMailResource = (grants: readonly GrantScope[], target: string): string => {
+  const named = grants.some((grant) => grant.for === "session" && grant.operations.includes("sessions.send") && grant.resources.includes(target))
+  return !named && reachesInstallation(grants, "sessions.send") ? INSTALLATION_SESSIONS_RESOURCE : target
+}
+
 const blockedReviewedMailTargets = (grants: readonly GrantScope[]): string[] => {
   const reviewed = unique(grants.flatMap((grant) => grant.review === undefined ? [] : grant.resources))
-    .filter((resource) => resource !== AGENT_TOOL_RESOURCE && resource !== "@action")
+    .filter(isTargetResource)
   return reviewed.filter((resource) => !grants.some((grant) =>
     grant.review !== undefined && grant.resources.includes(resource) && grant.operations.includes("sessions.send")))
 }
@@ -275,10 +289,11 @@ const admitAgentMail = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentG
       const current = admission
       const run = () => deliver(current.assertIdentityLive)
       const use = { sessionId: caller.sessionId, issuer: caller.stationId, operation: "sessions.send", resource, input, policy: null }
-      const reviewed = reviewedReachOf(await sessions.agentGrants(caller.sessionId, caller.stationId), resource)
+      const grants = await sessions.agentGrants(caller.sessionId, caller.stationId)
+      const reviewed = reviewedReachOf(grants, resource)
       if (reviewed.kind === "covers") return sessions.admitGrantedCall({ ...use, for: reviewed.for }, run)
       if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
-      if (current.policy !== "base") return sessions.admitGrantedCall({ ...use, for: "session" }, run)
+      if (current.policy !== "base") return sessions.admitGrantedCall({ ...use, resource: grantedMailResource(grants, resource), for: "session" }, run)
       let committed = false
       try {
         return await deliver(current.assertBaseLive, () => { committed = true })
@@ -298,6 +313,20 @@ export const remoteAgentMailAdmission = (sessions: Pick<SessionHost, "prepareAge
     return forward()
   }, call.signal)
 }
+
+export type AdmitInstallationRead = (
+  call: { readonly sessionId: string; readonly stationId: string; readonly operation: TendToolName; readonly input: Record<string, unknown>; readonly signal: AbortSignal | undefined },
+  forward: () => Promise<unknown>,
+  local: () => Promise<unknown>,
+) => Promise<unknown>
+
+export const installationReadAdmission = (sessions: Pick<SessionHost, "agentReach" | "admitGrantedCall">): AdmitInstallationRead =>
+  async (call, forward, local) => {
+    const { grants } = await sessions.agentReach(call.sessionId, call.stationId, call.signal)
+    if (!reachesInstallation(grants, call.operation)) return local()
+    return sessions.admitGrantedCall({ sessionId: call.sessionId, issuer: call.stationId, for: "session", operation: call.operation,
+      resource: INSTALLATION_SESSIONS_RESOURCE, input: call.input, policy: null }, forward)
+  }
 
 export const agentActionProjection = (sessions: Pick<SessionHost, "agentGrants">) =>
   async (tools: readonly ActionTool[], execution: ProcedureExecutionContext): Promise<ActionTool[]> => {
@@ -608,6 +637,7 @@ export const buildProcedures = (options: {
       : { kind: "agent", sessionId: caller.sessionId }
   }
   const admitMail = admitAgentMail(options.sessions)
+  const admitInstallationRead = installationReadAdmission(options.sessions)
   const sendMail = (input: unknown, execution: Parameters<Procedure>[1], assertLive?: () => void, onCommitted?: () => void) => {
     const body = input as Record<string, unknown>
     return options.sessions.mail.send(
@@ -984,8 +1014,7 @@ export const buildProcedures = (options: {
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.status()
     },
-    "logs.groups": async (_input, execution) => {
-      requireUser(execution)
+    "logs.groups": async () => {
       if (options.logGroups === undefined) speakably("The log is not read on this daemon.")
       return { hosts: [{ machine: options.logGroups.machine, local: true, groups: await options.logGroups.groups.read() }], unreachable: [] }
     },
@@ -994,8 +1023,7 @@ export const buildProcedures = (options: {
       const memory = requireMemory()
       return { hosts: [{ machine: memory.machine, local: true, memory: await memory.admission.facts() }], unreachable: [] }
     },
-    "reports.list": async (input, execution) => {
-      requireUser(execution)
+    "reports.list": async (input) => {
       if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
       const machine = options.reports.machine
       const reports = await options.reports.list()
@@ -1052,6 +1080,11 @@ export const buildProcedures = (options: {
       if (!("agent" in definition)) speakably(CREDENTIAL_CANNOT_REACH)
       if (definition.name === "sessions.send") {
         return admitMail(caller, decoded, (assertLive, onCommitted) => sendMail(decoded, execution, assertLive, onCommitted), execution?.signal)
+      }
+      if (definition.name === "sessions.transcript") {
+        return admitInstallationRead({ sessionId: caller.sessionId, stationId: caller.stationId, operation: definition.name, input: decoded, signal: execution?.signal },
+          () => user.transcript(decoded as ConversationTranscriptInput, execution?.signal),
+          () => implementation(decoded, execution))
       }
       const resource = agentToolResource(definition.name, decoded)
       if (isAgentBaseCall(definition.name, decoded, caller.sessionId)) {
@@ -1221,17 +1254,18 @@ export const buildProcedures = (options: {
   const agentCatalogues = new Map<string, AgentCatalogue & { readonly key: string | undefined }>()
   const agentCatalogueOf = async (caller: Extract<ProcedureCaller, { kind: "agent" }>, signal: AbortSignal | undefined): Promise<AgentCatalogue> => {
     const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId, signal)
+    const mailOpen = mailPolicy === "base" || reachesInstallation(grants, "sessions.send")
     const discoveredAgentTools = agentTools.flatMap((tool) => {
       const name = tool.name as TendToolName
       const definition = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
-      const resources = name === "sessions.send" && mailPolicy === "granted"
+      const resources = name === "sessions.send" && !mailOpen
         ? unique(grants.filter(grant => grant.operations.includes(name) && (grant.for === "session" || grant.review !== undefined))
           .flatMap(grant => grant.resources)).filter(resource => !blockedReviewedMailTargets(grants).includes(resource))
         : grantedResourcesFor(grants, name, "session")
-      const targetResources = resources.filter((resource) => resource !== AGENT_TOOL_RESOURCE && resource !== "@action")
+      const targetResources = resources.filter(isTargetResource)
       const hasToolResource = resources.includes(AGENT_TOOL_RESOURCE)
       const paths = agentToolResourcePaths(name)
-      const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailPolicy === "base")
+      const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailOpen)
       const baseDefault = name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
       const ownPaths = agentToolOwnTargetPaths(name)
       const ownValues = name === "stations.models" ? [caller.stationId]
@@ -1253,7 +1287,7 @@ export const buildProcedures = (options: {
       if (!isUsable) return []
 
       let projectedInput = tool.input as unknown as Record<string, unknown>
-      if (paths.length > 0 && name !== "sessions.transcript" && (name !== "sessions.send" || mailPolicy === "granted")) {
+      if (paths.length > 0 && name !== "sessions.transcript" && (name !== "sessions.send" || !mailOpen)) {
         for (const { path, values } of scopedPaths) {
           const scoped = scopedInputOf(projectedInput, [path], values)
           if (scoped === undefined) return []
@@ -1295,7 +1329,7 @@ export const buildProcedures = (options: {
         }
       }
       let description: string = tool.description
-      if (name === "sessions.send" && mailPolicy === "granted") {
+      if (name === "sessions.send" && !mailOpen) {
         const properties = isRecord(projectedInput.properties) ? projectedInput.properties : {}
         const id = isRecord(properties.id) ? properties.id : {}
         const ids = Array.isArray(id.enum) ? id.enum.filter((value): value is string => typeof value === "string") : []
@@ -1325,7 +1359,8 @@ export const buildProcedures = (options: {
           }
         }
       }
-      return [{ ...tool, description: `${description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
+      const reach = (name === "sessions.send" || name === "sessions.transcript") && reachesInstallation(grants, name) ? INSTALLATION_REACH_WORDS : ""
+      return [{ ...tool, description: `${description}${reach}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
     })
     const declaredActions = options.actionTools({ kind: "agent", stationId: holder })
     const discoveredActions = projectAgentActionTools(declaredActions, grants)

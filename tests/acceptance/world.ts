@@ -18,7 +18,7 @@ import {
 } from "../../apps/daemon/src/conversations/conversation-host"
 import { plentyOfMemory } from "../../apps/daemon/src/test-support/memory"
 import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/transport/daemon-server"
-import { buildProcedures, makeActionProcedureResolver, remoteAgentMailAdmission } from "../../apps/daemon/src/transport/procedures"
+import { buildProcedures, installationReadAdmission, makeActionProcedureResolver, remoteAgentMailAdmission } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
 import { createInstallationView } from "../../packages/protocol/src/installation-view"
 import { collectTestTransferSnapshot, createTestStationLoads, startTestHosting } from "../../apps/daemon/src/test-support/test-daemon"
@@ -167,7 +167,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     })
     const localAction = makeActionProcedureResolver(host.invokeAction)
     const routed = remoteStations === undefined || merger === undefined ? undefined
-      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts, admitAgentAction: host.admitRemoteAgentAction, admitAgentMail: remoteAgentMailAdmission(sessions) })
+      : createRemoteProcedureRouter({ local, localAction, view: merger, remote: remoteStations, localFacts: host.declaredFacts, admitAgentAction: host.admitRemoteAgentAction, admitAgentMail: remoteAgentMailAdmission(sessions), admitInstallationRead: installationReadAdmission(sessions) })
     const server = await world.dependencies.startServer({
       attachmentBackend: NO_ATTACHMENTS,
       randomId: () => crypto.randomUUID(),

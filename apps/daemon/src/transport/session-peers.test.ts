@@ -11,10 +11,12 @@ import { initialConversationState } from "../conversations/conversation-state"
 import type { SessionRecord, StationRecord } from "../state/state-document"
 import { openStateWriter } from "../state/state-writer"
 import { testIds } from "../test-support/ids"
+import { openSessionGrantStore } from "../sessions/grant-store"
+import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { buildProcedures } from "./procedures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { isRefOutOfReach, isSessionNotFound, type SessionRef } from "../../../../packages/tend/src/index"
+import { INSTALLATION_SESSIONS_RESOURCE, isRefOutOfReach, isSessionNotFound, type SessionRef } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -78,7 +80,9 @@ const openWorld = async () => {
       { stationId: "backlog", session: conversation("shelved", [ATLAS], { alive: false, unlisted: true }) },
     ],
   }))
-  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
+  const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") })
+  const grantJournal = await openGrantJournal({ ...GRANT_JOURNAL_BOUNDS, id: testIds(0), path: join(directory, "grant-calls.json") })
+  const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock"), grantStore, grantJournal })
   const state = { ...initialConversationState(1), revision: 3 }
   sessions.wireConversations({
     transcript: (id: string) => RESTING.has(id) ? undefined : state,
@@ -101,7 +105,7 @@ const openWorld = async () => {
     makeTendHandle({ running: STATION_CLOSURE, stationId, writer, sessionVerbs: sessions.verbsFor(stationId) })
   const peers = async (sessionId: string, stationId: string, ref: { kind: string; id: string }) =>
     (await procedures["sessions.peers"]!({ ref }, agent(sessionId, stationId))) as { sessions: Array<Record<string, unknown>>; you: { sessionId: string; callsign: string | null } }
-  return { writer, procedures, agent, tendOf, peers }
+  return { writer, procedures, agent, tendOf, peers, sessions }
 }
 
 const ids = (answer: { sessions: Array<Record<string, unknown>> }) => answer.sessions.map((session) => session.id).sort()
@@ -216,6 +220,18 @@ test("an agent reads an archived peer's transcript, even from a station that is 
   expect(await read("called-orphan", "spec", "backlog")).toMatchObject({ revision: 3, held: false })
   await expect(read("draft", "builder", "workers")).rejects.toThrow(/is not your peer/)
   await expect(read("shelved", "builder", "workers")).rejects.toThrow(/is not your peer/)
+})
+
+test("a grant on every session of the installation reads any session's transcript by id or callsign; without it the session stays closed", async () => {
+  const { procedures, agent, sessions } = await openWorld()
+  const read = (id: string, sessionId: string, stationId: string) =>
+    procedures["sessions.transcript"]!({ id }, agent(sessionId, stationId)) as Promise<{ revision: number }>
+  await sessions.verbsFor("workers").mintGrant!({ sessionId: "loner", for: "session", resources: [INSTALLATION_SESSIONS_RESOURCE], operations: ["sessions.send", "sessions.transcript"], epoch: "keeper-reach" })
+  expect((await read("elsewhere", "loner", "workers")).revision).toBe(3)
+  expect((await read("called-spec", "loner", "workers")).revision).toBe(3)
+  await expect(read("elsewhere", "builder", "workers")).rejects.toThrow(/is not your peer/)
+  const tools = (await procedures.tools!({}, agent("loner", "workers")) as { tools: Array<{ name: string; description: string }> }).tools
+  expect(tools.find((tool) => tool.name === "sessions.transcript")!.description).toContain("Your grant reaches every session on every machine of this installation")
 })
 
 test("the person and station code keep their transcript reach", async () => {

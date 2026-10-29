@@ -81,7 +81,11 @@ const delegationOf = (pick: AgentPick) => pick.program === "claude-code"
 const NO_REPORTS: ReportListing = { hosts: [], unreachable: [] }
 const NO_HEALTH: StationHealthListing = { hosts: [], unreachable: [] }
 const HISTORY_SHOWN = 3
-const KEEPER_INSTALLS = { operations: ["updates.install", "updates.switch"], resources: ["@tool"] }
+const KEEPER_GRANTS = [
+  { operations: ["updates.install", "updates.switch"], resources: ["@tool"] },
+  { operations: ["sessions.send", "sessions.transcript"], resources: ["@sessions"] },
+  { operations: ["reports.list", "logs.groups"], resources: ["@tool"] },
+]
 
 const caseInput = { report: { type: "string", description: "The report's id as the page names it, like R-14." } } as const
 const specInput = {
@@ -681,7 +685,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     sessionCapabilities: {
       forSession: async (session, ctx) => {
         const delegated = await delegation.capabilitiesFor(session, ctx)
-        return (await upkeepFile.read()).keeper === session.id ? [...delegated, KEEPER_INSTALLS] : delegated
+        return (await upkeepFile.read()).keeper === session.id ? [...delegated, ...KEEPER_GRANTS] : delegated
       },
     },
     sessionLifecycle: {
