@@ -5921,6 +5921,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-codex"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-programs",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-daemon"
 version = "0.0.0"
 dependencies = [
