@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use futures::StreamExt;
 use tend_programs::record::{Difference, FixtureFault, REDACTED, Recorder, Recording, Scenario, Traffic, replay};
 use tend_programs::{Capabilities, Credential, Delivery, FakeProgram, Guidance, Hook, LaunchPlan, McpServer, Program, ProgramEvent, Route, Step};
+use tend_wire::r#gen::types::ConversationTranscriptRow;
 use tend_world::{Clock, FakeWorld, Files};
 
 const HELPER: &str = "/opt/tend/helper";
@@ -95,6 +96,39 @@ async fn recording_again_redacts_every_secret_the_run_names_in_both_directions()
             Traffic::Received(format!(r#"{{"home":"{REDACTED}","notes":"{REDACTED}/notes"}}"#)),
         ]
     );
+}
+
+fn said(text: &str) -> Vec<ConversationTranscriptRow> {
+    serde_json::from_value(serde_json::json!([{ "item": { "role": "agent", "parts": [{ "kind": "text", "text": text }] } }])).unwrap()
+}
+
+// traces: C6 keep "Each recorded scenario keeps its expected events and its expected transcript"
+#[tokio::test]
+async fn a_recording_keeps_its_expected_events_and_transcript_beside_its_traffic_redacted() {
+    let w = FakeWorld::new();
+    let (program, reported) = run(&w).await;
+    let mut recorder = recorder(&["o'clock"]);
+    program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
+
+    recorder.expect(reported.clone(), said("Nine o'clock.")).unwrap();
+
+    let bytes = written(&w, &recorder).await;
+    assert!(!std::str::from_utf8(&bytes).unwrap().contains("o'clock"), "a secret reached the fixture");
+    let recording = Recording::parse(&bytes).unwrap();
+    assert_eq!(recording.events.len(), reported.len());
+    assert_eq!(recording.events, replay(&program, &recording), "the expected events are what the redacted traffic reads as");
+    assert_eq!(recording.transcript, said(&format!("Nine {REDACTED}.")));
+}
+
+#[tokio::test]
+async fn a_hand_edited_expected_transcript_fails_its_checksum() {
+    let w = FakeWorld::new();
+    let mut recorder = recorder(&[]);
+    recorder.expect(vec![ProgramEvent::TurnStarted], said("Nine o'clock.")).unwrap();
+
+    let edited = String::from_utf8(written(&w, &recorder).await).unwrap().replace("Nine o'clock.", "Ten o'clock.");
+
+    assert!(matches!(Recording::parse(edited.as_bytes()), Err(FixtureFault::Edited { .. })));
 }
 
 #[tokio::test]

@@ -1,13 +1,18 @@
 //! The scenarios every program port records from a run of the real program. A recording keeps both
-//! directions of the program's traffic in order, redacted as it is kept, stamped with the program,
-//! its version, the scenario, the date and a checksum, so one edited by hand fails to load. A replay
-//! reads the program's side back through the port's own translation.
+//! directions of the program's traffic in order, and beside them the events the port's translation
+//! should read from it and the transcript D5's assembler should make of those events, all redacted as
+//! they are kept, stamped with the program, its version, the scenario, the date and a checksum, so one
+//! edited by hand fails to load. A replay reads the program's side back through the port's own
+//! translation.
 
 use std::io;
 use std::path::Path;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
+use tend_wire::r#gen::types::ConversationTranscriptRow;
 use tend_world::{Bytes, Files};
 
 use crate::{At, Program, ProgramEvent, ProgramName};
@@ -61,6 +66,10 @@ pub struct Recording {
     pub scenario: Scenario,
     pub recorded: At,
     pub traffic: Vec<Traffic>,
+    /// What the port's translation reads from the program's side, in order; P1-P4's replay compares with it.
+    pub events: Vec<ProgramEvent>,
+    /// The rows D5's assembler makes of `events`; D5's replay compares with it.
+    pub transcript: Vec<ConversationTranscriptRow>,
     /// `sha256:` and the hex digest of everything above, as JSON.
     pub checksum: String,
 }
@@ -82,6 +91,8 @@ struct Summed<'a> {
     scenario: Scenario,
     recorded: &'a At,
     traffic: &'a [Traffic],
+    events: &'a [ProgramEvent],
+    transcript: &'a [ConversationTranscriptRow],
 }
 
 fn checksum(summed: &Summed<'_>) -> String {
@@ -106,7 +117,15 @@ impl Recording {
     }
 
     fn summed(&self) -> Summed<'_> {
-        Summed { program: &self.program, version: &self.version, scenario: self.scenario, recorded: &self.recorded, traffic: &self.traffic }
+        Summed {
+            program: &self.program,
+            version: &self.version,
+            scenario: self.scenario,
+            recorded: &self.recorded,
+            traffic: &self.traffic,
+            events: &self.events,
+            transcript: &self.transcript,
+        }
     }
 }
 
@@ -121,6 +140,8 @@ pub struct Recorder {
     scenario: Scenario,
     secrets: Vec<String>,
     traffic: Vec<Traffic>,
+    events: Vec<ProgramEvent>,
+    transcript: Vec<ConversationTranscriptRow>,
 }
 
 impl Recorder {
@@ -128,16 +149,42 @@ impl Recorder {
     pub fn new(program: ProgramName, version: impl Into<String>, scenario: Scenario, mut secrets: Vec<String>) -> Recorder {
         secrets.retain(|secret| !secret.is_empty());
         secrets.sort_by_key(|secret| std::cmp::Reverse(secret.len()));
-        Recorder { program, version: version.into(), scenario, secrets, traffic: Vec::new() }
+        Recorder { program, version: version.into(), scenario, secrets, traffic: Vec::new(), events: Vec::new(), transcript: Vec::new() }
     }
 
     pub fn keep(&mut self, traffic: Traffic) {
-        let redact = |text: String| self.secrets.iter().fold(text, |text, secret| text.replace(secret.as_str(), REDACTED));
         let kept = match traffic {
-            Traffic::Sent(message) => Traffic::Sent(redact(message)),
-            Traffic::Received(message) => Traffic::Received(redact(message)),
+            Traffic::Sent(message) => Traffic::Sent(self.redact(message)),
+            Traffic::Received(message) => Traffic::Received(self.redact(message)),
         };
         self.traffic.push(kept);
+    }
+
+    /// What the run's events and transcript showed, kept as the scenario's expectation, redacted like
+    /// its traffic. Fails only when a secret is a name the shapes need, so they no longer read back.
+    pub fn expect(&mut self, events: Vec<ProgramEvent>, transcript: Vec<ConversationTranscriptRow>) -> serde_json::Result<()> {
+        self.events = self.redacted(events)?;
+        self.transcript = self.redacted(transcript)?;
+        Ok(())
+    }
+
+    fn redact(&self, text: String) -> String {
+        self.secrets.iter().fold(text, |text, secret| text.replace(secret.as_str(), REDACTED))
+    }
+
+    fn redacted<T: Serialize + DeserializeOwned>(&self, kept: T) -> serde_json::Result<T> {
+        let mut value = serde_json::to_value(kept)?;
+        self.redact_strings(&mut value);
+        serde_json::from_value(value)
+    }
+
+    fn redact_strings(&self, value: &mut Value) {
+        match value {
+            Value::String(text) => *text = self.redact(std::mem::take(text)),
+            Value::Array(items) => items.iter_mut().for_each(|item| self.redact_strings(item)),
+            Value::Object(fields) => fields.values_mut().for_each(|field| self.redact_strings(field)),
+            _ => {}
+        }
     }
 
     /// Everything kept so far, as a recording made at `at`.
@@ -148,6 +195,8 @@ impl Recorder {
             scenario: self.scenario,
             recorded: at,
             traffic: self.traffic.clone(),
+            events: self.events.clone(),
+            transcript: self.transcript.clone(),
             checksum: String::new(),
         };
         recording.checksum = checksum(&recording.summed());
