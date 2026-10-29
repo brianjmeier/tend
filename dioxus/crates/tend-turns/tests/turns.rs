@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,7 +47,7 @@ fn plan() -> LaunchPlan {
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: route("claude-code"),
-        mcp: McpServer { command: "/bundle/tend-helper".into(), args: vec!["mcp".to_owned()] },
+        mcp: McpServer { command: "/bundle/tend-helper".into(), args: vec!["mcp".to_owned()], env: BTreeMap::new() },
         hook: None,
         resume: None,
     }
