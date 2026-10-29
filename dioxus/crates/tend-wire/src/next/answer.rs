@@ -1,5 +1,8 @@
 //! What a tool, press or rule answers, whose hand did something, and the gate's refusal record.
 
+use std::fmt;
+use std::time::Duration;
+
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -81,7 +84,49 @@ pub enum RefusalKind {
     Gone,
     Denied,
     Invalid,
+    /// A call forwarded to another machine got no answer from it.
+    Machine(MachineFault),
 }
+
+/// A forwarded call's failure as it crosses the wire: the machine, the procedure, why, and how long
+/// the call waited. `id` is the machine's name as `tend_world::MachineId` spells it; this crate
+/// depends on nothing, so it carries the text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineFault {
+    pub id: String,
+    pub procedure: String,
+    pub reason: MachineReason,
+    #[serde(with = "super::ms")]
+    pub waited: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "reason", rename_all = "camelCase", deny_unknown_fields)]
+pub enum MachineReason {
+    SignedOut,
+    Unreachable,
+    Refused {
+        why: String,
+    },
+    /// Sent, unanswered within the deadline; it may have run.
+    Deadline,
+}
+
+/// The one wording: it names that machine and the procedure, never the caller's own daemon.
+impl fmt::Display for MachineFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let MachineFault { id, procedure, reason, waited } = self;
+        match reason {
+            MachineReason::SignedOut => write!(f, "{id} is signed out, so {procedure} did not reach it; sign in to {id} again"),
+            MachineReason::Unreachable => write!(f, "the link to {id} is down, so {procedure} got no answer"),
+            MachineReason::Refused { why } => write!(f, "{id} refused {procedure}: {why}"),
+            MachineReason::Deadline => write!(f, "{id} did not answer {procedure} within {} s; it may have run", waited.as_secs()),
+        }
+    }
+}
+
+impl std::error::Error for MachineFault {}
 
 /// One command or call the safety gate refused, as the app renders it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

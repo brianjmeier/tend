@@ -13,12 +13,14 @@ use tend_wire::Procedure;
 use tend_wire::board::{BoardEvent, Snapshot};
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::Health;
+use tend_wire::next::MachineFault;
 use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader, WireError};
 use tend_wire::transcript::Transcript;
 use tokio::net::UnixStream;
 
 /// Why a call failed. `Io` (the socket was not reached) and `Request` (it could not be built) sent
-/// nothing; `Http` failed once connected, so the request may have reached the daemon.
+/// nothing; `Http` failed once connected, so the request may have reached the daemon. `Machine` is a
+/// refusal of a call the daemon forwarded to another machine, which did not answer it.
 #[derive(Debug)]
 pub enum ClientError {
     Io(std::io::Error),
@@ -26,6 +28,7 @@ pub enum ClientError {
     Request(hyper::http::Error),
     Status(StatusCode, String),
     Refused { code: Option<String>, message: String },
+    Machine(MachineFault),
     Json(serde_json::Error),
     Wire(WireError),
 }
@@ -39,6 +42,7 @@ impl fmt::Display for ClientError {
             Self::Status(status, body) => write!(f, "daemon answered {status}: {body}"),
             Self::Refused { code: Some(code), message } => write!(f, "daemon refused ({code}): {message}"),
             Self::Refused { code: None, message } => write!(f, "daemon refused: {message}"),
+            Self::Machine(fault) => write!(f, "{fault}"),
             Self::Json(error) => write!(f, "answer: {error}"),
             Self::Wire(error) => write!(f, "stream: {error}"),
         }
@@ -86,6 +90,7 @@ struct Refusal {
 struct RefusalBody {
     message: String,
     code: Option<String>,
+    machine: Option<serde_json::Value>,
 }
 
 pub struct Client {
@@ -215,7 +220,10 @@ async fn refusal(response: Response<Incoming>) -> ClientError {
         Err(error) => return error.into(),
     };
     match serde_json::from_slice::<Refusal>(&body) {
-        Ok(Refusal { error }) if status == StatusCode::BAD_REQUEST => ClientError::Refused { code: error.code, message: error.message },
+        Ok(Refusal { error }) if status == StatusCode::BAD_REQUEST => match error.machine.and_then(|machine| serde_json::from_value(machine).ok()) {
+            Some(fault) => ClientError::Machine(fault),
+            None => ClientError::Refused { code: error.code, message: error.message },
+        },
         _ => ClientError::Status(status, String::from_utf8_lossy(&body).into_owned()),
     }
 }

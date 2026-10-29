@@ -1,14 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::Path;
+use std::time::Duration;
 
 use jiff::tz::{self, TimeZone};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord,
-    ScarfInfo, SessionId, Template, Until, View, WorkState,
+    Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason, ModelChoice, ModelId,
+    ProgramName, RefusalRecord, ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -129,6 +130,21 @@ fn a_done_answer_names_what_happened_and_one_that_says_nothing_does_not_decode()
     let Answer::Done(done) = &sent else { unreachable!() };
     assert_eq!(Value::Object(done.fields().clone()), json!({ "sent": "3 files", "to": "quiet-heron" }));
     assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files", "to": "quiet-heron" } })).unwrap(), sent);
+}
+
+// traces: C2 keep "A machine fault's words name that machine and the procedure, never the caller's own daemon"
+#[test]
+fn a_machine_fault_names_that_machine_and_the_procedure_never_the_callers_own_daemon() {
+    let fault = |reason| MachineFault { id: "devbox".to_owned(), procedure: "boards.present".to_owned(), reason, waited: Duration::from_millis(30_400) };
+    let said = [
+        (MachineReason::SignedOut, "devbox is signed out, so boards.present did not reach it; sign in to devbox again"),
+        (MachineReason::Unreachable, "the link to devbox is down, so boards.present got no answer"),
+        (MachineReason::Refused { why: "the checkout is gone".to_owned() }, "devbox refused boards.present: the checkout is gone"),
+        (MachineReason::Deadline, "devbox did not answer boards.present within 30 s; it may have run"),
+    ];
+    for (reason, words) in said {
+        assert_eq!(fault(reason).to_string(), words);
+    }
 }
 
 #[test]

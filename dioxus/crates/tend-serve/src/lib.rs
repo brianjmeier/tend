@@ -436,5 +436,6 @@ fn code(kind: &RefusalKind) -> &'static str {
         RefusalKind::Gone => "gone",
         RefusalKind::Denied => "denied",
         RefusalKind::Invalid => "invalid",
+        RefusalKind::Machine(_) => "machine-unavailable",
     }
 }

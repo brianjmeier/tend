@@ -2,11 +2,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::json;
 use tend_client::{Client, ClientError, McpPosted};
 use tend_wire::r#gen::types::ProgramJudgmentVerdict;
 use tend_wire::r#gen::{permissions, sessions};
+use tend_wire::next::{MachineFault, MachineReason};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 
@@ -79,6 +81,14 @@ fn route(seen: &Seen) -> Reply {
         ("GET", "/v1/board/stream") => Reply { status: 200, content_type: "application/x-ndjson", body: fixture("board-stream.ndjson") },
         ("POST", "/v1/rpc/sessions.transcript") => json(200, fixture("transcript-answer.json")),
         ("POST", "/v1/rpc/sessions.spawn") => json(400, br#"{"error":{"message":"no such station","code":"invalid-input"}}"#.to_vec()),
+        ("POST", "/v1/rpc/sessions.abort") => {
+            let machine = json!({ "id": "devbox", "procedure": "sessions.abort", "reason": { "reason": "deadline" }, "waited": 30000 });
+            json(400, json!({ "error": { "message": "it timed out", "code": "machine-unavailable", "machine": machine } }).to_string().into_bytes())
+        }
+        ("POST", "/v1/rpc/sessions.files.list") => {
+            let machine = json!({ "id": "devbox", "reason": "deadline", "waited": { "procedure": "sessions.files.list", "ms": 30000 } });
+            json(400, json!({ "error": { "message": "devbox is not answering", "code": "machine-unavailable", "machine": machine } }).to_string().into_bytes())
+        }
         ("POST", "/v1/mcp" | "/v1/rpc/permissions.judge") | ("GET", "/v1/mcp/changes") if !session => {
             json(401, br#"{"error":{"message":"speaks only for a session","code":"denied"}}"#.to_vec())
         }
@@ -160,6 +170,30 @@ async fn rpc_refusals_carry_the_daemon_message_and_code() {
     let input = serde_json::from_value(serde_json::json!({"stationId": "nope", "displayName": "nope"})).unwrap();
     let error = Client::new(&daemon.socket).call::<sessions::Spawn>(&input).await.unwrap_err();
     assert!(matches!(&error, ClientError::Refused { code: Some(code), message } if code == "invalid-input" && message == "no such station"), "{error}");
+}
+
+#[tokio::test]
+async fn a_call_forwarded_to_a_machine_that_did_not_answer_fails_naming_that_machine_and_the_procedure() {
+    let daemon = fake_daemon();
+    let input = serde_json::from_value(json!({"id": "quiet-heron"})).unwrap();
+    let error = Client::new(&daemon.socket).call::<sessions::Abort>(&input).await.unwrap_err();
+    let ClientError::Machine(fault) = &error else { panic!("not a machine fault: {error}") };
+    assert_eq!(
+        fault,
+        &MachineFault { id: "devbox".to_owned(), procedure: "sessions.abort".to_owned(), reason: MachineReason::Deadline, waited: Duration::from_secs(30) }
+    );
+    assert_eq!(error.to_string(), "devbox did not answer sessions.abort within 30 s; it may have run");
+}
+
+#[tokio::test]
+async fn a_machine_object_it_cannot_read_leaves_the_refusal_in_the_daemons_words() {
+    let daemon = fake_daemon();
+    let input = serde_json::from_value(json!({"id": "quiet-heron", "path": "."})).unwrap();
+    let error = Client::new(&daemon.socket).call::<sessions::FilesList>(&input).await.unwrap_err();
+    assert!(
+        matches!(&error, ClientError::Refused { code: Some(code), message } if code == "machine-unavailable" && message == "devbox is not answering"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

@@ -40,6 +40,11 @@ pub struct Channel {
     pub outgoing: Box<dyn Outgoing>,
 }
 
+/// How a machine receives the channels opened to it, each with its lane: every adapter delivers
+/// them on the machine it reaches (`FakePipe::serve`, ssh-iap's far end), and the link's far end
+/// answers them.
+pub type FarEnds = BoxStream<'static, (Lane, Channel)>;
+
 pub trait Outgoing: Send {
     /// Sends `bytes` whole and after everything sent before; a dropped channel answers `Unreachable`.
     fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>>;

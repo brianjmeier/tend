@@ -25,11 +25,8 @@ fn rust_files(dir: &Path) -> BTreeMap<String, String> {
 #[test]
 fn the_generated_wire_is_what_the_ts_wire_generates_today() {
     let out = tempfile::tempdir().unwrap();
-    let status = Command::new("bun")
-        .arg(crate_dir().join("src/gen/write-gen.ts"))
-        .arg(out.path())
-        .status()
-        .expect("bun is not on PATH; run through `mise exec --`");
+    let status =
+        Command::new("bun").arg(crate_dir().join("src/gen/write-gen.ts")).arg(out.path()).status().expect("bun is not on PATH; run through `mise exec --`");
     assert!(status.success());
     let (committed, written) = (rust_files(&crate_dir().join("src/gen")), rust_files(out.path()));
     let drifted: BTreeSet<&String> = committed.keys().chain(written.keys()).filter(|name| committed.get(*name) != written.get(*name)).collect();

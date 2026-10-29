@@ -7,10 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use futures::channel::mpsc;
 use futures::future::ready;
-use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 
-use crate::{BoxFuture, Bytes, Channel, Lane, LinkFault, MachineId, Outgoing, Pipe};
+use crate::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Pipe};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -64,7 +63,7 @@ pub struct FakePipe {
 
 impl FakePipe {
     /// The far end of every channel opened to `m` from now on, with its lane.
-    pub fn serve(&self, m: &MachineId) -> BoxStream<'static, (Lane, Channel)> {
+    pub fn serve(&self, m: &MachineId) -> FarEnds {
         let (far, ends) = mpsc::unbounded();
         self.machine(m, |machine| machine.far = Some(Far::Served(far)));
         ends.boxed()

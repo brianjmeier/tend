@@ -490,6 +490,7 @@ pub trait Procedure { const NAME: &'static str; type Input: Serialize; type Outp
 // tend-client: the person's client, or one speaking for a session by its launch's bearer credential (D8 over D2's MCP endpoint); ClientError::Io and Request sent nothing, Http may have reached the daemon
 impl Client { pub fn new(socket: impl Into<PathBuf>) -> Client; pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Client, ClientError>; pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, ClientError>; pub async fn mcp(&self, message: &str) -> Result<McpPosted, ClientError>; pub async fn tool_changes(&self) -> Result<ToolChanges, ClientError>; }
 pub enum McpPosted { Answer(String), Accepted, Refused(String) }
+// a refusal is {"error": {"message", "code", "machine"?}}; one whose `machine` reads as C2's MachineFault is ClientError::Machine, so a call forwarded to another machine fails naming that machine and the procedure (D10)
 ```
 
 - `crates/tend-wire (src/gen/, fixtures/)` · depends on nothing · old app slice 0
@@ -501,7 +502,7 @@ pub enum McpPosted { Answer(String), Accepted, Refused(String) }
 
 #### C2 `wire-shapes` · core · M · wave 0a
 
-The new shapes the Gardens model adds to the wire, before any daemon serves them: templates, the catalog `View`, `WorkState`, gardens, scarves, addresses, answers, asks with `answer_by` and `lean`, refusal records, link states, the landing record, code Tendy states.
+The new shapes the Gardens model adds to the wire, before any daemon serves them: templates, the catalog `View`, `WorkState`, gardens, scarves, addresses, answers, refusals (a forwarded call's machine fault among them), asks with `answer_by` and `lean`, refusal records, link states, the landing record, code Tendy states.
 
 ```rust
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
@@ -510,6 +511,9 @@ pub struct Face { pub session: SessionId }   // the state, scarf and callsign ar
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
+pub enum RefusalKind { Unknown { closest: Vec<String> }, Unreachable, Gone, Denied, Invalid, Machine(MachineFault) }
+pub struct MachineFault { pub id: String, pub procedure: String, pub reason: MachineReason, pub waited: Duration }   // a call forwarded to another machine that got no answer; `id` is the machine's name as C3's MachineId spells it; Display is the one wording
+pub enum MachineReason { SignedOut, Unreachable, Refused { why: String }, Deadline }   // Deadline: sent, unanswered in time; it may have run
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }
 pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it answers", "until you sign in"
@@ -522,6 +526,7 @@ pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it 
 - Must keep: `Landing.until` tells an at-time from "checking until it answers" and "until you sign in"; an at-time renders on the person's clock (d711ea5a8, UPK-202).
 - Must keep: A drawn face names only its session, so it always shows the agent's live state; a face drawn with its own state, scarf slot or callsign is the "can't show this" box.
 - Must keep: Mail names only a session: there is no address type. A role is reached through `hand_off` and the person through `ask`, so a station or a person's name can never be looked up as a session.
+- Must keep: A machine fault's words name that machine and the procedure, never the caller's own daemon (d01c5d09a, UPK-222).
 - Must not migrate: KI-3 (no unit-like success), KI-A (mail names only a session: a role is a hand-off, the person an ask), KI-12 (no per-surface wording)
 
 #### C3 `world` · core · M · wave 0a
@@ -674,6 +679,7 @@ pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFu
 pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
 pub struct Channel { pub incoming: BoxStream<'static, Bytes>, pub outgoing: Box<dyn Outgoing> }   // incoming ends only when its connection drops
+pub type FarEnds = BoxStream<'static, (Lane, Channel)>;   // how a machine receives the channels opened to it: each adapter delivers them on the machine it reaches (FakePipe::serve, P7's ends), and D10's serve answers them
 pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>>; }   // whole, and after everything sent before
 pub struct Remote(String);       // parsed: no empty address, no whitespace or control characters, no leading `-`
 pub struct RepoDir(pub PathBuf); // where a remote's clone lives on this machine
@@ -685,7 +691,7 @@ pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> Pat
 
 - `crates/tend-repo, crates/tend-link (port half)` · depends on C3
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote), `FakePipe` (in-process duplex with injectable stalls and drops).
+- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote), `FakePipe` (in-process duplex with injectable stalls and drops; `serve(m)` hands out `m`'s `FarEnds`).
 - Ports: `lib/workspace-checkout.ts`, `D/machines/machine-ssh.ts:347-486` · rows rebuild-worktrees, rebuild-link
 - Must not migrate: KI-6: liveness from a slow request
 
@@ -1252,10 +1258,11 @@ pub fn repo(w: World) -> impl Repo;
 
 #### P7 `ssh-iap` · core · M · wave 1
 
-The ssh-over-IAP adapter of `Pipe`: one ssh connection per lane, bulk on its own, gcloud signed out as a `LinkFault`, not parsed text upstream.
+The ssh-over-IAP adapter of `Pipe`: one ssh connection per lane, bulk on its own, gcloud signed out as a `LinkFault`, not parsed text upstream. On the machine it reaches, it delivers each lane's connection to the daemon there as C7's `FarEnds`.
 
 ```rust
 pub fn pipe(w: World, cfg: SshConfig) -> impl Pipe;
+pub fn ends(at: &Path) -> std::io::Result<FarEnds>;   // in the daemon on the machine reached: each lane's connection, handed over at `at` by the command `SshConfig.remote` runs, as a channel with its lane; R2 hands them to D10's serve
 ```
 
 - `adapters/ssh-iap` · depends on C7
@@ -1436,14 +1443,15 @@ async fn mcp(socket: &Path) -> !   // stdio MCP <-> the daemon's MCP endpoint (D
 One connection actor per machine: liveness from bytes and pings, never from a slow request; lanes; named states; streams resumed from a revision; calls forwarded to another machine carry request ids, so a retry after a reconnect is safe. Request ids live here and nowhere else.
 
 ```rust
-pub struct Link; impl Link { pub fn start(m: MachineId, pipe: Arc<dyn Pipe>, w: World) -> Link; pub fn state(&self) -> watch::Receiver<LinkState>; pub async fn request(&self, r: Request) -> Result<Value, LinkFault>; pub fn stream(&self, from: Revision) -> BoxStream<'_, Frame>; }
+pub struct Link; impl Link { pub fn start(m: MachineId, pipe: Arc<dyn Pipe>, w: World) -> Link; pub fn state(&self) -> watch::Receiver<LinkState>; pub async fn request(&self, r: Request) -> Result<Value, MachineFault>; pub fn stream(&self, from: Revision) -> BoxStream<'_, Frame>; }
+pub async fn serve(ends: FarEnds, served: Arc<dyn Served>);   // the far end of every link to this machine: a call sent again under its id is answered, never run twice
 ```
 
 - `crates/tend-link (actor)` · depends on C2, C3, C7
 - Owner: K9 · reviewed by K4, K6
 - Adapters and fakes: `FakePipe` with injected stalls and drops.
 - Ports: `D/transport/daemon-channel-client.ts:396`, `D/machines/remote-machine-supervisor.ts:170`, `remote-daemon-health.ts`, `D/machines/remote-routing.ts`, `D/transport/daemon-forwarded-agent.ts` · rows rebuild-link, rebuild-machine-away, port-ssh (forwarded calls)
-- Must keep: A `LinkFault` crosses the wire with machine id, reason and wait; the answer names that machine and the procedure (d01c5d09a).
+- Must keep: A `MachineFault` crosses the wire with machine id, reason and wait; the answer names that machine and the procedure (d01c5d09a).
 - Test: A request timeout with the link answering leaves the machine connected, with no redial; an unanswered probe redials once; eight concurrent timeouts send one probe (UPK-227).
 - Must not migrate: KI-6: deadline-miss counters that retire the link; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222); a slow request marking the machine reconnecting (UPK-227)
 
@@ -2220,7 +2228,7 @@ dioxus/
 ## Composition roots
 
 - **R1 app root** (`tend-app/src/main.rs, desktop.rs, mobile/main.rs`). Builds `World::real()` and the Rust app's `Install` (`dev.tend`), the client (local socket through N1 on desktop, the sealed line on the phone), the template source (daemon, or C8's fixture until `templates.list` exists), and mounts the route that renders `Board`. The only place that picks fixture or daemon.
-- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap), the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts, D27's asks, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets, D4 as the `ScarfBook`, Bun's path from the flake for D30, D32's `Parts` for D34, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
+- **R2 daemon root** (`crates/tend-daemon/src/main.rs`). Builds `World::real()` and the Rust app's `Install`, the `Pipe` adapters (local and ssh-iap) and, on a machine others reach, D10's `serve` on the far ends ssh-iap's `ends` delivers, so a call forwarded there runs there, the four `Program` adapters (each handed the helper's absolute path as its MCP server, and as its hook when it has a blocking one), zellij, git, the state writer, the runtime with D19 as its `Admit`, D28 as its `Judge`, git as its `Repo` and the `Verbs` it composes from D20's hand-offs, D11's starts, D27's asks, D21's fills and D23's monitors, D3's checker handed to D28, `McpTools` built from D19's listing and D3's call and handed to D2, D5's `TurnEvents` handed to D11 and D28, D11 as the `Roster`, `OwnerState` and `SessionLookup` every reader gets, D4 as the `ScarfBook`, Bun's path from the flake for D30, D32's `Parts` for D34, the registry from every `tools/*` toolset and `scarves/*` scarf, and registers every handler on the server. Every session verb's handler asks D11 `host_of` and, when another machine hosts the session, forwards the call over that machine's D10 link, answering a `MachineFault` as `RefusalKind::Machine`; a C9 scenario with two daemons in process proves a verb runs on its host (KI-6). Resolves the archive windows from settings and hands them to D11's sweep. Exports `compose`, the one function C9's harness calls. The only place that lists programs, tools and scarves.
 
 Production code never defaults to a real adapter; tests build the same modules with fakes. The helper (D8) is its own small root over `tend-client`. It ships inside the app bundle, is never on PATH, and every program launches it by absolute path, as its stdio MCP server and as its one hook.
 
