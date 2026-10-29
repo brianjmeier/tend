@@ -128,3 +128,12 @@ fn every_callsign_in_the_fixture_is_distinct_and_said() {
     assert_eq!(callsigns.len(), data.agents.len());
     assert!(callsigns.iter().all(|c| !c.is_empty()));
 }
+
+#[test]
+fn a_fixture_agents_callsign_is_not_its_session_id() {
+    let data = Data::fixture();
+    for agent in &data.agents {
+        let session = serde_json::to_value(&agent.session).unwrap();
+        assert_ne!(session.as_str(), Some(agent.callsign.as_str()), "a board that shows the session id where the callsign belongs passes against this fake");
+    }
+}
