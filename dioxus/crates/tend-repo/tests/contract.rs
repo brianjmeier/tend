@@ -83,6 +83,12 @@ enum Bend {
     ListsClonesOnline,
     /// Commits what a worktree holds so that its removal goes through.
     ForcesRemovals,
+    /// Names the worktree that holds a branch by its canonical path, as git prints `/private/var`
+    /// for a folder under `/var`.
+    CanonicalisesHolders,
+    /// Answers its clone on every later ensure without fetching, so a branch the remote gained since
+    /// starts from `main`.
+    FetchesOnce,
 }
 
 struct Bent {
@@ -96,6 +102,9 @@ impl Repo for Bent {
         let times = self.ensured.fetch_add(1, Ordering::Relaxed);
         let r = r.clone();
         async move {
+            if self.bend == Bend::FetchesOnce && times > 0 {
+                return Ok(self.bench.repo.clones().await?.remove(0).1);
+            }
             match (self.bench.repo.ensure(&r).await, &self.bend) {
                 (Ok(dir), Bend::ClonesAgain) => Ok(RepoDir(dir.0.join(times.to_string()))),
                 (Err(RepoFault::Unreachable(_)), Bend::FallsBackToItsClone) => Ok(self.bench.repo.clones().await?.remove(0).1),
@@ -116,7 +125,16 @@ impl Repo for Bent {
     }
 
     fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>> {
-        self.bench.repo.add_worktree(d, b, at)
+        let added = self.bench.repo.add_worktree(d, b, at);
+        async move {
+            match (added.await, &self.bend) {
+                (Err(RepoFault::Taken { branch, at }), Bend::CanonicalisesHolders) => {
+                    Err(RepoFault::Taken { branch, at: PathBuf::from(format!("/private{}", at.display())) })
+                }
+                (answer, _) => answer,
+            }
+        }
+        .boxed()
     }
 
     fn worktrees(&self, d: &RepoDir) -> BoxFuture<'_, Result<Vec<(PathBuf, Branch)>, RepoFault>> {
@@ -175,19 +193,13 @@ async fn the_contract_fails_a_repo_that_removes_a_worktree_with_uncommitted_chan
 }
 
 #[tokio::test]
-async fn a_worktree_of_a_branch_the_remote_has_starts_at_the_remotes_tip() {
-    let bench = FakeBench::new();
-    let repo = &bench.repo;
-    let theirs = repo.advance(&remote(), &branch("hours")).unwrap();
-    let dir = repo.ensure(&remote()).await.unwrap();
+async fn the_contract_fails_a_repo_that_names_a_held_branchs_worktree_by_another_path() {
+    assert!(broken_by(Bend::CanonicalisesHolders).await.contains("a held branch was not refused naming where it is held"));
+}
 
-    repo.add_worktree(&dir, &branch("hours"), Path::new("/work/hours")).await.unwrap();
-
-    assert_eq!(repo.unpushed(Path::new("/work/hours")).await, Ok(Vec::new()));
-    let ours = repo.commit(Path::new("/work/hours")).unwrap();
-    repo.push(Path::new("/work/hours"), &Push { to: branch("hours").refname(), lease: None }).await.unwrap();
-    assert_ne!(ours, theirs);
-    assert_eq!(repo.tip(&remote(), &branch("hours").refname()), Some(ours));
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_starts_a_branch_the_remote_has_short_of_the_remotes_tip() {
+    assert!(broken_by(Bend::FetchesOnce).await.contains("a fast-forward push from a branch the remote has failed: Rejected"));
 }
 
 #[tokio::test]

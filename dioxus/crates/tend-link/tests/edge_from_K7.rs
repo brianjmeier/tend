@@ -80,7 +80,7 @@ async fn the_fake_pipe_passes_the_pipe_contract() {
     pipe.echo(&devbox());
     let world = FakeWorld::new();
     let echo = devbox();
-    let suite = Box::pin(contract::pipe(&pipe, &echo, &world.world));
+    let suite = Box::pin(contract::pipe(&pipe, &echo, &world.world, async |by| world.clock.advance(by)));
     let clock = Box::pin(async {
         for _ in 0..20 * 60 {
             tokio::task::yield_now().await;

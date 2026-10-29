@@ -666,7 +666,7 @@ pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Res
 pub struct Remote(String);       // parsed: no empty address, no whitespace or control characters, no leading `-`
 pub struct RepoDir(pub PathBuf); // where a remote's clone lives on this machine
 pub enum RepoFault { Unreachable(String), Missing(PathBuf), Taken { branch: Branch, at: PathBuf }, Rejected { to: RefName, why: String }, Dirty(PathBuf), Refused(String) }   // Unreachable even when a clone exists
-pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World); }   // `echo`: a machine whose far end sends back every byte
+pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)); }   // `echo`: a machine whose far end sends back every byte; `pass` lets time pass on `w`, as C3's `contract::time` takes it
 pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> PathBuf; fn touch(&self, at: &Path); fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId>; fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId>;
     fn cut(&self); fn mend(&self); }   // contract::Bench: changes and commits are made by agents and other pushers, never by the port; `cut` makes the remote unreachable from this machine until `mend`
 ```

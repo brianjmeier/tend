@@ -22,6 +22,8 @@ pub trait Bench: Send + Sync {
     fn touch(&self, at: &Path);
     /// Commits every change in the worktree at `at`, and answers the commit.
     fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId>;
+    /// Moves the remote's `branch` on by one commit someone else made, from its tip or from `main`
+    /// when the remote has no `branch` yet, and answers the commit.
     fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId>;
     /// The remote cannot be reached from this machine until `mend`.
     fn cut(&self);
@@ -44,9 +46,10 @@ fn name<T, E: std::fmt::Display>(parsed: Result<T, E>) -> T {
 }
 
 /// One clone per remote, listed without the network; a remote cut off is unreachable to a fetch
-/// and a push, clone or no clone, until it mends; a branch in one worktree at a time; a worktree's
-/// new commits unpushed until a ref holds them, archive refs included; a push sent only as a
-/// fast-forward or under a lease that still holds; a worktree with uncommitted changes kept; a
+/// and a push, clone or no clone, until it mends; a branch in one worktree at a time, refused naming
+/// that worktree as it was added; a worktree of a branch the remote has starts at the remote's tip;
+/// a worktree's new commits unpushed until a ref holds them, archive refs included; a push sent only
+/// as a fast-forward or under a lease that still holds; a worktree with uncommitted changes kept; a
 /// removed worktree gone, with its branch kept.
 pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let remote = bench.remote();
@@ -60,9 +63,19 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let listed = done("worktrees", within(w, "worktrees", r.worktrees(&dir)).await);
     assert_eq!(listed, vec![(at.clone(), work.clone())], "the clone does not list just the worktree it added");
     let twice = within(w, "add_worktree", r.add_worktree(&dir, &work, &other)).await;
-    assert!(matches!(twice, Err(RepoFault::Taken { .. })), "one branch was checked out in two worktrees: {twice:?}");
+    assert_eq!(twice, Err(RepoFault::Taken { branch: work.clone(), at: at.clone() }), "a held branch was not refused naming where it is held");
     let fresh = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert!(fresh.is_empty(), "a fresh worktree has commits to send: {fresh:?}");
+
+    let theirs = name(Branch::parse("tend-contract-theirs"));
+    bench.advance(&theirs).await;
+    done("an ensure after the remote moved", within(w, "ensure", r.ensure(&remote)).await);
+    let tracking = bench.base().join("theirs");
+    done("add_worktree of a branch the remote has", within(w, "add_worktree", r.add_worktree(&dir, &theirs, &tracking)).await);
+    bench.commit(&tracking).await;
+    let onto = Push { to: theirs.refname(), lease: None };
+    done("a fast-forward push from a branch the remote has", within(w, "push", r.push(&tracking, &onto)).await);
+    done("remove_worktree", within(w, "remove_worktree", r.remove_worktree(&tracking)).await);
 
     let first = bench.commit(&at).await;
     let second = bench.commit(&at).await;

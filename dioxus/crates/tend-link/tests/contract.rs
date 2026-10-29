@@ -1,6 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 
@@ -10,17 +9,6 @@ use tend_world::FakeWorld;
 
 fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
-}
-
-/// Runs `run` to its end, moving the world clock on whenever it waits.
-fn driven<F: Future>(w: &FakeWorld, run: F) -> F::Output {
-    let mut run = Box::pin(run);
-    loop {
-        if let Some(out) = run.as_mut().now_or_never() {
-            return out;
-        }
-        w.clock.advance(contract::QUIET);
-    }
 }
 
 fn message(payload: Box<dyn std::any::Any + Send>) -> String {
@@ -70,7 +58,7 @@ async fn the_fake_pipe_passes_the_contract() {
     let pipe = FakePipe::default();
     pipe.echo(&devbox());
 
-    driven(&w, contract::pipe(&pipe, &devbox(), &w.world));
+    contract::pipe(&pipe, &devbox(), &w.world, async |by| w.clock.advance(by)).await;
 }
 
 // traces: C7 not "KI-6: liveness from a slow request"
@@ -81,7 +69,7 @@ async fn the_contract_fails_a_pipe_that_retires_a_channel_for_going_quiet() {
     pipe.echo(&devbox());
     let impatient = Impatient { pipe, world: w.world.clone() };
 
-    let failed = driven(&w, AssertUnwindSafe(contract::pipe(&impatient, &devbox(), &w.world)).catch_unwind()).unwrap_err();
+    let failed = AssertUnwindSafe(contract::pipe(&impatient, &devbox(), &w.world, async |by| w.clock.advance(by))).catch_unwind().await.unwrap_err();
 
     assert!(message(failed).contains("the Control channel ended"));
 }

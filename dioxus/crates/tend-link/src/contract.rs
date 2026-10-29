@@ -34,15 +34,16 @@ async fn round_trip(channel: &mut Channel, lane: Lane, w: &World) {
 }
 
 /// Every lane to `echo`, a machine whose far end sends back every byte, opens, carries bytes whole
-/// and in order, and still does after a quiet spell longer than any request's deadline.
-pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World) {
+/// and in order, and still does after a quiet spell longer than any request's deadline. `pass` lets
+/// the given amount of time pass on `w`'s clock, as `tend_world::contract::time`'s does.
+pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)) {
     for lane in [Lane::Control, Lane::Streams, Lane::Bulk] {
         let mut channel = match p.open(echo, lane).await {
             Ok(channel) => channel,
             Err(fault) => panic!("the {lane:?} channel to {echo} would not open: {fault:?}"),
         };
         round_trip(&mut channel, lane, w).await;
-        w.timers.sleep_until(w.clock.now() + QUIET).await;
+        pass(QUIET).await;
         round_trip(&mut channel, lane, w).await;
     }
 }
