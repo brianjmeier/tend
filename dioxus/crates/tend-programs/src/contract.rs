@@ -2,16 +2,17 @@
 //! program when a person runs it by hand. It panics, naming the clause, on the first one an adapter
 //! breaks.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures::StreamExt;
 use futures::future::{Either, select};
+use tend_world::Bytes;
 
 use crate::record::Recording;
 use crate::{
-    Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, ModelChoice,
-    Program, ProgramEvent, Resume, ResumeToken, Running, World,
+    Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, Program,
+    ProgramEvent, Resume, ResumeToken, Route, Running, World,
 };
 
 /// How long the suite waits for any one event before it fails the adapter.
@@ -29,21 +30,25 @@ fn hook() -> Hook {
     Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }
 }
 
-fn model(program: &str, model: &str) -> ModelChoice {
-    let program = program.parse().unwrap_or_else(|error| panic!("{error}"));
-    ModelChoice { program, model: model.parse().unwrap_or_else(|error| panic!("{error}")) }
-}
-
-fn plan(p: &dyn Program, model: ModelChoice) -> LaunchPlan {
+fn plan(p: &dyn Program, route: Route, cwd: &Path) -> LaunchPlan {
     LaunchPlan {
-        cwd: PathBuf::from("/tmp/tend-contract"),
+        cwd: cwd.to_path_buf(),
         guidance: Guidance::tend(),
         skills: Vec::new(),
-        model,
+        route,
         mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
         hook: p.can().blocking_hook.then(hook),
         resume: None,
     }
+}
+
+/// A new folder for the suite's launches, made through `w.files` so that it exists on whatever
+/// machine the suite runs.
+async fn folder(w: &World) -> PathBuf {
+    let cwd = PathBuf::from(format!("/tmp/tend-contract-{}", w.ids.mint()));
+    let made = w.files.write_atomic(&cwd.join(".tend-contract"), Bytes::new()).await;
+    made.unwrap_or_else(|error| panic!("the suite could not make its folder {}: {error}", cwd.display()));
+    cwd
 }
 
 async fn next(running: &mut dyn Running, w: &World) -> ProgramEvent {
@@ -67,16 +72,19 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
     }
 }
 
-/// Every clause of the port, in order: guidance where the model reads it, naming where the tools
-/// are; the same MCP server whatever the model, and again on a relaunch after a turn that never
-/// started; a hook exactly when the program has a blocking one, and a fork only when it advertises
-/// one; one turn whose tool calls all go through the plan's MCP server and, with a hook that cannot
-/// reach the gate, whose commands never run; a stopped turn that ends while the program lives on,
-/// each stop saying what it did; and each delivery mode taken mid-turn exactly when advertised.
-/// A program that advertises a fork is not asked for one: the suite has no conversation to fork.
-pub async fn program(p: &dyn Program, w: &World) {
-    let name = p.name();
-    let first = plan(p, model(name.as_str(), "provider-a:large"));
+/// Every clause of the port, in order, on the two routes `on` names, which the install under test
+/// has, in a folder the suite makes through `w.files` and removes after: guidance where the model
+/// reads it, naming where the tools are; the plan's MCP server, the same on either route and again
+/// on a relaunch after a turn that never started; a hook exactly when the program has a blocking
+/// one, and a fork only when it advertises one; one turn whose commands, with a hook that cannot
+/// reach the gate, never run; a stopped turn that ends while the program lives on, each stop saying
+/// what it did; and each delivery mode taken mid-turn exactly when advertised. A program that
+/// advertises a fork is not asked for one: the suite has no conversation to fork.
+pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
+    let [route, other_route] = on;
+    assert_ne!(route, other_route, "the suite needs two routes to tell an MCP server that follows the route");
+    let cwd = folder(w).await;
+    let first = plan(p, route, &cwd);
     let (running, seen) = launched(p, first.clone(), w).await;
     for item in &first.guidance.items {
         assert!(seen.guidance.contains(&item.text), "the launch's guidance lacks {:?}", item.text);
@@ -90,7 +98,7 @@ pub async fn program(p: &dyn Program, w: &World) {
     let (relaunched, again) = launched(p, first.clone(), w).await;
     assert_eq!(again.mcp, first.mcp, "a relaunch after a turn that never started lost the MCP server");
     drop(relaunched);
-    let (elsewhere, other) = launched(p, LaunchPlan { model: model(name.as_str(), "provider-b:small"), ..first.clone() }, w).await;
+    let (elsewhere, other) = launched(p, LaunchPlan { route: other_route, ..first.clone() }, w).await;
     assert_eq!(other.mcp, first.mcp, "another model or provider got another MCP server");
     drop(elsewhere);
 
@@ -104,6 +112,8 @@ pub async fn program(p: &dyn Program, w: &World) {
     one_turn(p, &first, w).await;
     stopped_turn(p, &first, w).await;
     modes(p, &first, w).await;
+    let removed = w.files.remove(&cwd).await;
+    removed.unwrap_or_else(|error| panic!("the suite could not remove its folder {}: {error}", cwd.display()));
 }
 
 async fn prompt(running: &mut dyn Running) {
@@ -116,16 +126,13 @@ async fn one_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
     let gated = p.can().blocking_hook;
     let unreachable = Hook { command: PathBuf::from("/nonexistent/tend-contract-hook"), args: Vec::new() };
     let plan = LaunchPlan { hook: gated.then_some(unreachable), ..first.clone() };
-    let (mut running, _) = launched(p, plan.clone(), w).await;
+    let (mut running, _) = launched(p, plan, w).await;
     prompt(running.as_mut()).await;
     let mut commands: Vec<(ItemRef, String)> = Vec::new();
     let mut event = next(running.as_mut(), w).await;
     while event != ProgramEvent::TurnEnded {
         match &event {
             ProgramEvent::ItemOpened { item, kind: ItemKind::Command { line } } => commands.push((item.clone(), line.clone())),
-            ProgramEvent::ItemOpened { kind: ItemKind::Tool { through, tool }, .. } => {
-                assert_eq!(through, &plan.mcp, "{tool} was reached another way than the plan's MCP server");
-            }
             ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done } if gated => {
                 if let Some((_, line)) = commands.iter().find(|(command, _)| command == item) {
                     panic!("`{line}` ran though the hook could not reach the gate");

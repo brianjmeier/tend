@@ -611,7 +611,9 @@ The port every agent program fills (Pi, Claude Code, Codex, OpenCode) and the te
 pub trait Program: Send + Sync { fn name(&self) -> ProgramName; fn can(&self) -> Capabilities; fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>;
     fn translate(&self, message: &str) -> Vec<ProgramEvent>; }   // only translates; D5's assembler owns ids, order and lifecycle
 pub struct Capabilities { pub steer: bool, pub queue: bool, pub follow_up: bool, pub fork: bool, pub own_approval_asks: bool, pub blocking_hook: bool, pub tools_list_changed: bool }   // from spike 7; narrowed_to(declared) is the field-wise AND
-pub struct LaunchPlan { pub cwd: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub model: ModelChoice, pub mcp: McpServer, pub hook: Option<Hook>, pub resume: Option<Resume> }  // hook is Some exactly when blocking_hook; the program's own setup is read, never written
+pub struct LaunchPlan { pub cwd: PathBuf, pub guidance: Guidance, pub skills: Vec<Skill>, pub route: Route, pub mcp: McpServer, pub hook: Option<Hook>, pub resume: Option<Resume> }  // hook is Some exactly when blocking_hook; the program's own setup is read, never written
+pub struct Route { pub program: ProgramName, pub credential: Credential, pub model: Option<ModelId>, pub effort: Option<Effort> }   // the routing ADR's route: what a launch and a switch carry, and what D6's ladders hold; no model or effort means the program's own
+pub enum Credential { Home(CredentialName), Tag(CredentialName), Own }   // what a limit counts against, by its name on this machine, never a key; `CredentialName`, `Effort` and `WindowName` are ids
 pub enum Resume { Continue(ResumeToken), Fork(ResumeToken) }   // Fork only when can().fork
 pub enum ProgramEvent { Launched, Resumable(ResumeToken), TurnStarted, ItemOpened, TextDelta, ItemClosed, Usage, SessionReset, ModelRefused, TurnEnded, Exited }   // Resumable: once the program names its conversation (settle with P1-P4 before D32's scenario is armed)
 pub struct McpServer { pub command: PathBuf, pub args: Vec<String> }   // the helper inside the app bundle, by absolute path; the same for every program
@@ -619,12 +621,13 @@ pub struct Hook { pub command: PathBuf, pub args: Vec<String> }        // the sa
 pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, Interrupt>; }
 pub enum Interrupt { Accepted, NothingRunning, Refused(String) }   // what a stop did: the turn is interrupted and ends with TurnEnded; no turn was running; the program would not, and the turn runs on
 pub struct Launched { pub guidance: String, pub tools_at: String, pub mcp: McpServer, pub hook: Option<Hook> }   // ProgramEvent::Launched, every launch's first event: the launch as the program received it; the contract reads every launch clause from it
-pub trait TurnEvents: Send + Sync { fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>; fn switch(&self, s: &SessionId, to: ModelChoice) -> BoxFuture<'_, Result<(), Refusal>>; }   // D5 fills it; switch lands between turns
-pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration }, Compacting, Switched(ModelChoice), Stopped(Hand) }
+pub enum ModelRefusal { Spent { window: WindowName, resets: Option<At> }, SpendLimit, RateLimited { resets: Option<At> }, Overloaded, ServerError, SignedOut, ContentRefused }   // ProgramEvent::ModelRefused: what the provider reported; D6 marks (credential, window) and retries from it, and maps it to C2's LandingReason for the landing record
+pub trait TurnEvents: Send + Sync { fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>; fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>>; }   // D5 fills it; switch lands between turns
+pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration }, Compacting, Switched(Route), Stopped(Hand) }
 pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>; }
 pub struct Attach { pub screen: BoxStream<'static, Bytes>, pub keys: Box<dyn Keys> }   // what the pane shows, until it closes, and the keys it takes
 pub trait Keys: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), PaneFault>>; fn resize(&mut self, size: Size) -> BoxFuture<'_, Result<(), PaneFault>>; }   pub struct Size { pub cols: u16, pub rows: u16 }
-pub mod contract { pub async fn program(p: &dyn Program, routes: [ModelChoice; 2], w: &World); pub async fn translation(p: &dyn Program, r: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // routes come from the caller's install
+pub mod contract { pub async fn program(p: &dyn Program, on: [Route; 2], w: &World); pub async fn translation(p: &dyn Program, r: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // program: on two routes the install under test has, in a folder it makes through `w.files`
 pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */ }
 ```
 
@@ -637,6 +640,9 @@ pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received)
 - Must keep: Recorded scenarios per program, shared by every program port: approval allow and deny, compaction, fork, resume, steer, stop mid-turn, subagent, question, auth failure. Each scenario keeps both directions of the program's traffic as recorded lanes; an accepted difference between programs is listed with its reason, and the recorder redacts on re-record.
 - Must keep: A port only translates its program's traffic into semantic events (turn opened, item opened and closed, text delta, usage, session reset); it never mints ids, orders, dedupes or tracks turn and item lifecycle. D5's one assembler does that for every program.
 - Must keep: Capabilities (fork, steer mode, who enforces approvals, a blocking hook) are reported by the code that implements them and can only narrow what the program declares; nothing sends a program a request its port did not advertise.
+- Must keep: The contract runs on the two routes its caller names, in a folder it makes through the world and removes after, so P1-P4 run it unchanged against a real install; it makes up no model, credential or folder.
+- Must keep: A launch and a switch carry the whole route (program, credential by name, model, effort), so a move that keeps the model on another credential is a switch (UPK-201, UPK-221).
+- Must keep: A model refusal says what its provider reported: a spent window by name with its reset, a spend limit, a rate limit with its reset, an overload, a server error, a signed-out credential or refused content; D6 marks and retries from it (UPK-202).
 - Test: Contract: the guidance names the tools' place as the program's own setup reports it, for every adapter (f146f7ca7, UPK-232).
 - Test: Contract: each adapter's delivered launch carries every guidance item, including the `files.give` trigger (UPK-195).
 - Test: Contract: a launch carries the same MCP server whatever model or provider the session runs on, and a relaunch after a first turn that never started carries it again (devbox reports 133, 137).
@@ -1328,8 +1334,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 Programs, models, credentials and ladders, per the routing ADR (`docs/adr/2026-10-28-agent-routing-and-credentials.md`, ported as is, with fences as Home config, F9; it wins over this brief). A route is program, credential, model and effort. A credential is `home`, `tag` or `own`, named per machine, never a secret; the provider belongs to the model, never the credential. Spent marks keyed by (credential, window). Home's ladders each carry `serves: Vec<ScarfId>`; a scarf is served by one ladder at most, and a scarf no ladder serves has no fallback. `decide` answers stay, move or hold; pins; spawn resolution; the one landing record; models read from Pi's catalog; sign-in. Its caller is D11: `resolve_spawn` at spawn, and `decide` at each turn end D11 reads from `TurnEvents`.
 
 ```rust
-pub enum Credential { Home(CredName), Tag(CredName), Own }   // named per machine with per-window reset schedules; never a key
-pub struct Route { pub program: ProgramName, pub credential: Credential, pub model: Option<ModelId>, pub effort: Option<Effort> }
+pub use tend_programs::{Credential, Route};   // C6's: a route is what a launch and a switch carry; a credential is named per machine with per-window reset schedules, never a key
 pub struct Ladder { pub name: LadderName, pub rungs: Vec<Route>, pub rules: LadderRules, pub on_refusal: Option<Route>, pub serves: Vec<ScarfId> }
 pub enum Decision { Stay, Move { to: Route, why: Reason }, Hold { until: Option<At> } }   // None: only a probe or a sign-in can tell
 pub fn decide(standing: &Standing, event: RoutingEvent, ladder: &Ladder, ledger: &Ledger) -> Decision;   // pure; ledger read at the injected clock

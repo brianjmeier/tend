@@ -17,11 +17,20 @@ use std::time::Duration;
 
 use futures::stream::BoxStream;
 use serde::{Deserialize, Serialize};
-pub use tend_wire::next::{At, Hand, LandingReason, ModelChoice, ModelId, ProgramName, Refusal, RefusalKind, SessionId, Until};
+pub use tend_wire::next::{At, Hand, ModelId, ProgramName, Refusal, RefusalKind, SessionId};
 pub use tend_world::{BoxFuture, World};
 
 pub use fake::{FakeProgram, FakeTurnEvents, Step};
 pub use guidance::{FILES_GIVE, Guidance, GuidanceItem};
+
+tend_wire::ids! {
+    /// A credential by the name the person gave it on this machine.
+    CredentialName,
+    /// How hard the model thinks, by its program's name for the level.
+    Effort,
+    /// A window a credential's usage is counted over, by its provider's name for it.
+    WindowName,
+}
 
 pub trait Program: Send + Sync {
     fn name(&self) -> ProgramName;
@@ -71,10 +80,29 @@ pub struct LaunchPlan {
     pub cwd: PathBuf,
     pub guidance: Guidance,
     pub skills: Vec<Skill>,
-    pub model: ModelChoice,
+    pub route: Route,
     pub mcp: McpServer,
     pub hook: Option<Hook>,
     pub resume: Option<Resume>,
+}
+
+/// What a conversation runs on: a program, the credential its limits count against, and the model
+/// and effort when the route names them, else the program's own. A launch and a switch carry one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Route {
+    pub program: ProgramName,
+    pub credential: Credential,
+    pub model: Option<ModelId>,
+    pub effort: Option<Effort>,
+}
+
+/// What a limit counts against, by its name on this machine and never a secret: a home of the
+/// program's own, a tag the program resolves here, or the program's own sign-in.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Credential {
+    Home(CredentialName),
+    Tag(CredentialName),
+    Own,
 }
 
 /// The helper inside the app bundle, by absolute path: the same for every program and model.
@@ -207,16 +235,37 @@ pub enum ProgramEvent {
     },
     /// The program's context starts over, as after a compaction or a clear.
     SessionReset,
-    /// The model would not answer: its budget is spent, it is rate limited, or signed out.
-    ModelRefused {
-        reason: LandingReason,
-        until: Until,
-    },
+    /// The model would not answer, for the reason its provider gave.
+    ModelRefused(ModelRefusal),
     TurnEnded,
     /// The program ended; `code` is its exit code when it had one.
     Exited {
         code: Option<i32>,
     },
+}
+
+/// Why the model would not answer, as its provider reported it: what D6 marks, retries and lands
+/// from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum ModelRefusal {
+    /// The credential's usage in `window` is spent, until `resets` when the provider said.
+    Spent {
+        window: WindowName,
+        resets: Option<At>,
+    },
+    /// A credit or spend limit, which no reset frees.
+    SpendLimit,
+    /// Too many requests for now, until `resets` when the provider said.
+    RateLimited {
+        resets: Option<At>,
+    },
+    Overloaded,
+    ServerError,
+    /// The credential is signed out, or its key has expired.
+    SignedOut,
+    /// The model would not answer what it was sent.
+    ContentRefused,
 }
 
 /// The launch as the program received it.
@@ -256,8 +305,8 @@ impl ItemRef {
 pub enum ItemKind {
     /// Words the model writes.
     Message,
-    /// A call to one of Tend's tools, and the MCP server it went through.
-    Tool { through: McpServer, tool: String },
+    /// A call to one of Tend's tools, by the name the program's message gives it.
+    Tool { tool: String },
     /// One of the program's own commands.
     Command { line: String },
 }
@@ -276,7 +325,7 @@ pub enum ItemOutcome {
 /// The turn events of every conversation. D5 fills it; a switch lands between turns.
 pub trait TurnEvents: Send + Sync {
     fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>;
-    fn switch(&self, s: &SessionId, to: ModelChoice) -> BoxFuture<'_, Result<(), Refusal>>;
+    fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,6 +335,6 @@ pub enum TurnEvent {
     PersonSaid,
     Stalled { silent_for: Duration },
     Compacting,
-    Switched(ModelChoice),
+    Switched(Route),
     Stopped(Hand),
 }

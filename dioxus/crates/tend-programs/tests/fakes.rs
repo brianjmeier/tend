@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use futures::{FutureExt, StreamExt};
 use tend_programs::record::Traffic;
 use tend_programs::{
-    Capabilities, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, LandingReason, LaunchPlan,
-    LaunchRefusal, McpServer, Mode, ModelChoice, Program, ProgramEvent, Resume, ResumeToken, Running, Step, TurnEvent, TurnEvents, Until,
+    Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
+    LaunchRefusal, McpServer, Mode, ModelRefusal, Program, ProgramEvent, Resume, ResumeToken, Route, Running, Step, TurnEvent, TurnEvents,
 };
 use tend_world::{Bytes, Exit, FakeWorld, Output, Script};
 
@@ -17,7 +17,7 @@ fn plan(hook: Option<Hook>) -> LaunchPlan {
         cwd: PathBuf::from("/work/hours"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
-        model: ModelChoice { program: "fake".parse().unwrap(), model: "provider-a:large".parse().unwrap() },
+        route: Route { program: "fake".parse().unwrap(), credential: Credential::Own, model: Some("provider-a:large".parse().unwrap()), effort: None },
         mcp: McpServer { command: PathBuf::from(HOOK), args: vec!["mcp".to_owned()] },
         hook,
         resume: None,
@@ -265,25 +265,28 @@ async fn every_launch_the_program_took_is_kept_and_a_refused_one_is_not() {
     assert_eq!(program.launches(), vec![plan(Some(hook()))]);
 }
 
+// traces: C6 keep "A model refusal says what its provider reported"
 #[tokio::test]
-async fn a_refusing_model_is_reported_with_when_it_frees() {
+async fn a_refusing_model_is_reported_with_the_window_it_spent_and_when_that_resets() {
     let w = FakeWorld::new();
     let program = gated(&w);
-    program.play(vec![Step::Refused(LandingReason::SignedOut, Until::SignIn)]);
+    let spent = ModelRefusal::Spent { window: "five-hour".parse().unwrap(), resets: Some(FakeWorld::START) };
+    program.play(vec![Step::Refused(spent.clone())]);
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
 
     running.deliver(Delivery::prompt("Hello.")).await.unwrap();
 
-    assert!(turn(running.as_mut()).await.contains(&ProgramEvent::ModelRefused { reason: LandingReason::SignedOut, until: Until::SignIn }));
+    assert!(turn(running.as_mut()).await.contains(&ProgramEvent::ModelRefused(spent)));
 }
 
+// traces: C6 keep "A launch and a switch carry the whole route"
 #[tokio::test]
-async fn turn_events_reach_every_subscriber_and_a_switch_lands() {
+async fn turn_events_reach_every_subscriber_and_a_switch_to_another_credential_on_the_same_model_lands() {
     let events = FakeTurnEvents::default();
     let mut first = events.subscribe();
     let mut second = events.subscribe();
     let session = "s-1".parse().unwrap();
-    let to = ModelChoice { program: "fake".parse().unwrap(), model: "provider-b:small".parse().unwrap() };
+    let to = Route { credential: Credential::Tag("spare".parse().unwrap()), ..plan(None).route };
 
     events.send("s-1".parse().unwrap(), TurnEvent::Started);
     events.switch(&session, to.clone()).await.unwrap();

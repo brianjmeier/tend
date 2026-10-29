@@ -10,7 +10,7 @@ use acceptance::{DaemonHandle, Daemons, Fakes, Harness, ModuleId, Scenario, arm,
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_link::{FakePipe, Lane, Pipe};
-use tend_programs::{Guidance, Hook, LaunchPlan, McpServer, ModelChoice, Program};
+use tend_programs::{Credential, Guidance, Hook, LaunchPlan, McpServer, Program, Route};
 use tend_repo::{FakeRepo, Remote, Repo};
 use tend_world::{Bytes, Clock, FakeWorld, Files, Ids, Install, World};
 
@@ -40,7 +40,12 @@ impl Harness for OneSessionEach {
                 cwd: PathBuf::from("/work").join(&machine),
                 guidance: Guidance::tend(),
                 skills: Vec::new(),
-                model: ModelChoice { program: "claude-code".parse().unwrap(), model: "provider-a:large".parse().unwrap() },
+                route: Route {
+                    program: "claude-code".parse().unwrap(),
+                    credential: Credential::Own,
+                    model: Some("provider-a:large".parse().unwrap()),
+                    effort: None,
+                },
                 mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
                 hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }),
                 resume: None,

@@ -3,20 +3,30 @@
 use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::record::{Recorder, Recording, Scenario, Traffic};
 use tend_programs::{
-    BoxFuture, Capabilities, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan,
-    LaunchRefusal, Program, ProgramEvent, ProgramName, Running, Step, World, contract,
+    BoxFuture, Capabilities, Credential, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef,
+    LaunchPlan, LaunchRefusal, McpServer, ModelRefusal, Program, ProgramEvent, ProgramName, Route, Running, Step, World, contract,
 };
 use tend_world::{Bytes, FakeWorld, Files};
 
 fn gated() -> Capabilities {
     Capabilities { blocking_hook: true, ..Capabilities::default() }
+}
+
+/// Two routes an install of the fake program has: a large model on its own sign-in, and a small one
+/// on a key tag at a lower effort.
+fn routes() -> [Route; 2] {
+    let fake = |model: &str| Route { program: "fake".parse().unwrap(), credential: Credential::Own, model: Some(model.parse().unwrap()), effort: None };
+    [
+        fake("provider-a:large"),
+        Route { credential: Credential::Tag("spare".parse().unwrap()), effort: Some("low".parse().unwrap()), ..fake("provider-b:small") },
+    ]
 }
 
 fn fake(can: Capabilities, w: &FakeWorld) -> FakeProgram {
@@ -31,7 +41,7 @@ fn message_of(payload: Box<dyn std::any::Any + Send>) -> String {
 
 /// The message the contract failed `p` with.
 async fn broken_by(p: &dyn Program, w: &World) -> String {
-    match AssertUnwindSafe(contract::program(p, w)).catch_unwind().await {
+    match AssertUnwindSafe(contract::program(p, routes(), w)).catch_unwind().await {
         Ok(()) => panic!("the contract passed an adapter that breaks it"),
         Err(payload) => message_of(payload),
     }
@@ -204,14 +214,14 @@ impl Program for Claiming {
 async fn the_fake_program_with_a_blocking_hook_passes_the_contract() {
     let w = FakeWorld::new();
 
-    contract::program(&fake(gated(), &w), &w.world).await;
+    contract::program(&fake(gated(), &w), routes(), &w.world).await;
 }
 
 #[tokio::test]
 async fn the_fake_program_without_a_hook_passes_the_contract() {
     let w = FakeWorld::new();
 
-    contract::program(&fake(Capabilities::default(), &w), &w.world).await;
+    contract::program(&fake(Capabilities::default(), &w), routes(), &w.world).await;
 }
 
 #[tokio::test]
@@ -219,7 +229,7 @@ async fn the_fake_program_that_steers_queues_follows_up_and_forks_passes_the_con
     let w = FakeWorld::new();
     let all = Capabilities { steer: true, queue: true, follow_up: true, fork: true, ..gated() };
 
-    contract::program(&fake(all, &w), &w.world).await;
+    contract::program(&fake(all, &w), routes(), &w.world).await;
 }
 
 // traces: C6 keep "names where that program's MCP client puts the helper's tools"
@@ -279,7 +289,7 @@ async fn the_contract_fails_an_adapter_whose_launch_drops_a_guidance_item() {
 async fn the_contract_fails_an_adapter_whose_mcp_server_follows_the_model() {
     let w = FakeWorld::new();
     let bent = Bent::new(fake(gated(), &w), |_, plan, event| match event {
-        ProgramEvent::Launched(mut seen) if plan.model.model.as_str().starts_with("provider-b") => {
+        ProgramEvent::Launched(mut seen) if plan.route == routes()[1] => {
             seen.mcp.args.push("--small".to_owned());
             ProgramEvent::Launched(seen)
         }
@@ -327,7 +337,7 @@ async fn a_launch_leaves_the_programs_own_setup_as_it_found_it() {
     let written = Bytes::from_static(br#"{"mcpServers":{}}"#);
     w.files.write_atomic(setup, written.clone()).await.unwrap();
 
-    contract::program(&fake(gated(), &w), &w.world).await;
+    contract::program(&fake(gated(), &w), routes(), &w.world).await;
 
     assert_eq!(w.files.read(setup).await.unwrap(), written);
     assert_eq!(w.files.list(Path::new("/home/someone/.fake")).await.unwrap(), vec![setup.to_path_buf()]);
@@ -335,17 +345,64 @@ async fn a_launch_leaves_the_programs_own_setup_as_it_found_it() {
 
 // traces: C6 not "a tool path or transport particular to one program"
 #[tokio::test]
-async fn the_contract_fails_an_adapter_that_reaches_a_tool_another_way() {
+async fn the_contract_fails_an_adapter_that_offers_tools_through_a_server_of_its_own() {
     let w = FakeWorld::new();
     let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
-        ProgramEvent::ItemOpened { item, kind: ItemKind::Tool { mut through, tool } } => {
-            through.args = vec!["extension".to_owned()];
-            ProgramEvent::ItemOpened { item, kind: ItemKind::Tool { through, tool } }
+        ProgramEvent::Launched(mut seen) => {
+            seen.mcp = McpServer { command: PathBuf::from("/home/someone/.fake/extensions/tend-tools"), args: Vec::new() };
+            ProgramEvent::Launched(seen)
         }
         other => other,
     });
 
-    assert!(broken_by(&bent, &w.world).await.contains("reached another way than the plan's MCP server"));
+    assert!(broken_by(&bent, &w.world).await.contains("the launch's MCP server is not the plan's"));
+}
+
+/// An adapter on a real install: its program starts only on the routes that install has, and only
+/// in a folder that exists.
+struct Installed {
+    inner: FakeProgram,
+    routes: [Route; 2],
+    files: Arc<dyn tend_world::Files>,
+}
+
+impl Program for Installed {
+    fn name(&self) -> ProgramName {
+        self.inner.name()
+    }
+
+    fn can(&self) -> Capabilities {
+        self.inner.can()
+    }
+
+    fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        async move {
+            if !self.routes.contains(&plan.route) {
+                return Err(LaunchRefusal::Missing(format!("this install has no route {:?}", plan.route)));
+            }
+            if self.files.list(&plan.cwd).await.is_err() {
+                return Err(LaunchRefusal::Missing(format!("there is no folder {}", plan.cwd.display())));
+            }
+            self.inner.launch(plan).await
+        }
+        .boxed()
+    }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.inner.translate(message)
+    }
+}
+
+// traces: C6 keep "The contract runs on the two routes its caller names"
+#[tokio::test]
+async fn the_contract_runs_on_the_routes_its_caller_names_in_a_folder_it_makes_and_then_removes() {
+    let w = FakeWorld::new();
+    let installed = Installed { inner: fake(gated(), &w), routes: routes(), files: w.world.files.clone() };
+
+    contract::program(&installed, routes(), &w.world).await;
+
+    let cwd = installed.inner.launches()[0].cwd.clone();
+    assert!(w.files.list(&cwd).await.is_err(), "the suite left {} behind", cwd.display());
 }
 
 // traces: C6 not "more than one hook per program"
@@ -506,7 +563,7 @@ fn translation_broken_by(p: &dyn Program, recording: &Recording) -> String {
 async fn the_fake_programs_own_traffic_passes_the_translation_contract() {
     let w = FakeWorld::new();
     let program = fake(gated(), &w);
-    contract::program(&program, &w.world).await;
+    contract::program(&program, routes(), &w.world).await;
     let mut recorder = Recorder::new("fake".parse().unwrap(), "1.2.3", Scenario::StopMidTurn, Vec::new());
     program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
 
@@ -598,6 +655,8 @@ fn every_semantic_event_reads_back_from_the_fake_programs_traffic() {
         ProgramEvent::ItemClosed { item: item("msg-1"), outcome: ItemOutcome::Done },
         ProgramEvent::Usage { input_tokens: 1200, output_tokens: 80 },
         ProgramEvent::SessionReset,
+        ProgramEvent::ModelRefused(ModelRefusal::Spent { window: "weekly".parse().unwrap(), resets: Some(FakeWorld::START) }),
+        ProgramEvent::ModelRefused(ModelRefusal::Overloaded),
         ProgramEvent::TurnEnded,
     ];
 

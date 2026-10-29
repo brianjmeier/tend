@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
 use tend_programs::record::{Difference, FixtureFault, REDACTED, Recorder, Recording, Scenario, Traffic, replay};
-use tend_programs::{Capabilities, Delivery, FakeProgram, Guidance, Hook, LaunchPlan, McpServer, ModelChoice, Program, ProgramEvent, Step};
+use tend_programs::{Capabilities, Credential, Delivery, FakeProgram, Guidance, Hook, LaunchPlan, McpServer, Program, ProgramEvent, Route, Step};
 use tend_world::{Clock, FakeWorld, Files};
 
 const HELPER: &str = "/opt/tend/helper";
@@ -14,7 +14,7 @@ fn plan() -> LaunchPlan {
         cwd: PathBuf::from("/work/hours"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
-        model: ModelChoice { program: "fake".parse().unwrap(), model: "provider-a:large".parse().unwrap() },
+        route: Route { program: "fake".parse().unwrap(), credential: Credential::Own, model: Some("provider-a:large".parse().unwrap()), effort: None },
         mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
         hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }),
         resume: None,

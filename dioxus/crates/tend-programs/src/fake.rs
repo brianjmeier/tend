@@ -15,8 +15,8 @@ use tend_world::World;
 
 use crate::record::Traffic;
 use crate::{
-    BoxFuture, Capabilities, Delivery, DeliveryFault, Interrupt, ItemKind, ItemOutcome, ItemRef, LandingReason, LaunchPlan, LaunchRefusal, Launched, Mode,
-    ModelChoice, Program, ProgramEvent, ProgramName, Refusal, Resume, Running, SessionId, TurnEvent, TurnEvents, Until,
+    BoxFuture, Capabilities, Delivery, DeliveryFault, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, Mode, ModelRefusal,
+    Program, ProgramEvent, ProgramName, Refusal, Resume, Route, Running, SessionId, TurnEvent, TurnEvents,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -36,7 +36,7 @@ pub enum Step {
     /// Runs one of its own commands, past the plan's hook when it has one.
     Run(String),
     /// The model would not answer.
-    Refused(LandingReason, Until),
+    Refused(ModelRefusal),
     /// The program ends, with its exit code when it has one; nothing after it plays.
     Exit(Option<i32>),
 }
@@ -210,13 +210,13 @@ impl FakeRunning {
             }
             Step::Call(tool) => {
                 let item = self.item();
-                vec![Self::opened(&item, ItemKind::Tool { through: self.plan.mcp.clone(), tool }), Self::done(item)]
+                vec![Self::opened(&item, ItemKind::Tool { tool }), Self::done(item)]
             }
             Step::Run(line) => {
                 let item = self.item();
                 vec![Self::opened(&item, ItemKind::Command { line: line.clone() }), Pending::Run(item, line)]
             }
-            Step::Refused(reason, until) => vec![Pending::Event(ProgramEvent::ModelRefused { reason, until })],
+            Step::Refused(refusal) => vec![Pending::Event(ProgramEvent::ModelRefused(refusal))],
             Step::Exit(code) => vec![Pending::Event(ProgramEvent::Exited { code })],
         }
     }
@@ -297,7 +297,7 @@ impl Running for FakeRunning {
 #[derive(Default)]
 pub struct FakeTurnEvents {
     listeners: Mutex<Vec<mpsc::UnboundedSender<(SessionId, TurnEvent)>>>,
-    switches: Mutex<Vec<(SessionId, ModelChoice)>>,
+    switches: Mutex<Vec<(SessionId, Route)>>,
 }
 
 impl FakeTurnEvents {
@@ -306,7 +306,7 @@ impl FakeTurnEvents {
     }
 
     /// Every switch asked for, in order.
-    pub fn switches(&self) -> Vec<(SessionId, ModelChoice)> {
+    pub fn switches(&self) -> Vec<(SessionId, Route)> {
         lock(&self.switches).clone()
     }
 }
@@ -319,7 +319,7 @@ impl TurnEvents for FakeTurnEvents {
     }
 
     /// Lands at once: a fake has no turn to wait out.
-    fn switch(&self, s: &SessionId, to: ModelChoice) -> BoxFuture<'_, Result<(), Refusal>> {
+    fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
         lock(&self.switches).push((s.clone(), to.clone()));
         self.send(s.clone(), TurnEvent::Switched(to));
         ready(Ok(())).boxed()
