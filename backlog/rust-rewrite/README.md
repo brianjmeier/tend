@@ -99,8 +99,9 @@ Tendies, and a garden's mix of rules and settings is tested as a set.
   one renderer for both wins. Taken from GPUI's side: a shared accessibility test
   suite for our components (module A3 owns it: axe in the WebKit lane over every
   catalog entry), and `alacritty_terminal` as dxterm's fallback.
-- **Toolchain from Nix only**: `nix develop` (root `flake.nix`) gives Rust with
-  `wasm32-unknown-unknown`, `dx` 0.7.10 and `wasm-bindgen`. Nothing global.
+- **Toolchain from mise only**: the root `mise.toml` pins Rust with
+  `wasm32-unknown-unknown`, `dx` 0.7.10, `wasm-bindgen` and the rest; `mise exec --` runs a
+  command with them. Mise itself is the one Homebrew install (Brian, 2026-10-29).
 - **Stations**: port Workers, PRs and Pantry first, as they are; then turn those
   into scarfs; then add the rest straight in scarf shape. Not both at once.
 - **Station loading**: ported stations are Rust compiled into the daemon. `dx serve

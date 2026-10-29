@@ -33,7 +33,7 @@ station from it.
    leaves the machine:
 
    ```sh
-   nix develop --command env HOME="$R/home" CLOUDSDK_CONFIG="$R/gcloud" TEND_RELAY_URL=ws://127.0.0.1:9 \
+   mise exec -- env HOME="$R/home" CLOUDSDK_CONFIG="$R/gcloud" TEND_RELAY_URL=ws://127.0.0.1:9 \
      bun apps/daemon/src/bootstrap/sidecar-entry.ts \
      --socket-path "$R/state/tend.sock" --stations-directory "$R/stations" \
      --linux-runtime-path "$R/unused/linux-runtime.gz" \
@@ -45,7 +45,7 @@ station from it.
    them an html page. It prints the session id.
 
    ```sh
-   nix develop --command cargo run --manifest-path dioxus/Cargo.toml -p tend-app --features desktop \
+   mise exec -- cargo run --manifest-path dioxus/Cargo.toml -p tend-app --features desktop \
      --example seed -- --socket "$R/state/tend.sock"
    ```
 
@@ -54,7 +54,7 @@ station from it.
    when it found sessions, shapes and turns.
 
    ```sh
-   nix develop --command cargo run --manifest-path dioxus/Cargo.toml -p tend-app --features desktop -- \
+   mise exec -- cargo run --manifest-path dioxus/Cargo.toml -p tend-app --features desktop -- \
      --socket "$R/state/tend.sock" [--session <id>] [--self-check 15]
    ```
 
@@ -64,6 +64,6 @@ station from it.
 ## Tests
 
 ```sh
-nix develop --command cargo test --manifest-path dioxus/Cargo.toml -p tend-app
-nix develop --command cargo check --manifest-path dioxus/Cargo.toml -p tend-app --features web --target wasm32-unknown-unknown
+mise exec -- cargo test --manifest-path dioxus/Cargo.toml -p tend-app
+mise exec -- cargo check --manifest-path dioxus/Cargo.toml -p tend-app --features web --target wasm32-unknown-unknown
 ```

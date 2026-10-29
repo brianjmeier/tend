@@ -19,7 +19,7 @@ const EFFORT = { mid: 'medium', high: 'high', max: 'max' }
 const GATES = ['fmt', 'clippy', 'test', 'boundaries', 'leaks', 'scarfDiff', 'mutants', 'traceability', 'edgeTests']
 
 const RULES = `Standing rules (Brian's, not up for change):
-- Work only inside the git worktree you are given; the repo is ${REPO}. Never touch ~/.config/tend, ~/Library/Application Support/dev.michiadas.tend, the installed app, ai-sharing or Brian's setup. No global installs; tools come from the repo's nix flake.
+- Work only inside the git worktree you are given; the repo is ${REPO}. Never touch ~/.config/tend, ~/Library/Application Support/dev.michiadas.tend, the installed app, ai-sharing or Brian's setup. No global installs; tools come from the repo's `mise.toml`: run every cargo, dx and bun command as `mise exec -- <command>` (run `mise install` first if a tool is missing).
 - Any test that runs a real agent program or model (a real lane, the fixture recorder, a manual lane, the tracer) runs it only on this machine's Claude subscription (Claude Code as signed in). Never a litellm key, an API key or any other provider credential, and never read or export one. On the devbox, the only model a test may run is DeepSeek at low effort.
 - The Rust app lives in dioxus/. The TS/Tauri app must keep working: never edit it.
 - Plain separate git commands (a guard refuses compound ones). Worktrees share one repo, so never check out a branch by name that another worktree may hold: use \`git switch --detach <sha>\` or create a new branch at a sha. Commit with Conventional Commits and end each message with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Never push; only the integrator and the contract lane push, to main.
@@ -297,7 +297,7 @@ if (tracer && summary.landed.length === owners.length) {
   summary.tracer = await onMain(() => agent(
     `${RULES}
 
-You are the integrator, judging the tracer step end to end on origin/main. Build R1 and R2 from the repo's nix flake, start the Rust daemon and the Dioxus app with real processes on a temp \`Install\` (never the installed app's paths), and drive the slice the tracer bullet in ${PLAN} names: a person types in the app; the daemon launches the program (or FakeProgram); rows come back to the app; one MCP tool call travels helper -> D2 -> D3 -> fake tool -> answer. Write the run as a scenario in the acceptance crate (C9) so it stays green, commit it, run every gate, and push it to main if it passes.
+You are the integrator, judging the tracer step end to end on origin/main. Build R1 and R2 with the repo's mise tools, start the Rust daemon and the Dioxus app with real processes on a temp \`Install\` (never the installed app's paths), and drive the slice the tracer bullet in ${PLAN} names: a person types in the app; the daemon launches the program (or FakeProgram); rows come back to the app; one MCP tool call travels helper -> D2 -> D3 -> fake tool -> answer. Write the run as a scenario in the acceptance crate (C9) so it stays green, commit it, run every gate, and push it to main if it passes.
 Hand back worked, the steps you saw, and findings wave 1 must start on.`,
     { label: 'tracer:end-to-end', phase: 'Tracer', schema: TRACER_SCHEMA, model: MODEL, effort: 'high', isolation: 'worktree' },
   ))

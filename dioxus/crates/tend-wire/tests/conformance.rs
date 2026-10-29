@@ -94,7 +94,7 @@ fn the_fixtures_are_what_the_ts_code_writes_today() {
         .arg(fixtures().join("write-fixtures.ts"))
         .arg(out.path())
         .status()
-        .expect("bun is not on PATH; run through `nix develop --command`");
+        .expect("bun is not on PATH; run through `mise exec --`");
     assert!(status.success());
     for entry in std::fs::read_dir(out.path()).unwrap() {
         let written = entry.unwrap().path();

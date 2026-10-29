@@ -1,0 +1,9 @@
+# The Rust rewrite's tools, pinned. `mise install` once, then `mise exec -- cargo …`.
+[tools]
+rust = { version = "1.99.1", targets = "wasm32-unknown-unknown", components = "rust-src,rust-analyzer,rustfmt,clippy" }
+bun = "1.4.2"
+"aqua:WebAssembly/binaryen" = "133"
+cargo-binstall = "1.26.1"
+"cargo:dioxus-cli" = "0.7.10"
+"cargo:wasm-bindgen-cli" = "0.2.129"
+"cargo:cargo-mutants" = "27.1.0"

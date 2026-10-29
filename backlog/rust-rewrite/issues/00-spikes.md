@@ -50,7 +50,7 @@ Playwright WebKit: 4/4 pass, and a wrong expectation fails.
   typing filters, ArrowDown + Enter picks.
 
 Still open: the page inside a Tauri window, and iOS WebKit + VoiceOver (by hand).
-Build: `cd dioxus/spikes/components && nix develop ../../.. --command dx bundle --web --release --features web --out-dir ../../../.cache/rust-ui-spike-web`.
+Build: `cd dioxus/spikes/components && mise exec -- dx bundle --web --release --features web --out-dir ../../../.cache/rust-ui-spike-web`.
 
 ### 2. Board frames in wasm — desktop WebKit: yes (2026-10-27)
 `dioxus/spikes/board-decode/`: a 308 KB synthetic snapshot (12 sessions, one board at
@@ -111,7 +111,7 @@ The stream costs nothing visible at this size.
   `document.visibilityState` with its numbers.
 - The numbers come from a locked screen, so the compositor ran without a display;
   worth one rerun with the window in front.
-Build: `cd dioxus/spikes/board-draw && nix develop ../../.. --command dx build --desktop --release --features desktop`,
+Build: `cd dioxus/spikes/board-draw && mise exec -- dx build --desktop --release --features desktop`,
 then run `.cache/cargo/dx/board-draw-spike/release/macos/BoardDrawSpike.app/Contents/MacOS/board-draw-spike`.
 
 ### 7. Program hooks and tool-list changes: three of four have a fail-closed hook, Codex has neither (2026-10-29)

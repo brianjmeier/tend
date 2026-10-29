@@ -33,11 +33,11 @@ app and is **not the product yet**.
 
 ## Toolchain
 
-Everything comes from the root `flake.nix`; nothing is installed globally.
+Everything comes from the root `mise.toml` (`mise install` once); only mise itself is installed globally.
 
 ```sh
-nix develop --command cargo test --manifest-path dioxus/spikes/mermaid/Cargo.toml
-cd dioxus/spikes/components && nix develop ../../.. --command dx serve --features web
+mise exec -- cargo test --manifest-path dioxus/spikes/mermaid/Cargo.toml
+cd dioxus/spikes/components && mise exec -- dx serve --features web
 ```
 
 `dx` outside the dev shell is Deno's, not the Dioxus CLI.

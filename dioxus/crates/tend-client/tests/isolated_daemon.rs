@@ -55,7 +55,7 @@ impl IsolatedDaemon {
             .stdin(Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .expect("bun is not on PATH; run through `nix develop --command`");
+            .expect("bun is not on PATH; run through `mise exec --`");
         Self { child, socket }
     }
 
