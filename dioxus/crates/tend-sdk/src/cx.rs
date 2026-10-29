@@ -10,7 +10,7 @@ use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, RefusalKind, 
 use tend_world::{Push, World};
 
 use crate::tool::refused;
-use crate::{BoxFuture, Brief, MonitorSpec, ToolId, Verdict, Work};
+use crate::{BoxFuture, Brief, MonitorSpec, Roster, ToolId, Verdict, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +61,8 @@ pub trait Host: Send + Sync {
     fn step<'a>(&'a self, cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()>;
     /// The setting as this caller sees it; `None` when nothing declares it.
     fn setting(&self, cx: &Cx, id: &SettingId) -> Option<SettingValue>;
+    /// Every session, as the roster has it now.
+    fn roster(&self) -> Arc<Roster>;
 }
 
 /// The context a tool or rule runs in. It has no cancellation signal to opt into: a cancelled run
@@ -194,6 +196,13 @@ impl Cx {
 
     pub fn world(&self) -> &World {
         &self.world
+    }
+
+    /// The sessions of the caller's garden as the roster has them now (KI-4): what each wears,
+    /// where it runs and works, its state and its parent. No other garden's session is in it.
+    pub fn roster(&self) -> Roster {
+        let all = self.host.roster();
+        Roster { entries: all.entries.iter().filter(|entry| entry.garden == self.caller.garden).cloned().collect() }
     }
 
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes.

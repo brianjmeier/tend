@@ -1,4 +1,5 @@
-//! What a tool or rule reads through the real `Cx`: declared settings and secrets, and its store.
+//! What a tool or rule reads through the real `Cx`: declared settings and secrets, its store, and
+//! the sessions of its caller's garden.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -8,7 +9,7 @@ use futures::FutureExt;
 use futures::future::ready;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Control, Event, EventKind, Outcome, Scarf, SecretDecl, SettingDecl, Toolset};
+use tend_sdk::{Control, Event, EventKind, MachineId, Outcome, RosterEntry, Scarf, SecretDecl, SettingDecl, Toolset, WorkState};
 
 fn setting(name: &str, default: Value) -> SettingDecl {
     SettingDecl { id: id(name), label: name.to_owned(), default, control: Control::Toggle }
@@ -54,4 +55,34 @@ fn a_store_forgets_what_is_removed_and_lists_what_it_keeps() {
     let store = bed.runtime.cx(caller("s-2", "worker"));
     assert_eq!(store.store().keys(), vec!["second".to_owned()]);
     assert_eq!(store.store().get("first"), None);
+}
+
+/// The resting session `name` of `garden`, wearing `worker` on `mac`.
+fn session_of(garden: &str, name: &str) -> RosterEntry {
+    let host = MachineId::parse("mac").unwrap();
+    RosterEntry {
+        id: id(name),
+        callsign: "quiet-heron".to_owned(),
+        scarf: id("worker"),
+        garden: id(garden),
+        host,
+        worktree: None,
+        state: WorkState::Idle,
+        parent: None,
+    }
+}
+
+#[test]
+fn a_tool_reads_the_sessions_of_its_callers_garden_as_the_sessions_port_has_them_now() {
+    let reads = fixture::tool("roster.read", |cx, _| {
+        let sessions: Vec<String> = cx.roster().entries.into_iter().map(|entry| entry.id.as_str().to_owned()).collect();
+        ready(done("sessions", json!(sessions))).boxed()
+    });
+    let bed = bed(vec![reads], vec![scarf("worker", &["roster.read"], vec![])], FakeJudge::answering(allow()));
+    bed.roster.put(session_of("garden", "s-1"));
+    bed.roster.put(session_of("elsewhere", "s-2"));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("roster.read"), json!({})));
+
+    assert_eq!(answer, done("sessions", json!(["s-1"])));
 }

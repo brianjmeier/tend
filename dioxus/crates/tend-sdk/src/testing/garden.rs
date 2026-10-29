@@ -15,11 +15,11 @@ use tend_wire::next::{
 use tend_world::{FakeWorld, Push};
 
 use super::contract::Bench;
-use super::{id, lock};
+use super::{FakeRoster, id, lock};
 use crate::tool::refused;
 use crate::{
-    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, RuleId, Scarf, SettingValue, Store, StoreFault, Tool, ToolId, Toolset, Verdict,
-    Work, run_tool,
+    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RuleId, Scarf, SettingValue, Store, StoreFault, Tool, ToolId, Toolset,
+    Verdict, Work, run_tool,
 };
 
 /// A brief as its receiver reads it, and the scarf it went to.
@@ -83,6 +83,7 @@ struct Grounds {
     tools: BTreeMap<ToolId, (usize, Arc<dyn Tool>)>,
     scarves: BTreeMap<ScarfId, Scarf>,
     defaults: BTreeMap<SettingId, Value>,
+    roster: FakeRoster,
     minted: AtomicU64,
     state: Mutex<State>,
 }
@@ -106,13 +107,20 @@ impl Garden {
         let defaults = settings.map(|s| (s.id.clone(), s.default.clone())).chain(secrets.map(|s| (s.id.clone(), Value::Null))).collect();
         let tools = toolsets.into_iter().enumerate().flat_map(|(set, toolset)| toolset.tools.into_iter().map(move |tool| (tool.id(), (set, tool)))).collect();
         let scarves = scarves.into_iter().map(|scarf| (scarf.id.clone(), scarf)).collect();
-        let grounds = Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, defaults, minted: AtomicU64::new(0), state: Mutex::default() };
+        let roster = FakeRoster::new(Vec::new());
+        let grounds =
+            Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, defaults, roster, minted: AtomicU64::new(0), state: Mutex::default() };
         Garden { grounds: Arc::new(grounds) }
     }
 
     /// The world every `Cx` of the garden sees: its manual clock, scripted processes and HTTP.
     pub fn world(&self) -> &FakeWorld {
         &self.grounds.fake
+    }
+
+    /// The roster every `Cx` of the garden reads, empty until a test puts the sessions it needs.
+    pub fn roster(&self) -> &FakeRoster {
+        &self.grounds.roster
     }
 
     /// A new session wearing `scarf`, and the `Cx` it acts in.
@@ -334,6 +342,10 @@ impl Host for Grounds {
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {
         let default = self.defaults.get(id)?.clone();
         Some(SettingValue { chosen: lock(&self.state).chosen.get(id).cloned(), default })
+    }
+
+    fn roster(&self) -> Arc<Roster> {
+        self.roster.roster()
     }
 }
 

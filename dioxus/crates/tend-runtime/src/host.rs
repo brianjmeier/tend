@@ -12,7 +12,7 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Cx, Done, Event, Gated, GatedCall, Hand, Host, MonitorSpec, Outcome, Refusal, RefusalKind,
-    RegionId, RoleName, RuleId, ScarfId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb, Verdict, View, Work, run_tool,
+    RegionId, RoleName, Roster, RuleId, ScarfId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -219,6 +219,10 @@ impl Host for RunHost {
 
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {
         self.inner.setting(id)
+    }
+
+    fn roster(&self) -> Arc<Roster> {
+        self.inner.ports.sessions.watch().borrow().clone()
     }
 }
 

@@ -592,13 +592,14 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
           pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
           pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes
+          pub fn roster(&self) -> Roster;   // the sessions of the caller's garden as the roster has them now (KI-4): a tool finds its caller's worktree, or whether a session it started still runs, in it
           pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer;   // a reviewer settles the check the gate waits on (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
           pub async fn step<T: Send>(&self, name: &str, work: impl Future<Output = T> + Send) -> T;   // awaits `work` as a named step of the run, through `Host::step`: D3 logs a step past 30 s and names it in an overrun, `Garden` just awaits it
           pub fn new(host: Arc<dyn Host>, caller: Caller, world: World, store: Arc<dyn Store>) -> Cx; pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open); }   // every host starts each rule run and tool call with `for_run`: once its `Open` drops, that run's Cx refuses every verb `Gone` and its store every write (KI-7)
 impl Brief { pub fn names(&self, tool: &ToolId) -> bool; }   // in code style, or as a whole word for an id that is not one plain lowercase word: the one rule a start's or a hand-off's brief is checked by
 // store(): scoped to the calling tool's toolset, so its tools and every scarf that imports one share its state (one GitHub budget, one pool, one plan ledger)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
-pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/withdrawals/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), manual clock */
+pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/withdrawals/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), a roster the test writes, manual clock */
                   pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */
                   pub mod contract { pub trait Bench { fn wear(&self, s: &ScarfId) -> Result<Cx, Refusal>; fn emit<'a>(&'a self, cx: &'a Cx, e: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>; }
                                      pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B); /* and stores, briefs: the scenarios Garden and D3's runtime both pass */ } }

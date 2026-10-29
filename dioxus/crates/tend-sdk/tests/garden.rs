@@ -10,8 +10,9 @@ use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
 use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
-    Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, Gated, GatedCall, Hand, MonitorSpec, Outcome, Push,
-    Refusal, RefusalKind, RoleName, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When, Work,
+    Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
+    Outcome, Push, Refusal, RefusalKind, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When,
+    Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -286,6 +287,37 @@ async fn any_tendy_may_add_a_monitor_and_it_is_recorded() {
     assert_eq!(monitors.len(), 1);
     assert_eq!(monitors[0].1, spec);
     assert_eq!(answer, Answer::Done(Done::new("monitor", monitors[0].0.as_str())));
+}
+
+/// The resting session `id` of `garden`, wearing `builder` on `mac`.
+fn session_of(garden: GardenId, id: &str) -> RosterEntry {
+    let host = MachineId::parse("mac").unwrap();
+    RosterEntry {
+        id: id.parse().unwrap(),
+        callsign: "quiet-heron".to_owned(),
+        scarf: scarf("builder"),
+        garden,
+        host,
+        worktree: None,
+        state: WorkState::Idle,
+        parent: None,
+    }
+}
+
+#[tokio::test]
+async fn a_tool_reads_the_sessions_of_its_callers_garden_as_the_roster_has_them_now() {
+    let reads = fixture::tool("roster.read", |cx, _| {
+        let sessions: Vec<String> = cx.roster().entries.into_iter().map(|entry| entry.id.as_str().to_owned()).collect();
+        futures::future::ready(Answer::Done(Done::new("sessions", json!(sessions)))).boxed()
+    });
+    let garden = Garden::new(vec![fixture::toolset(vec![reads])], vec![fixture::scarf("builder", &["roster.read"], Vec::new())]);
+    let builder = garden.wear(&scarf("builder")).unwrap();
+    garden.roster().put(session_of(builder.caller().garden.clone(), "s-here"));
+    garden.roster().put(session_of("elsewhere".parse().unwrap(), "s-there"));
+
+    let answer = builder.call(&tool("roster.read"), json!({})).await;
+
+    assert_eq!(answer, Answer::Done(Done::new("sessions", json!(["s-here"]))));
 }
 
 #[tokio::test]
