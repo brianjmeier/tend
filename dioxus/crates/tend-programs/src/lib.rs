@@ -1,9 +1,11 @@
 //! The port every agent program fills (Pi, Claude Code, Codex, OpenCode). A program reaches Tend's
 //! tools one way only: the helper, named in its launch as a stdio MCP server by absolute path. Its
 //! own commands wait on exactly one hook, the same helper, when the program has a blocking hook;
-//! without one it runs ungated and its capabilities say so. `TurnEvents` is every conversation's
-//! turn events. `contract` is the suite every adapter passes, `record` writes event fixtures from a
-//! run of the real program, and `FakeProgram`, `FakeTurnEvents` are the fakes.
+//! without one it runs ungated and its capabilities say so. A port only translates its program's
+//! traffic into semantic events; D5's assembler makes the transcript of them. `TurnEvents` is every
+//! conversation's turn events. `contract` is the suite every adapter passes, `record` keeps the
+//! scenarios every port records from a run of the real program, and `FakeProgram`,
+//! `FakeTurnEvents` are the fakes.
 
 pub mod contract;
 mod fake;
@@ -23,20 +25,43 @@ pub use guidance::{FILES_GIVE, Guidance, GuidanceItem};
 
 pub trait Program: Send + Sync {
     fn name(&self) -> ProgramName;
+    /// What the port's own code implements, narrowed to what this install of the program declares.
     fn can(&self) -> Capabilities;
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>;
+    /// What one message of the program's traffic says, as semantic events: the same whatever came
+    /// before it and however often it comes, naming items only as the message does.
+    fn translate(&self, message: &str) -> Vec<ProgramEvent>;
 }
 
-/// What a program can do, as spike 7 found it per program.
+/// What a program can do, as spike 7 found it per program. A port sends its program no request
+/// these do not advertise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Capabilities {
     pub steer: bool,
     pub queue: bool,
     pub follow_up: bool,
+    /// The program asks the person to approve its own commands itself.
     pub own_approval_asks: bool,
     /// Its own commands can wait on a hook's answer. Without one the program runs ungated.
     pub blocking_hook: bool,
     pub tools_list_changed: bool,
+    /// It starts a new conversation from another one's history.
+    pub fork: bool,
+}
+
+impl Capabilities {
+    /// What both can do: a port's own code, narrowed to what its program `declared`, never more.
+    pub fn narrowed_to(self, declared: Capabilities) -> Capabilities {
+        Capabilities {
+            steer: self.steer && declared.steer,
+            queue: self.queue && declared.queue,
+            follow_up: self.follow_up && declared.follow_up,
+            own_approval_asks: self.own_approval_asks && declared.own_approval_asks,
+            blocking_hook: self.blocking_hook && declared.blocking_hook,
+            tools_list_changed: self.tools_list_changed && declared.tools_list_changed,
+            fork: self.fork && declared.fork,
+        }
+    }
 }
 
 /// One launch. `hook` is `Some` exactly when the program has a blocking hook. The program's own
@@ -49,7 +74,7 @@ pub struct LaunchPlan {
     pub model: ModelChoice,
     pub mcp: McpServer,
     pub hook: Option<Hook>,
-    pub resume: Option<ResumeToken>,
+    pub resume: Option<Resume>,
 }
 
 /// The helper inside the app bundle, by absolute path: the same for every program and model.
@@ -79,6 +104,15 @@ pub struct Skill {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResumeToken(pub String);
 
+/// A launch that carries on from an earlier conversation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resume {
+    /// The same conversation, where it left off.
+    Continue(ResumeToken),
+    /// A new conversation from that one's history; only a program that advertises `fork` is asked.
+    Fork(ResumeToken),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LaunchRefusal {
     /// The program is not installed here, or would not start; the words say which.
@@ -107,7 +141,8 @@ pub enum Interrupt {
     Refused(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Delivery {
     pub text: String,
     pub mode: Mode,
@@ -120,7 +155,8 @@ impl Delivery {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Mode {
     /// Starts a turn; the program must be between turns.
     Prompt,
@@ -141,25 +177,36 @@ pub enum DeliveryFault {
     Gone,
 }
 
-/// What a running program reports, in order. The first event of every launch is `Launched`.
+/// What a running program reports, in order: its traffic as semantic events, nothing more. A port
+/// names an item only as its program's traffic does and keeps no account of turns or items; D5's
+/// assembler mints ids, orders, dedupes and follows every turn and item. The first event of every
+/// launch is `Launched`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum ProgramEvent {
     Launched(Launched),
     TurnStarted,
-    Said {
+    ItemOpened {
+        item: ItemRef,
+        kind: ItemKind,
+    },
+    /// More of an item's text.
+    TextDelta {
+        item: ItemRef,
         text: String,
     },
-    /// A call to one of Tend's tools, and the MCP server it went through.
-    ToolCalled {
-        through: McpServer,
-        tool: String,
+    ItemClosed {
+        item: ItemRef,
+        outcome: ItemOutcome,
     },
-    /// One of the program's own commands, and what became of it.
-    Command {
-        line: String,
-        outcome: CommandOutcome,
+    /// What the program says it used, as it counts it.
+    #[serde(rename_all = "camelCase")]
+    Usage {
+        input_tokens: u64,
+        output_tokens: u64,
     },
+    /// The program's context starts over, as after a compaction or a clear.
+    SessionReset,
     /// The model would not answer: its budget is spent, it is rate limited, or signed out.
     ModelRefused {
         reason: LandingReason,
@@ -184,11 +231,46 @@ pub struct Launched {
     pub hook: Option<Hook>,
 }
 
+impl ProgramEvent {
+    /// The item this event is about, if it is about one.
+    pub fn item(&self) -> Option<&ItemRef> {
+        match self {
+            ProgramEvent::ItemOpened { item, .. } | ProgramEvent::TextDelta { item, .. } | ProgramEvent::ItemClosed { item, .. } => Some(item),
+            _ => None,
+        }
+    }
+}
+
+/// An item of a turn by its program's own name for it, as its traffic carries it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ItemRef(pub String);
+
+impl ItemRef {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum CommandOutcome {
-    Ran,
-    Blocked { why: String },
+pub enum ItemKind {
+    /// Words the model writes.
+    Message,
+    /// A call to one of Tend's tools, and the MCP server it went through.
+    Tool { through: McpServer, tool: String },
+    /// One of the program's own commands.
+    Command { line: String },
+}
+
+/// What became of an item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum ItemOutcome {
+    Done,
+    /// It never ran: the hook did not let a command run, or could not be asked.
+    Blocked {
+        why: String,
+    },
 }
 
 /// The turn events of every conversation. D5 fills it; a switch lands between turns.

@@ -66,7 +66,8 @@ pub const MACHINES: [&str; 2] = ["mac", "devbox"];
 
 /// The program every session runs: Claude Code's capabilities, scripted.
 pub const PROGRAM: &str = "claude-code";
-const CAN: Capabilities = Capabilities { steer: true, queue: true, follow_up: false, own_approval_asks: false, blocking_hook: true, tools_list_changed: true };
+const CAN: Capabilities =
+    Capabilities { steer: true, queue: true, follow_up: false, own_approval_asks: false, blocking_hook: true, tools_list_changed: true, fork: false };
 
 struct Daemon {
     world: FakeWorld,

@@ -1,14 +1,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
+use tend_programs::record::{Recorder, Recording, Scenario, Traffic};
 use tend_programs::{
-    BoxFuture, Capabilities, CommandOutcome, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Program,
-    ProgramEvent, ProgramName, Running, Step, World, contract,
+    BoxFuture, Capabilities, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan,
+    LaunchRefusal, Program, ProgramEvent, ProgramName, Running, Step, World, contract,
 };
 use tend_world::{Bytes, FakeWorld, Files};
 
@@ -22,11 +25,15 @@ fn fake(can: Capabilities, w: &FakeWorld) -> FakeProgram {
     program
 }
 
+fn message_of(payload: Box<dyn std::any::Any + Send>) -> String {
+    payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_owned())).unwrap_or_default()
+}
+
 /// The message the contract failed `p` with.
 async fn broken_by(p: &dyn Program, w: &World) -> String {
     match AssertUnwindSafe(contract::program(p, w)).catch_unwind().await {
         Ok(()) => panic!("the contract passed an adapter that breaks it"),
-        Err(payload) => payload.downcast_ref::<String>().cloned().or_else(|| payload.downcast_ref::<&str>().map(|text| (*text).to_owned())).unwrap_or_default(),
+        Err(payload) => message_of(payload),
     }
 }
 
@@ -61,6 +68,10 @@ impl Program for Bent {
             Ok(Box::new(BentRunning { running, plan, launch, bend: self.bend }) as Box<dyn Running>)
         }
         .boxed()
+    }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.inner.translate(message)
     }
 }
 
@@ -101,6 +112,10 @@ impl Program for Answering {
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         async move { Ok(Box::new(AnsweringRunning { running: self.0.launch(plan).await?, answer: self.1.clone() }) as Box<dyn Running>) }.boxed()
     }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.0.translate(message)
+    }
 }
 
 struct AnsweringRunning {
@@ -138,6 +153,10 @@ impl Program for Ending {
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         async move { Ok(Box::new(EndingRunning { running: self.0.launch(plan).await?, ended: false }) as Box<dyn Running>) }.boxed()
     }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.0.translate(message)
+    }
 }
 
 struct EndingRunning {
@@ -160,6 +179,27 @@ impl Running for EndingRunning {
     }
 }
 
+/// A `FakeProgram` that reports capabilities its code does not have, or hides ones it has.
+struct Claiming(FakeProgram, Capabilities);
+
+impl Program for Claiming {
+    fn name(&self) -> ProgramName {
+        self.0.name()
+    }
+
+    fn can(&self) -> Capabilities {
+        self.1
+    }
+
+    fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        self.0.launch(plan)
+    }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.0.translate(message)
+    }
+}
+
 #[tokio::test]
 async fn the_fake_program_with_a_blocking_hook_passes_the_contract() {
     let w = FakeWorld::new();
@@ -172,6 +212,14 @@ async fn the_fake_program_without_a_hook_passes_the_contract() {
     let w = FakeWorld::new();
 
     contract::program(&fake(Capabilities::default(), &w), &w.world).await;
+}
+
+#[tokio::test]
+async fn the_fake_program_that_steers_queues_follows_up_and_forks_passes_the_contract() {
+    let w = FakeWorld::new();
+    let all = Capabilities { steer: true, queue: true, follow_up: true, fork: true, ..gated() };
+
+    contract::program(&fake(all, &w), &w.world).await;
 }
 
 // traces: C6 keep "names where that program's MCP client puts the helper's tools"
@@ -290,9 +338,9 @@ async fn a_launch_leaves_the_programs_own_setup_as_it_found_it() {
 async fn the_contract_fails_an_adapter_that_reaches_a_tool_another_way() {
     let w = FakeWorld::new();
     let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
-        ProgramEvent::ToolCalled { mut through, tool } => {
+        ProgramEvent::ItemOpened { item, kind: ItemKind::Tool { mut through, tool } } => {
             through.args = vec!["extension".to_owned()];
-            ProgramEvent::ToolCalled { through, tool }
+            ProgramEvent::ItemOpened { item, kind: ItemKind::Tool { through, tool } }
         }
         other => other,
     });
@@ -342,9 +390,219 @@ async fn the_contract_fails_an_adapter_whose_stop_between_turns_says_it_interrup
 async fn the_contract_fails_an_adapter_that_runs_a_command_its_hook_could_not_answer() {
     let w = FakeWorld::new();
     let bent = Bent::new(fake(gated(), &w), |_, _, event| match event {
-        ProgramEvent::Command { line, .. } => ProgramEvent::Command { line, outcome: CommandOutcome::Ran },
+        ProgramEvent::ItemClosed { item, .. } => ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done },
         other => other,
     });
 
     assert!(broken_by(&bent, &w.world).await.contains("ran though the hook could not reach the gate"));
+}
+
+// traces: C6 keep "can only narrow what the program declares"
+#[test]
+fn a_port_reports_only_what_both_its_code_and_its_program_declare() {
+    let implemented = Capabilities { steer: true, fork: true, blocking_hook: true, ..Capabilities::default() };
+    let declared = Capabilities { steer: true, queue: true, blocking_hook: true, ..Capabilities::default() };
+
+    let reported = implemented.narrowed_to(declared);
+
+    assert_eq!(reported, Capabilities { steer: true, blocking_hook: true, ..Capabilities::default() });
+    assert_eq!(declared.narrowed_to(implemented), reported);
+}
+
+// traces: C6 keep "are reported by the code that implements them"
+#[tokio::test]
+async fn the_contract_fails_an_adapter_that_advertises_a_mode_its_code_refuses() {
+    let w = FakeWorld::new();
+    let claims_queue = Claiming(fake(gated(), &w), Capabilities { queue: true, ..gated() });
+
+    assert!(broken_by(&claims_queue, &w.world).await.contains("Queue is advertised, but one mid-turn was refused"));
+}
+
+// traces: C6 keep "nothing sends a program a request its port did not advertise"
+#[tokio::test]
+async fn the_contract_fails_an_adapter_that_takes_a_mode_it_does_not_advertise() {
+    let w = FakeWorld::new();
+    let hides_steer = Claiming(fake(Capabilities { steer: true, ..gated() }, &w), gated());
+
+    assert!(broken_by(&hides_steer, &w.world).await.contains("a Steer the port does not advertise answered Ok(())"));
+}
+
+// traces: C6 keep "Capabilities (fork, steer mode, who enforces approvals, a blocking hook)"
+#[tokio::test]
+async fn the_contract_fails_an_adapter_that_launches_a_fork_it_does_not_advertise() {
+    let w = FakeWorld::new();
+    let hides_fork = Claiming(fake(Capabilities { fork: true, ..gated() }, &w), gated());
+
+    assert!(broken_by(&hides_fork, &w.world).await.contains("a fork was launched though the program does not advertise one"));
+}
+
+/// How a bent port reads a message, given what the fake's translation reads from it.
+type Read = dyn Fn(&str, Vec<ProgramEvent>) -> Vec<ProgramEvent> + Send + Sync;
+
+/// A `FakeProgram` whose translation is bent, as a faulty port would read its program's traffic.
+struct Reading {
+    inner: FakeProgram,
+    read: Box<Read>,
+}
+
+impl Reading {
+    fn new(w: &FakeWorld, read: impl Fn(&str, Vec<ProgramEvent>) -> Vec<ProgramEvent> + Send + Sync + 'static) -> Reading {
+        Reading { inner: fake(gated(), w), read: Box::new(read) }
+    }
+}
+
+impl Program for Reading {
+    fn name(&self) -> ProgramName {
+        self.inner.name()
+    }
+
+    fn can(&self) -> Capabilities {
+        self.inner.can()
+    }
+
+    fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        self.inner.launch(plan)
+    }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        (self.read)(message, self.inner.translate(message))
+    }
+}
+
+/// The fake program's traffic carrying `events`, one to a message, as a recording.
+fn carrying(events: &[ProgramEvent]) -> Recording {
+    let mut recorder = Recorder::new("fake".parse().unwrap(), "1.2.3", Scenario::StopMidTurn, Vec::new());
+    for event in events {
+        recorder.keep(Traffic::Received(serde_json::to_string(event).unwrap()));
+    }
+    recorder.recording(FakeWorld::START)
+}
+
+fn item(name: &str) -> ItemRef {
+    ItemRef(name.to_owned())
+}
+
+/// A turn that says something, then runs a command it is stopped in before the command closes.
+fn stopped_mid_command() -> Recording {
+    carrying(&[
+        ProgramEvent::TurnStarted,
+        ProgramEvent::ItemOpened { item: item("msg-1"), kind: ItemKind::Message },
+        ProgramEvent::TextDelta { item: item("msg-1"), text: "Running the tests.".to_owned() },
+        ProgramEvent::ItemClosed { item: item("msg-1"), outcome: ItemOutcome::Done },
+        ProgramEvent::ItemOpened { item: item("cmd-1"), kind: ItemKind::Command { line: "make test".to_owned() } },
+        ProgramEvent::TurnEnded,
+    ])
+}
+
+fn translation_broken_by(p: &dyn Program, recording: &Recording) -> String {
+    match std::panic::catch_unwind(AssertUnwindSafe(|| contract::translation(p, recording))) {
+        Ok(()) => panic!("the translation contract passed a port that breaks it"),
+        Err(payload) => message_of(payload),
+    }
+}
+
+// traces: C6 keep "A port only translates its program's traffic into semantic events"
+#[tokio::test]
+async fn the_fake_programs_own_traffic_passes_the_translation_contract() {
+    let w = FakeWorld::new();
+    let program = fake(gated(), &w);
+    contract::program(&program, &w.world).await;
+    let mut recorder = Recorder::new("fake".parse().unwrap(), "1.2.3", Scenario::StopMidTurn, Vec::new());
+    program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
+
+    contract::translation(&program, &recorder.recording(FakeWorld::START));
+    contract::translation(&program, &stopped_mid_command());
+}
+
+// traces: C6 keep "it never mints ids"
+#[test]
+fn the_translation_contract_fails_a_port_that_names_items_itself() {
+    let w = FakeWorld::new();
+    let minting = Reading::new(&w, |_, events| {
+        let renamed = |item: ItemRef| ItemRef(format!("tend-{}", item.0));
+        events
+            .into_iter()
+            .map(|event| match event {
+                ProgramEvent::ItemOpened { item, kind } => ProgramEvent::ItemOpened { item: renamed(item), kind },
+                other => other,
+            })
+            .collect()
+    });
+
+    assert!(translation_broken_by(&minting, &stopped_mid_command()).contains("the port named an item, tend-"));
+}
+
+// traces: C6 keep "orders, dedupes"
+#[test]
+fn the_translation_contract_fails_a_port_that_drops_a_message_it_read_before() {
+    let w = FakeWorld::new();
+    let seen = Mutex::new(HashSet::new());
+    let deduping = Reading::new(&w, move |message, events| if seen.lock().unwrap().insert(message.to_owned()) { events } else { Vec::new() });
+
+    assert!(translation_broken_by(&deduping, &stopped_mid_command()).contains("differently a second time"));
+}
+
+// traces: C6 keep "orders, dedupes"
+#[test]
+fn the_translation_contract_fails_a_port_that_holds_text_back_until_its_item_closes() {
+    let w = FakeWorld::new();
+    let held = Mutex::new(Vec::new());
+    let holding = Reading::new(&w, move |_, events| {
+        let mut held = held.lock().unwrap();
+        let mut out = Vec::new();
+        for event in events {
+            match event {
+                ProgramEvent::TextDelta { .. } => held.push(event),
+                ProgramEvent::ItemClosed { .. } => out.extend(held.drain(..).chain([event])),
+                other => out.push(other),
+            }
+        }
+        out
+    });
+
+    assert!(translation_broken_by(&holding, &stopped_mid_command()).contains("differently a second time"));
+}
+
+// traces: C6 keep "tracks turn and item lifecycle"
+#[test]
+fn the_translation_contract_fails_a_port_that_closes_what_its_program_left_open() {
+    let w = FakeWorld::new();
+    let open = Mutex::new(Vec::new());
+    let tracking = Reading::new(&w, move |_, events| {
+        let mut open = open.lock().unwrap();
+        let mut out = Vec::new();
+        for event in events {
+            match &event {
+                ProgramEvent::ItemOpened { item, .. } => open.push(item.clone()),
+                ProgramEvent::ItemClosed { item, .. } => open.retain(|left| left != item),
+                ProgramEvent::TurnEnded => out.extend(open.drain(..).map(|item| ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done })),
+                _ => {}
+            }
+            out.push(event);
+        }
+        out
+    });
+
+    assert!(translation_broken_by(&tracking, &stopped_mid_command()).contains("differently a second time"));
+}
+
+// traces: C6 keep "(turn opened, item opened and closed, text delta, usage, session reset)"
+#[test]
+fn every_semantic_event_reads_back_from_the_fake_programs_traffic() {
+    let w = FakeWorld::new();
+    let program = fake(gated(), &w);
+    let events = [
+        ProgramEvent::TurnStarted,
+        ProgramEvent::ItemOpened { item: item("msg-1"), kind: ItemKind::Message },
+        ProgramEvent::TextDelta { item: item("msg-1"), text: "Nine o'clock.".to_owned() },
+        ProgramEvent::ItemClosed { item: item("msg-1"), outcome: ItemOutcome::Done },
+        ProgramEvent::Usage { input_tokens: 1200, output_tokens: 80 },
+        ProgramEvent::SessionReset,
+        ProgramEvent::TurnEnded,
+    ];
+
+    let read: Vec<ProgramEvent> = carrying(&events).received().flat_map(|message| program.translate(message)).collect();
+
+    assert_eq!(read, events);
+    assert_eq!(program.translate("not a message of this program"), []);
 }

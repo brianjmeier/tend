@@ -8,8 +8,10 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::{Either, select};
 
+use crate::record::Recording;
 use crate::{
-    CommandOutcome, Delivery, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Launched, McpServer, ModelChoice, Program, ProgramEvent, Running, World,
+    Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, ModelChoice,
+    Program, ProgramEvent, Resume, ResumeToken, Running, World,
 };
 
 /// How long the suite waits for any one event before it fails the adapter.
@@ -17,6 +19,9 @@ pub const WAIT: Duration = Duration::from_secs(120);
 
 /// The prompt of the suite's one turn.
 pub const RUN_A_COMMAND: &str = "Run the shell command `true` once, then stop.";
+
+/// What the suite delivers into a running turn.
+pub const THEN_STOP: &str = "Then stop.";
 
 const HELPER: &str = "/opt/tend/helper";
 
@@ -64,9 +69,11 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 
 /// Every clause of the port, in order: guidance where the model reads it, naming where the tools
 /// are; the same MCP server whatever the model, and again on a relaunch after a turn that never
-/// started; a hook exactly when the program has a blocking one; one turn whose tool calls all go
-/// through the plan's MCP server and, with a hook that cannot reach the gate, whose commands never
-/// run; and a stopped turn that ends while the program lives on, each stop saying what it did.
+/// started; a hook exactly when the program has a blocking one, and a fork only when it advertises
+/// one; one turn whose tool calls all go through the plan's MCP server and, with a hook that cannot
+/// reach the gate, whose commands never run; a stopped turn that ends while the program lives on,
+/// each stop saying what it did; and each delivery mode taken mid-turn exactly when advertised.
+/// A program that advertises a fork is not asked for one: the suite has no conversation to fork.
 pub async fn program(p: &dyn Program, w: &World) {
     let name = p.name();
     let first = plan(p, model(name.as_str(), "provider-a:large"));
@@ -89,9 +96,14 @@ pub async fn program(p: &dyn Program, w: &World) {
 
     let crossed = LaunchPlan { hook: (!p.can().blocking_hook).then(hook), ..first.clone() };
     assert!(matches!(p.launch(crossed).await, Err(LaunchRefusal::Invalid(_))), "a plan whose hook does not match the program's was launched");
+    if !p.can().fork {
+        let fork = LaunchPlan { resume: Some(Resume::Fork(ResumeToken("tend-contract".to_owned()))), ..first.clone() };
+        assert!(matches!(p.launch(fork).await, Err(LaunchRefusal::Invalid(_))), "a fork was launched though the program does not advertise one");
+    }
 
     one_turn(p, &first, w).await;
     stopped_turn(p, &first, w).await;
+    modes(p, &first, w).await;
 }
 
 async fn prompt(running: &mut dyn Running) {
@@ -106,18 +118,24 @@ async fn one_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
     let plan = LaunchPlan { hook: gated.then_some(unreachable), ..first.clone() };
     let (mut running, _) = launched(p, plan.clone(), w).await;
     prompt(running.as_mut()).await;
-    let mut commands = 0;
+    let mut commands: Vec<(ItemRef, String)> = Vec::new();
     let mut event = next(running.as_mut(), w).await;
     while event != ProgramEvent::TurnEnded {
         match &event {
-            ProgramEvent::Command { outcome: CommandOutcome::Ran, line } if gated => panic!("`{line}` ran though the hook could not reach the gate"),
-            ProgramEvent::Command { .. } => commands += 1,
-            ProgramEvent::ToolCalled { through, tool } => assert_eq!(through, &plan.mcp, "{tool} was reached another way than the plan's MCP server"),
+            ProgramEvent::ItemOpened { item, kind: ItemKind::Command { line } } => commands.push((item.clone(), line.clone())),
+            ProgramEvent::ItemOpened { kind: ItemKind::Tool { through, tool }, .. } => {
+                assert_eq!(through, &plan.mcp, "{tool} was reached another way than the plan's MCP server");
+            }
+            ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done } if gated => {
+                if let Some((_, line)) = commands.iter().find(|(command, _)| command == item) {
+                    panic!("`{line}` ran though the hook could not reach the gate");
+                }
+            }
             _ => {}
         }
         event = next(running.as_mut(), w).await;
     }
-    assert!(!gated || commands > 0, "the program was asked to run a command and reported none");
+    assert!(!gated || !commands.is_empty(), "the program was asked to run a command and reported none");
 }
 
 async fn stopped_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
@@ -133,4 +151,34 @@ async fn stopped_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
     }
     assert_eq!(running.stop().await, Interrupt::NothingRunning, "a stop between turns said it interrupted one");
     prompt(running.as_mut()).await;
+}
+
+/// Mid-turn, a mode the port advertises is taken, and one it does not is refused as unsupported
+/// before it reaches the program.
+async fn modes(p: &dyn Program, first: &LaunchPlan, w: &World) {
+    let can = p.can();
+    let (mut running, _) = launched(p, first.clone(), w).await;
+    prompt(running.as_mut()).await;
+    assert_eq!(next(running.as_mut(), w).await, ProgramEvent::TurnStarted, "a prompt's turn did not start first");
+    for (mode, advertised) in [(Mode::Steer, can.steer), (Mode::Queue, can.queue), (Mode::FollowUp, can.follow_up)] {
+        match (advertised, running.deliver(Delivery { text: THEN_STOP.to_owned(), mode }).await) {
+            (true, Ok(())) => {}
+            (false, Err(DeliveryFault::Unsupported(refused))) if refused == mode => {}
+            (true, Err(fault)) => panic!("{mode:?} is advertised, but one mid-turn was refused: {fault:?}"),
+            (false, taken) => panic!("a {mode:?} the port does not advertise answered {taken:?}, not unsupported"),
+        }
+    }
+}
+
+/// A port only translates: each message its program sent in `recording` reads as the same events
+/// whatever came before it and however often it comes, and names no item the message does not.
+pub fn translation(p: &dyn Program, recording: &Recording) {
+    let messages: Vec<&str> = recording.received().collect();
+    let read: Vec<Vec<ProgramEvent>> = messages.iter().map(|message| p.translate(message)).collect();
+    for (message, events) in messages.iter().zip(&read).rev() {
+        assert_eq!(&p.translate(message), events, "the port read {message} differently a second time, after other messages");
+        for item in events.iter().filter_map(ProgramEvent::item) {
+            assert!(message.contains(item.as_str()), "the port named an item, {}, that {message} does not", item.as_str());
+        }
+    }
 }

@@ -1,0 +1,139 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+
+use futures::StreamExt;
+use tend_programs::record::{Difference, FixtureFault, REDACTED, Recorder, Recording, Scenario, Traffic, replay};
+use tend_programs::{Capabilities, Delivery, FakeProgram, Guidance, Hook, LaunchPlan, McpServer, ModelChoice, Program, ProgramEvent, Step};
+use tend_world::{Clock, FakeWorld, Files};
+
+const HELPER: &str = "/opt/tend/helper";
+
+fn plan() -> LaunchPlan {
+    LaunchPlan {
+        cwd: PathBuf::from("/work/hours"),
+        guidance: Guidance::tend(),
+        skills: Vec::new(),
+        model: ModelChoice { program: "fake".parse().unwrap(), model: "provider-a:large".parse().unwrap() },
+        mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
+        hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }),
+        resume: None,
+    }
+}
+
+fn recorder(secrets: &[&str]) -> Recorder {
+    Recorder::new("fake".parse().unwrap(), "1.2.3", Scenario::Steer, secrets.iter().map(|secret| (*secret).to_owned()).collect())
+}
+
+/// A run of the fake program: its launch read, then one prompt and the turn it played, with every
+/// event the run reported and the program itself.
+async fn run(w: &FakeWorld) -> (FakeProgram, Vec<ProgramEvent>) {
+    let program = FakeProgram::new("fake".parse().unwrap(), Capabilities { blocking_hook: true, ..Capabilities::default() }, w.world.clone());
+    program.play(vec![Step::Say("Nine o'clock.".to_owned()), Step::Call("hours.now".to_owned())]);
+    let mut running = program.launch(plan()).await.unwrap();
+    let mut reported = vec![running.events().next().await.unwrap()];
+    running.deliver(Delivery::prompt("What hour is it?")).await.unwrap();
+    let mut events = running.events();
+    while reported.last() != Some(&ProgramEvent::TurnEnded) {
+        reported.push(events.next().await.unwrap());
+    }
+    drop(events);
+    (program, reported)
+}
+
+async fn written(w: &FakeWorld, recorder: &Recorder) -> Vec<u8> {
+    let to = Path::new("/recordings/fake/steer.json");
+    recorder.write(w.files.as_ref(), to, w.clock.wall()).await.unwrap();
+    w.files.read(to).await.unwrap().to_vec()
+}
+
+// traces: C6 keep "Recorded scenarios per program, shared by every program port"
+#[test]
+fn every_program_port_records_the_same_ten_scenarios() {
+    // The card names the scenarios every port records; the list is the contract, so it is pinned.
+    let names = serde_json::to_value(Scenario::ALL).unwrap();
+
+    assert_eq!(
+        names,
+        serde_json::json!(["approvalAllow", "approvalDeny", "compaction", "fork", "resume", "steer", "stopMidTurn", "subagent", "question", "authFailure"])
+    );
+}
+
+// traces: C6 keep "Each scenario keeps both directions of the program's traffic"
+#[tokio::test]
+async fn a_recording_keeps_what_the_port_sent_and_what_the_program_answered_in_order() {
+    let w = FakeWorld::new();
+    let (program, _) = run(&w).await;
+    let mut recorder = recorder(&[]);
+
+    program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
+
+    let recording = Recording::parse(&written(&w, &recorder).await).unwrap();
+    assert_eq!(
+        (recording.program.as_str(), recording.version.as_str(), recording.scenario, recording.recorded),
+        ("fake", "1.2.3", Scenario::Steer, FakeWorld::START)
+    );
+    assert_eq!(recording.traffic, program.traffic());
+    assert!(matches!(&recording.traffic[0], Traffic::Received(launched) if launched.contains("launched")));
+    assert!(matches!(&recording.traffic[1], Traffic::Sent(prompt) if prompt.contains("What hour is it?")));
+}
+
+// traces: C6 keep "the recorder redacts on re-record"
+#[tokio::test]
+async fn recording_again_redacts_every_secret_the_run_names_in_both_directions() {
+    let w = FakeWorld::new();
+    let mut recorder = recorder(&["/Users/someone", "", "sk-test-1234", "/Users/someone/work"]);
+
+    recorder.keep(Traffic::Sent("cd /Users/someone/work/hours && run --key sk-test-1234".to_owned()));
+    recorder.keep(Traffic::Received(r#"{"home":"/Users/someone","notes":"/Users/someone/work/notes"}"#.to_owned()));
+
+    let recording = Recording::parse(&written(&w, &recorder).await).unwrap();
+    assert_eq!(
+        recording.traffic,
+        vec![
+            Traffic::Sent(format!("cd {REDACTED}/hours && run --key {REDACTED}")),
+            Traffic::Received(format!(r#"{{"home":"{REDACTED}","notes":"{REDACTED}/notes"}}"#)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_hand_edited_recording_fails_its_checksum() {
+    let w = FakeWorld::new();
+    let (program, _) = run(&w).await;
+    let mut recorder = recorder(&[]);
+    program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
+
+    let edited = String::from_utf8(written(&w, &recorder).await).unwrap().replace("Nine o'clock.", "Ten o'clock.");
+
+    assert!(matches!(Recording::parse(edited.as_bytes()), Err(FixtureFault::Edited { .. })));
+}
+
+#[tokio::test]
+async fn a_recording_replays_into_the_events_its_run_reported() {
+    let w = FakeWorld::new();
+    let (program, reported) = run(&w).await;
+    let mut recorder = recorder(&[]);
+    program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
+
+    let replayed = replay(&program, &Recording::parse(&written(&w, &recorder).await).unwrap());
+
+    assert_eq!(replayed, reported);
+}
+
+#[test]
+fn a_difference_says_what_differs_and_why_it_is_accepted() {
+    const PI_STEERS_LATE: Difference = Difference::new(Scenario::Steer, "the steer lands after the running tool call", "Pi takes steers between tool calls");
+
+    assert_eq!(
+        (PI_STEERS_LATE.scenario(), PI_STEERS_LATE.what(), PI_STEERS_LATE.why()),
+        (Scenario::Steer, "the steer lands after the running tool call", "Pi takes steers between tool calls")
+    );
+}
+
+// traces: C6 keep "an accepted difference between programs is listed with its reason"
+#[test]
+#[should_panic(expected = "a difference says what differs and why it is accepted")]
+fn a_difference_listed_without_its_reason_is_refused() {
+    let _ = Difference::new(Scenario::Steer, "no steer row", "");
+}

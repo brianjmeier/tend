@@ -1,14 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use futures::{FutureExt, StreamExt};
-use tend_programs::record::{EventFixture, FixtureFault, Recorder};
+use tend_programs::record::Traffic;
 use tend_programs::{
-    Capabilities, CommandOutcome, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, LandingReason, LaunchPlan, LaunchRefusal,
-    McpServer, Mode, ModelChoice, Program, ProgramEvent, Running, Step, TurnEvent, TurnEvents, Until,
+    Capabilities, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, LandingReason, LaunchPlan,
+    LaunchRefusal, McpServer, Mode, ModelChoice, Program, ProgramEvent, Resume, ResumeToken, Running, Step, TurnEvent, TurnEvents, Until,
 };
-use tend_world::{Bytes, Clock, Exit, FakeWorld, Files, Output, Script};
+use tend_world::{Bytes, Exit, FakeWorld, Output, Script};
 
 const HOOK: &str = "/opt/tend/helper";
 
@@ -46,6 +46,29 @@ async fn turn(running: &mut dyn Running) -> Vec<ProgramEvent> {
     seen
 }
 
+/// What the turn's messages say, in order.
+fn said(events: &[ProgramEvent]) -> Vec<&str> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            ProgramEvent::TextDelta { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What became of the command `line` the turn ran, once its item closed.
+fn ran(events: &[ProgramEvent], line: &str) -> Option<ItemOutcome> {
+    let opened = events.iter().find_map(|event| match event {
+        ProgramEvent::ItemOpened { item, kind: ItemKind::Command { line: run } } if run == line => Some(item),
+        _ => None,
+    })?;
+    events.iter().find_map(|event| match event {
+        ProgramEvent::ItemClosed { item, outcome } if item == opened => Some(outcome.clone()),
+        _ => None,
+    })
+}
+
 #[tokio::test]
 async fn a_command_runs_only_when_the_hook_lets_it() {
     let w = FakeWorld::new();
@@ -56,8 +79,7 @@ async fn a_command_runs_only_when_the_hook_lets_it() {
 
     running.deliver(Delivery::prompt("List the folder.")).await.unwrap();
 
-    let ran = turn(running.as_mut()).await;
-    assert!(ran.contains(&ProgramEvent::Command { line: "ls".to_owned(), outcome: CommandOutcome::Ran }));
+    assert_eq!(ran(&turn(running.as_mut()).await, "ls"), Some(ItemOutcome::Done));
 }
 
 #[tokio::test]
@@ -70,8 +92,7 @@ async fn a_command_the_hook_refuses_or_cannot_answer_is_blocked() {
 
     running.deliver(Delivery::prompt("Clean up.")).await.unwrap();
 
-    let blocked = turn(running.as_mut()).await;
-    assert!(blocked.iter().any(|event| matches!(event, ProgramEvent::Command { outcome: CommandOutcome::Blocked { .. }, .. })));
+    assert!(matches!(ran(&turn(running.as_mut()).await, "rm -r /work"), Some(ItemOutcome::Blocked { .. })));
 }
 
 #[tokio::test]
@@ -83,7 +104,7 @@ async fn a_command_waits_for_as_long_as_its_hook_does_not_answer() {
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
     running.deliver(Delivery::prompt("List the folder.")).await.unwrap();
 
-    let mut events = running.events().skip(2);
+    let mut events = running.events().skip(3);
 
     assert_eq!(events.next().now_or_never(), None);
 }
@@ -95,6 +116,21 @@ async fn a_launch_whose_hook_does_not_match_the_program_is_refused() {
     let refused = gated(&w).launch(plan(None)).await;
 
     assert!(matches!(refused, Err(LaunchRefusal::Invalid(_))));
+}
+
+// traces: C6 keep "Capabilities (fork, steer mode, who enforces approvals, a blocking hook)"
+#[tokio::test]
+async fn only_a_program_that_forks_is_launched_as_a_fork() {
+    let w = FakeWorld::new();
+    let forking = FakeProgram::new("fake".parse().unwrap(), Capabilities { fork: true, blocking_hook: true, ..Capabilities::default() }, w.world.clone());
+    let fork = LaunchPlan { resume: Some(Resume::Fork(ResumeToken("conversation-7".to_owned()))), ..plan(Some(hook())) };
+
+    let refused = gated(&w).launch(fork.clone()).await;
+    let forked = forking.launch(fork.clone()).await;
+
+    assert!(matches!(refused, Err(LaunchRefusal::Invalid(why)) if why.contains("does not fork")));
+    assert!(forked.is_ok());
+    assert_eq!(forking.launches(), vec![fork]);
 }
 
 #[tokio::test]
@@ -111,6 +147,24 @@ async fn a_prompt_mid_turn_is_busy_and_a_mode_the_program_lacks_is_unsupported()
     assert_eq!(program.deliveries(), vec![Delivery::prompt("First.")]);
 }
 
+// traces: C6 keep "nothing sends a program a request its port did not advertise"
+#[tokio::test]
+async fn a_request_the_program_does_not_advertise_never_reaches_it() {
+    let w = FakeWorld::new();
+    let program = gated(&w);
+    let mut running = program.launch(plan(Some(hook()))).await.unwrap();
+    running.deliver(Delivery::prompt("First.")).await.unwrap();
+
+    for mode in [Mode::Steer, Mode::Queue, Mode::FollowUp] {
+        assert_eq!(running.deliver(Delivery { text: "And then?".to_owned(), mode }).await, Err(DeliveryFault::Unsupported(mode)));
+    }
+    let fork = LaunchPlan { resume: Some(Resume::Fork(ResumeToken("conversation-7".to_owned()))), ..plan(Some(hook())) };
+    assert!(program.launch(fork).await.is_err());
+
+    let sent: Vec<Traffic> = program.traffic().into_iter().filter(|traffic| matches!(traffic, Traffic::Sent(_))).collect();
+    assert_eq!(sent, vec![Traffic::Sent(serde_json::to_string(&Delivery::prompt("First.")).unwrap())]);
+}
+
 #[tokio::test]
 async fn a_prompt_is_taken_again_once_the_turn_ends() {
     let w = FakeWorld::new();
@@ -121,6 +175,23 @@ async fn a_prompt_is_taken_again_once_the_turn_ends() {
     turn(running.as_mut()).await;
 
     assert_eq!(running.deliver(Delivery::prompt("Second.")).await, Ok(()));
+}
+
+#[tokio::test]
+async fn a_said_message_is_an_item_its_text_and_its_close() {
+    let w = FakeWorld::new();
+    let program = gated(&w);
+    program.play(vec![Step::Say("Nine o'clock.".to_owned())]);
+    let mut running = program.launch(plan(Some(hook()))).await.unwrap();
+
+    running.deliver(Delivery::prompt("What hour is it?")).await.unwrap();
+
+    let events = turn(running.as_mut()).await;
+    let items: Vec<_> = events.iter().filter_map(ProgramEvent::item).collect();
+    assert!(matches!(&events[1], ProgramEvent::ItemOpened { kind: ItemKind::Message, .. }));
+    assert_eq!(said(&events), ["Nine o'clock."]);
+    assert!(matches!(&events[3], ProgramEvent::ItemClosed { outcome: ItemOutcome::Done, .. }));
+    assert!(items.len() == 3 && items.iter().all(|item| *item == items[0]));
 }
 
 #[tokio::test]
@@ -148,7 +219,7 @@ async fn a_stop_between_turns_says_nothing_was_running_and_changes_nothing() {
     assert_eq!(running.stop().await, Interrupt::NothingRunning);
     running.deliver(Delivery::prompt("What hour is it?")).await.unwrap();
 
-    assert!(turn(running.as_mut()).await.contains(&ProgramEvent::Said { text: "Nine o'clock.".to_owned() }));
+    assert_eq!(said(&turn(running.as_mut()).await), ["Nine o'clock."]);
 }
 
 #[tokio::test]
@@ -163,7 +234,8 @@ async fn a_stop_the_program_refuses_says_why_and_the_turn_runs_on() {
 
     assert_eq!(running.stop().await, Interrupt::Refused("compacting".to_owned()));
 
-    assert_eq!(running.events().next().await, Some(ProgramEvent::Said { text: "One.".to_owned() }));
+    let rest: Vec<ProgramEvent> = running.events().take(3).collect().await;
+    assert_eq!(said(&rest), ["One."]);
     assert_eq!(running.stop().await, Interrupt::Accepted, "a refusal holds for one stop");
 }
 
@@ -177,8 +249,8 @@ async fn a_program_that_exits_reports_it_and_takes_nothing_more() {
     running.deliver(Delivery::prompt("Leave.")).await.unwrap();
 
     let rest: Vec<ProgramEvent> = running.events().skip(1).collect().await;
-    let said = ProgramEvent::Said { text: "Bye.".to_owned() };
-    assert_eq!(rest, vec![ProgramEvent::TurnStarted, said, ProgramEvent::Exited { code: Some(1) }]);
+    assert_eq!(said(&rest), ["Bye."]);
+    assert_eq!((rest.first(), rest.last()), (Some(&ProgramEvent::TurnStarted), Some(&ProgramEvent::Exited { code: Some(1) })));
     assert_eq!(running.deliver(Delivery::prompt("Hello?")).await, Err(DeliveryFault::Gone));
 }
 
@@ -220,35 +292,4 @@ async fn turn_events_reach_every_subscriber_and_a_switch_lands() {
     assert_eq!(second.next().await, Some((session.clone(), TurnEvent::Started)));
     assert_eq!(first.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(events.switches(), vec![(session, to)]);
-}
-
-async fn recorded(w: &FakeWorld) -> Bytes {
-    let program = gated(w);
-    program.play(vec![Step::Say("Nine o'clock.".to_owned())]);
-    let running = program.launch(plan(Some(hook()))).await.unwrap();
-    let mut recorder = Recorder::new(running, "fake".parse().unwrap(), "1.2.3");
-    recorder.deliver(Delivery::prompt("What hour is it?")).await.unwrap();
-    turn(&mut recorder).await;
-    let at = w.clock.wall();
-    recorder.write(w.files.as_ref(), Path::new("/fixtures/fake/hour.json"), at).await.unwrap();
-    w.files.read(Path::new("/fixtures/fake/hour.json")).await.unwrap()
-}
-
-#[tokio::test]
-async fn a_recorded_fixture_carries_the_program_its_version_the_date_and_every_event() {
-    let w = FakeWorld::new();
-
-    let fixture = EventFixture::parse(&recorded(&w).await).unwrap();
-
-    assert_eq!((fixture.program.as_str(), fixture.version.as_str(), fixture.recorded), ("fake", "1.2.3", FakeWorld::START));
-    assert!(matches!(fixture.events.first(), Some(ProgramEvent::Launched(_))));
-    assert!(fixture.events.contains(&ProgramEvent::Said { text: "Nine o'clock.".to_owned() }));
-}
-
-#[tokio::test]
-async fn a_hand_edited_event_fixture_fails_its_checksum() {
-    let w = FakeWorld::new();
-    let edited = String::from_utf8(recorded(&w).await.to_vec()).unwrap().replace("Nine o'clock.", "Ten o'clock.");
-
-    assert!(matches!(EventFixture::parse(edited.as_bytes()), Err(FixtureFault::Edited { .. })));
 }

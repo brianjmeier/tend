@@ -1,5 +1,7 @@
 //! A program that plays turns a test scripted, behaving as the port requires: it reaches Tend's tools
-//! only through the MCP server in its plan, and runs its own commands only past the hook in its plan.
+//! only through the MCP server in its plan, runs its own commands only past the hook in its plan, and
+//! takes no request its capabilities do not advertise. Its traffic is its events as JSON lines, one
+//! event to a message, and every delivery it took.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,15 +10,21 @@ use futures::channel::mpsc;
 use futures::future::{pending, ready};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
+use serde::Serialize;
 use tend_world::World;
 
+use crate::record::Traffic;
 use crate::{
-    BoxFuture, Capabilities, CommandOutcome, Delivery, DeliveryFault, Interrupt, LandingReason, LaunchPlan, LaunchRefusal, Launched, Mode, ModelChoice,
-    Program, ProgramEvent, ProgramName, Refusal, Running, SessionId, TurnEvent, TurnEvents, Until,
+    BoxFuture, Capabilities, Delivery, DeliveryFault, Interrupt, ItemKind, ItemOutcome, ItemRef, LandingReason, LaunchPlan, LaunchRefusal, Launched, Mode,
+    ModelChoice, Program, ProgramEvent, ProgramName, Refusal, Resume, Running, SessionId, TurnEvent, TurnEvents, Until,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn message(of: &impl Serialize) -> String {
+    serde_json::to_string(of).unwrap_or_default()
 }
 
 /// One thing a scripted turn does.
@@ -41,6 +49,7 @@ pub struct FakeProgram {
     refused_stops: Arc<Mutex<VecDeque<String>>>,
     launches: Mutex<Vec<LaunchPlan>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
+    traffic: Arc<Mutex<Vec<Traffic>>>,
 }
 
 impl FakeProgram {
@@ -49,7 +58,16 @@ impl FakeProgram {
 
     /// Runs its hook through `world`'s processes.
     pub fn new(name: ProgramName, can: Capabilities, world: World) -> FakeProgram {
-        FakeProgram { name, can, world, turns: Arc::default(), refused_stops: Arc::default(), launches: Mutex::default(), deliveries: Arc::default() }
+        FakeProgram {
+            name,
+            can,
+            world,
+            turns: Arc::default(),
+            refused_stops: Arc::default(),
+            launches: Mutex::default(),
+            deliveries: Arc::default(),
+            traffic: Arc::default(),
+        }
     }
 
     /// The next prompt plays `turn`; a prompt with no turn left plays an empty one.
@@ -71,9 +89,18 @@ impl FakeProgram {
         lock(&self.deliveries).clone()
     }
 
+    /// Everything its launches were sent and answered, in order: each delivery they took, and each
+    /// event as the message it came in, once it was read.
+    pub fn traffic(&self) -> Vec<Traffic> {
+        lock(&self.traffic).clone()
+    }
+
     fn start(&self, plan: LaunchPlan) -> Result<Box<dyn Running>, LaunchRefusal> {
         if plan.hook.is_some() != self.can.blocking_hook {
             return Err(LaunchRefusal::Invalid(format!("{} takes a hook exactly when it has a blocking one", self.name)));
+        }
+        if matches!(plan.resume, Some(Resume::Fork(_))) && !self.can.fork {
+            return Err(LaunchRefusal::Invalid(format!("{} does not fork", self.name)));
         }
         lock(&self.launches).push(plan.clone());
         let launched =
@@ -85,7 +112,9 @@ impl FakeProgram {
             turns: self.turns.clone(),
             refused_stops: self.refused_stops.clone(),
             deliveries: self.deliveries.clone(),
+            traffic: self.traffic.clone(),
             pending: VecDeque::from([Pending::Event(ProgramEvent::Launched(launched))]),
+            items: 0,
             busy: false,
             ended: false,
         }))
@@ -104,12 +133,18 @@ impl Program for FakeProgram {
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         ready(self.start(plan)).boxed()
     }
+
+    /// A message of this program is one event as JSON; anything else says nothing.
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        serde_json::from_str(message).into_iter().collect()
+    }
 }
 
 #[derive(Clone)]
 enum Pending {
     Event(ProgramEvent),
-    Run(String),
+    /// A command waiting on the plan's hook, by the item it opened.
+    Run(ItemRef, String),
 }
 
 struct FakeRunning {
@@ -119,7 +154,10 @@ struct FakeRunning {
     turns: Arc<Mutex<VecDeque<Vec<Step>>>>,
     refused_stops: Arc<Mutex<VecDeque<String>>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
+    traffic: Arc<Mutex<Vec<Traffic>>>,
     pending: VecDeque<Pending>,
+    /// How many items this launch has named; the program names its own.
+    items: usize,
     busy: bool,
     ended: bool,
 }
@@ -143,6 +181,7 @@ impl FakeRunning {
             return Err(DeliveryFault::Busy);
         }
         let prompt = d.mode == Mode::Prompt;
+        lock(&self.traffic).push(Traffic::Sent(message(&d)));
         lock(&self.deliveries).push(d);
         if prompt {
             self.play();
@@ -150,18 +189,46 @@ impl FakeRunning {
         Ok(())
     }
 
+    fn item(&mut self) -> ItemRef {
+        self.items += 1;
+        ItemRef(format!("item-{}", self.items))
+    }
+
+    fn opened(item: &ItemRef, kind: ItemKind) -> Pending {
+        Pending::Event(ProgramEvent::ItemOpened { item: item.clone(), kind })
+    }
+
+    fn done(item: ItemRef) -> Pending {
+        Pending::Event(ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done })
+    }
+
+    fn played(&mut self, step: Step) -> Vec<Pending> {
+        match step {
+            Step::Say(text) => {
+                let item = self.item();
+                vec![Self::opened(&item, ItemKind::Message), Pending::Event(ProgramEvent::TextDelta { item: item.clone(), text }), Self::done(item)]
+            }
+            Step::Call(tool) => {
+                let item = self.item();
+                vec![Self::opened(&item, ItemKind::Tool { through: self.plan.mcp.clone(), tool }), Self::done(item)]
+            }
+            Step::Run(line) => {
+                let item = self.item();
+                vec![Self::opened(&item, ItemKind::Command { line: line.clone() }), Pending::Run(item, line)]
+            }
+            Step::Refused(reason, until) => vec![Pending::Event(ProgramEvent::ModelRefused { reason, until })],
+            Step::Exit(code) => vec![Pending::Event(ProgramEvent::Exited { code })],
+        }
+    }
+
     fn play(&mut self) {
         let steps = lock(&self.turns).pop_front().unwrap_or_default();
         let exit = steps.iter().position(|step| matches!(step, Step::Exit(_)));
-        let played = steps.into_iter().take(exit.map_or(usize::MAX, |at| at + 1)).map(|step| match step {
-            Step::Say(text) => Pending::Event(ProgramEvent::Said { text }),
-            Step::Call(tool) => Pending::Event(ProgramEvent::ToolCalled { through: self.plan.mcp.clone(), tool }),
-            Step::Run(line) => Pending::Run(line),
-            Step::Refused(reason, until) => Pending::Event(ProgramEvent::ModelRefused { reason, until }),
-            Step::Exit(code) => Pending::Event(ProgramEvent::Exited { code }),
-        });
         self.pending.push_back(Pending::Event(ProgramEvent::TurnStarted));
-        self.pending.extend(played);
+        for step in steps.into_iter().take(exit.map_or(usize::MAX, |at| at + 1)) {
+            let played = self.played(step);
+            self.pending.extend(played);
+        }
         if exit.is_none() {
             self.pending.push_back(Pending::Event(ProgramEvent::TurnEnded));
         }
@@ -169,20 +236,16 @@ impl FakeRunning {
     }
 
     /// Asks the plan's hook about `line`; only an answer that lets it run runs it.
-    async fn gate(&self, line: String) -> ProgramEvent {
+    async fn gate(&self, item: ItemRef, line: String) -> ProgramEvent {
         let outcome = match &self.plan.hook {
-            None => CommandOutcome::Ran,
+            None => ItemOutcome::Done,
             Some(hook) => {
-                let asked = tend_world::Command::new(hook.command.clone(), self.plan.cwd.clone()).args(hook.args.iter().cloned().chain([line.clone()]));
+                let asked = tend_world::Command::new(hook.command.clone(), self.plan.cwd.clone()).args(hook.args.iter().cloned().chain([line]));
                 let answer = self.world.processes.run(asked).await;
-                if answer.succeeded() {
-                    CommandOutcome::Ran
-                } else {
-                    CommandOutcome::Blocked { why: format!("the hook did not let it run: {:?}", answer.exit) }
-                }
+                if answer.succeeded() { ItemOutcome::Done } else { ItemOutcome::Blocked { why: format!("the hook did not let it run: {:?}", answer.exit) } }
             }
         };
-        ProgramEvent::Command { line, outcome }
+        ProgramEvent::ItemClosed { item, outcome }
     }
 
     async fn next(&mut self) -> Option<ProgramEvent> {
@@ -193,9 +256,10 @@ impl FakeRunning {
         };
         let event = match front {
             Pending::Event(event) => event,
-            Pending::Run(line) => self.gate(line).await,
+            Pending::Run(item, line) => self.gate(item, line).await,
         };
         self.pending.pop_front();
+        lock(&self.traffic).push(Traffic::Received(message(&event)));
         self.ended = self.ended || matches!(event, ProgramEvent::Exited { .. });
         self.busy = self.busy && !self.ended && event != ProgramEvent::TurnEnded;
         Some(event)
