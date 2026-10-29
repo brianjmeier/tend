@@ -1,19 +1,21 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use futures::channel::mpsc;
+use futures::channel::{mpsc, oneshot};
 use futures::future::ready;
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{
-    BoxFuture, Capabilities, Credential, DeliveryFault, FakeProgram, Guidance, Hand, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, McpServer, Mode,
-    ModelRefusal, Program, ProgramEvent, ProgramName, RefusalKind, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
+    BoxFuture, Capabilities, Credential, DeliveryFault, FakeProgram, Guidance, Hand, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal,
+    McpServer, Mode, ModelRefusal, Program, ProgramEvent, ProgramName, RefusalKind, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
+    record::{Recorder, Recording, Scenario, replay},
 };
-use tend_turns::{Conversations, Cursor, Delivered, Delivery, PAGE, Row, STOP_GRACE, Stopped, Turns, Wait, When};
+use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When, assemble};
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote};
 use tend_world::{Bytes, FakeWorld, Files, MemFiles, World};
 
@@ -35,12 +37,16 @@ fn person(words: &str) -> Delivery {
     said(words, Hand::Person, When::Queue)
 }
 
+fn route(program: &str) -> Route {
+    Route { program: ProgramName::parse(program).unwrap(), credential: Credential::Own, model: None, effort: None }
+}
+
 fn plan() -> LaunchPlan {
     LaunchPlan {
         cwd: "/work".into(),
         guidance: Guidance::tend(),
         skills: Vec::new(),
-        route: Route { program: ProgramName::parse("claude-code").unwrap(), credential: Credential::Own, model: None, effort: None },
+        route: route("claude-code"),
         mcp: McpServer { command: "/bundle/tend-helper".into(), args: vec!["mcp".to_owned()] },
         hook: None,
         resume: None,
@@ -151,17 +157,59 @@ fn message(name: &str, text: &str) -> [ProgramEvent; 3] {
     [opened(name, ItemKind::Message), delta(name, text), closed(name, ItemOutcome::Done)]
 }
 
+type Launch = Result<Box<dyn Running>, LaunchRefusal>;
+
+/// Each switch's launch lands when the test answers the one it expected; one it did not expect is
+/// refused.
+#[derive(Clone, Default)]
+struct Launches {
+    expected: Arc<Mutex<VecDeque<oneshot::Receiver<Launch>>>>,
+    asked: Arc<Mutex<Vec<Route>>>,
+}
+
+impl Launches {
+    fn expect(&self) -> oneshot::Sender<Launch> {
+        let (land, landing) = oneshot::channel();
+        self.expected.lock().unwrap().push_back(landing);
+        land
+    }
+
+    fn asked(&self) -> Vec<Route> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Launcher for Launches {
+    fn launch(&self, _s: &SessionId, to: Route) -> BoxFuture<'_, Launch> {
+        self.asked.lock().unwrap().push(to);
+        let landing = self.expected.lock().unwrap().pop_front();
+        async move {
+            match landing {
+                Some(landing) => landing.await.unwrap_or_else(|_| Err(LaunchRefusal::Missing("the test dropped the launch".to_owned()))),
+                None => Err(LaunchRefusal::Missing("no launch was expected".to_owned())),
+            }
+        }
+        .boxed()
+    }
+}
+
 struct Bench {
     fake: FakeWorld,
     conversations: Conversations,
+    launches: Launches,
     events: BoxStream<'static, (SessionId, TurnEvent)>,
+}
+
+fn conversations(world: World) -> Conversations {
+    Conversations::new(world, ROOT, Arc::new(Launches::default()))
 }
 
 fn bench() -> Bench {
     let fake = World::fake();
-    let conversations = Conversations::new(fake.world.clone(), ROOT);
+    let launches = Launches::default();
+    let conversations = Conversations::new(fake.world.clone(), ROOT, Arc::new(launches.clone()));
     let events = conversations.subscribe();
-    Bench { fake, conversations, events }
+    Bench { fake, conversations, launches, events }
 }
 
 impl Bench {
@@ -466,12 +514,182 @@ async fn a_program_that_ended_refuses_words_as_gone() {
 }
 
 #[tokio::test]
-async fn a_switch_is_refused_until_a_conversation_can_relaunch() {
+async fn a_switch_for_a_session_with_no_conversation_here_is_refused_as_gone() {
     let b = bench();
 
-    let refused = b.conversations.switch(&session(), plan().route).await;
+    let refused = b.conversations.switch(&session(), route("codex")).await;
 
-    assert!(matches!(refused, Err(r) if r.kind == RefusalKind::Unreachable));
+    assert!(matches!(refused, Err(r) if r.kind == RefusalKind::Gone));
+    assert!(b.launches.asked().is_empty());
+}
+
+/// Asks for a switch to `to` and answers what it settled to, once it has.
+fn switching(b: &Bench, to: &str) -> tokio::task::JoinHandle<Result<(), tend_programs::Refusal>> {
+    let (conversations, to) = (b.conversations.clone(), route(to));
+    tokio::spawn(async move { conversations.switch(&session(), to).await })
+}
+
+#[tokio::test]
+async fn a_switch_asked_mid_turn_lands_when_the_turn_rests_and_the_next_words_go_to_the_new_program() {
+    let mut b = bench();
+    let (turns, prior) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    prior.send([ProgramEvent::TurnStarted]).await;
+    let land = b.launches.expect();
+
+    let switched = switching(&b, "codex");
+    settle().await;
+    assert!(b.launches.asked().is_empty(), "a switch lands between turns");
+    prior.send([ProgramEvent::TurnEnded]).await;
+    let next = b.program(Capabilities::default());
+    land.send(Ok(next.launch(plan()).await.unwrap())).ok().unwrap();
+    settle().await;
+
+    assert_eq!(switched.await.unwrap(), Ok(()));
+    assert_eq!(b.launches.asked(), [route("codex")]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(route("codex"))]);
+    assert_eq!(turns.deliver(person("carry on")).await, Delivered::Started);
+    assert_eq!(next.deliveries().iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["carry on"]);
+    assert_eq!(prior.taken(), [(Mode::Prompt, "go".to_owned())]);
+}
+
+// traces: D5 test "A program switch that does not settle within its deadline returns the session to its prior program"
+#[tokio::test]
+async fn a_switch_that_does_not_settle_in_time_leaves_the_session_on_its_prior_program_with_its_held_mail() {
+    let mut b = bench();
+    let (turns, prior) = b.started(Interrupt::Accepted).await;
+    let late = b.launches.expect();
+    let switched = switching(&b, "codex");
+    settle().await;
+
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Held(Wait::Switching));
+    assert!(prior.taken().is_empty(), "mail waits for the switch");
+    b.fake.clock.advance(SWITCH_DEADLINE);
+    settle().await;
+
+    let refusal = switched.await.unwrap().unwrap_err();
+    assert_eq!(refusal.kind, RefusalKind::Unreachable);
+    assert!(refusal.why.contains("did not settle"), "{}", refusal.why);
+    assert_eq!(shown_all(&turns), [format!("Some(Error): {}", refusal.why), "User: mail for you".to_owned()]);
+    assert_eq!(prior.taken(), [(Mode::Prompt, "mail for you".to_owned())], "held mail follows the session to its prior program");
+    let next = b.program(Capabilities::default());
+    assert!(late.send(Ok(next.launch(plan()).await.unwrap())).is_err(), "nothing waits on the late launch any more");
+    assert!(next.deliveries().is_empty(), "nothing is retried against the switch");
+    assert!(!drained(&mut b.events).iter().any(|event| matches!(event, TurnEvent::Switched(_))));
+}
+
+// traces: D5 test "or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch"
+#[tokio::test]
+async fn a_switch_from_a_gone_program_that_does_not_settle_stalls_the_session_and_keeps_its_mail_held() {
+    let mut b = bench();
+    let (turns, prior) = b.started(Interrupt::Accepted).await;
+    prior.send([ProgramEvent::Exited { code: Some(1) }]).await;
+    let _never = b.launches.expect();
+    let switched = switching(&b, "codex");
+    settle().await;
+
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Held(Wait::Switching));
+    b.fake.clock.advance(SWITCH_DEADLINE);
+    settle().await;
+
+    let refusal = switched.await.unwrap().unwrap_err();
+    assert!(refusal.why.contains("did not settle"), "{}", refusal.why);
+    assert_eq!(drained(&mut b.events), [TurnEvent::Stalled { silent_for: SWITCH_DEADLINE }]);
+    assert!(prior.taken().is_empty(), "the held mail goes nowhere");
+    assert!(matches!(turns.deliver(person("hello?")).await, Delivered::Refused(r) if r.kind == RefusalKind::Gone));
+}
+
+// traces: D5 test "A Claude Code turn with a background agent running stays open, and a message sent meanwhile is delivered as a steer"
+#[tokio::test]
+async fn a_turn_whose_background_agent_still_runs_stays_open_and_takes_new_words_as_a_steer() {
+    let mut b = bench();
+    let program = b.program(Capabilities { steer: true, ..Capabilities::default() });
+    program.play(vec![Step::Agent("scout".to_owned()), Step::Say("A scout is on it.".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    turns.deliver(person("look into this")).await;
+    settle().await;
+
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started], "the turn stays open past the program's turn end");
+    assert_eq!(turns.deliver(person("also check the tests")).await, Delivered::Steered);
+    program.report("scout");
+    settle().await;
+
+    let modes: Vec<_> = program.deliveries().iter().map(|d| (d.mode, d.text.clone())).collect();
+    assert_eq!(modes, [(Mode::Prompt, "look into this".to_owned()), (Mode::Steer, "also check the tests".to_owned())]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Ended], "the turn rests once its last agent reports");
+    assert_eq!(shown_all(&turns), ["User: look into this", "agent Done", "Agent: A scout is on it.", "User: also check the tests"]);
+}
+
+// traces: D5 keep "A turn whose program still runs background agents stays open; messages that arrive meanwhile go in as steers"
+#[tokio::test]
+async fn queued_words_go_into_a_turn_held_open_by_an_agent_and_the_turn_ends_with_its_last_agent() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program
+        .send([
+            ProgramEvent::TurnStarted,
+            opened("a", ItemKind::Agent { name: "scout".to_owned() }),
+            opened("b", ItemKind::Agent { name: "scout".to_owned() }),
+            ProgramEvent::TurnEnded,
+        ])
+        .await;
+
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Steered);
+    program.send([closed("a", ItemOutcome::Done)]).await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started], "one agent still runs");
+    program.send([closed("b", ItemOutcome::Done)]).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Steer, "mail for you".to_owned())]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::Ended]);
+    assert_eq!(turns.deliver(person("next")).await, Delivered::Started, "the rested conversation takes a new turn");
+}
+
+/// Every recording a run of a real program wrote, under `dioxus/recordings/<program>/`.
+fn recorded() -> Vec<Recording> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../recordings");
+    let programs: Vec<PathBuf> = std::fs::read_dir(root).map(|dirs| dirs.map(|dir| dir.unwrap().path()).collect()).unwrap_or_default();
+    programs
+        .iter()
+        .flat_map(|program| std::fs::read_dir(program).unwrap().map(|file| file.unwrap().path()))
+        .map(|file| Recording::parse(&std::fs::read(&file).unwrap()).unwrap_or_else(|fault| panic!("{}: {fault:?}", file.display())))
+        .collect()
+}
+
+/// The fake program's subagent scenario, recorded as a run of a real program records one: its traffic, the
+/// events its translation reads back, and the transcript a conversation shows of them.
+async fn fake_subagent_recording(b: &Bench) -> Recording {
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Say("On it.".to_owned()), Step::Call("board".to_owned()), Step::Agent("scout".to_owned())]);
+    let mut running = program.launch(plan()).await.unwrap();
+    running.deliver(tend_programs::Delivery::prompt("look into this")).await.unwrap();
+    let mut heard = Vec::new();
+    while heard.last() != Some(&ProgramEvent::TurnEnded) {
+        heard.push(running.events().next().await.unwrap());
+    }
+    program.report("scout");
+    running.events().next().await.unwrap();
+    let mut recorder = Recorder::new(program.name(), "0.0.0", Scenario::Subagent, Vec::new());
+    program.traffic().into_iter().for_each(|traffic| recorder.keep(traffic));
+    let events = replay(&program, &recorder.recording(b.fake.world.clock.wall()));
+    let (shown, remote) = driven(true, Interrupt::Accepted);
+    let turns = conversations(b.fake.world.clone()).start(SessionId::parse("s-calm-otter").unwrap(), shown).await;
+    remote.send(events.clone()).await;
+    recorder.expect(events, turns.page(Cursor::Recent).rows).unwrap();
+    recorder.recording(b.fake.world.clock.wall())
+}
+
+// traces: D5 test "The assembler turns each recorded C6 scenario's semantic events into the scenario's expected transcript, for every program"
+#[tokio::test]
+async fn each_recorded_scenario_assembles_into_its_expected_transcript_for_every_program() {
+    let b = bench();
+    let fake = fake_subagent_recording(&b).await;
+    assert_eq!(fake.transcript.iter().map(shown).collect::<Vec<_>>(), ["Agent: On it.", "board Done", "agent Done"]);
+
+    for recording in std::iter::once(fake).chain(recorded()) {
+        let made = assemble(&recording.events, recording.recorded);
+        assert_eq!(made, recording.transcript, "{} {:?}", recording.program, recording.scenario);
+    }
 }
 
 /// Files that count the reads they serve, and can refuse to list a folder.
@@ -521,7 +739,7 @@ async fn resting(turns: usize) -> (Turns, Arc<Counting>, Vec<String>) {
     let counting = Arc::new(Counting { files: b.fake.files.clone(), reads: AtomicUsize::new(0), unlistable: false });
     let world = World { files: counting.clone(), ..b.fake.world.clone() };
     let (running, _program) = driven(true, Interrupt::Accepted);
-    let again = Conversations::new(world, ROOT).start(session(), running).await;
+    let again = conversations(world).start(session(), running).await;
     (again, counting, written)
 }
 
@@ -643,7 +861,7 @@ async fn a_session_whose_folder_cannot_be_read_keeps_its_rows_in_memory_and_over
     b.fake.world.files.write_atomic(&first, Bytes::from_static(b"kept")).await.unwrap();
     let files = Arc::new(Counting { files: b.fake.files.clone(), reads: AtomicUsize::new(0), unlistable: true });
     let (running, _program) = driven(true, Interrupt::Accepted);
-    let turns = Conversations::new(World { files, ..b.fake.world.clone() }, ROOT).start(session(), running).await;
+    let turns = conversations(World { files, ..b.fake.world.clone() }).start(session(), running).await;
 
     turns.deliver(person("go")).await;
 

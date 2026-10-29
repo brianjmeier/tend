@@ -1,6 +1,7 @@
 //! The one assembler: every program's semantic events become transcript rows here. It mints each
 //! row's cursor and each tool call's id, opens and closes items, keeps rows in the order their
-//! items opened, and drops what a program repeats or names out of turn.
+//! items opened, and drops what a program repeats or names out of turn. A turn whose program still
+//! runs one of its own agents stays open past the program's turn end, until the last one reports.
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,13 +14,51 @@ use crate::Row;
 pub(crate) struct Assembler {
     open: HashMap<ItemRef, usize>,
     closed: HashSet<ItemRef>,
+    /// The program's own agents still at work.
+    agents: HashSet<ItemRef>,
+    /// The program ended its turn, or itself.
+    over: bool,
+}
+
+/// The rows the one assembler makes of a run's events, each stamped `at`: what a recording's
+/// transcript holds, so a replay compares against it.
+pub fn assemble(events: &[ProgramEvent], at: At) -> Vec<Row> {
+    let (mut assembler, mut rows) = (Assembler::default(), Vec::new());
+    for event in events {
+        assembler.read(&mut rows, event, at);
+        if assembler.resting() {
+            assembler.rest(&mut rows);
+        }
+    }
+    rows
 }
 
 impl Assembler {
+    /// The turn rests: the program ended it and none of its agents still run.
+    pub(crate) fn resting(&self) -> bool {
+        self.over && self.agents.is_empty()
+    }
+
+    /// One of the program's agents still runs, so words go into its turn.
+    pub(crate) fn holding(&self) -> bool {
+        !self.agents.is_empty()
+    }
+
     /// Reads one event into `rows`, answering the rows it finished.
     pub(crate) fn read(&mut self, rows: &mut Vec<Row>, event: &ProgramEvent, at: At) -> Vec<usize> {
         match event {
+            ProgramEvent::TurnStarted => {
+                self.over = false;
+                Vec::new()
+            }
+            ProgramEvent::TurnEnded => {
+                self.over = true;
+                Vec::new()
+            }
             ProgramEvent::ItemOpened { item, kind } if !self.open.contains_key(item) && !self.closed.contains(item) => {
+                if let ItemKind::Agent { .. } = kind {
+                    self.agents.insert(item.clone());
+                }
                 self.open.insert(item.clone(), rows.len());
                 let opened = opened(rows.len(), kind);
                 rows.push(row(rows.len(), opened, at));
@@ -35,6 +74,8 @@ impl Assembler {
             ProgramEvent::SessionReset => vec![note(rows, ConversationPartNoteNote::Compaction, "The conversation's context started over.", at)],
             ProgramEvent::ModelRefused(refusal) => vec![note(rows, ConversationPartNoteNote::Error, refused(refusal), at)],
             ProgramEvent::Exited { code } => {
+                self.over = true;
+                self.agents.clear();
                 let words = code.map_or_else(|| "The program ended.".to_owned(), |code| format!("The program ended with code {code}."));
                 vec![note(rows, ConversationPartNoteNote::System, &words, at)]
             }
@@ -44,6 +85,8 @@ impl Assembler {
 
     /// Closes every item its turn left open, as the turn rests: a tool or command still running then did not finish.
     pub(crate) fn rest(&mut self, rows: &mut [Row]) -> Vec<usize> {
+        self.over = false;
+        self.agents.clear();
         let mut left: Vec<(ItemRef, usize)> = self.open.drain().collect();
         left.sort_by_key(|(_, n)| *n);
         left.into_iter()
@@ -57,6 +100,7 @@ impl Assembler {
 
     fn close(&mut self, rows: &mut [Row], item: &ItemRef, outcome: &ItemOutcome) -> Option<usize> {
         let n = self.open.remove(item)?;
+        self.agents.remove(item);
         self.closed.insert(item.clone());
         match outcome {
             ItemOutcome::Done => set_state(&mut rows[n], ConversationPartToolState::Done, None),
@@ -97,6 +141,7 @@ fn opened(n: usize, kind: &ItemKind) -> (ConversationItemRole, ConversationPart)
         ItemKind::Message => (ConversationItemRole::Agent, ConversationPart::Text { text: String::new() }),
         ItemKind::Tool { tool: name } => (ConversationItemRole::Tool, tool(name, None)),
         ItemKind::Command { line } => (ConversationItemRole::Tool, tool("command", Some(serde_json::json!({ "line": line })))),
+        ItemKind::Agent { name } => (ConversationItemRole::Tool, tool("agent", Some(serde_json::json!({ "name": name })))),
     }
 }
 

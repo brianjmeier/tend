@@ -2,27 +2,34 @@
 //! machine and its transcript. The task is the only place a turn starts, so a stop is checked at
 //! every dispatch rather than latched on each path (KI-1). One assembler makes the transcript of
 //! every program's semantic events; each finished row is written once, as its own file under the
-//! session's folder, and kept in memory, so a page never touches the disk.
+//! session's folder, and kept in memory, so a page never touches the disk. A program switch lands
+//! between turns and settles within its deadline, or the session stays where it was.
 
 mod assembler;
 mod conversation;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::channel::{mpsc, oneshot};
-use futures::future::ready;
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
-use tend_programs::{BoxFuture, Hand, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent, TurnEvents, World};
+use tend_programs::{BoxFuture, Hand, LaunchRefusal, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent, TurnEvents, World};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
+use tokio::sync::mpsc::{UnboundedSender, WeakUnboundedSender, unbounded_channel};
+
+pub use assembler::assemble;
 
 /// One row of a transcript, as the wire carries it.
 pub type Row = ConversationTranscriptRow;
 
 /// How long a refused interrupt is given before it is sent again and its turn is put to rest.
 pub const STOP_GRACE: Duration = Duration::from_secs(5);
+
+/// How long a program switch has to settle before the session stays where it was.
+pub const SWITCH_DEADLINE: Duration = Duration::from_secs(60);
 
 /// How many rows a page holds.
 pub const PAGE: usize = 50;
@@ -62,6 +69,13 @@ pub enum Delivered {
 pub enum Wait {
     /// The conversation was stopped; the person's own words or Continue start the next turn.
     Stopped,
+    /// Its program is being switched; the words follow wherever the switch leaves the session.
+    Switching,
+}
+
+/// Launches a session's program on a new route, as a switch asks.
+pub trait Launcher: Send + Sync {
+    fn launch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>>;
 }
 
 /// What a stop answers at once: whether a turn was running, and the person's queued words it took
@@ -104,6 +118,7 @@ enum Command {
     Deliver(Delivery, oneshot::Sender<Delivered>),
     Stop(Hand, oneshot::Sender<Stopped>),
     Resume(oneshot::Sender<()>),
+    Switch(Route, oneshot::Sender<Result<(), Refusal>>),
 }
 
 /// Every conversation this daemon runs, and the turn events of all of them.
@@ -111,23 +126,34 @@ enum Command {
 pub struct Conversations {
     world: World,
     root: PathBuf,
+    launcher: Arc<dyn Launcher>,
     listeners: Arc<Mutex<Vec<Listener>>>,
+    /// Each running conversation's task, held weakly so the task ends with its last `Turns`.
+    tasks: Arc<Mutex<HashMap<SessionId, WeakUnboundedSender<Command>>>>,
 }
 
 impl Conversations {
-    /// Each session's rows live in their own folder under `root`.
-    pub fn new(world: World, root: impl Into<PathBuf>) -> Conversations {
-        Conversations { world, root: root.into(), listeners: Arc::default() }
+    /// Each session's rows live in their own folder under `root`; `launcher` carries out switches.
+    pub fn new(world: World, root: impl Into<PathBuf>, launcher: Arc<dyn Launcher>) -> Conversations {
+        Conversations { world, root: root.into(), launcher, listeners: Arc::default(), tasks: Arc::default() }
     }
 
     /// Starts the conversation's task once it has read the rows its session already has.
     pub async fn start(&self, id: SessionId, running: Box<dyn Running>) -> Turns {
         let transcript = Arc::new(Mutex::new(Transcript::default()));
-        let (commands, inbox) = mpsc::unbounded();
+        let (commands, inbox) = unbounded_channel();
+        self.register(&id, &commands);
         let folder = self.root.join(id.as_str());
         let task = conversation::Conversation::load(id, running, self.clone(), folder, transcript.clone()).await;
         tokio::spawn(task.run(inbox));
         Turns { commands, transcript }
+    }
+
+    /// Where a switch finds the session's task; tasks whose conversations ended are forgotten.
+    fn register(&self, id: &SessionId, commands: &UnboundedSender<Command>) {
+        let mut tasks = lock(&self.tasks);
+        tasks.retain(|_, task| task.strong_count() > 0);
+        tasks.insert(id.clone(), commands.downgrade());
     }
 
     fn send(&self, s: &SessionId, event: TurnEvent) {
@@ -142,17 +168,20 @@ impl TurnEvents for Conversations {
         events.boxed()
     }
 
-    // shortcut: a switch needs a launcher for the new route, which `start` is not given; carry it as a delivery in wave 1.
-    fn switch(&self, s: &SessionId, _to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
-        let why = format!("{s} cannot switch programs yet");
-        ready(Err(Refusal { kind: RefusalKind::Unreachable, why })).boxed()
+    /// Lands once the running turn rests, and answers once the switch settled or its deadline passed.
+    fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
+        let gone = Refusal { kind: RefusalKind::Gone, why: format!("{s} has no conversation here") };
+        let (answer, answered) = oneshot::channel();
+        let task = lock(&self.tasks).get(s).and_then(WeakUnboundedSender::upgrade);
+        let sent = task.is_some_and(|task| task.send(Command::Switch(to, answer)).is_ok());
+        async move { if sent { answered.await.unwrap_or(Err(gone)) } else { Err(gone) } }.boxed()
     }
 }
 
 /// A handle on one conversation; every clone reaches the same task.
 #[derive(Clone)]
 pub struct Turns {
-    commands: mpsc::UnboundedSender<Command>,
+    commands: UnboundedSender<Command>,
     transcript: Arc<Mutex<Transcript>>,
 }
 
@@ -174,7 +203,7 @@ impl Turns {
     /// The task's answer, or `ended` once the task is gone.
     async fn ask<T>(&self, command: impl FnOnce(oneshot::Sender<T>) -> Command, ended: T) -> T {
         let (answer, answered) = oneshot::channel();
-        match self.commands.unbounded_send(command(answer)) {
+        match self.commands.send(command(answer)) {
             Ok(()) => answered.await.unwrap_or(ended),
             Err(_) => ended,
         }

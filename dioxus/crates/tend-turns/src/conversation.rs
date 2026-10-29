@@ -5,14 +5,16 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use futures::StreamExt;
-use futures::channel::{mpsc, oneshot};
+use futures::channel::oneshot;
 use futures::future::pending;
-use tend_programs::{BoxFuture, DeliveryFault, Hand, Interrupt, ProgramEvent, Refusal, RefusalKind, Running, SessionId, TurnEvent};
+use futures::{FutureExt, StreamExt};
+use tend_programs::{BoxFuture, DeliveryFault, Hand, Interrupt, LaunchRefusal, ProgramEvent, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent};
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote, Letter, LetterContent, LetterSender, Said};
+use tend_world::Instant;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::assembler::{self, Assembler};
-use crate::{Command, Conversations, Delivered, Delivery, Row, STOP_GRACE, Stopped, Transcript, Wait, When, lock};
+use crate::{Command, Conversations, Delivered, Delivery, Row, STOP_GRACE, SWITCH_DEADLINE, Stopped, Transcript, Wait, When, lock};
 
 enum Turn {
     Idle,
@@ -33,6 +35,17 @@ enum Next {
     Command(Option<Command>),
     Event(Option<ProgramEvent>),
     Grace,
+    Landed(Landing),
+}
+
+type Landing = Result<Box<dyn Running>, String>;
+
+/// A program switch: asked, then landing once no turn runs.
+struct Switch {
+    to: Route,
+    answer: oneshot::Sender<Result<(), Refusal>>,
+    /// The launch raced against its deadline, from when it began.
+    landing: Option<(Instant, BoxFuture<'static, Landing>)>,
 }
 
 pub(crate) struct Conversation {
@@ -50,6 +63,7 @@ pub(crate) struct Conversation {
     stopped: bool,
     queue: VecDeque<Delivery>,
     grace: Option<BoxFuture<'static, ()>>,
+    switch: Option<Switch>,
     gone: bool,
 }
 
@@ -67,6 +81,13 @@ fn refused(fault: DeliveryFault) -> Delivered {
 async fn wait(grace: &mut Option<BoxFuture<'static, ()>>) {
     match grace {
         Some(sleep) => sleep.await,
+        None => pending().await,
+    }
+}
+
+async fn land(switch: &mut Option<Switch>) -> Landing {
+    match switch.as_mut().and_then(|switch| switch.landing.as_mut()) {
+        Some((_, landing)) => landing.await,
         None => pending().await,
     }
 }
@@ -113,18 +134,20 @@ impl Conversation {
             stopped: false,
             queue: VecDeque::new(),
             grace: None,
+            switch: None,
             gone: false,
         }
     }
 
-    pub(crate) async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
+    pub(crate) async fn run(mut self, mut inbox: UnboundedReceiver<Command>) {
         loop {
             let next = {
                 let mut events = self.running.events();
                 tokio::select! {
                     biased;
-                    command = inbox.next() => Next::Command(command),
+                    command = inbox.recv() => Next::Command(command),
                     () = wait(&mut self.grace) => Next::Grace,
+                    landed = land(&mut self.switch) => Next::Landed(landed),
                     event = events.next(), if !self.gone => Next::Event(event),
                 }
             };
@@ -140,6 +163,8 @@ impl Conversation {
                     self.dispatch().await;
                     let _ = answer.send(());
                 }
+                Next::Command(Some(Command::Switch(to, answer))) => self.ask_switch(to, answer),
+                Next::Landed(landed) => self.landed(landed).await,
                 Next::Grace => {
                     let _ = self.running.stop().await;
                     self.rest().await;
@@ -151,7 +176,8 @@ impl Conversation {
     }
 
     async fn deliver(&mut self, d: Delivery) -> Delivered {
-        if self.gone {
+        let switching = self.switch.is_some() && matches!(self.turn, Turn::Idle);
+        if self.gone && !switching {
             return Delivered::Refused(gone());
         }
         if d.from == Hand::Person {
@@ -159,11 +185,16 @@ impl Conversation {
             self.hub.send(&self.id, TurnEvent::PersonSaid);
         }
         match (&self.turn, d.when) {
+            (Turn::Idle, _) if switching => {
+                self.queue.push_back(d);
+                Delivered::Held(Wait::Switching)
+            }
             (Turn::Idle, _) if self.stopped => {
                 self.queue.push_back(d);
                 Delivered::Held(Wait::Stopped)
             }
             (Turn::Idle, _) => self.prompt(d).await,
+            (Turn::Running(_), _) if self.assembler.holding() => self.steer(d).await,
             (Turn::Running(_), When::Steer) => self.steer(d).await,
             (Turn::Running(_), When::Queue) => {
                 self.queue.push_back(d);
@@ -240,7 +271,7 @@ impl Conversation {
 
     async fn read(&mut self, event: ProgramEvent) {
         match &event {
-            ProgramEvent::TurnStarted => return self.started().await,
+            ProgramEvent::TurnStarted => self.started().await,
             ProgramEvent::ItemOpened { .. } => {
                 if let Turn::Running(live) = &mut self.turn {
                     live.output = true;
@@ -255,7 +286,7 @@ impl Conversation {
             self.assembler.read(&mut transcript.rows, &event, self.hub.world.clock.wall())
         };
         self.write(finished).await;
-        if matches!(event, ProgramEvent::TurnEnded | ProgramEvent::Exited { .. }) {
+        if self.assembler.resting() {
             self.rest().await;
         }
     }
@@ -294,11 +325,66 @@ impl Conversation {
             self.grace = None;
             self.hub.send(&self.id, TurnEvent::Ended);
         }
+        self.begin_switch();
+        self.dispatch().await;
+    }
+
+    /// One switch at a time; it begins at once between turns, else when the running turn rests.
+    fn ask_switch(&mut self, to: Route, answer: oneshot::Sender<Result<(), Refusal>>) {
+        if self.switch.is_some() {
+            let _ = answer.send(Err(Refusal { kind: RefusalKind::Invalid, why: "the program is already being switched".to_owned() }));
+            return;
+        }
+        self.switch = Some(Switch { to, answer, landing: None });
+        if let Turn::Idle = self.turn {
+            self.begin_switch();
+        }
+    }
+
+    fn begin_switch(&mut self) {
+        let Some(switch) = self.switch.as_mut().filter(|switch| switch.landing.is_none()) else { return };
+        let (launcher, id, to) = (self.hub.launcher.clone(), self.id.clone(), switch.to.clone());
+        let now = self.hub.world.clock.now();
+        let deadline = self.hub.world.timers.sleep_until(now + SWITCH_DEADLINE);
+        let landing = async move {
+            tokio::select! {
+                launched = launcher.launch(&id, to) => launched.map_err(|(LaunchRefusal::Missing(why) | LaunchRefusal::Invalid(why))| why),
+                () = deadline => Err(format!("no answer within {} seconds", SWITCH_DEADLINE.as_secs())),
+            }
+        };
+        switch.landing = Some((now, landing.boxed()));
+    }
+
+    /// A settled switch replaces the program; one that did not leaves the session on its prior
+    /// program, or stalled when that program is gone. The launch is dropped either way, so held words
+    /// follow that state and never reach a late launch.
+    async fn landed(&mut self, landed: Landing) {
+        let Some(Switch { to, answer, landing }) = self.switch.take() else { return };
+        match landed {
+            Ok(running) => {
+                self.running = running;
+                self.gone = false;
+                self.assembler = Assembler::default();
+                self.hub.send(&self.id, TurnEvent::Switched(to));
+                let _ = answer.send(Ok(()));
+            }
+            Err(why) => {
+                let why = format!("The switch to {} did not settle: {why}", to.program);
+                let n = assembler::note(&mut lock(&self.transcript).rows, ConversationPartNoteNote::Error, &why, self.hub.world.clock.wall());
+                self.write(vec![n]).await;
+                if self.gone {
+                    let now = self.hub.world.clock.now();
+                    let began = landing.map_or(now, |(began, _)| began);
+                    self.hub.send(&self.id, TurnEvent::Stalled { silent_for: now.since(began) });
+                }
+                let _ = answer.send(Err(Refusal { kind: RefusalKind::Unreachable, why }));
+            }
+        }
         self.dispatch().await;
     }
 
     async fn dispatch(&mut self) {
-        if self.stopped || self.gone || matches!(self.turn, Turn::Running(_)) {
+        if self.stopped || self.gone || self.switch.is_some() || matches!(self.turn, Turn::Running(_)) {
             return;
         }
         if let Some(next) = self.queue.pop_front() {
