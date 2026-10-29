@@ -176,7 +176,7 @@ describe("assignment identity in filed reports", () => {
 describe("the reports workers filed", () => {
 	test("wait on disk until the tick that takes them, in the order filed, one session's never another's — and a station reloaded meanwhile finds them still there", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const io = { next: stationIoFixture().io.newId, file: mailboxFiles };
+		const io = { next: stationIoFixture().io.newId, file: mailboxFiles, log: () => {}, now: () => 0 };
 		const mailbox = mailboxOf<Report>(path, io);
 		await Promise.all([
 			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?", options: [], prepared: { kind: "nothing" } }),
@@ -193,7 +193,7 @@ describe("the reports workers filed", () => {
 
 	test("a report remains on disk until its settled id is acknowledged, including after a reload", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const io = { next: stationIoFixture().io.newId, file: mailboxFiles };
+		const io = { next: stationIoFixture().io.newId, file: mailboxFiles, log: () => {}, now: () => 0 };
 		const mailbox = mailboxOf<Report>(path, io);
 		await mailbox.file("reviewer", { kind: "failed", reason: "first" });
 		await mailbox.file("reviewer", { kind: "failed", reason: "second" });

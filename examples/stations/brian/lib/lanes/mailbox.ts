@@ -1,9 +1,12 @@
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile, rename } from "node:fs/promises";
+
+import { writeDurableText } from "../durable-file";
+import { parseJsonFile } from "../json-file";
+import { messageOf } from "../errors";
 
 type FiledReport<R> = { id?: string; session: string; report: R };
-export type MailboxFile = { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void> };
+export type MailboxFile = { read: (path: string) => Promise<string | null>; write: (path: string, text: string) => Promise<void>; moveAside: (path: string, to: string) => Promise<void> };
 export const mailboxFiles: MailboxFile = {
 	read: async (path) => {
 		try { return await readFile(path, "utf8"); }
@@ -12,10 +15,18 @@ export const mailboxFiles: MailboxFile = {
 			throw error;
 		}
 	},
-	write: async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); },
+	write: writeDurableText,
+	moveAside: rename,
+};
+const TRAILING_NULS = /\0+$/;
+const isMailbox = <R>(entries: unknown): entries is FiledReport<R>[] => Array.isArray(entries) && entries.every((entry) => typeof entry === "object" && entry !== null && typeof entry.session === "string" && entry.session.length > 0 && "report" in entry && (entry.id === undefined || (typeof entry.id === "string" && entry.id.length > 0)));
+const entriesIn = <R>(path: string, text: string): FiledReport<R>[] => {
+	const entries = parseJsonFile(path, text);
+	if (!isMailbox<R>(entries)) throw new Error(`${path} is not a report mailbox`);
+	return entries;
 };
 export type Mailbox<R> = ReturnType<typeof mailboxOf<R>>;
-export const mailboxOf = <R>(path: string, io: { next: () => string; file: MailboxFile }) => {
+export const mailboxOf = <R>(path: string, io: { next: () => string; file: MailboxFile; log: (line: string) => void; now: () => number }) => {
 	let chain: Promise<unknown> = Promise.resolve();
 	const serially = <T>(work: () => Promise<T>): Promise<T> => {
 		const next = chain.then(work, work);
@@ -25,9 +36,21 @@ export const mailboxOf = <R>(path: string, io: { next: () => string; file: Mailb
 	const readAll = async (): Promise<FiledReport<R>[]> => {
 		const text = await io.file.read(path);
 		if (text === null) return [];
-		const entries: unknown = JSON.parse(text);
-		if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === "object" && entry !== null && typeof entry.session === "string" && entry.session.length > 0 && "report" in entry && (entry.id === undefined || (typeof entry.id === "string" && entry.id.length > 0)))) throw new Error("Invalid report mailbox");
-		return entries as FiledReport<R>[];
+		const trimmed = text.replace(TRAILING_NULS, "");
+		let entries: FiledReport<R>[];
+		try {
+			entries = entriesIn<R>(path, trimmed);
+		} catch (error) {
+			const aside = `${path}.unreadable-${new Date(io.now()).toISOString().replace(/[:.]/g, "-")}`;
+			await io.file.moveAside(path, aside);
+			io.log(`${messageOf(error)}; moved it aside to ${aside}, and the mailbox starts empty.`);
+			throw new Error(`${messageOf(error)}; it was moved aside to ${aside}, and the mailbox starts empty.`);
+		}
+		if (trimmed.length < text.length) {
+			await io.file.write(path, trimmed);
+			io.log(`${path} ended in ${text.length - trimmed.length} NUL bytes after its JSON; repaired it to the JSON alone.`);
+		}
+		return entries;
 	};
 	const writeAll = async (filed: FiledReport<R>[]) => io.file.write(path, JSON.stringify(filed, null, 2));
 	const nextId = (filed: FiledReport<R>[]) => {

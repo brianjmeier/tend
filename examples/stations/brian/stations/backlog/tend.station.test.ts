@@ -3,7 +3,7 @@ import { stationIoFixture } from "../../testing/station-io";
 
 import { afterEach, expect, test } from "bun:test"
 import { DUE_DATES } from "./due-dates"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -482,7 +482,10 @@ test("a scope file from before keeps its selection as the scope, reshaped in pla
   expect(JSON.parse(readFileSync(scopePath(state), "utf8"))).toEqual({ version: 2, scope: selected })
 })
 
-test("a worker's report waits on disk until the tick that takes it: a station built again over the same state root settles it, and the worker is not counted as quit", async () => {
+test.each([
+  ["as written", (_path: string) => {}],
+  ["torn by a kill mid-write, NUL bytes after its JSON", (path: string) => { appendFileSync(path, "\0".repeat(10790)) }],
+])("a worker's report waits on disk until the tick that takes it: a station built again over the same state root settles it %s, and the worker is not counted as quit", async (_case, tear) => {
   const f = await fixture()
   await f.loop()
   await f.invoke("spec", { id: "THE-1" })
@@ -490,6 +493,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file" }, agentCaller(spec.id))
   f.kit.rest(spec.id)
+  tear(join(f.state, "tend", "backlog", "backlog.reports.json"))
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product", dueDates: DUE_DATES }, { environment: { XDG_STATE_HOME: f.state }, checkoutExists: async () => true, now: () => NOW,
     workers: { workspacesFor: () => f.workspaces },

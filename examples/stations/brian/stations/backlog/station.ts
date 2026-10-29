@@ -173,7 +173,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const { within, current } = activationScopeOf<Activation>("Backlog")
 
-  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles })
+  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: (line) => logLine(line), now })
   const deskTicketsHeld = deskTickets(now, DESK_TICKETS_FRESH_MS)
   const logLine = (line: string) => console.error(`[${stationId}] ${line}`)
   const sourceOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now, log: logLine }) : seams.tickets(tend))

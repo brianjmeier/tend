@@ -251,6 +251,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   take once: a posted review must not be posted twice after a crash. Filing,
   taking and acknowledging serialize
   over the same disk page; a reload keeps unacknowledged work.
+  It is replaced whole through a synced temporary file, never written in
+  place. A mailbox torn to NUL bytes after its JSON reads as that JSON and
+  is repaired; one that does not read is moved aside under a dated name, and
+  the mailbox starts empty.
 
 ## What a lane may say about itself
 

@@ -419,7 +419,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await commits
     const text = await io.file.read(io.settings.statePath)
     if (text === null) return
-    const loaded = decodeState<D, W, K, L, C>(text, { ...spec.state, switches: spec.switches })
+    const loaded = decodeState<D, W, K, L, C>(text, { ...spec.state, path: io.settings.statePath, switches: spec.switches })
     state = { ...state, memories: loaded.memories, switches: loaded.switches, engine: loaded.engine }
   }
 

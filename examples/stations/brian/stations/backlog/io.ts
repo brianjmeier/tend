@@ -1,5 +1,5 @@
 
-import { mkdir, readFile, writeFile } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 
 import type { StationProps, Tend } from "tend"
@@ -31,7 +31,7 @@ import type { TicketSource } from "./sources/contract"
 import { decodeStacks, stacksOf } from "./stacks"
 import { buildsOf, decodeBuilds } from "./builds"
 import { decodeOwedSpecs, owedSpecsOf } from "./owed-specs"
-import { loadDurableFileSync, saveDurableFile } from "./lib/durable-file"
+import { loadDurableFileSync, saveDurableFile, writeDurableText } from "./lib/durable-file"
 
 const STACKS_FILE = "backlog.proposals.json"
 const BUILDS_FILE = "backlog.builds-once-specced.json"
@@ -139,10 +139,7 @@ export const backlogIo = (world: IoWorld): Io => {
       read: async (path) => {
         try { return await readFile(path, "utf8") } catch { return null }
       },
-      write: async (path, text) => {
-        await mkdir(dirname(path), { recursive: true })
-        await writeFile(path, text)
-      },
+      write: writeDurableText,
       exists: world.checkoutExists,
     },
     conditions: {

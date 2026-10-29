@@ -2,6 +2,7 @@
 import type { TurnEnd } from "tend"
 
 import { decodeLedger, type Ledger } from "../rules-engine"
+import { parseJsonFile } from "../json-file"
 import type { Said } from "./lane"
 import { githubOutageOf, isGithubOutage } from "../errors"
 import { isSameRef } from "../same-ref"
@@ -440,10 +441,10 @@ const heardIn = (value: unknown): HeardWords | null => {
   throw new Error("Invalid lane heard words")
 }
 
-export type StateSpec<W extends string, K extends Key> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[] }
+export type StateSpec<W extends string, K extends Key> = { name: string; path: string; version: number; keyOf: (key: string) => K; switches: readonly W[] }
 
 export const decodeState = <D, W extends string, K extends Key, L extends string = string, C extends string = string>(text: string, spec: StateSpec<W, K>): { memories: Map<K, Memory<D, L, C>>; switches: Switches<W>; engine: Ledger } => {
-  const raw = JSON.parse(text) as PersistedState<D, W>
+  const raw = parseJsonFile(spec.path, text) as PersistedState<D, W>
   if (raw.version > spec.version) throw new Error(`${spec.name} is version ${raw.version}; this build reads ${spec.version}`)
   if (raw.engine === undefined) throw new Error(`${spec.name} was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename ${spec.name} away and start this one again.`)
   const engine = decodeLedger(raw.engine)

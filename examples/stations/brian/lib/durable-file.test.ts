@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { restoringReader, saveDurableFile, saveDurableFileSync } from "./durable-file";
+import { restoringReader, saveDurableFile, saveDurableFileSync, writeDurableText } from "./durable-file";
 
 const roots: string[] = [];
 const freshRoot = (): string => {
@@ -71,4 +71,16 @@ test("a missing file is the record's empty value, said nowhere", async () => {
 	const lines: string[] = [];
 	expect(await restoringReader(join(freshRoot(), "none.json"), counted, (line) => lines.push(line))()).toEqual([]);
 	expect(lines).toEqual([]);
+});
+
+test("durable text replaces the file whole through a renamed temporary file, private, and leaves no temporary behind", async () => {
+	const directory = join(freshRoot(), "backlog");
+	const path = join(directory, "backlog.json");
+	await writeDurableText(path, "x".repeat(4096));
+	const before = statSync(path).ino;
+	await writeDurableText(path, "[]");
+	expect(readFileSync(path, "utf8")).toBe("[]");
+	expect(statSync(path).ino).not.toBe(before);
+	expect(modeOf(path)).toBe(0o600);
+	expect(readdirSync(directory)).toEqual(["backlog.json"]);
 });

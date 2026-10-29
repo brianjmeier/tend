@@ -89,7 +89,7 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null, signal: new AbortController().signal });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx() }), {
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles, log: () => {}, now: () => 0 }), () => ({ tend, ctx: ctx() }), {
 		now: clock.now, pause: () => new Promise(() => {}), githubLine: profile.execution.githubLine, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true,
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };

@@ -5,7 +5,7 @@ import { begin, emptyLedger } from "../rules-engine"
 import { asReported, decodeState, emptyMemory, encodeState, givenUpAt, hasGivenUp, hasLaneGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
-const SPEC = { name: "prs.json", version: 5, keyOf: Number, switches: ["fixing", "reviewing"] as const }
+const SPEC = { name: "prs.json", path: "/state/prs.json", version: 5, keyOf: Number, switches: ["fixing", "reviewing"] as const }
 
 const session = (id: string, running = false): Session => ({ id, running, heldBy: null, checkout: `/clones/${id}`, startedAt: 1, lastActiveAt: 2 })
 
@@ -20,6 +20,11 @@ describe("today's file", () => {
     expect(memories.get(7)).toEqual(memory)
     expect(memories.get(7)!).toMatchObject({ sessions: { fix: session("fixer") }, handled: { fix: "h1" }, landing: { by: "fix", stamp: "h1", land: false, why: "touches the deadline migration" }, mutedAt: "h1" })
     expect(switches).toEqual({ fixing: "on", reviewing: "off" })
+  })
+
+  test("lane state that does not parse is refused naming its file and the byte where the JSON stops", () => {
+    const text = encodeState(5, new Map(), { fixing: "on", reviewing: "off" }, emptyLedger())
+    expect(() => decodeState(`${text}\0\0`, SPEC)).toThrow(`/state/prs.json is not JSON at byte ${Buffer.byteLength(text)}`)
   })
 
   test("a question keeps its text and options; one written before it carried options reads with none, and one without text is refused", () => {

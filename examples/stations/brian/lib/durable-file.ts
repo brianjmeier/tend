@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import { messageOf } from "./errors";
@@ -57,6 +57,27 @@ const oneSaveAtATime = <T>(path: string, save: () => Promise<T>): Promise<T> => 
 };
 
 const serialized = <T>(value: T): string => `${JSON.stringify(value, null, 2)}\n`;
+
+const replaceWhole = async (path: string, text: string): Promise<void> => {
+	const paths = pathsFor(path);
+	await mkdir(paths.directory, { recursive: true, mode: 0o700 });
+	try {
+		const handle = await open(paths.temporary, "w", 0o600);
+		try {
+			await handle.writeFile(text, "utf8");
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+		await rename(paths.temporary, path);
+	} catch (error) {
+		await rm(paths.temporary, { force: true });
+		throw error;
+	}
+};
+
+export const writeDurableText = (path: string, text: string): Promise<void> =>
+	oneSaveAtATime(path, () => replaceWhole(path, text));
 
 export const loadDurableFile = async <T>(
 	path: string,
@@ -118,14 +139,12 @@ export const restoringReader = <T>(path: string, decoder: DurableFileDecoder<T>,
 
 export const saveDurableFile = <T>(path: string, value: T): Promise<void> =>
 	oneSaveAtATime(path, async () => {
-		const paths = pathsFor(path);
-		await mkdir(paths.directory, { recursive: true, mode: 0o700 });
+		await mkdir(dirname(path), { recursive: true, mode: 0o700 });
 		try {
-			await copyFile(path, paths.backup);
+			await copyFile(path, backupOf(path));
 		} catch {
 		}
-		await writeFile(paths.temporary, serialized(value), { encoding: "utf8", mode: 0o600 });
-		await rename(paths.temporary, path);
+		await replaceWhole(path, serialized(value));
 	});
 
 export const saveDurableFileSync = <T>(path: string, value: T): void => {
