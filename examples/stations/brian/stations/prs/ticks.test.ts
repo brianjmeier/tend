@@ -4153,6 +4153,16 @@ describe("a PR whose manual fix is bound", () => {
 		expect(started(tend).map((event) => event.pr)).toEqual([3044, 3044]);
 		expect(started(tend)[1]!.goal).not.toContain("Fix PR");
 	});
+
+	test("errors saved before card refusals moved to the roster, and a dead worker's once its lane holds nothing, show no red line after a reload", async () => {
+		const tend = await standing({ prs: [mine(3605), mine(3837), mine(3900)] });
+		await tend.tick();
+		await tend.rebootRemembering(3605, (memory) => ({ ...memory, actionError: "Could not draw the worker card of sess-gone: The station \"prs\" was reloaded; this handle belongs to a retired activation." }));
+		await tend.rebootRemembering(3837, (memory) => ({ ...memory, actionError: "#3837's fix worker died; its work was let go." }));
+		await tend.rebootRemembering(3900, (memory) => ({ ...memory, actionError: "The rebase was pushed, but the PR was not marked ready." }));
+		await tend.tick();
+		expect([3605, 3837, 3900].map((number) => row(tend, number).refusal)).toEqual([null, null, "The rebase was pushed, but the PR was not marked ready."]);
+	});
 });
 
 describe("station trouble the station recovers from or hands on", () => {

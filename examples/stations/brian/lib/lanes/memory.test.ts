@@ -79,6 +79,27 @@ describe("today's file", () => {
     expect(() => decodeState(JSON.stringify(modern), SPEC)).toThrow("Unknown persisted lane assignment")
   })
 
+  test("a worker-card refusal saved in actionError before card errors moved to the roster reads as no error; other errors stay", () => {
+    const card = "Could not draw the worker card of sess-x: The station \"prs\" was reloaded; this handle belongs to a retired activation."
+    const other = "The rebase was pushed, but the PR was not marked ready."
+    const text = encodeState(5, new Map([[7, { ...emptyMemory(), actionError: card }], [8, { ...emptyMemory(), actionError: other }]]), { fixing: "on", reviewing: "off" }, emptyLedger())
+    const { memories } = decodeState(text, SPEC)
+    expect(memories.get(7)?.actionError).toBeNull()
+    expect(memories.get(8)?.actionError).toBe(other)
+  })
+
+  test("a saved dead-worker error reads as no error once its lane holds nothing; with its worker running it stays", () => {
+    const died = "#7's fix worker died; its work was let go."
+    const begun = begin(emptyLedger(), { route: "7:fix", scope: "h1", ids: ["A"] })
+    const letGo: Memory<null, Lane> = { ...emptyMemory(), actionError: died, sessions: { fix: session("fixer") }, bindings: { fix: { sessionId: "fixer", assignmentId: begun.assignment.id, phase: "completed" } } }
+    const running: Memory<null, Lane> = { ...emptyMemory(), actionError: died, sessions: { fix: session("fixer", true) } }
+    const reserved: Memory<null, Lane> = { ...emptyMemory(), actionError: died, reserved: { fix: begun.assignment.id } }
+    const bound: Memory<null, Lane> = { ...emptyMemory(), actionError: died, bindings: { fix: { sessionId: "fixer", assignmentId: begun.assignment.id, phase: "running" } } }
+    const text = encodeState(5, new Map([[7, letGo], [8, running], [9, reserved], [10, bound]]), { fixing: "on", reviewing: "off" }, begun.state)
+    const { memories } = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC)
+    expect([7, 8, 9, 10].map((key) => memories.get(key)?.actionError)).toEqual([null, died, died, died])
+  })
+
   test("a manual effect without its exact payload or a report claim without its status is refused", () => {
     const begun = begin(emptyLedger(), { route: "one:fix", scope: "h1", ids: ["A"] })
     const file = JSON.parse(encodeState(5, new Map([[1, emptyMemory()]]), { fixing: "on", reviewing: "off" }, begun.state)) as { memories: Record<string, Record<string, unknown>> }

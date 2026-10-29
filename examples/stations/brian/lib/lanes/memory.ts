@@ -5,6 +5,7 @@ import { decodeLedger, type Ledger } from "../rules-engine"
 import type { Said } from "./lane"
 import { githubOutageOf, isGithubOutage } from "../errors"
 import { isSameRef } from "../same-ref"
+import { CARD_REFUSAL_PREFIX } from "../session-gone"
 import type { Parked, WaitsOn } from "./parking"
 
 export type Stamp = string
@@ -170,6 +171,9 @@ const releaseAfter = <L extends string>(released: Released<L> | null, lane: L): 
 
 const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered, unstopped, lastAssignments }: Memory<D, L, C>): Memory<D, L, C> =>
   ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects, unledgered, unstopped, lastAssignments })
+
+export const workerDiedWords = (label: string, lane: string): string => `${label}'s ${lane} worker died; its work was let go.`
+const WORKER_DIED = /'s (\S+) worker died; its work was let go\.$/
 
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
@@ -364,7 +368,16 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if (!Array.isArray(memory.unledgered) || !memory.unledgered.every((record) => isRecord(record) && typeof record.lane === "string" && typeof record.stamp === "string")) throw new Error("Invalid unledgered landings")
   if (!isRecord(memory.lastAssignments) || !Object.values(memory.lastAssignments).every((last) => isRecord(last) && typeof last.lane === "string" && typeof last.assignmentId === "string" && typeof last.head === "string")) throw new Error("Invalid last assignments")
   if (!Array.isArray(memory.unstopped) || !memory.unstopped.every((session) => isRecord(session) && typeof session.id === "string")) throw new Error("Invalid sessions still to stop")
-  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question), failures: failuresIn<L>(memory.failures), parked: parkedIn<L>(memory.parked) }
+  return { ...memory, actionError: standingActionError(memory), instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords), troubles: troublesIn<L>(memory.troubles), question: questionIn(memory.question), failures: failuresIn<L>(memory.failures), parked: parkedIn<L>(memory.parked) }
+}
+
+const standingActionError = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string | null => {
+  const error = memory.actionError
+  if (error === null || error.startsWith(CARD_REFUSAL_PREFIX)) return null
+  const lane = WORKER_DIED.exec(error)?.[1] as L | undefined
+  if (lane === undefined) return error
+  const isHeld = (memory.bindings[lane] !== undefined && memory.bindings[lane].phase !== "completed") || memory.reserved[lane] !== undefined || isRunning(memory.sessions[lane])
+  return isHeld ? error : null
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)

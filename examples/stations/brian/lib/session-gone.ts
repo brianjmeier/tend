@@ -17,6 +17,8 @@ export const answeredRunning = (sessionAwait: SessionAwait, id: string): Promise
 
 export type CardDrawn = { kind: "drawn" } | { kind: "gone" } | { kind: "skipped" } | { kind: "refused"; words: string };
 
+export const CARD_REFUSAL_PREFIX = "Could not draw the worker card of ";
+
 const RETIRED_ACTIVATION = /was reloaded; this handle belongs to a retired activation/;
 
 export const drawUnlessGone = async (sessionAwait: SessionAwait, id: string, draw: () => Promise<unknown>): Promise<CardDrawn> => {
@@ -26,6 +28,6 @@ export const drawUnlessGone = async (sessionAwait: SessionAwait, id: string, dra
 	} catch (error) {
 		if (RETIRED_ACTIVATION.test(messageOf(error))) return { kind: "skipped" };
 		if (await answeredGone(sessionAwait, id)) return { kind: "gone" };
-		return { kind: "refused", words: `Could not draw the worker card of ${id}: ${messageOf(error)}` };
+		return { kind: "refused", words: `${CARD_REFUSAL_PREFIX}${id}: ${messageOf(error)}` };
 	}
 };
