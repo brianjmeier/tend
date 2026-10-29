@@ -10,7 +10,7 @@ use futures::channel::{mpsc, oneshot};
 use futures::executor::LocalPool;
 use futures::task::LocalSpawnExt;
 use tend_app::catalog::conversation::composer::{
-    Call, Change, ComposerPorts, Composing, Drafts, STOP_GRACE, Turns, draft_store, edit, keep_drafts, restore, send, stop,
+    Call, Change, ComposerPorts, Composing, DraftOf, Drafts, STOP_GRACE, Starts, Turns, draft_store, edit, keep_drafts, restore, send, start, stop,
 };
 use tend_wire::next::SessionId;
 use tend_world::{FakeWorld, Files};
@@ -20,6 +20,7 @@ use tend_world::{FakeWorld, Files};
 #[derive(Default)]
 struct Daemon {
     prompts: RefCell<Vec<String>>,
+    starts: RefCell<Vec<String>>,
     refuse: RefCell<Option<String>>,
     stop_answers: RefCell<Option<oneshot::Receiver<Vec<String>>>>,
 }
@@ -56,11 +57,25 @@ impl Turns for Daemon {
     }
 }
 
+impl Starts for Daemon {
+    fn start<'a>(&'a self, words: &'a str) -> Call<'a, SessionId> {
+        Box::pin(async move {
+            if let Some(why) = self.refuse.borrow().clone() {
+                return Err(why);
+            }
+            self.starts.borrow_mut().push(words.to_owned());
+            Ok(SessionId::parse(format!("s-agent-{}", self.starts.borrow().len())).unwrap())
+        })
+    }
+}
+
 struct App {
     world: FakeWorld,
     daemon: Rc<Daemon>,
     ports: ComposerPorts,
     session: SessionId,
+    of: DraftOf,
+    opened: Rc<RefCell<Vec<SessionId>>>,
     composing: Rc<RefCell<Composing>>,
     pool: LocalPool,
     keep: mpsc::UnboundedSender<String>,
@@ -75,8 +90,18 @@ impl App {
         App::over(FakeWorld::new())
     }
 
+    /// The composer of a New press: the draft of an agent not started yet.
+    fn new_agent(world: FakeWorld) -> App {
+        App::drafting(world, DraftOf::NewAgent)
+    }
+
     /// The app started over the files a previous run left.
     fn over(world: FakeWorld) -> App {
+        let session = SessionId::parse("s-quiet-heron").unwrap();
+        App::drafting(world, DraftOf::Session(session))
+    }
+
+    fn drafting(world: FakeWorld, of: DraftOf) -> App {
         let daemon = Rc::new(Daemon::default());
         let ports = ComposerPorts {
             turns: daemon.clone(),
@@ -85,12 +110,13 @@ impl App {
             timers: world.world.timers.clone(),
         };
         let session = SessionId::parse("s-quiet-heron").unwrap();
+        let opened = Rc::default();
         let composing = Rc::new(RefCell::new(Composing::default()));
         let pool = LocalPool::new();
         let (keep, drafts) = mpsc::unbounded();
-        let app = App { world, daemon, ports, session, composing, pool, keep };
-        let (ports, session, mut apply) = (app.ports.clone(), app.session.clone(), app.applier());
-        app.pool.spawner().spawn_local(async move { keep_drafts(&ports, &session, drafts, &mut apply).await }).unwrap();
+        let app = App { world, daemon, ports, session, of, opened, composing, pool, keep };
+        let (kept, of, mut apply) = (app.ports.drafts.clone(), app.of.clone(), app.applier());
+        app.pool.spawner().spawn_local(async move { keep_drafts(&kept, &of, drafts, &mut apply).await }).unwrap();
         app
     }
 
@@ -108,8 +134,8 @@ impl App {
     }
 
     fn restore(&mut self) {
-        let (ports, session, mut apply) = (self.ports.clone(), self.session.clone(), self.applier());
-        self.pool.spawner().spawn_local(async move { restore(&ports, &session, &mut apply).await }).unwrap();
+        let (drafts, of, mut apply) = (self.ports.drafts.clone(), self.of.clone(), self.applier());
+        self.pool.spawner().spawn_local(async move { restore(&drafts, &of, &mut apply).await }).unwrap();
         self.settle();
     }
 
@@ -127,6 +153,24 @@ impl App {
             .spawn_local(async move { send(&ports, &session, words, &mut apply, &move |words| keep.unbounded_send(words).unwrap()).await })
             .unwrap();
         self.settle();
+    }
+
+    fn presses_start(&mut self) {
+        let (daemon, mut apply, keep, opened) = (self.daemon.clone(), self.applier(), self.keep.clone(), self.opened.clone());
+        let words = self.composing.borrow().text.clone();
+        self.pool
+            .spawner()
+            .spawn_local(async move {
+                start(&*daemon, words, &mut apply, &move |words| keep.unbounded_send(words).unwrap(), &move |session| opened.borrow_mut().push(session)).await
+            })
+            .unwrap();
+        self.settle();
+    }
+
+    /// New pressed again: a fresh composer over the new agent's draft.
+    fn presses_new(&mut self) {
+        *self.composing.borrow_mut() = Composing::default();
+        self.restore();
     }
 
     fn presses_stop(&mut self) {
@@ -153,8 +197,8 @@ impl App {
     }
 
     fn kept_draft(&mut self) -> String {
-        let (drafts, session) = (self.ports.drafts.clone(), self.session.clone());
-        self.pool.run_until(async move { drafts.read(&session).await }).unwrap()
+        let (drafts, of) = (self.ports.drafts.clone(), self.of.clone());
+        self.pool.run_until(async move { drafts.read(&of).await }).unwrap()
     }
 }
 
@@ -342,4 +386,76 @@ fn the_composer_mounts_on_the_contexts_the_app_provides_and_offers_stop_while_it
 
     assert_eq!(shown(working.session.as_str()), vec!["Send", "Stop"]);
     assert_eq!(shown(idle.session.as_str()), vec!["Send"]);
+}
+
+fn agent(id: &str) -> SessionId {
+    SessionId::parse(id).unwrap()
+}
+
+// traces: A11 keep "A new-agent draft is finished once its first message is delivered: the agent's board opens and the draft clears in one step"
+#[test]
+fn a_new_agents_first_message_delivered_opens_its_board_and_clears_the_draft() {
+    let mut app = App::new_agent(FakeWorld::new());
+    app.types("Tidy the release notes");
+
+    app.presses_start();
+
+    assert_eq!(*app.daemon.starts.borrow(), vec!["Tidy the release notes".to_owned()]);
+    assert_eq!(*app.opened.borrow(), vec![agent("s-agent-1")]);
+    assert_eq!(app.shown(), Composing::default());
+    assert_eq!(app.kept_draft(), "");
+}
+
+// traces: A11 keep "the next New press always starts a new agent; the draft never renders a started agent's conversation"
+#[test]
+fn the_next_new_press_starts_another_agent_from_an_empty_draft() {
+    let mut app = App::new_agent(FakeWorld::new());
+    app.types("First task");
+    app.presses_start();
+
+    app.presses_new();
+    assert_eq!(app.shown().text, "");
+    app.types("Second task");
+    app.presses_start();
+
+    assert_eq!(*app.daemon.starts.borrow(), vec!["First task".to_owned(), "Second task".to_owned()]);
+    assert_eq!(*app.opened.borrow(), vec![agent("s-agent-1"), agent("s-agent-2")]);
+    assert!(app.daemon.prompts.borrow().is_empty());
+}
+
+// traces: A11 keep "an unsent draft reopens with its words"
+#[test]
+fn an_unsent_new_agent_draft_reopens_with_its_words() {
+    let mut first = App::new_agent(FakeWorld::new());
+    first.types("Half a thought");
+
+    let mut again = App::new_agent(first.world);
+    again.restore();
+
+    assert_eq!(again.shown().text, "Half a thought");
+}
+
+#[test]
+fn a_refused_first_message_keeps_its_words_and_opens_no_board() {
+    let mut app = App::new_agent(FakeWorld::new());
+    app.types("Deploy the preview");
+    *app.daemon.refuse.borrow_mut() = Some("no station takes new agents".to_owned());
+
+    app.presses_start();
+
+    assert!(app.opened.borrow().is_empty());
+    assert_eq!(app.shown().text, "Deploy the preview");
+    assert_eq!(app.shown().refused.as_deref(), Some("no station takes new agents"));
+    assert_eq!(app.kept_draft(), "Deploy the preview");
+}
+
+#[test]
+fn a_new_agents_draft_and_a_sessions_draft_are_kept_apart() {
+    let mut drafting = App::new_agent(FakeWorld::new());
+    drafting.types("For a new agent");
+
+    let mut session = App::over(drafting.world);
+    session.restore();
+
+    assert_eq!(session.shown().text, "");
 }

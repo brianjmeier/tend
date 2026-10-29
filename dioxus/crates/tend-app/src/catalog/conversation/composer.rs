@@ -30,6 +30,12 @@ pub trait Turns {
     fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>>;
 }
 
+/// Starts a new agent with its first message.
+pub trait Starts {
+    /// Answers once the first message is delivered, with the new agent's session.
+    fn start<'a>(&'a self, words: &'a str) -> Call<'a, SessionId>;
+}
+
 /// What the composer needs from the app, provided once as Dioxus context by the app root.
 #[derive(Clone)]
 pub struct ComposerPorts {
@@ -37,6 +43,13 @@ pub struct ComposerPorts {
     pub drafts: Drafts,
     pub clock: Arc<dyn Clock>,
     pub timers: Arc<dyn Timers>,
+}
+
+/// Whose unsent words a draft holds: a session's, or those of the agent the person is about to start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DraftOf {
+    Session(SessionId),
+    NewAgent,
 }
 
 /// Each session's unsent words, one file per session in a folder of the app's own.
@@ -51,26 +64,30 @@ pub fn draft_store(files: Arc<dyn Files>, folder: PathBuf) -> Drafts {
 }
 
 impl Drafts {
-    /// The session's kept words; none kept reads as empty.
-    pub async fn read(&self, session: &SessionId) -> io::Result<String> {
-        match self.files.read(&self.path(session)).await {
+    /// The kept words; none kept reads as empty.
+    pub async fn read(&self, of: &DraftOf) -> io::Result<String> {
+        match self.files.read(&self.path(of)).await {
             Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
             Err(error) => Err(error),
         }
     }
 
-    /// Keeps the session's words; empty words remove the draft.
-    pub async fn keep(&self, session: &SessionId, words: &str) -> io::Result<()> {
-        let path = self.path(session);
+    /// Keeps the words; empty words remove the draft.
+    pub async fn keep(&self, of: &DraftOf, words: &str) -> io::Result<()> {
+        let path = self.path(of);
         match words {
             "" => self.files.remove(&path).await,
             words => self.files.write_atomic(&path, Bytes::from(words.to_owned())).await,
         }
     }
 
-    fn path(&self, session: &SessionId) -> PathBuf {
-        self.folder.join(format!("{session}.txt"))
+    fn path(&self, of: &DraftOf) -> PathBuf {
+        match of {
+            DraftOf::Session(session) => self.folder.join(format!("{session}.txt")),
+            // No session id starts with `_`.
+            DraftOf::NewAgent => self.folder.join("_new-agent.txt"),
+        }
     }
 }
 
@@ -152,9 +169,9 @@ impl Composing {
 /// Applies a change to the composer and answers the words it now holds.
 pub type Apply<'a> = &'a mut dyn FnMut(Change) -> String;
 
-/// Shows the session's kept draft, unless the person has already typed.
-pub async fn restore(ports: &ComposerPorts, session: &SessionId, apply: Apply<'_>) {
-    match ports.drafts.read(session).await {
+/// Shows the kept draft, unless the person has already typed.
+pub async fn restore(drafts: &Drafts, of: &DraftOf, apply: Apply<'_>) {
+    match drafts.read(of).await {
         Ok(words) => apply(Change::Restored(words)),
         Err(error) => apply(Change::Refused(format!("Your draft could not be read: {error}"))),
     };
@@ -168,9 +185,9 @@ pub fn edit(words: String, apply: Apply<'_>, keep: &dyn Fn(String)) {
 
 /// Keeps each draft handed to it, one at a time and in order, so the words kept last are the
 /// words typed last.
-pub async fn keep_drafts(ports: &ComposerPorts, session: &SessionId, mut drafts: impl Stream<Item = String> + Unpin, apply: Apply<'_>) {
-    while let Some(words) = drafts.next().await {
-        if let Err(error) = ports.drafts.keep(session, &words).await {
+pub async fn keep_drafts(drafts: &Drafts, of: &DraftOf, mut edits: impl Stream<Item = String> + Unpin, apply: Apply<'_>) {
+    while let Some(words) = edits.next().await {
+        if let Err(error) = drafts.keep(of, &words).await {
             apply(Change::Refused(format!("Your draft could not be kept: {error}")));
         }
     }
@@ -183,6 +200,23 @@ pub async fn send(ports: &ComposerPorts, session: &SessionId, words: String, app
     }
     match ports.turns.prompt(session, &words).await {
         Ok(()) => keep(apply(Change::Sent(words))),
+        Err(why) => {
+            apply(Change::Refused(why));
+        }
+    }
+}
+
+/// Starts a new agent with the draft's words. Delivered, the agent's board opens and the draft
+/// clears in the same step, so the next New press starts another agent; refused, the words stay.
+pub async fn start(starts: &dyn Starts, words: String, apply: Apply<'_>, keep: &dyn Fn(String), open: &dyn Fn(SessionId)) {
+    if words.trim().is_empty() {
+        return;
+    }
+    match starts.start(&words).await {
+        Ok(session) => {
+            keep(apply(Change::Sent(words)));
+            open(session);
+        }
         Err(why) => {
             apply(Change::Refused(why));
         }
@@ -228,7 +262,7 @@ pub fn Composer(session: SessionId) -> Element {
         let (ports, session) = (ports.clone(), session.clone());
         move |drafts: UnboundedReceiver<String>| {
             let (ports, session) = (ports.clone(), session.clone());
-            async move { keep_drafts(&ports, &session, drafts, &mut changer()).await }
+            async move { keep_drafts(&ports.drafts, &DraftOf::Session(session), drafts, &mut changer()).await }
         }
     });
     let keep = move |words: String| keeper.send(words);
@@ -236,7 +270,7 @@ pub fn Composer(session: SessionId) -> Element {
         let (ports, session) = (ports.clone(), session.clone());
         move || {
             let (ports, session) = (ports.clone(), session.clone());
-            async move { restore(&ports, &session, &mut changer()).await }
+            async move { restore(&ports.drafts, &DraftOf::Session(session), &mut changer()).await }
         }
     });
     use_effect({
