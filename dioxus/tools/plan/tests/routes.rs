@@ -12,7 +12,7 @@ use plan::{CellRef, Settle, board, claim, settle};
 use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::{
-    Answer, Ask, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SettingId,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster, ScarfId, SettingId,
     SettingValue, Store, StoreFault, ToolId, Verdict, View, Work, run_tool,
 };
 
@@ -67,6 +67,9 @@ impl Host for Plans {
     fn ask<'a>(&'a self, _: &'a Cx, _: Ask) -> BoxFuture<'a, Answer> {
         not_here()
     }
+    fn withdraw<'a>(&'a self, _: &'a Cx, _: &'a AskId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn draw<'a>(&'a self, _: &'a Cx, _: RegionId, _: View) -> BoxFuture<'a, Answer> {
         not_here()
     }
@@ -81,6 +84,9 @@ impl Host for Plans {
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
         work
+    }
+    fn roster(&self) -> Arc<Roster> {
+        Arc::default()
     }
     fn setting(&self, _: &Cx, id: &SettingId) -> Option<SettingValue> {
         (id == &plan::auto_id()).then(|| SettingValue { chosen: None, default: json!([]) })

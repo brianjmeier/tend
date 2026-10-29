@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::{Clock, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
-    Answer, Ask, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, ScarfId, SettingId, SettingValue,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, Roster, ScarfId, SettingId, SettingValue,
     Store, StoreFault, Tool, ToolId, Verdict, View, Work, run_tool,
 };
 
@@ -92,6 +92,9 @@ impl Host for OneTool {
     fn ask<'a>(&'a self, _: &'a Cx, _: Ask) -> BoxFuture<'a, Answer> {
         not_here()
     }
+    fn withdraw<'a>(&'a self, _: &'a Cx, _: &'a AskId, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn draw<'a>(&'a self, _: &'a Cx, _: RegionId, _: View) -> BoxFuture<'a, Answer> {
         not_here()
     }
@@ -106,6 +109,9 @@ impl Host for OneTool {
     }
     fn step<'a>(&'a self, _: &'a Cx, _: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {
         work
+    }
+    fn roster(&self) -> Arc<Roster> {
+        Arc::default()
     }
     fn setting(&self, _: &Cx, id: &SettingId) -> Option<SettingValue> {
         (id.as_str() == "github.token").then(|| SettingValue { chosen: Some(json!("t0ken")), default: Value::Null })
