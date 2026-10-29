@@ -77,7 +77,8 @@ pub struct Garden {
 struct Grounds {
     fake: FakeWorld,
     id: GardenId,
-    tools: BTreeMap<ToolId, Arc<dyn Tool>>,
+    /// Each tool, with the index of the toolset it came in, whose store its calls share.
+    tools: BTreeMap<ToolId, (usize, Arc<dyn Tool>)>,
     scarves: BTreeMap<ScarfId, Scarf>,
     defaults: BTreeMap<SettingId, Value>,
     minted: AtomicU64,
@@ -99,7 +100,7 @@ impl Garden {
         let settings = toolsets.iter().flat_map(|set| &set.settings).chain(scarves.iter().flat_map(|scarf| &scarf.settings));
         let secrets = toolsets.iter().flat_map(|set| &set.secrets).chain(scarves.iter().flat_map(|scarf| &scarf.secrets));
         let defaults = settings.map(|s| (s.id.clone(), s.default.clone())).chain(secrets.map(|s| (s.id.clone(), Value::Null))).collect();
-        let tools = toolsets.into_iter().flat_map(|set| set.tools).map(|tool| (tool.id(), tool)).collect();
+        let tools = toolsets.into_iter().enumerate().flat_map(|(set, toolset)| toolset.tools.into_iter().map(move |tool| (tool.id(), (set, tool)))).collect();
         let scarves = scarves.into_iter().map(|scarf| (scarf.id.clone(), scarf)).collect();
         let grounds = Grounds { fake: FakeWorld::new(), id: id("garden"), tools, scarves, defaults, minted: AtomicU64::new(0), state: Mutex::default() };
         Garden { grounds: Arc::new(grounds) }
@@ -240,8 +241,8 @@ impl Host for Grounds {
                     let closest = nearest(tool.as_str(), self.tools.keys().map(ToolId::as_str));
                     refused(RefusalKind::Unknown { closest }, format!("no tool is called {tool}"))
                 }
-                (true, Some(found)) => {
-                    let (run, _open) = cx.for_run(self.store(&format!("tool:{tool}")));
+                (true, Some((set, found))) => {
+                    let (run, _open) = cx.for_run(self.store(&format!("toolset:{set}")));
                     run_tool(found.as_ref(), &run, input).await
                 }
             }

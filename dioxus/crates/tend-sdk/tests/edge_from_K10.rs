@@ -119,8 +119,8 @@ fn the_tool_deadline_is_sixty_seconds() {
     assert_eq!(TOOL_DEADLINE, Duration::from_secs(60));
 }
 
-// A tool's store is shared by every scarf that picks the tool (one budget, one pool), so D3's
-// real Cx and the fake must scope `store()` to the tool, not to the scarf (KI-B).
+// A toolset's store is shared by every scarf that picks one of its tools (one budget, one pool),
+// so D3's real Cx and the fake must scope `store()` to the tool's toolset, not to the scarf (KI-B).
 #[test]
 fn every_scarf_that_picks_a_tool_shares_its_store() {
     rt().block_on(async {

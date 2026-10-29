@@ -26,7 +26,7 @@ pub(crate) struct Inner {
     ports: Ports,
     pub(crate) runs: Runs,
     pub(crate) checks: Mutex<Checks>,
-    // shortcut: stores live in memory and die with the daemon; they move onto the state document (D1).
+    // shortcut: stores live in memory and die with the daemon, so a toolset's is keyed by its place in the list; on the state document (D1) a toolset needs a name.
     stores: Mutex<BTreeMap<String, Arc<MemStore>>>,
 }
 
@@ -72,7 +72,7 @@ impl Inner {
             Ok(admitted) => admitted,
             Err(refusal) => return Answer::Refused(refusal),
         };
-        let Some(tool) = self.tools.get(&call.tool) else {
+        let Some((set, tool)) = self.tools.get(&call.tool) else {
             return refused(RefusalKind::Unknown { closest: self.tools.closest(call.tool.as_str()) }, format!("no tool is called {}", call.tool));
         };
         let check = match CheckId::parse(self.world.ids.mint().as_str()) {
@@ -90,7 +90,7 @@ impl Inner {
             Verdict::Refuse { reason, .. } => return refused(RefusalKind::Denied, reason),
             Verdict::Unavailable { why } => return refused(RefusalKind::Unreachable, why),
         }
-        let store = self.store(format!("tool:{}", call.tool));
+        let store = self.store(format!("toolset:{set}"));
         let (cx, _open) = self.cx(admitted.caller, Some(live), store.clone()).for_run(store);
         run_tool(tool.as_ref(), &cx, call.input).await
     }

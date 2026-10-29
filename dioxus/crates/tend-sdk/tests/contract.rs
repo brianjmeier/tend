@@ -3,8 +3,8 @@
 use std::panic::AssertUnwindSafe;
 
 use futures::FutureExt;
-use tend_sdk::testing::Garden;
 use tend_sdk::testing::contract::{self, Bench};
+use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::{BoxFuture, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfId, Toolset};
 
 // traces: C5 not "KI-3 `{}` success"
@@ -37,6 +37,10 @@ enum Bend {
     FailsParks,
     /// Checks a brief against every tool the garden has, not what its receiver picks.
     PicksEverything,
+    /// Gives each tool a toolset, and so a store, of its own.
+    SplitsToolsets,
+    /// Puts every tool in one toolset, and so one store.
+    MergesToolsets,
 }
 
 struct Bent {
@@ -51,6 +55,11 @@ fn bent(bend: Bend) -> impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> Bent {
             let every: Vec<_> = toolsets.iter().flat_map(|set| set.tools.iter().map(|tool| tool.id())).collect();
             scarves.iter_mut().for_each(|scarf| scarf.tools = every.clone());
         }
+        let toolsets = match bend {
+            Bend::SplitsToolsets => toolsets.into_iter().flat_map(|set| set.tools).map(|tool| fixture::toolset(vec![tool])).collect(),
+            Bend::MergesToolsets => vec![fixture::toolset(toolsets.into_iter().flat_map(|set| set.tools).collect())],
+            _ => toolsets,
+        };
         Bent { garden: Garden::new(toolsets, scarves.clone()), scarves, bend }
     }
 }
@@ -90,6 +99,16 @@ async fn broken(scenario: impl Future<Output = ()>) -> String {
 #[tokio::test]
 async fn the_contract_fails_a_garden_whose_rules_run_on_the_sessions_own_context() {
     assert!(broken(contract::stores(bent(Bend::RunsOnTheSession))).await.contains("a run's store took a write after its run ended"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_garden_that_gives_each_tool_a_store_of_its_own() {
+    assert!(broken(contract::stores(bent(Bend::SplitsToolsets))).await.contains("two tools of one toolset do not share its store"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_garden_that_shares_one_store_across_toolsets() {
+    assert!(broken(contract::stores(bent(Bend::MergesToolsets))).await.contains("a tool read another toolset's store"));
 }
 
 #[tokio::test]

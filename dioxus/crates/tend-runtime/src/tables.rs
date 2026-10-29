@@ -13,14 +13,15 @@ fn defaults<'a>(settings: impl Iterator<Item = &'a SettingDecl>, secrets: impl I
 }
 
 pub struct ToolTable {
-    tools: BTreeMap<ToolId, Arc<dyn Tool>>,
+    /// Each tool, with the index of the toolset it came in, whose store its calls share.
+    tools: BTreeMap<ToolId, (usize, Arc<dyn Tool>)>,
     defaults: BTreeMap<SettingId, Value>,
 }
 
 impl ToolTable {
     pub fn new(toolsets: Vec<Toolset>) -> ToolTable {
         let defaults = defaults(toolsets.iter().flat_map(|set| &set.settings), toolsets.iter().flat_map(|set| &set.secrets));
-        let tools = toolsets.into_iter().flat_map(|set| set.tools).map(|tool| (tool.id(), tool)).collect();
+        let tools = toolsets.into_iter().enumerate().flat_map(|(set, toolset)| toolset.tools.into_iter().map(move |tool| (tool.id(), (set, tool)))).collect();
         ToolTable { tools, defaults }
     }
 
@@ -28,7 +29,8 @@ impl ToolTable {
         self.tools.keys()
     }
 
-    pub(crate) fn get(&self, id: &ToolId) -> Option<&Arc<dyn Tool>> {
+    /// The tool `id` names, with the index of its toolset.
+    pub(crate) fn get(&self, id: &ToolId) -> Option<&(usize, Arc<dyn Tool>)> {
         self.tools.get(id)
     }
 

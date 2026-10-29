@@ -57,15 +57,16 @@ pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
     assert_eq!(ran, vec![(id("land"), Outcome::Parked(waiting))], "a rule whose call waits did not park");
 }
 
-/// Stores: a tool's store is shared by every scarf that picks the tool, so a shared allowance needs
-/// no primitive; a scarf's store is its own (KI-B); and once a run has ended, its context acts no
-/// more and its store takes no write, so what the run left behind does nothing (KI-7).
+/// Stores: a toolset's store is shared by its tools and by every scarf that picks one, so a shared
+/// allowance needs no primitive; a scarf's store is its own (KI-B); and once a run has ended, its
+/// context acts no more and its store takes no write, so what the run left behind does nothing (KI-7).
 pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
     let count = fixture::tool("count", |cx, _| {
         let seen = cx.store().get("count").and_then(|seen| seen.as_u64()).unwrap_or(0) + 1;
         let counted = cx.store().put("count", json!(seen));
         ready(counted.map_or_else(|fault| refused(RefusalKind::Gone, format!("{fault:?}")), |()| Answer::Done(Done::new("count", seen)))).boxed()
     });
+    let peek = |name| fixture::tool(name, |cx, _| ready(Answer::Done(Done::new("count", cx.store().get("count").unwrap_or_default()))).boxed());
     let kept: Arc<Mutex<Option<Cx>>> = Arc::default();
     let keeps = kept.clone();
     let note = fixture::rule("note", &[EventKind::Started], move |cx, _| {
@@ -73,12 +74,16 @@ pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
         let noted = cx.store().put("plan", json!({ "step": 2 }));
         ready(noted.map_or_else(|fault| refused(RefusalKind::Gone, format!("{fault:?}")).into(), |()| Outcome::Settled)).boxed()
     });
-    let scarves = vec![fixture::scarf("keeper", &["count"], vec![note]), fixture::scarf("visitor", &["count"], Vec::new())];
-    let garden = make(vec![fixture::toolset(vec![count])], scarves);
+    let scarves = vec![fixture::scarf("keeper", &["count"], vec![note]), fixture::scarf("visitor", &["count", "count.peek", "other.peek"], Vec::new())];
+    let garden = make(vec![fixture::toolset(vec![count, peek("count.peek")]), fixture::toolset(vec![peek("other.peek")])], scarves);
     let (keeper, visitor) = (wear(&garden, "keeper"), wear(&garden, "visitor"));
 
     let counted = [keeper.call(&id("count"), json!({})).await, visitor.call(&id("count"), json!({})).await];
     assert_eq!(counted, [1, 2].map(|seen| Answer::Done(Done::new("count", seen))), "two scarves that pick one tool do not share its store");
+    let peeked = visitor.call(&id("count.peek"), json!({})).await;
+    assert_eq!(peeked, Answer::Done(Done::new("count", 2)), "two tools of one toolset do not share its store");
+    let elsewhere = visitor.call(&id("other.peek"), json!({})).await;
+    assert_eq!(elsewhere, Answer::Done(Done::new("count", json!(null))), "a tool read another toolset's store");
     let ran = garden.emit(&keeper, Event::Started).await;
     assert_eq!(ran, vec![(id("note"), Outcome::Settled)], "a rule could not write its scarf's store during its run");
     assert_eq!(wear(&garden, "keeper").store().get("plan"), Some(json!({ "step": 2 })), "a rule's write did not reach its scarf's next session");

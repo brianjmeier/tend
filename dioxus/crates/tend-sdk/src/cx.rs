@@ -28,8 +28,9 @@ pub enum StoreFault {
     Closed,
 }
 
-/// A tool's state, or a scarf's. A tool's store is shared by every scarf that picks the tool, so a
-/// shared budget or pool needs no primitive of its own; no store reaches another's (KI-B).
+/// A toolset's state, or a scarf's. A toolset's store is shared by its tools and by every scarf that
+/// picks one of them, so a shared budget or pool needs no primitive of its own; no store reaches
+/// another's (KI-B).
 pub trait Store: Send + Sync {
     fn get(&self, key: &str) -> Option<Value>;
     fn put(&self, key: &str, value: Value) -> Result<(), StoreFault>;
@@ -121,7 +122,7 @@ impl Cx {
         Cx { host, caller, world, store, open: Arc::new(AtomicBool::new(true)) }
     }
 
-    /// The same caller and host for one run over `store`, the scarf's for a rule run and the tool's
+    /// The same caller and host for one run over `store`, the scarf's for a rule run and the toolset's
     /// for a call, open until the `Open` drops. Every host starts its runs here.
     pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open) {
         let open = Arc::new(AtomicBool::new(true));

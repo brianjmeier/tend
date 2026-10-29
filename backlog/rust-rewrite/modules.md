@@ -595,7 +595,7 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
           pub async fn step<T: Send>(&self, name: &str, work: impl Future<Output = T> + Send) -> T;   // awaits `work` as a named step of the run, through `Host::step`: D3 logs a step past 30 s and names it in an overrun, `Garden` just awaits it
           pub fn new(host: Arc<dyn Host>, caller: Caller, world: World, store: Arc<dyn Store>) -> Cx; pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open); }   // every host starts each rule run and tool call with `for_run`: once its `Open` drops, that run's Cx refuses every verb `Gone` and its store every write (KI-7)
 impl Brief { pub fn names(&self, tool: &ToolId) -> bool; }   // in code style, or as a whole word for an id that is not one plain lowercase word: the one rule a start's or a hand-off's brief is checked by
-// store(): scoped to the calling tool's id, so every scarf that imports a tool shares its state (one GitHub budget, one pool)
+// store(): scoped to the calling tool's toolset, so its tools and every scarf that imports one share its state (one GitHub budget, one pool, one plan ledger)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
 pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), manual clock */
                   pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */
@@ -1798,7 +1798,7 @@ pub async fn now(cx: &Cx) -> Result<Hours, Refusal>;   // Hours { working: bool,
 
 #### T2 `github` · tool · M · wave 1
 
-GitHub reads and the GitHub client: one query for PR facts per item, the caught-up rule, per-item read failures, the last-read cache, and GitHub's GraphQL rate limit (cost per call, rest until a retry-after, doubling rests). Budget and cache live in the tool's store, so every scarf that imports it shares one budget.
+GitHub reads and the GitHub client: one query for PR facts per item, the caught-up rule, per-item read failures, the last-read cache, and GitHub's GraphQL rate limit (cost per call, rest until a retry-after, doubling rests). Budget and cache live in the toolset's store, so its tools and every scarf that imports one share one budget.
 
 ```rust
 pub fn toolset() -> Toolset;   // tool github.pulls; secret github.token
