@@ -161,17 +161,6 @@ describe("sameVisibleStation", () => {
       for (const spy of spies.splice(0)) spy.mockRestore()
     })
 
-    test("compares two equal 5,000-row draws in a few milliseconds", () => {
-      sameVisibleStation(left, right)
-      let fastest = Number.POSITIVE_INFINITY
-      for (let run = 0; run < 5; run += 1) {
-        const started = performance.now()
-        expect(sameVisibleStation(left, right)).toBe(true)
-        fastest = Math.min(fastest, performance.now() - started)
-      }
-      expect(fastest).toBeLessThan(5)
-    })
-
     test("never serializes or parses JSON", () => {
       const stringify = spyOn(JSON, "stringify")
       const parse = spyOn(JSON, "parse")

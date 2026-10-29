@@ -54,7 +54,8 @@ test("controlled Pi starts through the owned shim without inheriting a caller se
   const releaseFile = join(home, "lease-releases", `${sessionId}.main.${incarnation}.json`)
   writeFileSync(releaseFile, "", { mode: 0o600, flag: "wx" })
   const owner = createFixtureLeaseOwner({ home, sessionId, receipt, token: leaseToken, participants: [{ participant: "main", incarnation, releaseFile }] }, {
-    now: () => performance.now(), readRelease: (file) => { const value = readFileSync(file, "utf8"); return value === "" ? null : JSON.parse(value) },
+    // The owner's expiry has its own tests; here a cold child start under load must not outrun it.
+    now: () => 0, readRelease: (file) => { const value = readFileSync(file, "utf8"); return value === "" ? null : JSON.parse(value) },
   })
   const requested = Promise.withResolvers<void>()
   const admit = Promise.withResolvers<void>()
