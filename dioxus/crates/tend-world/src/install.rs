@@ -50,16 +50,37 @@ pub struct Install {
 const BUNDLE: &str = "dev.tend";
 const SOCKET: &str = "daemon.sock";
 
+/// FNV-1a: a hash that stays the same across builds and toolchains, so a checkout keeps its install.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
 impl Install {
     /// The install for the person whose home folder is `home`.
     pub fn for_home(home: &Path) -> Install {
-        let data_dir = if cfg!(target_os = "macos") { home.join("Library/Application Support").join(BUNDLE) } else { home.join(".local/share").join(BUNDLE) };
+        Install::named(home, BUNDLE.to_owned(), 7520)
+    }
+
+    /// A development build's install, derived from its checkout: its own data folder, socket, label
+    /// and port from a hash of the checkout's path, so builds of two worktrees run beside each other
+    /// and beside both installed apps.
+    pub fn for_checkout(home: &Path, checkout: &Path) -> Install {
+        let hash = fnv1a(checkout.as_os_str().as_encoded_bytes());
+        let [low, high, ..] = hash.to_le_bytes();
+        // 20000-29999, away from both installed apps' gateways (7420 and 7520)
+        let gateway = 20_000 + u16::from_le_bytes([low, high]) % 10_000;
+        Install::named(home, format!("{BUNDLE}.dev-{hash:016x}"), gateway)
+    }
+
+    fn named(home: &Path, bundle: String, gateway: u16) -> Install {
+        let apps = if cfg!(target_os = "macos") { "Library/Application Support" } else { ".local/share" };
+        let data_dir = home.join(apps).join(&bundle);
         Install {
-            bundle_id: BundleId(BUNDLE.to_owned()),
             socket: data_dir.join(SOCKET),
             data_dir,
-            ports: Ports { gateway: 7520 },
-            launchd_label: format!("{BUNDLE}.daemon"),
+            ports: Ports { gateway },
+            launchd_label: format!("{bundle}.daemon"),
+            bundle_id: BundleId(bundle),
             version: Version::FIRST,
         }
     }

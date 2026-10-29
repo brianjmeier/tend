@@ -4,13 +4,12 @@ use std::path::Path;
 
 use tend_world::Install;
 
-// traces: C3 not "any path, label or port shared with the TS app"
-#[test]
-fn the_rust_install_shares_no_path_label_or_port_with_the_ts_app() {
-    let home = Path::new("/Users/someone");
-    let install = Install::for_home(home);
+const HOME: &str = "/Users/someone";
+
+/// Fails when `install` shares a folder, socket, label or port with the TS app (`dev.michiadas.tend`).
+fn shares_nothing_with_the_ts_app(install: &Install) {
+    let home = Path::new(HOME);
     let ts_data = home.join("Library/Application Support/dev.michiadas.tend");
-    assert_eq!(install.bundle_id.as_str(), "dev.tend");
     for path in [&install.data_dir, &install.socket] {
         assert!(path.starts_with(home), "{} is outside the home folder", path.display());
         assert!(!path.starts_with(&ts_data) && !path.starts_with(home.join(".config/tend")), "{} is the TS app's", path.display());
@@ -21,11 +20,53 @@ fn the_rust_install_shares_no_path_label_or_port_with_the_ts_app() {
     assert_ne!(install.ports.gateway, 7420, "the TS app's phone gateway port");
 }
 
+/// Fails when `a` and `b` share a folder (one inside the other), a socket, a port or a label.
+fn apart(a: &Install, b: &Install) {
+    assert!(!a.data_dir.starts_with(&b.data_dir) && !b.data_dir.starts_with(&a.data_dir), "{} and {}", a.data_dir.display(), b.data_dir.display());
+    assert_ne!(a.socket, b.socket);
+    assert_ne!(a.ports, b.ports);
+    assert_ne!(a.launchd_label, b.launchd_label);
+}
+
+// traces: C3 not "any path, label or port shared with the TS app"
+#[test]
+fn the_rust_install_shares_no_path_label_or_port_with_the_ts_app() {
+    let install = Install::for_home(Path::new(HOME));
+
+    assert_eq!(install.bundle_id.as_str(), "dev.tend");
+    shares_nothing_with_the_ts_app(&install);
+}
+
 #[test]
 fn a_test_install_keeps_every_path_inside_its_folder_and_asks_for_free_ports() {
     let dir = Path::new("/tmp/one-test");
     let install = Install::under(dir);
     assert!(install.data_dir.starts_with(dir) && install.socket.starts_with(dir));
     assert_eq!(install.ports.gateway, 0);
-    assert_ne!(install.launchd_label, Install::for_home(Path::new("/Users/someone")).launchd_label);
+    assert_ne!(install.launchd_label, Install::for_home(Path::new(HOME)).launchd_label);
+}
+
+// traces: C3 keep "A development build derives its Install from its checkout"
+#[test]
+fn a_checkout_derives_the_same_install_on_every_build_and_it_shares_nothing_with_either_installed_app() {
+    let (home, checkout) = (Path::new(HOME), Path::new("/Users/someone/dev/tend"));
+
+    let built = Install::for_checkout(home, checkout);
+
+    assert_eq!(built, Install::for_checkout(home, checkout), "a rebuild of the same checkout finds its own data again");
+    apart(&built, &Install::for_home(home));
+    shares_nothing_with_the_ts_app(&built);
+}
+
+// traces: C3 test "Two Installs derived from two checkout paths share no directory, socket, port or launchd label"
+#[test]
+fn two_checkouts_derive_installs_that_share_nothing_with_each_other_or_with_the_installed_app() {
+    let home = Path::new(HOME);
+    let main = Install::for_checkout(home, Path::new("/Users/someone/dev/tend"));
+    let worktree = Install::for_checkout(home, Path::new("/Users/someone/dev/tend/.claude/worktrees/quiet-heron"));
+    let installed = Install::for_home(home);
+
+    apart(&main, &worktree);
+    apart(&main, &installed);
+    apart(&worktree, &installed);
 }
