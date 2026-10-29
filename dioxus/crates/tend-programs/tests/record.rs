@@ -121,6 +121,18 @@ async fn a_recording_keeps_its_expected_events_and_transcript_beside_its_traffic
 }
 
 #[tokio::test]
+async fn a_secret_named_as_a_key_in_the_expected_transcript_is_redacted() {
+    let w = FakeWorld::new();
+    let mut recorder = recorder(&["sk-live-9"]);
+    let transcript = serde_json::from_value(serde_json::json!([{ "item": { "role": "agent", "parts": [], "detail": { "sk-live-9": "sk-live-9" } } }])).unwrap();
+
+    recorder.expect(Vec::new(), transcript).unwrap();
+
+    let bytes = written(&w, &recorder).await;
+    assert!(!std::str::from_utf8(&bytes).unwrap().contains("sk-live-9"), "a secret reached the fixture");
+}
+
+#[tokio::test]
 async fn a_hand_edited_expected_transcript_fails_its_checksum() {
     let w = FakeWorld::new();
     let mut recorder = recorder(&[]);

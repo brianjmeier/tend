@@ -182,7 +182,15 @@ impl Recorder {
         match value {
             Value::String(text) => *text = self.redact(std::mem::take(text)),
             Value::Array(items) => items.iter_mut().for_each(|item| self.redact_strings(item)),
-            Value::Object(fields) => fields.values_mut().for_each(|field| self.redact_strings(field)),
+            Value::Object(fields) => {
+                *fields = std::mem::take(fields)
+                    .into_iter()
+                    .map(|(key, mut field)| {
+                        self.redact_strings(&mut field);
+                        (self.redact(key), field)
+                    })
+                    .collect();
+            }
             _ => {}
         }
     }
