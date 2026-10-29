@@ -48,8 +48,8 @@ pub struct Archived;
 impl crate::sealed::Sealed for Archived {}
 impl Procedure for Archived {
     const NAME: &'static str = "sessions.archived";
-    type Input = types::NoInput;
-    type Output = types::SessionsArchivedAnswer;
+    type Input = types::SessionsArchivedInput;
+    type Output = types::ArchivedAnswer;
 }
 
 /// Ask the person one or more questions without stopping your work. Set waits to true only when you cannot go on without the answer: then finish what does not depend on it and end your turn. Otherwise set waits to false and give the assumption you go ahead with. Put the recommended option first; the person can always answer in their own words. context says what you were doing, what you have already done and why you ask, so you can pick the work up again from the ask alone. reliesOn names the work you build on the assumption; keep asking with it current. The answer arrives later as a message from the person listing what to recheck; elapsed time is never an answer.

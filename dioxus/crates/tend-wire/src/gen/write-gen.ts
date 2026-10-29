@@ -367,12 +367,17 @@ for (const file of DAEMON) {
 }
 
 const sent = new Map<string, ts.Type[]>()
+/** What a call sends: its input, or what the function it hands over per machine returns. */
+const sentOf = (input: ts.Expression): ts.Type => {
+  const type = checker.getTypeAtLocation(input)
+  return type.getCallSignatures()[0]?.getReturnType() ?? type
+}
 for (const file of CLIENT) {
   walk(file, (node) => {
     if (!ts.isCallExpression(node) || node.arguments.length < 2) return
     const name = literalOf(node.arguments[0]!)
     if (name === undefined || !answers.has(name) || catalogue.has(name)) return
-    sent.set(name, [...(sent.get(name) ?? []), checker.getTypeAtLocation(node.arguments[1]!)])
+    sent.set(name, [...(sent.get(name) ?? []), sentOf(node.arguments[1]!)])
   })
 }
 
@@ -385,9 +390,11 @@ const answerOf = (name: string): Ty => {
   if (types.every((type) => type.flags & (F.Void | F.Undefined))) return empty(false)
   return members(types, `${pascal(name)}Answer`, false, false)
 }
-/** An app procedure's input: the fields the client sends, held to the keys the daemon takes. */
+/** An app procedure's input: the fields the client sends, held to the keys the daemon takes. An input typed only
+ * `object` names no fields, so the calls that do name them decide. */
 const appInput = (name: string): Ty => {
-  const calls = sent.get(name)!.flatMap(partsOf)
+  const calls = sent.get(name)!.flatMap(partsOf).filter((part) => !(part.flags & F.NonPrimitive))
+  if (calls.length === 0) refuse(`the client sends ${name} only objects whose fields it does not name`)
   if (!calls.every(isStruct)) refuse(`the client sends ${name} something other than an object`)
   const base = `${pascal(name)}Input`
   const fields = fieldsOf(calls, base, true)

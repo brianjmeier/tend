@@ -2578,36 +2578,54 @@ pub enum SessionsAnswerAskInputSourceKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionsArchivedAnswer {
-    pub sessions: Vec<SessionsArchivedAnswerSessionsItem>,
+#[serde(deny_unknown_fields)]
+pub struct SessionsArchivedInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionsArchivedAnswerSessionsItem {
-    #[serde(rename = "stationId")]
-    pub station_id: String,
+pub struct ArchivedAnswer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<Vec<ArchiveIndexEntry>>,
+    pub revision: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unchanged: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchiveIndexEntry {
     pub id: String,
     pub callsign: String,
+    #[serde(rename = "stationId")]
+    pub station_id: String,
     #[serde(rename = "displayName")]
     pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refs: Option<Vec<SessionRef>>,
+    pub refs: Option<Vec<WireSessionRef>>,
+    pub machine: String,
+    #[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
+    #[serde(rename = "lastActiveAt", default, skip_serializing_if = "Option::is_none")]
+    pub last_active_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boards: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionRef {
+pub struct WireSessionRef {
     pub kind: String,
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub target: Option<SessionRefTarget>,
+    pub target: Option<WireSessionRefTarget>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SessionRefTarget {
+pub struct WireSessionRefTarget {
     pub station: String,
     pub desk: String,
 }
@@ -3188,6 +3206,22 @@ pub struct SessionPeer {
     pub station: SessionPeerStation,
     pub archived: bool,
     pub glance: Option<ConversationGlance>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionRef {
+    pub kind: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<SessionRefTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionRefTarget {
+    pub station: String,
+    pub desk: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
