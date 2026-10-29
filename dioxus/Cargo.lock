@@ -5582,6 +5582,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-gate"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tend-programs",
+ "tend-sdk",
+ "tokio",
+]
+
+[[package]]
 name = "tend-git"
 version = "0.0.0"
 dependencies = [
