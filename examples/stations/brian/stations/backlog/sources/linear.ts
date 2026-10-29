@@ -90,6 +90,29 @@ export const UPDATE_MUTATION = `mutation BacklogUpdate($id: String!, $input: Iss
   issueUpdate(id: $id, input: $input) { success }
 }`
 
+export const RELATE_MUTATION = `mutation BacklogRelate($input: IssueRelationCreateInput!) {
+  issueRelationCreate(input: $input) { success }
+}`
+
+export const FOLLOWUP_ASK = "and asked for this beyond the PR:"
+
+export const FOLLOWUPS_QUERY = `query BacklogFollowups($filter: IssueFilter!, $after: String) {
+  issues(filter: $filter, first: 100, after: $after) {
+    nodes { id identifier title description
+      relations(first: 50) { nodes { type relatedIssue { identifier } } }
+      inverseRelations(first: 50) { nodes { type issue { identifier } } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
+/** A ticket the PRs station filed for what an approver asked beyond the PR, and the tickets it is related to. */
+export type FollowupFiling = { issue: string; title: string; description: string; related: readonly string[] }
+
+export type LinearSource = TicketSource & {
+  relate: (id: string, related: string) => Promise<void>
+  followupFilings: () => Promise<FollowupFiling[]>
+}
+
 const invalid = (): never => { throw new Error("Linear returned an invalid response.") }
 
 type Node = Record<string, unknown>
@@ -366,7 +389,14 @@ const isNotFound = (error: unknown) => isRecord(error) && typeof error.message =
 const refusalOf = (errors: unknown[]): Error =>
   errors.length > 0 && errors.every(isNotFound) ? new TicketNotFound(`Linear refused: ${messageOf(errors)}`) : new Error(`Linear refused: ${messageOf(errors)}`)
 
-export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketSource => {
+const RELATED = "related"
+
+const relatedOf = (node: Node): string[] => [
+  ...nodesOf(node.relations).flatMap((relation) => (isRecord(relation) && relation.type === RELATED && isRecord(relation.relatedIssue) && typeof relation.relatedIssue.identifier === "string" ? [relation.relatedIssue.identifier] : [])),
+  ...nodesOf(node.inverseRelations).flatMap((relation) => (isRecord(relation) && relation.type === RELATED && isRecord(relation.issue) && typeof relation.issue.identifier === "string" ? [relation.issue.identifier] : [])),
+]
+
+export const linearSource = ({ runner, team, now, log }: LinearOptions): LinearSource => {
   const uuids = new Map<string, string>()
   let facts: { readAt: number; team: TeamFacts } | null = null
   let indexed: { readAt: number; index: TicketIndex } | null = null
@@ -508,7 +538,26 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketS
     const issue = isRecord(data.issueCreate) && isRecord(data.issueCreate.issue) ? data.issueCreate.issue : invalid()
     if (!boundedLine(issue.id, 64) || !boundedLine(issue.identifier, 32)) return invalid()
     uuids.set(issue.identifier, issue.id)
+    if (draft.relatedTo !== undefined) {
+      try { await relate(issue.identifier, draft.relatedTo) }
+      catch (error) { log(`Filed ${issue.identifier}, but Linear did not relate it to ${draft.relatedTo}: ${error instanceof Error ? error.message : String(error)}`) }
+    }
     return issue.identifier
+  }
+
+  const relate = async (id: string, related: string): Promise<void> => {
+    const data = await api(RELATE_MUTATION, { input: { issueId: await uuidOf(id), relatedIssueId: await uuidOf(related), type: RELATED } })
+    if (!isRecord(data.issueRelationCreate) || data.issueRelationCreate.success !== true) return invalid()
+  }
+
+  const followupFilings = async (): Promise<FollowupFiling[]> => {
+    const found: FollowupFiling[] = []
+    await pages(FOLLOWUPS_QUERY, { team: { key: { eq: team } }, description: { contains: FOLLOWUP_ASK } }, (node) => {
+      if (!isRecord(node) || !boundedLine(node.id, 64) || !boundedLine(node.identifier, 32) || typeof node.title !== "string" || typeof node.description !== "string") return invalid()
+      uuids.set(node.identifier, node.id)
+      found.push({ issue: node.identifier, title: node.title, description: node.description, related: relatedOf(node) })
+    })
+    return found
   }
 
   /** A project by its id or its name — exact, any case, or a unique part of it — read again once when none matches; refused naming the candidates. */
@@ -558,5 +607,7 @@ export const linearSource = ({ runner, team, now, log }: LinearOptions): TicketS
     comment,
     create,
     update,
+    relate,
+    followupFilings,
   }
 }

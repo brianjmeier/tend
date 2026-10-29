@@ -49,6 +49,7 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
     BacklogComment: () => ({ data: { commentCreate: { success: true, comment: { id: "comment-new-1" } } } }),
     BacklogCreate: () => ({ data: { issueCreate: { success: true, issue: { id: "issue-new-1", identifier: "THE-100" } } } }),
     BacklogUpdate: () => ({ data: { issueUpdate: { success: true } } }),
+    BacklogRelate: () => ({ data: { issueRelationCreate: { success: true } } }),
   }
   const runner: ManagedCommandRunner = {
     run: async (argv) => {
@@ -414,6 +415,39 @@ describe("what a write costs and carries", () => {
     const world = linear()
     await world.source.create({ title: "A thought", body: "" })
     expect(world.last("BacklogCreate")).toEqual({ input: { teamId: "team-the", title: "A thought", description: "", assigneeId: VIEWER } })
+  })
+
+  test("a new ticket related to another is created first, then related to it in Linear", async () => {
+    const world = linear()
+    await world.source.list(DEFAULT_FILTER)
+    const before = world.calls.length
+    expect(await world.source.create({ title: "[Follow-up from THE-1] Add X", body: "", relatedTo: "THE-1" })).toBe("THE-100")
+    expect(world.calls.slice(before).map((call) => call.op)).toEqual(["BacklogCreate", "BacklogRelate"])
+    expect(world.last("BacklogRelate")).toEqual({ input: { issueId: "issue-new-1", relatedIssueId: "issue-1", type: "related" } })
+    expect(world.logged).toEqual([])
+  })
+
+  test("a relation Linear refuses leaves the new ticket standing and says so on the station's error line", async () => {
+    const world = linear({ BacklogRelate: () => ({ errors: [{ message: "relation not allowed" }] }) })
+    await world.source.list(DEFAULT_FILTER)
+    expect(await world.source.create({ title: "Add X", body: "", relatedTo: "THE-1" })).toBe("THE-100")
+    expect(world.logged).toEqual(["Filed THE-100, but Linear did not relate it to THE-1: Linear refused: relation not allowed"])
+  })
+
+  test("the approval follow-ups are read by their sentence, with the tickets each is already related to either way", async () => {
+    const filing = {
+      id: "issue-77", identifier: "THE-77", title: "Add X", description: "@alanpog approved https://github.com/acme/repo/pull/12 at head abc1234, and asked for this beyond the PR:\n\nAdd X",
+      relations: { nodes: [{ type: "related", relatedIssue: { identifier: "THE-5" } }, { type: "blocks", relatedIssue: { identifier: "THE-6" } }] },
+      inverseRelations: { nodes: [{ type: "related", issue: { identifier: "THE-7" } }] },
+    }
+    const world = linear({ BacklogFollowups: () => ({ data: { issues: { nodes: [filing], pageInfo: { hasNextPage: false, endCursor: "c1" } } } }) })
+    expect(await world.source.followupFilings()).toEqual([{ issue: "THE-77", title: "Add X", description: filing.description, related: ["THE-5", "THE-7"] }])
+    expect(world.last("BacklogFollowups")).toEqual({ filter: { team: { key: { eq: "THE" } }, description: { contains: "and asked for this beyond the PR:" } }, after: null })
+    const before = world.calls.length
+    await world.source.update("THE-77", { title: "[Follow-up from THE-1] Add X" })
+    await world.source.relate("THE-77", "THE-1")
+    expect(world.calls.slice(before).map((call) => call.op)).toEqual(["BacklogTeam", "BacklogUpdate", "BacklogRead", "BacklogRelate"])
+    expect(world.last("BacklogRelate")).toEqual({ input: { issueId: "issue-77", relatedIssueId: "issue-1", type: "related" } })
   })
 
   const written = async (patch: Patch) => {

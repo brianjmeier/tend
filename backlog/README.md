@@ -411,6 +411,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-256 — A PRs Worker the roster archived, or one just handed over from Workers, keeps its PRs actions; a stranger gets only report](upkeep/issues/256-a-prs-worker-the-roster-lost-keeps-its-actions.md) | bug | done |
 | [UPK-257 — A session's bridge announces "tool list changed" only when its own scope revision moves](upkeep/issues/257-a-bridge-announces-only-its-own-scope-revision.md) | bug | done |
 | [UPK-258 — PRs takes back a lease whose holding Worker has stopped](upkeep/issues/258-prs-takes-back-a-lease-from-an-exited-worker.md) | bug | done |
+| [UPK-259 — Approval follow-ups are titled "[Follow-up from THE-X]" and related to the PR's ticket in Linear, and the ones already filed are backfilled](upkeep/issues/259-approval-followups-name-and-relate-the-prs-ticket.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path"
 
 import { isRefOutOfReach, isRunningNeedsSteer, isSessionNotFound, isTurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, inspectInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, inspectInput, modeInput, noteInput, patchInput, projectDeskInput, projectLeadInput, projectThreadInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -57,6 +57,7 @@ import { feedPath, leaseBookPath } from "./lib/lease-paths"
 import { isLivePeer, leadLivesFile, leadsHeld, PROJECT_LEAD_ACTION, projectLeadAsked, projectLeadGrants, projectLeadSpawn, tendLeads, type LeadLife, type LeadSeen } from "./project-lead"
 import { createStatusPages, projectStatusOf, statusPageOf, type StatusQuestion } from "./project-status"
 import { linearSource } from "./sources/linear"
+import { backfillFollowups, backfillWorldOf } from "./backfill-followups"
 import { FILED_AFTER_GIVE_UP, makeStore, type Store } from "./store"
 import { noteHearingsFile } from "./note-hearings"
 import { createNoteTaker, forgetAnsweredNotes, normalTicketKey, noteIdOf, TICKET_NOTE, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
@@ -72,6 +73,7 @@ const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
   comment: "outside",
   create: "outside",
   collaborate: "outside",
+  backfillFollowups: "outside",
   split: "outside",
   discard: "deletes",
 }
@@ -100,6 +102,7 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   comment: "Comment on a ticket",
   create: "Create a ticket",
   collaborate: "Create and spec a ticket",
+  backfillFollowups: "Backfill approval follow-ups",
   split: "Split a ticket",
   report: "Report on a ticket",
   ask: "Ask a question",
@@ -255,15 +258,15 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  const fileFor = (standing: Store, title: string, repository: string) =>
-    fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
+  const fileFor = (standing: Store, title: string, repository: string, relatedTo: string | null) =>
+    fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository }, relatedTo)
 
   const settleFiles = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_TICKET, carried)) {
       if (!(await isStillPending(pass.tend.requests, request.id))) continue
       let answer: Answer<unknown>
       try {
-        answer = { result: await fileFor(standing, titleOf(request.input), settings.workspaceRepo) }
+        answer = { result: await fileFor(standing, titleOf(request.input), settings.workspaceRepo, null) }
       } catch (error) {
         answer = { refusal: messageOf(error) }
       }
@@ -518,7 +521,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const repository = asked.repository ?? settings.workspaceRepo
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
     if (asked.placement.kind === "project" && asked.placement.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.placement.team}.` }
-    const filing = await fileFor(standing, asked.title, repository)
+    const filing = await fileFor(standing, asked.title, repository, asked.relatedTo ?? null)
     const owing: Owing = { ticket: { id: filing.item.id, title: filing.item.title }, flow: asked.flow.kind, repository, notes: asked.notes ?? "", project: asked.placement.kind === "project" ? asked.placement.project : null }
     await standing.io.owedSpecs.owe(owing)
     return { result: { ...filing, spec: await specOwed(standing, tend, ctx, owing) } }
@@ -837,6 +840,17 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Create a ticket and start Backlog's spec lane on it. If startWhenSpecced is not false, Starting is turned on so a green landed spec can delegate a Worker automatically; the builder brief carries the ticket through PR handoff.",
         input: collaborateInput, access: "all",
         run: press<InferActionInput<typeof collaborateInput>>((standing, input, ctx) => collaborate(standing, input, ctx)),
+      },
+      backfillFollowups: {
+        description: "Once, for the approval follow-ups the PRs station filed before they were titled and related: each ticket whose description opens \"@<login> approved <PR url>\" and asks for more beyond the PR gets \"[Follow-up from THE-X]\" on its title and a related link to THE-X, the PR's ticket by Backlog's filing, its branch or its title. A dry run (the default) lists what would change.",
+        input: backfillFollowupsInput, access: "user", delegable: true,
+        run: (tend, input: InferActionInput<typeof backfillFollowupsInput>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
+          if (seams.tickets !== undefined) throw new Error("This Backlog's tickets are not in Linear, where the approval follow-ups were filed.")
+          const runner = profile.execution.commands(tend as BacklogTend)
+          const linear = linearSource({ runner, team: settings.team, now, log: logLine })
+          const world = backfillWorldOf({ linear, runner, items: await readItems(itemsFile), catalog: profile.repositories.catalog, team: settings.team })
+          return { followups: await backfillFollowups(world, input.dryRun !== false) }
+        }),
       },
       split: {
         description: "Split a ticket into sub-issues, one per pull request, each under it. With `hold`, it waits for a person as a proposal.",

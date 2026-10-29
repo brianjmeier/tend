@@ -1160,6 +1160,15 @@ test("an automated file-and-spec builds itself: an agent specs the ticket in its
   expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
 })
 
+test("a file-and-spec related to another ticket files it with that relation for the source to make", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "[Follow-up from THE-1] Add X", relatedTo: "THE-1", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id: "spec-related-1" })
+  f.pass(1)
+  await f.loop()
+  expect(f.happened).toContainEqual({ kind: "created", id: "THE-100", draft: { title: "[Follow-up from THE-1] Add X", body: "", relatedTo: "THE-1" } })
+})
+
 const buildsOf = (f: Awaited<ReturnType<typeof fixture>>): unknown => {
   try { return (JSON.parse(readFileSync(join(f.state, "tend", "backlog", "backlog.builds-once-specced.json"), "utf8")) as { ticket: string }[]).map((build) => build.ticket) } catch { return [] }
 }

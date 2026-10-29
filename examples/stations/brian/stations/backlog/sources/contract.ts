@@ -41,7 +41,7 @@ export type DueDate = { project: { id: string; name: string; lead: string | null
 
 export type Patch = Partial<{ status: Status; priority: Priority; assignee: string | null; parent: string | null; title: string; body: string; project: string | null; cycle: number | null; estimate: number }>
 
-export type Draft = { title: string; body: string; parent?: string; priority?: Priority }
+export type Draft = { title: string; body: string; parent?: string; priority?: Priority; relatedTo?: string }
 
 export type AssigneeChoice = "me" | "anyone" | "unassigned" | { id: string }
 export type CycleChoice = "current" | "next" | "previous" | "any" | { number: number }

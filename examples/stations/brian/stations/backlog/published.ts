@@ -102,9 +102,9 @@ export type FileWorld = { create: (draft: Draft) => Promise<string>; label: stri
 
 export type Filed = Resolved & { item: Item }
 
-export const fileTicket = async (typed: string, world: FileWorld): Promise<Filed> => {
+export const fileTicket = async (typed: string, world: FileWorld, relatedTo: string | null): Promise<Filed> => {
   const title = typed.trim()
   if (title === "") throw new Error("A ticket's title needs some words.")
-  const id = await world.create({ title, body: "" })
+  const id = await world.create({ title, body: "", ...(relatedTo === null ? {} : { relatedTo }) })
   return { item: { kind: "ticket", id, key: id, title, isDone: false, url: NO_URL, repository: world.repository }, source: world.label }
 }

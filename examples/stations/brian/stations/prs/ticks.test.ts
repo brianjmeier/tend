@@ -4028,6 +4028,23 @@ describe("a PR of mine an outside reviewer approved", () => {
 		expect(ticketsFiled(tend)).toHaveLength(2);
 	});
 
+	test("a follow-up of a PR wearing a ticket is titled from it and related to it; one of a PR wearing none keeps its title", async () => {
+		const backlog = { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [], tickets: [] } };
+		const fileFrom = async (branch: string) => {
+			const tend = await standing({ backlog, prs: [approved({ branch })] });
+			await tend.tick();
+			await tend.reports.followups("sess-1", { pr: 3900, followups: [{ ...quickWin, title: "Add X" }] });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			return ticketsFiled(tend).map((event) => event.input)
+		};
+		const [ticketed] = await fileFrom("brian/the-1234-retry-edge");
+		expect(ticketed).toMatchObject({ title: "[Follow-up from THE-1234] Add X", relatedTo: "THE-1234", notes: expect.stringContaining("@reviewer-alpha approved") });
+		const [bare] = await fileFrom("retry-edge");
+		expect(bare!.title).toBe("Add X");
+		expect(bare).not.toHaveProperty("relatedTo");
+	});
+
 	test("an approval that asks for nothing more files nothing, and a later approval by someone else is read on its own", async () => {
 		const tend = await triaged([]);
 		expect(ticketsFiled(tend)).toEqual([]);

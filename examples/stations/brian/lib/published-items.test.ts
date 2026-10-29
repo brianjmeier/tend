@@ -208,6 +208,10 @@ describe("file-and-spec", () => {
 	test("the publisher reads back what a reader sent, and none for anything else", () => {
 		const sent = fileAndSpecOf({ title: "A calmer header", notes: "The header shouts.", placement: { kind: "project", team: "THE", project: "Deadlines" }, flow: { kind: "build" } });
 		expect(decodeFileAndSpec(JSON.parse(JSON.stringify(sent)))).toEqual(sent);
+		const related = fileAndSpecOf({ title: "[Follow-up from THE-1234] Add X", relatedTo: " THE-1234 ", ...DEFAULT });
+		expect(related.relatedTo).toBe("THE-1234");
+		expect(decodeFileAndSpec(JSON.parse(JSON.stringify(related)))).toEqual(related);
+		expect(decodeFileAndSpec({ title: "Add X", relatedTo: "two\nlines", ...DEFAULT })).toBeNull();
 		expect(decodeFileAndSpec({ title: "", ...DEFAULT })).toBeNull();
 		expect(decodeFileAndSpec({ title: "Two\nlines", ...DEFAULT })).toBeNull();
 		expect(decodeFileAndSpec({ title: "A calmer header", notes: 7, ...DEFAULT })).toBeNull();

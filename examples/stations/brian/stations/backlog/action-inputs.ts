@@ -71,3 +71,4 @@ const projectInput = { project: { type: "string", description: "The project's id
 export const projectDeskInput = { ...projectInput, tickets: { type: "string", enum: ["cached", "fresh"], description: "cached: the project's tickets as Backlog read them in the last five minutes. fresh: read from the source now, for the person; an agent is served cached." } } as const
 export const projectThreadInput = { ...projectInput, before: { type: "string", description: "The `older` cursor of the page read last." } } as const
 export const projectLeadInput = { ...projectInput, words: { type: "string", description: "The person's words to the project's lead." } } as const
+export const backfillFollowupsInput = { dryRun: { type: "boolean", optional: true, description: "true (the default): list what would change and write nothing. false: retitle and relate them in Linear." } } as const

@@ -1041,7 +1041,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const settled = await flaggedIfMoved(pr, checked, filed, await settle(pr, checked, filed, io), io)
     await endRun(pr.gh.number, filed.lane, checked, settled)
     if (report.kind === "ejection" && report.isFlaky) await fileFlake(pr.gh.number, ejectionEventOfRun(filed), flakeTicketOf(pr, report, io.settings))
-    if (report.kind === "followups") await fileFollowups(pr.gh.number, followupTicketsOf(pr, report, filed, io.settings))
+    if (report.kind === "followups") await fileFollowups(pr.gh.number, followupTicketsOf(pr, report, filed, io.settings, prWornTicketOf(filing, pr.gh)))
     return settled
   }
 

@@ -128,7 +128,7 @@ describe("file-ticket", () => {
       drafts.push(draft)
       return "THE-100"
     }
-    expect(await fileTicket("  A richer station layout ", { create, label: "Linear · THE", repository: "monorepo" })).toEqual({ item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" })
+    expect(await fileTicket("  A richer station layout ", { create, label: "Linear · THE", repository: "monorepo" }, null)).toEqual({ item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" })
     expect(drafts).toEqual([{ title: "A richer station layout", body: "" }])
   })
 
@@ -136,6 +136,6 @@ describe("file-ticket", () => {
     const create = async () => {
       throw new Error("filed")
     }
-    await expect(fileTicket("  ", { create, label: "Linear · THE", repository: "monorepo" })).rejects.toThrow("A ticket's title needs some words.")
+    await expect(fileTicket("  ", { create, label: "Linear · THE", repository: "monorepo" }, null)).rejects.toThrow("A ticket's title needs some words.")
   })
 })
