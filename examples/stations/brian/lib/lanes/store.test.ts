@@ -2102,6 +2102,37 @@ describe("a tick judges each subject once, from the view its lane reads", () => 
     expect(store.memoryOf("one").actionError).toBe("one's fix worker died; its work was let go.")
   })
 
+  test("a let-go worker's words clear when the lane starts a new worker for that subject", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    setup.now(100 + 21 * 60_000)
+    await store.actions.setSwitch("working", "off")
+    await store.tick()
+    expect(store.memoryOf("one").actionError).toBe("one's fix worker died; its work was let go.")
+    await store.actions.setSwitch("working", "on")
+    await store.tick()
+    expect(setup.starts()).toBe(2)
+    expect(store.memoryOf("one").actionError).toBeNull()
+  })
+
+  test("a let-go worker's words clear when the subject's head moves", async () => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    const dead = { ...store.memoryOf("one").sessions.fix!, running: false }
+    setup.setRoster([dead])
+    await store.update("one", (memory) => ({ ...memory, sessions: { fix: dead } }))
+    setup.now(100 + 21 * 60_000)
+    await store.actions.setSwitch("working", "off")
+    await store.tick()
+    expect(store.memoryOf("one").actionError).toBe("one's fix worker died; its work was let go.")
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A"] }])
+    await store.refresh()
+    expect(store.memoryOf("one").actionError).toBeNull()
+  })
+
   test("a quit waiting to be settled is decided by its settlement, not released in the same pass", async () => {
     const setup = fixture()
     const { store, assignment } = await start(setup)

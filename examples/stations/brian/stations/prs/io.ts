@@ -284,9 +284,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		metCheckerOutage: async (session) => hasMetCheckerOutage(await current().tend.sessions.transcript({ id: session.id })),
 		roster: async () => {
-			const { tend, ctx } = current();
-			const projection = await delegation.reconcile(tend, ctx);
+			const { tend: reconciling, ctx } = current();
+			const projection = await delegation.reconcile(reconciling, ctx);
 			const warnings = databaseRestoreChips(await world.databaseWrites.list());
+			const { tend } = current();
 			const listed = new Set(ctx.sessions.map((session) => session.id));
 			for (const id of sentAway) if (!listed.has(id)) sentAway.delete(id);
 			const onBoard = new Set([...listed].filter((id) => !sentAway.has(id)));

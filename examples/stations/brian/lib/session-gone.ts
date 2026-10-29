@@ -15,13 +15,16 @@ export const answeredGone = (sessionAwait: SessionAwait, id: string): Promise<bo
 
 export const answeredRunning = (sessionAwait: SessionAwait, id: string): Promise<boolean> => answeredNow(sessionAwait, id, "running");
 
-export type CardDrawn = { kind: "drawn" } | { kind: "gone" } | { kind: "refused"; words: string };
+export type CardDrawn = { kind: "drawn" } | { kind: "gone" } | { kind: "skipped" } | { kind: "refused"; words: string };
+
+const RETIRED_ACTIVATION = /was reloaded; this handle belongs to a retired activation/;
 
 export const drawUnlessGone = async (sessionAwait: SessionAwait, id: string, draw: () => Promise<unknown>): Promise<CardDrawn> => {
 	try {
 		await draw();
 		return { kind: "drawn" };
 	} catch (error) {
+		if (RETIRED_ACTIVATION.test(messageOf(error))) return { kind: "skipped" };
 		if (await answeredGone(sessionAwait, id)) return { kind: "gone" };
 		return { kind: "refused", words: `Could not draw the worker card of ${id}: ${messageOf(error)}` };
 	}

@@ -118,11 +118,24 @@ test("a lane remembered without its clone learns it from the roster, and an empt
   expect(kept.sessions.fix!.checkout).toBe("/clones/brian/the-3820")
 })
 
-test("a worker whose card the daemon refused to draw puts that refusal on its subject, and the session stays on the lane", () => {
+test("a worker whose card the daemon refused to draw keeps that refusal on its session, apart from the subject's action error, and stays on the lane", () => {
   const synced = withRoster(memory(session()), [session({ cardRefused: "Could not draw the worker card of conversation: the board is full." })], true)
-  expect(synced.actionError).toBe("Could not draw the worker card of conversation: the board is full.")
-  expect(synced.sessions.fix).toMatchObject({ id: "conversation", running: true })
-  expect(synced.sessions.fix).not.toHaveProperty("cardRefused")
+  expect(synced.actionError).toBeNull()
+  expect(synced.sessions.fix).toMatchObject({ id: "conversation", running: true, cardRefused: "Could not draw the worker card of conversation: the board is full." })
+})
+
+test("a card refused on one roster and drawn on the next leaves no card error behind", () => {
+  const refused = withRoster(memory(session()), [session({ cardRefused: "Could not draw the worker card of conversation: the board is full." })], true)
+  const clean = withRoster(refused, [session()], true)
+  expect(clean.actionError).toBeNull()
+  expect(clean.sessions.fix).not.toHaveProperty("cardRefused")
+})
+
+test("a refused card's session that leaves the roster carries no card error off the board", () => {
+  const refused = withRoster(memory(session()), [session({ cardRefused: "Could not draw the worker card of conversation: the board is full." })], true)
+  const gone = withRoster(refused, [], true)
+  expect(gone.sessions.fix).toMatchObject({ offBoard: true })
+  expect(gone.sessions.fix).not.toHaveProperty("cardRefused")
 })
 
 test("a roster with every card drawn leaves the subject's own action error as it stood", () => {

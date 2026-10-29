@@ -259,6 +259,8 @@ export const hasEndedByItself = (session: Session): boolean =>
   session.offBoard !== true && session.error === undefined &&
   session.turnEnd !== undefined && turnEndFailureOf(session.turnEnd) === null
 export const sessionsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): [L, Session][] => Object.entries(memory.sessions) as [L, Session][]
+export const cardRefusalOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string | null =>
+  sessionsOf(memory).find(([, session]) => session.cardRefused !== undefined)?.[1].cardRefused ?? null
 export const currentSession = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null
 export const isBusy = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session))

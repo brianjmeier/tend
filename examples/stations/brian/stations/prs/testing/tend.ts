@@ -1013,6 +1013,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonArchives: (session: string) => { shelved.add(session) },
     rosterDrops: (session: string) => { unlisted.add(session) },
     daemonRefusesCardOf: (session: string, words: string) => { const live = roster.get(session); if (live !== undefined) roster.set(session, { ...live, cardRefused: words }) },
+    daemonDrawsCardOf: (session: string) => { const live = roster.get(session); if (live !== undefined) { const { cardRefused: _, ...drawn } = live; roster.set(session, drawn) } },
     isArchived: (session: string) => shelved.has(session),
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     daemonRefusesMoveOnce: (reason: string) => { moveRefusal = reason },

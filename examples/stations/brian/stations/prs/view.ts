@@ -7,7 +7,7 @@ import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type L
 import { droppedWords } from "./auto-merge-drops"
 import { blockedWords, type ScopeVerb } from "./workflow-scope"
 import { PURPOSE, refusedFilingsOf, type Refused } from "./filings"
-import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
+import { cardRefusalOf, currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { stationName, type Holder } from "./lib/pr-leases"
 import { listOf } from "./lib/text"
@@ -595,7 +595,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     ticket, project: projectFiled(filing.index, { refs, ticket }),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), lease: leaseOfRow(pr), actionError: memory.actionError ?? null,
+    pending: memory.pending, waits: waitsOf(pr, me), leaseSession: leaseSessionOf(pr), lease: leaseOfRow(pr), actionError: memory.actionError ?? cardRefusalOf(memory),
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,

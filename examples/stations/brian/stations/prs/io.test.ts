@@ -396,6 +396,35 @@ test("a worker whose session was removed after the tick's snapshot is skipped wi
 	}
 });
 
+test("a reload between the roster's reconcile and its draws draws every card with the live activation and reports no refusal", async () => {
+	const drawnBy: string[] = [];
+	const handleOf = (name: string, isRetired: () => boolean) => ({ sessions: {
+		draw: async (id: string) => {
+			if (isRetired()) throw new Error('The station "prs" was reloaded; this handle belongs to a retired activation.');
+			drawnBy.push(`${name}:${id}`);
+		},
+		await: async () => ({ kind: "timeout" }),
+	} }) as unknown as PrsTend;
+	let reloaded = false;
+	const retired = handleOf("retired", () => reloaded);
+	const live = handleOf("live", () => false);
+	const ctx = snapshotOf(["sess-a", "sess-b"]);
+	const delegation = { reconcile: async () => {
+		reloaded = true;
+		return { workers: ["sess-a", "sess-b"].map((id) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: id, depth: 0, goal: `Fix PR for ${id}`, state: "running", createdAt: "2026-10-27T20:00:00.000Z" })) };
+	} } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-reloaded-roster-"));
+	try {
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend: reloaded ? live : retired, ctx }), { now: () => Date.parse("2026-10-27T20:02:12Z"), pause: () => new Promise(() => {}), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		const roster = await io.roster();
+		expect(drawnBy).toEqual(["live:sess-a", "live:sess-b"]);
+		expect(roster.some((entry) => entry.cardRefused !== undefined)).toBe(false);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
 test("a worker still listed whose card the daemon refuses carries the refusal to its PR, and the other workers are still drawn", async () => {
 	const drawn: string[] = [];
 	const tend = { sessions: {

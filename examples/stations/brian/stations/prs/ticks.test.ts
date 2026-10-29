@@ -3466,9 +3466,20 @@ describe("after a merge", () => {
 		] });
 		tend.daemonRefusesCardOf("sess-a", "Could not draw the worker card of sess-a: The card is too large.");
 		await tend.tick();
-		expect(tend.store().read().memories.get(3129)?.actionError).toBe("Could not draw the worker card of sess-a: The card is too large.");
-		expect(tend.store().read().memories.get(3130)?.actionError ?? null).toBeNull();
+		expect(row(tend, 3129).refusal).toBe("Could not draw the worker card of sess-a: The card is too large.");
+		expect(row(tend, 3130).refusal ?? null).toBeNull();
 		expect((await tend.remembered(3129)).session).toBe("sess-a");
+	});
+
+	test("a PR whose only red line was a refused card shows none once a later roster draws the card", async () => {
+		const tend = await standing({ prs: [mine(3129, { remembered: { session: { id: "sess-a", state: "running", role: "fix" } } })] });
+		tend.daemonRefusesCardOf("sess-a", "Could not draw the worker card of sess-a: The card is too large.");
+		await tend.tick();
+		expect(row(tend, 3129).refusal).toBe("Could not draw the worker card of sess-a: The card is too large.");
+		tend.daemonDrawsCardOf("sess-a");
+		await tend.tick();
+		expect(row(tend, 3129).refusal ?? null).toBeNull();
+		expect(tend.store().read().memories.get(3129)?.actionError ?? null).toBeNull();
 	});
 
 	test("a closed PR's worker that dropped off the roster is retired with its clone", async () => {
