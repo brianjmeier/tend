@@ -54,6 +54,12 @@ fn mail_to_what_is_not_a_session() {
     check(&scenarios::MAIL_TO_WHAT_IS_NOT_A_SESSION, Daemons::one);
 }
 
+// traces: C9 test "tracer"
+#[test]
+fn tracer() {
+    check(&scenarios::TRACER, Daemons::one);
+}
+
 // traces: C9 test "revive_and_move_through_delivery"
 #[test]
 fn revive_and_move_through_delivery() {

@@ -1,11 +1,36 @@
 //! The integrator's file: R2's compose behind `Harness`, and the modules R2 wires so far. A
 //! scenario is armed once every module it needs is listed here.
 
-use crate::{Harness, ModuleId};
+use std::path::PathBuf;
+use std::sync::Arc;
 
-pub const WIRED: &[ModuleId] = &[];
+use futures::FutureExt;
+use futures::future::BoxFuture;
+use tend_daemon::tracer;
+use tend_world::{Install, World};
 
-/// `None` until `tend-daemon` exports `compose`.
+use crate::{DaemonHandle, Fakes, Harness, ModuleId};
+
+pub const WIRED: &[ModuleId] = &[ModuleId("D2"), ModuleId("D3"), ModuleId("D5"), ModuleId("D8"), ModuleId("R2")];
+
+/// Where every launch finds the helper, as the app bundle ships it. A scenario speaks for a session
+/// over the wire the helper relays to, so none runs it.
+const HELPER: &str = "/bundle/tend-helper";
+
 pub fn harness() -> Option<Box<dyn Harness>> {
-    None
+    Some(Box::new(R2))
+}
+
+struct R2;
+
+impl Harness for R2 {
+    fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle> {
+        async move {
+            let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), Arc::new(fakes.repo))
+                .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
+            let daemon = tend_daemon::compose(w, install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));
+            DaemonHandle(Box::new(daemon))
+        }
+        .boxed()
+    }
 }

@@ -13,8 +13,10 @@ real-process = []
 
 [dependencies]
 futures.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 tend-client.workspace = true
+tend-daemon.workspace = true
 tend-link.workspace = true
 tend-programs.workspace = true
 tend-repo.workspace = true
@@ -22,6 +24,3 @@ tend-terminal.workspace = true
 tend-wire.workspace = true
 tend-world.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
-
-[dev-dependencies]
-serde_json.workspace = true

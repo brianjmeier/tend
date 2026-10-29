@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
+use serde_json::json;
+use tend_client::McpPosted;
 use tend_programs::record::Traffic;
 use tend_programs::{Delivery, LaunchPlan, Mode, Program, ProgramEvent, Resume, Step};
 use tend_repo::{Remote, Repo};
@@ -339,6 +341,77 @@ fn revive_and_move_through_delivery<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d,
     .boxed()
 }
 
+pub const TRACER: Scenario =
+    Scenario { name: "tracer", groups: &[], needs: &[ModuleId("D2"), ModuleId("D3"), ModuleId("D5"), ModuleId("D8"), ModuleId("R2")], run: tracer };
+
+const ASKED: &str = "what does the echo tool say?";
+const REPLIED: &str = "let me ask it";
+/// The tracer's tool as an MCP client names it: its id with `.` as `_`.
+const ECHO: &str = "tracer_echo";
+
+/// The tracer bullet: the person's words reach the session's program and its rows come back over
+/// the wire, and one tool call travels as the session, through the endpoint its helper relays to,
+/// to the runtime, the tool and back.
+fn tracer<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+    async move {
+        let person = d.client(0);
+        let session = steps::spawn(&person, "tracer").await;
+        let mut board = person.board().await.unwrap_or_else(|error| panic!("the board stream: {error}"));
+        let shown = board.next().await.unwrap_or_else(|error| panic!("the board stream: {error}"));
+        let listed = shown.into_iter().flat_map(|board| &board.stations).flat_map(|station| &station.sessions).any(|shown| shown.id == session.as_str());
+        assert!(listed, "the board the app follows lists the new session");
+
+        d.program(0).play(vec![Step::Say(REPLIED.to_owned())]);
+        steps::prompt(&person, &session, ASKED).await;
+        let rows = transcript_once(&person, &session, |rows| steps::mentions(rows, REPLIED) > 0).await;
+        assert_eq!(steps::mentions(&rows, ASKED), 1, "the person's words come back once: {rows:?}");
+        assert_eq!(steps::mentions(&rows, REPLIED), 1, "the program's answer comes back once: {rows:?}");
+        transcript_once(&person, &session, |rows| rows.status == Some(ConversationGlanceStatus::Idle)).await;
+
+        let launched = d.program(0).launches();
+        let [plan] = launched.as_slice() else { panic!("one session, one launch: {launched:?}") };
+        let agent = as_agent(plan);
+        let listed = mcp(&agent, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).await;
+        let names: Vec<&str> = listed["result"]["tools"].as_array().into_iter().flatten().filter_map(|tool| tool["name"].as_str()).collect();
+        assert_eq!(names, [ECHO], "the session is served the tracer's tool");
+        let called = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": ECHO, "arguments": { "said": "ping" } } });
+        let answer = mcp(&agent, called).await;
+        let text = answer["result"]["content"][0]["text"].as_str().unwrap_or_default();
+        assert_eq!(answer["result"]["isError"], json!(false), "the call is admitted, allowed and run: {answer}");
+        assert!(text.contains("ping"), "the tool's answer comes back to the agent: {answer}");
+    }
+    .boxed()
+}
+
+/// The transcript once it `shows` what a scenario waits for. The conversation's task writes its rows
+/// and settles its turns on its own task, so each look first lets it run.
+async fn transcript_once(person: &tend_client::Client, s: &SessionId, shows: impl Fn(&SessionsTranscriptAnswer) -> bool) -> SessionsTranscriptAnswer {
+    let mut rows = steps::transcript(person, s).await;
+    for _ in 0..1_000 {
+        if shows(&rows) {
+            return rows;
+        }
+        tokio::task::yield_now().await;
+        rows = steps::transcript(person, s).await;
+    }
+    panic!("{s}'s transcript never showed what the scenario waits for: {rows:?}")
+}
+
+/// The client the session's helper holds: on the socket and with the credential its launch hands it.
+fn as_agent(plan: &LaunchPlan) -> tend_client::Client {
+    let socket = plan.mcp.args.iter().skip_while(|arg| *arg != "--socket").nth(1).unwrap_or_else(|| panic!("the helper names no socket: {plan:?}"));
+    let credential = plan.mcp.env.get("TEND_SESSION_TOKEN").unwrap_or_else(|| panic!("the launch hands the helper no credential: {plan:?}"));
+    tend_client::Client::for_session(socket, credential).unwrap_or_else(|error| panic!("{error}"))
+}
+
+/// One MCP message, as the helper relays it, and the daemon's answer.
+async fn mcp(agent: &tend_client::Client, message: serde_json::Value) -> serde_json::Value {
+    match agent.mcp(&message.to_string()).await {
+        Ok(McpPosted::Answer(answer)) => serde_json::from_str(&answer).unwrap_or_else(|error| panic!("{answer}: {error}")),
+        posted => panic!("{message} was not answered: {posted:?}"),
+    }
+}
+
 /// The named scenarios, in the order of the card.
 pub const ALL: &[&Scenario] = &[
     &STOP_DURING_MAIL_DELIVERY,
@@ -351,6 +424,7 @@ pub const ALL: &[&Scenario] = &[
     &LONG_TEXT_TRAVELS,
     &MAIL_TO_WHAT_IS_NOT_A_SESSION,
     &REVIVE_AND_MOVE_THROUGH_DELIVERY,
+    &TRACER,
 ];
 
 /// The real-process lane's modules: R2's binary, the helper, boot and the handover.
