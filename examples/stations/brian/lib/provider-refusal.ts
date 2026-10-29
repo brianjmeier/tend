@@ -5,7 +5,7 @@ import { clip } from "./text";
 export type ProviderRefusal = { status: number; key: string | null; lasting: boolean; line: string };
 
 const STATUS = /\b([45]\d\d)\b/;
-const KEY_ALIAS = /key_alias\s*[=:]\s*['"]?([\w.*-]+)/i;
+const KEY_ALIAS = /\bkey(?:_alias)?\s*[=:]\s*['"]?([\w.*-]+)/i;
 const MASKED_KEY = /\b(sk-[\w.*]+)/;
 const BUDGET = /budget/i;
 const MESSAGE_MAX = 300;

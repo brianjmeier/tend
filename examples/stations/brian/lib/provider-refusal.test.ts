@@ -13,6 +13,10 @@ describe("a model provider's refusal", () => {
 		expect(providerRefusalOf("Error: 429 ExceededTokenBudget: Current spend for token sk-...x9Zq is over its max budget")).toMatchObject({ status: 429, key: "sk-...x9Zq", lasting: true, line: "the model provider answered 429 (budget exceeded) for key sk-...x9Zq" });
 	});
 
+	test("LiteLLM's Key= alias is named before the masked key beside it", () => {
+		expect(providerRefusalOf(`429 {"message":"Budget has been exceeded! Key=brian-prs-automation-key (sk-...QwkQ) Current cost: 400.08, Max budget: 400.0","type":"budget_exceeded"}`)).toMatchObject({ key: "brian-prs-automation-key", line: "the model provider answered 429 (budget exceeded) for key brian-prs-automation-key" });
+	});
+
 	test("401 and 403 are lasting refusals of the key", () => {
 		expect(providerRefusalOf(`401 {"error":{"message":"Authentication Error, Invalid proxy server token passed. key_alias=old-key"}}`)).toMatchObject({ lasting: true, line: "the model provider answered 401 (unauthorized) for key old-key" });
 		expect(providerRefusalOf("403 Forbidden")).toMatchObject({ lasting: true, line: "the model provider answered 403 (forbidden)" });

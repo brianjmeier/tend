@@ -33,6 +33,7 @@ import type { ChildSpawn } from "./child"
 import { manualTimers, type ManualTimers } from "./test-support/manual-timers"
 import { realClock, realTimers } from "../runtime/timers"
 import { until } from "./test-support/waits"
+import { summarizeConversation } from "./conversation-state"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
@@ -55,6 +56,8 @@ import {
 } from "./test-support/conversation-host-world"
 
 afterEach(cleanUpConversationWorlds)
+
+const PI_BUDGET_REFUSAL = new URL("../../../../examples/stations/brian/stations/safety/fixtures/pi-budget-refusal.json", import.meta.url)
 
 describe("a usage limit", () => {
   const WEEK = 7 * 24 * 60 * 60 * 1000
@@ -582,6 +585,23 @@ describe("a usage limit", () => {
     expect(note.endsWith("so this conversation waits for one to come back.")).toBe(true)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(runOf(writer, id).program).toBe("fake-a")
+    await host.rest(id, "person")
+  })
+
+  test("a pi turn its provider refuses over budget fails with the provider's words in an error item, and Tend's limit note follows it", async () => {
+    const pi = piProgram("fake-pi")
+    const { policy } = policyOf([pi])
+    const { host } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    const { id } = await host.spawnInto("workers", { by: "person", keepAlive: false, displayName: "Safety reviewer", program: pi })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "review this call, over budget" }, PERSON)
+    await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the limit note")
+    const state = host.transcript(id)!
+    const { status, turnEnd } = summarizeConversation(state)
+    const captured = {
+      glance: { status, ...(turnEnd === undefined ? {} : { turnEnd }) },
+      transcript: state.items.slice(-2).map(row => ({ item: { role: row.item.role, parts: row.item.parts } })),
+    }
+    expect(captured).toEqual(JSON.parse(readFileSync(PI_BUDGET_REFUSAL, "utf8")))
     await host.rest(id, "person")
   })
 

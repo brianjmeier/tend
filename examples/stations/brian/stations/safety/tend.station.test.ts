@@ -440,9 +440,9 @@ describe("a lead's call", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		const failed: StationProps = { ...ctx, sessions: [{ id: "reviewer-1", callsign: "safe-owl", identityRevision: 0, asks: [], machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF, reviewsRef("worker-1")], conversation: { program: "pi", status: "failed", revision: 3, epoch: 0, pendingRequests: 0, asks: { open: 0, waiting: 0 } } }] };
 		await station.loop!.run(watched, failed);
-		await expect(pending).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		await expect(pending).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.");
 		expect(deleted).toEqual(["reviewer-1"]);
-		await expect(Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, failed))).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		await expect(Promise.resolve(station.checker!.check(watched, { call: leadCall, transcript: async () => ({ items: [] }) as never }, failed))).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.");
 		expect(spawned).toHaveLength(1);
 		advance(RESTART_WAIT_MS);
 		void judge(leadCall);

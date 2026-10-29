@@ -1,0 +1,23 @@
+{
+	"glance": { "status": "failed", "turnEnd": { "kind": "ended" } },
+	"transcript": [
+		{
+			"item": {
+				"role": "agent",
+				"parts": [
+					{
+						"kind": "note",
+						"text": "429 {\"message\":\"Budget has been exceeded! Key=brian-prs-automation-key (sk-...QwkQ) Current cost: 400.0830391090003, Max budget: 400.0\",\"type\":\"budget_exceeded\"}",
+						"note": "error"
+					}
+				]
+			}
+		},
+		{
+			"item": {
+				"role": "note",
+				"parts": [{ "kind": "note", "text": "fake-pi's budget limit is reached; no fallback agent is left to switch to.", "note": "system" }]
+			}
+		}
+	]
+}

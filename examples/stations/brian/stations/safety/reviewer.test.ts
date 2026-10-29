@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { CHECK_PATIENCE_MS, type GatedCall, type ReportInput, type SessionRef, type TurnEnd } from "tend";
 
+import piBudgetRefusal from "./fixtures/pi-budget-refusal.json";
 import { createReviewer, REVIEWER_REF, reviewsRef, type HeldChecks, type ReviewerSessions, type ReviewerTend } from "./reviewer";
 
 const callOf = (sessionId: string, subject = "git push origin main"): GatedCall => ({
@@ -412,7 +413,7 @@ describe("a check's wait", () => {
 });
 
 describe("a reviewer that cannot run", () => {
-	const UNAVAILABLE = "The Safety reviewer could not run: its last turn ended in an error.";
+	const UNAVAILABLE = "The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.";
 
 	const answeredOnce = async (made: ReturnType<typeof world>) => {
 		const first = made.review(A);
@@ -720,7 +721,7 @@ describe("a reviewer the daemon stopped is not a failure", () => {
 		await settle();
 		made.fail("reviewer-1", { status: "failed", turnEnd: { kind: "ended" } });
 		await made.reconcile();
-		await expect(held).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		await expect(held).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.");
 		expect(made.deleted).toEqual(["reviewer-1"]);
 		expect(made.revived).toEqual([]);
 	});
@@ -999,18 +1000,22 @@ describe("an outage: Safety cannot ask its reviewer", () => {
 });
 
 describe("a model provider that refuses the reviewers' key", () => {
-	const BUDGET = `429 {"error":{"message":"Budget has been exceeded! Current cost: 400.08, Max budget: 400.0 for key_alias=brian-prs-automation-key","type":"budget_exceeded","param":null,"code":"429"}}`;
+	const BUDGET = piBudgetRefusal.transcript[0]!.item.parts[0]!.text;
 	const NAMED = "Safety is unavailable: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key.";
 	const C = "worker-c";
+	const capturedFailure = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
 
 	const refusing = () => {
 		const errors = new Map<string, string>();
 		const made = world({
-			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? [{ item: { role: "agent", parts: [{ kind: "note", text: errors.get(id)!, note: "error" }] } }] : [] }),
+			transcript: async ({ id }: { id: string }) => {
+				if (!made.board.some((session) => session.id === id)) throw new Error(`The session "${id}" does not exist.`);
+				return { items: errors.has(id) ? capturedFailure(errors.get(id)!) : [] };
+			},
 		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50 });
 		const turnFails = async (id: string, text: string) => {
 			errors.set(id, text);
-			made.fail(id);
+			made.fail(id, piBudgetRefusal.glance as Glance);
 			await made.reconcile();
 		};
 		return { ...made, turnFails };
@@ -1024,20 +1029,50 @@ describe("a model provider that refuses the reviewers' key", () => {
 		return { first };
 	};
 
-	test("a Tend that cannot read a reviewer's transcript keeps today's reason and opens no outage", async () => {
+	test("a Tend that cannot read a reviewer's transcript says where it looked and opens no outage", async () => {
 		const made = world({}, { deadlineMs: 30 * MINUTE });
 		const first = made.review(A);
 		first.catch(() => undefined);
 		await settle();
-		made.fail("reviewer-1");
+		made.fail("reviewer-1", piBudgetRefusal.glance as Glance);
 		await made.reconcile();
-		await expect(first).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		await expect(first).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error, and neither its turn end nor its transcript said why.");
 		made.advance(100);
 		const next = made.review(B);
 		await settle();
 		expect(made.spawned).toHaveLength(2);
 		made.answer("reviewer-2", "chk-2");
 		await next;
+		expect(made.reviewer.alert()).toBeNull();
+	});
+
+	test("a failed turn whose transcript holds no error says where it looked", async () => {
+		const made = world({ transcript: async () => ({ items: piBudgetRefusal.transcript.slice(1) }) } as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE });
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		made.fail("reviewer-1", piBudgetRefusal.glance as Glance);
+		await made.reconcile();
+		await expect(first).rejects.toThrow("its last turn ended in an error, and neither its turn end nor its transcript said why.");
+	});
+
+	test("a reviewer retired right after its turn failed still names the refusal, because its transcript is read before it is deleted", async () => {
+		const made = refusing();
+		const { first } = await outageOpen(made);
+		await expect(first).rejects.toThrow(NAMED);
+		expect(made.deleted).toContain("reviewer-1");
+		expect(made.board.some((session) => session.id === "reviewer-1")).toBe(false);
+	});
+
+	test("an error from an earlier turn is not this turn's reason", async () => {
+		const earlier = [...capturedFailure(BUDGET), { item: { role: "user", parts: [{ kind: "text", text: "Check chk-1" }] } }, ...piBudgetRefusal.transcript.slice(1)];
+		const made = world({ transcript: async () => ({ items: earlier }) } as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE });
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		made.fail("reviewer-1", piBudgetRefusal.glance as Glance);
+		await made.reconcile();
+		await expect(first).rejects.toThrow("neither its turn end nor its transcript said why.");
 		expect(made.reviewer.alert()).toBeNull();
 	});
 

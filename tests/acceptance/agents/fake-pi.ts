@@ -108,7 +108,8 @@ const EDIT_DETAILS = {
 let streaming = false
 let pendingDialog: { id: string; method: "confirm" | "select" | "input"; blocks: Json[] } | null = null
 let confirmCounter = 0
-const FREEFORM = "\u270f\ufe0f Type custom response..."
+const BUDGET_EXCEEDED = '429 {"message":"Budget has been exceeded! Key=brian-prs-automation-key (sk-...QwkQ) Current cost: 400.0830391090003, Max budget: 400.0","type":"budget_exceeded"}'
+const FREEFORM ="\u270f\ufe0f Type custom response..."
 const SECRET_PLACEHOLDER = JSON.stringify({ tend: { kind: "secret", open: "https://example.test/sign-in" } })
 const settleSaying = (blocks: Json[], text: string): void => {
   emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: blocks.length, delta: text } })
@@ -193,6 +194,11 @@ const playTurn = (message: string): void => {
   if (cue.includes("stall-silently")) return
   emit({ type: "agent_start" })
   emit({ type: "turn_start" })
+  if (cue.includes("over budget")) {
+    emit({ type: "message_start", message: { role: "assistant", content: [] } })
+    settle({ role: "assistant", content: [], stopReason: "error", errorMessage: BUDGET_EXCEEDED, model: "fake/fake-pi" })
+    return
+  }
   emit({ type: "message_start", message: { role: "assistant" } })
   emit({
     type: "message_update",

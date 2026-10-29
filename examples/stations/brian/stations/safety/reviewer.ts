@@ -60,20 +60,29 @@ const NO_VERDICT = "The Safety reviewer could not deliver a verdict.";
 export const STOPPED_VERDICT: CallVerdict = { allow: false, reason: "Safety was stopped before it judged this call." };
 const readyIdOf = (caller: string): string => `ready-${caller}`;
 const FAILED_TURN = "its last turn ended in an error";
+const UNSAID = `${FAILED_TURN}, and neither its turn end nor its transcript said why.`;
 const ERROR_TEXT_MAX = 300;
 
 const plainFailure = (why: string): Failure => ({ why, error: cannotRun(why), refusal: null });
 
+const lastTurnErrorOf = (rows: readonly ConversationTranscriptRow[]): string | null => {
+	for (const { item } of [...rows].reverse()) {
+		if (item.role === "user") return null;
+		const error = [...item.parts].reverse().find((part) => part.kind === "note" && part.note === "error" && part.text.trim() !== "");
+		if (error?.kind === "note") return error.text.trim();
+	}
+	return null;
+};
+
 const errorTextOf = async (sessions: ReviewerSessions, id: string): Promise<string | null> => {
 	if (typeof sessions.transcript !== "function") return null;
 	const page = await sessions.transcript({ id }).catch(() => null);
-	const last = page?.items.at(-1)?.item.parts.at(-1);
-	return last?.kind === "note" && last.note === "error" && last.text.trim() !== "" ? last.text.trim() : null;
+	return page === null ? null : lastTurnErrorOf(page.items);
 };
 
 const turnFailureOf = async (sessions: ReviewerSessions, id: string): Promise<Failure> => {
 	const text = await errorTextOf(sessions, id);
-	if (text === null) return plainFailure(`${FAILED_TURN}.`);
+	if (text === null) return plainFailure(UNSAID);
 	const refusal = providerRefusalOf(text);
 	if (refusal === null) return plainFailure(`${FAILED_TURN}: ${clip(text, ERROR_TEXT_MAX)}`);
 	return { why: refusal.line, error: refusal.lasting ? new Error(`Safety is unavailable: ${refusal.line}.`) : cannotRun(refusal.line), refusal };
