@@ -8,7 +8,6 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
-use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -17,13 +16,13 @@ use futures::future::{BoxFuture, Either, pending, select};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tend_wire::next::LinkState;
+use tend_wire::next::{LinkState, MachineFault, MachineReason};
 use tend_world::{At, Instant};
 use tokio::sync::watch;
 
-use crate::{Bytes, Channel, Lane, LinkFault, MachineId, Pipe, World};
+use crate::{Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Pipe, World};
 
 /// How long a request waits for its answer before it is given up and the link probed.
 pub const DEADLINE: Duration = Duration::from_secs(30);
@@ -53,63 +52,15 @@ pub struct Frame {
     pub body: Value,
 }
 
-/// Why a call to a machine did not get its answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "reason", rename_all = "camelCase", deny_unknown_fields)]
-pub enum Reason {
-    SignedOut,
-    Unreachable,
-    Refused {
-        why: String,
-    },
-    /// Sent, unanswered within the deadline; it may have run.
-    Deadline,
-}
-
-impl From<LinkFault> for Reason {
-    fn from(fault: LinkFault) -> Reason {
+impl From<LinkFault> for MachineReason {
+    fn from(fault: LinkFault) -> MachineReason {
         match fault {
-            LinkFault::SignedOut => Reason::SignedOut,
-            LinkFault::Unreachable => Reason::Unreachable,
-            LinkFault::Refused(why) => Reason::Refused { why },
+            LinkFault::SignedOut => MachineReason::SignedOut,
+            LinkFault::Unreachable => MachineReason::Unreachable,
+            LinkFault::Refused(why) => MachineReason::Refused { why },
         }
     }
 }
-
-/// A call's link failure as it crosses the wire: the machine, the procedure, why, and how long the
-/// call waited. Its words name the machine and the procedure, never the caller's own daemon.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct CallFault {
-    #[serde(serialize_with = "machine_out", deserialize_with = "machine_in")]
-    pub machine: MachineId,
-    pub procedure: String,
-    pub reason: Reason,
-    #[serde(with = "tend_wire::next::ms")]
-    pub waited: Duration,
-}
-
-fn machine_out<S: Serializer>(m: &MachineId, s: S) -> Result<S::Ok, S::Error> {
-    s.serialize_str(m.as_str())
-}
-
-fn machine_in<'de, D: Deserializer<'de>>(d: D) -> Result<MachineId, D::Error> {
-    MachineId::parse(&String::deserialize(d)?).map_err(serde::de::Error::custom)
-}
-
-impl fmt::Display for CallFault {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let CallFault { machine, procedure, .. } = self;
-        match &self.reason {
-            Reason::SignedOut => write!(f, "{machine} is signed out, so {procedure} did not reach it; sign in to {machine} again"),
-            Reason::Unreachable => write!(f, "the link to {machine} is down, so {procedure} got no answer"),
-            Reason::Refused { why } => write!(f, "{machine} refused {procedure}: {why}"),
-            Reason::Deadline => write!(f, "{machine} did not answer {procedure} within {} s; it may have run", self.waited.as_secs()),
-        }
-    }
-}
-
-impl std::error::Error for CallFault {}
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -155,7 +106,7 @@ fn redial_after(tries: usize) -> Duration {
     Duration::from_secs(REDIAL[tries.min(REDIAL.len() - 1)])
 }
 
-type Answer = oneshot::Sender<Result<Value, Reason>>;
+type Answer = oneshot::Sender<Result<Value, MachineReason>>;
 
 enum Ask {
     Call { id: String, line: Bytes, answer: Answer },
@@ -203,22 +154,23 @@ impl Link {
     /// Runs `r` on the machine. A call made while the machine cannot be reached fails at once; one
     /// in flight across a reconnect is sent again under its id; one unanswered past `DEADLINE` fails
     /// `Deadline` and probes the link.
-    pub async fn request(&self, r: Request) -> Result<Value, CallFault> {
+    pub async fn request(&self, r: Request) -> Result<Value, MachineFault> {
         let started = self.w.clock.now();
         let id = self.w.ids.mint().as_str().to_owned();
-        let fault = |reason| CallFault { machine: self.machine.clone(), procedure: r.procedure.clone(), reason, waited: self.w.clock.now().since(started) };
+        let fault =
+            |reason| MachineFault { id: self.machine.as_str().to_owned(), procedure: r.procedure.clone(), reason, waited: self.w.clock.now().since(started) };
         let (answer, answered) = oneshot::channel();
         let call = line(&ToFar::Call { id: id.clone(), procedure: r.procedure.clone(), input: r.input.clone() });
         if self.asks.unbounded_send(Ask::Call { id: id.clone(), line: call, answer }).is_err() {
-            return Err(fault(Reason::Unreachable));
+            return Err(fault(MachineReason::Unreachable));
         }
         match select(answered, self.w.timers.sleep_until(started + DEADLINE)).await {
             Either::Left((Ok(Ok(output)), _)) => Ok(output),
             Either::Left((Ok(Err(reason)), _)) => Err(fault(reason)),
-            Either::Left((Err(_), _)) => Err(fault(Reason::Unreachable)),
+            Either::Left((Err(_), _)) => Err(fault(MachineReason::Unreachable)),
             Either::Right(((), _)) => {
                 let _ = self.asks.unbounded_send(Ask::GaveUp { id });
-                Err(CallFault { waited: DEADLINE, ..fault(Reason::Deadline) })
+                Err(MachineFault { waited: DEADLINE, ..fault(MachineReason::Deadline) })
             }
         }
     }
@@ -279,7 +231,7 @@ struct Actor {
     /// When the probe out now was sent.
     probe: Option<Instant>,
     /// Why the last dial failed, until one succeeds.
-    failed: Option<Reason>,
+    failed: Option<MachineReason>,
     lost_since: Option<At>,
     redial_at: Instant,
     tries: usize,
@@ -340,9 +292,9 @@ impl Actor {
                 }
             }
             Err(fault) => {
-                let reason = Reason::from(fault);
+                let reason = MachineReason::from(fault);
                 let since = *self.lost_since.get_or_insert_with(|| self.w.clock.wall());
-                self.state.send_replace(if reason == Reason::SignedOut { LinkState::SignedOut } else { LinkState::Down { since } });
+                self.state.send_replace(if reason == MachineReason::SignedOut { LinkState::SignedOut } else { LinkState::Down { since } });
                 for (_, call) in self.pending.drain() {
                     let _ = call.answer.send(Err(reason.clone()));
                 }
@@ -384,7 +336,7 @@ impl Actor {
         for message in self.lines.push(bytes) {
             let (id, answered) = match message {
                 FromFar::Answer { id, output } => (id, Ok(output)),
-                FromFar::Refused { id, why } => (id, Err(Reason::Refused { why })),
+                FromFar::Refused { id, why } => (id, Err(MachineReason::Refused { why })),
                 FromFar::Pong | FromFar::Frame { .. } => continue,
             };
             if let Some(call) = self.pending.remove(&id) {
@@ -435,7 +387,7 @@ struct Calls {
 /// The far end of every link to this machine: `ends` are the channels opened to it, each with its
 /// lane. A call sent again under an id it has seen is answered from the run already under way or
 /// done, never run twice.
-pub async fn serve(mut ends: BoxStream<'static, (Lane, Channel)>, served: Arc<dyn Served>) {
+pub async fn serve(mut ends: FarEnds, served: Arc<dyn Served>) {
     let calls = Arc::new(Mutex::new(Calls::default()));
     while let Some((lane, channel)) = ends.next().await {
         match lane {

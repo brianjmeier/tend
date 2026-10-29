@@ -12,7 +12,7 @@ use futures::stream::BoxStream;
 pub use tend_world::{BoxFuture, Bytes, MachineId, World};
 
 pub use fake::FakePipe;
-pub use link::{CallFault, DEADLINE, Frame, Link, PROBE_WAIT, Reason, Request, Revision, Served, serve};
+pub use link::{DEADLINE, Frame, Link, PROBE_WAIT, Request, Revision, Served, serve};
 
 pub trait Pipe: Send + Sync {
     fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>;

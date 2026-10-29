@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use bytes::Bytes;
 use futures::future::BoxFuture;
@@ -17,7 +18,7 @@ use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Collection, Listings, PAGE, Server, Snapshot, Speakers};
 use tend_wire::r#gen::types::{Empty, HostReleaseInput, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_wire::r#gen::{host, permissions};
-use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId};
+use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, SessionId};
 use tokio::net::UnixStream;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -214,6 +215,26 @@ async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
         }
         other => panic!("expected a refusal, got {other}"),
     }
+}
+
+// traces: D10 keep "crosses the wire with machine id, reason and wait; the answer names that machine and the procedure"
+#[tokio::test]
+async fn a_refusal_of_a_call_forwarded_to_another_machine_reaches_the_caller_with_that_machines_fault() {
+    let fault =
+        MachineFault { id: "devbox".to_owned(), procedure: "host.release".to_owned(), reason: MachineReason::Unreachable, waited: Duration::from_millis(1200) };
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let answered = fault.clone();
+    server.handle::<host::Release>(move |_: HostReleaseInput| {
+        let fault = answered.clone();
+        async move { Err(Refusal { why: fault.to_string(), kind: RefusalKind::Machine(fault) }) }
+    });
+    let daemon = serve(server).await;
+
+    let refused = app(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
+
+    let ClientError::Machine(got) = &refused else { panic!("expected the machine's fault, got {refused}") };
+    assert_eq!(got, &fault);
+    assert_eq!(refused.to_string(), "the link to devbox is down, so host.release got no answer");
 }
 
 #[tokio::test]

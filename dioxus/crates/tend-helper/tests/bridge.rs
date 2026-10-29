@@ -14,7 +14,7 @@ use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
 use tend_wire::r#gen::permissions;
 use tend_wire::r#gen::types::{PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
-use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId};
+use tend_wire::next::{Answer, Done, MachineFault, MachineReason, Refusal, RefusalKind, SessionId};
 use tend_world::{FakeWorld, World};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines};
 use tokio::sync::watch;
@@ -389,19 +389,18 @@ async fn five_helpers_hear_nothing_of_board_changes_and_one_sessions_change_reac
 async fn a_forwarded_calls_link_failure_reaches_the_program_in_the_remote_machines_words() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = FakeDaemon::up(&socket_in(&dir), &["echo"]).await;
-    daemon
-        .tools
-        .now()
-        .answer(tool("echo"), Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "the link to devbox is down; it redials in 4 s".to_owned() }));
+    let fault = MachineFault { id: "devbox".to_owned(), procedure: "echo".to_owned(), reason: MachineReason::Unreachable, waited: Duration::ZERO };
+    daemon.tools.now().answer(tool("echo"), Answer::Refused(Refusal { why: fault.to_string(), kind: RefusalKind::Machine(fault) }));
     let mut program = Program::launch(&daemon.socket);
     program.start().await;
 
     let called = program.ask(1, "tools/call", json!({ "name": "echo", "arguments": {} })).await;
 
-    let text = called["result"]["content"][0]["text"].as_str().unwrap();
+    let refused = &called["result"]["structuredContent"]["refused"];
     assert_eq!(called["result"]["isError"], true);
-    assert!(text.contains("devbox"), "{text}");
-    assert!(!text.contains("daemon"), "{text}");
+    assert_eq!(refused["kind"]["machine"]["id"], "devbox", "{called}");
+    assert_eq!(refused["why"], "the link to devbox is down, so echo got no answer");
+    assert!(!called["result"]["content"][0]["text"].as_str().unwrap().contains("daemon"), "{called}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

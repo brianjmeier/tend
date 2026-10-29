@@ -9,8 +9,8 @@ use futures::future::{BoxFuture, join_all};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tend_link::{CallFault, DEADLINE, FakePipe, Frame, Lane, Link, LinkFault, MachineId, PROBE_WAIT, Reason, Request, Revision, Served, serve};
-use tend_wire::next::LinkState;
+use tend_link::{DEADLINE, FakePipe, Frame, Lane, Link, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
+use tend_wire::next::{LinkState, MachineFault, MachineReason};
 use tend_world::FakeWorld;
 use tokio::sync::{Notify, watch};
 
@@ -142,7 +142,7 @@ async fn a_refusal_comes_back_in_the_machines_words_naming_it_and_the_procedure(
 
     let refused = b.link.request(ask("refuse", json!({}))).await.unwrap_err();
 
-    assert_eq!(refused.reason, Reason::Refused { why: "no such session".to_owned() });
+    assert_eq!(refused.reason, MachineReason::Refused { why: "no such session".to_owned() });
     let words = refused.to_string();
     assert!(words.contains("devbox") && words.contains("refuse") && words.contains("no such session"), "{words}");
 }
@@ -162,7 +162,7 @@ async fn a_request_timeout_with_the_link_answering_leaves_the_machine_connected_
     let (timed_out, ()) = futures::join!(slow, timing);
 
     let fault = timed_out.unwrap_err();
-    assert_eq!(fault.reason, Reason::Deadline);
+    assert_eq!(fault.reason, MachineReason::Deadline);
     assert_eq!(fault.waited, DEADLINE);
     assert_eq!(*b.link.state().borrow(), LinkState::Connected);
     assert_eq!(b.controls(), 1, "the link redialled a machine that answered");
@@ -177,7 +177,7 @@ async fn timeouts_in_a_row_never_retire_a_link_that_answers() {
     for _ in 0..12 {
         let slow = b.link.request(ask("slow", json!({})));
         let (timed_out, ()) = futures::join!(slow, b.pass(DEADLINE));
-        assert_eq!(timed_out.unwrap_err().reason, Reason::Deadline);
+        assert_eq!(timed_out.unwrap_err().reason, MachineReason::Deadline);
     }
     b.pass(PROBE_WAIT).await;
 
@@ -200,7 +200,7 @@ async fn an_unanswered_probe_redials_once() {
     b.until(|b| b.controls() == 2).await;
     b.pipe.flow(&devbox());
 
-    assert_eq!(timed_out.unwrap_err().reason, Reason::Deadline);
+    assert_eq!(timed_out.unwrap_err().reason, MachineReason::Deadline);
     assert_eq!(b.link.request(ask("echo", json!("back"))).await, Ok(json!("back")));
     b.pass(PROBE_WAIT).await;
     assert_eq!(b.controls(), 2, "an unanswered probe redialled more than once");
@@ -250,13 +250,13 @@ async fn eight_concurrent_timeouts_send_one_probe() {
 
     let (answers, ()) = futures::join!(calls, timing);
 
-    assert!(answers.iter().all(|a| matches!(a, Err(CallFault { reason: Reason::Deadline, .. }))));
+    assert!(answers.iter().all(|a| matches!(a, Err(MachineFault { reason: MachineReason::Deadline, .. }))));
     assert_eq!(*probes.lock().unwrap(), 1);
 }
 
-// traces: D10 keep "A `LinkFault` crosses the wire with machine id, reason and wait; the answer names that machine and the procedure"
+// traces: D10 keep "crosses the wire with machine id, reason and wait; the answer names that machine and the procedure"
 #[tokio::test]
-async fn a_link_fault_crosses_the_wire_with_machine_reason_and_wait_and_names_the_machine_and_procedure() {
+async fn a_machine_fault_crosses_the_wire_with_machine_reason_and_wait_and_names_the_machine_and_procedure() {
     let b = Bench::up().await;
     let slow = b.link.request(ask("sessions.prompt", json!({})));
 
@@ -264,13 +264,9 @@ async fn a_link_fault_crosses_the_wire_with_machine_reason_and_wait_and_names_th
     let fault = fault.unwrap_err();
     let wire = serde_json::to_value(&fault).unwrap();
 
-    assert_eq!(wire, json!({ "machine": "devbox", "procedure": "sessions.prompt", "reason": { "reason": "deadline" }, "waited": 30_000 }));
-    assert_eq!(serde_json::from_value::<CallFault>(wire).unwrap(), fault);
-    assert!(
-        serde_json::from_value::<CallFault>(json!({ "machine": "not a machine", "procedure": "p", "reason": { "reason": "deadline" }, "waited": 1 })).is_err()
-    );
-    let words = fault.to_string();
-    assert!(words.contains("devbox") && words.contains("sessions.prompt") && words.contains("30 s"), "{words}");
+    assert_eq!(wire, json!({ "id": "devbox", "procedure": "sessions.prompt", "reason": { "reason": "deadline" }, "waited": 30_000 }));
+    assert_eq!(serde_json::from_value::<MachineFault>(wire).unwrap(), fault);
+    assert_eq!(fault.to_string(), "devbox did not answer sessions.prompt within 30 s; it may have run");
 }
 
 // traces: D10 not "a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222)"
@@ -284,8 +280,8 @@ async fn a_call_to_a_machine_the_link_cannot_reach_names_that_machine_never_the_
 
     let fault = link.request(ask("sessions.prompt", json!({}))).await.unwrap_err();
 
-    assert_eq!(fault.machine, devbox());
-    assert_eq!(fault.reason, Reason::Unreachable);
+    assert_eq!(fault.id, "devbox");
+    assert_eq!(fault.reason, MachineReason::Unreachable);
     let words = fault.to_string();
     assert!(words.contains("devbox") && words.contains("sessions.prompt") && !words.contains("daemon"), "{words}");
 }
@@ -304,7 +300,7 @@ async fn a_signed_out_machine_shows_signed_out_until_it_is_admitted_and_the_redi
     pipe.admit(&devbox());
     w.clock.advance(Duration::from_secs(60));
 
-    assert_eq!(refused.reason, Reason::SignedOut);
+    assert_eq!(refused.reason, MachineReason::SignedOut);
     state.wait_for(|s| *s == LinkState::Connected).await.unwrap();
 }
 

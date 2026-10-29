@@ -186,7 +186,7 @@ impl Server {
                 Ok(input) => run(caller, input)
                     .map(|answer| match answer {
                         Ok(output) => json_reply(StatusCode::OK, &output),
-                        Err(refusal) => refused(StatusCode::BAD_REQUEST, code(&refusal.kind), &refusal.why),
+                        Err(refusal) => handler_refused(&refusal),
                     })
                     .boxed(),
             }
@@ -404,7 +404,21 @@ fn json_reply(status: StatusCode, value: &impl Serialize) -> Reply {
 
 /// A refusal as today's wire carries it: `{"error": {"message", "code"}}`.
 fn refused(status: StatusCode, code: &str, message: &str) -> Reply {
-    let body = json!({ "error": { "message": message, "code": code } }).to_string();
+    error_reply(status, json!({ "message": message, "code": code }))
+}
+
+/// A handler's refusal; a call forwarded to another machine carries that machine's fault as
+/// `machine` beside the words.
+fn handler_refused(Refusal { kind, why }: &Refusal) -> Reply {
+    let mut error = json!({ "message": why, "code": code(kind) });
+    if let RefusalKind::Machine(fault) = kind {
+        error["machine"] = json!(fault);
+    }
+    error_reply(StatusCode::BAD_REQUEST, error)
+}
+
+fn error_reply(status: StatusCode, error: Value) -> Reply {
+    let body = json!({ "error": error }).to_string();
     reply(status, "application/json", Full::new(Bytes::from(body)).boxed())
 }
 
