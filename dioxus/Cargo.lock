@@ -5463,6 +5463,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-git"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "tempfile",
+ "tend-repo",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-helper"
 version = "0.0.0"
 dependencies = [
