@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Address, Answer, Answered, Ask, At, CodeTendy, Garden, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord, RoleName,
+    Address, Answer, Answered, Ask, At, CodeTendy, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord, RoleName,
     ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
@@ -39,6 +39,7 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
         round_trips::<LinkState>("link-state.json"),
         round_trips::<Answer>("answer.json"),
         round_trips::<Address>("address.json"),
+        round_trips::<Hand>("hand.json"),
         round_trips::<Ask>("ask.json"),
         round_trips::<Answered>("answered.json"),
         round_trips::<Landing>("landing.json"),
@@ -121,11 +122,13 @@ fn a_landing_carries_no_wording_of_its_own_and_renders_one_sentence() {
 #[test]
 fn a_done_answer_that_says_nothing_neither_encodes_nor_decodes() {
     for empty in [json!({}), json!(null), json!(true), json!([]), json!("")] {
+        assert!(Answer::Done(empty.clone()).says_nothing());
         assert!(serde_json::to_value(Answer::Done(empty.clone())).is_err(), "{empty} encoded as a success");
         assert!(serde_json::from_value::<Answer>(json!({ "done": empty })).is_err(), "{empty} decoded as a success");
     }
     assert!(serde_json::from_value::<Answer>(json!({ "ok": true })).is_err());
     assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files" } })).unwrap(), Answer::Done(json!({ "sent": "3 files" })));
+    assert!(!Answer::Done(json!({ "sent": "3 files" })).says_nothing());
 }
 
 // traces: C2 not "KI-A"

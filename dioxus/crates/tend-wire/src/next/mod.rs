@@ -11,7 +11,7 @@ pub mod state;
 pub mod template;
 pub mod view;
 
-pub use answer::{Address, Answer, Condition, Refusal, RefusalKind, RefusalRecord, RefusedKind};
+pub use answer::{Address, Answer, Condition, Hand, Refusal, RefusalKind, RefusalRecord, RefusedKind};
 pub use ask::{Answered, AnsweredBy, Ask, AskOption, Question, Wait};
 pub use garden::{CodeTendy, Garden, ScarfInfo, TendyState};
 pub use ids::{
@@ -29,8 +29,8 @@ pub use view::{
 /// A wall-clock moment on the wire: RFC 3339 in UTC.
 pub type At = jiff::Timestamp;
 
-/// A `Duration` on the wire: whole milliseconds.
-pub(crate) mod ms {
+/// A `Duration` on the wire: whole milliseconds (`#[serde(with = "tend_wire::next::ms")]`).
+pub mod ms {
     use std::time::Duration;
 
     use serde::{Deserialize, Deserializer, Serializer};

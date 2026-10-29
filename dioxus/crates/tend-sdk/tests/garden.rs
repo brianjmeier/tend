@@ -1,0 +1,303 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::FutureExt;
+use serde_json::{Value, json};
+use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
+use tend_sdk::wire::{AskOption, Heading, Question, Wait};
+use tend_sdk::world::{Branch, Clock, CommitId};
+use tend_sdk::{
+    Address, Answer, Ask, BoxFuture, Brief, Condition, Control, Cx, Event, EventKind, Hand, MonitorSpec, Outcome, Push, Refusal, RefusalKind, RoleName,
+    ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, View, When, Work,
+};
+
+fn answering(id: &str, done: Value) -> Arc<dyn Tool> {
+    fixture::tool(id, move |_, _| futures::future::ready(Answer::Done(done.clone())).boxed())
+}
+
+fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
+    Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
+}
+
+fn scarf(id: &str) -> ScarfId {
+    id.parse().unwrap()
+}
+
+fn tool(id: &str) -> ToolId {
+    id.parse().unwrap()
+}
+
+fn kind(answer: &Answer) -> Option<&RefusalKind> {
+    match answer {
+        Answer::Refused(Refusal { kind, .. }) => Some(kind),
+        _ => None,
+    }
+}
+
+/// Two tools, `hours.now` and `notes.add`, a planner that picks `notes.add` and a helper that
+/// picks `hours.now`.
+fn two_scarves() -> Garden {
+    let tools = toolset(vec![answering("hours.now", json!({ "hour": 9 })), answering("notes.add", json!({ "added": 1 }))]);
+    Garden::new(vec![tools], vec![fixture::scarf("planner", &["notes.add"], Vec::new()), fixture::scarf("helper", &["hours.now"], Vec::new())])
+}
+
+#[tokio::test]
+async fn a_session_calls_the_tools_its_scarf_picks_and_is_denied_the_rest() {
+    let garden = two_scarves();
+    let helper = garden.wear(&scarf("helper")).unwrap();
+
+    assert_eq!(helper.call(&tool("hours.now"), json!({})).await, Answer::Done(json!({ "hour": 9 })));
+    assert_eq!(kind(&helper.call(&tool("notes.add"), json!({})).await), Some(&RefusalKind::Denied));
+}
+
+#[tokio::test]
+async fn a_picked_tool_no_toolset_offers_is_unknown_and_the_closest_names_are_offered() {
+    let garden = Garden::new(vec![toolset(vec![answering("hours.now", json!({ "hour": 9 }))])], vec![fixture::scarf("clock", &["hours.nwo"], Vec::new())]);
+    let clock = garden.wear(&scarf("clock")).unwrap();
+
+    let answer = clock.call(&tool("hours.nwo"), json!({})).await;
+
+    assert_eq!(kind(&answer), Some(&RefusalKind::Unknown { closest: vec!["hours.now".to_owned()] }));
+}
+
+#[test]
+fn wearing_a_scarf_the_garden_lacks_is_refused_with_the_closest_names() {
+    let garden = two_scarves();
+
+    let refusal = garden.wear(&scarf("helpr")).err().unwrap();
+
+    assert_eq!(refusal.kind, RefusalKind::Unknown { closest: vec!["helper".to_owned(), "planner".to_owned()] });
+}
+
+// traces: C5 test "renders every brief a scarf sends"
+#[tokio::test]
+async fn every_brief_a_scarf_sends_is_rendered_as_its_receiver_reads_it() {
+    let garden = two_scarves();
+    garden.bind("helper".parse().unwrap(), scarf("helper"));
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    planner.start(&scarf("helper"), Brief::new("Read the hour with hours.now, then say it.")).await;
+    planner.start(&scarf("helper"), Brief::new("Write it down with `notes.add`.")).await;
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    planner.hand_off("helper".parse().unwrap(), work).await;
+
+    let rendered = garden.record().briefs;
+    let expected = ["Read the hour with hours.now, then say it.", "Write it down with `notes.add`.", "Say the hour."];
+    assert_eq!(rendered, expected.map(|text| Rendered { to: scarf("helper"), text: text.to_owned() }).to_vec());
+}
+
+// traces: C5 test "fails when a brief names a tool the receiving session's scarf does not pick"
+#[tokio::test]
+async fn a_start_or_hand_off_whose_brief_names_a_tool_the_receiver_does_not_pick_is_refused() {
+    let garden = two_scarves();
+    garden.bind("helper".parse().unwrap(), scarf("helper"));
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    let started = planner.start(&scarf("helper"), Brief::new("Then add a note with notes.add.")).await;
+    let work = Work { title: "Notes".to_owned(), brief: Brief::new("Use `notes.add` for each hour.") };
+    let handed = planner.hand_off("helper".parse().unwrap(), work).await;
+
+    assert_eq!(kind(&started), Some(&RefusalKind::Invalid));
+    assert_eq!(kind(&handed), Some(&RefusalKind::Invalid));
+    assert!(garden.record().starts.is_empty());
+    assert!(garden.record().hand_offs.is_empty());
+}
+
+#[tokio::test]
+async fn a_tool_whose_id_is_a_plain_word_is_named_only_in_code_style() {
+    let tools = toolset(vec![answering("push", json!({ "pushed": "main" }))]);
+    let garden = Garden::new(vec![tools], vec![fixture::scarf("writer", &[], Vec::new()), fixture::scarf("sender", &["push"], Vec::new())]);
+    let sender = garden.wear(&scarf("sender")).unwrap();
+
+    let plain = sender.start(&scarf("writer"), Brief::new("Push on until the draft reads well.")).await;
+    let named = sender.start(&scarf("writer"), Brief::new("Then `push` it.")).await;
+
+    assert!(matches!(plain, Answer::Done(_)));
+    assert_eq!(kind(&named), Some(&RefusalKind::Invalid));
+}
+
+#[tokio::test]
+async fn starting_a_scarf_the_garden_lacks_is_refused_with_the_closest_names() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    let answer = planner.start(&scarf("helpr"), Brief::new("Say the hour.")).await;
+
+    assert_eq!(kind(&answer), Some(&RefusalKind::Unknown { closest: vec!["helper".to_owned(), "planner".to_owned()] }));
+}
+
+#[tokio::test]
+async fn a_start_is_recorded_with_who_started_it_and_the_new_session() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    let answer = planner.start(&scarf("helper"), Brief::new("Say the hour.")).await;
+
+    let started = garden.record().starts;
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].by, planner.caller().who);
+    assert_eq!(answer, Answer::Done(json!({ "started": started[0].session.as_str() })));
+}
+
+#[tokio::test]
+async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    let answer = planner.hand_off("helper".parse().unwrap(), work).await;
+
+    assert!(matches!(answer, Answer::Queued(Condition { .. })));
+    assert!(garden.record().hand_offs.is_empty());
+}
+
+#[tokio::test]
+async fn a_hand_off_to_a_held_role_is_recorded_with_who_handed_it() {
+    let garden = two_scarves();
+    let role: RoleName = "helper".parse().unwrap();
+    garden.bind(role.clone(), scarf("helper"));
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    let answer = planner.hand_off(role.clone(), work.clone()).await;
+
+    assert!(matches!(answer, Answer::Done(_)));
+    assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), to: role, work }]);
+}
+
+#[tokio::test]
+async fn an_ask_waits_for_the_person_and_is_recorded() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let Hand::Session(session) = planner.caller().who.clone() else { panic!("a worn scarf acts for a session") };
+    let now = garden.world().clock.wall();
+    let options = vec![
+        AskOption { label: "Yes".to_owned(), consequence: "Work stops until tomorrow.".to_owned(), lean: true },
+        AskOption { label: "No".to_owned(), consequence: "Work goes on tonight.".to_owned(), lean: false },
+    ];
+    let ask = Ask {
+        id: "ask-1".parse().unwrap(),
+        session,
+        context: "The hour is late.".to_owned(),
+        questions: vec![Question { question: "Stop for today?".to_owned(), options }],
+        wait: Wait::Blocks,
+        raised_at: now,
+        answer_by: now,
+    };
+
+    let answer = planner.ask(ask.clone()).await;
+
+    assert!(matches!(answer, Answer::Queued(_)));
+    assert_eq!(garden.record().asks, vec![ask]);
+}
+
+#[tokio::test]
+async fn a_draw_is_recorded_with_who_drew_it() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let view = View::Heading(Heading { text: "Today".to_owned(), level: 1 });
+
+    let answer = planner.draw("summary".parse().unwrap(), view.clone()).await;
+
+    assert!(matches!(answer, Answer::Done(_)));
+    assert_eq!(garden.record().draws, vec![Drawn { by: planner.caller().who.clone(), region: "summary".parse().unwrap(), view }]);
+}
+
+#[tokio::test]
+async fn any_tendy_may_add_a_monitor_and_it_is_recorded() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let spec = MonitorSpec { when: When::Every(Duration::from_secs(600)), then: Then::Wake { to: Address::Person, body: "Ten minutes passed.".to_owned() } };
+
+    let answer = planner.monitor(spec.clone()).await;
+
+    let monitors = garden.record().monitors;
+    assert_eq!(monitors.len(), 1);
+    assert_eq!(monitors[0].1, spec);
+    assert_eq!(answer, Answer::Done(json!({ "monitor": monitors[0].0.as_str() })));
+}
+
+#[tokio::test]
+async fn a_push_goes_through_the_garden_and_is_recorded_with_who_pushed() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let branch = Branch::parse("feature/hours").unwrap();
+    let push = Push { to: branch.refname(), lease: Some(CommitId::parse(&"a".repeat(40)).unwrap()) };
+
+    let answer = planner.push(push.clone()).await;
+
+    assert_eq!(answer, Answer::Done(json!({ "pushed": "refs/heads/feature/hours" })));
+    assert_eq!(garden.record().pushes, vec![(planner.caller().who.clone(), push)]);
+}
+
+fn with_settings() -> Garden {
+    let setting = SettingDecl { id: "hours.start".parse().unwrap(), label: "Day starts at".to_owned(), default: json!(9), control: Control::Text };
+    let secret = SecretDecl { id: "hours.key".parse().unwrap(), label: "Hours key".to_owned() };
+    let tools = Toolset { tools: vec![answering("hours.now", json!({ "hour": 9 }))], settings: vec![setting], secrets: vec![secret] };
+    Garden::new(vec![tools], vec![fixture::scarf("clock", &["hours.now"], Vec::new())])
+}
+
+#[test]
+fn a_setting_reads_its_declared_default_until_the_person_chooses() {
+    let garden = with_settings();
+    let clock = garden.wear(&scarf("clock")).unwrap();
+    let start: SettingId = "hours.start".parse().unwrap();
+
+    assert_eq!(clock.setting::<u32>(&start), 9);
+    garden.choose(start.clone(), json!(7));
+    assert_eq!(clock.setting::<u32>(&start), 7);
+}
+
+#[test]
+fn a_choice_that_does_not_read_as_the_settings_type_falls_back_to_the_default() {
+    let garden = with_settings();
+    let clock = garden.wear(&scarf("clock")).unwrap();
+    let start: SettingId = "hours.start".parse().unwrap();
+
+    garden.choose(start.clone(), json!("early"));
+
+    assert_eq!(clock.setting::<u32>(&start), 9);
+}
+
+#[test]
+fn a_secret_reads_none_until_it_is_given() {
+    let garden = with_settings();
+    let clock = garden.wear(&scarf("clock")).unwrap();
+    let key: SettingId = "hours.key".parse().unwrap();
+
+    assert_eq!(clock.setting::<Option<String>>(&key), None);
+    garden.choose(key.clone(), json!("k-123"));
+    assert_eq!(clock.setting::<Option<String>>(&key), Some("k-123".to_owned()));
+}
+
+#[test]
+#[should_panic(expected = "nothing declares the setting hours.end")]
+fn reading_a_setting_nothing_declares_is_a_bug_named_in_the_panic() {
+    let garden = with_settings();
+    let clock = garden.wear(&scarf("clock")).unwrap();
+
+    clock.setting::<u32>(&"hours.end".parse().unwrap());
+}
+
+fn settle(_: &Cx, _: Event) -> BoxFuture<'_, Outcome> {
+    futures::future::ready(Outcome::Settled).boxed()
+}
+
+#[tokio::test]
+async fn an_event_runs_only_the_rules_that_wake_on_it_in_order() {
+    let rules = vec![
+        fixture::rule("first", &[EventKind::Started, EventKind::Tick], settle),
+        fixture::rule("mail-only", &[EventKind::Mail], settle),
+        fixture::rule("second", &[EventKind::Started], settle),
+    ];
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], rules)]);
+    let keeper = garden.wear(&scarf("keeper")).unwrap();
+
+    let ran = garden.emit(&keeper, Event::Started).await;
+
+    let names: Vec<&str> = ran.iter().map(|(rule, _)| rule.as_str()).collect();
+    assert_eq!(names, ["first", "second"]);
+    assert!(ran.iter().all(|(_, outcome)| *outcome == Outcome::Settled));
+}

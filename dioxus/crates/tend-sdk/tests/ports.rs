@@ -1,0 +1,177 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use futures::FutureExt;
+use serde_json::json;
+use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeWorld, McpCall};
+use tend_sdk::{
+    Address, Admit, Answer, Call, Caller, Checker, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
+    RefusalKind, RosterEntry, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verdict, When, WorkState,
+};
+
+fn session(id: &str) -> SessionId {
+    id.parse().unwrap()
+}
+
+fn entry(id: &str, callsign: &str, parent: Option<&str>) -> RosterEntry {
+    RosterEntry {
+        id: session(id),
+        callsign: callsign.to_owned(),
+        scarf: "helper".parse().unwrap(),
+        garden: "home".parse().unwrap(),
+        host: MachineId::parse("mac").unwrap(),
+        state: WorkState::Idle,
+        parent: parent.map(session),
+    }
+}
+
+fn caller(id: &str) -> Caller {
+    Caller { who: Hand::Session(session(id)), scarf: "helper".parse().unwrap(), garden: "home".parse().unwrap() }
+}
+
+fn gated(check: &str) -> GatedCall {
+    let command = Gated::Command { line: "ls".to_owned(), cwd: PathBuf::from("/work") };
+    GatedCall { check: check.parse().unwrap(), caller: caller("s-1"), gated: command, at: FakeWorld::START }
+}
+
+#[test]
+fn the_lookup_finds_a_session_by_id_or_callsign_and_keeps_what_it_was_asked() {
+    let lookup = FakeLookup::new(FakeRoster::new(vec![entry("s-1", "quiet-heron", None)]));
+
+    let by_id = lookup.find(&SessionRef::new("s-1"));
+    let by_callsign = lookup.find(&SessionRef::new("quiet-heron"));
+    let missing = lookup.find(&SessionRef::new("loud-crow"));
+
+    assert_eq!(by_id, Some(entry("s-1", "quiet-heron", None)));
+    assert_eq!(by_callsign, by_id);
+    assert_eq!(missing, None);
+    assert_eq!(lookup.asked(), ["s-1", "quiet-heron", "loud-crow"].map(SessionRef::new).to_vec());
+}
+
+#[test]
+fn a_roster_watcher_sees_each_change() {
+    let roster = FakeRoster::new(Vec::new());
+    let lookup = FakeLookup::new(roster.clone());
+    let mut watching = lookup.watch();
+
+    roster.put(entry("s-1", "quiet-heron", None));
+    assert!(watching.has_changed().unwrap());
+    assert_eq!(watching.borrow_and_update().entries, vec![entry("s-1", "quiet-heron", None)]);
+
+    roster.remove(&session("s-1"));
+    assert!(watching.borrow_and_update().entries.is_empty());
+}
+
+#[test]
+fn putting_a_session_the_roster_holds_replaces_it() {
+    let roster = FakeRoster::new(vec![entry("s-1", "quiet-heron", None)]);
+
+    roster.put(RosterEntry { state: WorkState::Working { verb: "reading".to_owned() }, ..entry("s-1", "quiet-heron", None) });
+
+    assert_eq!(roster.roster().entries.len(), 1);
+    assert_eq!(roster.roster().entries[0].state, WorkState::Working { verb: "reading".to_owned() });
+}
+
+#[test]
+fn the_tree_below_a_session_holds_its_children_and_theirs() {
+    let roster = FakeRoster::new(vec![
+        entry("root", "a", None),
+        entry("child", "b", Some("root")),
+        entry("grandchild", "c", Some("child")),
+        entry("stranger", "d", None),
+    ]);
+
+    let snapshot = roster.roster();
+    let mut below: Vec<&str> = snapshot.tree(&session("root")).iter().map(|entry| entry.id.as_str()).collect();
+    below.sort_unstable();
+
+    assert_eq!(below, ["child", "grandchild"]);
+}
+
+#[test]
+fn an_owner_holds_only_what_was_given_to_it() {
+    let folder = Held::Folder(PathBuf::from("/work/hours"));
+    let state = OwnerState { held: [(session("s-1"), vec![folder.clone()])].into() };
+
+    assert!(state.holds(&session("s-1"), &folder));
+    assert!(!state.holds(&session("s-2"), &folder));
+    assert!(!state.holds(&session("s-1"), &Held::Repository("origin".to_owned())));
+}
+
+#[test]
+fn admission_refuses_only_the_tools_it_was_told_to_and_keeps_every_call() {
+    let admit = FakeAdmit::default();
+    let refusal = Refusal { kind: RefusalKind::Denied, why: "not for this scarf".to_owned() };
+    admit.refuse("notes.add".parse().unwrap(), refusal.clone());
+    let allowed = Call { caller: caller("s-1"), tool: "hours.now".parse().unwrap(), input: json!({}) };
+    let denied = Call { caller: caller("s-1"), tool: "notes.add".parse().unwrap(), input: json!({ "text": "hi" }) };
+
+    assert_eq!(admit.admit(&allowed).map(|admitted| admitted.call), Ok(allowed.clone()));
+    assert_eq!(admit.admit(&denied).map(|admitted| admitted.call), Err(refusal));
+    assert_eq!(admit.asked(), vec![allowed, denied]);
+}
+
+#[tokio::test]
+async fn the_judge_answers_its_verdict_and_keeps_every_call() {
+    let judge = FakeJudge::answering(Verdict::Allow { by: Hand::Person });
+
+    assert_eq!(judge.judge(gated("check-1")).await, Verdict::Allow { by: Hand::Person });
+    assert_eq!(judge.asked(), vec![gated("check-1")]);
+}
+
+#[test]
+fn a_silent_judge_or_checker_never_answers() {
+    let judge = FakeJudge::silent();
+    let checker = FakeChecker::silent();
+
+    assert_eq!(judge.judge(gated("check-1")).now_or_never(), None);
+    assert_eq!(checker.check(gated("check-2")).now_or_never(), None);
+    assert_eq!(checker.asked(), vec![gated("check-2")]);
+}
+
+#[tokio::test]
+async fn the_checker_answers_its_verdict_and_keeps_every_call() {
+    let refuse = Verdict::Refuse { reason: "writes outside the work folder".to_owned(), by: Hand::Tendy("safety".parse().unwrap()) };
+    let checker = FakeChecker::answering(refuse.clone());
+
+    assert_eq!(checker.check(gated("check-1")).await, refuse);
+    assert_eq!(checker.asked(), vec![gated("check-1")]);
+}
+
+#[tokio::test]
+async fn mcp_tools_list_to_every_caller_and_answer_each_tool_as_told() {
+    let listed = Listed { id: "hours.now".parse().unwrap(), input: Schema(json!({ "type": "object" })) };
+    let tools = FakeMcpTools::new(ToolListing { tools: vec![listed.clone()] });
+    tools.answer("hours.now".parse().unwrap(), Answer::Done(json!({ "hour": 9 })));
+
+    assert_eq!(tools.list(&session("s-1")).tools, vec![listed]);
+    assert_eq!(tools.call(&session("s-1"), &"hours.now".parse().unwrap(), json!({})).await, Answer::Done(json!({ "hour": 9 })));
+    assert_eq!(tools.listed(), vec![session("s-1")]);
+    assert_eq!(tools.called(), vec![McpCall { caller: session("s-1"), tool: "hours.now".parse().unwrap(), input: json!({}) }]);
+}
+
+#[tokio::test]
+async fn mcp_tools_refuse_a_tool_they_do_not_list_with_the_listed_names() {
+    let listed = Listed { id: "hours.now".parse().unwrap(), input: Schema(json!({ "type": "object" })) };
+    let tools = FakeMcpTools::new(ToolListing { tools: vec![listed] });
+
+    let answer = tools.call(&session("s-1"), &"hours.nwo".parse().unwrap(), json!({})).await;
+
+    assert!(matches!(answer, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest == ["hours.now"]));
+}
+
+#[test]
+fn a_monitor_spec_keeps_its_schedule_in_milliseconds_on_the_wire() {
+    let check = When::Check { every: Duration::from_secs(300), tool: "checks.status".parse().unwrap(), input: json!({ "ref": "main" }) };
+    let spec = MonitorSpec { when: check, then: Then::Wake { to: Address::Person, body: "The checks changed.".to_owned() } };
+
+    let wire = serde_json::to_value(&spec).unwrap();
+
+    assert_eq!(
+        wire,
+        json!({ "when": { "check": { "every": 300_000, "tool": "checks.status", "input": { "ref": "main" } } }, "then": { "wake": { "to": "person", "body": "The checks changed." } } })
+    );
+    assert_eq!(serde_json::from_value::<MonitorSpec>(wire).unwrap(), spec);
+}

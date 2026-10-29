@@ -5,7 +5,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
-use super::{At, CheckId, GardenId, RoleName, ScarfId, SessionId};
+use super::{At, CheckId, GardenId, RoleName, ScarfId, SessionId, TendyId};
 
 /// What happened. There is no unit-like success (KI-3): a `Done` that carries nothing (null, a
 /// boolean, or an empty object, list or string) neither encodes nor decodes.
@@ -14,6 +14,23 @@ pub enum Answer {
     Done(Value),
     Queued(Condition),
     Refused(Refusal),
+}
+
+impl Answer {
+    /// A `Done` that carries nothing, which no caller may be handed as a success (KI-3).
+    pub fn says_nothing(&self) -> bool {
+        matches!(self, Answer::Done(value) if says_nothing(value))
+    }
+}
+
+/// Whose hand did something: the person, an agent's session, a code Tendy, or Tend itself.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Hand {
+    Person,
+    Session(SessionId),
+    Tendy(TendyId),
+    Tend,
 }
 
 /// What queued work waits for, in plain words.

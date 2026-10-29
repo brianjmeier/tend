@@ -6,6 +6,7 @@
 pub mod contract;
 mod fake;
 mod install;
+mod names;
 #[cfg(feature = "real")]
 mod real;
 
@@ -20,6 +21,7 @@ pub use bytes::Bytes;
 pub use fake::{FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, Script, SeqIds};
 pub use futures::future::BoxFuture;
 pub use install::{BundleId, Install, Ports, Version};
+pub use names::{Branch, CommitId, MachineId, NameError, Push, RefName};
 
 /// A wall-clock moment, the same type the wire carries.
 pub type At = jiff::Timestamp;

@@ -1,0 +1,26 @@
+//! The fake garden every tool and scarf is tested in, a fake of each shared port, fixture tools and
+//! scarves, and the recorder that writes replay fixtures during a run against the real service.
+
+mod fakes;
+pub mod fixture;
+mod garden;
+mod recorder;
+
+use std::str::FromStr;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use tend_wire::next::IdError;
+
+pub use fakes::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, McpCall};
+pub use garden::{Drawn, Garden, HandedOff, Record, Rendered, Started};
+pub use recorder::{Exchange, Fixture, FixtureFault, Recorder};
+pub use tend_world::{FakeWorld, ManualClock};
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The id `text` spells; a test's literal that is no id is a bug in the test.
+fn id<T: FromStr<Err = IdError>>(text: &str) -> T {
+    text.parse().unwrap_or_else(|error| panic!("{error}"))
+}

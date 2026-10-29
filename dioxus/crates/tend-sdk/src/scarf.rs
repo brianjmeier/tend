@@ -1,0 +1,140 @@
+//! Scarves: a pick of tools plus rules; what a rule wakes on and how its run ends; and what a
+//! Tendy hands on (briefs, work, monitors).
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tend_wire::next::{ActionId, Address, Answered, At, Condition, Hand, Refusal, ScarfId, SessionId, TemplateId, WorkState};
+
+use crate::{BoxFuture, Cx, GatedCall, MonitorId, RuleId, SecretDecl, SettingDecl, SkillName, ToolId};
+
+/// Every `scarves/*` crate exports `pub fn scarf() -> Scarf`. A scarf names no model ladder:
+/// Home's ladders name the scarves they serve.
+#[derive(Clone)]
+pub struct Scarf {
+    pub id: ScarfId,
+    pub code_only: bool,
+    pub tools: Vec<ToolId>,
+    pub rules: Vec<Arc<dyn Rule>>,
+    pub skills: Vec<SkillName>,
+    pub settings: Vec<SettingDecl>,
+    pub secrets: Vec<SecretDecl>,
+    pub template: TemplateId,
+}
+
+pub trait Rule: Send + Sync {
+    fn id(&self) -> RuleId;
+    fn wakes_on(&self) -> &[EventKind];
+    fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>;
+}
+
+/// How a rule run ended. A park waits on a condition its wearer cannot change, and is never the
+/// work's failure (KI-15).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    Settled,
+    Parked(Condition),
+    Failed(Refusal),
+}
+
+/// What wakes a rule.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    /// The wearer started, or started again after a restart.
+    Started,
+    /// A moment a schedule asked for arrived.
+    Tick { at: At },
+    /// Mail reached the wearer.
+    Mail { from: Hand, body: String },
+    /// One of the wearer's buttons was pressed.
+    Pressed { action: ActionId, input: Value, by: Hand },
+    /// An ask the wearer raised was answered.
+    Answered(Answered),
+    /// A session's state changed.
+    SessionChanged { session: SessionId, state: WorkState },
+    /// The gate asks the wearer to judge a call.
+    Judge(GatedCall),
+    /// One of the wearer's monitors fired.
+    Monitor { monitor: MonitorId, value: Value },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EventKind {
+    Started,
+    Tick,
+    Mail,
+    Pressed,
+    Answered,
+    SessionChanged,
+    Judge,
+    Monitor,
+}
+
+impl Event {
+    pub fn kind(&self) -> EventKind {
+        match self {
+            Event::Started => EventKind::Started,
+            Event::Tick { .. } => EventKind::Tick,
+            Event::Mail { .. } => EventKind::Mail,
+            Event::Pressed { .. } => EventKind::Pressed,
+            Event::Answered(_) => EventKind::Answered,
+            Event::SessionChanged { .. } => EventKind::SessionChanged,
+            Event::Judge(_) => EventKind::Judge,
+            Event::Monitor { .. } => EventKind::Monitor,
+        }
+    }
+}
+
+/// What a start or a hand-off tells the receiving Tendy, as it reads it. A brief names only tools
+/// the receiving scarf picks; `testing::Garden` refuses one that names another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Brief {
+    pub text: String,
+}
+
+impl Brief {
+    pub fn new(text: impl Into<String>) -> Brief {
+        Brief { text: text.into() }
+    }
+}
+
+/// Work handed to a role: its title, as boards show it, and the brief its holder reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Work {
+    pub title: String,
+    pub brief: Brief,
+}
+
+/// A monitor any Tendy may add: when it fires, and what it does then.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MonitorSpec {
+    pub when: When,
+    pub then: Then,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum When {
+    /// Once, at a moment.
+    At(At),
+    /// On a schedule.
+    Every(#[serde(with = "tend_wire::next::ms")] Duration),
+    /// Every `every`, call `tool` with `input`, and fire when its answer differs from the one
+    /// before. The first check runs when the monitor is added, with no answer before it (KI-E).
+    Check {
+        #[serde(with = "tend_wire::next::ms")]
+        every: Duration,
+        tool: ToolId,
+        input: Value,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Then {
+    /// Mail `body` to `to`, waking it if it rests.
+    Wake { to: Address, body: String },
+}

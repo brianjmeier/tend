@@ -1,0 +1,30 @@
+//! Everything a tool or a scarf can see: tools and toolsets, rules and their events and outcomes,
+//! scarves, the context `Cx` a tool or rule runs in, and the daemon's shared session types and
+//! ports. A tool or scarf crate depends on this crate alone; the wire's shapes and the world's
+//! ports reach it through here (`tend_sdk::wire`, `tend_sdk::world`). `testing` holds the fake
+//! garden every tool and scarf is tested in, the fakes of each shared port, and the HTTP recorder.
+
+mod cx;
+mod ids;
+mod ports;
+mod scarf;
+pub mod testing;
+mod tool;
+
+pub use cx::{Caller, Cx, Host, SettingValue, Store, StoreFault};
+pub use futures::future::BoxFuture;
+pub use ids::{MonitorId, RuleId, SkillName, ToolId};
+pub use ports::{
+    Admit, Admitted, Call, Checker, Gated, GatedCall, Held, Judge, Listed, McpTools, OwnerState, Roster, RosterEntry, ScarfBook, SessionLookup, SessionRef,
+    ToolListing, Verdict,
+};
+pub use scarf::{Brief, Event, EventKind, MonitorSpec, Outcome, Rule, Scarf, Then, When, Work};
+pub use serde_json::Value;
+pub use tend_wire::next as wire;
+pub use tend_wire::next::{
+    Address, Answer, Answered, Ask, At, CheckId, Condition, Control, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId,
+    TemplateId, TendyId, View, WorkState,
+};
+pub use tend_world as world;
+pub use tend_world::{MachineId, Push, World};
+pub use tool::{Schema, SecretDecl, SettingDecl, TOOL_DEADLINE, Tool, Toolset, run_tool};

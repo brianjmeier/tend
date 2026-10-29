@@ -1,0 +1,180 @@
+//! The daemon's shared session types and the ports that cross daemon modules, so no module waits on
+//! another to learn them: the sessions module fills the roster, owner state and lookup; the
+//! registry fills the scarf book; admission, the gate and the runtime fill `Admit`, `Judge` and
+//! `Checker`; the daemon root builds `McpTools`.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::Value;
+use tend_wire::next::{Answer, At, CheckId, GardenId, Hand, Refusal, ScarfId, SessionId, WorkState};
+use tend_world::MachineId;
+use tokio::sync::watch;
+
+use crate::{BoxFuture, Caller, Scarf, Schema, ToolId};
+
+/// One session as the roster knows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RosterEntry {
+    pub id: SessionId,
+    pub callsign: String,
+    pub scarf: ScarfId,
+    pub garden: GardenId,
+    pub host: MachineId,
+    pub state: WorkState,
+    /// The session that started this one, if any; parents make the tree.
+    pub parent: Option<SessionId>,
+}
+
+/// Every session: what it wears, where it runs, its state, and the tree its parents make.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Roster {
+    pub entries: Vec<RosterEntry>,
+}
+
+impl Roster {
+    /// The session `r` names, by id or by callsign.
+    pub fn find(&self, r: &SessionRef) -> Option<&RosterEntry> {
+        self.entries.iter().find(|entry| entry.id.as_str() == r.as_str() || entry.callsign == r.as_str())
+    }
+
+    /// Every session below `root`: its children, theirs, and so on.
+    pub fn tree(&self, root: &SessionId) -> Vec<&RosterEntry> {
+        let mut below: Vec<&RosterEntry> = Vec::new();
+        let mut parents = vec![root];
+        while let Some(parent) = parents.pop() {
+            let children: Vec<&RosterEntry> = self.entries.iter().filter(|entry| entry.parent.as_ref() == Some(parent)).collect();
+            parents.extend(children.iter().map(|child| &child.id));
+            below.extend(children);
+        }
+        below
+    }
+}
+
+/// A session as someone named it: its id or its callsign.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SessionRef(String);
+
+impl SessionRef {
+    pub fn new(text: impl Into<String>) -> SessionRef {
+        SessionRef(text.into())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&SessionId> for SessionRef {
+    fn from(id: &SessionId) -> SessionRef {
+        SessionRef(id.as_str().to_owned())
+    }
+}
+
+/// Something an owner holds, which decides what its calls may touch (KI-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Held {
+    Folder(PathBuf),
+    /// A managed repository, by its remote.
+    Repository(String),
+    /// A thread or a comment (`node`) on an item the owner works on (`item`).
+    Thread {
+        item: String,
+        node: String,
+    },
+}
+
+/// What each owner holds. The tree is the roster's.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct OwnerState {
+    pub held: BTreeMap<SessionId, Vec<Held>>,
+}
+
+impl OwnerState {
+    pub fn holds(&self, owner: &SessionId, held: &Held) -> bool {
+        self.held.get(owner).is_some_and(|all| all.contains(held))
+    }
+}
+
+pub trait SessionLookup: Send + Sync {
+    fn find(&self, r: &SessionRef) -> Option<RosterEntry>;
+    fn watch(&self) -> watch::Receiver<Arc<Roster>>;
+}
+
+pub trait ScarfBook: Send + Sync {
+    fn scarf(&self, s: &ScarfId) -> Option<&Scarf>;
+}
+
+impl ScarfBook for Vec<Scarf> {
+    fn scarf(&self, s: &ScarfId) -> Option<&Scarf> {
+        self.iter().find(|scarf| &scarf.id == s)
+    }
+}
+
+/// A call on its way to a tool: admitted, then gated, then run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Call {
+    pub caller: Caller,
+    pub tool: ToolId,
+    pub input: Value,
+}
+
+/// A call admission let through, on its way to the gate.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Admitted {
+    pub call: Call,
+}
+
+pub trait Admit: Send + Sync {
+    fn admit(&self, call: &Call) -> Result<Admitted, Refusal>;
+}
+
+/// A call the gate judges: a program's own command, or a call to one of Tend's tools.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatedCall {
+    pub check: CheckId,
+    pub caller: Caller,
+    pub gated: Gated,
+    pub at: At,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Gated {
+    Command { line: String, cwd: PathBuf },
+    Tool { tool: ToolId, input: Value },
+}
+
+/// The gate's answer. One that cannot be had is `Unavailable`, and the gate fails closed on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Allow { by: Hand },
+    Refuse { reason: String, by: Hand },
+    Unavailable { why: String },
+}
+
+pub trait Judge: Send + Sync {
+    fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>;
+}
+
+/// Asks the scarf whose rule answers the judge event.
+pub trait Checker: Send + Sync {
+    fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict>;
+}
+
+/// One tool as MCP's `tools/list` shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    pub id: ToolId,
+    pub input: Schema,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ToolListing {
+    pub tools: Vec<Listed>,
+}
+
+pub trait McpTools: Send + Sync {
+    fn list(&self, caller: &SessionId) -> ToolListing;
+    fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
+}
