@@ -1,0 +1,19 @@
+[package]
+name = "tend-ssh-iap"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures.workspace = true
+tend-link.workspace = true
+tend-world.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tend-world = { workspace = true, features = ["real"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }

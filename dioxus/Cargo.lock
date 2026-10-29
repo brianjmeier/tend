@@ -5724,6 +5724,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-ssh-iap"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "tempfile",
+ "tend-link",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-supervise"
 version = "0.0.0"
 dependencies = [

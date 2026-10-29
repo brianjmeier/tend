@@ -1,0 +1,164 @@
+//! The ssh-over-IAP adapter of `Pipe`. Every channel is its own `ssh` connection (no shared master),
+//! so bulk never queues in front of control. The far end announces itself with a ready line before
+//! the link's bytes flow; an `ssh` that ends first is read here, once, into a `LinkFault`, so gcloud's
+//! sign-in text never travels further than this crate.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use futures::{FutureExt, StreamExt};
+use tend_link::{BoxFuture, Bytes, Channel, Lane, LinkFault, MachineId, Outgoing, Pipe, World};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::process::{Child, ChildStdin, Command};
+
+/// How long an open waits for the far end's ready line.
+pub const CONNECT: Duration = Duration::from_secs(60);
+/// The line the far end sends before anything else.
+pub const READY: &[u8] = b"tend-ready\n";
+const STDERR_KEPT: u64 = 16 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SshConfig {
+    /// The `ssh` program.
+    pub ssh: PathBuf,
+    /// Each machine's ssh host alias.
+    pub hosts: BTreeMap<MachineId, String>,
+    /// The far end's command; the lane's name is its last argument.
+    pub remote: Vec<String>,
+}
+
+pub fn pipe(w: World, cfg: SshConfig) -> impl Pipe {
+    SshPipe { w, cfg }
+}
+
+struct SshPipe {
+    w: World,
+    cfg: SshConfig,
+}
+
+fn lane_name(lane: Lane) -> &'static str {
+    match lane {
+        Lane::Control => "control",
+        Lane::Streams => "streams",
+        Lane::Bulk => "bulk",
+    }
+}
+
+fn shell_word(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r#"'"'"'"#))
+}
+
+fn valid_alias(alias: &str) -> bool {
+    alias.len() <= 255
+        && alias.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && alias.chars().all(|c| c.is_ascii_alphanumeric() || "._@+-".contains(c))
+}
+
+const SIGN_IN: &[&str] = &[
+    "There was a problem refreshing your current auth tokens: ",
+    "There was a problem refreshing auth tokens for account ",
+    "There was a problem reauthenticating while refreshing your current auth tokens: ",
+    "You do not currently have an active account selected.",
+    "Please run:",
+];
+
+/// What an `ssh` that ended before the far end was ready said, as a fault.
+pub fn fault_of(stderr: &str) -> LinkFault {
+    let signed_out = stderr.lines().any(|line| {
+        line.strip_prefix("ERROR: (gcloud.").and_then(|rest| rest.split_once(") ")).is_some_and(|(_, said)| {
+            SIGN_IN.iter().any(|phrase| said.starts_with(phrase)) && (!said.starts_with("Please run:") || stderr.contains("gcloud auth login"))
+        })
+    });
+    if signed_out { LinkFault::SignedOut } else { LinkFault::Unreachable }
+}
+
+impl SshPipe {
+    fn command(&self, alias: &str, lane: Lane) -> Command {
+        let remote: Vec<String> = ["/bin/sh", "-c", "printf 'tend-ready\\n'; exec \"$@\"", "tend-lane"]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(self.cfg.remote.iter().cloned())
+            .chain([lane_name(lane).to_owned()])
+            .map(|word| shell_word(&word))
+            .collect();
+        let mut cmd = Command::new(&self.cfg.ssh);
+        cmd.args(["-T", "-o", "BatchMode=yes", "-o", "ControlMaster=no", "-o", "ControlPath=none"])
+            .args(["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4", "-o", "ConnectTimeout=30"])
+            .args(["--", alias, &remote.join(" ")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        cmd
+    }
+
+    async fn dial(&self, m: &MachineId, lane: Lane) -> Result<Channel, LinkFault> {
+        let alias = self.cfg.hosts.get(m).filter(|alias| valid_alias(alias)).ok_or_else(|| LinkFault::Refused(format!("{m} has no ssh host")))?;
+        let mut child = self.command(alias, lane).spawn().map_err(|error| LinkFault::Refused(format!("ssh could not start: {error}")))?;
+        let (Some(mut stdout), Some(stdin), Some(mut stderr)) = (child.stdout.take(), child.stdin.take(), child.stderr.take()) else {
+            return Err(LinkFault::Refused("ssh started without its pipes".into()));
+        };
+        let mut heard = Vec::new();
+        let ready = async {
+            let mut byte = [0u8; 1];
+            while heard.len() < READY.len() {
+                // An end before the ready line is ssh ending: its stderr says why.
+                (stdout.read(&mut byte).await.ok()? == 1).then_some(())?;
+                heard.push(byte[0]);
+            }
+            Some(heard == READY)
+        };
+        tokio::select! {
+            ready = ready => match ready {
+                Some(true) => {}
+                Some(false) => return Err(LinkFault::Refused("the far end did not answer as Tend".into())),
+                None => return Err(fault_of(&said(&mut child, &mut stderr).await)),
+            },
+            _ = child.wait() => return Err(fault_of(&said(&mut child, &mut stderr).await)),
+            () = self.w.timers.sleep_until(self.w.clock.now() + CONNECT) => return Err(LinkFault::Unreachable),
+        }
+        // ssh's own words after the start are nobody's; a full stderr pipe would stall it.
+        tokio::spawn(async move { tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await });
+        let incoming = futures::stream::unfold((stdout, child), |(mut stdout, child)| async move {
+            let mut chunk = vec![0u8; 64 * 1024];
+            match stdout.read(&mut chunk).await {
+                Ok(0) | Err(_) => None,
+                Ok(n) => {
+                    chunk.truncate(n);
+                    Some((Bytes::from(chunk), (stdout, child)))
+                }
+            }
+        })
+        .boxed();
+        Ok(Channel { incoming, outgoing: Box::new(SshOutgoing(stdin)) })
+    }
+}
+
+async fn said(child: &mut Child, stderr: &mut (impl AsyncRead + Unpin)) -> String {
+    let mut words = Vec::new();
+    // What ssh said is best effort: a broken stderr reads as nothing said.
+    let _ = stderr.take(STDERR_KEPT).read_to_end(&mut words).await;
+    let _ = child.start_kill();
+    String::from_utf8_lossy(&words).into_owned()
+}
+
+impl Pipe for SshPipe {
+    fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
+        let m = m.clone();
+        async move { self.dial(&m, lane).await }.boxed()
+    }
+}
+
+struct SshOutgoing(ChildStdin);
+
+impl Outgoing for SshOutgoing {
+    fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>> {
+        async move {
+            self.0.write_all(&bytes).await.map_err(|_| LinkFault::Unreachable)?;
+            self.0.flush().await.map_err(|_| LinkFault::Unreachable)
+        }
+        .boxed()
+    }
+}
