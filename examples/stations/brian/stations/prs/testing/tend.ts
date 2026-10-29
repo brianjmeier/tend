@@ -315,6 +315,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let whileAnswering: (() => Promise<void>) | null = null
   let whileStarting: (() => Promise<void>) | null = null
   let abortHeld: Promise<void> | null = null
+  let archiveMs = 0
+  const archiveRefusals = new Map<string, string>()
   let refusingUntil = 0
   const outerFailures: string[] = []
   const batchFailures: string[] = []
@@ -798,6 +800,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "compacted", session: session.id })
       },
       retire: async (session) => {
+        const refusal = archiveRefusals.get(session.id)
+        if (refusal !== undefined) throw new Error(refusal)
+        if (archiveMs > 0) await pause(archiveMs, new AbortController().signal)
         if (!isOnBoard(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         happened.push({ kind: "retired", session: session.id })
         const entry = workerEntries.get(session.id)
@@ -1002,6 +1007,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       abortHeld = held.promise
       return () => { abortHeld = null; held.resolve() }
     },
+    daemonArchivesTaking: (ms: number) => { archiveMs = ms },
+    daemonRefusesArchiveOf: (session: string, reason: string | null) => { if (reason === null) archiveRefusals.delete(session); else archiveRefusals.set(session, reason) },
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     daemonRefusesStartsOn: (pr: number, reason: string | null) => { if (reason === null) startRefusals.delete(pr); else startRefusals.set(pr, reason) },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },

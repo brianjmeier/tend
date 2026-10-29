@@ -58,6 +58,7 @@ export type Budget = { cost: number; remaining: number; limit: number; resetAt: 
 const PULLS_PAGE_SIZE = 25
 const DETAIL_MAX_AGE_MS = 10 * 60_000
 const DETAIL_CHUNK = 10
+const RETIRES_PER_PASS = 8
 type ListPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequests: { pageInfo: ForwardPage & { endCursor: string | null }; nodes: ListedPull[] } } }
 type PullsPage = { rateLimit?: Page["rateLimit"]; repository: Record<string, PullNode | null | undefined> }
 type ChunkRead = { kind: "pages"; nodes: ReadonlyMap<number, PullNode | null> } | { kind: "timeout"; error: unknown }
@@ -1263,13 +1264,21 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const retireFinishedFixers = async () => {
     if (finishedFixers.size === 0) return
     const live = await io.roster()
+    let attempts = 0
+    let isDaemonSlow = false
     for (const [id, { n, session }] of finishedFixers) {
       const memory = core.memoryOf(n)
       if (memory.sessions.fix?.id !== id || memory.question !== null || memory.bindings.fix?.phase === "running") { finishedFixers.delete(id); continue }
       const standing = live.find((entry) => entry.id === id)
-      if (standing?.running === true) continue
-      finishedFixers.delete(id)
-      if (standing !== undefined) await quietly(io.workers.retire(session))
+      if (standing === undefined) { finishedFixers.delete(id); continue }
+      if (standing.running || isDaemonSlow || attempts === RETIRES_PER_PASS) continue
+      attempts += 1
+      try {
+        const archived = await watch.attempt(`archiving #${n}'s finished fixer ${id}`, () => io.workers.retire(session))
+        if (archived.kind === "done") finishedFixers.delete(id)
+        else isDaemonSlow = true
+      }
+      catch (error) { io.warn(`could not archive #${n}'s finished fixer ${id}; the next pass tries again: ${messageOf(error)}`) }
     }
   }
   const settleQuietFixers = async () => {
