@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
     Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason, ModelChoice, ModelId,
-    ProgramName, RefusalRecord, ScarfInfo, SessionId, Template, Until, View, WorkState,
+    ProgramName, Prose, RefusalRecord, ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -51,19 +52,35 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
     assert!(counts.iter().all(|count| *count > 0));
 }
 
+/// The kind of every entry in `value` that reads as one, nested entries included.
+fn kinds_read(value: &Value, kinds: &mut BTreeSet<&'static str>) {
+    match value {
+        Value::Array(items) => items.iter().for_each(|item| kinds_read(item, kinds)),
+        Value::Object(fields) => {
+            kinds.extend(View::from_value(value.clone()).kind());
+            fields.values().for_each(|field| kinds_read(field, kinds));
+        }
+        _ => {}
+    }
+}
+
 #[test]
 fn every_view_kind_has_an_example_and_an_unknown_one_stays_visible() {
     let Value::Array(examples) = fixture("view.json") else { panic!("not a list") };
-    let views: Vec<View> = examples.into_iter().map(View::from_value).collect();
-    let kinds: std::collections::BTreeSet<_> = views.iter().filter_map(View::kind).collect();
+    let mut kinds = BTreeSet::new();
+    examples.iter().for_each(|example| kinds_read(example, &mut kinds));
     for kind in [
         "stack",
         "row",
         "card",
+        "heading",
+        "prose",
         "list",
+        "chip",
         "face",
         "grid",
         "ask",
+        "note",
         "progress",
         "board",
         "conversation",
@@ -75,9 +92,9 @@ fn every_view_kind_has_an_example_and_an_unknown_one_stays_visible() {
         "opens",
         "page",
     ] {
-        assert!(kinds.contains(kind), "no {kind} in view.json");
+        assert!(kinds.contains(kind), "no {kind} in view.json reads as one");
     }
-    assert!(views.iter().any(|view| matches!(view, View::Unknown(_))));
+    assert!(examples.into_iter().any(|example| matches!(View::from_value(example), View::Unknown(_))));
 }
 
 // traces: C2 keep "Landing.until tells an at-time from \"checking until it answers\" and \"until you sign in\""
@@ -150,11 +167,21 @@ fn a_machine_fault_names_that_machine_and_the_procedure_never_the_callers_own_da
 #[test]
 fn a_kind_it_does_not_know_or_cannot_read_is_the_cant_show_this_box() {
     let unknown = json!({ "kind": "sparkline", "points": [1, 2] });
-    let unreadable = json!({ "kind": "prose", "markdown": "*hi*" });
+    let unreadable = json!({ "kind": "heading", "text": "Payments" });
     for drawn in [unknown, unreadable, json!("prose"), json!({ "html": "<p>no kind</p>" })] {
         let view: View = serde_json::from_value(drawn.clone()).unwrap();
         assert_eq!(view, View::Unknown(drawn.clone()));
         assert_eq!(serde_json::to_value(&view).unwrap(), drawn, "an unknown entry changed on the way back");
+    }
+}
+
+// traces: C2 keep "A prose entry carries markdown, never HTML"
+#[test]
+fn a_prose_entry_carries_markdown_and_one_drawn_with_its_own_html_is_the_cant_show_this_box() {
+    let prose = json!({ "kind": "prose", "markdown": "**2** of 6 shipped" });
+    assert_eq!(View::from_value(prose), View::Prose(Prose { markdown: "**2** of 6 shipped".to_owned() }));
+    for drawn in [json!({ "kind": "prose", "html": "<p>2 of 6</p>" }), json!({ "kind": "prose", "markdown": "2 of 6", "html": "<p>2 of 6</p>" })] {
+        assert_eq!(View::from_value(drawn.clone()), View::Unknown(drawn), "a prose drawn with its own HTML decoded");
     }
 }
 

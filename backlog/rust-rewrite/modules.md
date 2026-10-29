@@ -508,6 +508,7 @@ The new shapes the Gardens model adds to the wire, before any daemon serves them
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
 pub enum View { Stack(..), Card(..), Prose(..), Grid(..), Ask(..), Face(..), Press(..), Page(..), Conversation(..), /* §5 */ Unknown(Value) }
 pub struct Face { pub session: SessionId }   // the state, scarf and callsign are read from the app's data when the face renders, never drawn
+pub struct Prose { pub markdown: String }    // never HTML: the app renders it (A3), so no draw puts its own markup on a board
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
@@ -525,6 +526,7 @@ pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it 
 - Ports: `backlog/rust-rewrite/gardens-build-plan.md` §1, §2, §5, "Data the daemon lacks"; `ports/safety.md` §7; `ports/prs.md` §7 · rows dec-views, dec-asks, dec-answer-by, dec-undo, dec-handed-off, dec-handoff, fix-fallbacks (landing record), rebuild-link (states)
 - Must keep: `Landing.until` tells an at-time from "checking until it answers" and "until you sign in"; an at-time renders on the person's clock (d711ea5a8, UPK-202).
 - Must keep: A drawn face names only its session, so it always shows the agent's live state; a face drawn with its own state, scarf slot or callsign is the "can't show this" box.
+- Must keep: A prose entry carries markdown, never HTML: only the app renders it (A3), so no draw, an agent's included, puts its own markup on a board; a prose drawn with its own `html` is the "can't show this" box.
 - Must keep: Mail names only a session: there is no address type. A role is reached through `hand_off` and the person through `ask`, so a station or a person's name can never be looked up as a session.
 - Must keep: A machine fault's words name that machine and the procedure, never the caller's own daemon (d01c5d09a, UPK-222).
 - Must not migrate: KI-3 (no unit-like success), KI-A (mail names only a session: a role is a hand-off, the person an ask), KI-12 (no per-surface wording)
@@ -788,7 +790,7 @@ pub struct BoardPath(Vec<Subject>); impl BoardPath { pub fn open(&mut self, s: S
 
 #### A3 `catalog` · core · M · wave 1
 
-The `Show` match and the generic entries, one file each as C8 laid them out (`stack.rs`, `row.rs`, `card.rs`, ...): `Stack`, `Row`, `Card`, `Heading`, `Prose` (comrak HTML), `Chip`, `List`, `Progress`, `Opens`, toasts, and the visible "can't show this" box.
+The `Show` match and the generic entries, one file each as C8 laid them out (`stack.rs`, `row.rs`, `card.rs`, ...): `Stack`, `Row`, `Card`, `Heading`, `Prose` (its markdown rendered by comrak), `Chip`, `List`, `Progress`, `Opens`, toasts, and the visible "can't show this" box.
 
 ```rust
 #[component] pub fn Show(view: View) -> Element;   // unknown kind: the box, logged, never a blank board
@@ -798,6 +800,7 @@ The `Show` match and the generic entries, one file each as C8 laid them out (`st
 - Owner: K2 · reviewed by K3
 - Adapters and fakes: SSR render of JSON fixtures; the shared accessibility suite: axe in the WebKit lane over every `Show` arm, rendered from its fixture.
 - Ports: `kit/overlays.tsx:791-941`, `kit/markdown-preview.tsx:194` · rows dec-views, dec-toasts, dec-markdown
+- Must keep: Prose renders its markdown as the kit's preview does: raw HTML shows as text, a link opens only on a safe scheme, and an image shows its alt text, so a draw puts no markup, script or remote fetch on a board.
 - Test: The shared accessibility suite: axe runs in the WebKit lane over every `Show` arm rendered from its fixture, and fails on any violation; a new arm without a fixture fails the suite.
 - Must not migrate: KI-27: a page drawing its own primitive
 

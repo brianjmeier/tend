@@ -60,11 +60,12 @@ pub struct Heading {
     pub level: u8,
 }
 
-/// HTML the daemon rendered from markdown.
+/// Markdown, never HTML: the app renders it with raw HTML shown as text, so no draw, an agent's
+/// included, puts its own markup on a board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Prose {
-    pub html: String,
+    pub markdown: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -128,7 +128,7 @@ impl Data {
                 view: View::Card(Card {
                     items: vec![
                         View::Heading(Heading { text: "Refund webhook".to_owned(), level: 2 }),
-                        View::Prose(Prose { html: "<p>2 of 6 steps shipped</p>".to_owned() }),
+                        View::Prose(Prose { markdown: "**2** of 6 steps shipped".to_owned() }),
                     ],
                 }),
             }],

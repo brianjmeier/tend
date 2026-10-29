@@ -236,7 +236,7 @@ region is a catalog component whoever filled it. An unknown kind renders a
 visible "can't show this" box and is logged; it never blanks the board. The
 entries are generic, so no garden or ticket concept enters Tend's catalog:
 
-`Stack`/`Row` (layout) · `Card` · `Heading` · `Prose` (HTML the daemon renders
+`Stack`/`Row` (layout) · `Card` · `Heading` · `Prose` (markdown the app renders
 with comrak) · `List` · `Chip { state }` · `Face { session }` (the renderer
 reads the agent's state, scarf and callsign from the data it holds and resolves
 `WorkState` to dot, pose and word, so a draw cannot pick its own state or colour) ·

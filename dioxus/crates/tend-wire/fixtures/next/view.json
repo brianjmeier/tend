@@ -1,8 +1,8 @@
 [
-  { "kind": "stack", "items": [ { "kind": "heading", "text": "Payments", "level": 2 }, { "kind": "prose", "html": "<p>2 of 6 shipped</p>" } ] },
+  { "kind": "stack", "items": [ { "kind": "heading", "text": "Payments", "level": 2 }, { "kind": "prose", "markdown": "**2** of 6 shipped" } ] },
   { "kind": "row", "items": [ { "kind": "chip", "state": { "state": "working", "verb": "reading" } } ] },
   { "kind": "card", "items": [ { "kind": "note", "by": "Tendy", "at": "2026-10-28T10:40:00Z", "text": "stepped in: restarted quiet-heron" } ] },
-  { "kind": "list", "items": [ { "kind": "prose", "html": "<p>3 databases</p>" } ] },
+  { "kind": "list", "items": [ { "kind": "prose", "markdown": "3 databases" } ] },
   { "kind": "face", "session": "s-quiet-heron" },
   {
     "kind": "grid",
