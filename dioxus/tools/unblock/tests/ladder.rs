@@ -4,18 +4,18 @@ use std::time::Duration;
 
 use futures::executor::block_on;
 use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::wire::AnsweredBy;
 use tend_sdk::world::Clock;
-use tend_sdk::{Cx, ScarfId};
-use unblock::{Holder, Rung, StuckReason, WorkRef, step};
+use tend_sdk::{Answered, AskId, Cx, Event, ScarfId};
+use unblock::{Cleared, Holder, Rung, StuckReason, WorkRef, clear, step};
 
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
 }
 
-/// A lander that picks `unblock.step`, and a home scarf holding the home role.
+/// A lander that picks the unblock tools.
 fn garden() -> (Garden, Cx) {
-    let garden = Garden::new(vec![unblock::toolset()], vec![fixture::scarf("lander", &["unblock.step"], Vec::new()), fixture::scarf("home", &[], Vec::new())]);
-    garden.bind(unblock::home(), scarf("home"));
+    let garden = Garden::new(vec![unblock::toolset()], vec![fixture::scarf("lander", &["unblock.step", "unblock.clear"], Vec::new())]);
     let cx = garden.wear(&scarf("lander")).unwrap();
     (garden, cx)
 }
@@ -33,16 +33,16 @@ fn failed(why: &str) -> StuckReason {
 }
 
 #[test]
-fn a_stall_is_aborted_retried_three_times_given_back_then_handed_home_once() {
+fn a_stall_is_aborted_retried_three_times_given_back_then_asked_home_once() {
     let (garden, cx) = garden();
 
     let rungs = climb(&cx, &item("a1"), &StuckReason::Stalled, 7);
 
     let retry = |attempt| Rung::Retry { attempt };
     assert_eq!(rungs, vec![Rung::Abort, retry(1), retry(2), retry(3), Rung::GiveBack, Rung::ToHome, Rung::ToHome]);
-    let handed = garden.record().hand_offs;
-    assert_eq!(handed.len(), 1);
-    assert_eq!((handed[0].to.as_str(), handed[0].work.title.as_str()), ("home", "o/r#4101 is stuck: it stalled"));
+    let asks = garden.record().asks;
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].context, "o/r#4101 at a1 is stuck: it stalled. Nothing on the ladder moved it.");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn a_moved_head_starts_the_climb_again_and_may_ask_again() {
     let rungs = climb(&cx, &item("b2"), &StuckReason::Stalled, 6);
 
     assert_eq!(rungs[0], Rung::Abort);
-    assert_eq!(garden.record().hand_offs.len(), 2);
+    assert_eq!(garden.record().asks.len(), 2);
 }
 
 #[test]
@@ -78,13 +78,105 @@ fn a_new_reason_starts_the_climb_again() {
 
 // traces: T5 not "The ladder's own question machinery"
 #[test]
-fn the_last_rung_hands_to_home_and_asks_nothing_itself() {
+fn the_last_rung_is_one_plain_ask_and_nothing_else() {
     let (garden, cx) = garden();
 
     climb(&cx, &item("a1"), &failed("CI red"), 5);
 
-    assert!(garden.record().asks.is_empty());
-    assert_eq!(garden.record().hand_offs[0].work.brief.text, "o/r#4101 at a1 is stuck: CI red. Nothing on the ladder moved it. Ask the person what to do.");
+    let record = garden.record();
+    assert_eq!(record.asks.len(), 1);
+    assert!(record.hand_offs.is_empty() && record.draws.is_empty() && record.briefs.is_empty());
+}
+
+/// Climbs `item` to its ask for `why` and answers that ask's id.
+fn asked(garden: &Garden, cx: &Cx, item: &WorkRef, why: &StuckReason) -> AskId {
+    climb(cx, item, why, 6);
+    garden.record().asks.last().unwrap().id.clone()
+}
+
+// traces: T5 keep "A stall ask is withdrawn by the one that raised it, with a why, once the item's head moves"
+#[test]
+fn a_stall_ask_is_withdrawn_by_its_raiser_once_the_head_moves() {
+    let (garden, cx) = garden();
+    let ask = asked(&garden, &cx, &item("a1"), &StuckReason::Stalled);
+
+    block_on(step(&cx, &item("b2"), StuckReason::Stalled)).unwrap();
+
+    assert_eq!(garden.record().withdrawals, vec![(ask, "no longer needed: o/r#4101 moved from a1 to b2".to_owned())]);
+}
+
+// traces: T5 keep "it is no longer stuck for that reason"
+#[test]
+fn a_stall_ask_is_withdrawn_once_the_item_is_no_longer_stuck_for_that_reason() {
+    let (garden, cx) = garden();
+    let ask = asked(&garden, &cx, &item("a1"), &failed("CI red"));
+
+    block_on(clear(&cx, &item("a1"), failed("CI red"), Cleared::Unstuck)).unwrap();
+
+    assert_eq!(garden.record().withdrawals, vec![(ask, "no longer needed: o/r#4101 is no longer stuck on CI red".to_owned())]);
+}
+
+// traces: T5 keep "or the rule did what it asked"
+#[test]
+fn a_stall_ask_is_withdrawn_once_the_rule_did_what_it_asked() {
+    let (garden, cx) = garden();
+    let ask = asked(&garden, &cx, &item("a1"), &failed("no reviewer asked"));
+
+    block_on(clear(&cx, &item("a1"), failed("no reviewer asked"), Cleared::Acted)).unwrap();
+
+    assert_eq!(garden.record().withdrawals, vec![(ask, "no longer needed: the rule did what o/r#4101's ask asked".to_owned())]);
+}
+
+// traces: T5 keep "items still on it are asked again on an ask of their own (UPK-194)"
+#[test]
+fn an_item_still_stuck_keeps_an_ask_of_its_own_when_another_is_cleared() {
+    let (garden, cx) = garden();
+    let why = failed("no reviewer asked");
+    let other = WorkRef { item: "o/r#4107".to_owned(), ..item("c3") };
+    let cleared = asked(&garden, &cx, &item("a1"), &why);
+    let kept = asked(&garden, &cx, &other, &why);
+
+    block_on(clear(&cx, &item("a1"), why.clone(), Cleared::Acted)).unwrap();
+    climb(&cx, &other, &why, 2);
+
+    let record = garden.record();
+    assert_ne!(cleared, kept);
+    assert_eq!(record.withdrawals.iter().map(|(ask, _)| ask).collect::<Vec<_>>(), vec![&cleared]);
+    assert_eq!(record.asks.len(), 2);
+}
+
+#[test]
+fn a_cleared_item_climbs_from_the_first_rung_and_may_ask_again() {
+    let (garden, cx) = garden();
+    asked(&garden, &cx, &item("a1"), &StuckReason::Stalled);
+    block_on(clear(&cx, &item("a1"), StuckReason::Stalled, Cleared::Unstuck)).unwrap();
+
+    let rungs = climb(&cx, &item("a1"), &StuckReason::Stalled, 6);
+
+    assert_eq!((rungs[0].clone(), rungs[5].clone()), (Rung::Abort, Rung::ToHome));
+    assert_eq!(garden.record().asks.len(), 2);
+}
+
+#[test]
+fn an_answered_stall_ask_stays_answered_when_its_item_is_cleared() {
+    let (garden, cx) = garden();
+    let ask = asked(&garden, &cx, &item("a1"), &StuckReason::Stalled);
+    let at = garden.world().clock.wall();
+    let answered = Answered { ask, by: AnsweredBy::Person, at, values: vec!["leave it".to_owned()], undo_until: at };
+    block_on(garden.emit(&cx, Event::Answered(answered)));
+
+    block_on(clear(&cx, &item("a1"), StuckReason::Stalled, Cleared::Unstuck)).unwrap();
+
+    assert!(garden.record().withdrawals.is_empty());
+}
+
+#[test]
+fn clearing_an_item_that_never_climbed_withdraws_nothing() {
+    let (garden, cx) = garden();
+
+    block_on(clear(&cx, &item("a1"), StuckReason::Stalled, Cleared::Unstuck)).unwrap();
+
+    assert!(garden.record().withdrawals.is_empty());
 }
 
 /// Every sequence of steps over two items, three reasons and head moves: each step moves the
@@ -107,9 +199,9 @@ fn every_item_moves_or_asks_once_per_reason() {
                 asked.retain(|(item, _), _| *item != which);
             }
             for _ in 0..7 {
-                let before = garden.record().hand_offs.len();
+                let before = garden.record().asks.len();
                 let rung = block_on(step(&cx, &work, reasons[reason].clone())).unwrap();
-                let handed = garden.record().hand_offs.len() - before;
+                let handed = garden.record().asks.len() - before;
                 assert!(matches!(rung, Rung::Abort | Rung::Retry { .. } | Rung::GiveBack | Rung::ToHome), "seed {seed}: {rung:?}");
                 let times: &mut usize = asked.entry((which, reason)).or_default();
                 *times += handed;
@@ -146,7 +238,7 @@ fn a_quiet_holder_never_seen_running_whose_head_moved_settles_as_pushed() {
     let rung = block_on(step(&cx, &held("b2", holder(briefed, "a1")), StuckReason::Quiet)).unwrap();
 
     assert_eq!(rung, Rung::Pushed);
-    assert!(garden.record().hand_offs.is_empty());
+    assert!(garden.record().asks.is_empty());
 }
 
 // traces: T5 test "A holder idle, unreported, with no open ask and not parked for 10 min is settled from state each pass"
@@ -161,9 +253,9 @@ fn a_quiet_holder_on_an_unmoved_head_asks_once() {
     let rungs: Vec<Rung> = (0..3).map(|_| block_on(step(&cx, &quiet, StuckReason::Quiet)).unwrap()).collect();
 
     assert_eq!(rungs, vec![Rung::ToHome; 3]);
-    let handed = garden.record().hand_offs;
-    assert_eq!(handed.len(), 1);
-    assert_eq!(handed[0].work.title, "o/r#4101 is stuck: its worker went quiet without reporting");
+    let asks = garden.record().asks;
+    assert_eq!(asks.len(), 1);
+    assert_eq!(asks[0].context, "o/r#4101 at a1 is stuck: its worker went quiet without reporting. Nothing on the ladder moved it. Its holder is session-9.");
 }
 
 // traces: T5 test "a running holder is never settled"
@@ -199,7 +291,7 @@ fn a_holder_that_reported_waits_on_an_ask_or_is_parked_waits() {
     let rungs: Vec<Rung> = cases.into_iter().map(|case| block_on(step(&cx, &held("a1", case), StuckReason::Quiet)).unwrap()).collect();
 
     assert_eq!(rungs, vec![Rung::Wait; 3]);
-    assert!(garden.record().hand_offs.is_empty());
+    assert!(garden.record().asks.is_empty());
 }
 
 #[test]
