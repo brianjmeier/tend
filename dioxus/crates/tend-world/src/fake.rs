@@ -104,7 +104,8 @@ impl Ids for SeqIds {
 pub enum Script {
     /// Ends at once with this output.
     Ends(Output),
-    /// Runs until it is killed or a test ends it; `run` on it never returns.
+    /// Runs until it is killed or a test ends it: a group by `FakeProcesses::end`, a `run` once its
+    /// program is scripted to `Ends`.
     Runs,
 }
 
@@ -118,6 +119,8 @@ pub struct FakeProcesses {
 struct ProcessState {
     scripts: HashMap<PathBuf, Script>,
     ran: Vec<Command>,
+    /// The runs each program's `Runs` script holds, until it is scripted to end.
+    held: HashMap<PathBuf, Vec<oneshot::Sender<Output>>>,
     groups: BTreeMap<GroupId, GroupState>,
     next_group: u32,
     boot: i64,
@@ -132,8 +135,17 @@ struct GroupState {
 const KILLED: i32 = 9;
 
 impl FakeProcesses {
+    /// What `program` does from now on; scripted to `Ends`, every run of it still held ends with
+    /// that output.
     pub fn script(&self, program: impl Into<PathBuf>, script: Script) {
-        lock(&self.state).scripts.insert(program.into(), script);
+        let program = program.into();
+        let mut state = lock(&self.state);
+        if let Script::Ends(output) = &script {
+            for run in state.held.remove(&program).unwrap_or_default() {
+                let _ = run.send(output.clone());
+            }
+        }
+        state.scripts.insert(program, script);
     }
 
     /// Every command run or started, in order.
@@ -217,11 +229,20 @@ impl GroupHandle for FakeGroup {
 }
 
 impl Processes for FakeProcesses {
+    /// A held run waits on its program's script under the same lock that read it, so a script that
+    /// ends the program cannot slip between the two.
     fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
         let program = cmd.program.clone();
-        match self.started(cmd) {
+        let mut state = lock(&self.state);
+        let script = state.scripts.get(&program).cloned();
+        state.ran.push(cmd);
+        match script {
             Some(Script::Ends(output)) => futures::future::ready(output).boxed(),
-            Some(Script::Runs) => futures::future::pending().boxed(),
+            Some(Script::Runs) => {
+                let (end, ended) = oneshot::channel();
+                state.held.entry(program).or_default().push(end);
+                ended.map(|ended| ended.unwrap_or_else(|_| Output { exit: Exit::Signal(KILLED), stdout: Bytes::new(), stderr: Bytes::new() })).boxed()
+            }
             None => futures::future::ready(Output {
                 exit: Exit::NotStarted(format!("no program at {}", program.display())),
                 stdout: Bytes::new(),

@@ -550,7 +550,7 @@ pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher
 
 - `crates/tend-world` · depends on nothing
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir. `FakeProcesses::reboot()` ends every group and starts pgids over in a new boot.
+- Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir. `FakeProcesses::reboot()` ends every group and starts pgids over in a new boot. A `run` held by `Script::Runs` ends once its program is scripted `Ends`, with that output.
 - Ports: `D/runtime/timers.ts`, `D/conversations/process-groups.ts`
 - Must keep: A development build derives its `Install` from its checkout: its own data directory and ports from a hash of the checkout path, so worktree builds run beside each other and beside both installed apps without colliding.
 - Must keep: A process group's id carries the boot it was minted in: `kill` with an id from another boot answers false and signals nothing, even when a group holds that pgid now.
@@ -752,7 +752,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: `long_text_travels` (group 9; D26, D5): a 1 MB mail, brief and answer each arrive as an attachment with a preview; none is refused for length. Unarmed until D26 lands.
 - Test: `mail_to_a_session_that_is_not_there` (group A; D26, D11, D7): a removed id and a truncated id are each mailed 50 times; the removed one is refused `Gone`, the truncated one `Unknown` with the closest live sessions, and each is one log group with a count of 50. Unarmed until D26 lands.
 - Test: `tracer` (the tracer bullet; D2, D3, D5, D8, R2): a session the person spawns over the wire takes their words, its program's rows come back through `sessions.transcript`, and one tool call made as that session, on the socket and credential its launch hands the helper, is admitted, judged, run and answered.
-- Test: `revive_and_move_through_delivery` (group C; D32, D5, D11): a waiting conversation moved to an agent mid-turn is queued behind that turn; a session revived without its launch inputs gets them written or is parked with its reason. Unarmed until D32 lands.
+- Test: `revive_and_move_through_delivery` (group C; D32, D5, D11): a waiting conversation moved to an agent mid-turn is queued behind that turn: nothing reaches its program while the turn runs, and once it ends the move's words go once, as the next prompt; a session revived without its launch inputs gets them written or is parked with its reason. Unarmed until D32 lands.
 - Must not migrate: A scenario ported from the Bun suite; a scenario `#[ignore]`d instead of waiting on its module; a scenario that reaches past the wire into a module
 
 ### App track

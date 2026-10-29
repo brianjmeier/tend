@@ -12,7 +12,7 @@ use futures::future::BoxFuture;
 use tend_link::{FakePipe, Lane, Pipe};
 use tend_programs::{Credential, Guidance, Hook, LaunchPlan, McpServer, Program, Route};
 use tend_repo::{FakeRepo, Remote, Repo};
-use tend_world::{Bytes, Clock, FakeWorld, Files, Ids, Install, World};
+use tend_world::{Bytes, Clock, Command, FakeWorld, Files, Ids, Install, World};
 
 const HELPER: &str = "/opt/tend/helper";
 
@@ -160,6 +160,21 @@ fn a_handover_composes_a_newcomer_on_the_machine_and_install_and_stops_the_old_d
     assert_eq!((composed[2].machine.as_str(), &composed[2].install), ("devbox", &composed[1].install));
     assert!(futures::executor::block_on(composed[2].world.files.read(&note)).is_ok(), "the newcomer runs on the devbox's own files");
     assert_eq!(d.program(1).launches().len(), 2, "the newcomer launches on the devbox's own program");
+}
+
+#[test]
+fn a_command_held_at_its_hook_runs_once_the_scenario_lets_commands_run() {
+    let h = OneSessionEach::default();
+    let d = Daemons::one(&h);
+    let ask_the_hook = || d.world(0).world.processes.run(Command::new(HELPER, "/work/mac"));
+
+    steps::commands_hold(&d, 0);
+    let mut held = ask_the_hook();
+    assert!((&mut held).now_or_never().is_none(), "the hook answered while commands hold");
+    steps::commands_run(&d, 0);
+
+    assert!(held.now_or_never().is_some_and(|answer| answer.succeeded()), "the held command runs");
+    assert!(ask_the_hook().now_or_never().is_some_and(|answer| answer.succeeded()), "and every later one runs at once");
 }
 
 #[test]

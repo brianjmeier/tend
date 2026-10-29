@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use futures::FutureExt;
-use tend_world::{Bytes, Command, Exit, FakeWorld, GroupId, HttpFault, HttpRequest, HttpResponse, Method, Script, World};
+use tend_world::{Bytes, Command, Exit, FakeWorld, GroupId, HttpFault, HttpRequest, HttpResponse, Method, Output, Script, World};
 
 // traces: C3 not "Every real-clock or global `sleep` call site in TS"
 #[test]
@@ -69,6 +69,19 @@ async fn after_a_reboot_an_id_kept_from_before_kills_nothing_not_even_the_group_
     assert_eq!(before.wait().await, Exit::Signal(9), "a group outlived the reboot");
     assert!(!fake.world.processes.kill(&kept), "an id from before the reboot killed a group");
     assert_eq!(fake.processes.live(), vec![after.id()]);
+}
+
+#[test]
+fn a_held_run_ends_with_the_output_its_program_is_scripted_to_end_with_next() {
+    let fake = World::fake();
+    fake.processes.script("/bin/hook", Script::Runs);
+    let mut held = fake.world.processes.run(Command::new("/bin/hook", "/work"));
+    assert!((&mut held).now_or_never().is_none(), "a held run ended by itself");
+
+    let allowed = Output { exit: Exit::Code(0), stdout: Bytes::from_static(b"allowed"), stderr: Bytes::new() };
+    fake.processes.script("/bin/hook", Script::Ends(allowed.clone()));
+
+    assert_eq!(held.now_or_never(), Some(allowed));
 }
 
 #[tokio::test]

@@ -12,7 +12,7 @@ use tend_client::Client;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, types};
 use tend_wire::next::{Answer, SessionId};
-use tend_world::Script;
+use tend_world::{Bytes, Exit, Output, Script};
 
 use crate::{Daemons, PROGRAM};
 
@@ -155,11 +155,26 @@ pub fn mentions(transcript: &SessionsTranscriptAnswer, words: &str) -> usize {
     saying(transcript, words).count()
 }
 
-/// Every turn daemon `at` plays from here holds at its first command until the session's process
-/// group is killed: the command waits on its hook, scripted to run until killed.
+/// Every turn daemon `at` plays from here holds at its first command, until `commands_run`: the
+/// command waits on its hook, scripted to run on.
 pub fn commands_hold(d: &Daemons<'_>, at: usize) {
-    let hook = d.program(at).launches().into_iter().find_map(|plan| plan.hook).unwrap_or_else(|| panic!("daemon {at} launched nothing with a hook"));
-    d.world(at).processes.script(hook.command, Script::Runs);
+    d.world(at).processes.script(hook(d, at), Script::Runs);
+}
+
+/// The commands daemon `at`'s turns hold at run now, and every later one at once: the hook lets each
+/// run.
+pub fn commands_run(d: &Daemons<'_>, at: usize) {
+    d.world(at).processes.script(hook(d, at), Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
+}
+
+/// The hook daemon `at`'s launches ask before each command.
+fn hook(d: &Daemons<'_>, at: usize) -> PathBuf {
+    d.program(at)
+        .launches()
+        .into_iter()
+        .find_map(|plan| plan.hook)
+        .map(|hook| hook.command)
+        .unwrap_or_else(|| panic!("daemon {at} launched nothing with a hook"))
 }
 
 /// How many board fills and given files the daemon still holds for `s`.
