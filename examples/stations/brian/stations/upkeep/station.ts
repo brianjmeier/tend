@@ -17,6 +17,7 @@ import { findOrCreateSession, isOnBoard } from "./lib/find-or-create-session"
 import type { ManagedCommandHost, ManagedCommandRunner } from "./lib/managed-command"
 import type { ManagedRepository } from "./lib/managed-workspaces"
 import { inSeries } from "./lib/in-series"
+import { speakableGoal } from "./lib/delegation-admission"
 import { activationScopeOf, continueSession } from "./lib/lane-session"
 import { PassStopped, passSteps } from "./lib/pass-step"
 import { renamedTo, renameSession } from "./lib/session-identity"
@@ -43,6 +44,7 @@ type UpkeepTend = Tend<UpkeepDraw, WorkerCard> & WorkerTend
 export type UpkeepSeams = {
   workers?: Pick<ProfileWorkersOptions, "workspacesFor">
   now: () => number
+  wait: (ms: number, signal: AbortSignal) => Promise<void>
   environment: Readonly<Record<string, string | undefined>>
   commands: (tend: ManagedCommandHost) => ManagedCommandRunner
 }
@@ -115,6 +117,7 @@ const cannotFixInput = { reason: { type: "string", description: "Why you cannot 
 const letGoInput = { fix: { type: "string", description: "The fix's id as the page names it, like F-3." } } as const
 
 const PASS_SLOW_MS = 60 * 1000
+const PASS_STEP_LIMIT_MS = 5 * 60 * 1000
 const SLOWEST_NAMED = 3
 
 type Took = { step: string; ms: number }
@@ -167,9 +170,10 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const newRequestId = (): string => `upkeep-${profile.execution.newId()}`
 
   const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string, requestId: string): Promise<void> =>
-    continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [], requestId)
+    continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, speakableGoal(words), [], requestId)
 
-  const delegateUplifter = async (tend: UpkeepTend, ctx: StationProps, brief: string, repository: ManagedRepository): Promise<string> => {
+  const delegateUplifter = async (tend: UpkeepTend, ctx: StationProps, words: string, repository: ManagedRepository): Promise<string> => {
+    const brief = speakableGoal(words)
     const pick = (await upkeepFile.read()).agents.uplifter
     stopOf().throwIfAborted()
     try {
@@ -233,7 +237,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       const told: string[] = []
       for (const session of sessions.filter((candidate) => !one.told.includes(candidate))) {
         try {
-          await tend.sessions.send({ id: session, body: words, delivery: "steer", when: "now", requestId: `upkeep-told-${one.id}-${session}` })
+          await tend.sessions.send({ id: session, body: speakableGoal(words), delivery: "steer", when: "now", requestId: `upkeep-told-${one.id}-${session}` })
           told.push(session)
         } catch (error) {
           console.error(`[upkeep] ${one.id}: could not tell ${session}:`, error)
@@ -564,6 +568,23 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     kept = await cloneSweep.keptOf(io, await upkeepFile.read())
   }
 
+  const overrunning = new Set<string>()
+  /** A step past its limit keeps running on its own while passes go on; they skip it until it settles, so it never runs twice. */
+  const limited = async (tend: UpkeepTend, step: string, work: Promise<void>): Promise<void> => {
+    const settled = new AbortController()
+    const overran = seams.wait(PASS_STEP_LIMIT_MS, settled.signal).then(() => !settled.signal.aborted)
+    const finished = work.then(() => false)
+    try {
+      if (!(await Promise.race([finished, overran]))) return
+    } finally {
+      settled.abort()
+    }
+    overrunning.add(step)
+    console.error(`[upkeep] ${step} has run past ${PASS_STEP_LIMIT_MS / 60_000} min; the pass goes on, and passes skip it until it finishes.`)
+    const settles = work.catch((error: unknown) => console.error(`[upkeep] ${step} failed after it ran past its limit:`, error)).finally(() => overrunning.delete(step))
+    if (typeof tend.manage === "function") void Promise.resolve(tend.manage(() => ({ result: settles, teardown: () => settles }))).catch(() => undefined)
+  }
+
   const pass = (tend: UpkeepTend, ctx: StationProps): Promise<void> => within(ctx.signal, async () => {
     const wait = passSteps(ctx.signal)
     const steps: readonly [string, () => Promise<void>][] = [
@@ -584,8 +605,9 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const took: Took[] = []
     const began = now()
     for (const [step, work] of steps) {
+      if (overrunning.has(step)) continue
       const at = now()
-      try { await wait(step, work()) }
+      try { await wait(step, limited(tend, step, work())) }
       catch (error) {
         if (error instanceof PassStopped || ctx.signal.aborted) return
         failures.push(error)
@@ -729,7 +751,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           const reached: string[] = []
           for (const reporter of [...new Set(reportersOf(standing, target).flatMap((one) => one.sessions))]) {
             try {
-              await tend.sessions.send({ id: reporter, body: reporterQuestionWords(target, input.question, askMarkOf(target, at)), delivery: "steer", when: "now", requestId: `upkeep-asked-${target.id}-${reporter}-${at}` })
+              await tend.sessions.send({ id: reporter, body: speakableGoal(reporterQuestionWords(target, input.question, askMarkOf(target, at))), delivery: "steer", when: "now", requestId: `upkeep-asked-${target.id}-${reporter}-${at}` })
               reached.push(reporter)
             } catch (error) {
               console.error(`[upkeep] ${target.id}: could not ask ${reporter}:`, error)

@@ -53,6 +53,10 @@ export const validGoal = (value: string, noun = "worker goal"): string => {
 	return normalized;
 };
 
+/** Text a station passes on (a report, a spec) with every character validGoal refuses written out as `\uXXXX`. */
+export const speakableGoal = (value: string): string =>
+	value.replace(new RegExp(PROSE_CONTROL.source, "g"), (control) => `\\u${control.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export const validLink = (link: WorkerLaunchLink): WorkerLaunchLink => {
 	const board = boundedText(link.board, "link board", 200);
 	const shape = boundedText(link.shape, "link shape", 200);

@@ -16,7 +16,7 @@ import { CLONE_RETENTION, type CloneRetention } from "./lib/clone-retention"
 import { WorkspacePreservedError, type ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
-import { BUILDER_IDLE_MS, STOPPED as BUILDER_STOPPED, WATCH_EVERY_MS } from "./memory"
+import { BUILDER_IDLE_MS, RETRY_START_MS, STOPPED as BUILDER_STOPPED, WATCH_EVERY_MS } from "./memory"
 import type { Settings } from "./settings"
 import { createUpkeepStation, type UpkeepDraw } from "./station"
 
@@ -103,7 +103,13 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
     const key = [...answers.keys()].filter((prefix) => argv.join(" ").startsWith(prefix)).sort((a, b) => b.length - a.length)[0]
     return key === undefined ? { exitCode: 0, stdout: "", stderr: "" } : answers.get(key)!
   } }
-  const make = () => createUpkeepStation(profile, settings, { now: () => now, environment: { XDG_STATE_HOME: state }, workers: { workspacesFor: () => workspaces }, commands: () => runner })
+  let overrun: (() => void)[] = []
+  const wait = (_ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+    if (signal.aborted) { resolve(); return }
+    signal.addEventListener("abort", () => resolve(), { once: true })
+    overrun.push(resolve)
+  })
+  const make = () => createUpkeepStation(profile, settings, { now: () => now, wait, environment: { XDG_STATE_HOME: state }, workers: { workspacesFor: () => workspaces }, commands: () => runner })
   let station = make()
   const kit = conversationTestKit()
   const draws: UpkeepDraw[] = []
@@ -221,6 +227,7 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
       releaseHeld = open
     },
     spawnHeld: () => reached,
+    stepLimitPassed: () => { const due = overrun; overrun = []; for (const resolve of due) resolve() },
     releaseSpawn: () => { releaseHeld() },
     log: (...next: OlderGroup[]) => { groups = next as LogGroup[] },
     logDevbox: (...next: OlderGroup[]) => { devboxGroups = next as LogGroup[] },
@@ -1518,4 +1525,49 @@ test("a second spec for a case already building says the spec on record is the o
   await f.drain()
   f.later(60_000)
   await expect(f.invoke("writeSpec", f.spec, f.as(keeper))).rejects.toThrow("R-1 is already building on the spec you wrote at 12:00 UTC")
+})
+
+test("a report whose recorded answers hold control characters still starts its builder, the characters written out as escapes", async () => {
+  const f = fixture()
+  const broken: ReportFiling = {
+    ...(agentFiling("fixer-1", "lucky-otter") as Extract<ReportFiling, { by: "agent" }>),
+    happened: "Refused with a line separator.",
+    calls: [{ operation: "actions.backlog.report", input: { kind: "spec" }, outcome: "refused", answer: "JSON Parse error: Unrecognized token '\u0000'", at: "2026-10-09T11:58:00.000Z" }],
+  }
+  f.file(reportOf(14, [broken]))
+  await f.loop()
+  await f.invoke("writeSpec", f.spec, f.as(f.keeper().id))
+  expect(f.builders()).toHaveLength(1)
+  const brief = f.wordsTo(f.builders()[0]!.id)
+  expect(brief).toContain("Unrecognized token '\\u0000'")
+  expect(brief).toContain("a line\\u2028separator")
+})
+
+test("a pass step that hangs past its limit lets the pass go on: later passes still read new reports and skip the step until it finishes", async () => {
+  const f = fixture()
+  const error = spyOn(console, "error").mockImplementation(() => {})
+  try {
+    f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+    await f.loop()
+    f.failNextSpawn()
+    await f.invoke("writeSpec", f.spec, f.as(f.keeper().id))
+    f.later(RETRY_START_MS)
+    f.holdNextSpawn()
+    const hung = f.loop()
+    await f.spawnHeld()
+    f.stepLimitPassed()
+    await hung
+    f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+    await f.loop()
+    expect(f.tierOf("R-2")).toBeDefined()
+    expect(f.builders()).toHaveLength(0)
+    expect(error.mock.calls.flat().join("\n")).toContain("[upkeep] starting builders has run past")
+    f.releaseSpawn()
+    await f.drain()
+    expect(f.builders()).toHaveLength(1)
+    await f.loop()
+    expect(f.builders()).toHaveLength(1)
+  } finally {
+    error.mockRestore()
+  }
 })
