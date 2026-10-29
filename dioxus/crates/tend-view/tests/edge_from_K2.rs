@@ -137,3 +137,43 @@ fn a_fixture_agents_callsign_is_not_its_session_id() {
         assert_ne!(session.as_str(), Some(agent.callsign.as_str()), "a board that shows the session id where the callsign belongs passes against this fake");
     }
 }
+
+const DRAWN_VIEWS: &str = include_str!("../../tend-wire/fixtures/next/view.json");
+
+fn drawn_of_kind<'a>(value: &'a serde_json::Value, kind: &str, found: &mut Vec<&'a serde_json::Value>) {
+    match value {
+        serde_json::Value::Array(items) => items.iter().for_each(|item| drawn_of_kind(item, kind, found)),
+        serde_json::Value::Object(fields) => {
+            if fields.get("kind").and_then(serde_json::Value::as_str) == Some(kind) {
+                found.push(value);
+            }
+            fields.values().for_each(|field| drawn_of_kind(field, kind, found));
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn every_face_and_ask_the_drawn_view_fixture_names_is_one_the_data_fixture_holds() {
+    let views: serde_json::Value = serde_json::from_str(DRAWN_VIEWS).unwrap();
+    let data = Data::fixture();
+    let sessions: BTreeSet<&str> = data.agents.iter().map(|agent| agent.session.as_str()).collect();
+    let asks: BTreeSet<(&str, &str)> = data.asks.iter().map(|ask| (ask.session.as_str(), ask.id.as_str())).collect();
+    let mut faces = Vec::new();
+    drawn_of_kind(&views, "face", &mut faces);
+    let mut drawn_asks = Vec::new();
+    drawn_of_kind(&views, "ask", &mut drawn_asks);
+    assert!(!faces.is_empty() && !drawn_asks.is_empty());
+
+    for face in faces {
+        let session = face["session"].as_str().unwrap();
+        assert!(
+            sessions.contains(session),
+            "a face drawn from C2's fixture over Data::fixture() finds no agent {session:?}, so it never shows a callsign, scarf or state"
+        );
+    }
+    for ask in drawn_asks {
+        let pair = (ask["session"].as_str().unwrap(), ask["ask"].as_str().unwrap());
+        assert!(asks.contains(&pair), "an ask entry drawn from C2's fixture over Data::fixture() finds no ask {pair:?}");
+    }
+}
