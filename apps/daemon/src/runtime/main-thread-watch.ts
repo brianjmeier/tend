@@ -10,6 +10,7 @@ const BUSY_SHARE = 0.5
 const NAMED_CALLERS = 5
 
 export type LoadKind = "sent-turn reads" | "skill-directory opens" | "carry walks" | "catalogue builds" | "capability declarations" | "remote catalogue reads"
+  | "feed reads" | "bridge peeks" | `${string} listings`
 
 type Loads = Map<LoadKind, number>
 type Tally = { calls: number; readonly loads: Loads }

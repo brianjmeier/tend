@@ -1,4 +1,5 @@
-import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
+import { countLoad, UNWATCHED, type LoadKind, type MainThreadWatch } from "../runtime/main-thread-watch"
+import { encodedJsonOf } from "./encoded-answer"
 import { armDeadline, type ArmedDeadline } from "../../../../packages/protocol/src/deadline"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
@@ -167,7 +168,7 @@ const infrastructureResponse = (failure?: unknown): Response => {
 }
 
 const answerResponse = (answer: StoredInvocationAnswer): Response => {
-  if (answer.outcome === "result") return Response.json(answer.result)
+  if (answer.outcome === "result") return new Response(encodedJsonOf(answer.result, JSON.stringify), { headers: { "content-type": "application/json;charset=utf-8" } })
   if ("moved" in answer) return Response.json({ error: { code: answer.code, message: answer.message, moved: answer.moved } }, { status: 400 })
   if ("machine" in answer) return Response.json({ error: { code: answer.code, message: answer.message, machine: answer.machine } }, { status: 400 })
   if (answer.code === undefined) return errorResponse(answer.message)
@@ -676,11 +677,11 @@ export const startDaemonServer = async (options: {
       const caller = await callerForUnstoredCall({ kind: "agent", token })
       const procedure = Object.hasOwn(procedures, "tools") ? procedures.tools : options.resolveProcedure?.("tools")
       if (caller === undefined || procedure === undefined) return "unreadable"
-      const answer = await runProcedure("tools", procedure, { peek: true }, executionFor(caller, signal))
-      return createHash("sha256").update(JSON.stringify(answer)).digest("hex")
+      const answer = await runProcedure("tools", procedure, { peek: true }, executionFor(caller, signal), "feed")
+      return createHash("sha256").update(answer.outcome === "result" ? encodedJsonOf(answer.result, JSON.stringify) : JSON.stringify(answer)).digest("hex")
     }
     return (changed) => {
-      const list = watchToolList({ readList, inputs: () => inputsOf(identity.sessionId), changed, report, timers: options.clock })
+      const list = watchToolList({ readList, inputs: () => options.resolveAgent?.(token) === undefined ? "revoked" : inputsOf(identity.sessionId), changed, report, timers: options.clock })
       const stopRelists = options.subscribeRelists?.((sessionId) => { if (sessionId === identity.sessionId) changed() }) ?? (() => {})
       return {
         poke: list.poke,
@@ -875,14 +876,25 @@ export const startDaemonServer = async (options: {
     failureNotes.set(key, fresh)
     return fresh
   }
+  const toolsAskerOf = (input: unknown, caller: ProcedureCaller | undefined, asker: "feed" | "caller"): LoadKind => {
+    if (asker === "feed") return "feed reads"
+    if (isRecord(input) && input.peek === true) return "bridge peeks"
+    if (caller?.kind !== "agent") return "user or machine listings"
+    const run = writer.current().stations.find((station) => station.id === caller.stationId)?.sessions.find((session) => session.id === caller.sessionId)?.run
+    return `${run?.kind === "conversation" ? run.program : "terminal"} listings`
+  }
   const runProcedure = async (
     name: string,
     procedure: Procedure,
     input: unknown,
-    execution?: ProcedureExecutionContext,
+    execution: ProcedureExecutionContext | undefined,
+    asker: "feed" | "caller",
   ): Promise<StoredInvocationAnswer> => {
     const caller = execution?.caller
-    const watched = () => (options.mainThread ?? UNWATCHED).during(`${name}${callerOfCall(caller)}`, () => answerOf(procedure, input, execution))
+    const watched = () => (options.mainThread ?? UNWATCHED).during(`${name}${callerOfCall(caller)}`, () => {
+      if (name === "tools") countLoad(toolsAskerOf(input, caller, asker))
+      return answerOf(procedure, input, execution)
+    })
     if (!WATCHED_FAILURES.test(name)) return watched()
     const call = caller?.kind === "agent" ? `${name} from session "${caller.sessionId}"` : name
     try {
@@ -1016,6 +1028,7 @@ export const startDaemonServer = async (options: {
         procedure,
         input,
         executionFor(caller, signal, undefined, false, admitDiagnostics()),
+        "caller",
       )
       trace?.answered(answer, false)
       return answerResponse(answer)
@@ -1114,6 +1127,7 @@ export const startDaemonServer = async (options: {
           hasRetainAnswer,
           admitDiagnostics(),
         ),
+        "caller",
       )
       if (asksForRetry(answer)) return answer
       if (hasRetainAnswer) {

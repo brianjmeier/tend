@@ -1557,8 +1557,18 @@ export const createSessionHost = (options: {
       if (waiters.size === 0) relistWaiters.delete(sessionId)
     }
   }
+  const relistAskedOn = new Map<string, unknown>()
   scope.own(writer.subscribe(() => {
-    for (const sessionId of listedStations.keys()) if (owesListing(sessionId)) askRelist(sessionId)
+    for (const sessionId of listedStations.keys()) {
+      if (!owesListing(sessionId)) {
+        relistAskedOn.delete(sessionId)
+        continue
+      }
+      const record = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === sessionId)
+      if (relistAskedOn.get(sessionId) === record) continue
+      relistAskedOn.set(sessionId, record)
+      askRelist(sessionId)
+    }
   }))
   const noteBridgeClosed = (child: ConversationChild): void => {
     const waiter = toolListingWaiters.get(child.sessionId)

@@ -77,15 +77,6 @@ const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) =>
 
 const scopeText = (entries: readonly CatalogueEntry[]): string => answerText({ tools: entries }, false)
 
-/** The scope as the daemon states it now; undefined while it settles. */
-const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | undefined> => {
-  try {
-    return scopeText(await api.peek(signal))
-  } catch (error) {
-    return isCredentialRefusal(error) ? scopeText([]) : undefined
-  }
-}
-
 type ListTools = (signal: AbortSignal) => Promise<readonly CatalogueEntry[]>
 
 const serverFor = (api: TendApi, io: McpIo, listTools: ListTools): McpServer => {
@@ -145,7 +136,9 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
     report: (message) => io.stderr(`tend mcp: ${message}\n`),
   })
 
+  let shown: readonly CatalogueEntry[] = []
   let known: string | undefined
+  let isCurrent = false
   try {
     known = scopeText(await api.catalogue())
   } catch (error) {
@@ -156,42 +149,22 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   }
 
   const servers = new Set<McpServer>()
-  let reading = false
-  let readAgain = false
-  let stopPace: (() => void) | undefined
   let stopped = false
+  let listedSinceAnnounced = true
+  let changes = 0
+  let stopPace: (() => void) | undefined
+  let chases = 0
   const refreshStop = new AbortController()
   let refreshing = Promise.resolve()
-  let shown: readonly CatalogueEntry[] = []
-  let shownScope: string | undefined
-  let owed = false
-  let isCurrent = false
-  let changes = 0
-  let chases = 0
   let stopChase: (() => void) | undefined
 
-  const announceIfChanged = async (): Promise<void> => {
-    reading = true
-    try {
-      do {
-        readAgain = false
-        const scope = await scopeOf(api, refreshStop.signal)
-        if (stopped) return
-        if (scope === undefined) {
-          owed = true
-        } else {
-          owed = false
-          chases = 0
-        }
-        if (scope !== undefined && (scope !== known || (shownScope !== undefined && scope !== shownScope))) {
-          known = scope
-          for (const server of servers) server.sendToolListChanged()
-        }
-      } while (readAgain && !stopped)
-    } finally {
-      reading = false
-    }
-    if (owed) chase()
+  const announce = (): void => {
+    if (stopped) return
+    if (!listedSinceAnnounced && stopPace !== undefined) return
+    stopPace?.()
+    listedSinceAnnounced = false
+    for (const server of servers) server.sendToolListChanged()
+    stopPace = io.startTimer(REFRESH_PACE_MS, () => { stopPace = undefined })
   }
 
   const chase = (): void => {
@@ -199,61 +172,54 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
     stopChase = io.startTimer(cappedExponentialDelay(chases, RECONNECT_DELAY_MS, 2, MAX_RECONNECT_DELAY_MS), () => {
       stopChase = undefined
       chases += 1
-      onBoardChanged(true)
+      announce()
     })
   }
 
-  const show = (entries: readonly CatalogueEntry[]): readonly CatalogueEntry[] => {
-    shown = entries
-    known = scopeText(entries)
-    shownScope = known
-    return entries
-  }
-
   const listTools: ListTools = async (signal) => {
+    listedSinceAnnounced = true
     if (isCurrent) return shown
     const readFrom = changes
     const patience = new AbortController()
     const stopPatience = io.startTimer(TOOL_LIST_PATIENCE_MS, () => patience.abort())
     try {
-      const entries = await settledCatalogue(api, io, AbortSignal.any([signal, patience.signal]))
-      owed = false
+      shown = await settledCatalogue(api, io, AbortSignal.any([signal, patience.signal]))
+      known = scopeText(shown)
+      chases = 0
       isCurrent = readFrom === changes
-      return show(entries)
+      return shown
     } catch (error) {
       if (signal.aborted) throw error
       if (patience.signal.aborted) {
-        owed = true
         chase()
-        return show(shown)
+        return shown
       }
       io.stderr(`tend mcp: ${refusalOf(error, api.socketPath).sentence}\n`)
-      return show([])
+      shown = []
+      known = scopeText(shown)
+      return shown
     } finally {
       stopPatience()
     }
   }
 
-  const onBoardChanged = (reconcile: boolean): void => {
+  const reconcile = async (): Promise<void> => {
+    const readFrom = changes
+    const differs = await api.peek(refreshStop.signal)
+      .then((entries) => scopeText(entries) !== known)
+      .catch((error: unknown) => !refreshStop.signal.aborted || isCredentialRefusal(error))
+    if (differs && readFrom === changes) announce()
+  }
+
+  const onBoardChanged = (reconciling: boolean): void => {
     if (stopped) return
     isCurrent = false
     changes += 1
-    if (reconcile) {
-      stopPace?.()
-      stopPace = undefined
-      if (reading) { readAgain = true; return }
-      refreshing = announceIfChanged()
+    if (!reconciling) {
+      announce()
       return
     }
-    if (reading || stopPace !== undefined) {
-      readAgain = true
-      return
-    }
-    refreshing = announceIfChanged()
-    stopPace = io.startTimer(REFRESH_PACE_MS, () => {
-      stopPace = undefined
-      if (readAgain && !reading) onBoardChanged(false)
-    })
+    refreshing = reconcile()
   }
 
   const stopFeed = watchBoardChanges({ ...io, fetch: api.fetch }, onBoardChanged)

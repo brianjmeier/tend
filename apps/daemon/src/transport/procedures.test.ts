@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
+import { encodedJsonOf } from "./encoded-answer"
 import { agentActionProjection, buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
 import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
@@ -1742,6 +1743,32 @@ test("a session listing its tools twice in an unchanged world builds its catalog
   activation = "workers-2"
   expect(await names()).toContain("actions.workers.review")
   expect(builds).toBe(settled.builds + 1)
+  await runtime.dispose(); await writer.close()
+})
+
+test("two cached tools answers in the same catalogue are serialized once, and a reload's answer is serialized again", async () => {
+  const delegate = { name: "actions.workers.delegate", description: "Start work.", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const }
+  let activation = "workers-1"
+  let surfaceOf: (sessionId: string) => string | undefined = () => undefined
+  const { writer, procedures, sessions } = await openWorld({
+    actionTools: () => [delegate] as never,
+    agentToolInputs: (sessionId) => { const surface = surfaceOf(sessionId); return surface === undefined ? undefined : `${surface}\n${activation}` },
+  }, true)
+  surfaceOf = sessions.toolSurfaceOf
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+  wireDeclaringStation(sessions, () => {})
+  const caller = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  await procedures.tools!({}, caller)
+  await procedures.tools!({}, caller)
+  let encodings = 0
+  const encode = (value: unknown): string => { encodings += 1; return JSON.stringify(value) }
+  const first = encodedJsonOf(await procedures.tools!({}, caller), encode)
+  const second = encodedJsonOf(await procedures.tools!({}, caller), encode)
+  expect(second).toBe(first)
+  expect(encodings).toBe(1)
+  activation = "workers-2"
+  encodedJsonOf(await procedures.tools!({}, caller), encode)
+  expect(encodings).toBe(2)
   await runtime.dispose(); await writer.close()
 })
 

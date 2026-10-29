@@ -853,7 +853,7 @@ export const createRemoteProcedureRouter = (options: {
   const localTools = options.local.tools
   if (localTools !== undefined) {
     procedures.tools = async (input, execution) => {
-      const tools = decodeList(await localTools(input, execution), "tools")
+      const tools = [...decodeList(await localTools(input, execution), "tools")]
       if (execution?.caller?.kind === "agent") {
         execution.signal?.throwIfAborted()
         const discovery = options.agentDiscovery

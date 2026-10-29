@@ -177,7 +177,7 @@ type AgentCatalogue = {
   readonly holder: string
   readonly declared: readonly string[]
   readonly discovered: readonly string[]
-  readonly tools: readonly unknown[]
+  readonly answer: { readonly tools: readonly unknown[] }
 }
 
 type GrantScope = {
@@ -1204,7 +1204,7 @@ export const buildProcedures = (options: {
         options.sessions.noteToolsListed(caller.sessionId)
         options.sessions.noteActionsListed(caller.sessionId, catalogue.holder, catalogue.declared, catalogue.discovered)
       }
-      return { tools: [...catalogue.tools] }
+      return catalogue.answer
     }
     return {
       tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
@@ -1325,7 +1325,7 @@ export const buildProcedures = (options: {
       holder,
       declared: declaredActions.map(({ name }) => name),
       discovered: discoveredActions.map(({ name }) => name),
-      tools: [...discoveredAgentTools, ...discoveredActions],
+      answer: Object.freeze({ tools: Object.freeze([...discoveredAgentTools, ...discoveredActions]) }),
     }
   }
   Object.assign(procedures, {

@@ -3333,6 +3333,26 @@ describe("a conversation moved to another station lists that station's actions b
     expect(spoken).toHaveLength(1)
   })
 
+  test("a session that owes a listing is asked again when its own record changes, not on every write to the board", async () => {
+    const { world, id } = await liveConversation()
+    const bridge = programBridge(world, id, (stationId) => DECLARED[stationId]!)
+    bridge.list()
+
+    await world.host.userVerbs().move(id, "planner")
+    await settle()
+    const asked = bridge.asked()
+    expect(asked).toBeGreaterThan(0)
+    for (let write = 0; write < 20; write += 1) {
+      await world.writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, updatedRevision: station.updatedRevision + 1 })) }))
+    }
+    await settle()
+    expect(bridge.asked()).toBe(asked)
+
+    await becomeConversation(world, id, { status: "idle", revision: 9 })
+    await settle()
+    expect(bridge.asked()).toBe(asked + 1)
+  })
+
   test("a program that lists none of its new station's actions after listing again gets a fault on its row", async () => {
     const { world, id, faults } = await liveConversation()
     const bridge = programBridge(world, id, (stationId) => stationId === "workers" ? DECLARED.workers! : [])

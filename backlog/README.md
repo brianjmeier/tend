@@ -402,6 +402,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-247 — PRs: a reload never leaves a red line on a row, and a card refusal clears once the card is drawn](upkeep/issues/247-a-reload-is-not-a-red-line-on-a-pr.md) | bug | done |
 | [UPK-248 — Upkeep's writeSpec answers as soon as the spec is saved, not after every queued builder has started](upkeep/issues/248-keeper-actions-answer-before-their-follow-up.md) | bug | done |
 | [UPK-249 — A gh write that times out is retried or checked instead of refused, and the PRs station batches its GitHub calls](upkeep/issues/249-github-writes-retry-and-batch.md) | bug | done |
+| [UPK-250 — A session's bridge stops asking for tools on every change feed frame, and a session that owes a listing is asked again only when it changes](upkeep/issues/250-a-bridge-lists-tools-once-per-real-change.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
