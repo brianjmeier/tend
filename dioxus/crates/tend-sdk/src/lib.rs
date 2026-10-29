@@ -22,8 +22,8 @@ pub use scarf::{Brief, Event, EventKind, MonitorSpec, Outcome, Rule, Scarf, Then
 pub use serde_json::Value;
 pub use tend_wire::next as wire;
 pub use tend_wire::next::{
-    Answer, Answered, Ask, At, CheckId, Condition, Control, Done, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId,
-    TemplateId, TendyId, View, WorkState,
+    Answer, Answered, Ask, AskId, At, CheckId, Condition, Control, Done, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId,
+    SettingId, TemplateId, TendyId, View, WorkState,
 };
 pub use tend_world as world;
 pub use tend_world::{MachineId, Push, World};

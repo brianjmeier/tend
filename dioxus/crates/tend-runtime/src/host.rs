@@ -11,8 +11,8 @@ use serde_json::Value;
 use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
-    Answer, Ask, BoxFuture, Brief, Call, Caller, CheckId, Cx, Done, Event, Gated, GatedCall, Hand, Host, MonitorSpec, Outcome, Refusal, RefusalKind, RegionId,
-    RoleName, RuleId, ScarfId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb, Verdict, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Cx, Done, Event, Gated, GatedCall, Hand, Host, MonitorSpec, Outcome, Refusal, RefusalKind,
+    RegionId, RoleName, RuleId, ScarfId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -191,6 +191,10 @@ impl Host for RunHost {
 
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, "asking the person".to_owned(), Verb::Ask(ask))
+    }
+
+    fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("withdrawing {ask}"), Verb::Withdraw { ask: ask.clone(), why })
     }
 
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer> {

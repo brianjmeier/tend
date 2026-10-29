@@ -579,7 +579,7 @@ cargo xtask leaks               // core crates, whole words only: no GitHub|Line
 
 #### C5 `sdk` · core · L · wave 0b
 
-Everything a tool or a scarf can see: tools, rules, events, the context a rule or tool runs in, tool and scarf declarations (settings, secrets, skills, template; a scarf never names a ladder), stores, monitors, hand-off, asks and draws. Plus `tend_sdk::testing`, the fake garden every tool and scarf tests in. It also holds the daemon's shared session types and the ports that cross daemon modules, so no module waits on another to learn them: `Roster` and `OwnerState` (D11 fills them; D19 and D28 read them), `SessionLookup` (D11 fills it; D3, D26 and D30 ask it), `ScarfBook` (D4 fills it), `Admit`, `Judge` and `Checker` (D19, D28 and D3 fill them), `McpTools` (R2 builds it from D19's list and D3's call; D2 serves it), and `Verbs` (R2 composes it from D20, D11, D27, D21 and D23; D3 hands it every hand-off, start, ask, draw and monitor).
+Everything a tool or a scarf can see: tools, rules, events, the context a rule or tool runs in, tool and scarf declarations (settings, secrets, skills, template; a scarf never names a ladder), stores, monitors, hand-off, asks and draws. Plus `tend_sdk::testing`, the fake garden every tool and scarf tests in. It also holds the daemon's shared session types and the ports that cross daemon modules, so no module waits on another to learn them: `Roster` and `OwnerState` (D11 fills them; D19 and D28 read them), `SessionLookup` (D11 fills it; D3, D26 and D30 ask it), `ScarfBook` (D4 fills it), `Admit`, `Judge` and `Checker` (D19, D28 and D3 fill them), `McpTools` (R2 builds it from D19's list and D3's call; D2 serves it), and `Verbs` (R2 composes it from D20, D11, D27, D21 and D23; D3 hands it every hand-off, start, ask, withdrawal, draw and monitor).
 
 ```rust
 pub struct Toolset { pub tools: Vec<Arc<dyn Tool>>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl> }   // every tools/* crate exports `pub fn toolset() -> Toolset`
@@ -589,6 +589,7 @@ pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[Ev
 pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15)
 impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer;
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
+          pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
           pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes
           pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer;   // a reviewer settles the check the gate waits on (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
@@ -597,7 +598,7 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
 impl Brief { pub fn names(&self, tool: &ToolId) -> bool; }   // in code style, or as a whole word for an id that is not one plain lowercase word: the one rule a start's or a hand-off's brief is checked by
 // store(): scoped to the calling tool's toolset, so its tools and every scarf that imports one share its state (one GitHub budget, one pool, one plan ledger)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
-pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), manual clock */
+pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/withdrawals/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), manual clock */
                   pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */
                   pub mod contract { pub trait Bench { fn wear(&self, s: &ScarfId) -> Result<Cx, Refusal>; fn emit<'a>(&'a self, cx: &'a Cx, e: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>; }
                                      pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B); /* and stores, briefs: the scenarios Garden and D3's runtime both pass */ } }
@@ -609,7 +610,7 @@ pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, 
 pub struct Admitted { pub caller: Caller }   // the caller as owner state has it now, read on this call, never the call's own copy (KI-4); D3 builds the gated call and the tool's Cx from it
 pub trait Checker: Send + Sync { fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }   // the gate asks the scarf that answers its judge event
 pub trait McpTools: Send + Sync { fn list(&self, caller: &SessionId) -> ToolListing; fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>; }
-pub enum Verb { HandOff { to: RoleName, work: Work }, Start { scarf: ScarfId, brief: Brief }, Ask(Ask), Draw { region: RegionId, view: View }, Monitor(MonitorSpec) }
+pub enum Verb { HandOff { to: RoleName, work: Work }, Start { scarf: ScarfId, brief: Brief }, Ask(Ask), Withdraw { ask: AskId, why: String }, Draw { region: RegionId, view: View }, Monitor(MonitorSpec) }
 pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer>; }   // the verbs other modules own; D3 hands each on with its caller as owner state has it (KI-4)
 ```
 

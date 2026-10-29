@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use futures::FutureExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, CheckId, GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SettingId, View};
+use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, RefusalKind, RegionId, RoleName, ScarfId, SettingId, View};
 use tend_world::{Push, World};
 
 use crate::tool::refused;
@@ -52,6 +52,7 @@ pub trait Host: Send + Sync {
     fn hand_off<'a>(&'a self, cx: &'a Cx, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer>;
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer>;
+    fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer>;
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer>;
@@ -156,6 +157,12 @@ impl Cx {
 
     pub async fn ask(&self, ask: Ask) -> Answer {
         self.act(|host| host.ask(self, ask)).await
+    }
+
+    /// Withdraws an ask this caller raised and no longer needs, saying why (UPK-194). An ask
+    /// another raised is refused `Denied`; one already answered or withdrawn, `Gone`.
+    pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer {
+        self.act(|host| host.withdraw(self, ask, why)).await
     }
 
     pub async fn draw(&self, region: RegionId, view: View) -> Answer {

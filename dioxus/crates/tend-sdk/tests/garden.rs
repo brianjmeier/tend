@@ -7,11 +7,11 @@ use std::time::Duration;
 use futures::FutureExt;
 use serde_json::json;
 use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
-use tend_sdk::wire::{AskOption, Heading, Question, Wait};
+use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
-    Answer, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, Gated, GatedCall, Hand, MonitorSpec, Outcome, Push, Refusal,
-    RefusalKind, RoleName, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When, Work,
+    Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, Gated, GatedCall, Hand, MonitorSpec, Outcome, Push,
+    Refusal, RefusalKind, RoleName, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When, Work,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -177,30 +177,86 @@ async fn a_hand_off_to_a_held_role_is_recorded_with_who_handed_it() {
     assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), to: role, work }]);
 }
 
-#[tokio::test]
-async fn an_ask_waits_for_the_person_and_is_recorded() {
-    let garden = two_scarves();
-    let planner = garden.wear(&scarf("planner")).unwrap();
-    let Hand::Session(session) = planner.caller().who.clone() else { panic!("a worn scarf acts for a session") };
-    let now = garden.world().clock.wall();
+/// The ask `id`, raised by the session `by` acts for.
+fn ask(id: &str, by: &Cx) -> Ask {
+    let Hand::Session(session) = by.caller().who.clone() else { panic!("a worn scarf acts for a session") };
+    let now = by.world().clock.wall();
     let options = vec![
         AskOption { label: "Yes".to_owned(), consequence: "Work stops until tomorrow.".to_owned(), lean: true },
         AskOption { label: "No".to_owned(), consequence: "Work goes on tonight.".to_owned(), lean: false },
     ];
-    let ask = Ask {
-        id: "ask-1".parse().unwrap(),
+    Ask {
+        id: id.parse().unwrap(),
         session,
         context: "The hour is late.".to_owned(),
         questions: vec![Question { question: "Stop for today?".to_owned(), options }],
         wait: Wait::Blocks,
         raised_at: now,
         answer_by: now,
-    };
+    }
+}
 
-    let answer = planner.ask(ask.clone()).await;
+#[tokio::test]
+async fn an_ask_waits_for_the_person_and_is_recorded() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let raised = ask("ask-1", &planner);
+
+    let answer = planner.ask(raised.clone()).await;
 
     assert!(matches!(answer, Answer::Queued(_)));
-    assert_eq!(garden.record().asks, vec![ask]);
+    assert_eq!(garden.record().asks, vec![raised]);
+}
+
+#[tokio::test]
+async fn a_session_withdraws_its_own_open_ask_saying_why_and_it_is_recorded() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let raised = ask("ask-1", &planner);
+    planner.ask(raised.clone()).await;
+
+    let answer = planner.withdraw(&raised.id, "The build went green.".to_owned()).await;
+
+    assert_eq!(answer, Answer::Done(Done::new("withdrawn", "ask-1")));
+    assert_eq!(garden.record().withdrawals, vec![(raised.id, "The build went green.".to_owned())]);
+}
+
+#[tokio::test]
+async fn another_session_cannot_withdraw_an_ask_even_wearing_the_raisers_scarf() {
+    let garden = two_scarves();
+    let (planner, other) = (garden.wear(&scarf("planner")).unwrap(), garden.wear(&scarf("planner")).unwrap());
+    let raised = ask("ask-1", &planner);
+    planner.ask(raised.clone()).await;
+
+    let refused = other.withdraw(&raised.id, "Not needed.".to_owned()).await;
+    let withdrawn = planner.withdraw(&raised.id, "The build went green.".to_owned()).await;
+
+    assert_eq!(kind(&refused), Some(&RefusalKind::Denied));
+    assert_eq!(withdrawn, Answer::Done(Done::new("withdrawn", "ask-1")));
+    assert_eq!(garden.record().withdrawals, vec![(raised.id, "The build went green.".to_owned())]);
+}
+
+#[tokio::test]
+async fn an_answered_or_withdrawn_ask_is_gone_and_one_nobody_raised_is_unknown() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let (answered, withdrawn, open) = (ask("ask-1", &planner), ask("ask-2", &planner), ask("ask-3", &planner));
+    planner.ask(answered.clone()).await;
+    planner.ask(withdrawn.clone()).await;
+    planner.ask(open).await;
+    let now = garden.world().clock.wall();
+    let answer = Answered { ask: answered.id.clone(), by: AnsweredBy::Person, at: now, values: vec!["Yes".to_owned()], undo_until: now };
+    garden.emit(&planner, Event::Answered(answer)).await;
+    planner.withdraw(&withdrawn.id, "Not needed.".to_owned()).await;
+
+    let after_answer = planner.withdraw(&answered.id, "Too late.".to_owned()).await;
+    let again = planner.withdraw(&withdrawn.id, "Too late.".to_owned()).await;
+    let unknown = planner.withdraw(&"ask-4".parse().unwrap(), "Too late.".to_owned()).await;
+
+    assert_eq!(kind(&after_answer), Some(&RefusalKind::Gone));
+    assert_eq!(kind(&again), Some(&RefusalKind::Gone));
+    assert_eq!(kind(&unknown), Some(&RefusalKind::Unknown { closest: vec!["ask-3".to_owned()] }));
+    assert_eq!(garden.record().withdrawals, vec![(withdrawn.id, "Not needed.".to_owned())]);
 }
 
 #[tokio::test]

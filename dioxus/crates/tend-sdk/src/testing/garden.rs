@@ -1,5 +1,5 @@
 //! A fake garden: real tool crates and scarves running over a scripted world with a manual clock,
-//! recording what its Tendies ask, draw, hand off, start, monitor, push and judge.
+//! recording what its Tendies ask, withdraw, draw, hand off, start, monitor, push and judge.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -10,7 +10,7 @@ use futures::FutureExt;
 use futures::future::ready;
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, CheckId, Condition, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View,
+    Answer, Ask, AskId, CheckId, Condition, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View,
 };
 use tend_world::{FakeWorld, Push};
 
@@ -57,6 +57,8 @@ pub struct Started {
 pub struct Record {
     pub briefs: Vec<Rendered>,
     pub asks: Vec<Ask>,
+    /// Each ask its raiser withdrew, with why.
+    pub withdrawals: Vec<(AskId, String)>,
     pub draws: Vec<Drawn>,
     pub hand_offs: Vec<HandedOff>,
     pub starts: Vec<Started>,
@@ -92,6 +94,8 @@ struct State {
     stores: BTreeMap<String, Arc<MemStore>>,
     /// The checks a judge event asked about and no verdict has settled.
     waiting: BTreeSet<CheckId>,
+    /// The asks no answer or withdrawal has settled, with the hand that raised each.
+    open_asks: BTreeMap<AskId, Hand>,
     record: Record,
 }
 
@@ -122,10 +126,17 @@ impl Garden {
     }
 
     /// Runs, in order, every rule of the wearer's scarf that wakes on `event`, and answers how each
-    /// run ended. A judge event's check waits for a verdict from then on.
+    /// run ended. A judge event's check waits for a verdict from then on, and an answered ask
+    /// stays answered.
     pub async fn emit(&self, cx: &Cx, event: Event) -> Vec<(RuleId, Outcome)> {
-        if let Event::Judge(call) = &event {
-            lock(&self.grounds.state).waiting.insert(call.check.clone());
+        match &event {
+            Event::Judge(call) => {
+                lock(&self.grounds.state).waiting.insert(call.check.clone());
+            }
+            Event::Answered(answered) => {
+                lock(&self.grounds.state).open_asks.remove(&answered.ask);
+            }
+            _ => {}
         }
         let scarf = &cx.caller().scarf;
         let rules = self.grounds.scarves.get(scarf).map(|worn| worn.rules.clone()).unwrap_or_default();
@@ -258,9 +269,29 @@ impl Host for Grounds {
         ready(self.start_now(cx, scarf, brief)).boxed()
     }
 
-    fn ask<'a>(&'a self, _cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
-        lock(&self.state).record.asks.push(ask);
+    fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer> {
+        let mut state = lock(&self.state);
+        state.open_asks.insert(ask.id.clone(), cx.caller().who.clone());
+        state.record.asks.push(ask);
         ready(Answer::Queued(Condition { waits_for: "the person to answer".to_owned() })).boxed()
+    }
+
+    fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer> {
+        let mut state = lock(&self.state);
+        let answer = match state.open_asks.get(ask).cloned() {
+            Some(raiser) if raiser == cx.caller().who => {
+                state.open_asks.remove(ask);
+                state.record.withdrawals.push((ask.clone(), why));
+                Answer::Done(Done::new("withdrawn", ask.as_str()))
+            }
+            Some(_) => refused(RefusalKind::Denied, format!("{ask} is its raiser's to withdraw")),
+            None if state.record.asks.iter().any(|raised| &raised.id == ask) => refused(RefusalKind::Gone, format!("{ask} is already answered or withdrawn")),
+            None => {
+                let closest = nearest(ask.as_str(), state.open_asks.keys().map(AskId::as_str));
+                refused(RefusalKind::Unknown { closest }, format!("no ask {ask} is open"))
+            }
+        };
+        ready(answer).boxed()
     }
 
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer> {

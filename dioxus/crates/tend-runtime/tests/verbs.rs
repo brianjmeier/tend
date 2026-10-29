@@ -1,6 +1,6 @@
 //! The verbs other modules own: a push goes to the repository from the pusher's worktree, and
-//! hand-offs, starts, asks, draws and monitors go to `Verbs`, each with its caller as owner state
-//! has it.
+//! hand-offs, starts, asks, withdrawals, draws and monitors go to `Verbs`, each with its caller as
+//! owner state has it.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -115,13 +115,14 @@ fn work() -> Work {
 }
 
 #[test]
-fn hand_offs_starts_asks_draws_and_monitors_go_to_the_verbs_as_the_caller_owner_state_names() {
+fn hand_offs_starts_asks_withdrawals_draws_and_monitors_go_to_the_verbs_as_the_caller_owner_state_names() {
     let acts = fixture::tool("acts", |cx, _| {
         async move {
             let answers = [
                 cx.hand_off(id("reviewer"), work()).await,
                 cx.start(&id("scribe"), Brief::new("Write it down.")).await,
                 cx.ask(ask(cx)).await,
+                cx.withdraw(&id("ask-1"), "The hour passed.".to_owned()).await,
                 cx.draw(id("summary"), heading()).await,
                 cx.monitor(monitor()).await,
             ];
@@ -134,11 +135,12 @@ fn hand_offs_starts_asks_draws_and_monitors_go_to_the_verbs_as_the_caller_owner_
 
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("acts"), json!({})));
 
-    assert_eq!(answer, done("answers", json!(5)), "a verb's answer did not come back as the verbs gave it");
+    assert_eq!(answer, done("answers", json!(6)), "a verb's answer did not come back as the verbs gave it");
     let verbs = [
         Verb::HandOff { to: id("reviewer"), work: work() },
         Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down.") },
         Verb::Ask(ask(&bed.runtime.cx(caller("s-1", "builder")))),
+        Verb::Withdraw { ask: id("ask-1"), why: "The hour passed.".to_owned() },
         Verb::Draw { region: id("summary"), view: heading() },
         Verb::Monitor(monitor()),
     ];
