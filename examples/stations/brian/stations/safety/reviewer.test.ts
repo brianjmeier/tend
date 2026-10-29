@@ -950,3 +950,128 @@ describe("an outage: Safety cannot ask its reviewer", () => {
 		expect(filed).toEqual([]);
 	});
 });
+
+describe("a model provider that refuses the reviewers' key", () => {
+	const BUDGET = `429 {"error":{"message":"Budget has been exceeded! Current cost: 400.08, Max budget: 400.0 for key_alias=brian-prs-automation-key","type":"budget_exceeded","param":null,"code":"429"}}`;
+	const NAMED = "Safety is unavailable: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key.";
+	const C = "worker-c";
+
+	const refusing = () => {
+		const errors = new Map<string, string>();
+		const made = world({
+			transcript: async ({ id }: { id: string }) => ({ items: errors.has(id) ? [{ item: { role: "agent", parts: [{ kind: "note", text: errors.get(id)!, note: "error" }] } }] : [] }),
+		} as Partial<ReviewerSessions>, { deadlineMs: 30 * MINUTE, maxReviews: 50 });
+		const turnFails = async (id: string, text: string) => {
+			errors.set(id, text);
+			made.fail(id);
+			await made.reconcile();
+		};
+		return { ...made, turnFails };
+	};
+
+	const outageOpen = async (made: ReturnType<typeof refusing>) => {
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		await made.turnFails("reviewer-1", BUDGET);
+		return { first };
+	};
+
+	test("a Tend that cannot read a reviewer's transcript keeps today's reason and opens no outage", async () => {
+		const made = world({}, { deadlineMs: 30 * MINUTE });
+		const first = made.review(A);
+		first.catch(() => undefined);
+		await settle();
+		made.fail("reviewer-1");
+		await made.reconcile();
+		await expect(first).rejects.toThrow("The Safety reviewer could not run: its last turn ended in an error.");
+		made.advance(100);
+		const next = made.review(B);
+		await settle();
+		expect(made.spawned).toHaveLength(2);
+		made.answer("reviewer-2", "chk-2");
+		await next;
+		expect(made.reviewer.alert()).toBeNull();
+	});
+
+	test("the refused check's reason and the journal name the budget and the key, never a bare error", async () => {
+		const made = refusing();
+		await expect((await outageOpen(made)).first).rejects.toThrow(NAMED);
+		expect(made.reports).toContain("The Safety reviewer reviewer-1 for worker-a could not run: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key");
+		expect(made.reports.join("\n")).not.toContain("its last turn ended in an error");
+	});
+
+	test("queued calls while the key is refused raise exactly one alert, on the board and in one mail", async () => {
+		const made = refusing();
+		await outageOpen(made);
+		for (const caller of [A, B, C, B, C]) await expect(made.review(caller)).rejects.toThrow(NAMED);
+		await made.reconcile();
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.mailed).toHaveLength(1);
+		const alert = made.reviewer.alert();
+		expect(made.mailed[0]).toEqual({ id: A, to: "user", body: alert! });
+		expect(alert).toBe("Safety, the namer and PRs comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.");
+		expect(made.filed).toEqual([]);
+	});
+
+	test("no reviewer spawns while the key is refused, apart from one probe at a time", async () => {
+		const made = refusing();
+		await outageOpen(made);
+		await made.reviewer.gated(made.tend, made.board, [A, B, C], running);
+		await expect(made.review(B)).rejects.toThrow(NAMED);
+		expect(made.spawned).toHaveLength(1);
+		made.advance(300);
+		const probe = made.review(B);
+		probe.catch(() => undefined);
+		await settle();
+		await expect(made.review(C)).rejects.toThrow(NAMED);
+		await made.reviewer.gated(made.tend, made.board, [A, B, C], running);
+		expect(made.spawned.map((entry) => entry.id)).toEqual(["reviewer-1", "reviewer-2"]);
+		await made.turnFails("reviewer-2", BUDGET);
+		await expect(probe).rejects.toThrow(NAMED);
+		await expect(made.review(C)).rejects.toThrow(NAMED);
+		expect(made.spawned).toHaveLength(2);
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.mailed).toHaveLength(1);
+	});
+
+	test("a probe that is answered clears the alert, and the next queued call gets a real verdict", async () => {
+		const made = refusing();
+		await outageOpen(made);
+		await made.reviewer.flushOutage(made.tend);
+		made.advance(300);
+		const probe = made.review(B);
+		await settle();
+		made.answer("reviewer-2", "chk-2");
+		expect(await probe).toEqual({ allow: true, reason: "ok" });
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.reviewer.alert()).toBeNull();
+		expect(made.mailed.map((mail) => mail.body)).toEqual([made.mailed[0]!.body, "Safety is reviewing again: key brian-prs-automation-key answers."]);
+		const next = made.review(C);
+		await settle();
+		made.answer("reviewer-3", "chk-3", false, "Brian asked for a branch.");
+		expect(await next).toEqual({ allow: false, reason: "Brian asked for a branch." });
+	});
+
+	for (const [name, text, reason] of [
+		["a 500", `500 {"error":{"message":"Internal server error"}}`, "The Safety reviewer could not run: the model provider answered 500: Internal server error"],
+		["a timeout", "Request timed out.", "The Safety reviewer could not run: its last turn ended in an error: Request timed out."],
+	] as const) {
+		test(`${name} fails only that call: no alert, and another caller's check still spawns its reviewer`, async () => {
+			const made = refusing();
+			const first = made.review(A);
+			first.catch(() => undefined);
+			await settle();
+			await made.turnFails("reviewer-1", text);
+			await expect(first).rejects.toThrow(reason);
+			const other = made.review(B);
+			await settle();
+			expect(made.spawned).toHaveLength(2);
+			made.answer("reviewer-2", "chk-2");
+			expect(await other).toEqual({ allow: true, reason: "ok" });
+			await made.reviewer.flushOutage(made.tend);
+			expect(made.mailed).toEqual([]);
+			expect(made.reviewer.alert()).toBeNull();
+		});
+	}
+});

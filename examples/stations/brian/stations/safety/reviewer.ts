@@ -1,15 +1,18 @@
-import type { CallVerdict, GatedCall, SessionRef, Tend, TurnEnd } from "tend";
+import type { CallVerdict, ConversationTranscriptRow, GatedCall, SessionRef, Tend, TurnEnd } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, readyCheck } from "./brief";
 import { PassStopped, passSteps } from "./lib/pass-step";
+import { providerRefusalOf, type ProviderRefusal } from "./lib/provider-refusal";
+import { clip } from "./lib/text";
 import { createOutage } from "./outage";
 
 export const REVIEWER_REF: SessionRef = { kind: "safety-reviewer", id: "reviewer" };
 const REVIEWS_KIND = "safety-reviews";
 export const reviewsRef = (caller: string): SessionRef => ({ kind: REVIEWS_KIND, id: caller });
 
-export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers" | "send">;
+type TranscriptRead = (input: { id: string }) => Promise<{ items: readonly ConversationTranscriptRow[] }>;
+export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers" | "send"> & { transcript?: TranscriptRead };
 export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file"> };
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
 export type HeldCheck = {
@@ -43,7 +46,8 @@ export type ReviewerOptions = {
 };
 
 type Assigned = { id: string; reviews: number; briefed: boolean };
-type Restart = { failures: number; at: number; why: string };
+type Failure = { why: string; error: Error; refusal: ProviderRefusal | null };
+type Restart = { failures: number; at: number; failure: Failure };
 
 const isReviewerRef = (ref: SessionRef): boolean => ref.kind === REVIEWER_REF.kind && ref.id === REVIEWER_REF.id;
 const callerOf = (session: Standing): string | null => (session.refs ?? []).find((ref) => ref.kind === REVIEWS_KIND)?.id ?? null;
@@ -53,13 +57,32 @@ const cannotRun = (why: string): Error => new Error(`The Safety reviewer could n
 const NO_VERDICT = "The Safety reviewer could not deliver a verdict.";
 export const STOPPED_VERDICT: CallVerdict = { allow: false, reason: "Safety was stopped before it judged this call." };
 const readyIdOf = (caller: string): string => `ready-${caller}`;
+const FAILED_TURN = "its last turn ended in an error";
+const ERROR_TEXT_MAX = 300;
 
-const failureOf = (session: Standing): string | null => {
+const plainFailure = (why: string): Failure => ({ why, error: cannotRun(why), refusal: null });
+
+const errorTextOf = async (sessions: ReviewerSessions, id: string): Promise<string | null> => {
+	if (typeof sessions.transcript !== "function") return null;
+	const page = await sessions.transcript({ id }).catch(() => null);
+	const last = page?.items.at(-1)?.item.parts.at(-1);
+	return last?.kind === "note" && last.note === "error" && last.text.trim() !== "" ? last.text.trim() : null;
+};
+
+const turnFailureOf = async (sessions: ReviewerSessions, id: string): Promise<Failure> => {
+	const text = await errorTextOf(sessions, id);
+	if (text === null) return plainFailure(`${FAILED_TURN}.`);
+	const refusal = providerRefusalOf(text);
+	if (refusal === null) return plainFailure(`${FAILED_TURN}: ${clip(text, ERROR_TEXT_MAX)}`);
+	return { why: refusal.line, error: refusal.lasting ? new Error(`Safety is unavailable: ${refusal.line}.`) : cannotRun(refusal.line), refusal };
+};
+
+const failureOf = async (sessions: ReviewerSessions, session: Standing): Promise<Failure | null> => {
 	const glance = session.conversation;
 	if (glance === undefined) return null;
-	if (session.alive && glance.status === "failed") return "its last turn ended in an error.";
+	if (session.alive && glance.status === "failed") return turnFailureOf(sessions, session.id);
 	const end = glance.turnEnd;
-	if (end?.kind === "exited" && end.code !== null && end.code !== 0) return `its program exited with code ${String(end.code)}.`;
+	if (end?.kind === "exited" && end.code !== null && end.code !== 0) return plainFailure(`its program exited with code ${String(end.code)}.`);
 	return null;
 };
 
@@ -76,7 +99,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const replaced = new Map<string, string>();
 	const alarmed = new Set<string>();
 	const shown = new Map<string, string>();
-	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, report: options.report });
+	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, probeEveryMs: options.restartWaitMostMs, report: options.report });
 
 	const standingOf = (caller: string): Promise<string | null> => options.standing(caller).catch((error: unknown) => {
 		options.report(`Brian's standing words for ${caller} could not be read: ${messageOf(error)}`);
@@ -116,7 +139,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return restart !== undefined && options.clock.now() < restart.at ? restart : null;
 	};
 
-	const retire = async (sessions: ReviewerSessions, caller: string, id: string, why: string): Promise<void> => {
+	const retire = async (sessions: ReviewerSessions, caller: string, id: string, failure: Failure): Promise<void> => {
 		retired.add(id);
 		quiet.delete(id);
 		shown.delete(id);
@@ -127,14 +150,15 @@ export const createReviewer = (options: ReviewerOptions) => {
 			if (!owns) continue;
 			pending.delete(checkId);
 			check.cancel();
-			check.reject(cannotRun(why));
+			check.reject(failure.error);
 		}
 		if (heard.has(id)) restarts.delete(caller);
 		else {
 			const failures = (restarts.get(caller)?.failures ?? 0) + 1;
-			restarts.set(caller, { failures, at: options.clock.now() + Math.min(options.restartWaitMs * 2 ** (failures - 1), options.restartWaitMostMs), why });
+			restarts.set(caller, { failures, at: options.clock.now() + Math.min(options.restartWaitMs * 2 ** (failures - 1), options.restartWaitMostMs), failure });
 		}
-		options.report(`The Safety reviewer ${id} for ${caller} could not run: ${why}`);
+		options.report(`The Safety reviewer ${id} for ${caller} could not run: ${failure.why}`);
+		if (failure.refusal?.lasting === true) outage.refused(caller, failure.refusal);
 		await deleteReporting(sessions, id);
 	};
 
@@ -189,7 +213,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				evidence: [`caller ${caller}`, `reviewers ${first}, ${id}`, ...ids.map((checkId) => `check ${checkId}`)],
 			})).catch((error: unknown) => { options.report(`The Safety reviewer's failure for ${caller} could not be reported: ${messageOf(error)}`); });
 		}
-		await retire(tend.sessions, caller, id, "two reviewers in a row ended their turns without a verdict.");
+		await retire(tend.sessions, caller, id, plainFailure("two reviewers in a row ended their turns without a verdict."));
 	};
 
 	const unanswered = async (tend: ReviewerTend, caller: string, id: string): Promise<void> => {
@@ -222,10 +246,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 		for (const session of onBoard) {
 			if (!isReviewerOnBoard(session) || retired.has(session.id)) continue;
 			if (session.alive) revived.delete(session.id);
-			const why = failureOf(session);
 			const caller = reviewsFor(session.id, onBoard)?.caller ?? null;
 			if (caller === null) continue;
-			if (why !== null) await retire(sessions, caller, session.id, why);
+			const failure = await failureOf(sessions, session);
+			if (failure !== null) await retire(sessions, caller, session.id, failure);
 			else if (isQuietWithoutVerdict(session)) await unanswered(tend, caller, session.id);
 			else if (!session.alive && !revived.has(session.id) && !waking.has(caller) && heldWordsOf(session.id).length > 0) {
 				const standing = standingFor(caller, onBoard);
@@ -262,6 +286,8 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	const start = (sessions: ReviewerSessions, caller: string, words: string, reviews: number, retired: string | null): Promise<Assigned> => {
 		const spawning = (async () => {
+			const down = outage.standing();
+			if (down !== null && !outage.mayStart(caller)) throw new Error(down);
 			const standing = await standingOf(caller);
 			const prompt = briefed(true, standing, undefined, words);
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt } });
@@ -337,6 +363,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	return {
 		flushOutage: (tend: ReviewerTend): Promise<void> => outage.flush(tend),
+		alert: (): string | null => outage.alert(),
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
 		gated: async (tend: ReviewerTend, onBoard: readonly Standing[], callers: readonly string[], signal: AbortSignal): Promise<void> => {
@@ -344,7 +371,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const step = passSteps(signal);
 			try {
 				await step("reconcile", reconcile(tend, onBoard));
-				const missing = callers.filter((caller) => !starting.has(caller) && waitingToRestart(caller) === null && standingFor(caller, onBoard) === null);
+				const missing = outage.standing() !== null ? [] : callers.filter((caller) => !starting.has(caller) && waitingToRestart(caller) === null && standingFor(caller, onBoard) === null);
 				for (const caller of missing) await step(`the reviewer for ${caller}`, startReady(sessions, caller));
 				await step("deleteIdle", deleteIdle(sessions, onBoard, new Set(callers)));
 			} catch (error) {
@@ -357,7 +384,9 @@ export const createReviewer = (options: ReviewerOptions) => {
 			await reconcile(tend, onBoard);
 			if (signal.aborted) return STOPPED_VERDICT;
 			const restart = waitingToRestart(call.sessionId);
-			if (restart !== null) throw cannotRun(restart.why);
+			if (restart !== null) throw new Error(restart.failure.error.message);
+			const down = outage.standing();
+			if (down !== null && !outage.probe(call.sessionId)) throw new Error(down);
 			const checkId = options.newCheckId();
 			const words = checkPrompt(options.stationId, checkId, call, delta, parent);
 			const answer = new Promise<CallVerdict>((resolve, reject) => {
@@ -376,6 +405,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 			};
 			signal.addEventListener("abort", stop, { once: true });
 			const unhooked = answer.finally(() => signal.removeEventListener("abort", stop));
+			if (down !== null) {
+				const probed = () => { outage.probeEnded(call.sessionId); };
+				answer.then(probed, probed);
+			}
 			conversationFor(sessions, onBoard, call.sessionId, words).then(
 				(reviewer) => {
 					const waiting = pending.get(checkId);

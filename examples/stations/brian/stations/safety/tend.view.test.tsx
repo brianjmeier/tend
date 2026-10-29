@@ -26,6 +26,7 @@ const DRAW: SafetyDraw = {
 		{ kind: "read", tier: "allow", patterns: [] },
 	],
 	rulesPath: "/Users/brian/.pi/agent/permissions.json",
+	alert: null,
 };
 
 const runtime: TendViewRuntime = { station: { id: "safety", title: "Safety", updatedRevision: 0, draw: DRAW, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"], titleId: "safety-title", now: Date.parse("2026-10-09T12:05:00.000Z") };
@@ -45,6 +46,13 @@ const mount = (draw: SafetyDraw) => {
 const pressIn = (root: ParentNode, label: string): HTMLButtonElement => [...root.querySelectorAll("button")].find((button) => button.textContent?.trim() === label) as HTMLButtonElement;
 
 describe("the Safety page", () => {
+	test("a key the model provider refuses is named at the top of the page until Safety reviews again", () => {
+		const alert = "Safety, the namer and PRs comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.";
+		expect(mount({ ...DRAW, alert }).view.container.querySelector("[data-safety-page]")!.textContent).toStartWith(alert);
+		cleanup();
+		expect(mount(DRAW).view.container.textContent).not.toContain("are blocked");
+	});
+
 	test("lists what was refused with who, the call and the reason; a checker that could not answer says so", () => {
 		const { view } = mount(DRAW);
 		const refused = view.container.querySelector('[data-plate="refused"]')!;

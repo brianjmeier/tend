@@ -277,7 +277,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const draw = async (tend: SafetyTend): Promise<void> => {
 		const [checks, file] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile()]);
-		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath));
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath, reviewer.alert()));
 	};
 
 	const gated = async (tend: SafetyTend, sessions: readonly GatedSession[], ctx: StationProps): Promise<void> => {

@@ -113,6 +113,16 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      repeats fold into it. Nothing more is sent while it lasts. The next
      verdict closes it with one "Safety is reviewing again after N minutes"
      mail.
+   - A reviewer whose turn failed has the provider's words read from its
+     transcript, so the reason names them ("Safety is unavailable: the model
+     provider answered 429 (budget exceeded) for key …"). Over budget (429),
+     401 and 403 refuse every call on that key until Brian changes it: Safety
+     mails him once and shows a banner on its page naming what is blocked,
+     the key and the remedy, refuses checks at once with that reason, starts
+     no reviewers, and lets one check at a time (at most every 4 minutes)
+     probe the key with a reviewer. The first verdict clears the banner and
+     sends one "Safety is reviewing again" mail. Any other provider error
+     fails only that reviewer's checks.
    - After 50 checks it is replaced, but only while its session holds no other
      check. The new reviewer starts before the old one is deleted.
    - **Brian's word in another session.** When a check rests on what Brian

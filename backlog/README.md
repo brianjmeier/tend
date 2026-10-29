@@ -424,6 +424,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-269 — PR leases follow the Worker that holds them, and Brian can list and reassign them](upkeep/issues/269-pr-leases-follow-the-worker-lifecycle.md) | bug | done |
 | [UPK-270 — A station whose owner left sends its sessions home, and its former owner or Brian can clear it](upkeep/issues/270-a-station-whose-owner-left-sends-its-sessions-home.md) | bug | done |
 | [UPK-271 — PR merge rules in code: merge order, a preconditions banner and draft/undraft, and no merge or auto-merge while a rule is unmet](upkeep/issues/271-pr-merge-rules-in-code.md) | bug | done |
+| [UPK-272 — Safety names a provider refusal and holds while the key is out of budget](upkeep/issues/272-safety-names-a-provider-refusal-and-holds-while-the-key-is-out-of-budget.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
