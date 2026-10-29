@@ -76,6 +76,7 @@ tend-line = { path = "crates/tend-line" }
 tend-link = { path = "crates/tend-link" }
 tend-admission = { path = "crates/tend-admission" }
 tend-gate = { path = "crates/tend-gate" }
+tend-models = { path = "crates/tend-models" }
 tend-programs = { path = "crates/tend-programs" }
 tend-registry = { path = "crates/tend-registry" }
 tend-repo = { path = "crates/tend-repo" }

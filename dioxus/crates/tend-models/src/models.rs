@@ -1,0 +1,447 @@
+//! Home's routing setup on this machine and what happened under it: the spent marks, the pins, each
+//! session's landing and last retry decision. Marks, pins and retry decisions survive a restart in
+//! one file written through the world's files.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde::{Deserialize, Serialize};
+use tend_programs::{At, Credential, CredentialName, ModelId, ModelRefusal, ProgramName, Route, SessionId, WindowName, World};
+use tend_wire::next::{Answer, Done, Hand, Landing, LandingReason, ModelChoice, Refusal, RefusalKind, ScarfId, Until};
+use tend_world::{BoxFuture, Bytes};
+
+use crate::ledger::{Account, Ledger, Mark, Reset, mark_of};
+use crate::retry::{Dice, JITTER, Retry, RetryRecord, retry_of};
+use crate::routing::{Decision, Fence, Kind, Ladder, LadderName, RoutingEvent, Standing, Walk, Why, decide};
+
+/// Home's routing settings as this machine holds them. Core ships none of their values.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Setup {
+    /// The credentials this machine has, each with its windows' declared daily resets.
+    pub credentials: Vec<CredentialSetup>,
+    pub ladders: Vec<Ladder>,
+    pub fences: BTreeMap<ScarfId, Fence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CredentialSetup {
+    pub account: Account,
+    pub resets: Vec<Reset>,
+}
+
+/// The models the programs offer, as Pi's catalog lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Catalog {
+    pub models: Vec<(ProgramName, ModelId)>,
+}
+
+/// Where the catalog is read.
+pub trait Catalogs: Send + Sync {
+    fn read(&self) -> BoxFuture<'_, Result<Catalog, String>>;
+}
+
+/// A ladder that crosses the fence of a scarf it serves, as a write, the boot or a migration rung
+/// finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Crossing {
+    pub scarf: ScarfId,
+    pub ladder: LadderName,
+    pub why: String,
+}
+
+impl Crossing {
+    pub fn words(&self) -> String {
+        format!(
+            "The ladder {} crosses the fence of the scarf {}: {}. Take the scarf off the ladder or change the rung.",
+            self.ladder.as_str(),
+            self.scarf.as_str(),
+            self.why
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Pinned {
+    pub ladder: LadderName,
+    pub by: Hand,
+    pub at: At,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Moved {
+    requested: Route,
+    landed: Route,
+    reason: LandingReason,
+    until: Until,
+}
+
+struct State {
+    setup: Setup,
+    ledger: Vec<Mark>,
+    pins: BTreeMap<SessionId, Pinned>,
+    retries: BTreeMap<SessionId, RetryRecord>,
+    moved: BTreeMap<SessionId, Moved>,
+    held: BTreeMap<ScarfId, String>,
+    catalog: Catalog,
+}
+
+pub struct Models {
+    world: World,
+    file: PathBuf,
+    dice: Arc<dyn Dice>,
+    catalogs: Arc<dyn Catalogs>,
+    state: Mutex<State>,
+}
+
+fn refused(kind: RefusalKind, why: impl Into<String>) -> Refusal {
+    Refusal { kind, why: why.into() }
+}
+
+impl Models {
+    /// Home's setup, and what `file` kept from before a restart.
+    pub async fn open(world: World, file: PathBuf, setup: Setup, dice: Arc<dyn Dice>, catalogs: Arc<dyn Catalogs>) -> io::Result<Models> {
+        let kept = match world.files.read(&file).await {
+            Ok(bytes) => serde_json::from_slice::<Kept>(&bytes).map_err(io::Error::other)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Kept::default(),
+            Err(error) => return Err(error),
+        };
+        let state = State {
+            setup,
+            ledger: kept.marks.into_iter().map(Mark::from).collect(),
+            pins: kept.pins,
+            retries: kept.retries,
+            moved: BTreeMap::new(),
+            held: BTreeMap::new(),
+            catalog: Catalog::default(),
+        };
+        Ok(Models { world, file, dice, catalogs, state: Mutex::new(state) })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn keep(&self) -> io::Result<()> {
+        let kept = {
+            let state = self.state();
+            Kept { marks: state.ledger.iter().map(KeptMark::from).collect(), pins: state.pins.clone(), retries: state.retries.clone() }
+        };
+        let bytes = serde_json::to_vec(&kept).map_err(io::Error::other)?;
+        self.world.files.write_private(&self.file, Bytes::from(bytes)).await
+    }
+
+    fn ledger(&self) -> Ledger {
+        Ledger { at: self.world.clock.wall(), marks: self.state().ledger.clone() }
+    }
+
+    fn walk(setup: &Setup, ladder: &Ladder, scarf: &ScarfId) -> Walk {
+        let fence = setup.fences.get(scarf).cloned().unwrap_or_default();
+        Walk::new(ladder, &fence, |account| setup.credentials.iter().any(|known| &known.account == account))
+    }
+
+    /// The route a new session of `scarf` starts on. Naming a program but no credential takes the
+    /// credential of its serving ladder's first rung on that program (`own` if none); naming no
+    /// program starts on that ladder's first rung this machine may walk. A start every rung refuses
+    /// is held, naming the setting, until the settings change.
+    pub fn resolve_spawn(&self, scarf: &ScarfId, program: Option<ProgramName>, credential: Option<Credential>) -> Result<Route, Refusal> {
+        let mut state = self.state();
+        let ladder = state.setup.ladders.iter().find(|ladder| ladder.serves.contains(scarf)).cloned();
+        let ladder = ladder.as_ref();
+        let walk = ladder.map(|ladder| Self::walk(&state.setup, ladder, scarf));
+        let rungs = walk.map(|walk| walk.rungs).unwrap_or_default();
+        let route = match (program, credential) {
+            (Some(program), Some(credential)) => Route { program, credential, model: None, effort: None },
+            (Some(program), None) => {
+                let credential =
+                    ladder.and_then(|ladder| ladder.rungs.iter().find(|rung| rung.program == program)).map_or(Credential::Own, |rung| rung.credential.clone());
+                Route { program, credential, model: None, effort: None }
+            }
+            (None, _) => match (ladder, rungs.first()) {
+                (_, Some(first)) => first.clone(),
+                (Some(ladder), None) => {
+                    let why = format!(
+                        "Every rung of the ladder {} is refused on this machine for the scarf {}: it has none of their credentials, or the scarf's fence refuses them. Change the ladder or the fence in Settings › Models.",
+                        ladder.name.as_str(),
+                        scarf.as_str()
+                    );
+                    state.held.insert(scarf.clone(), why.clone());
+                    return Err(refused(RefusalKind::Invalid, why));
+                }
+                (None, None) => {
+                    return Err(refused(RefusalKind::Invalid, format!("No ladder serves the scarf {}, so a start must name its program.", scarf.as_str())));
+                }
+            },
+        };
+        let fence = state.setup.fences.get(scarf).cloned().unwrap_or_default();
+        if let Some(why) = fence.refuses(&route) {
+            return Err(refused(RefusalKind::Denied, format!("The scarf {} may not start on this: {why}.", scarf.as_str())));
+        }
+        let account = Account::of(&route);
+        if route.credential != Credential::Own && !state.setup.credentials.iter().any(|known| known.account == account) {
+            return Err(refused(
+                RefusalKind::Invalid,
+                format!("This machine has no credential {:?} for {}; add it in Settings › Models.", route.credential, route.program),
+            ));
+        }
+        Ok(route)
+    }
+
+    /// Why a start of `scarf` is held, until the settings change.
+    pub fn held(&self, scarf: &ScarfId) -> Option<String> {
+        self.state().held.get(scarf).cloned()
+    }
+
+    /// Keeps the mark `reason` leaves on `account` at `now`.
+    pub async fn mark(&self, account: &Account, reason: &ModelRefusal, now: At) -> io::Result<()> {
+        {
+            let mut state = self.state();
+            let resets = state.setup.credentials.iter().find(|known| &known.account == account).map(|known| known.resets.clone()).unwrap_or_default();
+            let Some(mark) = mark_of(account, reason, now, &resets) else { return Ok(()) };
+            let mut ledger = Ledger { at: now, marks: std::mem::take(&mut state.ledger) };
+            ledger.mark(mark);
+            state.ledger = ledger.marks;
+        }
+        self.keep().await
+    }
+
+    /// When `account` is free, by the world's clock; `None` when a probe or a sign-in decides.
+    pub fn free_at(&self, account: &Account) -> Option<At> {
+        self.ledger().free_at(account)
+    }
+
+    /// The one timer: the next moment any mark ends.
+    pub fn next_wake(&self) -> Option<At> {
+        self.ledger().next_end()
+    }
+
+    /// A sign-in clears what its credential's sign-out marked.
+    pub fn signed_in(&self, account: &Account) {
+        self.state().ledger.retain(|mark| !(&mark.account == account && mark.window.as_str() == "signed_out"));
+    }
+
+    /// Where `session` of `scarf` runs next: on the ladder it is pinned to, else its scarf's, inside
+    /// the scarf's fence.
+    pub fn decide(&self, session: &SessionId, scarf: &ScarfId, standing: &Standing, event: &RoutingEvent) -> Decision {
+        let ledger = self.ledger();
+        let state = self.state();
+        let pinned = state.pins.get(session).map(|pin| pin.ladder.clone());
+        let ladder = state.setup.ladders.iter().find(|ladder| pinned.as_ref().map_or(ladder.serves.contains(scarf), |name| &ladder.name == name));
+        let walk = ladder.map_or(Walk { rungs: Vec::new(), return_on_reset: false }, |ladder| Self::walk(&state.setup, ladder, scarf));
+        decide(standing, event, &walk, &ledger)
+    }
+
+    /// The ladders this machine has that `scarf`'s fence lets a pin name.
+    pub fn pinnable(&self, scarf: &ScarfId) -> Vec<LadderName> {
+        let state = self.state();
+        let fence = state.setup.fences.get(scarf).cloned().unwrap_or_default();
+        state.setup.ladders.iter().filter(|ladder| ladder.crossing(&fence).is_none()).map(|ladder| ladder.name.clone()).collect()
+    }
+
+    /// Pins `session` of `scarf` to `ladder`: it walks only that ladder's rungs until unpinned, and
+    /// moves onto it at its next idle. A ladder the scarf's fence refuses is refused, naming it.
+    pub async fn pin(&self, session: &SessionId, scarf: &ScarfId, ladder: &LadderName, by: Hand) -> io::Result<Answer> {
+        let answer = {
+            let mut state = self.state();
+            let fence = state.setup.fences.get(scarf).cloned().unwrap_or_default();
+            match state.setup.ladders.iter().find(|known| &known.name == ladder) {
+                None => {
+                    let closest = state.setup.ladders.iter().map(|known| known.name.as_str().to_owned()).collect();
+                    Answer::Refused(refused(RefusalKind::Unknown { closest }, format!("There is no ladder named {}.", ladder.as_str())))
+                }
+                Some(found) => match found.crossing(&fence) {
+                    Some(why) => Answer::Refused(refused(RefusalKind::Denied, Crossing { scarf: scarf.clone(), ladder: ladder.clone(), why }.words())),
+                    None => {
+                        let at = self.world.clock.wall();
+                        state.pins.insert(session.clone(), Pinned { ladder: ladder.clone(), by, at });
+                        Answer::Done(Done::new("pinned", ladder.as_str()).with("at", at.to_string()))
+                    }
+                },
+            }
+        };
+        if matches!(answer, Answer::Done(_)) {
+            self.keep().await?;
+        }
+        Ok(answer)
+    }
+
+    /// Unpins `session`: it walks its scarf's ladder again from its next idle.
+    pub async fn unpin(&self, session: &SessionId, by: Hand) -> io::Result<Answer> {
+        let Some(was) = self.state().pins.remove(session) else {
+            return Ok(Answer::Refused(refused(RefusalKind::Invalid, "That session is not pinned.")));
+        };
+        self.keep().await?;
+        let by = serde_json::to_value(by).unwrap_or_default();
+        Ok(Answer::Done(Done::new("unpinned", was.ladder.as_str()).with("by", by)))
+    }
+
+    pub fn pinned(&self, session: &SessionId) -> Option<Pinned> {
+        self.state().pins.get(session).cloned()
+    }
+
+    /// Writes `ladder` into Home's setup, refusing one malformed or crossing the fence of a scarf it
+    /// serves. Changing the settings releases every held start.
+    pub fn write_ladder(&self, ladder: Ladder) -> Answer {
+        let mut state = self.state();
+        if let Some(why) = ladder.malformed() {
+            return Answer::Refused(refused(RefusalKind::Invalid, why));
+        }
+        let crossing = ladder.serves.iter().find_map(|scarf| {
+            let fence = state.setup.fences.get(scarf).cloned().unwrap_or_default();
+            ladder.crossing(&fence).map(|why| Crossing { scarf: scarf.clone(), ladder: ladder.name.clone(), why })
+        });
+        if let Some(crossing) = crossing {
+            return Answer::Refused(refused(RefusalKind::Denied, crossing.words()));
+        }
+        for other in state.setup.ladders.iter_mut().filter(|other| other.name != ladder.name) {
+            other.serves.retain(|scarf| !ladder.serves.contains(scarf));
+        }
+        let name = ladder.name.clone();
+        match state.setup.ladders.iter_mut().find(|known| known.name == ladder.name) {
+            Some(known) => *known = ladder,
+            None => state.setup.ladders.push(ladder),
+        }
+        state.held.clear();
+        Answer::Done(Done::new("ladder", name.as_str()))
+    }
+
+    /// Serves `scarf` from `ladder` alone, taking it off any other; doing it again changes nothing.
+    pub fn serve(&self, scarf: &ScarfId, ladder: &LadderName) -> Answer {
+        let found = self.state().setup.ladders.iter().find(|known| &known.name == ladder).cloned();
+        let Some(mut found) = found else {
+            return Answer::Refused(refused(RefusalKind::Unknown { closest: Vec::new() }, format!("There is no ladder named {}.", ladder.as_str())));
+        };
+        if !found.serves.contains(scarf) {
+            found.serves.push(scarf.clone());
+        }
+        match self.write_ladder(found) {
+            Answer::Done(_) => Answer::Done(Done::new("scarf", scarf.as_str()).with("ladder", ladder.as_str())),
+            refused => refused,
+        }
+    }
+
+    /// Every ladder that crosses the fence of a scarf it serves, as the boot or a migration rung
+    /// checks them, for the scarf's Tendy and Settings › Models.
+    pub fn crossings(&self) -> Vec<Crossing> {
+        let state = self.state();
+        let setup = &state.setup;
+        setup
+            .ladders
+            .iter()
+            .flat_map(|ladder| {
+                ladder.serves.iter().filter_map(|scarf| {
+                    let fence = setup.fences.get(scarf).cloned().unwrap_or_default();
+                    ladder.crossing(&fence).map(|why| Crossing { scarf: scarf.clone(), ladder: ladder.name.clone(), why })
+                })
+            })
+            .collect()
+    }
+
+    /// `session` moved from `from` to `to` for `why`, at `now`: what its landing says until it
+    /// moves again.
+    pub fn moved(&self, session: &SessionId, from: &Route, to: &Route, why: &Why) {
+        let reason = match why {
+            Why::Freed => LandingReason::AsAsked,
+            Why::Left(ModelRefusal::Spent { .. } | ModelRefusal::SpendLimit) => LandingReason::BudgetSpent,
+            Why::Left(ModelRefusal::RateLimited { .. }) => LandingReason::RateLimited,
+            Why::Left(ModelRefusal::SignedOut) => LandingReason::SignedOut,
+            Why::Left(ModelRefusal::ContentRefused) => LandingReason::ContentRefused,
+            Why::Left(ModelRefusal::Overloaded | ModelRefusal::ServerError) => LandingReason::Unavailable,
+        };
+        let until = match self.free_at(&Account::of(from)) {
+            Some(at) => Until::At(at),
+            None if reason == LandingReason::SignedOut => Until::SignIn,
+            None => Until::Checking,
+        };
+        let mut state = self.state();
+        let requested = state.moved.get(session).map_or_else(|| from.clone(), |kept| kept.requested.clone());
+        let moved = Moved { requested, landed: to.clone(), reason, until };
+        if reason == LandingReason::AsAsked {
+            state.moved.remove(session)
+        } else {
+            state.moved.insert(session.clone(), moved)
+        };
+    }
+
+    /// The one landing record of `session`, which every surface renders: on `route` as asked, or
+    /// where it went, why, and until when.
+    pub fn land(&self, session: &SessionId, route: &Route) -> Landing {
+        let choice = |route: &Route| ModelChoice { program: route.program.clone(), model: route.model.clone().unwrap_or_else(default_model) };
+        match self.state().moved.get(session) {
+            Some(moved) => Landing { requested: choice(&moved.requested), landed: choice(&moved.landed), reason: moved.reason, until: moved.until },
+            None => Landing { requested: choice(route), landed: choice(route), reason: LandingReason::AsAsked, until: Until::Checking },
+        }
+    }
+
+    /// Whether and when `session`'s refused turn is asked again, after `retried` retries this turn.
+    /// The decision, a retry not made among them, is kept across restarts for its diagnostics.
+    pub async fn retry(&self, session: &SessionId, refusal: &ModelRefusal, retried: u32) -> io::Result<Retry> {
+        let now = self.world.clock.wall();
+        let decision = retry_of(refusal, retried, now, self.dice.below(JITTER));
+        let record = RetryRecord { at: now, refusal: refusal.clone(), retried, decision: decision.clone() };
+        self.state().retries.insert(session.clone(), record);
+        self.keep().await?;
+        Ok(decision)
+    }
+
+    pub fn last_retry(&self, session: &SessionId) -> Option<RetryRecord> {
+        self.state().retries.get(session).cloned()
+    }
+
+    /// The models on offer: the catalog as it reads now, else as it last read.
+    pub async fn catalog(&self) -> Catalog {
+        match self.catalogs.read().await {
+            Ok(catalog) => {
+                self.state().catalog = catalog.clone();
+                catalog
+            }
+            Err(_) => self.state().catalog.clone(),
+        }
+    }
+}
+
+fn default_model() -> ModelId {
+    ModelId::parse("default").unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"))
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kept {
+    marks: Vec<KeptMark>,
+    pins: BTreeMap<SessionId, Pinned>,
+    retries: BTreeMap<SessionId, RetryRecord>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct KeptMark {
+    program: ProgramName,
+    kind: Kind,
+    name: Option<CredentialName>,
+    window: WindowName,
+    until: Option<At>,
+}
+
+impl From<&Mark> for KeptMark {
+    fn from(mark: &Mark) -> KeptMark {
+        let (kind, name) = match &mark.account.credential {
+            Credential::Home(name) => (Kind::Home, Some(name.clone())),
+            Credential::Tag(name) => (Kind::Tag, Some(name.clone())),
+            Credential::Own => (Kind::Own, None),
+        };
+        KeptMark { program: mark.account.program.clone(), kind, name, window: mark.window.clone(), until: mark.until }
+    }
+}
+
+impl From<KeptMark> for Mark {
+    fn from(kept: KeptMark) -> Mark {
+        let credential = match (kept.kind, kept.name) {
+            (Kind::Home, Some(name)) => Credential::Home(name),
+            (Kind::Tag, Some(name)) => Credential::Tag(name),
+            _ => Credential::Own,
+        };
+        Mark { account: Account { program: kept.program, credential }, window: kept.window, until: kept.until }
+    }
+}

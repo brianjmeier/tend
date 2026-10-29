@@ -6054,6 +6054,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-models"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tend-programs",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-programs"
 version = "0.0.0"
 dependencies = [
