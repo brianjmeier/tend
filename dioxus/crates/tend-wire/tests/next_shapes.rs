@@ -7,8 +7,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Address, Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName,
-    RefusalRecord, RoleName, ScarfInfo, SessionId, Template, Until, View, WorkState,
+    Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord,
+    ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -38,7 +38,6 @@ fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
         round_trips::<WorkState>("work-state.json"),
         round_trips::<LinkState>("link-state.json"),
         round_trips::<Answer>("answer.json"),
-        round_trips::<Address>("address.json"),
         round_trips::<Hand>("hand.json"),
         round_trips::<Ask>("ask.json"),
         round_trips::<Answered>("answered.json"),
@@ -127,18 +126,9 @@ fn a_done_answer_names_what_happened_and_one_that_says_nothing_does_not_decode()
     assert!(serde_json::from_value::<Answer>(json!({ "ok": true })).is_err());
     let sent = Answer::Done(Done::new("sent", "3 files").with("to", "quiet-heron"));
     assert_eq!(serde_json::to_value(&sent).unwrap(), json!({ "done": { "sent": "3 files", "to": "quiet-heron" } }));
+    let Answer::Done(done) = &sent else { unreachable!() };
+    assert_eq!(Value::Object(done.fields().clone()), json!({ "sent": "3 files", "to": "quiet-heron" }));
     assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files", "to": "quiet-heron" } })).unwrap(), sent);
-}
-
-// traces: C2 not "KI-A"
-#[test]
-fn an_address_is_typed_and_a_bare_name_is_not_an_address() {
-    assert!(serde_json::from_value::<Address>(json!("quiet-heron")).is_err());
-    assert!(serde_json::from_value::<Address>(json!("builder")).is_err());
-    assert!(serde_json::from_value::<Address>(json!({ "session": "two words" })).is_err());
-    assert_eq!(serde_json::from_value::<Address>(json!({ "role": "builder" })).unwrap(), Address::Role(RoleName::parse("builder").unwrap()));
-    assert_eq!(serde_json::from_value::<Address>(json!({ "session": "builder" })).unwrap(), Address::Session(SessionId::parse("builder").unwrap()));
-    assert_eq!(serde_json::from_value::<Address>(json!("person")).unwrap(), Address::Person);
 }
 
 #[test]

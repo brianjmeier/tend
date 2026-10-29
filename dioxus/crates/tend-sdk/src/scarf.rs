@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tend_wire::next::{ActionId, Address, Answer, Answered, At, Condition, Hand, Refusal, ScarfId, SessionId, TemplateId, WorkState};
+use tend_wire::next::{ActionId, Answer, Answered, At, Condition, Hand, Refusal, ScarfId, SessionId, TemplateId, WorkState};
 
 use crate::{BoxFuture, Cx, GatedCall, MonitorId, RuleId, SecretDecl, SettingDecl, SkillName, ToolId};
 
@@ -156,6 +156,6 @@ pub enum When {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Then {
-    /// Mail `body` to `to`, waking it if it rests.
-    Wake { to: Address, body: String },
+    /// Mail `body` to the session `to`, waking it if it rests.
+    Wake { to: SessionId, body: String },
 }

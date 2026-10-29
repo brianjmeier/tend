@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use tend_client::Client;
 use tend_wire::r#gen::types::{ConversationPart, ConversationTranscriptRow, SessionsTranscriptAnswer};
 use tend_wire::r#gen::{logs, sessions, types};
-use tend_wire::next::{Address, Answer, SessionId};
+use tend_wire::next::{Answer, SessionId};
 use tend_world::Script;
 
 use crate::{Daemons, PROGRAM};
@@ -168,7 +168,7 @@ pub async fn holdings(_person: &Client, _s: &SessionId) -> usize {
 }
 
 /// `from`'s agent mails `to`, and hears the daemon's answer.
-pub async fn mail(_d: &Daemons<'_>, _from: &SessionId, _to: &Address, _words: &str) -> Answer {
+pub async fn mail(_d: &Daemons<'_>, _from: &SessionId, _to: &SessionId, _words: &str) -> Answer {
     owed("mail", AGENT_CALL)
 }
 

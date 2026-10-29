@@ -10,8 +10,8 @@ use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
 use tend_sdk::wire::{AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
-    Address, Answer, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, Gated, GatedCall, Hand, MonitorSpec, Outcome, Push,
-    Refusal, RefusalKind, RoleName, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When, Work,
+    Answer, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, Gated, GatedCall, Hand, MonitorSpec, Outcome, Push, Refusal,
+    RefusalKind, RoleName, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When, Work,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -219,7 +219,10 @@ async fn a_draw_is_recorded_with_who_drew_it() {
 async fn any_tendy_may_add_a_monitor_and_it_is_recorded() {
     let garden = two_scarves();
     let planner = garden.wear(&scarf("planner")).unwrap();
-    let spec = MonitorSpec { when: When::Every(Duration::from_secs(600)), then: Then::Wake { to: Address::Person, body: "Ten minutes passed.".to_owned() } };
+    let spec = MonitorSpec {
+        when: When::Every(Duration::from_secs(600)),
+        then: Then::Wake { to: "quiet-heron".parse().unwrap(), body: "Ten minutes passed.".to_owned() },
+    };
 
     let answer = planner.monitor(spec.clone()).await;
 

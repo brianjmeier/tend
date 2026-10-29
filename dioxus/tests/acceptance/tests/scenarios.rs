@@ -48,10 +48,10 @@ fn long_text_travels() {
     check(&scenarios::LONG_TEXT_TRAVELS, Daemons::one);
 }
 
-// traces: C9 test "mail_to_what_is_not_a_session"
+// traces: C9 test "mail_to_a_session_that_is_not_there"
 #[test]
-fn mail_to_what_is_not_a_session() {
-    check(&scenarios::MAIL_TO_WHAT_IS_NOT_A_SESSION, Daemons::one);
+fn mail_to_a_session_that_is_not_there() {
+    check(&scenarios::MAIL_TO_A_SESSION_THAT_IS_NOT_THERE, Daemons::one);
 }
 
 // traces: C9 test "tracer"

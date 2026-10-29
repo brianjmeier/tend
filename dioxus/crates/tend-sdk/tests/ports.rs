@@ -7,8 +7,8 @@ use futures::FutureExt;
 use serde_json::json;
 use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWorld, McpCall, fixture};
 use tend_sdk::{
-    Address, Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState,
-    Refusal, RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
+    Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
+    RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -246,8 +246,10 @@ async fn the_verbs_answer_every_verb_as_told_and_keep_each_with_the_caller_it_wa
     let done = Answer::Done(Done::new("handedTo", "reviewer"));
     let verbs = FakeVerbs::answering(done.clone());
     let hand_off = Verb::HandOff { to: "reviewer".parse().unwrap(), work: Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes.") } };
-    let monitor =
-        Verb::Monitor(MonitorSpec { when: When::Every(Duration::from_secs(60)), then: Then::Wake { to: Address::Person, body: "Look again.".to_owned() } });
+    let monitor = Verb::Monitor(MonitorSpec {
+        when: When::Every(Duration::from_secs(60)),
+        then: Then::Wake { to: session("quiet-heron"), body: "Look again.".to_owned() },
+    });
 
     let answered = [verbs.act(&caller("s-1"), hand_off.clone()).await, verbs.act(&caller("s-2"), monitor.clone()).await];
 
@@ -258,13 +260,25 @@ async fn the_verbs_answer_every_verb_as_told_and_keep_each_with_the_caller_it_wa
 #[test]
 fn a_monitor_spec_keeps_its_schedule_in_milliseconds_on_the_wire() {
     let check = When::Check { every: Duration::from_secs(300), tool: "checks.status".parse().unwrap(), input: json!({ "ref": "main" }) };
-    let spec = MonitorSpec { when: check, then: Then::Wake { to: Address::Person, body: "The checks changed.".to_owned() } };
+    let spec = MonitorSpec { when: check, then: Then::Wake { to: session("quiet-heron"), body: "The checks changed.".to_owned() } };
 
     let wire = serde_json::to_value(&spec).unwrap();
 
     assert_eq!(
         wire,
-        json!({ "when": { "check": { "every": 300_000, "tool": "checks.status", "input": { "ref": "main" } } }, "then": { "wake": { "to": "person", "body": "The checks changed." } } })
+        json!({ "when": { "check": { "every": 300_000, "tool": "checks.status", "input": { "ref": "main" } } }, "then": { "wake": { "to": "quiet-heron", "body": "The checks changed." } } })
     );
     assert_eq!(serde_json::from_value::<MonitorSpec>(wire).unwrap(), spec);
+}
+
+// traces: C2 keep "Mail names only a session: there is no address type"
+// traces: C2 not "KI-A"
+#[test]
+fn a_wake_mails_only_a_session_and_a_role_or_the_person_there_does_not_decode() {
+    let wake = |to| serde_json::from_value::<Then>(json!({ "wake": { "to": to, "body": "Look again." } }));
+
+    assert_eq!(wake(json!("quiet-heron")).unwrap(), Then::Wake { to: session("quiet-heron"), body: "Look again.".to_owned() });
+    for not_a_session in [json!({ "role": "reviewer" }), json!({ "session": "quiet-heron" }), json!({ "person": null }), json!("two words")] {
+        assert!(wake(not_a_session.clone()).is_err(), "{not_a_session} decoded as a session");
+    }
 }

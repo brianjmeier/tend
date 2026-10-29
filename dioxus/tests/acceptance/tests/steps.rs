@@ -6,7 +6,7 @@ use acceptance::{DaemonHandle, Daemons, Fakes, Harness, steps};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_wire::r#gen::types::{SessionsAwaitInputSessionUntil as Until, SessionsTranscriptAnswer};
-use tend_wire::next::{Address, SessionId};
+use tend_wire::next::SessionId;
 use tend_world::{Install, World};
 
 /// Composes daemons that do nothing and listen on no socket.
@@ -33,10 +33,9 @@ fn failures<'a>(runs: Vec<(&'a str, BoxFuture<'a, ()>)>) -> Vec<(&'a str, String
 fn each_step_the_wire_cannot_take_yet_fails_naming_what_it_waits_on() {
     let d = Daemons::one(&Idle);
     let (person, s): (_, SessionId) = (d.client(0), "s-1".parse().unwrap());
-    let to = Address::Session(s.clone());
     let owed: Vec<(&str, BoxFuture<'_, ()>)> = vec![
         ("holdings", steps::holdings(&person, &s).map(drop).boxed()),
-        ("mail", steps::mail(&d, &s, &to, "the refund webhook is ready").map(drop).boxed()),
+        ("mail", steps::mail(&d, &s, &s, "the refund webhook is ready").map(drop).boxed()),
         ("raise_ask", steps::raise_ask(&d, &s, "Should refunds go out nightly?").map(drop).boxed()),
         ("hold", steps::hold(&d, "judge").map(drop).boxed()),
         ("cancel", steps::cancel(&d, "judge").boxed()),

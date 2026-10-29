@@ -1,10 +1,10 @@
-//! What a tool, press or rule answers, who work is addressed to, and the gate's refusal record.
+//! What a tool, press or rule answers, whose hand did something, and the gate's refusal record.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use super::{At, CheckId, GardenId, RoleName, ScarfId, SessionId, TendyId};
+use super::{At, CheckId, GardenId, ScarfId, SessionId, TendyId};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -81,16 +81,6 @@ pub enum RefusalKind {
     Gone,
     Denied,
     Invalid,
-}
-
-/// Who work or mail goes to, parsed at the edge (KI-A): a role or the person is never looked up
-/// as a session, and a bare string is not an address.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum Address {
-    Session(SessionId),
-    Role(RoleName),
-    Person,
 }
 
 /// One command or call the safety gate refused, as the app renders it.

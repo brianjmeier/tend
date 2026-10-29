@@ -13,7 +13,7 @@ use tend_programs::{Delivery, LaunchPlan, Mode, Program, ProgramEvent, Resume, S
 use tend_repo::{Remote, Repo};
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{ConversationGlanceStatus, SessionsAwaitInputSessionUntil as Until, SessionsShowInput, SessionsTranscriptAnswer};
-use tend_wire::next::{Address, Answer, Refusal, RefusalKind, RoleName, SessionId};
+use tend_wire::next::{Answer, Refusal, RefusalKind, SessionId};
 use tend_world::{Files, RefName};
 
 use crate::{Daemons, KiGroup, ModuleId, Scenario, steps};
@@ -34,7 +34,7 @@ fn stop_during_mail_delivery<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let sender = steps::spawn(&person, "sender").await;
         let receiver = steps::spawn(&person, "receiver").await;
         d.program(0).play(vec![Step::Say("reading the mail".to_owned()), Step::Run("make test".to_owned())]);
-        steps::mail(d, &sender, &Address::Session(receiver.clone()), MAIL).await;
+        steps::mail(d, &sender, &receiver, MAIL).await;
         steps::until(&person, &receiver, Until::Running).await;
         steps::stop(&person, &receiver).await;
         d.clock().advance(Duration::from_mins(15));
@@ -240,7 +240,7 @@ fn long_text_travels<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         let person = d.client(0);
         let sender = steps::spawn(&person, "sender").await;
         let receiver = steps::spawn(&person, "receiver").await;
-        let mailed = steps::mail(d, &sender, &Address::Session(receiver.clone()), &long("mail-ledger")).await;
+        let mailed = steps::mail(d, &sender, &receiver, &long("mail-ledger")).await;
         assert!(!matches!(mailed, Answer::Refused(_)), "a 1 MB mail is not refused for length: {mailed:?}");
         let briefed = steps::briefed(&person, "briefed", &long("brief-ledger")).await;
         let asker = steps::spawn(&person, "asker").await;
@@ -254,34 +254,27 @@ fn long_text_travels<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     .boxed()
 }
 
-pub const MAIL_TO_WHAT_IS_NOT_A_SESSION: Scenario = Scenario {
-    name: "mail_to_what_is_not_a_session",
+pub const MAIL_TO_A_SESSION_THAT_IS_NOT_THERE: Scenario = Scenario {
+    name: "mail_to_a_session_that_is_not_there",
     groups: &[KiGroup("A")],
     needs: &[ModuleId("D26"), ModuleId("D11"), ModuleId("D7")],
-    run: mail_to_what_is_not_a_session,
+    run: mail_to_a_session_that_is_not_there,
 };
 
 const SENDS: u64 = 50;
 
-fn mail_to_what_is_not_a_session<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
+fn mail_to_a_session_that_is_not_there<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     async move {
         let person = d.client(0);
         let sender = steps::spawn(&person, "sender").await;
         let removed = steps::spawn(&person, "removed").await;
         steps::end(&person, &removed).await;
         let id = sender.as_str();
-        let truncated = SessionId::parse(&id[..id.len() / 2]).unwrap_or_else(|error| panic!("{error}"));
-        let role = Address::Role(RoleName::parse("prs").unwrap_or_else(|error| panic!("{error}")));
-        let (to_removed, to_truncated, live) = (Address::Session(removed.clone()), Address::Session(truncated), sender.to_string());
+        let (truncated, live) = (SessionId::parse(&id[..id.len() / 2]).unwrap_or_else(|error| panic!("{error}")), sender.to_string());
         for _ in 0..SENDS {
-            let to_role = steps::mail(d, &sender, &role, MAIL).await;
-            assert!(!matches!(to_role, Answer::Refused(_)), "a role send is delivered or waits for a holder: {to_role:?}");
-            let gone = steps::mail(d, &sender, &to_removed, MAIL).await;
-            assert!(
-                matches!(&gone, Answer::Refused(Refusal { kind: RefusalKind::Gone | RefusalKind::Unknown { .. }, .. })),
-                "a removed id is refused with its reason: {gone:?}"
-            );
-            let unknown = steps::mail(d, &sender, &to_truncated, MAIL).await;
+            let gone = steps::mail(d, &sender, &removed, MAIL).await;
+            assert!(matches!(&gone, Answer::Refused(Refusal { kind: RefusalKind::Gone, .. })), "a removed id is refused as gone: {gone:?}");
+            let unknown = steps::mail(d, &sender, &truncated, MAIL).await;
             let names_live = matches!(&unknown, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest.contains(&live));
             assert!(names_live, "a truncated id is refused as unknown, naming the live session closest to it: {unknown:?}");
         }
@@ -422,7 +415,7 @@ pub const ALL: &[&Scenario] = &[
     &C2_ROUND_TRIP,
     &TOOLS_FOLLOW_A_MOVE,
     &LONG_TEXT_TRAVELS,
-    &MAIL_TO_WHAT_IS_NOT_A_SESSION,
+    &MAIL_TO_A_SESSION_THAT_IS_NOT_THERE,
     &REVIVE_AND_MOVE_THROUGH_DELIVERY,
     &TRACER,
 ];

@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use tend_wire::Procedure;
 use tend_wire::r#gen::{board, sessions, types::Health};
-use tend_wire::next::{Address, Answer, At, Done, LinkState, Subject, Template, TimeZone, Until, View, WorkState};
+use tend_wire::next::{Answer, At, Done, LinkState, Subject, Template, TimeZone, Until, View, WorkState};
 
 fn at(text: &str) -> At {
     text.parse().unwrap()
@@ -78,17 +78,6 @@ fn a_success_names_what_happened_and_an_empty_one_does_not_decode() {
     assert_eq!(serde_json::to_value(&answer).unwrap(), json!({"done": {"merged": true, "pr": 12}}));
     assert!(serde_json::from_value::<Answer>(json!({"done": {}})).is_err());
     assert!(serde_json::from_value::<Answer>(json!({"done": true})).is_err());
-}
-
-#[test]
-fn an_address_is_tagged_and_a_bare_name_is_not_one() {
-    let session: Address = serde_json::from_value(json!({"session": "s-1"})).unwrap();
-    assert!(matches!(session, Address::Session(_)));
-    let role: Address = serde_json::from_value(json!({"role": "reviewer"})).unwrap();
-    assert!(matches!(role, Address::Role(_)));
-    let person: Address = serde_json::from_value(json!("person")).unwrap();
-    assert!(matches!(person, Address::Person));
-    assert!(serde_json::from_value::<Address>(json!("reviewer")).is_err());
 }
 
 #[test]

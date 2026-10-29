@@ -15,9 +15,7 @@ use tend_repo::{Branch, Remote, Repo};
 use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::wire::{Heading, Wait};
 use tend_sdk::world::Push;
-use tend_sdk::{
-    Address, Answer, Ask, Brief, Caller, Cx, GardenId, Hand, MachineId, MonitorSpec, RefusalKind, RosterEntry, Then, Verb, View, When, Work, WorkState,
-};
+use tend_sdk::{Answer, Ask, Brief, Caller, Cx, GardenId, Hand, MachineId, MonitorSpec, RefusalKind, RosterEntry, Then, Verb, View, When, Work, WorkState};
 
 fn worker(at: Option<&str>) -> RosterEntry {
     RosterEntry {
@@ -100,7 +98,7 @@ fn only_a_session_pushes() {
 }
 
 fn monitor() -> MonitorSpec {
-    MonitorSpec { when: When::Every(Duration::from_secs(60)), then: Then::Wake { to: Address::Person, body: "Look again.".to_owned() } }
+    MonitorSpec { when: When::Every(Duration::from_secs(60)), then: Then::Wake { to: id("quiet-heron"), body: "Look again.".to_owned() } }
 }
 
 fn heading() -> View {
