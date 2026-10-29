@@ -9,7 +9,7 @@ const session = (id: string): SessionHolder => ({ kind: "session", id, name: id.
 const PUFFIN = session("sess-puffin");
 const MINK = session("sess-mink");
 const OTTER = session("sess-otter");
-const lease = (pr: number, holder: Holder | null, branch = `b-${pr}`): Lease => ({ pr, branch, project: "doc-id", holder, since: AT, head: "a".repeat(40), headAt: AT, delegated: [], gates: [], pending: null });
+const lease = (pr: number, holder: Holder | null, branch = `b-${pr}`): Lease => ({ pr, branch, project: "doc-id", holder, since: AT, head: "a".repeat(40), headAt: AT, delegated: [], gates: [], pending: null, released: [] });
 const book = (...leases: Lease[]): LeaseBook => ({ version: 1, leases });
 const ask = (by: SessionHolder): LeaseAsk => ({ pr: 4058, by, why: "a fix", at: AT });
 

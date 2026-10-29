@@ -417,6 +417,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-262 — A posted Tend review deletes its progress comment, so the PR shows its checklist once](upkeep/issues/262-a-posted-review-deletes-its-progress-comment.md) | bug | done |
 | [UPK-263 — Station change detection walks both records once instead of round-tripping them through JSON](upkeep/issues/263-station-change-detection-walks-records-once.md) | bug | done |
 | [UPK-264 — Retiring finished fixers never stops a PRs pass: each archive gets the subject limit and a pass archives at most eight](upkeep/issues/264-retiring-finished-fixers-never-stops-a-prs-pass.md) | bug | done |
+| [UPK-265 — A released PR lease stays released until its old holder asks or pushes](upkeep/issues/265-a-released-pr-lease-stays-released.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

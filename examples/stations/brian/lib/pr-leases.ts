@@ -16,7 +16,8 @@ export const leaseVerbsOf = (verbs: readonly string[]): LeaseVerb[] => {
 export type GateUntil = { kind: "file"; pattern: string } | { kind: "check"; name: string };
 export type Gate = { name: string; until: GateUntil; setBy: string; at: string };
 export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; because: Because; at: string };
-export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; pending: PendingWrite | null };
+export type Released = { sessionId: string; at: string };
+export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; pending: PendingWrite | null; released: Released[] };
 export type LeaseBook = { version: 1; leases: Lease[] };
 export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
 export type Told = { to: string; requestId: string; body: string };
@@ -34,17 +35,20 @@ const isUntil = (value: unknown): value is GateUntil =>
 const isGate = (value: unknown): value is Gate => isRecord(value) && isWord(value.name) && isUntil(value.until) && isWord(value.setBy) && isWord(value.at);
 const isPending = (value: unknown): value is PendingWrite =>
 	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && (value.because === "delegated" || value.because === "pressed") && isWord(value.at);
-const isLease = (value: unknown): value is Lease =>
+const isReleased = (value: unknown): value is Released => isRecord(value) && isWord(value.sessionId) && isWord(value.at);
+type StoredLease = Omit<Lease, "released"> & { released?: Released[] };
+const isLease = (value: unknown): value is StoredLease =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
 	isWord(value.since) && isWord(value.head) && isWord(value.headAt) &&
 	Array.isArray(value.delegated) && value.delegated.every((verb) => typeof verb === "string" && isLeaseVerb(verb)) &&
-	Array.isArray(value.gates) && value.gates.every(isGate) && (value.pending === null || isPending(value.pending));
+	Array.isArray(value.gates) && value.gates.every(isGate) && (value.pending === null || isPending(value.pending)) &&
+	(value.released === undefined || (Array.isArray(value.released) && value.released.every(isReleased)));
 
 export const decodeLeaseBook = (text: string | null): LeaseBook => {
 	if (text === null) return EMPTY_BOOK;
 	const parsed = JSON.parse(text) as unknown;
 	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Pull Requests starts a fresh one.");
-	return { version: 1, leases: parsed.leases };
+	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, released: lease.released ?? [] })) };
 };
 export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
 
@@ -60,6 +64,7 @@ export const withPush = (log: readonly PushRecord[], record: PushRecord): PushRe
 export const stationName = (id: string): string => (id === "prs" ? "Pull Requests" : id);
 export const holderName = (holder: Holder): string => (holder.kind === "session" ? holder.name : `the ${stationName(holder.id)} station`);
 const sameHolder = (left: Holder | null, right: Holder | null): boolean => left?.kind === right?.kind && left?.id === right?.id;
+const unmarkedFor = (released: readonly Released[], holder: Holder | null): Released[] => released.filter((mark) => holder?.kind !== "session" || mark.sessionId !== holder.id);
 export const leaseOf = (book: LeaseBook, pr: number): Lease | null => book.leases.find((lease) => lease.pr === pr) ?? null;
 
 export type LeasePr = { number: number; branch: string; base: string; head: string; isDraft: boolean; project: string };
@@ -119,6 +124,8 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const holding = lease?.holder ?? null;
 		const push = lease === null || lease.head === pr.head ? null : pushOnto(facts, pr.branch, lease.headAt);
 		const live = (id: string) => facts.alive.find((session) => session.id === id) ?? null;
+		const stillReleased = (lease?.released ?? []).filter((mark) => !facts.pushes.some((pushed) => pushed.sessionId === mark.sessionId && pushed.branches.includes(pr.branch) && pushed.at >= mark.at));
+		const isReleased = (id: string) => stillReleased.some((mark) => mark.sessionId === id);
 		const isHanded = (id: string) => facts.handed.some((handed) => handed.pr === pr.number && handed.sessionId === id);
 		const isSettled = (id: string) => facts.settled.some((settled) => settled.pr === pr.number && settled.sessionId === id);
 		const handedHolder = holding?.kind === "session" && isHanded(holding.id);
@@ -126,7 +133,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const holder = holderFor({
 			pr, lease, station, handedHolder, settledHolder,
 			standing: holding?.kind === "session" && live(holding.id) !== null,
-			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && !isSettled(on.session.id) && !isHanded(on.session.id))?.session ?? null,
+			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && !isSettled(on.session.id) && !isHanded(on.session.id) && !isReleased(on.session.id))?.session ?? null,
 			pusher: holding === null && push !== null ? live(push.sessionId) : null,
 		});
 		const pending = lease?.pending ?? null;
@@ -149,6 +156,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			delegated: isSame ? lease.delegated : [],
 			gates: lease?.gates ?? [],
 			pending: moved ? null : pending,
+			released: unmarkedFor(stillReleased, holder),
 		};
 	});
 	const book: LeaseBook = { version: 1, leases };
@@ -176,7 +184,11 @@ export const writeOf = (book: LeaseBook, pr: number, verb: LeaseVerb, by: string
 
 export const withHolder = (book: LeaseBook, pr: number, holder: Holder | null, at: string): LeaseBook => ({
 	version: 1,
-	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [] } : lease)),
+	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [], released: unmarkedFor(lease.released, holder) } : lease)),
+});
+export const withReleased = (book: LeaseBook, pr: number, sessionId: string, at: string): LeaseBook => ({
+	version: 1,
+	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, released: [...lease.released.filter((mark) => mark.sessionId !== sessionId), { sessionId, at }] } : lease)),
 });
 export const withPending = (book: LeaseBook, pr: number, pending: PendingWrite | null): LeaseBook => ({
 	version: 1,

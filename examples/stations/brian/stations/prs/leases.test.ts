@@ -212,6 +212,40 @@ describe("moving a lease", () => {
 		await expect(tend.press.releaseLease(4058, "sess-mink")).rejects.toThrow("windy-puffin");
 		expect(await tend.press.releaseLease(4058, PUFFIN)).toEqual({ pr: 4058, holder: "no one" });
 	});
+
+	test("a Worker that lets go is not handed the lease back while it sits on the branch, and the feed says who let it go", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		await tend.press.releaseLease(4058, PUFFIN);
+		await tend.tick();
+		await tend.tick();
+		expect(await holder(tend)).toBeNull();
+		expect(await tend.leases.feed()).toEqual([expect.objectContaining({ pr: 4058, by: PUFFIN, what: expect.stringMatching(/^released by windy-puffin at \d\d:\d\d$/), newWork: false })]);
+	});
+
+	test("a Worker that let go gets the lease back by asking for it", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true })] });
+		await tend.tick();
+		await tend.press.releaseLease(4058, PUFFIN);
+		expect(await tend.press.askLease(4058, PUFFIN, "I found one more fix.")).toEqual({ pr: 4058, state: "granted" });
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+	});
+
+	test("once its Worker lets go, the draft's self-review is recorded on the next pass instead of asking the Worker", async () => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true, isApproved: false, remembered: {} })] });
+		await tend.tick();
+		const reviewer = tend.happened.find((event) => event.kind === "started");
+		expect(reviewer).toBeDefined();
+		await tend.reports.review(reviewer!.session, { pr: 4058, event: "APPROVE", why: "clean and small" });
+		tend.worker(reviewer!.session, "resting");
+		await tend.tick();
+		expect(tend.troubles()).toContain("asked it rather than writing");
+		await tend.press.releaseLease(4058, PUFFIN);
+		await tend.tick();
+		expect(tend.happened).toContainEqual({ kind: "setDraft", pr: 4058, draft: false });
+		expect(tend.troubles()).not.toContain("asked it rather than writing");
+	});
 });
 
 describe("a PR's own fixer", () => {
