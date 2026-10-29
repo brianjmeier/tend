@@ -623,6 +623,7 @@ pub struct Route { pub program: ProgramName, pub credential: Credential, pub mod
 pub enum Credential { Home(CredentialName), Tag(CredentialName), Own }   // what a limit counts against, by its name on this machine, never a key; `CredentialName`, `Effort` and `WindowName` are ids
 pub enum Resume { Continue(ResumeToken), Fork(ResumeToken) }   // Fork only when can().fork
 pub enum ProgramEvent { Launched, Resumable(ResumeToken), TurnStarted, ItemOpened, TextDelta, ItemClosed, Usage, SessionReset, ModelRefused, TurnEnded, Exited }   // Resumable: once the program names its conversation (settle with P1-P4 before D32's scenario is armed)
+pub enum ItemKind { Message, Tool { tool: String }, Command { line: String }, Agent { name: String } }   // ItemOpened's kind; Agent: one of the program's own agents, open from its start to its report, which for a background agent comes after its turn ends, so D5 keeps that turn open
 pub struct McpServer { pub command: PathBuf, pub args: Vec<String> }   // the helper inside the app bundle, by absolute path; the same for every program
 pub struct Hook { pub command: PathBuf, pub args: Vec<String> }        // the same helper, `hook` job; every program command waits on it, and no answer means blocked
 pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, Interrupt>; }

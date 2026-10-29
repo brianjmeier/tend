@@ -36,6 +36,9 @@ pub enum Step {
     Call(String),
     /// Runs one of its own commands, past the plan's hook when it has one.
     Run(String),
+    /// Starts one of its own agents in the background: its item stays open past the turn's end
+    /// until `FakeProgram::report` names it.
+    Agent(String),
     /// The model would not answer.
     Refused(ModelRefusal),
     /// The program ends, with its exit code when it has one; nothing after it plays.
@@ -51,6 +54,8 @@ pub struct FakeProgram {
     launches: Mutex<Vec<LaunchPlan>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
     traffic: Arc<Mutex<Vec<Traffic>>>,
+    /// Where each launch hears its agents report.
+    reports: Mutex<Vec<mpsc::UnboundedSender<String>>>,
 }
 
 impl FakeProgram {
@@ -68,6 +73,7 @@ impl FakeProgram {
             launches: Mutex::default(),
             deliveries: Arc::default(),
             traffic: Arc::default(),
+            reports: Mutex::default(),
         }
     }
 
@@ -79,6 +85,12 @@ impl FakeProgram {
     /// The next stop mid-turn is refused with `why`, and the turn runs on.
     pub fn refuse_stop(&self, why: impl Into<String>) {
         lock(&self.refused_stops).push_back(why.into());
+    }
+
+    /// Every agent named `agent` that a launch still runs reports: its item closes once that
+    /// launch is between turns.
+    pub fn report(&self, agent: &str) {
+        lock(&self.reports).retain(|launch| launch.unbounded_send(agent.to_owned()).is_ok());
     }
 
     pub fn launches(&self) -> Vec<LaunchPlan> {
@@ -110,6 +122,8 @@ impl FakeProgram {
         };
         let launched =
             Launched { guidance: plan.guidance.render(Self::TOOLS_AT), tools_at: Self::TOOLS_AT.to_owned(), mcp: plan.mcp.clone(), hook: plan.hook.clone() };
+        let (reports, heard) = mpsc::unbounded();
+        lock(&self.reports).push(reports);
         Ok(Box::new(FakeRunning {
             world: self.world.clone(),
             plan,
@@ -120,6 +134,8 @@ impl FakeProgram {
             traffic: self.traffic.clone(),
             pending: VecDeque::from([Pending::Event(ProgramEvent::Launched(launched)), Pending::Event(ProgramEvent::Resumable(conversation))]),
             items: 0,
+            agents: Vec::new(),
+            reports: heard,
             busy: false,
             ended: false,
         }))
@@ -163,6 +179,9 @@ struct FakeRunning {
     pending: VecDeque<Pending>,
     /// How many items this launch has named; the program names its own.
     items: usize,
+    /// Its agents still at work, by item and name, from when their item opened.
+    agents: Vec<(ItemRef, String)>,
+    reports: mpsc::UnboundedReceiver<String>,
     busy: bool,
     ended: bool,
 }
@@ -221,6 +240,7 @@ impl FakeRunning {
                 let item = self.item();
                 vec![Self::opened(&item, ItemKind::Command { line: line.clone() }), Pending::Run(item, line)]
             }
+            Step::Agent(name) => vec![Self::opened(&self.item(), ItemKind::Agent { name })],
             Step::Refused(refusal) => vec![Pending::Event(ProgramEvent::ModelRefused(refusal))],
             Step::Exit(code) => vec![Pending::Event(ProgramEvent::Exited { code })],
         }
@@ -253,18 +273,21 @@ impl FakeRunning {
         ProgramEvent::ItemClosed { item, outcome }
     }
 
+    /// Between turns, waits for its agents to report; a report closes the named agents' items.
     async fn next(&mut self) -> Option<ProgramEvent> {
-        let front = match (self.pending.front(), self.ended) {
-            (Some(front), _) => front.clone(),
-            (None, true) => return None,
-            (None, false) => return pending().await,
-        };
-        let event = match front {
+        while self.pending.is_empty() && !self.ended {
+            let Some(agent) = self.reports.next().await else { return pending().await };
+            self.pending.extend(self.agents.extract_if(.., |(_, name)| *name == agent).map(|(item, _)| Self::done(item)));
+        }
+        let event = match self.pending.front()?.clone() {
             Pending::Event(event) => event,
             Pending::Run(item, line) => self.gate(item, line).await,
         };
         self.pending.pop_front();
         lock(&self.traffic).push(Traffic::Received(message(&event)));
+        if let ProgramEvent::ItemOpened { item, kind: ItemKind::Agent { name } } = &event {
+            self.agents.push((item.clone(), name.clone()));
+        }
         self.ended = self.ended || matches!(event, ProgramEvent::Exited { .. });
         self.busy = self.busy && !self.ended && event != ProgramEvent::TurnEnded;
         Some(event)

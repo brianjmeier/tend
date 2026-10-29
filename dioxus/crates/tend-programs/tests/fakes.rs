@@ -225,6 +225,30 @@ async fn a_said_message_is_an_item_its_text_and_its_close() {
 }
 
 #[tokio::test]
+async fn an_agent_started_in_the_background_stays_open_past_its_turn_and_reports_between_turns_once_named() {
+    let w = FakeWorld::new();
+    let program = gated(&w);
+    program.play(vec![Step::Agent("explorer".to_owned()), Step::Agent("tester".to_owned())]);
+    let mut running = program.launch(plan(Some(hook()))).await.unwrap();
+    running.deliver(Delivery::prompt("Explore and test, in the background.")).await.unwrap();
+
+    program.report("tester");
+
+    let read: Vec<ProgramEvent> = from_turn(running.as_mut()).take(5).collect().now_or_never().unwrap();
+    let agent = |name: &str| {
+        read.iter().find_map(|event| match event {
+            ProgramEvent::ItemOpened { item, kind: ItemKind::Agent { name: agent } } if agent == name => Some(item.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(read[3], ProgramEvent::TurnEnded, "an agent's report came before its turn ended: {read:?}");
+    assert_eq!(read[4], ProgramEvent::ItemClosed { item: agent("tester").unwrap(), outcome: ItemOutcome::Done });
+    assert_eq!(running.events().next().now_or_never(), None, "an agent no one named reported");
+    program.report("explorer");
+    assert_eq!(running.events().next().now_or_never(), Some(Some(ProgramEvent::ItemClosed { item: agent("explorer").unwrap(), outcome: ItemOutcome::Done })));
+}
+
+#[tokio::test]
 async fn a_stop_mid_turn_is_accepted_ends_the_turn_and_the_program_takes_the_next_prompt() {
     let w = FakeWorld::new();
     let program = gated(&w);

@@ -311,6 +311,9 @@ pub enum ItemKind {
     Tool { tool: String },
     /// One of the program's own commands.
     Command { line: String },
+    /// One of the program's own agents, by the name the program's message gives it, from the start
+    /// of its work to its report; a background agent reports after the turn that started it ends.
+    Agent { name: String },
 }
 
 /// What became of an item.
