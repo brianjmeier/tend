@@ -537,6 +537,8 @@ pub struct Install { pub bundle_id: BundleId, pub data_dir: PathBuf, pub socket:
 - Owner: K1 · reviewed by K7
 - Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir.
 - Ports: `D/runtime/timers.ts`, `D/conversations/process-groups.ts`
+- Must keep: A development build derives its `Install` from its checkout: its own data directory and ports from a hash of the checkout path, so worktree builds run beside each other and beside both installed apps without colliding.
+- Test: Two `Install`s derived from two checkout paths share no directory, socket, port or launchd label with each other or with the installed `dev.tend`.
 - Must not migrate: Every real-clock or global `sleep` call site in TS (inject-io-interfaces); any path, label or port shared with the TS app
 
 #### C4 `boundaries` · core · S · wave 0a
@@ -615,9 +617,13 @@ pub mod record { pub struct Recorder; /* wraps a real Running; writes event fixt
 - Ports: `packages/tend/src/programs/*.ts`, `D/conversations/transport-client.ts`, `D/sessions/terminal-runtime.ts` · rows port-skills, fix-mcp (guidance through one seam), fix-carried (never change a program's setup), dec-gate-asks
 - Must keep: Each adapter's launch guidance names where that program's MCP client puts the helper's tools, read from the program's own setup, never hard-coded; Pi's code-mode tool is Brian's setup, not core (f146f7ca7, UPK-232).
 - Must keep: Every adapter's launch carries Tend's guidance where its model reads it (Pi through an appended system prompt file); `files.give` names its trigger: whenever you would point the person at a path on your machine, give the file instead (UPK-195).
+- Must keep: Recorded scenarios per program, shared by every program port: approval allow and deny, compaction, fork, resume, steer, stop mid-turn, subagent, question, auth failure. Each scenario keeps both directions of the program's traffic as recorded lanes; an accepted difference between programs is listed with its reason, and the recorder redacts on re-record.
+- Must keep: A port only translates its program's traffic into semantic events (turn opened, item opened and closed, text delta, usage, session reset); it never mints ids, orders, dedupes or tracks turn and item lifecycle. D5's one assembler does that for every program.
+- Must keep: Capabilities (fork, steer mode, who enforces approvals, a blocking hook) are reported by the code that implements them and can only narrow what the program declares; nothing sends a program a request its port did not advertise.
 - Test: Contract: the guidance names the tools' place as the program's own setup reports it, for every adapter (f146f7ca7, UPK-232).
 - Test: Contract: each adapter's delivered launch carries every guidance item, including the `files.give` trigger (UPK-195).
 - Test: Contract: a launch carries the same MCP server whatever model or provider the session runs on, and a relaunch after a first turn that never started carries it again (devbox reports 133, 137).
+- Test: Each program port replays every recorded scenario through D5's assembler and produces the same transcript as the scenario's expected one, except for the differences listed for that program.
 - Must not migrate: KI-F: guidance only in MCP server instructions; the carry rewiring Pi's and Claude Code's setup; a tool path or transport particular to one program; more than one hook per program
 
 #### C7 `machine-ports` · core · M · wave 0b
@@ -1198,7 +1204,7 @@ pub struct Writer; impl Writer { pub async fn open(dir: &Path, w: &World) -> Res
 - Owner: K8 · reviewed by K7, K11
 - Adapters and fakes: Real `Files` on temp dirs; fake clock.
 - Ports: `D/state/state-document.ts`, `state-document-version.ts`, `state-document-store.ts`, `apps/cli/src/rollback.ts` · rows port-rollback (document generations)
-- Must keep: The state document holds each workflow run's journal (step id to session, and the step's answer), written in the same commit as the step's spawn (D33).
+- Must keep: The state document holds each workflow run's journal (a content key (a hash of the previous step's key, the brief, the scarf, the model choice, the answer schema and the versions) to session, and the step's answer), written in the same commit as the step's spawn (D33).
 - Test: A commit re-serializes only what changed: on a fixture with 300 PRs and 3,300 settled assignments, a commit that changes one assignment hands `Files::write_atomic` only the parts it changed (bytes counted by the fake), and a board read decodes each part once per revision (reads counted) (b92424153, UPK-212). Wall time is a criterion bench in a non-gating lane, never a test on a manual clock.
 - Test: Lock contract: while one writer holds the state directory, a second `Writer::open` is refused naming the holder; the refusal holds across processes (two writers on one temp dir).
 - Must not migrate: Ad hoc backfills outside the ladder; a rung that reads the TS state document
@@ -1268,8 +1274,11 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Adapters and fakes: `FakeProgram` from C6 with scripted events; manual clock; temp-dir files. Every module that delivers (D26, D27) tests against this real crate driven by `FakeProgram`.
 - Ports: `D/conversations/conversation-host.ts` (incl. :2143), `message-delivery.ts`, `conversation-handoff.ts`, `fanout.ts`, `conversation-stream.ts`, `conversation-state.ts:148`, `transcript-access.ts`, `conversation-pages.ts` · rows fix-chat, fix-lifecycle, port-slash, port-said, port-peers
 - Must keep: `stop` sends the interrupt before any other await and answers `{stopping, withdrawn}` at once; a stop during word delivery stops the turn those words start; a failed interrupt acknowledgement keeps the stop: resent after the grace, then the turn is put to rest without waiting on the conversation gate; the take-back runs afterwards and returns the words to the draft through the stream (3733daa8e, UPK-220).
+- Must keep: One assembler turns every program's semantic events into the transcript: it mints ids, owns turn and item lifecycle, orders and dedupes. Program ports never do.
+- Must keep: A turn whose program still runs background agents stays open; messages that arrive meanwhile go in as steers instead of waiting for the turn to end.
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
 - Test: A program switch that does not settle within its deadline returns the session to its prior program, or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch (report 150).
+- Test: A Claude Code turn with a background agent running stays open, and a message sent meanwhile is delivered as a steer, not queued behind the turn.
 - Must not migrate: KI-1: `isStopLatched`; KI-C: revive and move as a separate prompt call; KI-9: a length cap per surface; re-reading a session's sent turns from disk on every call (0bfaa1af0, UPK-234); re-decoding a whole read for every transcript page (4616b2c12, UPK-224)
 
 #### D6 `models` · core · M · wave 1
@@ -1299,9 +1308,13 @@ pub struct Models; impl Models { pub fn resolve_spawn(&self, scarf: &ScarfId, pr
 - Must keep: `sessions.pin {id, ladder}` records `pinned {ladder, by, at}` on the run (D11); a pinned conversation walks only that ladder's rungs until `sessions.unpin`; either moves it at its next idle; a hand move, a model change or configure never pins or unpins; the person always may pin, an agent only through a tool its scarf picks; the ladders a pin may name are the hosting machine's, read there and carried unchanged across the link (30f8dc18c, e20e1fd6c, UPK-218, UPK-219).
 - Must keep: Fences (F9): `decide`, pins and spawn resolution take the scarf's fence from Home settings; no rung outside it is ever walked, pinned or spawned on (46b45d128, 22c6bf747).
 - Must keep: A rung whose credential this machine does not have is passed over; a start that every rung refuses is held once, naming the setting that refuses it, until the settings change, and is never retried as a new failure (526a7c0f4; devbox reports 139, 140).
+- Must keep: Retries follow the failure: an overload backs off doubling, a server error starts at one minute, and a subscription limit retries just after the reset the provider reports, with injected jitter so sessions spent together do not wake together. At most four retries per turn; a credit or spend limit never retries.
+- Must keep: The last retry decision for each session, including a retry it chose not to make and why, is kept across restarts and shown on the session's diagnostics (D7).
 - Test: A weekly mark survives a later five-hour mark on the same credential (8c567f7c3, UPK-201).
 - Test: A ladder written across a scarf's fence is refused naming the scarf, ladder, rung and why; the same crossing found at boot or after a migration rung shows on the scarf's Tendy and in Settings › Models (UPK-233).
 - Test: Configuring a scarf onto a ladder takes it off the seeded default ladder; re-applying the same configuration succeeds and changes nothing (report 203).
+- Test: Ten sessions spent on one credential with one reported reset wake spread over the jitter window, never in the same instant (seeded random).
+- Test: A spend-limit failure is never retried, and the session's diagnostics say why.
 - Must not migrate: KI-12: wording derived per surface; price caps (`model-limits.ts`); Brian's credentials, tags and reset times in core: they are his setup (46b45d128, UPK-221)
 
 #### D7 `diagnostics` · core · M · wave 1
@@ -1369,7 +1382,10 @@ pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), Fil
 - Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; `FakeTurnEvents` from C6; D6 with fake probes; fake processes; manual clock.
 - Ports: `D/sessions/session-host.ts` (incl. :3445), `D/state/callsign.ts:41`, `D/sessions/session-peers.ts`, `C:368,410,613,631,653`, `lib/finished-pr-archive.ts`, `lib/worker-retirement.ts`, `stations/upkeep/clones.ts`, Backlog `io.ts` · rows port-callsigns, port-rename, port-peers, port-session-verbs, dec-handed-off, rebuild-lifecycle, rebuild-archive-page
 - Must keep: The run records `home`, `left_from` and `pinned {ladder, by, at}` (80559029c, 30f8dc18c, UPK-203, UPK-218).
+- Must keep: Session states move only through one transition table (which event may move a session from which state, and what is refused while archived). It is applied with a compare-and-swap on the state read, and a refusal is a typed no-op: illegal transition, superseded, or conflict.
+- Must keep: The lifecycle diagram in the docs is drawn from the table by a snapshot test, so it cannot go stale.
 - Test: A delegated child is in its supervisor's tree from the moment the delegate answers: the supervisor reads its state, transcript and report and can cancel it, whatever scarf the child wears; a child that ends without reporting reaches the supervisor as ended without a report, with its last words (devbox reports 46, 47, 51, 53).
+- Test: Every pair of state and event not in the table is refused as an illegal transition and changes nothing; two racing transitions from one state leave exactly one applied and the other answered as a conflict.
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-station sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2
@@ -1597,7 +1613,7 @@ pub trait IsolateApi: Send + Sync { fn call(&self, tool: &ToolId, input: Value) 
 
 #### D33 `workflows` · core · M · wave 3
 
-Workflows as code, the way Claude Code writes them: a script with a pure-literal `meta` (name, phases) and a body of `agent({scarf, brief})`, `parallel`, `pipeline` and `phase`, run by the isolate (D30) in a garden. Each `agent()` arrives through D30's `IsolateApi` and starts a Tendy wearing the named scarf in that garden through `Cx::start`, so the garden's hand-off rule (D20) applies once R2 wires it; its answer is the step's result. Every step is written to a run journal in the state document (D1): step id to session, and its answer once it has one. Re-running the script replays completed steps from the journal and starts only the rest (Claude Code's resume), so the Bun child may die on a handover and the new daemon re-runs it. The workflow's shape is derived, never drawn: the phases come from `meta`, the live nodes and edges from the `agent()` calls `IsolateApi` reports, and the person or an agent changes a workflow only by editing its code.
+Workflows as code, the way Claude Code writes them: a script with a pure-literal `meta` (name, phases) and a body of `agent({scarf, brief})`, `parallel`, `pipeline` and `phase`, run by the isolate (D30) in a garden. Each `agent()` arrives through D30's `IsolateApi` and starts a Tendy wearing the named scarf in that garden through `Cx::start`, so the garden's hand-off rule (D20) applies once R2 wires it; its answer is the step's result. Every step is written to a run journal in the state document (D1): a content key (a hash of the previous step's key, the brief, the scarf, the model choice, the answer schema and the versions) to session, and its answer once it has one. Re-running the script replays completed steps from the journal and starts only the rest (Claude Code's resume), so the Bun child may die on a handover and the new daemon re-runs it. The workflow's shape is derived, never drawn: the phases come from `meta`, the live nodes and edges from the `agent()` calls `IsolateApi` reports, and the person or an agent changes a workflow only by editing its code.
 
 ```rust
 pub struct Workflows; impl Workflows { pub async fn run(&self, g: &GardenId, src: Source, args: Value) -> RunId; pub async fn resume(&self, r: &RunId) -> Answer; pub fn view(&self, r: &RunId) -> WorkflowView; pub fn stop(&self, r: &RunId) -> Answer; }   pub struct WorkflowView { pub phases: Vec<Phase>, pub nodes: Vec<Node>, pub edges: Vec<(NodeId, NodeId)> }   // a node names its Tendy, scarf, state and board path
@@ -1608,8 +1624,10 @@ impl IsolateApi for RunApi { /* agent(): journal hit answers at once; a miss sta
 - Owner: K11 · reviewed by K3, K8
 - Adapters and fakes: Fake isolate scripts from D30; `tend_sdk::testing::Garden` for `Cx::start`; D1 on temp dirs for the journal; the view of a fixture script matches its `meta` before it runs and its run after. One integrated lane runs a real tiny deterministic script on flake Bun.
 - Ports: None: rebuilt, nothing ported from today's workflows; Claude Code's workflow script shape is the reference · rows rebuild-workflows
+- Must keep: A step's journal key is a content key: a hash of the previous step's key, its brief, its scarf, its model choice, its answer schema and the versions. An edited script replays exactly up to its first changed step and runs the rest live.
 - Test: A run whose Bun child dies after two of four steps is resumed by re-running the script: the two journalled steps answer from the journal and start no Tendy, the other two start once each.
 - Test: `WorkflowView.nodes` is exactly the `agent()` calls `IsolateApi` reported, in order, each with its Tendy and state; a step deleted from the script is gone from the view and never spawns on a re-run (devbox report 15).
+- Test: Editing the third of five steps of a finished run and resuming it answers the first two from the journal, starts the third, fourth and fifth live, and starts no Tendy for the first two.
 - Must not migrate: A workflow shape kept apart from its code, so a deleted step keeps spawning (devbox report 15)
 
 #### D31 `comments` · core · M · wave 4
