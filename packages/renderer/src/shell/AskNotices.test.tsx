@@ -198,3 +198,47 @@ test("coming back to Tend after a system notice opens the session it named", asy
   for (const listener of world.focusListeners) listener()
   expect(world.opened).toEqual(["sess-fixer"])
 })
+
+const noticesIn = (view: ReturnType<typeof render>) => Array.from(view.container.querySelectorAll("[data-ask-notice]"))
+const reviewer = () => session("sess-reviewer", "Reviewer", [ask("ask:2", { questions: [{ question: "Merge now?", options: [], answer: { kind: "words" } }] })])
+
+test("questions arriving across reads stand as one notice that counts them all, and the one left once the listing drops the other is named", async () => {
+  const world = worldOf(listingOf())
+  const view = render(<Harness world={world} refreshKey="a" />)
+  await settle()
+
+  const fixer = session("sess-fixer", "Fixer", [ask("ask:1", { wait: { waits: false, assumption: "main" } })])
+  world.listing = listingOf(fixer)
+  view.rerender(<Harness world={world} refreshKey="b" />)
+  await waitFor(() => expect(noticesIn(view)).toHaveLength(1))
+
+  world.listing = listingOf(fixer, reviewer())
+  view.rerender(<Harness world={world} refreshKey="c" />)
+  await waitFor(() => expect(noticesIn(view)[0]?.textContent).toContain("2 new questions"))
+  expect(noticesIn(view)).toHaveLength(1)
+
+  world.listing = listingOf(reviewer())
+  view.rerender(<Harness world={world} refreshKey="d" />)
+  await waitFor(() => expect(noticesIn(view)[0]?.textContent).toContain("Merge now?"))
+  expect(noticesIn(view)).toHaveLength(1)
+  expect(noticesIn(view)[0]?.textContent).not.toContain("new questions")
+})
+
+test("a waiting question merged into a standing notice keeps it from timing out", async () => {
+  const world = worldOf(listingOf())
+  const view = render(<Harness world={world} refreshKey="a" />)
+  await settle()
+
+  const fixer = session("sess-fixer", "Fixer", [ask("ask:1", { wait: { waits: false, assumption: "main" } })])
+  world.listing = listingOf(fixer)
+  view.rerender(<Harness world={world} refreshKey="b" />)
+  const first = await waitFor(() => view.getByRole("status"))
+  expect(within(first).queryByRole("progressbar", { name: "Time left" })).not.toBeNull()
+
+  world.listing = listingOf(fixer, reviewer())
+  view.rerender(<Harness world={world} refreshKey="c" />)
+  await waitFor(() => expect(noticesIn(view)[0]?.textContent).toContain("2 new questions"))
+  const merged = view.getByRole("status")
+  expect(within(merged).getByText("waiting")).toBeDefined()
+  expect(within(merged).queryByRole("progressbar", { name: "Time left" })).toBeNull()
+})

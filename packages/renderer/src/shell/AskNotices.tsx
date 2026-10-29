@@ -23,7 +23,17 @@ const noticeOf = (rows: readonly OpenAskRow[]): AskNotice => {
   return { kind: "many", key: rows.map((row) => row.key).join("\n"), rows }
 }
 
-const noticeKeys = (notice: AskNotice): readonly string[] => (notice.kind === "one" ? [notice.key] : notice.rows.map((row) => row.key))
+const rowsOf = (notice: AskNotice): readonly OpenAskRow[] => (notice.kind === "one" ? [notice.row] : notice.rows)
+
+const noticeKeys = (notice: AskNotice): readonly string[] => rowsOf(notice).map((row) => row.key)
+
+const standingWith = (current: readonly AskNotice[], rows: readonly OpenAskRow[], fresh: readonly OpenAskRow[]): readonly AskNotice[] => {
+  const standing = new Set(current.flatMap(noticeKeys))
+  const kept = rows.filter((row) => standing.has(row.key))
+  if (fresh.length === 0 && kept.length === standing.size) return current
+  const merged = [...kept, ...fresh]
+  return merged.length === 0 ? [] : [noticeOf(merged)]
+}
 
 export function AskNotices({
   readAsks,
@@ -69,8 +79,8 @@ export function AskNotices({
         if (before === null) return
         const now = latest.current
         const fresh = rows.filter((row) => !before.has(row.key) && !now.inView.has(row.sessionId))
+        setNotices((current) => standingWith(current, rows, fresh))
         if (fresh.length === 0) return
-        setNotices((current) => [...current, noticeOf(fresh)])
         if (now.focus.focused()) return
         away.current = [...away.current, ...fresh]
         for (const row of fresh) void now.notifier.notify(askNoteOf(row)).catch(() => {})
@@ -99,7 +109,7 @@ export function AskNotices({
       else onOpenQuestions()
       drop(noticeKeys(notice))
     }
-    const waits = notice.kind === "one" ? notice.row.ask.wait.waits : notice.rows.some((row) => row.ask.wait.waits)
+    const waits = rowsOf(notice).some((row) => row.ask.wait.waits)
     return (
       <div key={notice.key} data-ask-notice="" className="max-w-full">
         <Suggestion
