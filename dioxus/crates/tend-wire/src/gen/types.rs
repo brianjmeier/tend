@@ -2474,13 +2474,27 @@ pub struct ReportReceipt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportsListInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<std::collections::BTreeMap<String, serde_json::Number>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportsListAnswer {
-    pub hosts: Vec<ReportsListAnswerHostsItem>,
+    pub hosts: ReportsListAnswerHosts,
     pub unreachable: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReportsListAnswerHostsItem {
+#[serde(untagged)]
+pub enum ReportsListAnswerHosts {
+    List(Vec<ReportsListAnswerHosts1Item>),
+    List2(Vec<ReportsListAnswerHosts2Item>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportsListAnswerHosts1Item {
     pub machine: String,
     pub local: bool,
     pub reports: Vec<Report>,
@@ -2560,6 +2574,14 @@ pub enum ReportCallOutcome {
     Succeeded,
     #[serde(rename = "unknown")]
     Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportsListAnswerHosts2Item {
+    pub machine: String,
+    pub local: bool,
+    pub reports: Vec<Report>,
+    pub newest: serde_json::Number,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
