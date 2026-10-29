@@ -5892,6 +5892,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-diagnostics"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "tend-wire",
+ "tend-world",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tend-gate"
 version = "0.0.0"
 dependencies = [
