@@ -1,0 +1,130 @@
+//! What the app shell and board (K2: A2 fill, A3 catalog, A4 board, A5 face) need from the view contract (C8).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::{BTreeSet, HashSet};
+
+use tend_view::fixture::templates;
+use tend_view::{At, Data, Dot, Filled, Pose, RegionId, Resolved, Subject, Template, View, WorkState, fill};
+use tend_wire::next::Source;
+
+fn props<T: Clone + PartialEq + 'static>() {}
+
+#[test]
+fn the_types_a_component_takes_as_props_are_clone_and_partial_eq() {
+    props::<Filled>();
+    props::<Resolved>();
+    props::<View>();
+    props::<Subject>();
+    props::<Template>();
+}
+
+#[test]
+fn fill_takes_the_subject_its_template_the_data_and_the_wall_time() {
+    let _fill: fn(&Subject, &Template, &Data, At) -> Filled = fill;
+}
+
+#[test]
+fn a_filled_board_is_its_template_and_a_view_per_region() {
+    let template = templates().remove(0);
+    let filled = Filled { template: template.clone(), views: Vec::new() };
+    let views: Vec<(RegionId, View)> = filled.views;
+    assert!(views.is_empty());
+    assert_eq!(filled.template, template);
+}
+
+fn dot_kind(dot: &Dot) -> &'static str {
+    match dot {
+        Dot::None => "none",
+        Dot::You => "you",
+        Dot::Stall => "stall",
+    }
+}
+
+fn pose_kind(pose: &Pose) -> &'static str {
+    match pose {
+        Pose::Working => "working",
+        Pose::Attentive => "attentive",
+        Pose::Presenting => "presenting",
+        Pose::Quiet => "quiet",
+    }
+}
+
+#[test]
+fn a_resolved_face_is_a_dot_a_pose_and_a_word() {
+    let resolved = Resolved { dot: Dot::You, pose: Pose::Attentive, word: "waiting on you".into() };
+    assert_eq!(dot_kind(&resolved.dot), "you");
+    assert_eq!(pose_kind(&resolved.pose), "attentive");
+    assert_eq!(resolved.word, "waiting on you");
+}
+
+#[test]
+fn five_templates_ship_and_only_one_is_locked() {
+    let shipped = templates();
+    assert_eq!(shipped.len(), 5);
+    let ids: HashSet<_> = shipped.iter().map(|t| t.id.clone()).collect();
+    assert_eq!(ids.len(), 5);
+    assert_eq!(shipped.iter().filter(|t| t.locked).count(), 1);
+}
+
+#[test]
+fn each_subject_kind_finds_its_template_by_id() {
+    let ids: BTreeSet<String> = templates().iter().map(|t| serde_json::to_value(&t.id).unwrap().as_str().unwrap().to_owned()).collect();
+    let expected: BTreeSet<String> = ["home", "garden", "agent", "code-tendy", "settings"].into_iter().map(String::from).collect();
+    assert_eq!(ids, expected);
+}
+
+#[test]
+fn an_agent_cannot_draw_on_the_locked_template() {
+    for template in templates().iter().filter(|t| t.locked) {
+        assert!(template.regions.iter().all(|r| r.source != Source::Drawn), "{:?} has a drawn region", template.id);
+    }
+}
+
+fn work_state_kind(state: &WorkState) -> &'static str {
+    match state {
+        WorkState::Working { .. } => "working",
+        WorkState::Stalled { .. } => "stalled",
+        WorkState::WaitingOnYou { .. } => "waiting-on-you",
+        WorkState::Done { .. } => "done",
+        WorkState::Waits { .. } => "waits",
+        WorkState::Idle => "idle",
+    }
+}
+
+#[test]
+fn the_fixture_holds_an_agent_in_every_work_state() {
+    let data = Data::fixture();
+    let kinds: BTreeSet<&str> = data.agents.iter().map(|a| work_state_kind(&a.state)).collect();
+    assert_eq!(kinds.len(), 6, "{kinds:?}");
+}
+
+#[test]
+fn every_agent_in_the_fixture_is_in_a_garden_it_holds() {
+    let data = Data::fixture();
+    let gardens: HashSet<_> = data.gardens.iter().map(|g| g.id.clone()).collect();
+    for agent in &data.agents {
+        if let Some(garden) = &agent.garden {
+            assert!(gardens.contains(garden), "{} names a garden the fixture lacks", agent.callsign);
+        }
+    }
+}
+
+#[test]
+fn every_draw_in_the_fixture_lands_in_a_drawn_region_of_an_agent_it_holds() {
+    let data = Data::fixture();
+    let sessions: HashSet<_> = data.agents.iter().map(|a| a.session.clone()).collect();
+    let drawn_regions: HashSet<_> = templates().into_iter().flat_map(|t| t.regions).filter(|r| r.source == Source::Drawn).map(|r| r.id).collect();
+    assert!(!data.drawn.is_empty());
+    for drawn in &data.drawn {
+        assert!(sessions.contains(&drawn.session));
+        assert!(drawn_regions.contains(&drawn.region));
+    }
+}
+
+#[test]
+fn every_callsign_in_the_fixture_is_distinct_and_said() {
+    let data = Data::fixture();
+    let callsigns: BTreeSet<&str> = data.agents.iter().map(|a| a.callsign.as_str()).collect();
+    assert_eq!(callsigns.len(), data.agents.len());
+    assert!(callsigns.iter().all(|c| !c.is_empty()));
+}
