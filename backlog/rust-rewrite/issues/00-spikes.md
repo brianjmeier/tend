@@ -113,3 +113,78 @@ The stream costs nothing visible at this size.
   worth one rerun with the window in front.
 Build: `cd dioxus/spikes/board-draw && nix develop ../../.. --command dx build --desktop --release --features desktop`,
 then run `.cache/cargo/dx/board-draw-spike/release/macos/BoardDrawSpike.app/Contents/MacOS/board-draw-spike`.
+
+### 7. Program hooks and tool-list changes: three of four have a fail-closed hook, Codex has neither (2026-10-29)
+Installed here: Pi 1.0.0, Claude Code 2.1.312, Codex 0.162.1, OpenCode 2.0.32. Claude Code
+ran for real (`dioxus/spikes/program-hooks/`, subscription, Haiku); the other three are
+answered from their source at the installed version, since only Claude Code may run under
+the credential rule here and Codex on the devbox (0.150.1) has no DeepSeek provider.
+
+| | blocking hook | fail-closed | acts on `tools/list_changed` |
+|---|---|---|---|
+| Pi | extension `tool_call` event | yes: a throw blocks; no timeout of its own | yes |
+| Claude Code | `PreToolUse` command hook | only with `onFailure: "block"` | yes |
+| Codex | `PreToolUse` command hook | no: timeout, crash or bad exit runs the command | no |
+| OpenCode | plugin `tool.execute.before` | yes: a rejection fails the call; no timeout of its own | yes |
+
+- **Pi.** `tool_call` handlers are awaited with no timer (`dist/core/extensions/runner.js:972`);
+  a throw becomes "Extension failed, blocking execution" (`dist/core/agent-session.js:320-338`;
+  `docs/extensions.md:290`: "A `tool_call` handler failure blocks the tool as a fail-safe").
+  It fires for every tool, MCP tools included. The hook is in-process JavaScript, loaded with
+  `--extension <file>`, not a command. MCP: `dist/extensions/mcp/runtime.js:303` registers
+  `notifications/tools/list_changed` → `refreshTools` → `client.listTools()` (:361);
+  `docs/mcp.md:90`. Matches Tend today (`apps/daemon/src/agents/pi-extension.ts:207`, R-356:
+  one bridge per life, lists on connect or on list_changed).
+- **Claude Code.** Real run (`run-claude.ts`), Bash `touch` behind a hook with `timeout: 3`:
+  a hook that sleeps 30 s and has no `onFailure` let the command run; the same hook with
+  `onFailure: "block"` blocked it ("timed out; blocking because onFailure is \"block\""); a
+  missing hook script with `"block"` blocked it; a hook that answers `permissionDecision:
+  "deny"` blocked it. Docs: hooks.md "Block the action when a hook fails" (`onFailure`, v2.1.295+)
+  and "On `PreToolUse`, a timed-out … hook doesn't block the tool call". So Tend's current
+  `tend hook claude-code || exit 2` with `timeout: 150` (`packages/tend/src/programs/claude-code.ts:66`)
+  fails open if the hook is killed at 150 s; only the helper's own 140 s patience saved it.
+  MCP: in `-p` with `--mcp-config`, a server that changes its tool after every call and sends
+  `list_changed` got a fresh `tools/list` within 10 ms each time, 25 times over, and the model
+  called each new tool; docs mcp.md "Dynamic tool updates" (interactive refreshes tools,
+  prompts and resources; `-p` and the SDK refresh only tools).
+- **Codex.** Hooks are a stable feature, but `codex-rs/hooks/src/engine/command_runner.rs:276-319`
+  turns a timeout into an error, and `events/pre_tool_use.rs:205-290` marks an error, a crash,
+  an exit other than 0 or 2, or exit 2 with empty stderr as `Failed` with `should_block: false`,
+  so the command runs. No `onFailure` exists; the docs call hooks "a useful guardrail, not a
+  complete enforcement boundary". Unmanaged hooks are also skipped until trusted, and
+  `--dangerously-bypass-hook-trust` exists on `codex`, not on `codex app-server`, which Tend
+  drives; trusting means writing the program's setup. MCP: `codex-rs/rmcp-client/src/logging_client_handler.rs:86-88`
+  only logs `on_tool_list_changed`; the catalog is the one listed at connect (`codex-mcp/src/rmcp_client.rs:133`).
+  Codex's own approval asks (app-server, `approval_policy="untrusted"`) do hold a command until
+  the client answers, and Tend's TS gate uses them (`apps/daemon/src/permissions/gated-asks.ts`),
+  but they are not a hook: commands Codex deems known-safe are never asked about.
+- **OpenCode.** `packages/plugin/src/promise/adapter.ts:637-643`: "Only execute.before may reject
+  a call; a rejection fails that call alone"; the promise is awaited with no timer.
+  `packages/core/src/tool.ts:103-111,239-243,271` runs it before every direct tool and every
+  tool code mode calls, MCP tools included. Loaded as a plugin by absolute path in the config's
+  `plugin` list (build/plugins/index.mdx:21-34), which `OPENCODE_CONFIG_CONTENT` can carry
+  without touching the program's setup. MCP: `packages/core/src/mcp/client.ts:155-197` takes
+  list-changed handlers, and `packages/core/src/mcp/index.ts:416-421` re-lists tools on
+  `onToolsChanged`.
+
+`Capabilities { blocking_hook, tools_list_changed }`: Pi `true, true`; Claude Code `true, true`;
+Codex `false, false`; OpenCode `true, true`.
+
+What this changes on the cards (modules.md is generated; change its source):
+- C6 `Hook` ("every program command waits on it; no answer means blocked") holds only if the
+  adapter closes the program's own gap: Claude Code launches with `onFailure: "block"` in exec
+  form (`command` + `args`) and refuses a gated launch below 2.1.295; Pi and OpenCode carry a
+  shim (an extension, a plugin) that runs the helper's `hook` job per call and throws on any
+  failure or on its own timer, since neither program times the handler out. P2's Must not
+  migrate gains the `|| exit 2` + `timeout` wiring; P1 and P4 name their shim.
+- All three hooks also fire for Tend's own MCP tools, which D3 already gates; the `hook` job
+  should pass those through rather than judge them twice.
+- P3: Codex runs ungated under F8, yet P3's Ports still list `gated-asks.ts` and dec-gate-asks.
+  Either Codex is ungated, or C6 admits a program's own approval asks answered by the gate as
+  its blocking path (known-safe commands then go unjudged). A ruling for Brian.
+- `tools_list_changed: false` (Codex): D8 resends `list_changed` until the client lists, which
+  Codex never does, so a Codex session keeps its first tool list until it relaunches; say on
+  C6 or D19 whether a change relaunches it between turns or shows "can't reach its tools".
+
+Not verified by a run: Pi, Codex and OpenCode (source only); Codex's MCP catalog is read only
+far enough to see no refresh on the notification.
