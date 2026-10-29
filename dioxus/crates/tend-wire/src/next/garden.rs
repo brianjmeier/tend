@@ -1,0 +1,48 @@
+//! Gardens, the scarves they hold, and code Tendies.
+
+use serde::{Deserialize, Serialize};
+
+use super::{AskId, At, GardenId, ScarfId, TendyId};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Garden {
+    pub id: GardenId,
+    pub name: String,
+    pub goal: String,
+    pub end_condition: String,
+    pub end_met: bool,
+    pub scarves: Vec<ScarfId>,
+}
+
+/// A scarf as the app shows it: its ring colour slot, whether it runs with no model, and whether
+/// every garden can pick it (base) or only the garden that made it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ScarfInfo {
+    pub id: ScarfId,
+    pub name: String,
+    pub slot: u8,
+    pub code_only: bool,
+    pub base: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodeTendy {
+    pub id: TendyId,
+    pub name: String,
+    pub scarf: ScarfId,
+    pub state: TendyState,
+}
+
+/// A code Tendy's health, explicit rather than inferred: after its one restart it is `Stopped`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase", deny_unknown_fields)]
+pub enum TendyState {
+    Working { word: String },
+    Restarting { since: At },
+    Outage { cause: String, since: At, failed: u32 },
+    Stopped { since: At },
+    WaitingOnYou { ask: AskId, since: At },
+}

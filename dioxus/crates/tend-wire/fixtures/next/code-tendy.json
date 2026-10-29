@@ -1,0 +1,7 @@
+[
+  { "id": "pantry", "name": "Pantry", "scarf": "pantry", "state": { "state": "working", "word": "3 databases" } },
+  { "id": "safety-gate", "name": "Safety gate", "scarf": "safety-gate", "state": { "state": "restarting", "since": "2026-10-28T10:00:00Z" } },
+  { "id": "tunnels", "name": "Tunnels", "scarf": "tunnels", "state": { "state": "outage", "cause": "devbox unreachable", "since": "2026-10-28T09:40:00Z", "failed": 3 } },
+  { "id": "lander", "name": "Lander", "scarf": "lander", "state": { "state": "stopped", "since": "2026-10-28T09:00:00Z" } },
+  { "id": "github", "name": "GitHub", "scarf": "github", "state": { "state": "waitingOnYou", "ask": "ask-9", "since": "2026-10-28T10:30:00Z" } }
+]

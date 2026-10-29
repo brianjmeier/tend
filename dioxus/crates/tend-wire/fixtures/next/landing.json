@@ -1,0 +1,26 @@
+[
+  {
+    "requested": { "program": "claude-code", "model": "opus" },
+    "landed": { "program": "claude-code", "model": "opus" },
+    "reason": "asAsked",
+    "until": "checking"
+  },
+  {
+    "requested": { "program": "claude-code", "model": "opus" },
+    "landed": { "program": "pi", "model": "deepseek-v4.1-flash" },
+    "reason": "budgetSpent",
+    "until": { "at": "2026-10-28T14:10:00Z" }
+  },
+  {
+    "requested": { "program": "codex", "model": "gpt-6.1" },
+    "landed": { "program": "pi", "model": "kimi-k3" },
+    "reason": "signedOut",
+    "until": "signIn"
+  },
+  {
+    "requested": { "program": "pi", "model": "deepseek-v4.1-flash" },
+    "landed": { "program": "opencode", "model": "glm-5" },
+    "reason": "rateLimited",
+    "until": "checking"
+  }
+]

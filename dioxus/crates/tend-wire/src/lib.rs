@@ -1,5 +1,6 @@
 pub mod board;
 pub mod r#gen;
+pub mod next;
 pub mod stream;
 pub mod transcript;
 

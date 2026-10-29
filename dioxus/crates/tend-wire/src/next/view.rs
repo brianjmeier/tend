@@ -1,0 +1,272 @@
+//! The catalog: every region shows one `View`, whether a station or agent drew it or `fill` built
+//! it. Entries are generic, so no workflow concept enters the catalog. On the wire an entry is an
+//! object tagged by `kind`; a kind this build does not know, or a known kind it cannot read, decodes
+//! as `Unknown` and renders the "can't show this" box: one bad draw never blanks a board.
+
+use serde::ser::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+
+use super::{ActionId, AskId, At, BoardId, GardenId, PageId, SessionId, SettingId, TendyId, WorkState};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum View {
+    Stack(Stack),
+    Row(Row),
+    Card(Card),
+    Heading(Heading),
+    Prose(Prose),
+    List(List),
+    Chip(Chip),
+    Face(Face),
+    Grid(Grid),
+    Ask(AskEntry),
+    Note(Note),
+    Progress(Progress),
+    Board(Board),
+    Conversation(Conversation),
+    Terminal(Terminal),
+    Desk(Desk),
+    Setting(Setting),
+    Press(Press),
+    TimeLeft(TimeLeft),
+    Opens(Opens),
+    Page(Page),
+    Unknown(Value),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stack {
+    pub items: Vec<View>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Row {
+    pub items: Vec<View>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Card {
+    pub items: Vec<View>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heading {
+    pub text: String,
+    pub level: u8,
+}
+
+/// HTML the daemon rendered from markdown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Prose {
+    pub html: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct List {
+    pub items: Vec<View>,
+}
+
+/// A state chip; the renderer resolves the state's word and colour.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Chip {
+    pub state: WorkState,
+}
+
+/// A Tendy's face; a draw names the state, never its dot or colour.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Face {
+    pub session: SessionId,
+    pub scarf_slot: u8,
+    pub state: WorkState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Grid {
+    pub columns: Vec<String>,
+    pub rows: Vec<GridRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GridRow {
+    pub header: String,
+    pub cells: Vec<View>,
+}
+
+/// Embeds a live ask.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AskEntry {
+    pub session: SessionId,
+    pub ask: AskId,
+}
+
+/// A note: who stepped in or refused, when, and what they said.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Note {
+    pub by: String,
+    pub at: At,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Progress {
+    pub value: u32,
+    pub max: u32,
+}
+
+/// A drawn board, fitted to its region.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Board {
+    pub session: SessionId,
+    pub board: BoardId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Conversation {
+    pub session: SessionId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Terminal {
+    pub session: SessionId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Desk {
+    pub session: SessionId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    pub id: SettingId,
+    pub label: String,
+    pub value: Value,
+    pub control: Control,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Control {
+    Select { options: Vec<String> },
+    Toggle,
+    Text,
+    Secret,
+}
+
+/// A press that calls `actions.invoke`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Press {
+    pub label: String,
+    pub action: ActionId,
+    pub input: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TimeLeft {
+    pub started_at: At,
+    pub ms: u64,
+}
+
+/// A press that opens another board.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opens {
+    pub label: String,
+    pub subject: Subject,
+}
+
+/// A page a session drew, shown sandboxed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Page {
+    pub session: SessionId,
+    pub page: PageId,
+}
+
+/// Which board is open.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Subject {
+    Home,
+    Garden(GardenId),
+    Agent(SessionId),
+    CodeTendy(TendyId),
+    Settings,
+}
+
+macro_rules! kinds {
+    ($($variant:ident => $kind:literal),* $(,)?) => {
+        impl View {
+            /// The entry's `kind` on the wire; `None` for `Unknown`.
+            pub fn kind(&self) -> Option<&'static str> {
+                match self {
+                    $(View::$variant(_) => Some($kind),)*
+                    View::Unknown(_) => None,
+                }
+            }
+
+            /// Reads a drawn value. Never fails: what it cannot read is `Unknown`.
+            pub fn from_value(value: Value) -> View {
+                let Some(kind) = value.get("kind").and_then(Value::as_str).map(str::to_owned) else { return View::Unknown(value) };
+                let mut fields = value.clone();
+                if let Value::Object(map) = &mut fields {
+                    map.remove("kind");
+                }
+                match kind.as_str() {
+                    $($kind => serde_json::from_value(fields).map(View::$variant).unwrap_or(View::Unknown(value)),)*
+                    _ => View::Unknown(value),
+                }
+            }
+        }
+
+        impl Serialize for View {
+            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                match self {
+                    $(View::$variant(entry) => tagged(entry, $kind).map_err(S::Error::custom)?.serialize(s),)*
+                    View::Unknown(value) => value.serialize(s),
+                }
+            }
+        }
+    };
+}
+
+kinds! {
+    Stack => "stack", Row => "row", Card => "card", Heading => "heading", Prose => "prose", List => "list", Chip => "chip",
+    Face => "face", Grid => "grid", Ask => "ask", Note => "note", Progress => "progress", Board => "board",
+    Conversation => "conversation", Terminal => "terminal", Desk => "desk", Setting => "setting", Press => "press",
+    TimeLeft => "timeLeft", Opens => "opens", Page => "page",
+}
+
+fn tagged(entry: &impl Serialize, kind: &str) -> Result<Value, serde_json::Error> {
+    let mut value = serde_json::to_value(entry)?;
+    if let Value::Object(map) = &mut value {
+        map.insert("kind".to_owned(), Value::from(kind));
+    }
+    Ok(value)
+}
+
+impl<'de> Deserialize<'de> for View {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Value::deserialize(d).map(View::from_value)
+    }
+}

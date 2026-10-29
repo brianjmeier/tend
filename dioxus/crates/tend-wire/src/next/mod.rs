@@ -1,0 +1,45 @@
+//! The shapes the Gardens model adds to the wire, ahead of any daemon serving them. Every shape
+//! refuses a field it does not name, and every id passes one grammar (KI-2). Hand-written fixtures
+//! for each shape live in `fixtures/next/`.
+
+pub mod answer;
+pub mod ask;
+pub mod garden;
+pub mod ids;
+pub mod landing;
+pub mod state;
+pub mod template;
+pub mod view;
+
+pub use answer::{Address, Answer, Condition, Refusal, RefusalKind, RefusalRecord, RefusedKind};
+pub use ask::{Answered, AnsweredBy, Ask, AskOption, Question, Wait};
+pub use garden::{CodeTendy, Garden, ScarfInfo, TendyState};
+pub use ids::{
+    ActionId, AskId, BoardId, CheckId, GardenId, IdError, ModelId, PageId, ProgramName, RegionId, RoleName, ScarfId, SessionId, SettingId, TemplateId, TendyId,
+};
+pub use jiff::tz::TimeZone;
+pub use landing::{Landing, LandingReason, ModelChoice, Until};
+pub use state::{LinkState, WorkState};
+pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
+pub use view::{
+    AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Grid, GridRow, Heading, List, Note, Opens, Page, Press, Progress, Prose, Row, Setting,
+    Stack, Subject, Terminal, TimeLeft, View,
+};
+
+/// A wall-clock moment on the wire: RFC 3339 in UTC.
+pub type At = jiff::Timestamp;
+
+/// A `Duration` on the wire: whole milliseconds.
+pub(crate) mod ms {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(duration: &Duration, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u64(u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
+        u64::deserialize(d).map(Duration::from_millis)
+    }
+}

@@ -1,0 +1,170 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::Path;
+
+use jiff::tz::{self, TimeZone};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tend_wire::next::{
+    Address, Answer, Answered, Ask, At, CodeTendy, Garden, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord, RoleName,
+    ScarfInfo, SessionId, Template, Until, View, WorkState,
+};
+
+fn at(text: &str) -> At {
+    text.parse().unwrap()
+}
+
+fn fixture(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/next").join(name);
+    serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+}
+
+/// Decodes every example in a fixture as `T` and encodes it back to the same JSON.
+fn round_trips<T: Serialize + DeserializeOwned>(name: &str) -> usize {
+    let Value::Array(examples) = fixture(name) else { panic!("{name} is not a list") };
+    for example in &examples {
+        let shape: T = serde_json::from_value(example.clone()).unwrap_or_else(|error| panic!("{name}: {example} does not decode: {error}"));
+        assert_eq!(&serde_json::to_value(&shape).unwrap(), example, "{name} does not encode back to its fixture");
+    }
+    examples.len()
+}
+
+#[test]
+fn every_fixture_decodes_into_its_shape_and_encodes_back_unchanged() {
+    let counts = [
+        round_trips::<Template>("template.json"),
+        round_trips::<View>("view.json"),
+        round_trips::<WorkState>("work-state.json"),
+        round_trips::<LinkState>("link-state.json"),
+        round_trips::<Answer>("answer.json"),
+        round_trips::<Address>("address.json"),
+        round_trips::<Ask>("ask.json"),
+        round_trips::<Answered>("answered.json"),
+        round_trips::<Landing>("landing.json"),
+        round_trips::<RefusalRecord>("refusal-record.json"),
+        round_trips::<Garden>("garden.json"),
+        round_trips::<ScarfInfo>("scarf-info.json"),
+        round_trips::<CodeTendy>("code-tendy.json"),
+    ];
+    assert!(counts.iter().all(|count| *count > 0));
+}
+
+#[test]
+fn every_view_kind_has_an_example_and_an_unknown_one_stays_visible() {
+    let Value::Array(examples) = fixture("view.json") else { panic!("not a list") };
+    let views: Vec<View> = examples.into_iter().map(View::from_value).collect();
+    let kinds: std::collections::BTreeSet<_> = views.iter().filter_map(View::kind).collect();
+    for kind in [
+        "stack",
+        "row",
+        "card",
+        "list",
+        "face",
+        "grid",
+        "ask",
+        "progress",
+        "board",
+        "conversation",
+        "terminal",
+        "desk",
+        "setting",
+        "press",
+        "timeLeft",
+        "opens",
+        "page",
+    ] {
+        assert!(kinds.contains(kind), "no {kind} in view.json");
+    }
+    assert!(views.iter().any(|view| matches!(view, View::Unknown(_))));
+}
+
+// traces: C2 keep "Landing.until tells an at-time from \"checking until it answers\" and \"until you sign in\""
+#[test]
+fn until_words_tell_an_at_time_from_checking_and_from_sign_in() {
+    let now = at("2026-10-28T09:00:00Z");
+    let utc = TimeZone::UTC;
+    assert_eq!(Until::At(at("2026-10-28T14:10:00Z")).words(now, &utc), "free again at 14:10");
+    assert_eq!(Until::Checking.words(now, &utc), "checking until it answers");
+    assert_eq!(Until::SignIn.words(now, &utc), "until you sign in");
+}
+
+// traces: C2 keep "an at-time renders on the person's clock"
+#[test]
+fn an_at_time_renders_on_the_persons_clock_with_the_day_when_it_is_not_today_there() {
+    let now = at("2026-10-28T23:30:00Z");
+    let then = Until::At(at("2026-10-29T01:10:00Z"));
+    assert_eq!(then.words(now, &TimeZone::UTC), "free again Oct 29 at 01:10");
+    assert_eq!(then.words(now, &TimeZone::fixed(tz::offset(-4))), "free again at 21:10");
+    assert_eq!(then.words(now, &TimeZone::fixed(tz::offset(9))), "free again at 10:10");
+}
+
+fn landing(reason: LandingReason, until: Until) -> Landing {
+    let choice = |program: &str, model: &str| ModelChoice { program: ProgramName::parse(program).unwrap(), model: ModelId::parse(model).unwrap() };
+    Landing { requested: choice("claude-code", "opus"), landed: choice("pi", "deepseek"), reason, until }
+}
+
+// traces: C2 not "KI-12"
+#[test]
+fn a_landing_carries_no_wording_of_its_own_and_renders_one_sentence() {
+    let mut record = serde_json::to_value(landing(LandingReason::BudgetSpent, Until::SignIn)).unwrap();
+    record["words"] = json!("free again soon");
+    assert!(serde_json::from_value::<Landing>(record).is_err(), "a landing with its own wording decoded");
+    let spent = landing(LandingReason::BudgetSpent, Until::At(at("2026-10-28T14:10:00Z")));
+    assert_eq!(
+        spent.words(at("2026-10-28T09:00:00Z"), &TimeZone::UTC),
+        "on pi deepseek because claude-code opus has spent its usage limit, free again at 14:10"
+    );
+}
+
+// traces: C2 not "KI-3"
+#[test]
+fn a_done_answer_that_says_nothing_neither_encodes_nor_decodes() {
+    for empty in [json!({}), json!(null), json!(true), json!([]), json!("")] {
+        assert!(serde_json::to_value(Answer::Done(empty.clone())).is_err(), "{empty} encoded as a success");
+        assert!(serde_json::from_value::<Answer>(json!({ "done": empty })).is_err(), "{empty} decoded as a success");
+    }
+    assert!(serde_json::from_value::<Answer>(json!({ "ok": true })).is_err());
+    assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "merged": "PR 418" } })).unwrap(), Answer::Done(json!({ "merged": "PR 418" })));
+}
+
+// traces: C2 not "KI-A"
+#[test]
+fn an_address_is_typed_and_a_bare_name_is_not_an_address() {
+    assert!(serde_json::from_value::<Address>(json!("quiet-heron")).is_err());
+    assert!(serde_json::from_value::<Address>(json!("prs")).is_err());
+    assert!(serde_json::from_value::<Address>(json!({ "session": "two words" })).is_err());
+    assert_eq!(serde_json::from_value::<Address>(json!({ "role": "prs" })).unwrap(), Address::Role(RoleName::parse("prs").unwrap()));
+    assert_eq!(serde_json::from_value::<Address>(json!({ "session": "prs" })).unwrap(), Address::Session(SessionId::parse("prs").unwrap()));
+    assert_eq!(serde_json::from_value::<Address>(json!("person")).unwrap(), Address::Person);
+}
+
+#[test]
+fn a_kind_it_does_not_know_or_cannot_read_is_the_cant_show_this_box() {
+    let unknown = json!({ "kind": "sparkline", "points": [1, 2] });
+    let unreadable = json!({ "kind": "prose", "markdown": "*hi*" });
+    for drawn in [unknown, unreadable, json!("prose"), json!({ "html": "<p>no kind</p>" })] {
+        let view: View = serde_json::from_value(drawn.clone()).unwrap();
+        assert_eq!(view, View::Unknown(drawn.clone()));
+        assert_eq!(serde_json::to_value(&view).unwrap(), drawn, "an unknown entry changed on the way back");
+    }
+}
+
+#[test]
+fn an_id_outside_the_grammar_is_refused_where_it_is_built_and_where_it_is_read() {
+    for bad in ["", "-leading", "two words", "émoji", &"x".repeat(129)] {
+        assert!(SessionId::parse(bad).is_err(), "{bad:?} parsed");
+        assert!(serde_json::from_value::<SessionId>(json!(bad)).is_err(), "{bad:?} decoded");
+    }
+    for good in ["quiet-heron", "conv:01J9.x_2", &"x".repeat(128)] {
+        assert_eq!(SessionId::parse(good).unwrap().as_str(), good);
+    }
+}
+
+#[test]
+fn a_question_may_carry_one_lean_but_never_two() {
+    let option = |label: &str, lean: bool| json!({ "label": label, "consequence": "c", "lean": lean });
+    let question = |options: Vec<Value>| json!({ "question": "which?", "options": options });
+    assert!(serde_json::from_value::<tend_wire::next::Question>(question(vec![option("a", true), option("b", false)])).is_ok());
+    assert!(serde_json::from_value::<tend_wire::next::Question>(question(vec![option("a", true), option("b", true)])).is_err());
+}

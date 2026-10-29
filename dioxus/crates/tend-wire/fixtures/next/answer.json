@@ -1,0 +1,9 @@
+[
+  { "done": { "merged": "PR 418" } },
+  { "queued": { "waitsFor": "the reviewer to free a slot" } },
+  { "refused": { "kind": { "unknown": { "closest": ["quiet-heron", "quiet-hare"] } }, "why": "no session is called quiet-hero" } },
+  { "refused": { "kind": "gone", "why": "the session ended at 10:04" } },
+  { "refused": { "kind": "denied", "why": "the gate refused it" } },
+  { "refused": { "kind": "unreachable", "why": "the devbox is unreachable" } },
+  { "refused": { "kind": "invalid", "why": "the branch name has a space" } }
+]

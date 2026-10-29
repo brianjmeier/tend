@@ -1,0 +1,4 @@
+[
+  { "id": "home", "name": "Home", "goal": "Everything Tend runs", "endCondition": "never", "endMet": false, "scarves": ["safety-gate", "pantry"] },
+  { "id": "payments", "name": "Payments", "goal": "Ship refunds", "endCondition": "refunds are live", "endMet": true, "scarves": ["builder", "reviewer"] }
+]
