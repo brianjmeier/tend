@@ -1,9 +1,11 @@
-//! The verbs scenarios speak. The person's are today's procedures, called as the app calls them. An
-//! agent's own calls (mail, asks), the runtime's hooks and a handover reach the daemon only through
-//! a session's program, a scarf or a new build, and nothing lets a scenario make one yet: those
-//! steps fail, naming what they wait on, so arming a scenario shows what it still needs.
+//! The verbs scenarios speak. The person's are today's procedures, called as the app calls them. A
+//! handover composes a newcomer through the scenario's harness. An agent's own calls (mail, asks)
+//! and the runtime's hooks reach the daemon only through a session's program or a scarf, and nothing
+//! lets a scenario make one yet: those steps fail, naming what they wait on, so arming a scenario
+//! shows what it still needs.
 
 use std::fmt::Display;
+use std::sync::Mutex;
 
 use tend_client::Client;
 use tend_wire::r#gen::{sessions, types};
@@ -113,12 +115,12 @@ pub async fn holdings(_person: &Client, _s: &SessionId) -> usize {
 }
 
 /// `from`'s agent mails `to`.
-pub async fn mail(_d: &Daemons, _from: &SessionId, _to: &SessionId, _words: &str) {
+pub async fn mail(_d: &Daemons<'_>, _from: &SessionId, _to: &SessionId, _words: &str) {
     owed("mail", "a scripted agent call that reaches the daemon (C6's fake program through the plan's MCP server)")
 }
 
 /// `from`'s agent asks the person `question`; answers the ask's id.
-pub async fn raise_ask(_d: &Daemons, _from: &SessionId, _question: &str) -> String {
+pub async fn raise_ask(_d: &Daemons<'_>, _from: &SessionId, _question: &str) -> String {
     owed("raise_ask", "a scripted agent call that reaches the daemon (C6's fake program through the plan's MCP server)")
 }
 
@@ -126,25 +128,28 @@ pub async fn raise_ask(_d: &Daemons, _from: &SessionId, _question: &str) -> Stri
 pub const HOOK_KINDS: &[&str] = &["rule pass", "health run", "action", "judge", "core call", "forwarded call", "isolate run", "monitor check"];
 
 /// Starts a hook of `kind` that holds until cancelled; answers how to name it to `cancel`.
-pub async fn hold(_d: &Daemons, _kind: &str) -> String {
+pub async fn hold(_d: &Daemons<'_>, _kind: &str) -> String {
     owed("hold", "a test scarf whose hooks hold until cancelled (D4's registry)")
 }
 
-pub async fn cancel(_d: &Daemons, _hook: &str) {
+pub async fn cancel(_d: &Daemons<'_>, _hook: &str) {
     owed("cancel", "a test scarf whose hooks hold until cancelled (D4's registry)")
 }
 
 /// Whether the hook has ended, and how many writes it made since it started.
-pub async fn settled(_d: &Daemons, _hook: &str) -> (bool, usize) {
+pub async fn settled(_d: &Daemons<'_>, _hook: &str) -> (bool, usize) {
     owed("settled", "a test scarf whose hooks hold until cancelled (D4's registry)")
 }
 
-/// Daemon `at` hands its socket to a newcomer of the same build.
-pub async fn hand_over(_d: &Daemons, _at: usize) {
-    owed("hand_over", "a handover the harness can start in process (D34)")
+/// Daemon `at` hands over to a newcomer of the same build, composed through the scenario's harness on
+/// the same machine and install, so the two contest one writer and one socket. The old daemon runs
+/// until the newcomer's compose is done, and stops after.
+pub async fn hand_over(d: &mut Daemons<'_>, at: usize) {
+    let newcomer = d.daemon(at).on.compose(d.harness, &d.pipe, &d.repo).await;
+    d.daemons[at].running = Mutex::new(newcomer);
 }
 
 /// How many warnings and errors daemon `at`'s log groups hold.
-pub async fn logged(_d: &Daemons, _at: usize) -> (usize, usize) {
+pub async fn logged(_d: &Daemons<'_>, _at: usize) -> (usize, usize) {
     owed("logged", "a wire read of the log groups (D7)")
 }

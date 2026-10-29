@@ -704,18 +704,19 @@ pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Fil
 The Rust daemon's finish line. One named Rust scenario per known-issues group that spans modules, written by the contract owners from each group's invariant before wave 1; the known-issues text is the oracle, never today's Bun `tests/acceptance`, which drives stations and cannot run against Rust. Each scenario names the modules it needs and is armed once R2 wires them: an armed scenario must pass, and an unarmed one prints the module it waits on, so none is ever `#[ignore]`d. The integrator runs it continuously against R2 built on `World::fake()`, `FakeProgram`, `FakePipe` and `FakeRepo`. It also owns the C2 round trip (the Rust daemon's served output decoded against C2's fixtures) and the one real-process lane: the blue-green handover between two daemon binaries.
 
 ```rust
-pub struct Scenario { pub name: &'static str, pub groups: &'static [KiGroup], pub needs: &'static [ModuleId], pub run: fn(&mut Daemons) -> BoxFuture<'_, ()> }
-pub trait Harness { fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle>; }   // src/harness.rs calls R2's compose; the integrator writes that one file
+pub struct Scenario { pub name: &'static str, pub groups: &'static [KiGroup], pub needs: &'static [ModuleId], pub run: for<'d, 'h> fn(&'d mut Daemons<'h>) -> BoxFuture<'d, ()> }
+pub trait Harness: Sync { fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle>; }   // src/harness.rs calls R2's compose; the integrator writes that one file
 pub struct Fakes { pub machine: MachineId, pub program: Arc<FakeProgram>, pub pipe: FakePipe, pub repo: FakeRepo, pub terminal: FakeTerminal }   // what one daemon is composed on; daemons composed together share the pipe and the repository
 pub struct DaemonHandle(pub Box<dyn Any + Send>);   // whatever keeps a composed daemon running; dropping it stops that daemon
-pub struct Daemons; impl Daemons { pub fn one(h: &dyn Harness) -> Self; pub fn two(h: &dyn Harness) -> Self; pub fn client(&self, at: usize) -> Client;
+pub struct Daemons<'h>; impl Daemons<'_> { pub fn one(h: &dyn Harness) -> Daemons<'_>; pub fn two(h: &dyn Harness) -> Daemons<'_>; pub fn client(&self, at: usize) -> Client;   // keeps the harness that composed it
                                    pub fn program(&self, at: usize) -> &FakeProgram; pub fn pipe(&self) -> &FakePipe; pub fn repo(&self) -> &FakeRepo; pub fn clock(&self) -> &ManualClock;   // every session daemon `at` launches runs on its one program, so no launch has to name its session
                                    pub fn machine(&self, at: usize) -> &MachineId; pub fn world(&self, at: usize) -> &FakeWorld; }   // a scenario cuts a machine's link by its id and reads its live processes
-pub fn waits_on(needs: &[ModuleId], wired: &[ModuleId]) -> Vec<ModuleId>;   pub fn check(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons);   pub fn check_lane(name: &str, needs: &[ModuleId]);
-pub fn arm(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons, h: Option<&dyn Harness>, wired: &[ModuleId]);   // check with the harness and the wired modules given
+pub fn waits_on(needs: &[ModuleId], wired: &[ModuleId]) -> Vec<ModuleId>;   pub fn check(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons<'_>);   pub fn check_lane(name: &str, needs: &[ModuleId]);
+pub fn arm(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons<'_>, h: Option<&dyn Harness>, wired: &[ModuleId]);   // check with the harness and the wired modules given
+pub mod steps { pub async fn hand_over(d: &mut Daemons<'_>, at: usize); }   // a newcomer composed through the same harness on daemon `at`'s machine and Install, so the two contest one writer and one socket; the old daemon runs until the newcomer's compose is done
 pub mod harness { pub const WIRED: &[ModuleId]; pub fn harness() -> Option<Box<dyn Harness>>; }   // the integrator's one file: the modules R2 wires so far, and R2's compose once tend-daemon exports it
 cargo test -p acceptance                            // armed scenarios must pass; unarmed ones name the module they wait on
-cargo test -p acceptance --features real-process    // the handover lane: two daemon binaries on temp Installs
+cargo test -p acceptance --features real-process    // the handover lane: two daemon binaries on one temp Install
 ```
 
 - `tests/acceptance` · depends on C1, C2, C3, C5, C6, C7
@@ -726,9 +727,9 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: `ask_answered_from_home_across_two_daemons` (groups 6, 26; D27, D10, through the wire A9 calls): an ask raised on the devbox daemon is answered from Home on the Mac daemon over `FakePipe`; the answer lands once across a dropped and redialled link, with its answered-by stamp.
 - Test: `end_frees_everything` (group 24; D11, D15, D21, D29): `end` removes the worktree (unpushed commits archived first), kills the process group, drops the board fills and the given files in one pass; nothing is left for a sweep.
 - Test: `cancel_table` (group 7, group D): one table over every hook kind (rule pass, health run, action, judge, core call, forwarded call, isolate run, monitor check), each cancelled mid-flight, each ends within the grace and writes nothing after.
-- Test: `handover_mid_turn` (group 8; D32, D34, D5, D8): a handover during a turn: the helper's MCP session redials without the program seeing it, the turn's session revives on the new daemon, and the cut-off work logs one warning, never an error.
+- Test: `handover_mid_turn` (group 8; D32, D34, D5, D8): a handover during a turn, as D34 and D32 have it (every handover restarts every agent): the new daemon relaunches the session once on its own conversation (`Resume::Continue`), the turn carries on, and the cut-off work logs one warning, never an error. A helper MCP session that survives the swap is the real-process lane's.
 - Test: `c2_round_trip`: every shape the Rust daemon serves decodes against C2's fixtures, and every C2 fixture is served by some procedure.
-- Test: Real-process lane `handover_two_binaries`: two daemon binaries on temp `Install`s; a helper MCP session that survives the swap; a newcomer that fails health while the old daemon keeps the socket; after a passing handover every session revives.
+- Test: Real-process lane `handover_two_binaries`: two daemon binaries on one temp `Install`, the newcomer taking the old one's own socket and writer; a helper MCP session that survives the swap; a newcomer that fails health while the old daemon keeps the socket; after a passing handover every session revives.
 - Must not migrate: A scenario ported from the Bun suite; a scenario `#[ignore]`d instead of waiting on its module; a scenario that reaches past the wire into a module
 
 ### App track

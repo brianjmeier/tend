@@ -10,7 +10,7 @@ pub mod steps;
 use std::fmt;
 use std::io::Write;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::future::BoxFuture;
 use tempfile::TempDir;
@@ -39,7 +39,7 @@ pub struct Scenario {
     pub name: &'static str,
     pub groups: &'static [KiGroup],
     pub needs: &'static [ModuleId],
-    pub run: fn(&mut Daemons) -> BoxFuture<'_, ()>,
+    pub run: for<'d, 'h> fn(&'d mut Daemons<'h>) -> BoxFuture<'d, ()>,
 }
 
 /// The fakes one daemon is composed on. Daemons composed together share the pipe and the
@@ -56,7 +56,7 @@ pub struct Fakes {
 pub struct DaemonHandle(pub Box<dyn std::any::Any + Send>);
 
 /// R2's compose, for scenarios. `src/harness.rs` is the one implementation.
-pub trait Harness {
+pub trait Harness: Sync {
     fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle>;
 }
 
@@ -69,17 +69,46 @@ pub const PROGRAM: &str = "claude-code";
 const CAN: Capabilities =
     Capabilities { steer: true, queue: true, follow_up: false, own_approval_asks: false, blocking_hook: true, tools_list_changed: true, fork: false };
 
-struct Daemon {
+/// One machine's processes and files, its install, its program and its terminal.
+struct Machine {
+    id: MachineId,
     world: FakeWorld,
     install: Install,
-    machine: MachineId,
     program: Arc<FakeProgram>,
-    _running: std::sync::Mutex<DaemonHandle>,
+    terminal: FakeTerminal,
+}
+
+impl Machine {
+    fn new(name: &str, sockets: &Path, clock: &ManualClock, ids: &Arc<SeqIds>) -> Machine {
+        let own = FakeWorld::new();
+        let world = World { clock: Arc::new(clock.clone()), timers: Arc::new(clock.clone()), ids: ids.clone(), ..own.world };
+        let world = FakeWorld { world, clock: clock.clone(), ids: ids.clone(), ..own };
+        let id = MachineId::parse(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let folder = sockets.join(name);
+        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display()));
+        let program = Arc::new(FakeProgram::new(PROGRAM.parse().unwrap_or_else(|error| panic!("{PROGRAM}: {error}")), CAN, world.world.clone()));
+        Machine { id, world, install: Install::under(&folder), program, terminal: FakeTerminal::default() }
+    }
+
+    /// A daemon composed on this machine and its install, with the pipe and the repository every
+    /// machine of the scenario shares.
+    fn compose<'h>(&self, h: &'h dyn Harness, pipe: &FakePipe, repo: &FakeRepo) -> BoxFuture<'h, DaemonHandle> {
+        let fakes = Fakes { machine: self.id.clone(), program: self.program.clone(), pipe: pipe.clone(), repo: repo.clone(), terminal: self.terminal.clone() };
+        h.compose(self.world.world.clone(), self.install.clone(), fakes)
+    }
+}
+
+/// A machine and the daemon running on it.
+struct Daemon {
+    on: Machine,
+    running: Mutex<DaemonHandle>,
 }
 
 /// The daemons of one scenario, on one clock and one id source, each on its own machine's
-/// processes and files, with its install's socket in a temp folder.
-pub struct Daemons {
+/// processes and files, with its install's socket in a temp folder. It keeps the harness that
+/// composed them, which composes a newcomer for a handover.
+pub struct Daemons<'h> {
+    harness: &'h dyn Harness,
     daemons: Vec<Daemon>,
     pipe: FakePipe,
     repo: FakeRepo,
@@ -87,24 +116,31 @@ pub struct Daemons {
     _sockets: TempDir,
 }
 
-impl Daemons {
+impl Daemons<'_> {
     /// Composes one daemon; outside an async context, with the runtime its daemon needs entered.
-    pub fn one(h: &dyn Harness) -> Self {
+    pub fn one(h: &dyn Harness) -> Daemons<'_> {
         Daemons::on(h, &MACHINES[..1])
     }
 
     /// Composes the Mac's daemon and the devbox's.
-    pub fn two(h: &dyn Harness) -> Self {
+    pub fn two(h: &dyn Harness) -> Daemons<'_> {
         Daemons::on(h, &MACHINES)
     }
 
-    fn on(h: &dyn Harness, machines: &[&str]) -> Self {
+    fn on<'h>(h: &'h dyn Harness, machines: &[&str]) -> Daemons<'h> {
         let sockets = tempfile::tempdir().unwrap_or_else(|error| panic!("a folder for the daemons' sockets: {error}"));
         let clock = ManualClock::starting_at(FakeWorld::START);
         let ids = Arc::new(SeqIds::default());
         let (pipe, repo) = (FakePipe::default(), FakeRepo::default());
-        let daemons = machines.iter().map(|name| Daemon::compose(h, name, sockets.path(), &clock, &ids, &pipe, &repo)).collect();
-        Daemons { daemons, pipe, repo, clock, _sockets: sockets }
+        let daemons = machines
+            .iter()
+            .map(|name| {
+                let on = Machine::new(name, sockets.path(), &clock, &ids);
+                let running = futures::executor::block_on(on.compose(h, &pipe, &repo));
+                Daemon { on, running: Mutex::new(running) }
+            })
+            .collect();
+        Daemons { harness: h, daemons, pipe, repo, clock, _sockets: sockets }
     }
 
     fn daemon(&self, at: usize) -> &Daemon {
@@ -113,13 +149,13 @@ impl Daemons {
 
     /// The person's client for daemon `at`, as the app on that machine holds it.
     pub fn client(&self, at: usize) -> Client {
-        Client::new(self.daemon(at).install.socket.clone())
+        Client::new(self.daemon(at).on.install.socket.clone())
     }
 
     /// Daemon `at`'s fake program: every session that daemon launches runs on it, and the next prompt
     /// any of them takes plays what a scenario scripts.
     pub fn program(&self, at: usize) -> &FakeProgram {
-        &self.daemon(at).program
+        &self.daemon(at).on.program
     }
 
     pub fn pipe(&self) -> &FakePipe {
@@ -136,28 +172,12 @@ impl Daemons {
 
     /// Daemon `at`'s machine, as the pipe names it.
     pub fn machine(&self, at: usize) -> &MachineId {
-        &self.daemon(at).machine
+        &self.daemon(at).on.id
     }
 
     /// Daemon `at`'s processes and files.
     pub fn world(&self, at: usize) -> &FakeWorld {
-        &self.daemon(at).world
-    }
-}
-
-impl Daemon {
-    fn compose(h: &dyn Harness, name: &str, sockets: &Path, clock: &ManualClock, ids: &Arc<SeqIds>, pipe: &FakePipe, repo: &FakeRepo) -> Daemon {
-        let own = FakeWorld::new();
-        let world = World { clock: Arc::new(clock.clone()), timers: Arc::new(clock.clone()), ids: ids.clone(), ..own.world };
-        let world = FakeWorld { world, clock: clock.clone(), ids: ids.clone(), ..own };
-        let machine = MachineId::parse(name).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let folder = sockets.join(name);
-        std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display()));
-        let install = Install::under(&folder);
-        let program = Arc::new(FakeProgram::new(PROGRAM.parse().unwrap_or_else(|error| panic!("{PROGRAM}: {error}")), CAN, world.world.clone()));
-        let fakes = Fakes { machine: machine.clone(), program: program.clone(), pipe: pipe.clone(), repo: repo.clone(), terminal: FakeTerminal::default() };
-        let running = futures::executor::block_on(h.compose(world.world.clone(), install.clone(), fakes));
-        Daemon { world, install, machine, program, _running: std::sync::Mutex::new(running) }
+        &self.daemon(at).on.world
     }
 }
 
@@ -168,12 +188,12 @@ pub fn waits_on(needs: &[ModuleId], wired: &[ModuleId]) -> Vec<ModuleId> {
 
 /// Runs `scenario` on what `daemons` composes once R2 wires every module it needs. Until then it
 /// says what the scenario waits on, past the test harness's capture, and passes.
-pub fn check(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons) {
+pub fn check(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons<'_>) {
     arm(scenario, daemons, harness::harness().as_deref(), harness::WIRED);
 }
 
 /// `check` with the harness and the wired modules given instead of read from `harness`.
-pub fn arm(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons, h: Option<&dyn Harness>, wired: &[ModuleId]) {
+pub fn arm(scenario: &Scenario, daemons: fn(&dyn Harness) -> Daemons<'_>, h: Option<&dyn Harness>, wired: &[ModuleId]) {
     let waits = waits_on(scenario.needs, wired);
     match (h, waits.is_empty()) {
         (Some(h), true) => run(scenario, h, daemons),
@@ -195,7 +215,7 @@ fn say(name: &str, waits: &[ModuleId]) {
     let _ = writeln!(std::io::stderr(), "{name} waits on {}", modules.join(", "));
 }
 
-fn run(scenario: &Scenario, h: &dyn Harness, daemons: fn(&dyn Harness) -> Daemons) {
+fn run(scenario: &Scenario, h: &dyn Harness, daemons: fn(&dyn Harness) -> Daemons<'_>) {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_io().build().unwrap_or_else(|error| panic!("a runtime for {}: {error}", scenario.name));
     let _entered = runtime.enter();
     let mut composed = daemons(h);

@@ -41,7 +41,6 @@ fn each_step_the_wire_cannot_take_yet_fails_naming_what_it_waits_on() {
         ("hold", steps::hold(&d, "judge").map(drop).boxed()),
         ("cancel", steps::cancel(&d, "judge").boxed()),
         ("settled", steps::settled(&d, "judge").map(drop).boxed()),
-        ("hand_over", steps::hand_over(&d, 0).boxed()),
         ("logged", steps::logged(&d, 0).map(drop).boxed()),
     ];
 

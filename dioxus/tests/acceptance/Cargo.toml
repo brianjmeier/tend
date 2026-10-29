@@ -8,7 +8,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The handover lane: two daemon binaries on temp installs.
+# The handover lane: two daemon binaries on one temp install.
 real-process = []
 
 [dependencies]

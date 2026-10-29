@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use acceptance::{DaemonHandle, Daemons, Fakes, Harness, ModuleId, Scenario, arm, check, check_lane};
+use acceptance::{DaemonHandle, Daemons, Fakes, Harness, ModuleId, Scenario, arm, check, check_lane, steps};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_link::{FakePipe, Lane, Pipe};
@@ -19,22 +19,36 @@ const HELPER: &str = "/opt/tend/helper";
 /// What one daemon was composed on.
 struct Composed {
     machine: String,
+    world: World,
     install: Install,
     pipe: FakePipe,
     repo: FakeRepo,
 }
 
 /// Stands in for R2: each daemon launches one session on its program, in a folder named after its
-/// machine.
+/// machine, and says when it is up and when it stops.
 #[derive(Default)]
 struct OneSessionEach {
     composed: Mutex<Vec<Composed>>,
+    said: Arc<Mutex<Vec<String>>>,
+}
+
+/// Says its machine's daemon stopped when the daemon's handle is dropped.
+struct Stops {
+    machine: String,
+    said: Arc<Mutex<Vec<String>>>,
+}
+
+impl Drop for Stops {
+    fn drop(&mut self) {
+        self.said.lock().unwrap().push(format!("{} stopped", self.machine));
+    }
 }
 
 impl Harness for OneSessionEach {
-    fn compose(&self, _: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle> {
+    fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle> {
         let machine = fakes.machine.to_string();
-        self.composed.lock().unwrap().push(Composed { machine: machine.clone(), install, pipe: fakes.pipe.clone(), repo: fakes.repo.clone() });
+        self.composed.lock().unwrap().push(Composed { machine: machine.clone(), world: w, install, pipe: fakes.pipe.clone(), repo: fakes.repo.clone() });
         async move {
             let plan = LaunchPlan {
                 cwd: PathBuf::from("/work").join(&machine),
@@ -51,7 +65,8 @@ impl Harness for OneSessionEach {
                 resume: None,
             };
             let running = fakes.program.launch(plan).await.unwrap();
-            DaemonHandle(Box::new(running))
+            self.said.lock().unwrap().push(format!("{machine} up"));
+            DaemonHandle(Box::new((running, Stops { machine, said: self.said.clone() })))
         }
         .boxed()
     }
@@ -72,7 +87,8 @@ fn one_composes_the_macs_daemon_and_two_adds_the_devboxs_each_on_its_own_socket(
 
 #[test]
 fn two_daemons_keep_one_clock_and_each_its_own_files() {
-    let d = Daemons::two(&OneSessionEach::default());
+    let h = OneSessionEach::default();
+    let d = Daemons::two(&h);
     let note = PathBuf::from("/notes/standup.md");
 
     d.clock().advance(Duration::from_secs(90));
@@ -85,7 +101,8 @@ fn two_daemons_keep_one_clock_and_each_its_own_files() {
 
 #[test]
 fn a_daemons_clock_moved_by_the_scenario_wakes_what_another_daemon_sleeps_on() {
-    let d = Daemons::two(&OneSessionEach::default());
+    let h = OneSessionEach::default();
+    let d = Daemons::two(&h);
     let woken = d.world(1).world.timers.sleep_until(d.world(1).world.clock.now() + Duration::from_secs(60));
 
     d.world(0).clock.advance(Duration::from_secs(60));
@@ -96,7 +113,8 @@ fn a_daemons_clock_moved_by_the_scenario_wakes_what_another_daemon_sleeps_on() {
 
 #[test]
 fn every_daemon_of_a_scenario_mints_from_one_id_source() {
-    let d = Daemons::two(&OneSessionEach::default());
+    let h = OneSessionEach::default();
+    let d = Daemons::two(&h);
 
     let minted = [d.world(0).world.ids.mint(), d.world(1).world.ids.mint(), d.world(0).ids.mint(), d.world(1).ids.mint()];
 
@@ -120,7 +138,8 @@ fn a_scenario_scripts_the_pipe_and_the_repository_its_daemons_were_composed_on()
 
 #[test]
 fn each_daemons_sessions_run_on_its_own_program() {
-    let d = Daemons::two(&OneSessionEach::default());
+    let h = OneSessionEach::default();
+    let d = Daemons::two(&h);
 
     let launched = [0, 1].map(|at| d.program(at).launches().iter().map(|plan| plan.cwd.clone()).collect::<Vec<_>>());
 
@@ -128,16 +147,33 @@ fn each_daemons_sessions_run_on_its_own_program() {
 }
 
 #[test]
+fn a_handover_composes_a_newcomer_on_the_machine_and_install_and_stops_the_old_daemon_once_the_newcomer_is_up() {
+    let h = OneSessionEach::default();
+    let mut d = Daemons::two(&h);
+    let note = PathBuf::from("/notes/standup.md");
+    futures::executor::block_on(d.world(1).files.write_atomic(&note, Bytes::from_static(b"refunds"))).unwrap();
+
+    futures::executor::block_on(steps::hand_over(&mut d, 1));
+
+    let composed = h.composed.lock().unwrap();
+    assert_eq!(*h.said.lock().unwrap(), ["mac up", "devbox up", "devbox up", "devbox stopped"]);
+    assert_eq!((composed[2].machine.as_str(), &composed[2].install), ("devbox", &composed[1].install));
+    assert!(futures::executor::block_on(composed[2].world.files.read(&note)).is_ok(), "the newcomer runs on the devbox's own files");
+    assert_eq!(d.program(1).launches().len(), 2, "the newcomer launches on the devbox's own program");
+}
+
+#[test]
 #[should_panic(expected = "this scenario has 1 daemon(s), not 2")]
 fn a_one_daemon_scenario_has_no_second_client() {
-    let d = Daemons::one(&OneSessionEach::default());
+    let h = OneSessionEach::default();
+    let d = Daemons::one(&h);
 
     d.client(1);
 }
 
 static PROBED: AtomicUsize = AtomicUsize::new(0);
 
-fn probe(d: &mut Daemons) -> BoxFuture<'_, ()> {
+fn probe<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
     async move {
         let launched = d.program(1).launches().len();
         PROBED.fetch_add(launched, Ordering::SeqCst);
