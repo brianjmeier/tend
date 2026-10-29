@@ -1,0 +1,258 @@
+//! The world's edge: clock, timers, ids, processes and process groups, files and HTTP, each a port
+//! code receives, never reaches for. `World::fake()` drives them by hand; `World::real()` (feature
+//! `real`) is bound once, in a composition root. `contract` holds the one suite both pass. `Install`
+//! is the Rust app's identity, which shares no path, label or port with the TS app.
+
+pub mod contract;
+mod fake;
+mod install;
+#[cfg(feature = "real")]
+mod real;
+
+use std::fmt;
+use std::io;
+use std::ops::Add;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub use bytes::Bytes;
+pub use fake::{FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, Script, SeqIds};
+pub use futures::future::BoxFuture;
+pub use install::{BundleId, Install, Ports, Version};
+
+/// A wall-clock moment, the same type the wire carries.
+pub type At = jiff::Timestamp;
+
+/// A monotonic moment: how long after its clock began. Only a `Clock` makes one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Instant(Duration);
+
+impl Instant {
+    /// How long after `earlier` this is; zero when `earlier` is later.
+    pub fn since(self, earlier: Instant) -> Duration {
+        self.0.saturating_sub(earlier.0)
+    }
+}
+
+impl Add<Duration> for Instant {
+    type Output = Instant;
+    fn add(self, d: Duration) -> Instant {
+        Instant(self.0.saturating_add(d))
+    }
+}
+
+pub trait Clock: Send + Sync {
+    fn now(&self) -> Instant;
+    fn wall(&self) -> At;
+}
+
+pub trait Timers: Send + Sync {
+    /// Resolves once the clock reaches `at`; at once when it already has.
+    fn sleep_until(&self, at: Instant) -> BoxFuture<'static, ()>;
+}
+
+/// A freshly minted id. Every one passes the wire's id grammar.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Id(String);
+
+impl Id {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Id {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+pub trait Ids: Send + Sync {
+    fn mint(&self) -> Id;
+}
+
+/// A program to run. The child gets exactly `env`, nothing inherited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Vec<(String, String)>,
+    pub stdin: Bytes,
+}
+
+impl Command {
+    pub fn new(program: impl Into<PathBuf>, cwd: impl Into<PathBuf>) -> Command {
+        Command { program: program.into(), args: Vec::new(), cwd: cwd.into(), env: Vec::new(), stdin: Bytes::new() }
+    }
+
+    #[must_use]
+    pub fn args<I: IntoIterator<Item = S>, S: Into<String>>(mut self, args: I) -> Command {
+        self.args.extend(args.into_iter().map(Into::into));
+        self
+    }
+
+    #[must_use]
+    pub fn env(mut self, key: impl Into<String>, value: impl Into<String>) -> Command {
+        self.env.push((key.into(), value.into()));
+        self
+    }
+}
+
+/// How a process ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Exit {
+    Code(i32),
+    Signal(i32),
+    /// It never started; the words say why.
+    NotStarted(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Output {
+    pub exit: Exit,
+    pub stdout: Bytes,
+    pub stderr: Bytes,
+}
+
+impl Output {
+    pub fn succeeded(&self) -> bool {
+        self.exit == Exit::Code(0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpawnFault {
+    NotFound(PathBuf),
+    Denied(PathBuf),
+    Other(String),
+}
+
+/// A process group's id (its leader's pid on a real machine).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GroupId(pub u32);
+
+/// What a `Processes` adapter hands a `Group`.
+pub trait GroupHandle: Send {
+    fn wait(&mut self) -> BoxFuture<'_, Exit>;
+    /// Kills every process in the group, without waiting.
+    fn kill_now(&mut self);
+}
+
+/// A running process group. Dropping it kills the whole group, so a group never outlives its owner.
+pub struct Group {
+    id: GroupId,
+    handle: Box<dyn GroupHandle>,
+}
+
+impl Group {
+    pub fn new(id: GroupId, handle: Box<dyn GroupHandle>) -> Group {
+        Group { id, handle }
+    }
+
+    pub fn id(&self) -> GroupId {
+        self.id
+    }
+
+    /// Waits for the group's leader to end.
+    pub async fn wait(&mut self) -> Exit {
+        self.handle.wait().await
+    }
+
+    /// Kills every process in the group and waits for the leader.
+    pub async fn kill(mut self) -> Exit {
+        self.handle.kill_now();
+        self.handle.wait().await
+    }
+}
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        self.handle.kill_now();
+    }
+}
+
+impl fmt::Debug for Group {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Group").field("id", &self.id).finish_non_exhaustive()
+    }
+}
+
+pub trait Processes: Send + Sync {
+    /// Runs a program to its end. A program that cannot start ends `Exit::NotStarted`.
+    fn run(&self, cmd: Command) -> BoxFuture<'_, Output>;
+    /// Starts a program as the leader of a new process group.
+    fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
+}
+
+pub trait Files: Send + Sync {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>>;
+    /// Writes the whole file or nothing, creating missing parent folders.
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>;
+    /// The entries directly inside a folder, sorted.
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>>;
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>>;
+    /// Removes a file, or a folder and everything in it. A path already gone is not an error.
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Method {
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: Method,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Bytes,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Bytes,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HttpFault {
+    /// No connection could be made.
+    Unreachable(String),
+    /// A connection was made and then broke, or the answer could not be read.
+    Broken(String),
+}
+
+pub trait Http: Send + Sync {
+    fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>>;
+}
+
+#[derive(Clone)]
+pub struct World {
+    pub clock: Arc<dyn Clock>,
+    pub timers: Arc<dyn Timers>,
+    pub ids: Arc<dyn Ids>,
+    pub processes: Arc<dyn Processes>,
+    pub files: Arc<dyn Files>,
+    pub http: Arc<dyn Http>,
+}
+
+impl World {
+    /// The real machine. Call it only in a composition root.
+    #[cfg(feature = "real")]
+    pub fn real() -> World {
+        real::world()
+    }
+
+    /// A world driven by hand: a manual clock from `FakeWorld::START`, ids `id-1`, `id-2`, …,
+    /// scripted processes and HTTP, and in-memory files.
+    pub fn fake() -> FakeWorld {
+        FakeWorld::new()
+    }
+}

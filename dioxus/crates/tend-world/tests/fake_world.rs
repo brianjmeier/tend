@@ -1,0 +1,63 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::Path;
+use std::time::Duration;
+
+use futures::FutureExt;
+use tend_world::{Bytes, Command, Exit, FakeWorld, HttpFault, HttpRequest, HttpResponse, Method, Script, World};
+
+// traces: C3 not "Every real-clock or global `sleep` call site in TS"
+#[test]
+fn the_fake_world_moves_only_when_told_and_its_wall_clock_is_its_start_plus_what_was_advanced() {
+    let fake = World::fake();
+    assert_eq!(fake.world.clock.wall(), FakeWorld::START);
+    let mut sleep = fake.world.timers.sleep_until(fake.world.clock.now() + Duration::from_secs(60));
+    assert_eq!(fake.clock.sleeping(), 1);
+
+    fake.clock.advance(Duration::from_secs(59));
+    assert!((&mut sleep).now_or_never().is_none(), "a sleep woke a second early");
+    fake.clock.advance(Duration::from_secs(1));
+    assert!(sleep.now_or_never().is_some(), "a sleep did not wake at its moment");
+    assert_eq!(fake.world.clock.wall(), FakeWorld::START.checked_add(Duration::from_secs(60)).unwrap());
+    assert_eq!(fake.clock.sleeping(), 0);
+}
+
+#[test]
+fn ids_count_up_from_one() {
+    let fake = World::fake();
+    assert_eq!([fake.world.ids.mint().to_string(), fake.world.ids.mint().to_string()], ["id-1", "id-2"]);
+}
+
+#[tokio::test]
+async fn a_dropped_group_is_gone_and_a_group_ended_by_its_script_says_how() {
+    let fake = World::fake();
+    fake.processes.script("/bin/agent", Script::Runs);
+    let group = fake.world.processes.group(Command::new("/bin/agent", "/work")).await.unwrap();
+    assert_eq!(fake.processes.live(), vec![group.id()]);
+    drop(group);
+    assert!(fake.processes.live().is_empty(), "a dropped group kept running");
+
+    let mut running = fake.world.processes.group(Command::new("/bin/agent", "/work")).await.unwrap();
+    fake.processes.end(running.id(), Exit::Code(3));
+    assert_eq!(running.wait().await, Exit::Code(3));
+    assert_eq!(fake.processes.ran().len(), 2);
+}
+
+#[tokio::test]
+async fn scripted_http_answers_each_script_once_in_order() {
+    let fake = World::fake();
+    let answer = |status| Ok(HttpResponse { status, headers: Vec::new(), body: Bytes::new() });
+    fake.http.respond(Method::Get, "https://api/x", answer(503));
+    fake.http.respond(Method::Get, "https://api/x", answer(200));
+    let get = || HttpRequest { method: Method::Get, url: "https://api/x".into(), headers: Vec::new(), body: Bytes::new() };
+    assert_eq!(fake.world.http.send(get()).await.unwrap().status, 503);
+    assert_eq!(fake.world.http.send(get()).await.unwrap().status, 200);
+    assert!(matches!(fake.world.http.send(get()).await, Err(HttpFault::Unreachable(_))));
+}
+
+#[tokio::test]
+async fn in_memory_files_refuse_to_write_through_a_file() {
+    let fake = World::fake();
+    fake.world.files.write_atomic(Path::new("/a"), Bytes::from_static(b"file")).await.unwrap();
+    assert!(fake.world.files.write_atomic(Path::new("/a/b"), Bytes::new()).await.is_err());
+}

@@ -1,0 +1,246 @@
+//! The real machine, on tokio. The one place that reads the clock, sleeps, spawns, touches files
+//! and opens connections; everything else receives these through `World`.
+
+use std::io;
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::process::{ExitStatus, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use futures::FutureExt;
+use rustix::process::{Pid, Signal, kill_process_group};
+use tokio::io::AsyncWriteExt;
+
+use crate::{
+    At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
+    Output, Processes, SpawnFault, Timers, World,
+};
+
+pub(crate) fn world() -> World {
+    let time = Arc::new(RealTime { origin: std::time::Instant::now() });
+    World {
+        clock: time.clone(),
+        timers: time,
+        ids: Arc::new(RealIds),
+        processes: Arc::new(RealProcesses),
+        files: Arc::new(RealFiles { written: AtomicU64::new(0) }),
+        http: Arc::new(RealHttp { client: reqwest::Client::new() }),
+    }
+}
+
+struct RealTime {
+    origin: std::time::Instant,
+}
+
+impl Clock for RealTime {
+    fn now(&self) -> Instant {
+        Instant(self.origin.elapsed())
+    }
+
+    fn wall(&self) -> At {
+        At::now()
+    }
+}
+
+impl Timers for RealTime {
+    fn sleep_until(&self, at: Instant) -> BoxFuture<'static, ()> {
+        // tokio rounds a deadline up to its next tick, so a moment already reached is answered here.
+        if at <= self.now() {
+            return futures::future::ready(()).boxed();
+        }
+        tokio::time::sleep_until(tokio::time::Instant::from_std(self.origin + at.0)).boxed()
+    }
+}
+
+struct RealIds;
+
+impl Ids for RealIds {
+    fn mint(&self) -> Id {
+        Id(uuid::Uuid::new_v4().to_string())
+    }
+}
+
+struct RealProcesses;
+
+fn command(cmd: &Command) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(&cmd.program);
+    command.args(&cmd.args).current_dir(&cmd.cwd).env_clear().envs(cmd.env.iter().map(|(k, v)| (k, v)));
+    command
+}
+
+fn exit_of(status: ExitStatus) -> Exit {
+    match (status.code(), status.signal()) {
+        (Some(code), _) => Exit::Code(code),
+        (None, Some(signal)) => Exit::Signal(signal),
+        (None, None) => Exit::NotStarted(format!("ended with no code or signal: {status}")),
+    }
+}
+
+fn fault_of(program: &Path, error: &io::Error) -> SpawnFault {
+    match error.kind() {
+        io::ErrorKind::NotFound => SpawnFault::NotFound(program.to_path_buf()),
+        io::ErrorKind::PermissionDenied => SpawnFault::Denied(program.to_path_buf()),
+        _ => SpawnFault::Other(format!("{}: {error}", program.display())),
+    }
+}
+
+async fn run(cmd: Command) -> Output {
+    let not_started = |why: String| Output { exit: Exit::NotStarted(why), stdout: Bytes::new(), stderr: Bytes::new() };
+    let spawned = command(&cmd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn();
+    let mut child = match spawned {
+        Ok(child) => child,
+        Err(error) => return not_started(format!("{}: {error}", cmd.program.display())),
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        // A program that exits without reading its input is not a failure to run it.
+        let _ = stdin.write_all(&cmd.stdin).await;
+    }
+    match child.wait_with_output().await {
+        Ok(output) => Output { exit: exit_of(output.status), stdout: Bytes::from(output.stdout), stderr: Bytes::from(output.stderr) },
+        Err(error) => not_started(format!("{}: {error}", cmd.program.display())),
+    }
+}
+
+struct RealGroup {
+    child: tokio::process::Child,
+    leader: Option<Pid>,
+}
+
+impl GroupHandle for RealGroup {
+    fn wait(&mut self) -> BoxFuture<'_, Exit> {
+        async move {
+            match self.child.wait().await {
+                Ok(status) => exit_of(status),
+                Err(error) => Exit::NotStarted(format!("lost the group: {error}")),
+            }
+        }
+        .boxed()
+    }
+
+    fn kill_now(&mut self) {
+        if let Some(leader) = self.leader {
+            // A group already gone answers ESRCH, which is the outcome asked for.
+            let _ = kill_process_group(leader, Signal::KILL);
+        }
+    }
+}
+
+impl Processes for RealProcesses {
+    fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
+        run(cmd).boxed()
+    }
+
+    fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>> {
+        async move {
+            let spawned = command(&cmd).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+            let child = spawned.map_err(|error| fault_of(&cmd.program, &error))?;
+            let pid = child.id().ok_or_else(|| SpawnFault::Other(format!("{} ended before it had a pid", cmd.program.display())))?;
+            let leader = i32::try_from(pid).ok().and_then(Pid::from_raw);
+            Ok(Group::new(GroupId(pid), Box::new(RealGroup { child, leader })))
+        }
+        .boxed()
+    }
+}
+
+struct RealFiles {
+    written: AtomicU64,
+}
+
+async fn remove(p: PathBuf) -> io::Result<()> {
+    let removed = match tokio::fs::symlink_metadata(&p).await {
+        Ok(meta) if meta.is_dir() => tokio::fs::remove_dir_all(&p).await,
+        Ok(_) => tokio::fs::remove_file(&p).await,
+        Err(error) => Err(error),
+    };
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
+impl Files for RealFiles {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
+        let p = p.to_path_buf();
+        async move { tokio::fs::read(p).await.map(Bytes::from) }.boxed()
+    }
+
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        let p = p.to_path_buf();
+        let n = self.written.fetch_add(1, Ordering::Relaxed);
+        async move {
+            let parent = p.parent().ok_or_else(|| io::Error::other(format!("{} has no folder", p.display())))?;
+            tokio::fs::create_dir_all(parent).await?;
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let draft = parent.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
+            let written = async {
+                tokio::fs::write(&draft, &b).await?;
+                tokio::fs::rename(&draft, &p).await
+            }
+            .await;
+            if written.is_err() {
+                let _ = tokio::fs::remove_file(&draft).await;
+            }
+            written
+        }
+        .boxed()
+    }
+
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
+        let p = p.to_path_buf();
+        async move {
+            let mut entries = tokio::fs::read_dir(p).await?;
+            let mut listed = Vec::new();
+            while let Some(entry) = entries.next_entry().await? {
+                listed.push(entry.path());
+            }
+            listed.sort();
+            Ok(listed)
+        }
+        .boxed()
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        let (from, to) = (from.to_path_buf(), to.to_path_buf());
+        async move { tokio::fs::rename(from, to).await }.boxed()
+    }
+
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        remove(p.to_path_buf()).boxed()
+    }
+}
+
+struct RealHttp {
+    client: reqwest::Client,
+}
+
+fn method_of(method: Method) -> reqwest::Method {
+    match method {
+        Method::Get => reqwest::Method::GET,
+        Method::Post => reqwest::Method::POST,
+        Method::Put => reqwest::Method::PUT,
+        Method::Patch => reqwest::Method::PATCH,
+        Method::Delete => reqwest::Method::DELETE,
+    }
+}
+
+fn http_fault(error: &reqwest::Error) -> HttpFault {
+    if error.is_connect() { HttpFault::Unreachable(error.to_string()) } else { HttpFault::Broken(error.to_string()) }
+}
+
+impl Http for RealHttp {
+    fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>> {
+        async move {
+            let mut builder = self.client.request(method_of(req.method), &req.url).body(req.body);
+            for (name, value) in &req.headers {
+                builder = builder.header(name, value);
+            }
+            let response = builder.send().await.map_err(|error| http_fault(&error))?;
+            let status = response.status().as_u16();
+            let headers = response.headers().iter().map(|(name, value)| (name.to_string(), String::from_utf8_lossy(value.as_bytes()).into_owned())).collect();
+            let body = response.bytes().await.map_err(|error| http_fault(&error))?;
+            Ok(HttpResponse { status, headers, body })
+        }
+        .boxed()
+    }
+}

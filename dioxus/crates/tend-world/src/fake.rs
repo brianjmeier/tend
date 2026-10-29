@@ -1,0 +1,414 @@
+//! The world driven by hand. Time moves only by `ManualClock::advance`; processes and HTTP answer
+//! only what a test scripted; files live in memory.
+
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use futures::FutureExt;
+use futures::channel::oneshot;
+
+use crate::{
+    At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
+    Output, Processes, SpawnFault, Timers, World,
+};
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A clock and its timers, moved only by `advance`.
+#[derive(Clone)]
+pub struct ManualClock {
+    state: Arc<Mutex<ClockState>>,
+}
+
+struct ClockState {
+    start: At,
+    elapsed: Duration,
+    sleepers: Vec<(Duration, oneshot::Sender<()>)>,
+}
+
+impl ManualClock {
+    pub fn starting_at(start: At) -> ManualClock {
+        ManualClock { state: Arc::new(Mutex::new(ClockState { start, elapsed: Duration::ZERO, sleepers: Vec::new() })) }
+    }
+
+    /// Moves time on and wakes every sleep now due.
+    pub fn advance(&self, by: Duration) {
+        let due = {
+            let mut state = lock(&self.state);
+            state.elapsed = state.elapsed.saturating_add(by);
+            let now = state.elapsed;
+            let (due, waiting) = std::mem::take(&mut state.sleepers).into_iter().partition(|(at, _)| *at <= now);
+            state.sleepers = waiting;
+            due
+        };
+        for (_, wake) in due {
+            let _ = wake.send(());
+        }
+    }
+
+    /// How many sleeps wait for a later moment.
+    pub fn sleeping(&self) -> usize {
+        lock(&self.state).sleepers.len()
+    }
+}
+
+impl Clock for ManualClock {
+    fn now(&self) -> Instant {
+        Instant(lock(&self.state).elapsed)
+    }
+
+    fn wall(&self) -> At {
+        let state = lock(&self.state);
+        state.start.checked_add(state.elapsed).unwrap_or(At::MAX)
+    }
+}
+
+impl Timers for ManualClock {
+    fn sleep_until(&self, at: Instant) -> BoxFuture<'static, ()> {
+        let mut state = lock(&self.state);
+        if at.0 <= state.elapsed {
+            return futures::future::ready(()).boxed();
+        }
+        let (wake, woken) = oneshot::channel();
+        state.sleepers.push((at.0, wake));
+        async move {
+            // A clock dropped before the moment never wakes the sleep: time did not pass.
+            if woken.await.is_err() {
+                futures::future::pending::<()>().await;
+            }
+        }
+        .boxed()
+    }
+}
+
+/// Ids `id-1`, `id-2`, … in order.
+#[derive(Default)]
+pub struct SeqIds {
+    next: AtomicU64,
+}
+
+impl Ids for SeqIds {
+    fn mint(&self) -> Id {
+        Id(format!("id-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1))
+    }
+}
+
+/// What a scripted program does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Script {
+    /// Ends at once with this output.
+    Ends(Output),
+    /// Runs until it is killed or a test ends it; `run` on it never returns.
+    Runs,
+}
+
+/// Programs that do only what a test scripted, recording each command they were given.
+#[derive(Default)]
+pub struct FakeProcesses {
+    state: Arc<Mutex<ProcessState>>,
+}
+
+#[derive(Default)]
+struct ProcessState {
+    scripts: HashMap<PathBuf, Script>,
+    ran: Vec<Command>,
+    groups: BTreeMap<GroupId, GroupState>,
+    next_group: u32,
+}
+
+#[derive(Default)]
+struct GroupState {
+    exit: Option<Exit>,
+    waiters: Vec<oneshot::Sender<Exit>>,
+}
+
+const KILLED: i32 = 9;
+
+impl FakeProcesses {
+    pub fn script(&self, program: impl Into<PathBuf>, script: Script) {
+        lock(&self.state).scripts.insert(program.into(), script);
+    }
+
+    /// Every command run or started, in order.
+    pub fn ran(&self) -> Vec<Command> {
+        lock(&self.state).ran.clone()
+    }
+
+    /// The groups still running.
+    pub fn live(&self) -> Vec<GroupId> {
+        lock(&self.state).groups.iter().filter(|(_, group)| group.exit.is_none()).map(|(id, _)| *id).collect()
+    }
+
+    /// A running group's leader ends with `exit`.
+    pub fn end(&self, group: GroupId, exit: Exit) {
+        finish(&self.state, group, exit);
+    }
+
+    fn started(&self, cmd: Command) -> Option<Script> {
+        let mut state = lock(&self.state);
+        let script = state.scripts.get(&cmd.program).cloned();
+        state.ran.push(cmd);
+        script
+    }
+}
+
+fn finish(state: &Mutex<ProcessState>, group: GroupId, exit: Exit) {
+    let waiters = {
+        let mut state = lock(state);
+        let Some(entry) = state.groups.get_mut(&group) else { return };
+        if entry.exit.is_some() {
+            return;
+        }
+        entry.exit = Some(exit.clone());
+        std::mem::take(&mut entry.waiters)
+    };
+    for waiter in waiters {
+        let _ = waiter.send(exit.clone());
+    }
+}
+
+struct FakeGroup {
+    id: GroupId,
+    state: Arc<Mutex<ProcessState>>,
+}
+
+impl GroupHandle for FakeGroup {
+    fn wait(&mut self) -> BoxFuture<'_, Exit> {
+        let ended = {
+            let mut state = lock(&self.state);
+            match state.groups.get_mut(&self.id) {
+                Some(GroupState { exit: Some(exit), .. }) => Ok(exit.clone()),
+                Some(group) => {
+                    let (tell, told) = oneshot::channel();
+                    group.waiters.push(tell);
+                    Err(told)
+                }
+                None => Ok(Exit::Signal(KILLED)),
+            }
+        };
+        async move {
+            match ended {
+                Ok(exit) => exit,
+                Err(told) => told.await.unwrap_or(Exit::Signal(KILLED)),
+            }
+        }
+        .boxed()
+    }
+
+    fn kill_now(&mut self) {
+        finish(&self.state, self.id, Exit::Signal(KILLED));
+    }
+}
+
+impl Processes for FakeProcesses {
+    fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
+        let program = cmd.program.clone();
+        match self.started(cmd) {
+            Some(Script::Ends(output)) => futures::future::ready(output).boxed(),
+            Some(Script::Runs) => futures::future::pending().boxed(),
+            None => futures::future::ready(Output {
+                exit: Exit::NotStarted(format!("no program at {}", program.display())),
+                stdout: Bytes::new(),
+                stderr: Bytes::new(),
+            })
+            .boxed(),
+        }
+    }
+
+    fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>> {
+        let program = cmd.program.clone();
+        let Some(script) = self.started(cmd) else { return futures::future::ready(Err(SpawnFault::NotFound(program))).boxed() };
+        let id = {
+            let mut state = lock(&self.state);
+            state.next_group += 1;
+            let id = GroupId(state.next_group);
+            let exit = match script {
+                Script::Ends(output) => Some(output.exit),
+                Script::Runs => None,
+            };
+            state.groups.insert(id, GroupState { exit, waiters: Vec::new() });
+            id
+        };
+        let group = Group::new(id, Box::new(FakeGroup { id, state: self.state.clone() }));
+        futures::future::ready(Ok(group)).boxed()
+    }
+}
+
+/// Files in memory, folders included, behaving as the real file system does for the port.
+#[derive(Default)]
+pub struct MemFiles {
+    entries: Mutex<BTreeMap<PathBuf, Entry>>,
+}
+
+#[derive(Clone)]
+enum Entry {
+    File(Bytes),
+    Folder,
+}
+
+fn not_found(p: &Path) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("{} does not exist", p.display()))
+}
+
+fn other(p: &Path, why: &str) -> io::Error {
+    io::Error::other(format!("{}: {why}", p.display()))
+}
+
+impl MemFiles {
+    fn write(&self, p: &Path, b: Bytes) -> io::Result<()> {
+        let mut entries = lock(&self.entries);
+        for folder in p.ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()) {
+            match entries.get(folder) {
+                Some(Entry::File(_)) => return Err(other(folder, "is a file")),
+                Some(Entry::Folder) => {}
+                None => {
+                    entries.insert(folder.to_path_buf(), Entry::Folder);
+                }
+            }
+        }
+        if let Some(Entry::Folder) = entries.get(p) {
+            return Err(other(p, "is a folder"));
+        }
+        entries.insert(p.to_path_buf(), Entry::File(b));
+        Ok(())
+    }
+
+    fn move_tree(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let mut entries = lock(&self.entries);
+        if !entries.contains_key(from) {
+            return Err(not_found(from));
+        }
+        if let Some(parent) = to.parent().filter(|p| !p.as_os_str().is_empty() && *p != Path::new("/"))
+            && !matches!(entries.get(parent), Some(Entry::Folder))
+        {
+            return Err(not_found(parent));
+        }
+        let moving: Vec<PathBuf> = entries.keys().filter(|k| k.starts_with(from)).cloned().collect();
+        for old in moving {
+            if let (Some(entry), Ok(rest)) = (entries.remove(&old), old.strip_prefix(from)) {
+                let new = if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) };
+                entries.insert(new, entry);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Files for MemFiles {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
+        let read = match lock(&self.entries).get(p) {
+            Some(Entry::File(bytes)) => Ok(bytes.clone()),
+            Some(Entry::Folder) => Err(other(p, "is a folder")),
+            None => Err(not_found(p)),
+        };
+        futures::future::ready(read).boxed()
+    }
+
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(self.write(p, b)).boxed()
+    }
+
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
+        let entries = lock(&self.entries);
+        let listed = match entries.get(p) {
+            Some(Entry::Folder) => Ok(entries.keys().filter(|k| k.parent() == Some(p)).cloned().collect()),
+            Some(Entry::File(_)) => Err(other(p, "is a file")),
+            None => Err(not_found(p)),
+        };
+        futures::future::ready(listed).boxed()
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(self.move_tree(from, to)).boxed()
+    }
+
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        lock(&self.entries).retain(|k, _| !k.starts_with(p));
+        futures::future::ready(Ok(())).boxed()
+    }
+}
+
+/// HTTP that answers only what a test scripted, each scripted answer once, in order.
+#[derive(Default)]
+pub struct FakeHttp {
+    state: Mutex<HttpState>,
+}
+
+#[derive(Default)]
+struct HttpState {
+    answers: HashMap<(Method, String), VecDeque<Result<HttpResponse, HttpFault>>>,
+    sent: Vec<HttpRequest>,
+}
+
+impl FakeHttp {
+    pub fn respond(&self, method: Method, url: impl Into<String>, answer: Result<HttpResponse, HttpFault>) {
+        lock(&self.state).answers.entry((method, url.into())).or_default().push_back(answer);
+    }
+
+    /// Every request sent, in order.
+    pub fn sent(&self) -> Vec<HttpRequest> {
+        lock(&self.state).sent.clone()
+    }
+}
+
+impl Http for FakeHttp {
+    fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>> {
+        let mut state = lock(&self.state);
+        let key = (req.method, req.url.clone());
+        let answer = state
+            .answers
+            .get_mut(&key)
+            .and_then(VecDeque::pop_front)
+            .unwrap_or_else(|| Err(HttpFault::Unreachable(format!("nothing answers {:?} {}", key.0, key.1))));
+        state.sent.push(req);
+        futures::future::ready(answer).boxed()
+    }
+}
+
+/// `World::fake()`: the world and a handle on each fake in it.
+pub struct FakeWorld {
+    pub world: World,
+    pub clock: ManualClock,
+    pub ids: Arc<SeqIds>,
+    pub processes: Arc<FakeProcesses>,
+    pub files: Arc<MemFiles>,
+    pub http: Arc<FakeHttp>,
+}
+
+impl FakeWorld {
+    /// Where every fake clock starts: 2026-01-05T09:00:00Z.
+    pub const START: At = At::constant(1_767_603_600, 0);
+
+    pub fn new() -> FakeWorld {
+        FakeWorld::starting_at(FakeWorld::START)
+    }
+
+    pub fn starting_at(start: At) -> FakeWorld {
+        let clock = ManualClock::starting_at(start);
+        let ids = Arc::new(SeqIds::default());
+        let processes = Arc::new(FakeProcesses::default());
+        let files = Arc::new(MemFiles::default());
+        let http = Arc::new(FakeHttp::default());
+        let world = World {
+            clock: Arc::new(clock.clone()),
+            timers: Arc::new(clock.clone()),
+            ids: ids.clone(),
+            processes: processes.clone(),
+            files: files.clone(),
+            http: http.clone(),
+        };
+        FakeWorld { world, clock, ids, processes, files, http }
+    }
+}
+
+impl Default for FakeWorld {
+    fn default() -> Self {
+        FakeWorld::new()
+    }
+}

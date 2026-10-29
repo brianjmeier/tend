@@ -1,0 +1,69 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::Path;
+
+use http_body_util::BodyExt;
+use tend_world::contract::{self, Programs};
+use tend_world::{Bytes, Exit, HttpResponse, Method, Output, Script, World};
+
+fn printed(text: &'static str) -> Script {
+    Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() })
+}
+
+fn ok(body: &'static str) -> Result<HttpResponse, tend_world::HttpFault> {
+    Ok(HttpResponse { status: 200, headers: Vec::new(), body: Bytes::from_static(body.as_bytes()) })
+}
+
+#[tokio::test]
+async fn the_fake_world_keeps_the_contract() {
+    let fake = World::fake();
+    let clock = fake.clock.clone();
+    contract::time(&*fake.world.clock, &*fake.world.timers, async |by| clock.advance(by)).await;
+    contract::ids(&*fake.world.ids);
+
+    fake.processes.script("/bin/echo", printed("hello\n"));
+    fake.processes.script("/usr/bin/env", printed("TEND_ONLY=this\n"));
+    fake.processes.script("/bin/sleep", Script::Runs);
+    let programs = Programs { echo: Path::new("/bin/echo"), env: Path::new("/usr/bin/env"), sleep: Path::new("/bin/sleep"), missing: Path::new("/nope") };
+    contract::processes(&*fake.world.processes, Path::new("/work"), programs).await;
+
+    contract::files(&*fake.world.files, Path::new("/root")).await;
+
+    fake.http.respond(Method::Get, "http://fake/ping", ok("pong"));
+    fake.http.respond(Method::Post, "http://fake/echo", ok("hi"));
+    contract::http(&*fake.world.http, "http://fake", "http://nowhere").await;
+}
+
+/// A loopback server: `GET /ping` answers `pong`, anything else echoes its body.
+async fn serve() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let service = hyper::service::service_fn(|req: hyper::Request<hyper::body::Incoming>| async move {
+                    let body = if req.uri().path() == "/ping" { Bytes::from_static(b"pong") } else { req.into_body().collect().await?.to_bytes() };
+                    Ok::<_, hyper::Error>(hyper::Response::new(http_body_util::Full::new(body)))
+                });
+                let _ = hyper::server::conn::http1::Builder::new().serve_connection(hyper_util::rt::TokioIo::new(stream), service).await;
+            });
+        }
+    });
+    format!("http://{address}")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_real_world_keeps_the_contract() {
+    let world = World::real();
+    contract::time(&*world.clock, &*world.timers, async |by| tokio::time::sleep(by).await).await;
+    contract::ids(&*world.ids);
+
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing");
+    let programs = Programs { echo: Path::new("/bin/echo"), env: Path::new("/usr/bin/env"), sleep: Path::new("/bin/sleep"), missing: &missing };
+    contract::processes(&*world.processes, dir.path(), programs).await;
+
+    contract::files(&*world.files, &dir.path().join("files")).await;
+
+    contract::http(&*world.http, &serve().await, "http://127.0.0.1:9").await;
+}

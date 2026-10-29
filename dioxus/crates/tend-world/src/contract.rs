@@ -1,0 +1,90 @@
+//! The one contract every adapter of each port passes, the fake and the real one alike. Each suite
+//! panics with what broke, so a failing adapter's test says which promise it did not keep.
+// A contract suite's job is to fail loudly; unwrapping is how it reports.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::BTreeSet;
+use std::io;
+use std::path::Path;
+use std::time::Duration;
+
+use futures::FutureExt;
+
+use crate::{Bytes, Clock, Command, Exit, Files, Http, HttpFault, HttpRequest, Ids, Method, Processes, SpawnFault, Timers};
+
+const STEP: Duration = Duration::from_millis(20);
+
+/// Time: the clock never runs backwards, a sleep until now resolves at once, a later one only once
+/// that much time has passed. `pass` lets the given amount of time pass.
+pub async fn time(clock: &dyn Clock, timers: &dyn Timers, pass: impl AsyncFn(Duration)) {
+    let (start, wall) = (clock.now(), clock.wall());
+    assert!(timers.sleep_until(start).now_or_never().is_some(), "a sleep until now did not resolve at once");
+    let mut later = timers.sleep_until(start + STEP);
+    assert!((&mut later).now_or_never().is_none(), "a sleep resolved before its moment");
+    pass(STEP).await;
+    later.await;
+    assert!(clock.now().since(start) >= STEP, "the clock did not move with the time that passed");
+    assert!(clock.wall() >= wall, "the wall clock ran backwards");
+}
+
+/// Ids: every one minted is new.
+pub fn ids(ids: &dyn Ids) {
+    let minted: BTreeSet<_> = (0..100).map(|_| ids.mint()).collect();
+    assert_eq!(minted.len(), 100, "an id was minted twice");
+}
+
+/// Processes, given the programs this suite runs: `echo` prints its arguments, `env` prints its
+/// environment, `sleep` runs until killed, and `missing` does not exist.
+pub struct Programs<'a> {
+    pub echo: &'a Path,
+    pub env: &'a Path,
+    pub sleep: &'a Path,
+    pub missing: &'a Path,
+}
+
+pub async fn processes(p: &dyn Processes, cwd: &Path, programs: Programs<'_>) {
+    let echoed = p.run(Command::new(programs.echo, cwd).args(["hello"])).await;
+    assert!(echoed.succeeded(), "echo did not succeed: {echoed:?}");
+    assert_eq!(echoed.stdout, Bytes::from_static(b"hello\n"));
+
+    let env = p.run(Command::new(programs.env, cwd).env("TEND_ONLY", "this")).await;
+    assert_eq!(env.stdout, Bytes::from_static(b"TEND_ONLY=this\n"), "the child saw an environment it was not given");
+
+    let missing = p.run(Command::new(programs.missing, cwd)).await;
+    assert!(matches!(missing.exit, Exit::NotStarted(_)), "a missing program ran: {missing:?}");
+    assert!(matches!(p.group(Command::new(programs.missing, cwd)).await, Err(SpawnFault::NotFound(_))));
+
+    let group = p.group(Command::new(programs.sleep, cwd).args(["30"])).await.expect("sleep did not start");
+    assert!(matches!(group.kill().await, Exit::Signal(9)), "a killed group did not end by its signal");
+}
+
+/// Files, inside `root` (an empty folder the suite may fill).
+pub async fn files(files: &dyn Files, root: &Path) {
+    let note = root.join("a/b/note.txt");
+    files.write_atomic(&note, Bytes::from_static(b"one")).await.expect("write into missing folders");
+    files.write_atomic(&note, Bytes::from_static(b"two")).await.expect("overwrite");
+    assert_eq!(files.read(&note).await.unwrap(), Bytes::from_static(b"two"));
+    files.write_atomic(&root.join("a/c.txt"), Bytes::from_static(b"c")).await.unwrap();
+    assert_eq!(files.list(&root.join("a")).await.unwrap(), vec![root.join("a/b"), root.join("a/c.txt")]);
+
+    files.rename(&root.join("a/b"), &root.join("a/moved")).await.expect("rename a folder");
+    assert_eq!(files.read(&root.join("a/moved/note.txt")).await.unwrap(), Bytes::from_static(b"two"));
+    assert_eq!(files.read(&note).await.unwrap_err().kind(), io::ErrorKind::NotFound);
+    assert_eq!(files.rename(&root.join("nothing"), &root.join("x")).await.unwrap_err().kind(), io::ErrorKind::NotFound);
+
+    files.remove(&root.join("a/c.txt")).await.expect("remove a file");
+    files.remove(&root.join("a")).await.expect("remove a folder and its contents");
+    files.remove(&root.join("a")).await.expect("removing what is gone is not an error");
+    assert_eq!(files.list(&root.join("a")).await.unwrap_err().kind(), io::ErrorKind::NotFound);
+}
+
+/// HTTP, against a server at `base` that answers `GET /ping` with 200 `pong` and echoes the body of
+/// `POST /echo`; nothing listens at `unreachable`.
+pub async fn http(h: &dyn Http, base: &str, unreachable: &str) {
+    let get = |url: String| HttpRequest { method: Method::Get, url, headers: Vec::new(), body: Bytes::new() };
+    let pong = h.send(get(format!("{base}/ping"))).await.expect("ping");
+    assert_eq!((pong.status, pong.body), (200, Bytes::from_static(b"pong")));
+    let echo = HttpRequest { method: Method::Post, url: format!("{base}/echo"), headers: vec![("x-tend".into(), "1".into())], body: Bytes::from_static(b"hi") };
+    assert_eq!(h.send(echo).await.expect("echo").body, Bytes::from_static(b"hi"));
+    assert!(matches!(h.send(get(format!("{unreachable}/ping"))).await, Err(HttpFault::Unreachable(_))), "an unreachable host answered");
+}
