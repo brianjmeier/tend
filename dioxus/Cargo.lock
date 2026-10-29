@@ -5601,6 +5601,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-worktrees"
+version = "0.0.0"
+dependencies = [
+ "tend-repo",
+ "tend-wire",
+ "tokio",
+]
+
+[[package]]
 name = "tend-world"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,15 @@
+[package]
+name = "tend-worktrees"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tend-repo.workspace = true
+tend-wire.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
