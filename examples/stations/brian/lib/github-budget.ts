@@ -1,5 +1,5 @@
 import { isRecord } from "./decode";
-import { isGitHubRead } from "./github-service";
+import { isGitHubRead, isRepeatableGitHubWrite } from "./github-service";
 import { clockOf } from "./text";
 import {
 	DEFAULT_TIMEOUT_MS,
@@ -133,7 +133,7 @@ export const budgetedRunner = (
 		run: async (argv, commandOptions) => {
 			const resting = gate.restingUntil();
 			if (resting !== undefined) throw new Error(restingNote(resting, now()));
-			const attempts = isGitHubRead(argv) ? RETRY_ATTEMPTS : 1;
+			const attempts = isGitHubRead(argv) || isRepeatableGitHubWrite(argv) ? RETRY_ATTEMPTS : 1;
 			const askedMs = commandOptions?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 			const pauseThen = async (attempt: number): Promise<ManagedCommandResult> => {
 				const signal = commandOptions?.signal;
@@ -185,7 +185,9 @@ const TRANSIENT_STDERR =
 const isTransientFailure = (result: ManagedCommandResult): boolean =>
 	TRANSIENT_STDERR.test(`${result.stderr}\n${result.stdout}`);
 
-const afterAttempts = (error: unknown, attempts: number): Error =>
-	error instanceof Error
-		? new Error(`${error.message.replace(/\.$/, "")} (${attempts} attempts).`)
-		: new Error(`gh failed after ${attempts} attempts.`);
+const afterAttempts = (error: unknown, attempts: number): Error => {
+	if (!(error instanceof Error)) return new Error(`gh failed after ${attempts} attempts.`);
+	const timedOut = error.message.match(/^(\S+) timed out after (\d+)ms\.?$/);
+	if (timedOut !== null) return new Error(`${timedOut[1]} timed out ${attempts} times, the last after ${timedOut[2]}ms.`, { cause: error });
+	return new Error(`${error.message.replace(/\.$/, "")} (${attempts} attempts).`, { cause: error });
+};

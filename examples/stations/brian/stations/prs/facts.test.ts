@@ -1,7 +1,7 @@
 import { NO_CLIMB } from "./memory"
 import { expect, test } from "bun:test";
 
-import { factsOf, IN_HOURS, PULL_QUERY, replyOf } from "./facts";
+import { factsOf, IN_HOURS, pullsQueryOf, replyOf } from "./facts";
 import { headOf, type WorldPull } from "./testing/world";
 import { EMPTY_MEMORY } from "./memory";
 import { fingerprintOf } from "./store";
@@ -21,7 +21,7 @@ test("only the adr label makes a PR an ADR PR, however many label pages it has",
 
 test("an incomplete label page fails closed instead of guessing whether the PR is an ADR", () => {
 	expect(labelled(otherLabels.slice(0, 20), true)).toThrow("PR #1 has an incomplete label window");
-	expect(PULL_QUERY).toContain("labels(first: 20) { pageInfo { hasNextPage endCursor }");
+	expect(pullsQueryOf([1])).toContain("labels(first: 20) { pageInfo { hasNextPage endCursor }");
 });
 
 test("native identities distinguish changes, thread replies and queue removals on the same head", () => {

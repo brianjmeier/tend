@@ -21,6 +21,7 @@ export const graphqlArgv = (query: string, strings: Record<string, string | unde
 
 const RATE_LIMITED = /rate limit/i;
 const TRANSIENT = /timed out|\b(502|503|504)\b|Bad Gateway|Service Unavailable|Gateway Time-?out|unexpected EOF|connection reset|i\/o timeout|TLS handshake timeout|dial tcp|no such host|temporarily unavailable|Something went wrong while executing your query/i;
+export const isUnanswered = (said: string): boolean => TRANSIENT.test(said);
 const SIGNED_OUT = /gh auth login|Bad credentials|HTTP 401|not logged in|authentication required|requires authentication/i;
 const NO_PR = /Could not resolve to a PullRequest/i;
 const NO_REPOSITORY = /Could not resolve to a Repository/i;

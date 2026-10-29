@@ -340,3 +340,28 @@ test("with Brian's reviewer rule naming tarun, an agent may request tarun but no
 	expect((await writes.requestReview({ pr: 7, reviewers: ["tarun"] }, "agent", null)).source).toBe("Brian's reviewer rule");
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=tarun"]]);
 });
+
+const lastReply = (comment: { viewerDidAuthor: boolean; body: string; url: string }) => ok({ data: { node: { comments: { nodes: [comment] } } } });
+const replyPosts = (calls: readonly (readonly string[])[]) => writesTo(calls).filter((argv) => restPath(argv).endsWith("/replies"));
+
+test("a reply that timed out but is the thread's last comment, ours, is not posted again", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : named(argv, "LastReply") ? lastReply({ viewerDidAuthor: true, body: "Done.", url: "u901" }) : restPath(argv).endsWith("/replies") ? new Error("gh timed out after 15000ms.") : undefined));
+	const answer = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "Done." }] });
+	expect(answer.results).toEqual([{ threadId: "PRRT_one", ok: true, posted: "u901" }]);
+	expect(replyPosts(calls)).toHaveLength(1);
+});
+
+test("a reply that timed out and is not on its thread is posted once more", async () => {
+	let posts = 0;
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : named(argv, "LastReply") ? lastReply({ viewerDidAuthor: false, body: "Done.", url: "u1" }) : restPath(argv).endsWith("/replies") ? (posts++ === 0 ? new Error("gh timed out after 15000ms.") : ok({ id: 902, html_url: "u902" })) : undefined));
+	const answer = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "Done." }] });
+	expect(answer.results).toEqual([{ threadId: "PRRT_one", ok: true, posted: "u902" }]);
+	expect(replyPosts(calls)).toHaveLength(2);
+});
+
+test("a reply GitHub never answers, and that never lands, says it is safe to call again", async () => {
+	const { writes, calls } = world((argv) => (named(argv, "PrThreads") ? ok(THREADS) : named(argv, "LastReply") ? lastReply({ viewerDidAuthor: true, body: "an older reply", url: "u1" }) : restPath(argv).endsWith("/replies") ? new Error("gh timed out after 15000ms.") : undefined));
+	const answer = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "Done." }] });
+	expect(answer.results).toEqual([{ threadId: "PRRT_one", ok: false, why: "GitHub did not answer 3 times for the reply on pull request #7 in acme/widgets, and it is not on the thread, so it is safe to call again." }]);
+	expect(replyPosts(calls)).toHaveLength(3);
+});

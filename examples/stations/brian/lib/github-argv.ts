@@ -33,6 +33,47 @@ export const isGitHubRead = (argv: readonly string[]): boolean => {
 	return command !== undefined && READ_COMMANDS.has(command) && sub !== undefined && READ_SUBCOMMANDS.has(sub);
 };
 
+const REPEATABLE_MUTATIONS = new Set([
+	"enablePullRequestAutoMerge",
+	"disablePullRequestAutoMerge",
+	"markPullRequestReadyForReview",
+	"convertPullRequestToDraft",
+	"addLabelsToLabelable",
+	"removeLabelsFromLabelable",
+	"updatePullRequest",
+	"dismissPullRequestReview",
+	"resolveReviewThread",
+	"unresolveReviewThread",
+]);
+const mutationsOf = (query: string): string[] =>
+	[...query.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(\s*input\s*:/g)].map((match) => match[1] ?? "");
+const LABEL_FLAGS = new Set(["--add-label", "--remove-label", "--repo", "-R"]);
+const isOnlyLabels = (argv: readonly string[]): boolean => {
+	const flags = argv.slice(3).filter((argument) => argument.startsWith("-"));
+	return flags.length > 0 && flags.some((flag) => flag !== "--repo" && flag !== "-R") && flags.every((flag) => LABEL_FLAGS.has(flag));
+};
+const isRepeatableRest = (argv: readonly string[]): boolean => {
+	const method = explicitMethod(argv);
+	const endpoint = argv.find((argument, index) => index > 1 && argument.startsWith("repos/") && !isFieldFlag(argv[index - 1] ?? "")) ?? "";
+	if (method === "PATCH") return /^repos\/[^/]+\/[^/]+\/(?:pulls\/\d+|issues\/comments\/\d+)$/.test(endpoint);
+	if (method === "PUT") return /^repos\/[^/]+\/[^/]+\/pulls\/\d+\/reviews\/\d+\/dismissals$/.test(endpoint);
+	return false;
+};
+
+export const isRepeatableGitHubWrite = (argv: readonly string[]): boolean => {
+	if (argv[0] !== "gh" || isGitHubRead(argv)) return false;
+	const [, command, sub] = argv;
+	if (command === "api" && sub === "graphql") {
+		const mutations = mutationsOf(graphqlQueryOf(argv) ?? "");
+		return mutations.length > 0 && mutations.every((name) => REPEATABLE_MUTATIONS.has(name));
+	}
+	if (command === "api") return isRepeatableRest(argv);
+	if (command !== "pr") return false;
+	if (sub === "merge") return argv.includes("--auto") || argv.includes("--disable-auto");
+	if (sub === "ready" || sub === "update-branch") return true;
+	return sub === "edit" && isOnlyLabels(argv);
+};
+
 const graphqlOperation = (argv: readonly string[]): string => {
 	const named = graphqlQueryOf(argv)?.match(/^\s*(?:query|mutation)\s+([A-Za-z_][A-Za-z0-9_]*)\b/i)?.[1];
 	return `api graphql ${named ?? "anonymous"}`;

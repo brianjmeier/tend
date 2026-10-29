@@ -5,7 +5,7 @@ import { builtTicketsOf, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, 
 import { EMPTY_BOOK, heldElsewhereOf, leaseOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
-import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, PULL_QUERY, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
+import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
 import { createWorkingHours, type WorkingHours } from "./lib/working-hours"
 import { escalationWords, guidedBrief, reviewForAuthor } from "./briefs"
 import { AGENT, draftedReviewOutcomeOf, postReview, ejectionEventOfRun, fixLane, readied, flakeTicketOf, followupTicketsOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, postingOf, reviewBodyOf, reviewEffectOf, routeOf, settle, stackOrder, startReviewer, startWorker, type HandedFindings, type HandoffSent, type Io, type LaneWorld } from "./lanes"
@@ -57,16 +57,18 @@ export type Budget = { cost: number; remaining: number; limit: number; resetAt: 
 
 const PULLS_PAGE_SIZE = 25
 const DETAIL_MAX_AGE_MS = 10 * 60_000
-const DETAIL_READS_AT_ONCE = 4
+const DETAIL_CHUNK = 10
 type ListPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequests: { pageInfo: ForwardPage & { endCursor: string | null }; nodes: ListedPull[] } } }
-type PullPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: PullNode | null } }
+type PullsPage = { rateLimit?: Page["rateLimit"]; repository: Record<string, PullNode | null | undefined> }
+type ChunkRead = { kind: "pages"; nodes: ReadonlyMap<number, PullNode | null> } | { kind: "timeout"; error: unknown }
 type Detail = { key: string; at: number; node: PullNode }
 type DetailRead = { kind: "read"; node: PullNode } | { kind: "closed" } | { kind: "unread" }
 const CLOSED: DetailRead = { kind: "closed" }
 const UNREAD: DetailRead = { kind: "unread" }
 const changeKeyOf = (pull: ListedPull): string => JSON.stringify([pull.updatedAt, pull.headRefOid, pull.baseRefOid, pull.mergeable, pull.mergeQueueEntry?.position ?? null, pull.autoMergeRequest?.enabledAt ?? null, pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? null])
-const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof|invalid character .* (looking for|after|in string)|something went wrong while executing your query|timed out after \d+ms/i
-const isGitHubTimeout = (error: unknown): boolean => error instanceof SyntaxError || (error instanceof Error && !(error instanceof Resting) && GITHUB_TIMEOUT.test(error.message))
+const GITHUB_TIMEOUT = /\b(502|504)\b|bad gateway|gateway time-?out|unexpected end of json input|unexpected eof|invalid character .* (looking for|after|in string)|something went wrong while executing your query|timed out after \d+ms|timed out \d+ times/i
+const GITHUB_SILENT = /\btimed out \d+ times\b/
+export const isGitHubTimeout = (error: unknown): boolean => error instanceof SyntaxError || (error instanceof Error && !(error instanceof Resting) && GITHUB_TIMEOUT.test(error.message))
 export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
 
 class SourceMovedOn extends Error {}
@@ -625,6 +627,19 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await changeScope((standing) => ({ ...standing, noticedOn: today }))
     return true
   }
+  const silentToLead = async (n: number, verb: string, error: unknown): Promise<void> => {
+    const head = core.subjectOf(n)?.gh.head ?? "unread"
+    const body = [`Station trouble on #${n}: GitHub never answered the station's ${verb}, so it did not land.`, `What failed: ${messageOf(error)}`, "The PR's row shows it; the station asks again when the work is owed again, and a press asks now."].join("\n")
+    try { await io.lead.mail(body, `${STATION_TROUBLE_TAG}-github-silent-${n}-${verb}-${head}`) }
+    catch (mailError) { io.warn(`could not tell the lead GitHub never answered #${n}'s ${verb}: ${messageOf(mailError)}`) }
+  }
+  const toldWhenSilent = <A extends unknown[], R>(verb: string, write: (n: number, ...rest: A) => Promise<R>) => async (n: number, ...rest: A): Promise<R> => {
+    try { return await write(n, ...rest) }
+    catch (error) {
+      if (GITHUB_SILENT.test(messageOf(error))) await silentToLead(n, verb, error)
+      throw error
+    }
+  }
   const scopeCleared = (n: number) => scope.blocks.has(n) ? changeScope((standing) => ({ ...standing, blocks: new Map([...standing.blocks].filter(([pr]) => pr !== n)) })) : Promise.resolve()
   const autoMergeRestored = (n: number) => dropped.has(n) ? changeDropped((next) => { next.delete(n) }) : Promise.resolve()
   const autoMergeRefused = (n: number, refusal: string) => changeDropped((next) => {
@@ -737,7 +752,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     if (moving !== null) await changeDepartures((next) => { next.set(pr.gh.number, { sessionId: moving.id, by: "station", reason: null }) })
     await changeHandoffs((next) => { next.delete(pr.gh.number) })
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, progress: runComments, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, workflowScope: { refused: scopeRefused }, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), body: outer.github.body && { ...outer.github.body, set: acting(outer.github.body.set) }, close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, progress: runComments, handBack: handToWorkers, droppedAutoMerge: { restored: autoMergeRestored, refused: autoMergeRefused }, workflowScope: { refused: scopeRefused }, github: { ...outer.github, comment: acting(toldWhenSilent("comment", outer.github.comment)), post: acting(toldWhenSilent("review", outer.github.post)), autoMerge: acting(toldWhenSilent("auto-merge", outer.github.autoMerge)), updateBranch: acting(toldWhenSilent("rebase", outer.github.updateBranch)), setDraft: outer.github.setDraft && acting(toldWhenSilent("draft change", outer.github.setDraft)), body: outer.github.body && { ...outer.github.body, set: acting(toldWhenSilent("description edit", outer.github.body.set)) }, close: outer.github.close && acting(toldWhenSilent("close", outer.github.close)) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -803,17 +818,30 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       account(page)
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
-    const detailOf = async (number: number, label: string): Promise<DetailRead> => {
+    const pagesOf = async (chunk: readonly ListedPull[]): Promise<ChunkRead> => {
       try {
-        const page = (await io.github.graphql(PULL_QUERY, { ...variables, number })) as PullPage
+        const page = (await io.github.graphql(pullsQueryOf(chunk.map((pull) => pull.number)), variables)) as PullsPage
         account(page)
-        return page.repository.pullRequest === null ? CLOSED : { kind: "read", node: await completeNested(page.repository.pullRequest) }
+        return { kind: "pages", nodes: new Map(chunk.map((pull) => [pull.number, page.repository[pullAlias(pull.number)] ?? null])) }
       }
       catch (error) {
         if (!isGitHubTimeout(error)) throw error
-        io.warn(`reading the source: ${label} failed, so it was skipped this pass; the next pass tries it again: ${messageOf(error)}`)
-        return UNREAD
+        return { kind: "timeout", error }
       }
+    }
+    const skipped = (label: string, error: unknown) => io.warn(`reading the source: ${label} failed, so it was skipped this pass; the next pass tries it again: ${messageOf(error)}`)
+    const completed = async (number: number, node: PullNode | null): Promise<DetailRead> => {
+      if (node === null) return CLOSED
+      const label = `the GitHub read of #${number} (graphql pullRequest)`
+      const attempted = await watch.attempt(label, async (): Promise<DetailRead> => {
+        try { return { kind: "read", node: await completeNested(node) } }
+        catch (error) {
+          if (!isGitHubTimeout(error)) throw error
+          skipped(label, error)
+          return UNREAD
+        }
+      })
+      return attempted.kind === "done" ? attempted.value : UNREAD
     }
     const read = new Map<number, PullNode>()
     const kept = new Map<number, GitHubFacts>()
@@ -824,10 +852,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       if (isFresh(pull, cached)) read.set(pull.number, cached.node)
       else stale.push(pull)
     }
-    const readDetail = async (pull: ListedPull): Promise<void> => {
-      const label = `the GitHub read of #${pull.number} (graphql pullRequest)`
-      const attempted = await watch.attempt(label, () => detailOf(pull.number, label))
-      const detail = attempted.kind === "done" ? attempted.value : UNREAD
+    const settle = (pull: ListedPull, detail: DetailRead): void => {
       if (detail.kind === "closed") return
       if (detail.kind === "read") {
         read.set(pull.number, detail.node)
@@ -839,11 +864,23 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       if (cached !== undefined) read.set(pull.number, cached.node)
       else if (before !== undefined) kept.set(pull.number, { ...before })
     }
-    let nextStale = 0
-    const detailReader = async () => {
-      while (nextStale < stale.length) await readDetail(stale[nextStale++]!)
+    const readChunk = async (chunk: readonly ListedPull[]): Promise<void> => {
+      const label = chunk.length === 1 ? `the GitHub read of #${chunk[0]!.number} (graphql pullRequest)` : `the GitHub read of ${chunk.map((pull) => `#${pull.number}`).join(", ")} (graphql pullRequests)`
+      const attempted = await watch.attempt(label, () => pagesOf(chunk))
+      if (attempted.kind === "done" && attempted.value.kind === "pages") {
+        for (const pull of chunk) settle(pull, await completed(pull.number, attempted.value.nodes.get(pull.number) ?? null))
+        return
+      }
+      if (chunk.length > 1) {
+        const half = Math.ceil(chunk.length / 2)
+        await readChunk(chunk.slice(0, half))
+        await readChunk(chunk.slice(half))
+        return
+      }
+      if (attempted.kind === "done" && attempted.value.kind === "timeout") skipped(label, attempted.value.error)
+      settle(chunk[0]!, UNREAD)
     }
-    await Promise.all(Array.from({ length: Math.min(DETAIL_READS_AT_ONCE, stale.length) }, detailReader))
+    for (let at = 0; at < stale.length; at += DETAIL_CHUNK) await readChunk(stale.slice(at, at + DETAIL_CHUNK))
     const open = new Set(listed.map((pull) => pull.number))
     for (const number of details.keys()) if (!open.has(number)) details.delete(number)
     const complete = [...read.values()]

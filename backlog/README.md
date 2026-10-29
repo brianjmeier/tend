@@ -401,6 +401,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-246 — PRs: a review filed at a head the author force-pushed away reviews again, and a review GitHub refuses is told to the lead once](upkeep/issues/246-a-review-at-a-gone-head-reviews-again.md) | bug | done |
 | [UPK-247 — PRs: a reload never leaves a red line on a row, and a card refusal clears once the card is drawn](upkeep/issues/247-a-reload-is-not-a-red-line-on-a-pr.md) | bug | done |
 | [UPK-248 — Upkeep's writeSpec answers as soon as the spec is saved, not after every queued builder has started](upkeep/issues/248-keeper-actions-answer-before-their-follow-up.md) | bug | done |
+| [UPK-249 — A gh write that times out is retried or checked instead of refused, and the PRs station batches its GitHub calls](upkeep/issues/249-github-writes-retry-and-batch.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

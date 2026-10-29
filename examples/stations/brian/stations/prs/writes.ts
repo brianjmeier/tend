@@ -3,7 +3,7 @@ import { isAbsolute, normalize } from "node:path";
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { askBrianForReviewers, sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource } from "./lib/reviewer-requests";
-import { count, field, githubCalls, graphqlArgv, list, Refused, text, type Repository } from "./github-calls";
+import { count, field, githubCalls, graphqlArgv, isUnanswered, list, Refused, text, type Repository } from "./github-calls";
 
 const SOURCE = "prs.writes";
 const THREAD_PAGE = 100;
@@ -43,6 +43,9 @@ const THREADS = `query PrThreads($owner: String!, $name: String!, $number: Int!,
 	reviewThreads(first: ${THREAD_PAGE}, after: $after) { pageInfo { hasNextPage endCursor } nodes { id isResolved comments(first: ${THREAD_PAGE}) { nodes { databaseId } } } }
 } } }`;
 
+const LAST_REPLY = "query LastReply($thread: ID!) { node(id: $thread) { ... on PullRequestReviewThread { comments(last: 1) { nodes { url viewerDidAuthor body } } } } }";
+const REPLY_ATTEMPTS = 3;
+const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.replace(/\r\n/g, "\n").trim();
 const RESOLVE = "mutation ResolveThread($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 const UNRESOLVE = "mutation UnresolveThread($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 
@@ -152,13 +155,25 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 
 	const failure = (error: unknown, what: string): string => writing.plainly(error, what).message;
 
-	const replied = async (repo: Repository, pr: number, comment: number, body: string, what: string): Promise<unknown> => {
+	const landedReply = async (thread: string, body: string, what: string): Promise<unknown> => {
+		const last = list(field(await reading.json(graphqlArgv(LAST_REPLY, { thread }, {}), what), "data", "node", "comments", "nodes")).at(-1);
+		return field(last, "viewerDidAuthor") === true && sameText(text(field(last, "body")) ?? "", body) ? { html_url: text(field(last, "url")) ?? "" } : null;
+	};
+
+	const replied = async (repo: Repository, pr: number, thread: string, comment: number, body: string, what: string): Promise<unknown> => {
 		const refused = (said: string) => (PENDING_BLOCKS.test(said) ? new Refused(pendingSentence(pr)) : writing.plainly(new Error(said), what));
-		const result = await writing.run(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${pr}/comments/${comment}/replies`, "-f", `body=${body}`]);
-		if (result instanceof Error) throw refused(result.message);
-		if (result.exitCode !== 0) throw refused(`${result.stderr}\n${result.stdout}`);
-		try { return JSON.parse(result.stdout); }
-		catch { return {}; }
+		for (let attempt = 1; ; attempt += 1) {
+			const result = await writing.run(["gh", "api", "-X", "POST", `repos/${repo.full}/pulls/${pr}/comments/${comment}/replies`, "-f", `body=${body}`]);
+			const said = result instanceof Error ? result.message : result.exitCode === 0 ? null : `${result.stderr}\n${result.stdout}`;
+			if (said === null && !(result instanceof Error)) {
+				try { return JSON.parse(result.stdout); }
+				catch { return {}; }
+			}
+			if (said === null || !isUnanswered(said)) throw refused(said ?? "");
+			const landed = await landedReply(thread, body, what);
+			if (landed !== null) return landed;
+			if (attempt === REPLY_ATTEMPTS) throw new Refused(`GitHub did not answer ${attempt} times for ${what}, and it is not on the thread, so it is safe to call again.`);
+		}
 	};
 
 	const reply = async (input: ReplyInput) => {
@@ -188,7 +203,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 			}
 			const what = `the reply on ${about(repo, input.pr)}`;
 			try {
-				const posted = await replied(repo, input.pr, thread.firstComment, item.body, what);
+				const posted = await replied(repo, input.pr, threadId, thread.firstComment, item.body, what);
 				if (item.resolve === true) await setResolved(repo, input.pr, threadId, true);
 				results.push({ ...to, ...(item.threadId === undefined ? { threadId } : {}), ok: true, posted: text(field(posted, "html_url")) ?? "", ...(item.resolve === true ? { resolved: true } : {}) });
 			} catch (error) {

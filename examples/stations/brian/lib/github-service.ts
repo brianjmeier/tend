@@ -8,7 +8,7 @@ import type {
 } from "./managed-command";
 
 
-export { githubOperation, isGitHubRead } from "./github-argv";
+export { githubOperation, isGitHubRead, isRepeatableGitHubWrite } from "./github-argv";
 
 type QueuedCommand = {
 	requestId: string;

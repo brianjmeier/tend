@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 
-import { tendOf, type Tend } from "./testing/tend"
+import { batchedPullsOf, tendOf, type Tend } from "./testing/tend"
 import { ME } from "./testing/world"
 
 const stands: Tend[] = []
@@ -31,9 +31,9 @@ test("a pull request whose GitHub call never answers is skipped after its deadli
   expect(tend.happened.some((event) => event.kind === "started" && event.pr === 1)).toBe(true)
 })
 
-const detailReadsOf = (tend: Tend, pr: number) => tend.githubQueries.filter((entry) => entry.variables.number === pr && entry.variables.me !== undefined).length
+const detailReadsOf = (tend: Tend, pr: number) => tend.githubQueries.filter((entry) => batchedPullsOf(entry.query).includes(pr)).length
 
-test("a pull request whose GitHub read never answers is skipped while reading the source, the others are read, the log names the PR, and the next pass reads it again", async () => {
+test("a pull request whose GitHub read never answers is skipped while reading the source, its batch is split so the others are read, the log names the PR, and the next pass reads it again", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, capacity: 5, prs: [{ number: 1 }, { number: 2 }] })
   stands.push(tend)
   tend.github(1, { requestedReviewers: [ME] })
@@ -43,7 +43,11 @@ test("a pull request whose GitHub read never answers is skipped while reading th
   const pass = tend.tick()
   expect(await settled(pass)).toBe(false)
   expect(tend.where()).toContain("reading the source")
-  expect(tend.where()).toContain("#2")
+  expect(tend.where()).toContain("#1, #2")
+
+  tend.wait(1)
+  expect(await settled(pass)).toBe(false)
+  expect(tend.where()).toContain("the GitHub read of #2 (graphql pullRequest)")
 
   tend.wait(1)
   expect(await settled(pass)).toBe(true)

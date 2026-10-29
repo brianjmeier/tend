@@ -19,18 +19,21 @@ import { BY_TICKET_REF, stampFailuresTraced, stampTickets } from "./lib/projects
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
+import { isRecord } from "./lib/decode";
+import { causeOf } from "./lib/text";
+import { pullAlias } from "./facts";
 import { drawUnlessGone } from "./lib/session-gone";
 import type { CheapModel } from "./lib/cheap-model";
 import { pushPrepared } from "./push";
 import { squashBranch } from "./squash";
-import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
+import { DEFAULT_TIMEOUT_MS, runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary, type WorkerTend } from "./lib/worker-delegation";
 import { heldByChildren } from "./lib/worker-projection";
 import { databaseRestoreChips, type DatabaseWritesReader } from "./lib/database-writes";
 import { isCheckerAnswered, isLeaseAnswered } from "./lib/lanes/parking";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
-import { GitHubRateLimited } from "./store";
+import { GitHubRateLimited, isGitHubTimeout } from "./store";
 import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
 import type { LeaseIo } from "./leases";
@@ -102,16 +105,134 @@ export type PrsWorld = {
 };
 
 const SQUASH_TIMEOUT_MS = 120_000;
+const WRITE_ATTEMPTS = 3;
+const WRITE_PAUSES_MS = [1_000, 3_000];
+
+const LANDED_QUERY = `query LandedWrites($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      reviews(last: 20) { nodes { author { login } body } }
+      comments(last: 20) { nodes { databaseId author { login } body } }
+    }
+  }
+}`;
+type Landed = { reviews: { nodes: { author: { login: string } | null; body: string }[] }; comments: { nodes: { databaseId: number; author: { login: string } | null; body: string }[] } };
+const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.replace(/\r\n/g, "\n").trim();
+const REVIEW_EFFECT = /<!-- [^>]*:review-effect id=[^ ]+ -->/;
+const WRITE_BATCH_MS = 50;
+
+type BatchedWrite = { number: number; field: string; input: (id: string) => string; resolve: () => void; reject: (error: unknown) => void };
+const aliasOf = (index: number) => `m${index}`;
+const errorsByAlias = (answer: unknown): Map<string, string[]> => {
+	const errors = isRecord(answer) && Array.isArray(answer.errors) ? answer.errors.filter(isRecord) : [];
+	const byAlias = new Map<string, string[]>();
+	for (const error of errors) {
+		const alias = Array.isArray(error.path) && typeof error.path[0] === "string" ? error.path[0] : "";
+		byAlias.set(alias, [...(byAlias.get(alias) ?? []), typeof error.message === "string" ? error.message : "GitHub refused it"]);
+	}
+	return byAlias;
+};
 
 const answerOf = (outcome: StationRequestOutcome): TicketRequestOutcome => (outcome.state === "refused" ? { state: "refused", refusal: outcome.refusal } : { state: outcome.state });
 const ticketRequestOf = (request: StationRequest): TicketRequest => ({ id: request.id, outcome: answerOf(request.outcome) });
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
-	const gh = (activation: Activation, args: string[]) => {
-		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs" });
+	const gh = (activation: Activation, args: string[], timeoutMs?: number) => {
+		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs", ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 	};
 	const refusedOn = (verb: string, number: number, error: unknown) => new Error(`${verb} on ${repository}#${number} refused: ${messageOf(error)}`, { cause: error });
+	const graphql = async (query: string, variables: Record<string, unknown>): Promise<unknown> => {
+		const args = Object.entries(variables).flatMap(([key, value]) => ["-F", `${key}=${value ?? ""}`]);
+		try {
+			const data = (JSON.parse(await gh(current(), ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
+			harvest(data);
+			return data;
+		} catch (error) {
+			const resting = world.gate.restingUntil();
+			if (resting !== undefined) throw new GitHubRateLimited(resting);
+			throw error;
+		}
+	};
+	const nodeIds = new Map<number, string>();
+	const remember = (value: unknown) => {
+		if (isRecord(value) && typeof value.number === "number" && typeof value.id === "string") nodeIds.set(value.number, value.id);
+	};
+	const harvest = (data: unknown) => {
+		const read = isRecord(data) && isRecord(data.repository) ? data.repository : {};
+		for (const value of Object.values(read)) {
+			remember(value);
+			if (isRecord(value) && Array.isArray(value.nodes)) value.nodes.forEach(remember);
+		}
+	};
+	const idsOf = async (numbers: readonly number[]): Promise<void> => {
+		const missing = [...new Set(numbers)].filter((number) => !nodeIds.has(number));
+		if (missing.length === 0) return;
+		await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${missing.map((number) => `${pullAlias(number)}: pullRequest(number: ${number}) { number id }`).join(" ")} } }`, { owner: settings.owner, name: settings.repo });
+	};
+	const sendWrites = async (activation: Activation, batch: readonly BatchedWrite[]): Promise<void> => {
+		try { await idsOf(batch.map((write) => write.number)); }
+		catch (error) { for (const write of batch) write.reject(error); return; }
+		const unknown = batch.filter((write) => !nodeIds.has(write.number));
+		for (const write of unknown) write.reject(new Error(`GitHub has no pull request #${write.number} in ${repository}.`));
+		const known = batch.filter((write) => nodeIds.has(write.number));
+		if (known.length === 0) return;
+		const query = `mutation {\n${known.map((write, index) => `  ${aliasOf(index)}: ${write.field}(input: ${write.input(nodeIds.get(write.number)!)}) { clientMutationId }`).join("\n")}\n}`;
+		let result: Awaited<ReturnType<ManagedCommandRunner["run"]>>;
+		try { result = await world.githubRunnerOf(activation).run(["gh", "api", "graphql", "-f", `query=${query}`], { source: "prs.writes" }); }
+		catch (error) { for (const write of known) write.reject(error); return; }
+		let answer: unknown = null;
+		try { answer = JSON.parse(result.stdout); } catch { answer = null; }
+		const refused = errorsByAlias(answer);
+		const data = isRecord(answer) && isRecord(answer.data) ? answer.data : null;
+		const cause = causeOf(result.stderr);
+		const whole = new Error(`gh exited with status ${result.exitCode}.${cause.length === 0 ? "" : ` ${cause}`}`);
+		known.forEach((write, index) => {
+			const words = refused.get(aliasOf(index));
+			if (words !== undefined) write.reject(new Error(`gh exited with status ${result.exitCode}. GraphQL: ${words.join(", ")} (${write.field})`));
+			else if (data === null || (result.exitCode !== 0 && data[aliasOf(index)] == null)) write.reject(whole);
+			else write.resolve();
+		});
+	};
+	const waiting = new Map<Activation, BatchedWrite[]>();
+	const flushSoon = async (activation: Activation): Promise<void> => {
+		try { await world.pause(WRITE_BATCH_MS, activation.ctx.signal); }
+		finally {
+			const batch = waiting.get(activation) ?? [];
+			waiting.delete(activation);
+			if (activation.ctx.signal.aborted) for (const write of batch) write.reject(new Error("gh was cancelled."));
+			else await sendWrites(activation, batch);
+		}
+	};
+	const batched = (number: number, field: string, input: (id: string) => string): Promise<void> => new Promise<void>((resolve, reject) => {
+		const activation = current();
+		const standing = waiting.get(activation);
+		if (standing !== undefined) { standing.push({ number, field, input, resolve, reject }); return; }
+		waiting.set(activation, [{ number, field, input, resolve, reject }]);
+		void flushSoon(activation).catch(() => {});
+	});
+	const landedOn = async (number: number): Promise<Landed> =>
+		((await graphql(LANDED_QUERY, { owner: settings.owner, name: settings.repo, number })) as { repository: { pullRequest: Landed } }).repository.pullRequest;
+	const landedOrAgain = async <T>(number: number, write: (timeoutMs: number) => Promise<T>, landed: (seen: Landed) => T | null): Promise<T> => {
+		for (let attempt = 1; ; attempt += 1) {
+			const timeoutMs = DEFAULT_TIMEOUT_MS * attempt;
+			try { return await write(timeoutMs); }
+			catch (error) {
+				if (!isGitHubTimeout(error)) throw error;
+				let seen: Landed;
+				try { seen = await landedOn(number); }
+				catch (readError) { throw new Error(`gh timed out, and whether it reached GitHub could not be read: ${messageOf(readError)}`, { cause: error }); }
+				const found = landed(seen);
+				if (found !== null) return found;
+				if (attempt === WRITE_ATTEMPTS) throw new Error(`gh timed out ${attempt} times, the last after ${timeoutMs}ms.`, { cause: error });
+				await world.pause(WRITE_PAUSES_MS[attempt - 1] ?? 0, current().ctx.signal);
+			}
+		}
+	};
+	const newestOurs = (seen: Landed, body: string) => {
+		const ours = seen.comments.nodes.filter((comment) => comment.author?.login === settings.me).at(-1);
+		return ours !== undefined && sameText(ours.body, body) ? ours.databaseId : null;
+	};
 	let squashing: Promise<unknown> = Promise.resolve();
 	const sentAway = new Set<string>();
 	const traceStamps = stampFailuresTraced((line) => console.error(`[prs] ${line}`));
@@ -172,16 +293,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			exists: world.checkoutExists,
 		},
 		github: {
-			graphql: async (query, variables) => {
-				const args = Object.entries(variables).flatMap(([key, value]) => ["-F", `${key}=${value ?? ""}`]);
-				try {
-					return (JSON.parse(await gh(current(), ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
-				} catch (error) {
-					const resting = world.gate.restingUntil();
-					if (resting !== undefined) throw new GitHubRateLimited(resting);
-					throw error;
-				}
-			},
+			graphql,
 			head: async (number) => {
 				const result = JSON.parse(await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
 				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
@@ -198,7 +310,16 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
-				try { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]); }
+				const marker = body.match(REVIEW_EFFECT)?.[0];
+				try {
+					await landedOrAgain(number, async (timeoutMs) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`], timeoutMs); }, (seen) => {
+						const reviews = seen.reviews.nodes;
+						const isThere = marker === undefined
+							? reviews.filter((review) => review.author?.login === settings.me).slice(-1).some((review) => sameText(review.body, body))
+							: reviews.some((review) => review.body.includes(marker));
+						return isThere ? undefined : null;
+					});
+				}
 				catch (error) {
 					const refused = refusedOn("review", number, error);
 					if (CLIENT_REFUSAL.test(refused.message)) throw new Refused(refused.message, { cause: error });
@@ -207,11 +328,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			body: {
 				read: async (number) => (await gh(current(), ["api", `repos/${repository}/pulls/${number}`, "--jq", ".body"])).replace(/\n$/, ""),
-				set: async (number, body) => { await gh(current(), ["api", "-X", "PATCH", `repos/${repository}/pulls/${number}`, "-f", `body=${body}`]); },
+				set: (number, body) => batched(number, "updatePullRequest", (id) => `{ pullRequestId: ${JSON.stringify(id)}, body: ${JSON.stringify(body)} }`),
 			},
 			setDraft: async (number, draft) => { await gh(current(), ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
 			autoMerge: async (number, on, method) => {
-				try { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto", ...(on && method !== null ? [`--${method}`] : [])]); }
+				try { await batched(number, on ? "enablePullRequestAutoMerge" : "disablePullRequestAutoMerge", (id) => `{ pullRequestId: ${JSON.stringify(id)}${on && method !== null ? `, mergeMethod: ${method.toUpperCase()}` : ""} }`); }
 				catch (error) { throw refusedOn("auto-merge", number, error); }
 			},
 			updateBranch: async (number) => {
@@ -223,12 +344,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				return { kind: "rebased" };
 			},
 			close: async (number) => { await gh(current(), ["pr", "close", String(number), "--repo", repository]); },
-			comment: async (number, body) => { await gh(current(), ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
-			postComment: async (number, body) => {
-				const id = Number((await gh(current(), ["api", "-X", "POST", `repos/${repository}/issues/${number}/comments`, "-f", `body=${body}`, "--jq", ".id"])).trim());
+			comment: async (number, body) => {
+				await landedOrAgain(number, async (timeoutMs) => { await gh(current(), ["pr", "comment", String(number), "--repo", repository, "--body", body], timeoutMs); }, (seen) => (newestOurs(seen, body) === null ? null : undefined));
+			},
+			postComment: (number, body) => landedOrAgain(number, async (timeoutMs) => {
+				const id = Number((await gh(current(), ["api", "-X", "POST", `repos/${repository}/issues/${number}/comments`, "-f", `body=${body}`, "--jq", ".id"], timeoutMs)).trim());
 				if (!Number.isSafeInteger(id) || id <= 0) throw new Error(`GitHub answered no id for the comment posted on #${number}.`);
 				return id;
-			},
+			}, (seen) => newestOurs(seen, body)),
 			editComment: async (id, body) => {
 				try { await gh(current(), ["api", "-X", "PATCH", `repos/${repository}/issues/comments/${id}`, "-f", `body=${body}`]); }
 				catch (error) {

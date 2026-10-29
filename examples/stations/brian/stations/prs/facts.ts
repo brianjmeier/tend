@@ -108,7 +108,7 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
 }
 
 const PULL_FIELDS = `
-  number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
+  id number title url createdAt author { login } headRefOid headRefName baseRefName baseRefOid baseRef { target { oid } } isDraft isCrossRepository mergeable reviewDecision
   autoMergeRequest { enabledAt mergeMethod }
   mergeQueueEntry { position }
   queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
@@ -133,11 +133,12 @@ const PULL_FIELDS = `
     latest:  comments(last: 1)  { nodes { id author { login } } }
   } }`
 
-export const PULL_QUERY = `
-  query($owner: String!, $name: String!, $me: String!, $bot: String!, $number: Int!) {
+export const pullAlias = (number: number): string => `pr${number}`
+export const pullsQueryOf = (numbers: readonly number[]): string => `
+  query($owner: String!, $name: String!, $me: String!, $bot: String!) {
     rateLimit { cost remaining limit resetAt }
     repository(owner: $owner, name: $name) {
-      pullRequest(number: $number) { ${PULL_FIELDS} }
+      ${numbers.map((number) => `${pullAlias(number)}: pullRequest(number: ${number}) { ${PULL_FIELDS} }`).join("\n      ")}
     }
   }`
 
@@ -147,7 +148,7 @@ export const LIST_QUERY = `
     repository(owner: $owner, name: $name) {
       pullRequests(states: OPEN, first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
-        nodes { number updatedAt headRefOid baseRefOid mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+        nodes { id number updatedAt headRefOid baseRefOid mergeable mergeQueueEntry { position } autoMergeRequest { enabledAt } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
       }
     }
   }`

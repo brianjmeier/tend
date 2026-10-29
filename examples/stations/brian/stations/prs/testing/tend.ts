@@ -9,7 +9,7 @@ import { keeperOf, type Decision } from "../lib/pr-keeper"
 import { stateRoot } from "../lib/private-state"
 import type { GateInput } from "../leases"
 import type { RosterEntry } from "../lib/roster-entry"
-import { PULL_QUERY, type HistoryReview, type PullNode } from "../facts"
+import { pullAlias, type HistoryReview, type PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session, type Followup } from "../memory"
 import { reportInput, type OptionInput } from "../report"
@@ -93,9 +93,13 @@ export type TendFixtureOptions = {
 
 const NO_CHEAP_MODEL: CheapModel = { ask: async () => ({ trouble: "no cheap model in this test" }) }
 
+export const batchedPullsOf = (query: string): number[] => [...query.matchAll(/\bpr\d+: pullRequest\(number: (\d+)\)/g)].map((match) => Number(match[1]))
+
 export const graphqlStdoutOf = (argv: readonly string[], nodes: readonly PullNode[]): string => {
   const asked = argv.find((each) => each.startsWith("number="))
   if (asked !== undefined) return JSON.stringify({ data: { repository: { pullRequest: nodes.find((node) => node.number === Number(asked.slice("number=".length))) ?? null } } })
+  const batched = batchedPullsOf(argv.find((each) => each.startsWith("query=")) ?? "")
+  if (batched.length > 0) return JSON.stringify({ data: { repository: Object.fromEntries(batched.map((number) => [pullAlias(number), nodes.find((node) => node.number === number) ?? null])) } })
   return JSON.stringify({ data: { repository: { pullRequests: { nodes: nodes.map((node) => ({ ...node, updatedAt: JSON.stringify(node) })), pageInfo: { hasNextPage: false, endCursor: null } } } } })
 }
 
@@ -313,6 +317,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let abortHeld: Promise<void> | null = null
   let refusingUntil = 0
   const outerFailures: string[] = []
+  const batchFailures: string[] = []
   let daemonRefusal: string | null = null
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
@@ -568,14 +573,21 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       graphql: async (query, variables) => {
         githubQueries.push({ query, variables })
         if (refusingUntil > nowMs) throw new GitHubRateLimited(refusingUntil)
+        const batched = batchedPullsOf(query)
+        if (batched.length > 0) {
+          if (batched.some((number) => stalledPrs.has(number))) return new Promise(() => {})
+          const failure = batchFailures.shift()
+          if (failure !== undefined) throw new Error(failure)
+          return { repository: Object.fromEntries(batched.map((number) => {
+            const candidate = pulls.get(number)
+            const listed = candidate === undefined || candidate.isMerged || candidate.isClosed ? null : pageNode(reviewNodeForQuery(sourceNode(candidate), query))
+            if (listed === null || nestedCursorFault !== "missing" || !listed.comments.pageInfo.hasPreviousPage) return [pullAlias(number), listed]
+            nestedCursorFault = null
+            return [pullAlias(number), { ...listed, comments: { ...listed.comments, pageInfo: { hasPreviousPage: true } } }]
+          })) }
+        }
         if (typeof variables.number === "number") {
           const candidate = pulls.get(variables.number)
-          if (query === PULL_QUERY) {
-            const listed = candidate === undefined || candidate.isMerged || candidate.isClosed ? null : pageNode(reviewNodeForQuery(sourceNode(candidate), query))
-            if (listed === null || nestedCursorFault !== "missing" || !listed.comments.pageInfo.hasPreviousPage) return { repository: { pullRequest: listed } }
-            nestedCursorFault = null
-            return { repository: { pullRequest: { ...listed, comments: { ...listed.comments, pageInfo: { hasPreviousPage: true } } } } }
-          }
           if (typeof variables.withComments === "boolean") {
             const change = duringNestedRead
             duringNestedRead = null
@@ -966,6 +978,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       await store.refresh()
     },
     githubFailsOuterReads: (...messages: string[]) => { outerFailures.push(...messages) },
+    githubFailsBatchedReads: (...messages: string[]) => { batchFailures.push(...messages) },
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     daemonHoldsAborts: () => {
       const held = Promise.withResolvers<void>()

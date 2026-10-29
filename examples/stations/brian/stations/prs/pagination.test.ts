@@ -81,7 +81,7 @@ test("a head changed between outer and nested pages is retried from a new comple
   tend.whileNestedGitHubAnswers(() => tend.github(40, { head: "b".repeat(40) }))
   tend.githubQueries.length = 0
   await tend.refresh()
-  const outerReads = tend.githubQueries.filter((entry) => entry.variables.number === undefined)
+  const outerReads = tend.githubQueries.filter((entry) => entry.variables.first !== undefined)
   expect(outerReads).toHaveLength(2)
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
   expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
@@ -173,7 +173,7 @@ test("review pagination continues the latest-review connection without reviving 
 })
 
 const crowd = (count: number) => Array.from({ length: count }, (_, index) => ({ number: index + 1, author: ME, remembered: { selfReviewedAtHead: true }, ci: "green" as const }))
-const sizesOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.githubQueries.filter((entry) => entry.variables.number === undefined).map((entry) => entry.variables.first)
+const sizesOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.githubQueries.filter((entry) => entry.variables.first !== undefined).map((entry) => entry.variables.first)
 const TIMEOUT = "gh exited with status 1. gh: HTTP 504"
 
 test("a page that times out is read again at half the size and every PR arrives", async () => {

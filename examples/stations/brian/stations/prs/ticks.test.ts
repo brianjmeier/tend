@@ -5,7 +5,7 @@ import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { clockOf } from "./lib/text";
 import { CLOSER_REVIEW } from "./briefs";
 import { idOf } from "./testing/ledger"
-import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
+import { AN_AGENT, batchedPullsOf, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 import { headOf, ME, NOW, type Happened, type World, type WorldPull } from "./testing/world";
 
@@ -3121,7 +3121,7 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		for (const reviewBot of ["coderabbitai", "coderabbitai[bot]"]) {
 			const tend = await standing({ reviewBot, prs: [mine(3787, { reviewBot: "reviewedHead" })] });
 			await tend.tick();
-			const detail = tend.githubQueries.find((entry) => entry.variables.number === 3787);
+			const detail = tend.githubQueries.find((entry) => batchedPullsOf(entry.query).includes(3787));
 			expect(detail?.variables.bot).toBe("coderabbitai[bot]");
 			expect(detail?.query).toContain("reviewThreads(first: 100) { pageInfo { hasNextPage endCursor }");
 			expect(commented(tend)).toEqual([]);

@@ -98,3 +98,32 @@ describe("the requeue lane owes a ready, green, unarmed PR of mine only the auto
 		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: PR, on: true, method: "squash" }]);
 	});
 });
+
+describe("a station write GitHub never answers", () => {
+	const SILENT = `auto-merge on acme/repo#${PR} refused: gh timed out 3 times, the last after 45000ms.`;
+	test("is refused naming its attempts and told to the lead once, across ticks", async () => {
+		const tend = await standing({ prs: [mine()] });
+		await tend.tick();
+		await tend.store().droppingAutoMerge(PR, "draft", "squash");
+		tend.githubRefusesAutoMergeOnce(SILENT);
+		await tend.tick();
+		expect(landGate(tend)?.facts.join(" ")).toContain("gh timed out 3 times");
+		await tend.store().droppingAutoMerge(PR, "draft", "squash");
+		tend.githubRefusesAutoMergeOnce(SILENT);
+		await tend.refresh();
+		await tend.tick();
+		expect(tend.leadMails()).toHaveLength(1);
+		expect(tend.leadMails()[0]!.body).toContain(`#${PR}`);
+		expect(tend.leadMails()[0]!.body).toContain("gh timed out 3 times");
+		expect(merges(tend)).toEqual([]);
+	});
+
+	test("a refusal GitHub did answer tells no one", async () => {
+		const tend = await standing({ prs: [mine()] });
+		await tend.tick();
+		await tend.store().droppingAutoMerge(PR, "draft", "squash");
+		tend.githubRefusesAutoMergeOnce("Pull request is in clean status");
+		await tend.tick();
+		expect(tend.leadMails()).toEqual([]);
+	});
+});

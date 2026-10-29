@@ -116,29 +116,35 @@ test("a pass's GitHub calls carry the pass's own signal, and an action's carry i
 	}
 });
 
-test("the PR's description is read and set through GitHub's API, the body passed as a raw field", async () => {
+const queryIn = (argv: readonly string[]) => argv.find((part) => part.startsWith("query="))?.slice("query=".length) ?? "";
+const githubAnswerOf = (argv: readonly string[]) => {
+	const query = queryIn(argv);
+	if (/^\s*mutation\b/.test(query)) return { exitCode: 0, stdout: '{"data":{"m0":{"clientMutationId":null}}}', stderr: "" };
+	if (query.includes("pullRequest(number: 7) { number id }")) return { exitCode: 0, stdout: '{"data":{"repository":{"pr7":{"number":7,"id":"PR_7"}}}}', stderr: "" };
+	return { exitCode: 0, stdout: "old body\n", stderr: "" };
+};
+
+test("the PR's description is read through GitHub's API and set through its GraphQL, the body kept exactly", async () => {
 	const heard: string[][] = [];
 	const githubRunnerOf = githubRunnersOf({
 		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
 		now: () => 0,
 		warn: () => {},
 		sleep: async () => {},
-		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return { exitCode: 0, stdout: "old body\n", stderr: "" }; } }),
+		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return githubAnswerOf(argv); } }),
 	});
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-body-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: () => new Promise(() => {}), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: async () => {}, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		await within(activation, async () => {
 			expect(await io.github.body!.read(7)).toBe("old body");
 			await io.github.body!.set(7, "@not-a-file\n\nnew body");
 		});
-		expect(heard.map((argv) => argv.slice(1).filter((part) => !part.startsWith("--hostname")))).toEqual([
-			["api", "repos/acme/repo/pulls/7", "--jq", ".body"],
-			["api", "-X", "PATCH", "repos/acme/repo/pulls/7", "-f", "body=@not-a-file\n\nnew body"],
-		]);
+		expect(heard[0]!.slice(1)).toEqual(["api", "repos/acme/repo/pulls/7", "--jq", ".body"]);
+		expect(queryIn(heard.at(-1)!)).toContain(`m0: updatePullRequest(input: { pullRequestId: "PR_7", body: ${JSON.stringify("@not-a-file\n\nnew body")} })`);
 	} finally {
 		await rmdir(dir);
 	}
@@ -151,23 +157,23 @@ test("auto merge turned back on carries the merge method it had; one without a m
 		now: () => 0,
 		warn: () => {},
 		sleep: async () => {},
-		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return { exitCode: 0, stdout: "", stderr: "" }; } }),
+		runnerFor: () => ({ run: async (argv) => { heard.push([...argv]); return githubAnswerOf(argv); } }),
 	});
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-auto-merge-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: () => new Promise(() => {}), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: async () => {}, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		await within(activation, async () => {
 			await io.github.autoMerge(7, true, "rebase");
 			await io.github.autoMerge(7, true, null);
 			await io.github.autoMerge(7, false, "rebase");
 		});
-		expect(heard.map((argv) => argv.slice(1).filter((part) => !part.startsWith("--hostname")))).toEqual([
-			["pr", "merge", "7", "--repo", "acme/repo", "--auto", "--rebase"],
-			["pr", "merge", "7", "--repo", "acme/repo", "--auto"],
-			["pr", "merge", "7", "--repo", "acme/repo", "--disable-auto"],
+		expect(heard.map(queryIn).filter((query) => query.startsWith("mutation")).map((query) => query.match(/m0: (.*) \{ clientMutationId \}/)?.[1])).toEqual([
+			'enablePullRequestAutoMerge(input: { pullRequestId: "PR_7", mergeMethod: REBASE })',
+			'enablePullRequestAutoMerge(input: { pullRequestId: "PR_7" })',
+			'disablePullRequestAutoMerge(input: { pullRequestId: "PR_7" })',
 		]);
 	} finally {
 		await rmdir(dir);
@@ -329,7 +335,7 @@ test("an auto-merge or rebase GitHub refuses names the repository and the PR in 
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-refused-"));
 	try {
 		const { within, current } = activationScopeOf<Activation>("PRs");
-		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: () => new Promise(() => {}), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: async () => {}, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
 		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
 		await within(activation, async () => {
 			await expect(io.github.autoMerge(7, true, "rebase")).rejects.toThrow("auto-merge on acme/repo#7 refused: gh exited with status 1. GraphQL: Pull request is in clean status");
