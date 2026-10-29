@@ -92,8 +92,19 @@ pub trait Running: Send {
     /// The program's events from where the last call left off; dropping the stream loses none.
     fn events(&mut self) -> BoxStream<'_, ProgramEvent>;
     /// Interrupts the running turn, which then ends with `TurnEnded`; the program lives on and takes
-    /// the next prompt. Between turns it does nothing.
-    fn stop(&mut self) -> BoxFuture<'_, ()>;
+    /// the next prompt. Between turns it does nothing. Answers what the stop did.
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt>;
+}
+
+/// What a stop did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Interrupt {
+    /// The running turn is interrupted and ends with `TurnEnded`.
+    Accepted,
+    /// No turn was running, so nothing changed.
+    NothingRunning,
+    /// The program would not interrupt its turn, which runs on; the words say why.
+    Refused(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{
-    BoxFuture, Capabilities, CommandOutcome, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, LaunchPlan, LaunchRefusal, Program,
+    BoxFuture, Capabilities, CommandOutcome, Delivery, DeliveryFault, FILES_GIVE, FakeProgram, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Program,
     ProgramEvent, ProgramName, Running, Step, World, contract,
 };
 use tend_world::{Bytes, FakeWorld, Files};
@@ -81,8 +81,45 @@ impl Running for BentRunning {
         self.running.events().map(move |event| bend(launch, plan, event)).boxed()
     }
 
-    fn stop(&mut self) -> BoxFuture<'_, ()> {
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
         self.running.stop()
+    }
+}
+
+/// A `FakeProgram` whose stop does what the fake's does but always answers the same.
+struct Answering(FakeProgram, Interrupt);
+
+impl Program for Answering {
+    fn name(&self) -> ProgramName {
+        self.0.name()
+    }
+
+    fn can(&self) -> Capabilities {
+        self.0.can()
+    }
+
+    fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        async move { Ok(Box::new(AnsweringRunning { running: self.0.launch(plan).await?, answer: self.1.clone() }) as Box<dyn Running>) }.boxed()
+    }
+}
+
+struct AnsweringRunning {
+    running: Box<dyn Running>,
+    answer: Interrupt,
+}
+
+impl Running for AnsweringRunning {
+    fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        self.running.deliver(d)
+    }
+
+    fn events(&mut self) -> BoxStream<'_, ProgramEvent> {
+        self.running.events()
+    }
+
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
+        let answer = self.answer.clone();
+        self.running.stop().map(move |_| answer).boxed()
     }
 }
 
@@ -117,9 +154,9 @@ impl Running for EndingRunning {
         if self.ended { futures::stream::iter([ProgramEvent::Exited { code: None }]).boxed() } else { self.running.events() }
     }
 
-    fn stop(&mut self) -> BoxFuture<'_, ()> {
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
         self.ended = true;
-        futures::future::ready(()).boxed()
+        futures::future::ready(Interrupt::Accepted).boxed()
     }
 }
 
@@ -283,6 +320,22 @@ async fn the_contract_fails_an_adapter_whose_stop_ends_the_program_instead_of_it
     let w = FakeWorld::new();
 
     assert!(broken_by(&Ending(fake(gated(), &w)), &w.world).await.contains("a stop ended the program, not its turn"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_an_adapter_whose_stop_mid_turn_says_nothing_was_running() {
+    let w = FakeWorld::new();
+
+    assert!(
+        broken_by(&Answering(fake(gated(), &w), Interrupt::NothingRunning), &w.world).await.contains("a stop mid-turn did not say it interrupted the turn")
+    );
+}
+
+#[tokio::test]
+async fn the_contract_fails_an_adapter_whose_stop_between_turns_says_it_interrupted_one() {
+    let w = FakeWorld::new();
+
+    assert!(broken_by(&Answering(fake(gated(), &w), Interrupt::Accepted), &w.world).await.contains("a stop between turns said it interrupted one"));
 }
 
 #[tokio::test]

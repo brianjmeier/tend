@@ -11,8 +11,8 @@ use futures::{FutureExt, StreamExt};
 use tend_world::World;
 
 use crate::{
-    BoxFuture, Capabilities, CommandOutcome, Delivery, DeliveryFault, LandingReason, LaunchPlan, LaunchRefusal, Launched, Mode, ModelChoice, Program,
-    ProgramEvent, ProgramName, Refusal, Running, SessionId, TurnEvent, TurnEvents, Until,
+    BoxFuture, Capabilities, CommandOutcome, Delivery, DeliveryFault, Interrupt, LandingReason, LaunchPlan, LaunchRefusal, Launched, Mode, ModelChoice,
+    Program, ProgramEvent, ProgramName, Refusal, Running, SessionId, TurnEvent, TurnEvents, Until,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -38,6 +38,7 @@ pub struct FakeProgram {
     can: Capabilities,
     world: World,
     turns: Arc<Mutex<VecDeque<Vec<Step>>>>,
+    refused_stops: Arc<Mutex<VecDeque<String>>>,
     launches: Mutex<Vec<LaunchPlan>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
 }
@@ -48,12 +49,17 @@ impl FakeProgram {
 
     /// Runs its hook through `world`'s processes.
     pub fn new(name: ProgramName, can: Capabilities, world: World) -> FakeProgram {
-        FakeProgram { name, can, world, turns: Arc::default(), launches: Mutex::default(), deliveries: Arc::default() }
+        FakeProgram { name, can, world, turns: Arc::default(), refused_stops: Arc::default(), launches: Mutex::default(), deliveries: Arc::default() }
     }
 
     /// The next prompt plays `turn`; a prompt with no turn left plays an empty one.
     pub fn play(&self, turn: Vec<Step>) {
         lock(&self.turns).push_back(turn);
+    }
+
+    /// The next stop mid-turn is refused with `why`, and the turn runs on.
+    pub fn refuse_stop(&self, why: impl Into<String>) {
+        lock(&self.refused_stops).push_back(why.into());
     }
 
     pub fn launches(&self) -> Vec<LaunchPlan> {
@@ -77,6 +83,7 @@ impl FakeProgram {
             plan,
             can: self.can,
             turns: self.turns.clone(),
+            refused_stops: self.refused_stops.clone(),
             deliveries: self.deliveries.clone(),
             pending: VecDeque::from([Pending::Event(ProgramEvent::Launched(launched))]),
             busy: false,
@@ -110,6 +117,7 @@ struct FakeRunning {
     plan: LaunchPlan,
     can: Capabilities,
     turns: Arc<Mutex<VecDeque<Vec<Step>>>>,
+    refused_stops: Arc<Mutex<VecDeque<String>>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
     pending: VecDeque<Pending>,
     busy: bool,
@@ -203,12 +211,21 @@ impl Running for FakeRunning {
         futures::stream::unfold(self, |running| async move { running.next().await.map(|event| (event, running)) }).boxed()
     }
 
-    /// Drops what is left of the running turn, which then ends; between turns it does nothing.
-    fn stop(&mut self) -> BoxFuture<'_, ()> {
-        if self.busy {
-            self.pending = VecDeque::from([Pending::Event(ProgramEvent::TurnEnded)]);
+    /// Drops what is left of the running turn, which then ends, unless a refusal waits for this
+    /// stop; between turns it does nothing.
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
+        if !self.busy {
+            return ready(Interrupt::NothingRunning).boxed();
         }
-        ready(()).boxed()
+        let refused = lock(&self.refused_stops).pop_front();
+        let answer = match refused {
+            Some(why) => Interrupt::Refused(why),
+            None => {
+                self.pending = VecDeque::from([Pending::Event(ProgramEvent::TurnEnded)]);
+                Interrupt::Accepted
+            }
+        };
+        ready(answer).boxed()
     }
 }
 

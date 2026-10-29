@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use futures::{FutureExt, StreamExt};
 use tend_programs::record::{EventFixture, FixtureFault, Recorder};
 use tend_programs::{
-    Capabilities, CommandOutcome, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, LandingReason, LaunchPlan, LaunchRefusal, McpServer,
-    Mode, ModelChoice, Program, ProgramEvent, Running, Step, TurnEvent, TurnEvents, Until,
+    Capabilities, CommandOutcome, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, LandingReason, LaunchPlan, LaunchRefusal,
+    McpServer, Mode, ModelChoice, Program, ProgramEvent, Running, Step, TurnEvent, TurnEvents, Until,
 };
 use tend_world::{Bytes, Clock, Exit, FakeWorld, Files, Output, Script};
 
@@ -124,7 +124,7 @@ async fn a_prompt_is_taken_again_once_the_turn_ends() {
 }
 
 #[tokio::test]
-async fn a_stop_mid_turn_ends_the_turn_and_the_program_takes_the_next_prompt() {
+async fn a_stop_mid_turn_is_accepted_ends_the_turn_and_the_program_takes_the_next_prompt() {
     let w = FakeWorld::new();
     let program = gated(&w);
     program.play(vec![Step::Say("One.".to_owned()), Step::Say("Two.".to_owned())]);
@@ -132,23 +132,39 @@ async fn a_stop_mid_turn_ends_the_turn_and_the_program_takes_the_next_prompt() {
     running.deliver(Delivery::prompt("Count.")).await.unwrap();
     assert_eq!(running.events().skip(1).next().await, Some(ProgramEvent::TurnStarted));
 
-    running.stop().await;
+    assert_eq!(running.stop().await, Interrupt::Accepted);
 
     assert_eq!(running.events().next().await, Some(ProgramEvent::TurnEnded));
     assert_eq!(running.deliver(Delivery::prompt("Again.")).await, Ok(()));
 }
 
 #[tokio::test]
-async fn a_stop_between_turns_changes_nothing() {
+async fn a_stop_between_turns_says_nothing_was_running_and_changes_nothing() {
     let w = FakeWorld::new();
     let program = gated(&w);
     program.play(vec![Step::Say("Nine o'clock.".to_owned())]);
     let mut running = program.launch(plan(Some(hook()))).await.unwrap();
 
-    running.stop().await;
+    assert_eq!(running.stop().await, Interrupt::NothingRunning);
     running.deliver(Delivery::prompt("What hour is it?")).await.unwrap();
 
     assert!(turn(running.as_mut()).await.contains(&ProgramEvent::Said { text: "Nine o'clock.".to_owned() }));
+}
+
+#[tokio::test]
+async fn a_stop_the_program_refuses_says_why_and_the_turn_runs_on() {
+    let w = FakeWorld::new();
+    let program = gated(&w);
+    program.play(vec![Step::Say("One.".to_owned()), Step::Say("Two.".to_owned())]);
+    program.refuse_stop("compacting");
+    let mut running = program.launch(plan(Some(hook()))).await.unwrap();
+    running.deliver(Delivery::prompt("Count.")).await.unwrap();
+    assert_eq!(running.events().skip(1).next().await, Some(ProgramEvent::TurnStarted));
+
+    assert_eq!(running.stop().await, Interrupt::Refused("compacting".to_owned()));
+
+    assert_eq!(running.events().next().await, Some(ProgramEvent::Said { text: "One.".to_owned() }));
+    assert_eq!(running.stop().await, Interrupt::Accepted, "a refusal holds for one stop");
 }
 
 #[tokio::test]

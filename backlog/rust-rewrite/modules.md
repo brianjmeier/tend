@@ -608,7 +608,8 @@ pub enum Resume { Continue(ResumeToken), Fork(ResumeToken) }   // Fork only when
 pub enum ProgramEvent { Launched, Resumable(ResumeToken), TurnStarted, ItemOpened, TextDelta, ItemClosed, Usage, SessionReset, ModelRefused, TurnEnded, Exited }   // Resumable: once the program names its conversation (settle with P1-P4 before D32's scenario is armed)
 pub struct McpServer { pub command: PathBuf, pub args: Vec<String> }   // the helper inside the app bundle, by absolute path; the same for every program
 pub struct Hook { pub command: PathBuf, pub args: Vec<String> }        // the same helper, `hook` job; every program command waits on it, and no answer means blocked
-pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, ()>; }
+pub trait Running: Send { fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>; fn events(&mut self) -> BoxStream<'_, ProgramEvent>; fn stop(&mut self) -> BoxFuture<'_, Interrupt>; }
+pub enum Interrupt { Accepted, NothingRunning, Refused(String) }   // what a stop did: the turn is interrupted and ends with TurnEnded; no turn was running; the program would not, and the turn runs on
 pub trait TurnEvents: Send + Sync { fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>; fn switch(&self, s: &SessionId, to: ModelChoice) -> BoxFuture<'_, Result<(), Refusal>>; }   // D5 fills it; switch lands between turns
 pub enum TurnEvent { Started, Ended, PersonSaid, Stalled { silent_for: Duration }, Compacting, Switched(ModelChoice), Stopped(Hand) }
 pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_, Result<PaneId, PaneFault>>; fn attach(&self, pane: &PaneId) -> BoxFuture<'_, Result<Attach, PaneFault>>; fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()>; }

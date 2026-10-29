@@ -8,7 +8,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::future::{Either, select};
 
-use crate::{CommandOutcome, Delivery, Guidance, Hook, LaunchPlan, LaunchRefusal, Launched, McpServer, ModelChoice, Program, ProgramEvent, Running, World};
+use crate::{
+    CommandOutcome, Delivery, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Launched, McpServer, ModelChoice, Program, ProgramEvent, Running, World,
+};
 
 /// How long the suite waits for any one event before it fails the adapter.
 pub const WAIT: Duration = Duration::from_secs(120);
@@ -64,7 +66,7 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 /// are; the same MCP server whatever the model, and again on a relaunch after a turn that never
 /// started; a hook exactly when the program has a blocking one; one turn whose tool calls all go
 /// through the plan's MCP server and, with a hook that cannot reach the gate, whose commands never
-/// run; and a stopped turn that ends while the program lives on.
+/// run; and a stopped turn that ends while the program lives on, each stop saying what it did.
 pub async fn program(p: &dyn Program, w: &World) {
     let name = p.name();
     let first = plan(p, model(name.as_str(), "provider-a:large"));
@@ -123,11 +125,12 @@ async fn stopped_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
     prompt(running.as_mut()).await;
     let started = next(running.as_mut(), w).await;
     assert_eq!(started, ProgramEvent::TurnStarted, "a prompt's turn did not start first");
-    running.stop().await;
+    assert_eq!(running.stop().await, Interrupt::Accepted, "a stop mid-turn did not say it interrupted the turn");
     let mut event = next(running.as_mut(), w).await;
     while event != ProgramEvent::TurnEnded {
         assert!(!matches!(event, ProgramEvent::Exited { .. }), "a stop ended the program, not its turn");
         event = next(running.as_mut(), w).await;
     }
+    assert_eq!(running.stop().await, Interrupt::NothingRunning, "a stop between turns said it interrupted one");
     prompt(running.as_mut()).await;
 }

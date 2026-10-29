@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tend_world::{Bytes, Files};
 
-use crate::{At, BoxFuture, Delivery, DeliveryFault, ProgramEvent, ProgramName, Running};
+use crate::{At, BoxFuture, Delivery, DeliveryFault, Interrupt, ProgramEvent, ProgramName, Running};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -97,7 +97,7 @@ impl Running for Recorder {
             .boxed()
     }
 
-    fn stop(&mut self) -> BoxFuture<'_, ()> {
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
         self.running.stop()
     }
 }
