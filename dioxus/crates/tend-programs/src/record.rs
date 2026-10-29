@@ -161,18 +161,23 @@ impl Recorder {
 }
 
 /// What one program does differently from the others in a scenario, and why that is accepted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Difference {
+    program: ProgramName,
     scenario: Scenario,
     what: &'static str,
     why: &'static str,
 }
 
 impl Difference {
-    /// Refuses, at compile time in a const, a difference that does not say what differs and why.
-    pub const fn new(scenario: Scenario, what: &'static str, why: &'static str) -> Difference {
+    /// Refuses a difference that does not say what differs and why.
+    pub fn new(program: ProgramName, scenario: Scenario, what: &'static str, why: &'static str) -> Difference {
         assert!(!what.is_empty() && !why.is_empty(), "a difference says what differs and why it is accepted");
-        Difference { scenario, what, why }
+        Difference { program, scenario, what, why }
+    }
+
+    pub fn program(&self) -> &ProgramName {
+        &self.program
     }
 
     pub fn scenario(&self) -> Scenario {

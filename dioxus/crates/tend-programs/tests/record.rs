@@ -121,13 +121,39 @@ async fn a_recording_replays_into_the_events_its_run_reported() {
     assert_eq!(replayed, reported);
 }
 
+// traces: C6 test "a fixture scenario written by the recorder reads back"
+#[tokio::test]
+async fn every_scenario_the_recorder_writes_reads_back_message_for_message() {
+    let w = FakeWorld::new();
+    let sent_and_received = vec![
+        Traffic::Sent(r#"{"text":"What hour is it?","mode":"prompt"}"#.to_owned()),
+        Traffic::Received(r#"{"turnStarted":null}"#.to_owned()),
+        Traffic::Sent(r#"{"text":"Then stop.","mode":"steer"}"#.to_owned()),
+        Traffic::Received("a line with \"quotes\", a tab\tand a newline\n".to_owned()),
+    ];
+
+    for scenario in Scenario::ALL {
+        let mut recorder = Recorder::new("fake".parse().unwrap(), "1.2.3", scenario, Vec::new());
+        sent_and_received.iter().cloned().for_each(|traffic| recorder.keep(traffic));
+        let to = Path::new("/recordings/fake/scenario.json");
+        recorder.write(w.files.as_ref(), to, w.clock.wall()).await.unwrap();
+
+        let read = Recording::parse(&w.files.read(to).await.unwrap()).unwrap();
+
+        assert_eq!(read, recorder.recording(w.clock.wall()), "{scenario:?}");
+        assert_eq!(read.traffic, sent_and_received, "{scenario:?}");
+    }
+}
+
+// traces: C6 test "a listed difference names its program and reason"
 #[test]
-fn a_difference_says_what_differs_and_why_it_is_accepted() {
-    const PI_STEERS_LATE: Difference = Difference::new(Scenario::Steer, "the steer lands after the running tool call", "Pi takes steers between tool calls");
+fn a_difference_names_its_program_what_differs_and_why_it_is_accepted() {
+    let pi_steers_late =
+        Difference::new("pi".parse().unwrap(), Scenario::Steer, "the steer lands after the running tool call", "Pi takes steers between tool calls");
 
     assert_eq!(
-        (PI_STEERS_LATE.scenario(), PI_STEERS_LATE.what(), PI_STEERS_LATE.why()),
-        (Scenario::Steer, "the steer lands after the running tool call", "Pi takes steers between tool calls")
+        (pi_steers_late.program().as_str(), pi_steers_late.scenario(), pi_steers_late.what(), pi_steers_late.why()),
+        ("pi", Scenario::Steer, "the steer lands after the running tool call", "Pi takes steers between tool calls")
     );
 }
 
@@ -135,5 +161,5 @@ fn a_difference_says_what_differs_and_why_it_is_accepted() {
 #[test]
 #[should_panic(expected = "a difference says what differs and why it is accepted")]
 fn a_difference_listed_without_its_reason_is_refused() {
-    let _ = Difference::new(Scenario::Steer, "no steer row", "");
+    let _ = Difference::new("pi".parse().unwrap(), Scenario::Steer, "no steer row", "");
 }
