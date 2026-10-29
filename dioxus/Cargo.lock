@@ -5712,6 +5712,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-supervise"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tempfile",
+ "tend-client",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-terminal"
 version = "0.0.0"
 dependencies = [

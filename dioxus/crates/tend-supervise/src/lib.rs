@@ -1,0 +1,195 @@
+//! The desktop app's daemon supervision: the daemon runs as a LaunchAgent under the Rust app's own
+//! launchd label, and `ensure` answers the socket once a daemon of the app's own build answers on
+//! it, writing the agent's definition, bootstrapping it and kickstarting it as needed. launchd's
+//! `KeepAlive` restarts a daemon that exits; the supervisor never spawns one itself.
+
+mod build;
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use tend_world::{Bytes, Command, Install, Output, World};
+use tokio::sync::watch;
+
+pub use build::{BuildRead, HEALTH_PATIENCE, read_build};
+
+/// How long `ensure` waits for a started daemon to answer as the app's build.
+pub const STARTUP: Duration = Duration::from_secs(15);
+/// How often it asks while it waits.
+pub const POLL: Duration = Duration::from_millis(200);
+
+const LAUNCHCTL: &str = "/bin/launchctl";
+const DAEMON_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+pub type SocketPath = PathBuf;
+
+/// The daemon the app supervises, as the app's root resolves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Daemon {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    /// The build the app ships; a daemon naming another is replaced.
+    pub build: String,
+    /// The person's LaunchAgents folder (`~/Library/LaunchAgents`).
+    pub agents: PathBuf,
+    /// The launchd domain the agent runs in (`gui/<uid>`).
+    pub domain: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SuperviseFault {
+    /// launchd refused the agent; its words.
+    Launchd(String),
+    /// The agent's definition could not be written.
+    Definition(String),
+    /// Something answers the socket that is not a daemon this app can read.
+    Unreadable(BuildRead),
+    /// No daemon of the app's build answered within `STARTUP`; the last read says what was there.
+    NoAnswer { last: Result<String, BuildRead> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Health {
+    Unknown,
+    Starting,
+    Ready,
+    Down(SuperviseFault),
+}
+
+pub struct Supervisor {
+    install: Install,
+    daemon: Daemon,
+    w: World,
+    health: watch::Sender<Health>,
+}
+
+fn said(output: &Output) -> String {
+    let words = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    if words.is_empty() { format!("launchctl ended {:?}", output.exit) } else { words }
+}
+
+fn escape(value: &str) -> String {
+    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+}
+
+impl Supervisor {
+    pub fn new(install: Install, daemon: Daemon, w: World) -> Self {
+        Supervisor { install, daemon, w, health: watch::Sender::new(Health::Unknown) }
+    }
+
+    pub fn health(&self) -> watch::Receiver<Health> {
+        self.health.subscribe()
+    }
+
+    /// The socket, once a daemon of the app's build answers on it.
+    pub async fn ensure(&self) -> Result<SocketPath, SuperviseFault> {
+        let ensured = self.bring_up().await;
+        self.health.send_replace(match &ensured {
+            Ok(()) => Health::Ready,
+            Err(fault) => Health::Down(fault.clone()),
+        });
+        ensured.map(|()| self.install.socket.clone())
+    }
+
+    async fn bring_up(&self) -> Result<(), SuperviseFault> {
+        let replace = match read_build(&self.install.socket, &self.w).await {
+            Ok(build) if build == self.daemon.build => return Ok(()),
+            Ok(_) => true,
+            Err(BuildRead::Connect(_)) => false,
+            Err(other) => return Err(SuperviseFault::Unreadable(other)),
+        };
+        self.health.send_replace(Health::Starting);
+        self.apply().await?;
+        let service = format!("{}/{}", self.daemon.domain, self.install.launchd_label);
+        let kick = if replace { vec!["kickstart", "-k", &service] } else { vec!["kickstart", &service] };
+        let kicked = self.launchctl(&kick).await;
+        if !kicked.succeeded() {
+            return Err(SuperviseFault::Launchd(said(&kicked)));
+        }
+        self.answered().await
+    }
+
+    async fn answered(&self) -> Result<(), SuperviseFault> {
+        let until = self.w.clock.now() + STARTUP;
+        loop {
+            let last = read_build(&self.install.socket, &self.w).await;
+            if last.as_deref() == Ok(self.daemon.build.as_str()) {
+                return Ok(());
+            }
+            if self.w.clock.now() >= until {
+                return Err(SuperviseFault::NoAnswer { last });
+            }
+            self.w.timers.sleep_until(self.w.clock.now() + POLL).await;
+        }
+    }
+
+    /// Writes the agent's definition when it changed and loads it; a changed definition replaces
+    /// the loaded one, waiting out launchd's bootout, which returns before the old job is gone.
+    async fn apply(&self) -> Result<(), SuperviseFault> {
+        let plist = self.daemon.agents.join(format!("{}.plist", self.install.launchd_label));
+        let desired = Bytes::from(self.definition());
+        let path = plist.to_string_lossy().into_owned();
+        let changed = self.w.files.read(&plist).await.ok().as_ref() != Some(&desired);
+        if !changed {
+            // Already loaded is the usual answer; kickstart says whether the job is there.
+            self.launchctl(&["bootstrap", &self.daemon.domain, &path]).await;
+            return Ok(());
+        }
+        self.w.files.write_atomic(&plist, desired).await.map_err(|error| SuperviseFault::Definition(error.to_string()))?;
+        let service = format!("{}/{}", self.daemon.domain, self.install.launchd_label);
+        self.launchctl(&["bootout", &service]).await;
+        let until = self.w.clock.now() + STARTUP;
+        loop {
+            let loaded = self.launchctl(&["bootstrap", &self.daemon.domain, &path]).await;
+            if loaded.succeeded() {
+                return Ok(());
+            }
+            if self.w.clock.now() >= until {
+                return Err(SuperviseFault::Launchd(said(&loaded)));
+            }
+            self.w.timers.sleep_until(self.w.clock.now() + POLL).await;
+        }
+    }
+
+    async fn launchctl(&self, args: &[&str]) -> Output {
+        self.w.processes.run(Command::new(LAUNCHCTL, "/").args(args.iter().copied())).await
+    }
+
+    fn definition(&self) -> String {
+        let label = escape(&self.install.launchd_label);
+        let log = escape(&self.install.data_dir.join("daemon.log").to_string_lossy());
+        let words: String = std::iter::once(self.daemon.program.to_string_lossy().into_owned())
+            .chain(self.daemon.args.iter().cloned())
+            .map(|word| format!("    <string>{}</string>\n", escape(&word)))
+            .collect();
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>{label}</string>
+  <key>ProgramArguments</key>
+  <array>
+{words}  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>{DAEMON_PATH}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Standard</string>
+  <key>StandardOutPath</key>
+  <string>{log}</string>
+  <key>StandardErrorPath</key>
+  <string>{log}</string>
+</dict>
+</plist>
+"#
+        )
+    }
+}
