@@ -44,7 +44,12 @@ impl Desk {
     }
 
     fn repo(&self) -> impl Repo {
-        let mut env: Vec<(String, String)> = PERSON.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        self.repo_with(&[])
+    }
+
+    /// The adapter, with `extra` added to git's environment.
+    fn repo_with(&self, extra: &[(&str, &str)]) -> impl Repo {
+        let mut env: Vec<(String, String)> = PERSON.iter().chain(extra).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         env.push(("HOME".to_owned(), self.base.display().to_string()));
         repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env })
     }
@@ -260,4 +265,59 @@ async fn a_push_from_a_folder_that_never_was_a_worktree_is_missing_that_path() {
     let pushed = r.push(&nowhere, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert_eq!(pushed, Err(RepoFault::Missing(nowhere)));
+}
+
+#[tokio::test]
+async fn a_push_from_a_folder_that_is_no_worktree_is_missing_not_unreachable() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let plain = desk.base.join("tendies").join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+
+    let pushed = r.push(&plain, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(pushed, Err(RepoFault::Missing(plain)));
+}
+
+#[tokio::test]
+async fn a_push_from_a_folder_that_is_no_worktree_inside_another_repository_sends_nothing() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let home = desk.base.join("home");
+    git(&desk.base, &["clone", "-q", desk.remote.to_str().unwrap(), home.to_str().unwrap()]);
+    let outer = commit(&home, "someone-elses-work");
+    let plain = home.join("tendies").join("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+
+    let pushed = r.push(&plain, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(desk.remote_holds("refs/heads/feature"), None, "the push sent the enclosing repository's head {outer}");
+    assert_eq!(pushed, Err(RepoFault::Missing(plain)));
+}
+
+#[tokio::test]
+async fn a_push_the_remote_declines_carries_the_remotes_words() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "change");
+    desk.decline_pushes("changes must go through a pull request");
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(
+        matches!(&pushed, Err(RepoFault::Rejected { why, .. }) if why.contains("changes must go through a pull request")),
+        "the agent was not told what the remote said: {pushed:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_push_from_a_worktree_that_is_gone_is_missing_whatever_language_git_speaks() {
+    let desk = Desk::new();
+    let r = desk.repo_with(&[("LANG", "de_DE.UTF-8"), ("LC_ALL", "de_DE.UTF-8"), ("LANGUAGE", "de")]);
+    let gone = desk.base.join("tendies").join("gone");
+
+    let pushed = r.push(&gone, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(pushed, Err(RepoFault::Missing(gone)));
 }
