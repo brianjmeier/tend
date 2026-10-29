@@ -3,7 +3,7 @@
 use super::types;
 use crate::Procedure;
 
-/// Read the memory of this machine and each machine it reaches: {hosts: [{machine, local, memory: {totalBytes, availableBytes, floorBytes, floor, waiting}}], unreachable}. An agent or a database waits to start while starting it would leave less than floorBytes available.
+/// Read the memory of this machine and each machine it reaches: {hosts: [{machine, local, memory: {totalBytes, availableBytes, floorBytes, floor, waiting, reservedBytes}}], unreachable}. An agent or a database waits to start while starting it would leave less than floorBytes available after reservedBytes, the memory held for admitted starts that are not running yet (null from an older daemon).
 pub struct Machines;
 
 impl crate::sealed::Sealed for Machines {}

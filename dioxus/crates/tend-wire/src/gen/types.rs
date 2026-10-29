@@ -2314,6 +2314,8 @@ pub struct MemoryFacts {
     pub floor_bytes: serde_json::Number,
     pub floor: FloorSource,
     pub waiting: serde_json::Number,
+    #[serde(rename = "reservedBytes")]
+    pub reserved_bytes: serde_json::Number,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
