@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::ready;
-use serde_json::{Value, json};
-use tend_wire::next::{Answer, Ask, Condition, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
+use serde_json::Value;
+use tend_wire::next::{Answer, Ask, Condition, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
 use tend_world::{FakeWorld, Push};
 
 use super::{id, lock};
@@ -205,7 +205,7 @@ impl Grounds {
         if let Err(refusal) = self.brief(&holder, &work.brief) {
             return Answer::Refused(refusal);
         }
-        let done = json!({ "handedTo": to.as_str() });
+        let done = Done::new("handedTo", to.as_str());
         lock(&self.state).record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), to, work });
         Answer::Done(done)
     }
@@ -219,7 +219,7 @@ impl Grounds {
             return Answer::Refused(refusal);
         }
         let session: SessionId = self.mint("session");
-        let done = json!({ "started": session.as_str() });
+        let done = Done::new("started", session.as_str());
         lock(&self.state).record.starts.push(Started { by: cx.caller().who.clone(), session, scarf: scarf.clone(), brief });
         Answer::Done(done)
     }
@@ -259,20 +259,20 @@ impl Host for Grounds {
     }
 
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer> {
-        let done = json!({ "drawn": region.as_str() });
+        let done = Done::new("drawn", region.as_str());
         lock(&self.state).record.draws.push(Drawn { by: cx.caller().who.clone(), region, view });
         ready(Answer::Done(done)).boxed()
     }
 
     fn monitor<'a>(&'a self, _cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer> {
         let monitor: MonitorId = self.mint("monitor");
-        let done = json!({ "monitor": monitor.as_str() });
+        let done = Done::new("monitor", monitor.as_str());
         lock(&self.state).record.monitors.push((monitor, m));
         ready(Answer::Done(done)).boxed()
     }
 
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer> {
-        let done = json!({ "pushed": p.to.as_str() });
+        let done = Done::new("pushed", p.to.as_str());
         lock(&self.state).record.pushes.push((cx.caller().who.clone(), p));
         ready(Answer::Done(done)).boxed()
     }

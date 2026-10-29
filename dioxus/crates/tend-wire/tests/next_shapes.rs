@@ -7,8 +7,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Address, Answer, Answered, Ask, At, CodeTendy, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord, RoleName,
-    ScarfInfo, SessionId, Template, Until, View, WorkState,
+    Address, Answer, Answered, Ask, At, CodeTendy, Done, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord,
+    RoleName, ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -120,15 +120,14 @@ fn a_landing_carries_no_wording_of_its_own_and_renders_one_sentence() {
 
 // traces: C2 not "KI-3"
 #[test]
-fn a_done_answer_that_says_nothing_neither_encodes_nor_decodes() {
-    for empty in [json!({}), json!(null), json!(true), json!([]), json!("")] {
-        assert!(Answer::Done(empty.clone()).says_nothing());
-        assert!(serde_json::to_value(Answer::Done(empty.clone())).is_err(), "{empty} encoded as a success");
+fn a_done_answer_names_what_happened_and_one_that_says_nothing_does_not_decode() {
+    for empty in [json!({}), json!(null), json!(true), json!([]), json!(""), json!(3)] {
         assert!(serde_json::from_value::<Answer>(json!({ "done": empty })).is_err(), "{empty} decoded as a success");
     }
     assert!(serde_json::from_value::<Answer>(json!({ "ok": true })).is_err());
-    assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files" } })).unwrap(), Answer::Done(json!({ "sent": "3 files" })));
-    assert!(!Answer::Done(json!({ "sent": "3 files" })).says_nothing());
+    let sent = Answer::Done(Done::new("sent", "3 files").with("to", "quiet-heron"));
+    assert_eq!(serde_json::to_value(&sent).unwrap(), json!({ "done": { "sent": "3 files", "to": "quiet-heron" } }));
+    assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files", "to": "quiet-heron" } })).unwrap(), sent);
 }
 
 // traces: C2 not "KI-A"

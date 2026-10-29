@@ -7,7 +7,7 @@ use futures::FutureExt;
 use futures::future::{pending, ready};
 use serde_json::{Value, json};
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{Answer, Condition, Cx, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, Tool, ToolId, Toolset};
 
 fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
     Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
@@ -30,16 +30,14 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
 
 // traces: C5 not "KI-3 `{}` success"
 #[tokio::test]
-async fn a_tool_answering_a_success_that_says_nothing_reaches_its_caller_as_a_refusal() {
-    for empty in [json!({}), json!([]), json!(""), json!(null), json!(true)] {
-        let echo = fixture::tool("echo", move |_, _| ready(Answer::Done(empty.clone())).boxed());
-        let garden = Garden::new(vec![toolset(vec![echo])], vec![fixture::scarf("caller", &["echo"], Vec::new())]);
-        let caller = garden.wear(&scarf("caller")).unwrap();
+async fn a_tools_success_reaches_its_caller_saying_what_happened() {
+    let echo = fixture::tool("echo", |_, input| ready(Answer::Done(Done::new("echoed", input))).boxed());
+    let garden = Garden::new(vec![toolset(vec![echo])], vec![fixture::scarf("caller", &["echo"], Vec::new())]);
+    let caller = garden.wear(&scarf("caller")).unwrap();
 
-        let answer = caller.call(&tool("echo"), json!({})).await;
+    let answer = caller.call(&tool("echo"), json!("hello")).await;
 
-        assert_eq!(kind(&answer), Some(&RefusalKind::Invalid), "{answer:?}");
-    }
+    assert_eq!(answer, Answer::Done(Done::new("echoed", "hello")));
 }
 
 // traces: C5 not "KI-7 opt-in `ctx.signal`"
@@ -139,7 +137,7 @@ fn spend() -> Arc<dyn Tool> {
             match left.checked_sub(1) {
                 None => Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "nothing is left to spend".to_owned() }),
                 Some(now) => match cx.store().put("left", Value::from(now)) {
-                    Ok(()) => Answer::Done(json!({ "left": now })),
+                    Ok(()) => Answer::Done(Done::new("left", now)),
                     Err(fault) => Answer::Refused(Refusal { kind: RefusalKind::Gone, why: format!("{fault:?}") }),
                 },
             }
@@ -155,8 +153,8 @@ async fn a_shared_allowance_is_its_tools_own_store_so_every_scarf_that_picks_the
     let one = garden.wear(&scarf("one")).unwrap();
     let two = garden.wear(&scarf("two")).unwrap();
 
-    assert_eq!(one.call(&tool("spend"), json!({})).await, Answer::Done(json!({ "left": 1 })));
-    assert_eq!(two.call(&tool("spend"), json!({})).await, Answer::Done(json!({ "left": 0 })));
+    assert_eq!(one.call(&tool("spend"), json!({})).await, Answer::Done(Done::new("left", 1)));
+    assert_eq!(two.call(&tool("spend"), json!({})).await, Answer::Done(Done::new("left", 0)));
     assert_eq!(kind(&one.call(&tool("spend"), json!({})).await), Some(&RefusalKind::Denied));
 }
 

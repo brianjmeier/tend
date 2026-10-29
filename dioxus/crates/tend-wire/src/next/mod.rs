@@ -11,7 +11,7 @@ pub mod state;
 pub mod template;
 pub mod view;
 
-pub use answer::{Address, Answer, Condition, Hand, Refusal, RefusalKind, RefusalRecord, RefusedKind};
+pub use answer::{Address, Answer, Condition, Done, Hand, Refusal, RefusalKind, RefusalRecord, RefusedKind};
 pub use ask::{Answered, AnsweredBy, Ask, AskOption, Question, Wait};
 pub use garden::{CodeTendy, Garden, ScarfInfo, TendyState};
 pub use ids::{

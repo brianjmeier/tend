@@ -504,7 +504,8 @@ The new shapes the Gardens model adds to the wire, before any daemon serves them
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
 pub enum View { Stack(..), Card(..), Prose(..), Grid(..), Ask(..), Face(..), Press(..), Page(..), Conversation(..), /* §5 */ Unknown(Value) }
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
-pub enum Answer { Done(Value), Queued(Condition), Refused(Refusal) }
+pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
+pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
 pub enum Address { Session(SessionId), Role(RoleName), Person }
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }

@@ -55,14 +55,10 @@ pub(crate) fn refused(kind: RefusalKind, why: String) -> Answer {
 }
 
 /// Runs one call the way every caller must: past `TOOL_DEADLINE` the call is dropped and refused
-/// (KI-11), and a `Done` that says nothing reaches the caller as a refusal (KI-3). The runtime and
-/// `testing::Garden` both call tools through this.
+/// (KI-11). The runtime and `testing::Garden` both call tools through this.
 pub async fn run_tool(tool: &dyn Tool, cx: &Cx, input: Value) -> Answer {
     let deadline = cx.world().timers.sleep_until(cx.world().clock.now() + TOOL_DEADLINE);
     match future::select(tool.call(cx, input), deadline).await {
-        Either::Left((answer, _)) if answer.says_nothing() => {
-            refused(RefusalKind::Invalid, format!("{} answered a success that says nothing; a done answer says what happened", tool.id()))
-        }
         Either::Left((answer, _)) => answer,
         Either::Right(((), _)) => refused(RefusalKind::Unreachable, format!("{} did not answer within {} s", tool.id(), TOOL_DEADLINE.as_secs())),
     }

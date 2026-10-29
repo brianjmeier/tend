@@ -1,25 +1,47 @@
 //! What a tool, press or rule answers, who work is addressed to, and the gate's refusal record.
 
 use serde::de::Error as _;
-use serde::ser::Error as _;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
 
 use super::{At, CheckId, GardenId, RoleName, ScarfId, SessionId, TendyId};
 
-/// What happened. There is no unit-like success (KI-3): a `Done` that carries nothing (null, a
-/// boolean, or an empty object, list or string) neither encodes nor decodes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Answer {
-    Done(Value),
+    Done(Done),
     Queued(Condition),
     Refused(Refusal),
 }
 
-impl Answer {
-    /// A `Done` that carries nothing, which no caller may be handed as a success (KI-3).
-    pub fn says_nothing(&self) -> bool {
-        matches!(self, Answer::Done(value) if says_nothing(value))
+/// A success, as the named fields that say what happened. There is no unit-like success (KI-3):
+/// a `Done` holds at least one field, so one that says nothing can neither be built nor decoded.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Done(Map<String, Value>);
+
+impl Done {
+    pub fn new(field: impl Into<String>, value: impl Into<Value>) -> Done {
+        Done(Map::from_iter([(field.into(), value.into())]))
+    }
+
+    #[must_use]
+    pub fn with(mut self, field: impl Into<String>, value: impl Into<Value>) -> Done {
+        self.0.insert(field.into(), value.into());
+        self
+    }
+
+    pub fn fields(&self) -> &Map<String, Value> {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for Done {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let fields = Map::deserialize(d)?;
+        match fields.is_empty() {
+            true => Err(D::Error::custom("a done answer must say what happened (KI-3)")),
+            false => Ok(Done(fields)),
+        }
     }
 }
 
@@ -93,54 +115,4 @@ pub enum RefusedKind {
     Command,
     /// A call to one of Tend's tools.
     Tool,
-}
-
-const EMPTY_DONE: &str = "a done answer must say what happened (KI-3)";
-
-fn says_nothing(value: &Value) -> bool {
-    match value {
-        Value::Null | Value::Bool(_) => true,
-        Value::String(text) => text.is_empty(),
-        Value::Array(items) => items.is_empty(),
-        Value::Object(fields) => fields.is_empty(),
-        Value::Number(_) => false,
-    }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-enum Borrowed<'a> {
-    Done(&'a Value),
-    Queued(&'a Condition),
-    Refused(&'a Refusal),
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-enum Owned {
-    Done(Value),
-    Queued(Condition),
-    Refused(Refusal),
-}
-
-impl Serialize for Answer {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Answer::Done(value) if says_nothing(value) => Err(S::Error::custom(EMPTY_DONE)),
-            Answer::Done(value) => Borrowed::Done(value).serialize(s),
-            Answer::Queued(condition) => Borrowed::Queued(condition).serialize(s),
-            Answer::Refused(refusal) => Borrowed::Refused(refusal).serialize(s),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Answer {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        match Owned::deserialize(d)? {
-            Owned::Done(value) if says_nothing(&value) => Err(D::Error::custom(EMPTY_DONE)),
-            Owned::Done(value) => Ok(Answer::Done(value)),
-            Owned::Queued(condition) => Ok(Answer::Queued(condition)),
-            Owned::Refused(refusal) => Ok(Answer::Refused(refusal)),
-        }
-    }
 }

@@ -7,7 +7,7 @@ use futures::FutureExt;
 use serde_json::json;
 use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeWorld, McpCall};
 use tend_sdk::{
-    Address, Admit, Answer, Call, Caller, Checker, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
+    Address, Admit, Answer, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
     RefusalKind, RosterEntry, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verdict, When, WorkState,
 };
 
@@ -144,10 +144,10 @@ async fn the_checker_answers_its_verdict_and_keeps_every_call() {
 async fn mcp_tools_list_to_every_caller_and_answer_each_tool_as_told() {
     let listed = Listed { id: "hours.now".parse().unwrap(), input: Schema(json!({ "type": "object" })) };
     let tools = FakeMcpTools::new(ToolListing { tools: vec![listed.clone()] });
-    tools.answer("hours.now".parse().unwrap(), Answer::Done(json!({ "hour": 9 })));
+    tools.answer("hours.now".parse().unwrap(), Answer::Done(Done::new("hour", 9)));
 
     assert_eq!(tools.list(&session("s-1")).tools, vec![listed]);
-    assert_eq!(tools.call(&session("s-1"), &"hours.now".parse().unwrap(), json!({})).await, Answer::Done(json!({ "hour": 9 })));
+    assert_eq!(tools.call(&session("s-1"), &"hours.now".parse().unwrap(), json!({})).await, Answer::Done(Done::new("hour", 9)));
     assert_eq!(tools.listed(), vec![session("s-1")]);
     assert_eq!(tools.called(), vec![McpCall { caller: session("s-1"), tool: "hours.now".parse().unwrap(), input: json!({}) }]);
 }

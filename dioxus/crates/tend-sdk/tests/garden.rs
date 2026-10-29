@@ -4,16 +4,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::FutureExt;
-use serde_json::{Value, json};
+use serde_json::json;
 use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
 use tend_sdk::wire::{AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
-    Address, Answer, Ask, BoxFuture, Brief, Condition, Control, Cx, Event, EventKind, Hand, MonitorSpec, Outcome, Push, Refusal, RefusalKind, RoleName,
+    Address, Answer, Ask, BoxFuture, Brief, Condition, Control, Cx, Done, Event, EventKind, Hand, MonitorSpec, Outcome, Push, Refusal, RefusalKind, RoleName,
     ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, View, When, Work,
 };
 
-fn answering(id: &str, done: Value) -> Arc<dyn Tool> {
+fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
     fixture::tool(id, move |_, _| futures::future::ready(Answer::Done(done.clone())).boxed())
 }
 
@@ -39,7 +39,7 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
 /// Two tools, `hours.now` and `notes.add`, a planner that picks `notes.add` and a helper that
 /// picks `hours.now`.
 fn two_scarves() -> Garden {
-    let tools = toolset(vec![answering("hours.now", json!({ "hour": 9 })), answering("notes.add", json!({ "added": 1 }))]);
+    let tools = toolset(vec![answering("hours.now", Done::new("hour", 9)), answering("notes.add", Done::new("added", 1))]);
     Garden::new(vec![tools], vec![fixture::scarf("planner", &["notes.add"], Vec::new()), fixture::scarf("helper", &["hours.now"], Vec::new())])
 }
 
@@ -48,13 +48,13 @@ async fn a_session_calls_the_tools_its_scarf_picks_and_is_denied_the_rest() {
     let garden = two_scarves();
     let helper = garden.wear(&scarf("helper")).unwrap();
 
-    assert_eq!(helper.call(&tool("hours.now"), json!({})).await, Answer::Done(json!({ "hour": 9 })));
+    assert_eq!(helper.call(&tool("hours.now"), json!({})).await, Answer::Done(Done::new("hour", 9)));
     assert_eq!(kind(&helper.call(&tool("notes.add"), json!({})).await), Some(&RefusalKind::Denied));
 }
 
 #[tokio::test]
 async fn a_picked_tool_no_toolset_offers_is_unknown_and_the_closest_names_are_offered() {
-    let garden = Garden::new(vec![toolset(vec![answering("hours.now", json!({ "hour": 9 }))])], vec![fixture::scarf("clock", &["hours.nwo"], Vec::new())]);
+    let garden = Garden::new(vec![toolset(vec![answering("hours.now", Done::new("hour", 9))])], vec![fixture::scarf("clock", &["hours.nwo"], Vec::new())]);
     let clock = garden.wear(&scarf("clock")).unwrap();
 
     let answer = clock.call(&tool("hours.nwo"), json!({})).await;
@@ -107,7 +107,7 @@ async fn a_start_or_hand_off_whose_brief_names_a_tool_the_receiver_does_not_pick
 
 #[tokio::test]
 async fn a_tool_whose_id_is_a_plain_word_is_named_only_in_code_style() {
-    let tools = toolset(vec![answering("push", json!({ "pushed": "main" }))]);
+    let tools = toolset(vec![answering("push", Done::new("pushed", "main"))]);
     let garden = Garden::new(vec![tools], vec![fixture::scarf("writer", &[], Vec::new()), fixture::scarf("sender", &["push"], Vec::new())]);
     let sender = garden.wear(&scarf("sender")).unwrap();
 
@@ -138,7 +138,7 @@ async fn a_start_is_recorded_with_who_started_it_and_the_new_session() {
     let started = garden.record().starts;
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].by, planner.caller().who);
-    assert_eq!(answer, Answer::Done(json!({ "started": started[0].session.as_str() })));
+    assert_eq!(answer, Answer::Done(Done::new("started", started[0].session.as_str())));
 }
 
 #[tokio::test]
@@ -216,7 +216,7 @@ async fn any_tendy_may_add_a_monitor_and_it_is_recorded() {
     let monitors = garden.record().monitors;
     assert_eq!(monitors.len(), 1);
     assert_eq!(monitors[0].1, spec);
-    assert_eq!(answer, Answer::Done(json!({ "monitor": monitors[0].0.as_str() })));
+    assert_eq!(answer, Answer::Done(Done::new("monitor", monitors[0].0.as_str())));
 }
 
 #[tokio::test]
@@ -228,14 +228,14 @@ async fn a_push_goes_through_the_garden_and_is_recorded_with_who_pushed() {
 
     let answer = planner.push(push.clone()).await;
 
-    assert_eq!(answer, Answer::Done(json!({ "pushed": "refs/heads/feature/hours" })));
+    assert_eq!(answer, Answer::Done(Done::new("pushed", "refs/heads/feature/hours")));
     assert_eq!(garden.record().pushes, vec![(planner.caller().who.clone(), push)]);
 }
 
 fn with_settings() -> Garden {
     let setting = SettingDecl { id: "hours.start".parse().unwrap(), label: "Day starts at".to_owned(), default: json!(9), control: Control::Text };
     let secret = SecretDecl { id: "hours.key".parse().unwrap(), label: "Hours key".to_owned() };
-    let tools = Toolset { tools: vec![answering("hours.now", json!({ "hour": 9 }))], settings: vec![setting], secrets: vec![secret] };
+    let tools = Toolset { tools: vec![answering("hours.now", Done::new("hour", 9))], settings: vec![setting], secrets: vec![secret] };
     Garden::new(vec![tools], vec![fixture::scarf("clock", &["hours.now"], Vec::new())])
 }
 
