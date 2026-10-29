@@ -68,6 +68,7 @@ export type LeaseFacts = {
 	station: string;
 	prs: readonly LeasePr[];
 	alive: readonly SessionHolder[];
+	exited: readonly SessionHolder[];
 	onBranches: readonly { session: SessionHolder; branch: string }[];
 	handed: readonly { pr: number; sessionId: string }[];
 	settled: readonly { pr: number; sessionId: string }[];
@@ -106,6 +107,9 @@ const movedWords = (pr: LeasePr, from: string, by: string, at: string, holders: 
 	return `#${pr.number}'s branch ${pr.branch} moved from ${short(from)} to ${short(pr.head)} at ${clockOf(at)}: ${who}. You hold #${pr.number}; fetch origin/${pr.branch} and look at what changed before you push again.`;
 };
 
+const stoppedWords = (pr: LeasePr, next: Holder | null): string =>
+	`You no longer hold #${pr.number}'s lease: your session stopped, so ${next === null ? "no one" : holderName(next)} holds it now. Ask for it again with actions.prs.askLease({ pr: ${pr.number}, why }) before you push to ${pr.branch}.`;
+
 export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: FeedEntry[]; told: Told[] } => {
 	const station: StationHolder = { kind: "station", id: facts.station };
 	const fed: FeedEntry[] = [];
@@ -117,10 +121,10 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const live = (id: string) => facts.alive.find((session) => session.id === id) ?? null;
 		const isHanded = (id: string) => facts.handed.some((handed) => handed.pr === pr.number && handed.sessionId === id);
 		const isSettled = (id: string) => facts.settled.some((settled) => settled.pr === pr.number && settled.sessionId === id);
+		const handedHolder = holding?.kind === "session" && isHanded(holding.id);
+		const settledHolder = holding?.kind === "session" && isSettled(holding.id);
 		const holder = holderFor({
-			pr, lease, station,
-			handedHolder: holding?.kind === "session" && isHanded(holding.id),
-			settledHolder: holding?.kind === "session" && isSettled(holding.id),
+			pr, lease, station, handedHolder, settledHolder,
 			standing: holding?.kind === "session" && live(holding.id) !== null,
 			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && !isSettled(on.session.id) && !isHanded(on.session.id))?.session ?? null,
 			pusher: holding === null && push !== null ? live(push.sessionId) : null,
@@ -137,6 +141,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			if (holding?.kind === "session" && holding.id !== by) told.push({ to: holding.id, requestId: requestIdFrom("lease-moved", pr.number, pr.head), body: movedWords(pr, lease.head, by, facts.now, facts.alive) });
 		}
 		const isSame = lease !== null && sameHolder(lease.holder, holder);
+		if (!isSame && !handedHolder && !settledHolder && holding?.kind === "session" && facts.exited.some((session) => session.id === holding.id)) told.push({ to: holding.id, requestId: requestIdFrom("lease-moved", pr.number, holding.id, facts.now), body: stoppedWords(pr, holder) });
 		return {
 			pr: pr.number, branch: pr.branch, project: pr.project, holder,
 			since: isSame ? lease.since : facts.now,

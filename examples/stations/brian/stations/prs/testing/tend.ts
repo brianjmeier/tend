@@ -1,7 +1,7 @@
 
 import { REQUEST_ID_PATTERN } from "tend"
 import { agentCaller } from "tend/testing"
-import { leaseIoOf } from "../lease-io"
+import { leaseIoOf, type WorkerLife } from "../lease-io"
 import { decodePushLog, withPush, type Actor, type LeaseVerb, type Told } from "../lib/pr-leases"
 const BRIAN: Actor = { kind: "brian" }
 import { pushLogPath } from "../lib/lease-paths"
@@ -492,6 +492,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   }
   const leaseEnvironment = { HOME: "/home/dev" }
   const workerEntries = new Map<string, RosterEntry>()
+  const workerLives = new Map<string, WorkerLife>()
   const onBranch = (sessionId: string, slot: string, branch: string) => { workerEntries.set(sessionId, { slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `work on ${branch}`, sessionId, workspace: { mode: "isolated", cwd: `/clones/${slot}`, repository: "monorepo", branch } }) }
   for (const worker of options.workers ?? []) onBranch(worker.sessionId, worker.slot, worker.branch)
   const told: Told[] = []
@@ -507,6 +508,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       list: async (directory) => [...files.keys()].filter((path) => path.startsWith(`${directory}/`) && !path.slice(directory.length + 1).includes("/")).map((path) => path.slice(directory.length + 1)),
     },
     workers: async () => [...workerEntries.values()],
+    life: async (sessionId) => (workerLives.has(sessionId) ? workerLives.get(sessionId)! : { alive: true, conversation: { status: "running" } }),
+    now: () => nowMs,
     own: () => [...roster.values()].map((session) => ({ id: session.id, callsign: session.id })),
     send: async (to, body, requestId) => {
       if (!REQUEST_ID_PATTERN.test(requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
@@ -918,6 +921,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       keeperWakes: () => [...keeperWakes],
       keeperOf: async (project: string) => keeperOf(await leases.keepers(), project),
       worker: onBranch,
+      exits: (sessionId: string) => { workerLives.set(sessionId, { alive: false, conversation: { status: "exited" } }) },
+      idles: (sessionId: string) => { workerLives.set(sessionId, { alive: true, conversation: { status: "idle" } }) },
+      leaves: (sessionId: string) => { workerLives.set(sessionId, null) },
       archive: (sessionId: string) => { const entry = workerEntries.get(sessionId); if (entry !== undefined) workerEntries.set(sessionId, { ...entry, archived: true }) },
       pushed: (sessionId: string, branches: string[]) => {
         const path = pushLogPath(leaseEnvironment)

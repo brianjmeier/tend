@@ -24,6 +24,9 @@ export type LifeSession = {
 export const isExited = (session: { alive: boolean; conversation?: { status?: string } }): boolean =>
 	!session.alive || session.conversation?.status === "exited";
 
+/** How long a session may rest before what it holds is taken back: long enough to restart or revive it. */
+export const EXITED_GRACE_MS = 30 * 60_000;
+
 /** A worker whose program waits to start until its machine has the memory. */
 export const isWaitingForMemory = (session: LifeSession | undefined): boolean =>
 	session?.alive !== false && session?.conversation?.waitingForMemory !== undefined;

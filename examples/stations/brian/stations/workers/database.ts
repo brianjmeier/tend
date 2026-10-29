@@ -30,7 +30,7 @@ import {
 } from "./lib/pantry-protocol";
 import { settleOnce } from "./lib/request-pass";
 import { inAgentShell } from "./lib/shell-agent";
-import { isExited } from "./lib/session-life";
+import { EXITED_GRACE_MS, isExited } from "./lib/session-life";
 import { answeredGone, answeredRunning } from "./lib/session-gone";
 
 type Seed = NonNullable<DatabaseAdapter["seed"]>;
@@ -91,7 +91,7 @@ export type DatabaseAnswer =
 const POLL_MS = 2_000;
 export const DATABASE_WAIT_MS = 45_000;
 const RENEW_MS = 10 * 60_000;
-export const PAUSE_GRACE_MS = 30 * 60_000;
+export const PAUSE_GRACE_MS = EXITED_GRACE_MS;
 
 const HELD_ELSEWHERE = "One .env serves one database, and another Worker standing in this checkout holds it. Call database again: if this checkout's database cannot serve you, Workers stands you in a clone of your own.";
 

@@ -13,6 +13,8 @@ export const memoryLeases = (): LeaseIo => {
       list: async () => [],
     },
     workers: async () => [],
+    life: async () => ({ alive: true }),
+    now: () => 0,
     own: () => [],
     send: async () => {},
     wakeKeeper: async (project) => `sess-keeper-${project}`,

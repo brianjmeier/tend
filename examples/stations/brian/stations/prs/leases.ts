@@ -7,7 +7,7 @@ import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, 
 import type { Io } from "./lanes";
 import { Refusal } from "./lib/refusal";
 
-export type LeaseSessions = { alive: SessionHolder[]; onBranches: { session: SessionHolder; branch: string }[] };
+export type LeaseSessions = { alive: SessionHolder[]; exited: SessionHolder[]; onBranches: { session: SessionHolder; branch: string }[] };
 export type LeaseIo = {
 	station: string;
 	book: () => Promise<LeaseBook>;
@@ -126,7 +126,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	const { book, fed, told } = await leases.mutate((current) => {
 		const reconciled = reconcileLeases({
 			now, station: leases.station, prs, pushes, book: current,
-			alive: sessions.alive, onBranches: sessions.onBranches,
+			alive: sessions.alive, exited: sessions.exited, onBranches: sessions.onBranches,
 			handed: prs.flatMap((pr) => (pr.handedTo === null ? [] : [{ pr: pr.number, sessionId: pr.handedTo }])),
 			settled: prs.flatMap((pr) => pr.settled.map((sessionId) => ({ pr: pr.number, sessionId }))),
 		});

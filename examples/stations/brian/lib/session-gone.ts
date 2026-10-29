@@ -3,7 +3,7 @@ import type { WorkerTend } from "./worker-tend";
 
 export type SessionAwait = NonNullable<WorkerTend["sessions"]["await"]>;
 
-const answeredNow = async (sessionAwait: SessionAwait, id: string, until: "gone" | "running"): Promise<boolean> => {
+const answeredNow = async (sessionAwait: SessionAwait, id: string, until: "gone" | "running" | "resting"): Promise<boolean> => {
 	try {
 		return (await sessionAwait({ session: { id, until }, timeoutMs: 1 })).kind === "session";
 	} catch {
@@ -14,6 +14,8 @@ const answeredNow = async (sessionAwait: SessionAwait, id: string, until: "gone"
 export const answeredGone = (sessionAwait: SessionAwait, id: string): Promise<boolean> => answeredNow(sessionAwait, id, "gone");
 
 export const answeredRunning = (sessionAwait: SessionAwait, id: string): Promise<boolean> => answeredNow(sessionAwait, id, "running");
+
+export const answeredResting = (sessionAwait: SessionAwait, id: string): Promise<boolean> => answeredNow(sessionAwait, id, "resting");
 
 export type CardDrawn = { kind: "drawn" } | { kind: "gone" } | { kind: "skipped" } | { kind: "refused"; words: string };
 

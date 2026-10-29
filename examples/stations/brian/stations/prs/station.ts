@@ -35,6 +35,7 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
+import { answeredGone, answeredResting } from "./lib/session-gone";
 import { createSessionMonitors } from "./lib/session-monitors";
 import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, UNLISTED_PR } from "./lead";
 import { hasGivenUp } from "./rules";
@@ -162,6 +163,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		environment,
 		files: realLeaseFiles(writePrsFile),
 		workers: () => workersRoster.entries(),
+		life: async (sessionId) => {
+			const sessionAwait = current().tend.sessions.await;
+			if (await answeredGone(sessionAwait, sessionId)) return null;
+			return { alive: !(await answeredResting(sessionAwait, sessionId)) };
+		},
+		now,
 		own: () => current().ctx.sessions,
 		send: async (to, body, requestId) => { await current().tend.sessions.send({ id: to, body, delivery: "steer", when: "now", requestId }); },
 		wakeKeeper: async (project, body, requestId, standing) => {

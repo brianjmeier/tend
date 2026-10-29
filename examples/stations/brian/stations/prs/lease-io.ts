@@ -8,6 +8,7 @@ import { decodeKeeperBook, keeperBookText, type KeeperBook } from "./lib/pr-keep
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
 import { stateRoot } from "./lib/private-state";
+import { EXITED_GRACE_MS, isExited } from "./lib/session-life";
 import type { LeaseIo, LeaseSessions } from "./leases";
 
 export type LeaseFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void>; append(path: string, text: string): Promise<void>; list(directory: string): Promise<string[]> };
@@ -41,15 +42,24 @@ export const filedIn = async (files: Pick<LeaseFiles, "list">, root: string, pat
 
 const cwdOf = (entry: RosterEntry): string | null => (entry.workspace !== undefined && "cwd" in entry.workspace ? entry.workspace.cwd : null);
 
-export const leaseSessionsOf = async (files: Pick<LeaseFiles, "read">, workers: readonly RosterEntry[], own: readonly { id: string; callsign: string }[]): Promise<LeaseSessions> => {
-	const standing = workers.filter((entry): entry is RosterEntry & { sessionId: string } => entry.sessionId !== undefined && entry.archived !== true);
+export type WorkerLife = { alive: boolean; conversation?: { status?: string } } | null;
+export type WorkerStanding = "stands" | "exited" | "gone";
+
+export const leaseSessionsOf = async (files: Pick<LeaseFiles, "read">, workers: readonly RosterEntry[], own: readonly { id: string; callsign: string }[], standingOf: (sessionId: string) => Promise<WorkerStanding>): Promise<LeaseSessions> => {
+	const rostered = workers.filter((entry): entry is RosterEntry & { sessionId: string } => entry.sessionId !== undefined && entry.archived !== true);
+	const judged = await Promise.all(rostered.map(async (entry) => ({ entry, standing: await standingOf(entry.sessionId) })));
+	const standing = judged.filter((each) => each.standing === "stands").map((each) => each.entry);
 	const holderOf = (entry: RosterEntry & { sessionId: string }): SessionHolder => ({ kind: "session", id: entry.sessionId, name: entry.slot });
 	const onBranches = (await Promise.all(standing.map(async (entry) => {
 		const cwd = cwdOf(entry);
 		const branches = [branchOf(entry.workspace), cwd === null ? null : await checkoutBranchOf(files, cwd)];
 		return [...new Set(branches.filter((branch): branch is string => branch !== null))].map((branch) => ({ session: holderOf(entry), branch }));
 	}))).flat();
-	return { alive: [...standing.map(holderOf), ...own.map((session): SessionHolder => ({ kind: "session", id: session.id, name: session.callsign }))], onBranches };
+	return {
+		alive: [...standing.map(holderOf), ...own.map((session): SessionHolder => ({ kind: "session", id: session.id, name: session.callsign }))],
+		exited: judged.filter((each) => each.standing === "exited").map((each) => holderOf(each.entry)),
+		onBranches,
+	};
 };
 
 export const leaseIoOf = (seams: {
@@ -57,6 +67,8 @@ export const leaseIoOf = (seams: {
 	environment: Readonly<Record<string, string | undefined>>;
 	files: LeaseFiles;
 	workers: () => Promise<readonly RosterEntry[]>;
+	life: (sessionId: string) => Promise<WorkerLife>;
+	now: () => number;
 	own: () => readonly { id: string; callsign: string }[];
 	send: (to: string, body: string, requestId: string) => Promise<void>;
 	wakeKeeper: LeaseIo["wakeKeeper"];
@@ -67,6 +79,18 @@ export const leaseIoOf = (seams: {
 	const book = async (): Promise<LeaseBook> => decodeLeaseBook(await seams.files.read(path));
 	const keepers = async (): Promise<KeeperBook> => decodeKeeperBook(await seams.files.read(keepersPath));
 	const acting = new AsyncLocalStorage<Actor>();
+	const exitedSince = new Map<string, number>();
+	const standingOf = async (sessionId: string): Promise<WorkerStanding> => {
+		const life = await seams.life(sessionId);
+		if (life === null) return "gone";
+		if (!isExited(life)) {
+			exitedSince.delete(sessionId);
+			return "stands";
+		}
+		const since = exitedSince.get(sessionId) ?? seams.now();
+		exitedSince.set(sessionId, since);
+		return seams.now() - since < EXITED_GRACE_MS ? "stands" : "exited";
+	};
 	const settle: LeaseIo["settle"] = (change) => {
 		const task = tail.then(async () => {
 			const [before, keptBefore] = await Promise.all([book(), keepers()]);
@@ -89,7 +113,7 @@ export const leaseIoOf = (seams: {
 			if (entries.length > 0) await seams.files.append(feedPath(seams.environment, project), entries.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
 		},
 		feedOf: async (project) => ((await seams.files.read(feedPath(seams.environment, project))) ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as FeedEntry),
-		sessions: async () => leaseSessionsOf(seams.files, await seams.workers(), seams.own()),
+		sessions: async () => leaseSessionsOf(seams.files, await seams.workers(), seams.own(), standingOf),
 		pushes: async () => decodePushLog(await seams.files.read(pushLogPath(seams.environment))),
 		tell: ({ to, body, requestId }) => seams.send(to, body, requestId),
 		actingAs: (actor, run) => acting.run(actor, run),

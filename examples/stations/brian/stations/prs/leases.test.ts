@@ -366,3 +366,60 @@ describe("Push's refusals", () => {
 		await expect(tend.press.push(4054)).rejects.toThrow("PR #4054's fixer is still working on the push it was told to make.");
 	});
 });
+
+describe("a lease whose holding Worker has stopped", () => {
+	const MINK = "sess-mink";
+	const holder = async (tend: Tend) => (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)?.holder ?? null;
+	const held = async (over: Partial<WorldPull> = {}): Promise<Tend> => {
+		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, ...over })] });
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+		return tend;
+	};
+
+	test("an exited holder of a PR out of draft loses it to the station once the grace has passed, and is told", async () => {
+		const tend = await held();
+		tend.leases.exits(PUFFIN);
+		await tend.tick();
+		tend.wait(31);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("You no longer hold #4058's lease") })]);
+	});
+
+	test("a holder exited for less than the grace keeps its lease", async () => {
+		const tend = await held();
+		tend.leases.exits(PUFFIN);
+		await tend.tick();
+		tend.wait(20);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+	});
+
+	test("a holder idle at its prompt keeps its lease however long it waits", async () => {
+		const tend = await held();
+		tend.leases.idles(PUFFIN);
+		tend.wait(120);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+	});
+
+	test("a holder whose session is gone from the board stands no longer", async () => {
+		const tend = await held();
+		tend.leases.leaves(PUFFIN);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
+	});
+
+	test("a draft whose holder exited goes to a Worker standing on its branch, never back to the exited one", async () => {
+		const tend = await held({ isDraft: true });
+		tend.leases.exits(PUFFIN);
+		await tend.tick();
+		tend.wait(31);
+		await tend.tick();
+		expect(await holder(tend)).toBeNull();
+		tend.leases.worker(MINK, "calm-mink", BRANCH);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: MINK, name: "calm-mink" });
+	});
+});
