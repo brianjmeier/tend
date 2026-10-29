@@ -259,7 +259,7 @@ async fn a_push_goes_through_the_garden_and_is_recorded_with_who_pushed() {
 fn judged() -> (Garden, Cx, Cx, GatedCall) {
     let garden = Garden::new(Vec::new(), vec![fixture::scarf("gate", &[], Vec::new()), fixture::scarf("reviewer", &[], Vec::new())]);
     let (gate, reviewer) = (garden.wear(&scarf("gate")).unwrap(), garden.wear(&scarf("reviewer")).unwrap());
-    let command = Gated::Command { line: "git push".to_owned(), cwd: PathBuf::from("/work") };
+    let command = Gated::Command { line: "make deploy".to_owned(), cwd: PathBuf::from("/work") };
     let call = GatedCall { check: "check-1".parse().unwrap(), caller: reviewer.caller().clone(), gated: command, at: garden.world().clock.wall() };
     (garden, gate, reviewer, call)
 }
@@ -279,7 +279,7 @@ async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded() {
 #[tokio::test]
 async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_check_is_gone() {
     let (garden, gate, reviewer, call) = judged();
-    let refuse = Verdict::Refuse { reason: "pushes to main".to_owned(), by: reviewer.caller().who.clone() };
+    let refuse = Verdict::Refuse { reason: "deploys to production".to_owned(), by: reviewer.caller().who.clone() };
     let other: CheckId = "check-2".parse().unwrap();
     garden.emit(&gate, Event::Judge(call.clone())).await;
 
