@@ -823,6 +823,21 @@ describe("the running cap", () => {
 		expect(w.outcomeOf("d", "isolated")).toEqual({ state: "pending", progress: `waiting for another database to stop, 2nd in line; ${holders}` });
 	});
 
+	test("a start waiting for room names three holders and counts the rest, so its note stays within what requests.progress keeps", async () => {
+		const w = world({ maxRunning: 5 });
+		w.schemas("schema-1", "schema-2", "schema-3", "schema-4", "schema-5", "schema-6");
+		for (const [id, schema] of [["a", "schema-1"], ["b", "schema-2"], ["c", "schema-3"], ["d", "schema-4"], ["e", "schema-5"]] as const) {
+			await w.ask(id, schema, "isolated", "db");
+			await w.granted(id, "isolated");
+		}
+		await w.ask("f", "schema-6", "isolated", "db");
+		await w.pass();
+		const progress = (w.outcomeOf("f", "isolated") as { progress: string }).progress;
+		expect(progress).toEndWith(", and 2 more");
+		expect(progress).not.toContain("session d");
+		expect(progress.length).toBeLessThanOrEqual(1000);
+	});
+
 	test("a start at maxRunning stops the longest-idle shared database to make room", async () => {
 		const w = world({ maxRunning: 1 });
 		w.schemas("schema-1", "schema-2");

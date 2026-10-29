@@ -25,7 +25,7 @@ import {
 	type Need,
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
-import { countWord, listOf, ordinal } from "./lib/text";
+import { clip, countWord, listOf, ordinal } from "./lib/text";
 import { blockOfPort, databasePortOf, isPortTaken, NEED_OF, projectOf, troubleOf, volumeOf, type SupabaseDriver } from "./kinds/supabase";
 import { goldenKeyOf, goldenProjectOf, goldenRemoving, recordOf, shortKeyOf, type Golden, type ReadyGolden } from "./golden";
 import { configurationOf, diskOf, freeableOf, isRunning, isUsable, leaseAdmissionOf, placementOf, readinessOf, roomOf, schemaOf, startOf, type Freeable } from "./lease-policy";
@@ -107,6 +107,11 @@ export const DEFAULT_POOL_SETTINGS: PoolSettings = {
 };
 
 export type PoolStore = { read(): Promise<PoolState>; write(state: PoolState): Promise<void> };
+
+/** `requests.progress` keeps at most this many characters of a note. */
+const PROGRESS_NOTE_MAX = 1000;
+/** A waiting note names this many running holders, then counts the rest. */
+const HOLDERS_NAMED = 3;
 
 export type PoolDeps = {
 	store: PoolStore;
@@ -939,7 +944,9 @@ export const createPantry = (deps: PoolDeps) => {
 	const holdingWords = (state: PoolState): string => {
 		const holding = state.leases.filter((lease) => lease.request === undefined && state.instances.some((instance) => instance.id === lease.instance && isRunning(instance)));
 		const held = holding.map((lease) => `${lease.holder.name} (session ${lease.holder.sessionId}, ${lease.pausedAt === null ? `working since ${minuteOf(lease.grantedAt)}` : `paused since ${minuteOf(lease.pausedAt)}`})`);
-		return held.length === 0 ? "no lease holds a running database" : `running for ${held.join(", ")}`;
+		if (held.length === 0) return "no lease holds a running database";
+		const named = held.slice(0, HOLDERS_NAMED);
+		return `running for ${named.join(", ")}${held.length > named.length ? `, and ${held.length - named.length} more` : ""}`;
 	};
 	const roomWords = (state: PoolState, place: number): string => `${WAITING_WORDS.room}, ${ordinal(place)} in line; ${holdingWords(state)}`;
 
@@ -952,7 +959,8 @@ export const createPantry = (deps: PoolDeps) => {
 		for (const request of asks) {
 			const waitingFor = waits.get(request.id);
 			const note = waitingFor === undefined ? null : waitingFor === "room" ? roomWords(state, line.indexOf(request) + 1) : waitWords(request.id, waitingFor);
-			if (progressOf(request.outcome) !== note) await requestPass.tend.requests.progress({ id: request.id, note });
+			const kept = note === null ? null : clip(note, PROGRESS_NOTE_MAX);
+			if (progressOf(request.outcome) !== kept) await requestPass.tend.requests.progress({ id: request.id, note: kept });
 		}
 	};
 
