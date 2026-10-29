@@ -1,0 +1,137 @@
+//! The fakes app modules render against until the daemon serves templates and data: the five
+//! shipped templates, Home's locked, and one `Data` holding every state a board shows.
+
+use std::fmt::Display;
+use std::str::FromStr;
+use std::time::Duration;
+
+use tend_wire::next::{AskOption, At, Card, Heading, Prose, Question, TendyState, Wait};
+
+use crate::{Agent, Ask, CodeTendy, Data, Drawn, Garden, ScarfInfo, Template, View, WorkState};
+
+const TEMPLATES: &str = include_str!("../fixtures/templates.json");
+
+/// Home (locked), Garden, Agent, Code Tendy and Settings, in the wire's shape.
+pub fn templates() -> Vec<Template> {
+    serde_json::from_str(TEMPLATES).unwrap_or_else(|error| panic!("fixtures/templates.json: {error}"))
+}
+
+fn parsed<T: FromStr>(text: &str) -> T
+where
+    T::Err: Display,
+{
+    text.parse().unwrap_or_else(|error| panic!("{text:?}: {error}"))
+}
+
+fn at(text: &str) -> At {
+    parsed(text)
+}
+
+fn scarf(id: &str, name: &str, slot: u8, code_only: bool) -> ScarfInfo {
+    ScarfInfo { id: parsed(id), name: name.to_owned(), slot, code_only, base: true }
+}
+
+fn agent(session: &str, scarf: &str, garden: Option<&str>, state: WorkState) -> Agent {
+    Agent { session: parsed(session), callsign: session.to_owned(), scarf: parsed(scarf), garden: garden.map(parsed), state }
+}
+
+fn tendy(id: &str, name: &str, scarf: &str, state: TendyState) -> CodeTendy {
+    CodeTendy { id: parsed(id), name: name.to_owned(), scarf: parsed(scarf), state }
+}
+
+fn option(label: &str, consequence: &str, lean: bool) -> AskOption {
+    AskOption { label: label.to_owned(), consequence: consequence.to_owned(), lean }
+}
+
+impl Data {
+    /// Two gardens, one whose end is met; an agent in each work state; a code Tendy in each of
+    /// its states; an ask that blocks and one that carries on with an assumption; one drawn card.
+    pub fn fixture() -> Data {
+        Data {
+            gardens: vec![
+                Garden {
+                    id: parsed("payments"),
+                    name: "Payments".to_owned(),
+                    goal: "Refunds go out the day they are asked for".to_owned(),
+                    end_condition: "Every refund step ships".to_owned(),
+                    end_met: false,
+                    scarves: vec![parsed("spec-writer"), parsed("builder"), parsed("checker")],
+                },
+                Garden {
+                    id: parsed("onboarding"),
+                    name: "Onboarding".to_owned(),
+                    goal: "A new teammate is set up in an hour".to_owned(),
+                    end_condition: "The setup guide is done".to_owned(),
+                    end_met: true,
+                    scarves: vec![parsed("builder")],
+                },
+            ],
+            scarves: vec![
+                scarf("home", "Home", 0, false),
+                scarf("builder", "Builder", 1, false),
+                scarf("checker", "Checker", 3, false),
+                scarf("spec-writer", "Spec writer", 4, false),
+                scarf("pantry", "Pantry", 2, true),
+            ],
+            agents: vec![
+                agent("bold-finch", "builder", Some("payments"), WorkState::Working { verb: "building".to_owned() }),
+                agent("quiet-heron", "builder", Some("payments"), WorkState::Stalled { silent_for: Duration::from_secs(18 * 60) }),
+                agent("calm-otter", "spec-writer", Some("payments"), WorkState::WaitingOnYou { ask: parsed("ask-7"), since: at("2026-01-05T08:02:00Z") }),
+                agent("swift-wren", "checker", Some("payments"), WorkState::Done { handed_to: Some(parsed("builder")) }),
+                agent("still-moth", "builder", Some("onboarding"), WorkState::Waits { for_step: "spec".to_owned() }),
+                agent("tendy", "home", None, WorkState::Idle),
+            ],
+            code_tendies: vec![
+                tendy("pantry", "Pantry", "pantry", TendyState::Working { word: "3 databases".to_owned() }),
+                tendy(
+                    "tunnels",
+                    "Tunnels",
+                    "pantry",
+                    TendyState::Outage { cause: "devbox unreachable".to_owned(), since: at("2026-01-05T08:40:00Z"), failed: 2 },
+                ),
+                tendy("upkeep", "Upkeep", "pantry", TendyState::Restarting { since: at("2026-01-05T08:58:00Z") }),
+                tendy("safety-gate", "Safety gate", "pantry", TendyState::Stopped { since: at("2026-01-05T07:30:00Z") }),
+                tendy("lander", "Lander", "pantry", TendyState::WaitingOnYou { ask: parsed("ask-9"), since: at("2026-01-05T08:30:00Z") }),
+            ],
+            asks: vec![
+                Ask {
+                    id: parsed("ask-7"),
+                    session: parsed("calm-otter"),
+                    context: "The refund step can run nightly or on every request.".to_owned(),
+                    questions: vec![Question {
+                        question: "When should refunds go out?".to_owned(),
+                        options: vec![
+                            option("Nightly", "One batch a day, simpler to check", true),
+                            option("On every request", "Faster, more calls to the bank", false),
+                        ],
+                    }],
+                    wait: Wait::Blocks,
+                    raised_at: at("2026-01-05T08:02:00Z"),
+                    answer_by: at("2026-01-05T12:00:00Z"),
+                },
+                Ask {
+                    id: parsed("ask-8"),
+                    session: parsed("bold-finch"),
+                    context: "The bank's sandbox has no partial refunds.".to_owned(),
+                    questions: vec![Question {
+                        question: "Build partial refunds now?".to_owned(),
+                        options: vec![option("Yes", "Built blind against the docs", false), option("Later", "Whole refunds only for now", true)],
+                    }],
+                    wait: Wait::Assumption("Whole refunds only for now".to_owned()),
+                    raised_at: at("2026-01-05T08:20:00Z"),
+                    answer_by: at("2026-01-05T17:00:00Z"),
+                },
+            ],
+            drawn: vec![Drawn {
+                session: parsed("bold-finch"),
+                region: parsed("card"),
+                view: View::Card(Card {
+                    items: vec![
+                        View::Heading(Heading { text: "Refund webhook".to_owned(), level: 2 }),
+                        View::Prose(Prose { html: "<p>2 of 6 steps shipped</p>".to_owned() }),
+                    ],
+                }),
+            }],
+        }
+    }
+}

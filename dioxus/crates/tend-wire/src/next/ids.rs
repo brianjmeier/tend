@@ -108,3 +108,9 @@ crate::ids! {
     /// An action a press invokes (`actions.invoke`).
     ActionId,
 }
+
+/// A garden as the boards and the daemon's modules name it.
+pub type GardenRef = GardenId;
+
+/// A code Tendy as the boards and the daemon's modules name it.
+pub type TendyRef = TendyId;

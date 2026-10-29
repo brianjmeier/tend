@@ -5352,6 +5352,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-view"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tend-wire",
+ "tend-world",
+]
+
+[[package]]
 name = "tend-wire"
 version = "0.0.0"
 dependencies = [
