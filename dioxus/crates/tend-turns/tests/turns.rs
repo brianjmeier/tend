@@ -1,0 +1,652 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use futures::channel::mpsc;
+use futures::future::ready;
+use futures::stream::BoxStream;
+use futures::{FutureExt, StreamExt};
+use tend_programs::{
+    BoxFuture, Capabilities, Credential, DeliveryFault, FakeProgram, Guidance, Hand, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, McpServer, Mode,
+    ModelRefusal, Program, ProgramEvent, ProgramName, RefusalKind, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
+};
+use tend_turns::{Conversations, Cursor, Delivered, Delivery, PAGE, Row, STOP_GRACE, Stopped, Turns, Wait, When};
+use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote};
+use tend_world::{Bytes, FakeWorld, Files, MemFiles, World};
+
+const ROOT: &str = "/data/transcripts";
+
+fn session() -> SessionId {
+    SessionId::parse("s-quiet-heron").unwrap()
+}
+
+fn mail_from() -> Hand {
+    Hand::Session(SessionId::parse("s-bold-finch").unwrap())
+}
+
+fn said(words: &str, from: Hand, when: When) -> Delivery {
+    Delivery { words: words.to_owned(), from, when }
+}
+
+fn person(words: &str) -> Delivery {
+    said(words, Hand::Person, When::Queue)
+}
+
+fn plan() -> LaunchPlan {
+    LaunchPlan {
+        cwd: "/work".into(),
+        guidance: Guidance::tend(),
+        skills: Vec::new(),
+        route: Route { program: ProgramName::parse("claude-code").unwrap(), credential: Credential::Own, model: None, effort: None },
+        mcp: McpServer { command: "/bundle/tend-helper".into(), args: vec!["mcp".to_owned()] },
+        hook: None,
+        resume: None,
+    }
+}
+
+/// Lets every task run until it waits on something outside it.
+async fn settle() {
+    for _ in 0..1000 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn drained(events: &mut BoxStream<'static, (SessionId, TurnEvent)>) -> Vec<TurnEvent> {
+    std::iter::from_fn(|| events.next().now_or_never().flatten().map(|(_, event)| event)).collect()
+}
+
+/// A row as the person reads it.
+fn shown(row: &Row) -> String {
+    match &row.item.parts[0] {
+        ConversationPart::Text { text } => format!("{:?}: {text}", row.item.role),
+        ConversationPart::Tool { name, state, output, .. } => format!("{name} {state:?}{}", output.as_deref().map(|o| format!(": {o}")).unwrap_or_default()),
+        ConversationPart::Note { text, note, .. } => format!("{note:?}: {text}"),
+        other => format!("{other:?}"),
+    }
+}
+
+fn shown_all(turns: &Turns) -> Vec<String> {
+    turns.page(Cursor::Recent).rows.iter().map(shown).collect()
+}
+
+/// A program the test drives event by event, answering every stop with `interrupt`.
+struct Driven {
+    events: mpsc::UnboundedReceiver<ProgramEvent>,
+    taken: Arc<Mutex<Vec<tend_programs::Delivery>>>,
+    stops: Arc<AtomicUsize>,
+    steers: bool,
+    interrupt: Interrupt,
+}
+
+#[derive(Clone)]
+struct Remote {
+    events: mpsc::UnboundedSender<ProgramEvent>,
+    taken: Arc<Mutex<Vec<tend_programs::Delivery>>>,
+    stops: Arc<AtomicUsize>,
+}
+
+impl Remote {
+    async fn send(&self, events: impl IntoIterator<Item = ProgramEvent>) {
+        for event in events {
+            self.events.unbounded_send(event).unwrap();
+        }
+        settle().await;
+    }
+
+    fn taken(&self) -> Vec<(Mode, String)> {
+        self.taken.lock().unwrap().iter().map(|d| (d.mode, d.text.clone())).collect()
+    }
+
+    fn stops(&self) -> usize {
+        self.stops.load(Ordering::SeqCst)
+    }
+}
+
+fn driven(steers: bool, interrupt: Interrupt) -> (Box<dyn Running>, Remote) {
+    let (sender, events) = mpsc::unbounded();
+    let (taken, stops) = (Arc::default(), Arc::default());
+    let running = Driven { events, taken: Arc::clone(&taken), stops: Arc::clone(&stops), steers, interrupt };
+    (Box::new(running), Remote { events: sender, taken, stops })
+}
+
+impl Running for Driven {
+    fn deliver(&mut self, d: tend_programs::Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {
+        if d.mode == Mode::Steer && !self.steers {
+            return ready(Err(DeliveryFault::Unsupported(Mode::Steer))).boxed();
+        }
+        self.taken.lock().unwrap().push(d);
+        ready(Ok(())).boxed()
+    }
+
+    fn events(&mut self) -> BoxStream<'_, ProgramEvent> {
+        (&mut self.events).boxed()
+    }
+
+    fn stop(&mut self) -> BoxFuture<'_, Interrupt> {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+        ready(self.interrupt.clone()).boxed()
+    }
+}
+
+fn item(name: &str) -> ItemRef {
+    ItemRef(name.to_owned())
+}
+
+fn opened(name: &str, kind: ItemKind) -> ProgramEvent {
+    ProgramEvent::ItemOpened { item: item(name), kind }
+}
+
+fn delta(name: &str, text: &str) -> ProgramEvent {
+    ProgramEvent::TextDelta { item: item(name), text: text.to_owned() }
+}
+
+fn closed(name: &str, outcome: ItemOutcome) -> ProgramEvent {
+    ProgramEvent::ItemClosed { item: item(name), outcome }
+}
+
+fn message(name: &str, text: &str) -> [ProgramEvent; 3] {
+    [opened(name, ItemKind::Message), delta(name, text), closed(name, ItemOutcome::Done)]
+}
+
+struct Bench {
+    fake: FakeWorld,
+    conversations: Conversations,
+    events: BoxStream<'static, (SessionId, TurnEvent)>,
+}
+
+fn bench() -> Bench {
+    let fake = World::fake();
+    let conversations = Conversations::new(fake.world.clone(), ROOT);
+    let events = conversations.subscribe();
+    Bench { fake, conversations, events }
+}
+
+impl Bench {
+    fn program(&self, can: Capabilities) -> FakeProgram {
+        FakeProgram::new(ProgramName::parse("claude-code").unwrap(), can, self.fake.world.clone())
+    }
+
+    async fn start(&self, running: Box<dyn Running>) -> Turns {
+        self.conversations.start(session(), running).await
+    }
+
+    async fn started(&self, interrupt: Interrupt) -> (Turns, Remote) {
+        let (running, remote) = driven(true, interrupt);
+        (self.start(running).await, remote)
+    }
+}
+
+// traces: D5 keep "One assembler turns every program's semantic events into the transcript"
+#[tokio::test]
+async fn a_prompt_starts_a_turn_whose_events_come_back_as_rows() {
+    let mut b = bench();
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Say("Looking at it.".to_owned()), Step::Call("board".to_owned()), Step::Run("ls".to_owned())]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+
+    assert_eq!(turns.deliver(person("what is on the board?")).await, Delivered::Started);
+    settle().await;
+
+    assert_eq!(shown_all(&turns), ["User: what is on the board?", "Agent: Looking at it.", "board Done", "command Done"]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended]);
+}
+
+// traces: D5 keep "it mints ids, owns turn and item lifecycle, orders and dedupes"
+#[tokio::test]
+async fn the_assembler_mints_ids_keeps_items_in_opening_order_and_drops_repeats() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+
+    program
+        .send([
+            ProgramEvent::TurnStarted,
+            opened("a", ItemKind::Message),
+            opened("b", ItemKind::Tool { tool: "board".to_owned() }),
+            delta("a", "hel"),
+            opened("a", ItemKind::Message),
+            delta("a", "lo"),
+            closed("b", ItemOutcome::Done),
+            closed("b", ItemOutcome::Blocked { why: "late".to_owned() }),
+            delta("never-opened", "lost"),
+            closed("a", ItemOutcome::Done),
+            delta("a", " again"),
+            opened("a", ItemKind::Message),
+            ProgramEvent::TurnStarted,
+            ProgramEvent::TurnEnded,
+            ProgramEvent::TurnEnded,
+        ])
+        .await;
+
+    let rows = turns.page(Cursor::Recent).rows;
+    assert_eq!(rows.iter().map(shown).collect::<Vec<_>>(), ["User: go", "Agent: hello", "board Done"]);
+    assert_eq!(rows.iter().map(|row| row.cursor.clone().unwrap()).collect::<Vec<_>>(), ["0", "1", "2"]);
+    let ConversationPart::Tool { call_id, .. } = &rows[2].item.parts[0] else { panic!("a tool row") };
+    assert_ne!(call_id, "b", "the call's id is Tend's, not the program's");
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended]);
+}
+
+// traces: D5 keep "orders and dedupes. Program ports never do"
+#[tokio::test]
+async fn refusals_resets_blocked_commands_and_items_left_open_become_rows() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+
+    program
+        .send([
+            ProgramEvent::TurnStarted,
+            opened("c", ItemKind::Command { line: "rm -rf /".to_owned() }),
+            closed("c", ItemOutcome::Blocked { why: "the gate refused it".to_owned() }),
+            ProgramEvent::SessionReset,
+            ProgramEvent::ModelRefused(ModelRefusal::Overloaded),
+            opened("t", ItemKind::Tool { tool: "mail".to_owned() }),
+            delta("t", "half sent"),
+            ProgramEvent::TurnEnded,
+        ])
+        .await;
+
+    assert_eq!(
+        shown_all(&turns),
+        [
+            "User: go",
+            "command Failed: the gate refused it",
+            "Some(Compaction): The conversation's context started over.",
+            "Some(Error): The model is overloaded.",
+            "mail Failed: half sent",
+        ]
+    );
+}
+
+// traces: D5 keep "`stop` sends the interrupt before any other await and answers `{stopping, withdrawn}` at once"
+#[tokio::test]
+async fn stop_interrupts_the_running_turn_and_answers_before_the_turn_ends() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted].into_iter().chain(message("a", "Working."))).await;
+
+    let stopped = turns.stop(Hand::Person).await;
+
+    assert_eq!(stopped, Stopped { stopping: true, withdrawn: Vec::new() });
+    assert_eq!(program.stops(), 1);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Stopped(Hand::Person)]);
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::Ended]);
+    assert_eq!(shown_all(&turns).last().unwrap(), "Some(Aborted): Stopped.");
+}
+
+// traces: D5 keep "a stop during word delivery stops the turn those words start"
+#[tokio::test]
+async fn a_stop_while_the_words_are_on_their_way_stops_the_turn_they_start() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::NothingRunning).await;
+    turns.deliver(person("go")).await;
+
+    turns.stop(Hand::Person).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert_eq!(program.stops(), 2, "the turn the stopped words started is interrupted as it starts");
+    program.send([ProgramEvent::TurnEnded]).await;
+    turns.deliver(person("now go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(program.stops(), 2, "words the person sends after the stop start a turn that runs");
+}
+
+// traces: D5 keep "a failed interrupt acknowledgement keeps the stop: resent after the grace, then the turn is put to rest"
+#[tokio::test]
+async fn a_refused_interrupt_is_resent_after_the_grace_and_the_turn_is_put_to_rest() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Refused("busy writing".to_owned())).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    turns.stop(Hand::Person).await;
+    b.fake.clock.advance(STOP_GRACE / 2);
+    settle().await;
+    assert_eq!(program.stops(), 1);
+    assert!(!drained(&mut b.events).contains(&TurnEvent::Ended));
+
+    b.fake.clock.advance(STOP_GRACE / 2);
+    settle().await;
+
+    assert_eq!(program.stops(), 2);
+    assert_eq!(drained(&mut b.events), [TurnEvent::Ended]);
+    assert_eq!(shown_all(&turns).last().unwrap(), "Some(Aborted): Stopped.");
+    turns.deliver(person("again")).await;
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "again".to_owned()), "the rested conversation takes the next turn");
+}
+
+// traces: D5 keep "the take-back runs afterwards and returns the words to the draft through the stream"
+#[tokio::test]
+async fn a_stop_before_any_output_gives_the_persons_words_back_to_the_draft() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("look at the login page")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    turns.stop(Hand::Person).await;
+
+    assert_eq!(turns.page(Cursor::Recent).draft.as_deref(), Some("look at the login page"));
+}
+
+#[tokio::test]
+async fn a_stop_after_output_leaves_the_draft_alone() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("look at the login page")).await;
+    program.send([ProgramEvent::TurnStarted].into_iter().chain(message("a", "On it."))).await;
+
+    turns.stop(Hand::Person).await;
+
+    assert_eq!(turns.page(Cursor::Recent).draft, None);
+}
+
+// traces: D5 keep "answers `{stopping, withdrawn}` at once"
+#[tokio::test]
+async fn stop_takes_back_the_persons_queued_words_and_keeps_mail_held() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(turns.deliver(person("and then this")).await, Delivered::Queued);
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Queued);
+
+    let stopped = turns.stop(Hand::Person).await;
+
+    assert_eq!(stopped.withdrawn, ["and then this"]);
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "held mail does not start a turn after a stop");
+}
+
+// traces: D5 not "KI-1: `isStopLatched`"
+#[tokio::test]
+async fn after_a_stop_only_the_persons_words_or_continue_start_a_turn() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.stop(Hand::Person).await;
+
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Held(Wait::Stopped));
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(program.stops(), 2, "a turn the program starts on its own while stopped is interrupted");
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert!(program.taken().is_empty());
+    assert_eq!(shown_all(&turns), ["Some(Aborted): Stopped."]);
+
+    turns.resume(Hand::Person).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "mail for you".to_owned())]);
+}
+
+#[tokio::test]
+async fn the_persons_own_words_after_a_stop_start_a_turn() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.stop(Hand::Person).await;
+
+    assert_eq!(turns.deliver(person("carry on")).await, Delivered::Started);
+    assert_eq!(program.taken(), [(Mode::Prompt, "carry on".to_owned())]);
+}
+
+#[tokio::test]
+async fn a_steer_goes_into_the_running_turn_once() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert_eq!(turns.deliver(said("use the other branch", Hand::Person, When::Steer)).await, Delivered::Steered);
+    program.send([ProgramEvent::TurnEnded]).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Steer, "use the other branch".to_owned())]);
+    assert_eq!(shown_all(&turns), ["User: go", "User: use the other branch"]);
+}
+
+#[tokio::test]
+async fn a_steer_a_program_cannot_take_mid_turn_goes_as_the_next_turn() {
+    let b = bench();
+    let (running, program) = driven(false, Interrupt::Accepted);
+    let turns = b.start(running).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert_eq!(turns.deliver(said("use the other branch", Hand::Person, When::Steer)).await, Delivered::Queued);
+    program.send([ProgramEvent::TurnEnded]).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Prompt, "use the other branch".to_owned())]);
+}
+
+// traces: D5 not "KI-C: revive and move as a separate prompt call"
+#[tokio::test]
+async fn words_tend_sends_mid_turn_wait_behind_the_turn_and_go_once() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert_eq!(turns.deliver(said("You were moved here; carry on.", Hand::Tend, When::Queue)).await, Delivered::Queued);
+    assert_eq!(program.taken().len(), 1);
+    program.send([ProgramEvent::TurnEnded]).await;
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Prompt, "You were moved here; carry on.".to_owned())]);
+    let rows = turns.page(Cursor::Recent).rows;
+    assert!(rows[1].said.is_some(), "words not the person's carry who said them");
+}
+
+// traces: D5 not "KI-9: a length cap per surface"
+#[tokio::test]
+async fn long_words_are_delivered_whole_never_refused_for_length() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    let long = "x".repeat(1 << 20);
+
+    assert_eq!(turns.deliver(person(&long)).await, Delivered::Started);
+
+    assert_eq!(program.taken()[0].1.len(), long.len());
+    assert_eq!(shown_all(&turns), [format!("User: {long}")]);
+}
+
+#[tokio::test]
+async fn a_program_that_ended_refuses_words_as_gone() {
+    let b = bench();
+    let program = b.program(Capabilities::default());
+    program.play(vec![Step::Exit(Some(0))]);
+    let turns = b.start(program.launch(plan()).await.unwrap()).await;
+    turns.deliver(person("go")).await;
+    settle().await;
+
+    let Delivered::Refused(refusal) = turns.deliver(person("still there?")).await else { panic!("refused") };
+
+    assert_eq!(refusal.kind, RefusalKind::Gone);
+    assert_eq!(shown_all(&turns).last().unwrap(), "Some(System): The program ended with code 0.");
+}
+
+#[tokio::test]
+async fn a_switch_is_refused_until_a_conversation_can_relaunch() {
+    let b = bench();
+
+    let refused = b.conversations.switch(&session(), plan().route).await;
+
+    assert!(matches!(refused, Err(r) if r.kind == RefusalKind::Unreachable));
+}
+
+/// Files that count the reads they serve, and can refuse to list a folder.
+struct Counting {
+    files: Arc<MemFiles>,
+    reads: AtomicUsize,
+    unlistable: bool,
+}
+
+impl Files for Counting {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.files.read(p)
+    }
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.files.write_atomic(p, b)
+    }
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
+        if self.unlistable {
+            return ready(Err(io::Error::from(io::ErrorKind::PermissionDenied))).boxed();
+        }
+        self.files.list(p)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.rename(from, to)
+    }
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.remove(p)
+    }
+}
+
+/// A resting transcript of `turns` turns of one prompt and three replies each, then a session that
+/// reads it back through files that count their reads.
+async fn resting(turns: usize) -> (Turns, Arc<Counting>, Vec<String>) {
+    let b = bench();
+    let first = {
+        let (running, program) = driven(true, Interrupt::Accepted);
+        let first = b.start(running).await;
+        for turn in 0..turns {
+            first.deliver(person(&format!("turn {turn}"))).await;
+            let replies = (0..3).flat_map(|n| message(&format!("{turn}-{n}"), &format!("reply {turn}.{n}")));
+            program.send([ProgramEvent::TurnStarted].into_iter().chain(replies).chain([ProgramEvent::TurnEnded])).await;
+        }
+        first
+    };
+    let written: Vec<String> = all_rows(&first).iter().map(shown).collect();
+    let counting = Arc::new(Counting { files: b.fake.files.clone(), reads: AtomicUsize::new(0), unlistable: false });
+    let world = World { files: counting.clone(), ..b.fake.world.clone() };
+    let (running, _program) = driven(true, Interrupt::Accepted);
+    let again = Conversations::new(world, ROOT).start(session(), running).await;
+    (again, counting, written)
+}
+
+/// Every row, read page by page from the most recent back.
+fn all_rows(turns: &Turns) -> Vec<Row> {
+    let mut page = turns.page(Cursor::Recent);
+    let mut rows = page.rows.clone();
+    while page.older {
+        let first: usize = page.rows[0].cursor.as_deref().unwrap().parse().unwrap();
+        page = turns.page(Cursor::Before(first));
+        rows.splice(0..0, page.rows.iter().cloned());
+    }
+    rows
+}
+
+// traces: D5 test "Paging a large resting transcript decodes each row once"
+#[tokio::test]
+async fn paging_a_large_resting_transcript_reads_each_row_once() {
+    let (turns, counting, written) = resting(100).await;
+    assert_eq!(written.len(), 400);
+
+    let read: Vec<String> = all_rows(&turns).iter().map(shown).collect();
+    let again: Vec<String> = all_rows(&turns).iter().map(shown).collect();
+
+    assert_eq!(read, written);
+    assert!(!turns.page(Cursor::Recent).newer && turns.page(Cursor::Recent).older);
+    assert_eq!(again, written);
+    assert_eq!(counting.reads.load(Ordering::SeqCst), written.len(), "each row is read once, however often it is paged");
+}
+
+// traces: D5 not "re-decoding a whole read for every transcript page"
+#[tokio::test]
+async fn paging_newer_from_a_cursor_reads_nothing_more() {
+    let (turns, counting, written) = resting(30).await;
+    let before = counting.reads.load(Ordering::SeqCst);
+
+    let page = turns.page(Cursor::After(9));
+
+    assert_eq!(page.rows.iter().map(shown).collect::<Vec<_>>(), written[10..10 + PAGE]);
+    assert!(page.older && page.newer);
+    assert_eq!(counting.reads.load(Ordering::SeqCst), before);
+}
+
+// traces: D5 not "re-reading a session's sent turns from disk on every call"
+#[tokio::test]
+async fn a_revived_conversation_reads_its_sent_turns_once_and_never_again() {
+    let (turns, counting, written) = resting(5).await;
+
+    turns.deliver(person("one more")).await;
+    turns.deliver(person("and another")).await;
+    turns.page(Cursor::Recent);
+
+    assert_eq!(counting.reads.load(Ordering::SeqCst), written.len());
+    let rows = turns.page(Cursor::Recent).rows;
+    assert_eq!(rows.last().map(|row| row.item.role.clone()), Some(ConversationItemRole::User));
+    assert_eq!(rows.last().and_then(|row| row.cursor.clone()), Some(written.len().to_string()), "new rows carry on the numbering");
+}
+
+#[tokio::test]
+async fn a_row_that_cannot_be_read_back_shows_in_its_place() {
+    let b = bench();
+    b.fake.world.files.write_atomic(&Path::new(ROOT).join("s-quiet-heron/000000000000.json"), Bytes::from_static(b"not json")).await.unwrap();
+    let (running, _program) = driven(true, Interrupt::Accepted);
+
+    let turns = b.start(running).await;
+
+    let rows = turns.page(Cursor::Recent).rows;
+    assert!(matches!(&rows[0].item.parts[0], ConversationPart::Note { note: Some(ConversationPartNoteNote::Error), .. }));
+}
+
+// traces: D5 keep "a stop during word delivery stops the turn those words start"
+#[tokio::test]
+async fn words_the_person_sends_after_a_stop_do_not_save_the_turn_the_stopped_words_start() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::NothingRunning).await;
+    turns.deliver(person("go")).await;
+    turns.stop(Hand::Person).await;
+
+    assert_eq!(turns.deliver(person("actually, this instead")).await, Delivered::Queued);
+    program.send([ProgramEvent::TurnStarted]).await;
+
+    assert_eq!(program.stops(), 2, "the turn \"go\" starts is still the stopped one");
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "actually, this instead".to_owned()));
+}
+
+#[tokio::test]
+async fn continue_while_the_stopped_turn_still_runs_waits_for_it_to_end() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    turns.stop(Hand::Person).await;
+    turns.deliver(said("mail for you", mail_from(), When::Queue)).await;
+
+    turns.resume(Hand::Person).await;
+
+    assert_eq!(program.taken().len(), 1, "nothing is prompted into a turn that has not ended");
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "mail for you".to_owned()));
+}
+
+#[tokio::test]
+async fn words_after_the_program_says_it_exited_are_refused_as_gone() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    program.send([ProgramEvent::Exited { code: None }]).await;
+
+    let Delivered::Refused(refusal) = turns.deliver(person("still there?")).await else { panic!("refused") };
+
+    assert_eq!(refusal.kind, RefusalKind::Gone);
+    assert!(program.taken().is_empty());
+}
+
+#[tokio::test]
+async fn a_session_whose_folder_cannot_be_read_keeps_its_rows_in_memory_and_overwrites_nothing() {
+    let b = bench();
+    let first = Path::new(ROOT).join("s-quiet-heron/000000000000.json");
+    b.fake.world.files.write_atomic(&first, Bytes::from_static(b"kept")).await.unwrap();
+    let files = Arc::new(Counting { files: b.fake.files.clone(), reads: AtomicUsize::new(0), unlistable: true });
+    let (running, _program) = driven(true, Interrupt::Accepted);
+    let turns = Conversations::new(World { files, ..b.fake.world.clone() }, ROOT).start(session(), running).await;
+
+    turns.deliver(person("go")).await;
+
+    assert_eq!(shown_all(&turns), ["User: go"]);
+    assert_eq!(b.fake.world.files.read(&first).await.unwrap(), Bytes::from_static(b"kept"));
+}

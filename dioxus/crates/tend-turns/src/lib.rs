@@ -1,0 +1,193 @@
+//! Conversations: each one owned by one task that holds its program's `Running`, its turn state
+//! machine and its transcript. The task is the only place a turn starts, so a stop is checked at
+//! every dispatch rather than latched on each path (KI-1). One assembler makes the transcript of
+//! every program's semantic events; each finished row is written once, as its own file under the
+//! session's folder, and kept in memory, so a page never touches the disk.
+
+mod assembler;
+mod conversation;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use futures::channel::{mpsc, oneshot};
+use futures::future::ready;
+use futures::stream::BoxStream;
+use futures::{FutureExt, StreamExt};
+use tend_programs::{BoxFuture, Hand, Refusal, RefusalKind, Route, Running, SessionId, TurnEvent, TurnEvents, World};
+use tend_wire::r#gen::types::ConversationTranscriptRow;
+
+/// One row of a transcript, as the wire carries it.
+pub type Row = ConversationTranscriptRow;
+
+/// How long a refused interrupt is given before it is sent again and its turn is put to rest.
+pub const STOP_GRACE: Duration = Duration::from_secs(5);
+
+/// How many rows a page holds.
+pub const PAGE: usize = 50;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Words for a conversation, and who says them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivery {
+    pub words: String,
+    pub from: Hand,
+    pub when: When,
+}
+
+/// Where words go when a turn is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// After the running turn, as the next one.
+    Queue,
+    /// Into the running turn, once, when its program takes words mid-turn; else queued.
+    Steer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivered {
+    Started,
+    Queued,
+    Steered,
+    Held(Wait),
+    Refused(Refusal),
+}
+
+/// What held words wait for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    /// The conversation was stopped; the person's own words or Continue start the next turn.
+    Stopped,
+}
+
+/// What a stop answers at once: whether a turn was running, and the person's queued words it took
+/// back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    pub stopping: bool,
+    pub withdrawn: Vec<String>,
+}
+
+/// Which rows a page reads, by a row's cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cursor {
+    Recent,
+    Before(usize),
+    After(usize),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptPage {
+    pub rows: Vec<Row>,
+    /// Rows older than this page remain.
+    pub older: bool,
+    /// Rows newer than this page remain.
+    pub newer: bool,
+    /// Words given back to the composer, as a stop took them back.
+    pub draft: Option<String>,
+}
+
+/// What every handle on a conversation reads without asking its task.
+#[derive(Default)]
+struct Transcript {
+    rows: Vec<Row>,
+    draft: Option<String>,
+}
+
+type Listener = mpsc::UnboundedSender<(SessionId, TurnEvent)>;
+
+enum Command {
+    Deliver(Delivery, oneshot::Sender<Delivered>),
+    Stop(Hand, oneshot::Sender<Stopped>),
+    Resume(oneshot::Sender<()>),
+}
+
+/// Every conversation this daemon runs, and the turn events of all of them.
+#[derive(Clone)]
+pub struct Conversations {
+    world: World,
+    root: PathBuf,
+    listeners: Arc<Mutex<Vec<Listener>>>,
+}
+
+impl Conversations {
+    /// Each session's rows live in their own folder under `root`.
+    pub fn new(world: World, root: impl Into<PathBuf>) -> Conversations {
+        Conversations { world, root: root.into(), listeners: Arc::default() }
+    }
+
+    /// Starts the conversation's task once it has read the rows its session already has.
+    pub async fn start(&self, id: SessionId, running: Box<dyn Running>) -> Turns {
+        let transcript = Arc::new(Mutex::new(Transcript::default()));
+        let (commands, inbox) = mpsc::unbounded();
+        let folder = self.root.join(id.as_str());
+        let task = conversation::Conversation::load(id, running, self.clone(), folder, transcript.clone()).await;
+        tokio::spawn(task.run(inbox));
+        Turns { commands, transcript }
+    }
+
+    fn send(&self, s: &SessionId, event: TurnEvent) {
+        lock(&self.listeners).retain(|listener| listener.unbounded_send((s.clone(), event.clone())).is_ok());
+    }
+}
+
+impl TurnEvents for Conversations {
+    fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)> {
+        let (listener, events) = mpsc::unbounded();
+        lock(&self.listeners).push(listener);
+        events.boxed()
+    }
+
+    // shortcut: a switch needs a launcher for the new route, which `start` is not given; carry it as a delivery in wave 1.
+    fn switch(&self, s: &SessionId, _to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
+        let why = format!("{s} cannot switch programs yet");
+        ready(Err(Refusal { kind: RefusalKind::Unreachable, why })).boxed()
+    }
+}
+
+/// A handle on one conversation; every clone reaches the same task.
+#[derive(Clone)]
+pub struct Turns {
+    commands: mpsc::UnboundedSender<Command>,
+    transcript: Arc<Mutex<Transcript>>,
+}
+
+impl Turns {
+    pub async fn deliver(&self, d: Delivery) -> Delivered {
+        let gone = Delivered::Refused(Refusal { kind: RefusalKind::Gone, why: "the conversation has ended".to_owned() });
+        self.ask(|answer| Command::Deliver(d, answer), gone).await
+    }
+
+    pub async fn stop(&self, by: Hand) -> Stopped {
+        self.ask(|answer| Command::Stop(by, answer), Stopped { stopping: false, withdrawn: Vec::new() }).await
+    }
+
+    /// Continue: a stopped conversation takes its held words again.
+    pub async fn resume(&self, _by: Hand) {
+        self.ask(Command::Resume, ()).await;
+    }
+
+    /// The task's answer, or `ended` once the task is gone.
+    async fn ask<T>(&self, command: impl FnOnce(oneshot::Sender<T>) -> Command, ended: T) -> T {
+        let (answer, answered) = oneshot::channel();
+        match self.commands.unbounded_send(command(answer)) {
+            Ok(()) => answered.await.unwrap_or(ended),
+            Err(_) => ended,
+        }
+    }
+
+    pub fn page(&self, at: Cursor) -> TranscriptPage {
+        let transcript = lock(&self.transcript);
+        let total = transcript.rows.len();
+        let (from, to) = match at {
+            Cursor::Recent => (total.saturating_sub(PAGE), total),
+            Cursor::Before(row) => (row.min(total).saturating_sub(PAGE), row.min(total)),
+            Cursor::After(row) => (row.saturating_add(1).min(total), row.saturating_add(1).saturating_add(PAGE).min(total)),
+        };
+        TranscriptPage { rows: transcript.rows[from..to].to_vec(), older: from > 0, newer: to < total, draft: transcript.draft.clone() }
+    }
+}
