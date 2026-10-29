@@ -96,7 +96,7 @@ import type { IsolateRunner } from "../isolate/isolate-runner"
 import type { Clock } from "../../../../packages/protocol/src/clock"
 import type { SavedCodeRunInput } from "../../../../packages/tend/src/saved-code"
 import { createCodeRun } from "../sessions/code-run"
-import type { ReportInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
+import type { ReportInput, ReportListInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -993,10 +993,17 @@ export const buildProcedures = (options: {
       const memory = requireMemory()
       return { hosts: [{ machine: memory.machine, local: true, memory: await memory.admission.facts() }], unreachable: [] }
     },
-    "reports.list": async (_input, execution) => {
+    "reports.list": async (input, execution) => {
       requireUser(execution)
       if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
-      return { hosts: [{ machine: options.reports.machine, local: true, reports: await options.reports.list() }], unreachable: [] }
+      const machine = options.reports.machine
+      const reports = await options.reports.list()
+      const { since } = input as ReportListInput
+      if (since === undefined) return { hosts: [{ machine, local: true, reports }], unreachable: [] }
+      const after = since[machine] ?? 0
+      if (!Number.isSafeInteger(after) || after < 0) speakably(`since.${machine} must be a nonnegative whole revision.`)
+      const newest = Math.max(0, ...reports.map((report) => report.revision))
+      return { hosts: [{ machine, local: true, reports: reports.filter((report) => report.revision > after), newest }], unreachable: [] }
     },
     "code.list": async (_input, execution) => options.sessions.code.list(callerOf(execution)),
     "code.get": async (input, execution) => options.sessions.code.get(input, callerOf(execution)),

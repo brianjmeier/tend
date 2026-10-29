@@ -621,7 +621,7 @@ const boot = bootDaemonWithRollback({
       },
       reports: {
         file: (stationId, input) => reports.fileByStation(stationId, input),
-        list: async () => decodeReportListing(await (await proceduresServed.promise)["reports.list"]!({})),
+        list: async (input) => decodeReportListing(await (await proceduresServed.promise)["reports.list"]!(input)),
       },
       readStationSource: async (_stationId, input) => {
         if (stationLoads) return stationLoads.source(input)

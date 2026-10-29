@@ -71,6 +71,7 @@ import type {
   StationTypesAnswer,
   ReportInput,
   ReportListing,
+  ReportListInput,
   LogGroupListing,
   StationHealthListing,
   ReportReceipt,
@@ -277,7 +278,7 @@ export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
 
 export type StationReports = {
   file(stationId: string, input: ReportInput): Promise<ReportReceipt>
-  list(): Promise<ReportListing>
+  list(input: ReportListInput): Promise<ReportListing>
 }
 
 export const makeTendHandle = (options: {
@@ -528,10 +529,10 @@ export const makeTendHandle = (options: {
         if (!options.reports) throw new Error("Reports are unavailable on this daemon.")
         return options.reports.file(options.stationId, decodeTendToolInput("reports.file", input) as ReportInput)
       },
-      list: async () => {
+      list: async (input) => {
         assertLive()
         if (!options.reports) throw new Error("Reports are unavailable on this daemon.")
-        return options.reports.list()
+        return options.reports.list(input === undefined ? {} : decodeTendToolInput("reports.list", input) as ReportListInput)
       },
     },
     requests: {

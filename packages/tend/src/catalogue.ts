@@ -1548,8 +1548,10 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "reports.list",
     kind: "read",
-    description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}.",
-    input: { type: "object", additionalProperties: false, required: [], properties: {} },
+    description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}. With `since` ({machine: revision}), each machine answers only reports whose revision is newer, and its `newest` revision.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {
+      since: { type: "object", additionalProperties: { type: "number", description: "Nonnegative safe integer: the newest revision of that machine already read." } },
+    } },
   },
   {
     name: "code.save",

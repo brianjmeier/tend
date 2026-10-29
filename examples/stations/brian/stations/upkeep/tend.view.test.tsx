@@ -71,6 +71,7 @@ const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching, stations: 
 	},
 	watcher,
 	clones,
+	unread: [],
 });
 
 const mount = (drawn: UpkeepDraw, answer: object = {}) => {
@@ -104,6 +105,12 @@ const pressIn = (root: ParentNode, label: string): HTMLButtonElement => [...root
 const dispatched = (happened: Happened[]) => happened.flatMap((event) => event.kind === "dispatched" ? [{ action: event.action, input: event.input }] : []);
 
 describe("the Upkeep page", () => {
+	test("a machine whose reports Upkeep could not read says since when, until they are read again", () => {
+		const { view } = mount({ ...drawOf([ready]), unread: [{ machine: "brian@dev-brian", since: "2026-10-09T11:49:00.000Z" }] });
+		expect(view.container.querySelector("[data-reports-unread=\"brian@dev-brian\"]")!.textContent).toContain("brian@dev-brian reports unread since 11:49 UTC");
+		cleanup();
+		expect(mount(drawOf([ready])).view.container.querySelector("[data-reports-unread]")).toBeNull();
+	});
 	test("the clones Upkeep freed stand under Clones with what the last sweep gave back, and each clone it kept says why", () => {
 		const kept = { slot: "a1", label: "R-12 · build · Fix the fold", reason: "kept: local commits outside origin" };
 		const { view } = mount(drawOf([ready], watching, [], { sweep: { at: "2026-10-09T11:55:00.000Z", freed: 124, bytes: 124 * 1.8 * 1024 ** 3 }, kept: [kept] }));

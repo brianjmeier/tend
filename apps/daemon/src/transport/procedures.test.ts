@@ -507,6 +507,23 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("a listing asked with since answers only reports revised after the machine's revision, and the machine's newest", async () => {
+    const report = (number: number, revision: number) => ({ machine: "local", number, revision, title: `r${number}`, build: "b", fold: null, count: 1, filings: [] })
+    const reports = {
+      machine: "local",
+      fileByAgent: async () => { throw new Error("not here") },
+      fileByStation: async () => { throw new Error("not here") },
+      list: async () => [report(1, 3), report(2, 5)],
+    }
+    const { writer, procedures } = await openWorld({ reports } as never, true)
+    expect(await procedures["reports.list"]!({ since: { local: 5 } })).toEqual({ hosts: [{ machine: "local", local: true, reports: [], newest: 5 }], unreachable: [] })
+    expect(await procedures["reports.list"]!({ since: { local: 4 } })).toEqual({ hosts: [{ machine: "local", local: true, reports: [report(2, 5)], newest: 5 }], unreachable: [] })
+    expect(await procedures["reports.list"]!({ since: { elsewhere: 9 } })).toEqual({ hosts: [{ machine: "local", local: true, reports: [report(1, 3), report(2, 5)], newest: 5 }], unreachable: [] })
+    await expect(procedures["reports.list"]!({ since: { local: 1.5 } })).rejects.toThrow("nonnegative whole revision")
+    await expect(procedures["reports.list"]!({ since: { local: "5" } })).rejects.toThrow()
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a session keeps its own saved code without a grant; the person and a forwarded call do not reach it", async () => {
     const { writer, procedures } = await openWorld({}, true)
     const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sprout", launch: { executable: "sh" } })) as { id: string }).id

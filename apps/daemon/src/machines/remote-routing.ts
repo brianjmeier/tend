@@ -991,6 +991,7 @@ export const createRemoteProcedureRouter = (options: {
   const acrossMachines = <Host extends { readonly local: boolean }>(
     name: string,
     decode: (value: unknown) => { readonly hosts: readonly Host[]; readonly unreachable: readonly MachineUnreachable[] },
+    olderInput: (input: unknown) => unknown = () => null,
   ): void => {
     const local = options.local[name]
     if (local === undefined) return
@@ -1000,10 +1001,14 @@ export const createRemoteProcedureRouter = (options: {
       const machineIds = options.remote.machineIds().sort((left, right) => left.localeCompare(right))
       const answers = await settleInOrder(
         machineIds.map(async (machineId) => {
+          const target = { machineId, client: options.remote.clientForMachine(machineId) }
           try {
-            const answer = decode(
-              await callRemote({ machineId, client: options.remote.clientForMachine(machineId) }, name, input, execution),
-            )
+            const older = olderInput(input)
+            const answered = await callRemote(target, name, input, execution).catch((error: unknown) => {
+              if (older === null || isMachineUnavailable(error, machineId)) throw error
+              return callRemote(target, name, older, execution)
+            })
+            const answer = decode(answered)
             return { machineId, hosts: answer.hosts, unreachable: answer.unreachable }
           } catch (error) {
             return { machineId, hosts: [], unreachable: [{ machineId, detail: messageOf(error) }] }
@@ -1016,7 +1021,7 @@ export const createRemoteProcedureRouter = (options: {
   acrossMachines("credentials.list", decodeCredentialListing)
   acrossMachines("agents.policy", decodeAgentPolicyListing)
   acrossMachines("accounts.list", decodeAgentAccountListing)
-  acrossMachines("reports.list", decodeReportListing)
+  acrossMachines("reports.list", decodeReportListing, (input) => isRecord(input) && input.since !== undefined ? {} : null)
   acrossMachines("logs.groups", decodeLogGroupListing)
   acrossMachines("stations.health", decodeStationHealthListing)
   acrossMachines("memory.machines", decodeMemoryListing)

@@ -36,6 +36,7 @@ import { carryingRelease, type ReleaseIo } from "./release"
 import { upkeepSkill } from "./skill"
 import { storedAt } from "./stored"
 import { drawOf, pickLabel, stationRowsOf, type UpkeepDraw } from "./view"
+import { EMPTY_BOOK, isUnread, listingOf, readInto, sinceOf, type ReportLister } from "./report-book"
 
 export type { UpkeepDraw } from "./view"
 
@@ -141,6 +142,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
 
   let health: StationHealthListing | null = null
   let listing: ReportListing = NO_REPORTS
+  let book = EMPTY_BOOK
   let groups: readonly GroupSeen[] = []
   let offered: readonly AgentPick[] = []
   let kept: readonly KeptClone[] = []
@@ -163,7 +165,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const fixesFile = storedAt(settings.fixesPath, FIXES_FILE, { inTurn, always: series })
   const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
     const stations = stationRowsOf(await fixesFile.read(), failingStationsOf(health ?? NO_HEALTH, stationId))
-    await tend.draw(drawOf(await upkeepFile.read(), listing, groups, offered, stations, kept))
+    await tend.draw(drawOf(await upkeepFile.read(), listing, groups, offered, stations, kept, book.outages))
   }
 
   const isRunning = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
@@ -231,8 +233,17 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       return { held: one, sessions: [...new Set(sessions)] }
     })
 
+  const readReports = async (tend: UpkeepTend): Promise<void> => {
+    const lister: ReportLister = tend.reports
+    const answer = await lister.list({ since: sinceOf(book) })
+    const read = readInto(book, answer, now())
+    book = read.book
+    listing = listingOf(book)
+    for (const outage of read.began) console.error(`[upkeep] ${outage.machine} reports unread: ${outage.detail}`)
+  }
+
   const tellReporters = async (tend: UpkeepTend, held: Case, words: string): Promise<void> => {
-    listing = await tend.reports.list()
+    await readReports(tend)
     for (const { held: one, sessions } of reportersOf(await upkeepFile.read(), held)) {
       const told: string[] = []
       for (const session of sessions.filter((candidate) => !one.told.includes(candidate))) {
@@ -249,7 +260,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
 
   const takeReports = async (tend: UpkeepTend): Promise<void> => {
     if (tend.reports === undefined) throw new Error("This Tend build keeps no reports: Upkeep starts with the build after alpha.89 — install it.")
-    listing = await tend.reports.list()
+    await readReports(tend)
     const arrivals = await upkeepFile.update((standing) => {
       const arrived = withReports(standing, listing)
       return { next: arrived.state, value: arrived }
@@ -273,7 +284,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const before = await upkeepFile.read()
     if (before.keeper !== null && isRunning(ctx, before.keeper)) return
     if (before.keeper !== null && !(await isOnBoard(tend.sessions, before.keeper))) await toKeeper(tend, ctx, "Upkeep brought you back; carry on with the backlog.", [], newRequestId())
-    const batch = toHand(await upkeepFile.read())
+    const batch = toHand(await upkeepFile.read(), (held) => held.origin.kind !== "report" || reportOfCase(listing, held) !== null || !isUnread(book, held.origin.machine))
     if (batch.length === 0) return
     const mail = handedMail(batch.map((held) => ({ held, report: reportOfCase(listing, held) })))
     await toKeeper(tend, ctx, mail.words, mail.ids, newRequestId())
@@ -744,7 +755,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         run: async (tend, input: InferActionInput<typeof askInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only Upkeep's keeper asks a reporter.")
           keeperOnly(await upkeepFile.read(), session)
-          listing = await (tend as UpkeepTend).reports.list()
+          await readReports(tend as UpkeepTend)
           const standing = await upkeepFile.read()
           const target = keeperCase(standing, input.report)
           const at = now()

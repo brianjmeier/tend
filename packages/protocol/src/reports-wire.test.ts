@@ -18,3 +18,9 @@ test("a filing of no known reporter, or a report with no filing, is refused", ()
   const empty = { hosts: [{ machine: "local", local: true, reports: [{ ...report, filings: [] }] }], unreachable: [] }
   expect(() => decodeReportListing(empty)).toThrow("The reports listing was refused.")
 })
+
+test("a host answering a since listing names its newest revision; an older host leaves it out", () => {
+  const listing = { hosts: [{ machine: "local", local: true, reports: [], newest: 7 }, { machine: "brian@dev-brian", local: false, reports: [report] }], unreachable: [] }
+  expect(decodeReportListing(listing)).toEqual(listing as never)
+  expect(() => decodeReportListing({ hosts: [{ machine: "local", local: true, reports: [], newest: "7" }], unreachable: [] })).toThrow("The reports listing was refused.")
+})

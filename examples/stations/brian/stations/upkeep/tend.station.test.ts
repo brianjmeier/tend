@@ -117,6 +117,16 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
   const rested: string[] = []
   const archived: string[] = []
   let reports: Report[] = []
+  let listsSince = false
+  let devboxAway: string | null = null
+  const listed: unknown[] = []
+  const listReports = async (input?: { since?: Record<string, number> }) => {
+    listed.push(input)
+    if (devboxAway !== null) return { hosts: [], unreachable: [{ machineId: DEVBOX, detail: devboxAway }] }
+    if (!listsSince) return { hosts: [{ machine: DEVBOX, local: false, reports }], unreachable: [] }
+    const after = input?.since?.[DEVBOX] ?? 0
+    return { hosts: [{ machine: DEVBOX, local: false, reports: reports.filter((report) => report.revision > after), newest: Math.max(0, ...reports.map((report) => report.revision)) }], unreachable: [] }
+  }
   let groups: LogGroup[] = []
   let devboxGroups: LogGroup[] = []
   const transcripts = new Map<string, { status: string; items: unknown[] }>()
@@ -145,7 +155,7 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
       if (job?.result !== undefined) managed.push(job.result.catch(() => undefined))
       return { retire: async () => {} }
     },
-    reports: { list: async () => ({ hosts: [{ machine: "brian@dev-brian", local: false, reports }], unreachable: [] }), file: async () => { throw new Error("Upkeep files no reports") } },
+    reports: { list: listReports, file: async () => { throw new Error("Upkeep files no reports") } },
     stations: {
       models: async ({ program }: { program: string }) => ({ status: "ok", models: { models: (OFFERED[program] ?? []).map((value) => ({ value, name: value })) } }),
       health: async () => { healthReads += 1; return { hosts: [{ machine: "local", local: true, stations: local }, { machine: DEVBOX, local: false, stations: devbox }], unreachable: [] } },
@@ -216,6 +226,9 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
     },
     stale: (id: string) => { transcripts.set(id, { status: "idle", items: [{ item: { role: "agent", parts: [{ kind: "text", text: "An old final message." }] } }] }) },
     file: (...next: Report[]) => { reports = next },
+    listsSince: () => { listsSince = true },
+    devboxAway: (detail: string | null) => { devboxAway = detail },
+    listed,
     failNextSpawn: () => { failing = 1 },
     failSpawns: (count: number) => { failing = count },
     holdNextSpawn: () => {
@@ -1570,4 +1583,66 @@ test("a pass step that hangs past its limit lets the pass go on: later passes st
   } finally {
     error.mockRestore()
   }
+})
+
+test("a listing with the devbox unreachable opens no case, logs and draws the outage once, and keeps the devbox's reports for briefs; its next listing opens what it filed meanwhile", async () => {
+  const f = fixture()
+  const logged = spyOn(console, "error").mockImplementation(() => {})
+  try {
+    f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+    await f.loop()
+    const keeper = f.keeper().id
+    f.devboxAway("the channel request timed out")
+    f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+    f.later(WATCH_EVERY_MS)
+    await f.loop()
+    f.later(WATCH_EVERY_MS)
+    await f.loop()
+    expect(f.lastDraw().tiers.flatMap((tier) => tier.cases.map((drawn) => drawn.id))).toEqual(["R-1"])
+    expect(f.lastDraw().unread).toEqual([{ machine: DEVBOX, since: new Date(NOW + WATCH_EVERY_MS).toISOString() }])
+    expect(logged.mock.calls.filter(([line]) => String(line).includes(`${DEVBOX} reports unread`))).toHaveLength(1)
+    expect(f.lastDraw().tiers[0]!.cases[0]!.said).toMatchObject({ kind: "report", tried: "Brian pressed Push on my question." })
+    await f.invoke("writeSpec", { ...f.spec, report: "R-1" }, f.as(keeper))
+    const builder = f.builders()[0]!.id
+    expect(f.wordsTo(builder)).toContain(`Tend refused: ${ADR}`)
+    expect(f.wordsTo(builder)).not.toContain("no longer listed")
+    f.devboxAway(null)
+    f.later(WATCH_EVERY_MS)
+    await f.loop()
+    expect(f.lastDraw().unread).toEqual([])
+    expect(f.lastDraw().tiers.flatMap((tier) => tier.cases.map((drawn) => drawn.id)).sort()).toEqual(["R-1", "R-2"])
+  } finally {
+    logged.mockRestore()
+  }
+})
+
+test("against a daemon that lists since, Upkeep asks only past the revision it holds: a pass that knows every report gets none back, and a new filing returns that report alone", async () => {
+  const f = fixture()
+  f.listsSince()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  await f.loop()
+  expect(f.listed.at(-1)).toEqual({ since: {} })
+  f.later(WATCH_EVERY_MS)
+  await f.loop()
+  expect(f.listed.at(-1)).toEqual({ since: { [DEVBOX]: 15 } })
+  const joined = { ...reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "calm-finch")]), revision: 16 }
+  f.file(joined, reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  f.later(WATCH_EVERY_MS)
+  await f.loop()
+  expect(f.listed.at(-1)).toEqual({ since: { [DEVBOX]: 15 } })
+  f.later(WATCH_EVERY_MS)
+  await f.loop()
+  expect(f.listed.at(-1)).toEqual({ since: { [DEVBOX]: 16 } })
+  expect(f.lastDraw().tiers.flatMap((tier) => tier.cases).map((drawn) => [drawn.id, drawn.count]).sort()).toEqual([["R-1", 2], ["R-2", 1]])
+})
+
+test("against a daemon that answers without its newest revision, Upkeep reads the whole listing each pass as before", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "calm-finch")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
+  f.later(WATCH_EVERY_MS)
+  await f.loop()
+  expect(f.listed.every((input) => JSON.stringify(input) === JSON.stringify({ since: {} }))).toBe(true)
+  expect(f.lastDraw().tiers.flatMap((tier) => tier.cases).map((drawn) => [drawn.id, drawn.count]).sort()).toEqual([["R-1", 2], ["R-2", 1]])
 })

@@ -167,8 +167,8 @@ export const CAME_BACK = "It came back: the same trouble was reported again afte
 
 const HANDED: readonly Phase[] = ["reading", "asking", "waiting"]
 
-export const toHand = (state: State): readonly Case[] =>
-  state.cases.filter((held) => !held.handed && HANDED.includes(held.phase)).slice(0, HANDED_AT_ONCE)
+export const toHand = (state: State, readable: (held: Case) => boolean): readonly Case[] =>
+  state.cases.filter((held) => !held.handed && HANDED.includes(held.phase) && readable(held)).slice(0, HANDED_AT_ONCE)
 
 export const keeperRenewed = (state: State, session: string | null, handing: readonly string[]): State => ({
   ...state,

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Banner, Chip, controlKey, cx, EmptyState, MenuButton, type MenuItem, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
 
-import { PHASE_DOT, STATION_PHASE, sweepLineOf, watcherFactsOf, watcherLineOf } from "./presentation";
+import { PHASE_DOT, STATION_PHASE, sweepLineOf, unreadLineOf, watcherFactsOf, watcherLineOf } from "./presentation";
 import type { DrawnAgents, DrawnCase, DrawnClones, DrawnPick, DrawnStation, DrawnWatcher, Tier, UpkeepDraw } from "./view";
 
 type Stage = RegionProps["stage"];
@@ -201,6 +201,7 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 				<ReportPress dispatch={dispatch} stage={stage} kind="quiet" />
 			</RegionActions>
 			<div data-upkeep-page="" className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
+				{draw.unread.map((unread) => <div key={unread.machine} data-reports-unread={unread.machine}><Banner tone="warn">{unreadLineOf(unread)}</Banner></div>)}
 				<WatcherStrip watcher={draw.watcher} agents={draw.agents} dispatch={dispatch} />
 				<StationsBlock rows={draw.stations} stage={stage} dispatch={dispatch} />
 				<ClonesBlock clones={draw.clones} />

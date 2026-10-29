@@ -62,9 +62,11 @@ export const decodeReportListing = (value: unknown): ReportListing => {
   const listing = exactly(record(value), ["hosts", "unreachable"])
   return {
     hosts: list(listing.hosts).map((entry) => {
-      const host = exactly(record(entry), ["machine", "local", "reports"])
+      const fields = record(entry)
+      const host = exactly(fields, Object.hasOwn(fields, "newest") ? ["machine", "local", "reports", "newest"] : ["machine", "local", "reports"])
       if (typeof host.local !== "boolean") refused()
-      return { machine: text(host.machine), local: host.local as boolean, reports: list(host.reports).map(decodeReport) }
+      const decoded = { machine: text(host.machine), local: host.local as boolean, reports: list(host.reports).map(decodeReport) }
+      return Object.hasOwn(host, "newest") ? { ...decoded, newest: count(host.newest) } : decoded
     }),
     unreachable: list(listing.unreachable).map((entry) => {
       const unreachable = exactly(record(entry), ["machineId", "detail"])

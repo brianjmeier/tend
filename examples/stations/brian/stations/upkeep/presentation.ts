@@ -2,7 +2,8 @@ import type { CodeFailureFrameKind } from "tend"
 import type { DotState, StationPresenter } from "tend/kit"
 
 import type { Phase } from "./memory"
-import type { DrawnSweep, DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
+import { clockOf } from "./lib/text"
+import type { DrawnSweep, DrawnUnread, DrawnWatcher, StationPhase, UpkeepDraw } from "./view"
 
 export const PHASE_DOT: Readonly<Record<Phase, DotState>> = {
   asking: "needs",
@@ -58,6 +59,8 @@ const GIGABYTE = 1024 ** 3
 
 export const sweepLineOf = (sweep: DrawnSweep, now: number): string =>
   `Freed ${sweep.freed} ${sweep.freed === 1 ? "clone" : "clones"}, ${(sweep.bytes / GIGABYTE).toFixed(1)} GB · ${minutesAgo(sweep.at, now)}`
+
+export const unreadLineOf = (unread: DrawnUnread): string => `${unread.machine} reports unread since ${clockOf(Date.parse(unread.since))}`
 
 export const needsWordOf = (draw: UpkeepDraw): string =>
   draw.needs === 0 ? "nothing needs you" : `${draw.needs} ${draw.needs === 1 ? "needs" : "need"} you`

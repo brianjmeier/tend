@@ -232,14 +232,18 @@ describe("tend.reports", () => {
     const writer = await openSeededWriter()
     const filed: unknown[] = []
     const listing = { hosts: [{ machine: "local", local: true, reports: [] }], unreachable: [] }
+    const asked: unknown[] = []
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "retrospective", writer, reports: {
       file: async (stationId, input) => { filed.push({ stationId, input }); return { machine: "local", number: 4, title: input.title, joined: 0 } },
-      list: async () => listing,
+      list: async (input) => { asked.push(input); return listing },
     } })
     const input = { title: "A finding", tried: "t", happened: "h", expected: "e", evidence: [] }
     expect(await tend.reports.file(input)).toEqual({ machine: "local", number: 4, title: "A finding", joined: 0 })
     expect(filed).toEqual([{ stationId: "retrospective", input }])
     expect(await tend.reports.list()).toEqual(listing)
+    expect(await tend.reports.list({ since: { local: 3 } })).toEqual(listing)
+    expect(asked).toEqual([{}, { since: { local: 3 } }])
+    await expect(tend.reports.list({ since: { local: "3" } } as never)).rejects.toThrow()
     await expect(tend.reports.file({ ...input, title: "" })).rejects.toThrow()
     const bare = makeTendHandle({ running: STATION_CLOSURE, stationId: "retrospective", writer })
     await expect(bare.reports.list()).rejects.toThrow("Reports are unavailable on this daemon.")

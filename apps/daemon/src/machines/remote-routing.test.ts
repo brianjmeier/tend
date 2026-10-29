@@ -266,6 +266,7 @@ const world = (options?: {
       "accounts.signIn.begin",
       "stations.health",
       "sessions.openAsks",
+      "reports.list",
     ].map((name) => [
       name,
       async (input: unknown) => {
@@ -292,6 +293,7 @@ const world = (options?: {
         if (name === "accounts.list") return { hosts: [{ machine: "local", local: true, accounts: localPolicyHost.accounts }], unreachable: [] }
         if (name === "stations.health") return { hosts: [{ machine: "local", local: true, stations: [{ stationId: "upkeep", title: "Upkeep", destinationName: "upkeep", activation: { fingerprint: "f-upkeep" }, conditions: [], stack: [] }] }], unreachable: [] }
         if (name === "sessions.openAsks") return { hosts: [{ machine: "local", local: true, sessions: [openAskSession("sess-fixer", "Fixer", "Which branch?")] }], unreachable: [] }
+        if (name === "reports.list") return { hosts: [{ machine: "local", local: true, reports: [], ...(isRecord(input) && input.since !== undefined ? { newest: 4 } : {}) }], unreachable: [] }
         return { local: name }
       },
     ]),
@@ -3603,4 +3605,30 @@ test("a peer's read, action, stream and upload cross the channel with no relay",
     await readingWriter.close()
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("a reports listing carries since to each machine, and an older machine that refuses since is asked again for its full listing", async () => {
+  const since = { local: 4, "brian@dev.internal": 9 }
+  const newer = world({ remoteRpc: async (name, input) => ({ hosts: [{ machine: "brian@dev.internal", local: true, reports: [], newest: 9 }], unreachable: [] }) })
+  expect(await newer.routed.procedures["reports.list"]!({ since })).toEqual({
+    hosts: [{ machine: "local", local: true, reports: [], newest: 4 }, { machine: "brian@dev.internal", local: false, reports: [], newest: 9 }], unreachable: [],
+  })
+  expect(newer.remoteCalls.map(({ name, input }) => [name, input])).toEqual([["reports.list", { since }]])
+  newer.merger.stop()
+
+  const older = world({ remoteRpc: async (name, input) => {
+    if (isRecord(input) && input.since !== undefined) throw new Error("reports.list input has an unknown field since.")
+    return { hosts: [{ machine: "brian@dev.internal", local: true, reports: [] }], unreachable: [] }
+  } })
+  expect(await older.routed.procedures["reports.list"]!({ since })).toEqual({
+    hosts: [{ machine: "local", local: true, reports: [], newest: 4 }, { machine: "brian@dev.internal", local: false, reports: [] }], unreachable: [],
+  })
+  expect(older.remoteCalls.map(({ name, input }) => [name, input])).toEqual([["reports.list", { since }], ["reports.list", {}]])
+  older.merger.stop()
+
+  const away = world({ remoteRpc: async () => { throw new MachineUnavailable({ machineId: "brian@dev.internal", reason: "deadline" }) } })
+  const answer = await away.routed.procedures["reports.list"]!({ since }) as { unreachable: readonly { machineId: string }[] }
+  expect(answer.unreachable.map(({ machineId }) => machineId)).toEqual(["brian@dev.internal"])
+  expect(away.remoteCalls).toHaveLength(1)
+  away.merger.stop()
 })

@@ -420,6 +420,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-265 — A released PR lease stays released until its old holder asks or pushes](upkeep/issues/265-a-released-pr-lease-stays-released.md) | bug | done |
 | [UPK-266 — The report mailbox and Backlog's lane state are never written in place, and a torn mailbox no longer stops every settle](upkeep/issues/266-report-mailbox-and-lane-state-are-never-written-in-place.md) | bug | done |
 | [UPK-267 — A workflow ends with its orchestrator, however the orchestrator went, and the Lead can end one on Brian's word](upkeep/issues/267-workflow-stations-end-with-their-orchestrator.md) | bug | done |
+| [UPK-268 — Upkeep never loses a machine's reports quietly, and asks each machine only for reports changed since it last read](upkeep/issues/268-upkeep-never-loses-a-machines-reports-quietly.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

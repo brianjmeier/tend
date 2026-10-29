@@ -1027,10 +1027,17 @@ export type MemoryAskInput = { key: string; bytes: number }
  *  ask again with the same key. */
 export type MemoryAskAnswer = { state: "admitted" } | { state: "waiting"; ahead: number }
 
+/** `newest`: the machine's newest report revision, answered only to a
+ *  listing asked with `since`; a host without it is an older daemon that
+ *  listed every report. */
 export type ReportListing = {
-  hosts: readonly { machine: string; local: boolean; reports: readonly Report[] }[]
+  hosts: readonly { machine: string; local: boolean; reports: readonly Report[]; newest?: number }[]
   unreachable: readonly { machineId: string; detail: string }[]
 }
+
+/** `since`: per machine, the newest revision already read; each machine
+ *  answers only the reports changed after it. */
+export type ReportListInput = { since?: Readonly<Record<string, number>> }
 
 export interface Tend<Region = unknown, Card = unknown> {
   /** Host asynchronous work for exactly this station activation. This is
@@ -1233,8 +1240,9 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  build, machine, and the reporter's latest calls with Tend's answers),
      *  and folds it into an open report of the same refusal or failure. */
     file(input: ReportInput): Promise<ReportReceipt>
-    /** Read: every report this daemon and each machine it reaches hold. */
-    list(): Promise<ReportListing>
+    /** Read: every report this daemon and each machine it reaches hold,
+     *  or with `since` only those changed after the revisions named. */
+    list(input?: ReportListInput): Promise<ReportListing>
   }
 
   files: {
