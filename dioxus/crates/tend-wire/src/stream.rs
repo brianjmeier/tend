@@ -129,9 +129,7 @@ impl ObjectLines {
                 Err(WireError::Failure { code, message })
             }
             Frame::Begin { transfer_id, decoded_bytes, blocks } => self.begin(transfer_id, decoded_bytes, blocks),
-            Frame::Block { transfer_id, index, raw_bytes, encoding, data } => {
-                self.block(&transfer_id, index, raw_bytes, &encoding, &data)
-            }
+            Frame::Block { transfer_id, index, raw_bytes, encoding, data } => self.block(&transfer_id, index, raw_bytes, &encoding, &data),
             Frame::End { transfer_id, decoded_bytes, blocks } => self.end(&transfer_id, decoded_bytes, blocks),
         }
     }
@@ -159,9 +157,7 @@ impl ObjectLines {
         if raw_bytes != due {
             return Err(WireError::Framing(format!("block {index} declared {raw_bytes} bytes where {due} were due")));
         }
-        let encoded = base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|error| WireError::Framing(error.to_string()))?;
+        let encoded = base64::engine::general_purpose::STANDARD.decode(data).map_err(|error| WireError::Framing(error.to_string()))?;
         let raw = match encoding {
             "identity" => encoded,
             "gzip" => {

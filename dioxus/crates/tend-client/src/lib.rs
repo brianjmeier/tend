@@ -104,13 +104,7 @@ impl Client {
         if response.status() != StatusCode::OK {
             return Err(refusal(response).await);
         }
-        Ok(BoardStream {
-            body: response.into_body(),
-            buffer: Vec::new(),
-            reader: StreamReader::new(BOARD_MAX_BYTES),
-            build_id: None,
-            latest: None,
-        })
+        Ok(BoardStream { body: response.into_body(), buffer: Vec::new(), reader: StreamReader::new(BOARD_MAX_BYTES), build_id: None, latest: None })
     }
 
     async fn send(&self, method: Method, path: &str, body: Option<Vec<u8>>) -> Result<Response<Incoming>, ClientError> {

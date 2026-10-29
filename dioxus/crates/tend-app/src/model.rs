@@ -68,16 +68,9 @@ pub fn view_model(snapshot: Option<&Snapshot>, picked: Option<&str>, transcript:
     let Some(snapshot) = snapshot else {
         return ViewModel { problems, ..ViewModel::default() };
     };
-    let sessions: Vec<(&str, &Session)> = snapshot
-        .stations
-        .iter()
-        .flat_map(|station| station.sessions.iter().map(move |session| (station.title.as_str(), session)))
-        .collect();
-    let chosen = sessions
-        .iter()
-        .find(|(_, session)| Some(session.id.as_str()) == picked)
-        .or(sessions.first())
-        .map(|(_, session)| *session);
+    let sessions: Vec<(&str, &Session)> =
+        snapshot.stations.iter().flat_map(|station| station.sessions.iter().map(move |session| (station.title.as_str(), session))).collect();
+    let chosen = sessions.iter().find(|(_, session)| Some(session.id.as_str()) == picked).or(sessions.first()).map(|(_, session)| *session);
     let turns = match (chosen, transcript) {
         (Some(session), Some((id, transcript))) if session.id == id => transcript.items.iter().filter_map(turn).collect(),
         _ => Vec::new(),

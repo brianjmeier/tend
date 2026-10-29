@@ -41,10 +41,7 @@ fn lists_every_session_across_stations() {
 fn picks_the_first_session_when_the_pick_is_gone() {
     let snapshot = small();
     let model = view_model(Some(&snapshot), Some("gone"), None, &Problems::default());
-    assert_eq!(
-        model.sessions,
-        vec![SessionRow { id: "s1".into(), name: "Session s1".into(), detail: "CHATS · amber-s1".into(), alive: true }]
-    );
+    assert_eq!(model.sessions, vec![SessionRow { id: "s1".into(), name: "Session s1".into(), detail: "CHATS · amber-s1".into(), alive: true }]);
     assert_eq!(model.picked.as_deref(), Some("s1"));
 }
 

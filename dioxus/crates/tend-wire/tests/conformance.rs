@@ -100,11 +100,7 @@ fn fixtures_from_current_ts_code_decode() {
 }
 
 fn fixture_lines() -> Vec<Vec<u8>> {
-    std::fs::read(fixtures().join("board-stream.ndjson"))
-        .unwrap()
-        .split(|byte| *byte == b'\n')
-        .map(<[u8]>::to_vec)
-        .collect()
+    std::fs::read(fixtures().join("board-stream.ndjson")).unwrap().split(|byte| *byte == b'\n').map(<[u8]>::to_vec).collect()
 }
 
 #[test]
@@ -132,20 +128,14 @@ fn refuses_another_protocol_version() {
 #[test]
 fn refuses_an_object_over_its_limit() {
     let mut reader = StreamReader::<BoardEvent>::new(100_000);
-    let error = fixture_lines()
-        .iter()
-        .map(|line| reader.line(line))
-        .find_map(Result::err)
-        .unwrap();
+    let error = fixture_lines().iter().map(|line| reader.line(line)).find_map(Result::err).unwrap();
     assert!(matches!(error, WireError::TooLarge), "{error}");
 }
 
 #[test]
 fn refuses_a_failure_frame() {
     let mut reader = StreamReader::<BoardEvent>::new(BOARD_MAX_BYTES);
-    let error = reader
-        .line(br#"{"streamObjectVersion":1,"type":"failure","code":"resource-busy","message":"busy"}"#)
-        .unwrap_err();
+    let error = reader.line(br#"{"streamObjectVersion":1,"type":"failure","code":"resource-busy","message":"busy"}"#).unwrap_err();
     assert!(matches!(error, WireError::Failure { code, .. } if code == "resource-busy"));
 }
 
@@ -153,10 +143,7 @@ fn refuses_a_failure_frame() {
 fn transcript_requests_take_the_catalogue_input_forms() {
     let encode = |read| serde_json::to_value(TranscriptRequest { id: "s1".into(), read }).unwrap();
     assert_eq!(encode(TranscriptRead::Recent), serde_json::json!({"id": "s1", "read": "recent"}));
-    assert_eq!(
-        encode(TranscriptRead::Older { cursor: "c".into() }),
-        serde_json::json!({"id": "s1", "read": "older", "cursor": "c"})
-    );
+    assert_eq!(encode(TranscriptRead::Older { cursor: "c".into() }), serde_json::json!({"id": "s1", "read": "older", "cursor": "c"}));
 }
 
 const BEGIN: usize = 4;

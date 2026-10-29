@@ -11,9 +11,7 @@ pub struct TranscriptRequest {
 #[serde(tag = "read", rename_all = "lowercase")]
 pub enum TranscriptRead {
     Recent,
-    Older {
-        cursor: String,
-    },
+    Older { cursor: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

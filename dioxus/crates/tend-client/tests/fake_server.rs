@@ -50,10 +50,7 @@ async fn read_request(stream: &mut UnixStream) -> Seen {
 }
 
 async fn write_chunked(stream: &mut UnixStream, reply: Reply) {
-    let head = format!(
-        "HTTP/1.1 {} X\r\ncontent-type: {}\r\ntransfer-encoding: chunked\r\n\r\n",
-        reply.status, reply.content_type
-    );
+    let head = format!("HTTP/1.1 {} X\r\ncontent-type: {}\r\ntransfer-encoding: chunked\r\n\r\n", reply.status, reply.content_type);
     stream.write_all(head.as_bytes()).await.unwrap();
     for chunk in reply.body.chunks(1000) {
         stream.write_all(format!("{:x}\r\n", chunk.len()).as_bytes()).await.unwrap();
@@ -66,13 +63,8 @@ async fn write_chunked(stream: &mut UnixStream, reply: Reply) {
 fn route(seen: &Seen) -> Reply {
     let json = |status, body| Reply { status, content_type: "application/json", body };
     match (seen.method.as_str(), seen.path.as_str()) {
-        ("GET", "/v1/health") => json(
-            200,
-            br#"{"protocolVersion":1,"daemonInstanceId":"d1","buildId":"0.0.1-fake","status":"ready"}"#.to_vec(),
-        ),
-        ("GET", "/v1/board/stream") => {
-            Reply { status: 200, content_type: "application/x-ndjson", body: fixture("board-stream.ndjson") }
-        }
+        ("GET", "/v1/health") => json(200, br#"{"protocolVersion":1,"daemonInstanceId":"d1","buildId":"0.0.1-fake","status":"ready"}"#.to_vec()),
+        ("GET", "/v1/board/stream") => Reply { status: 200, content_type: "application/x-ndjson", body: fixture("board-stream.ndjson") },
         ("POST", "/v1/rpc/sessions.transcript") => json(200, fixture("transcript-answer.json")),
         ("POST", "/v1/rpc/sessions.spawn") => json(400, br#"{"error":{"message":"no such station","code":"invalid-input"}}"#.to_vec()),
         _ => json(404, br#"{"error":{"message":"not found"}}"#.to_vec()),
@@ -140,14 +132,8 @@ async fn transcript_posts_the_read_and_decodes_the_answer() {
 #[tokio::test]
 async fn rpc_refusals_carry_the_daemon_message_and_code() {
     let daemon = fake_daemon();
-    let error = Client::new(&daemon.socket)
-        .rpc::<_, serde_json::Value>("sessions.spawn", &serde_json::json!({"stationId": "nope"}))
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(&error, ClientError::Refused { code: Some(code), message } if code == "invalid-input" && message == "no such station"),
-        "{error}"
-    );
+    let error = Client::new(&daemon.socket).rpc::<_, serde_json::Value>("sessions.spawn", &serde_json::json!({"stationId": "nope"})).await.unwrap_err();
+    assert!(matches!(&error, ClientError::Refused { code: Some(code), message } if code == "invalid-input" && message == "no such station"), "{error}");
 }
 
 #[tokio::test]
