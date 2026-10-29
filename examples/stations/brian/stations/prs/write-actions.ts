@@ -111,6 +111,10 @@ export const writeActionsOf = <Region, Card>(writes: PrWrites, repository: strin
 			description: `Dismiss a review on a pull request. Inputs: pr, ${repoLine}, reviewId (from view's reviews), message (required: why). ${ANSWER} ${SAFETY} Example: actions.prs.dismiss({ pr: 123, reviewId: 98765, message: "Addressed in abc123; the reviewer is away." }).`,
 			input: dismissInput, access: "all", run: run(writes.dismiss),
 		},
+		resolveCodeRabbit: {
+			description: `Ask CodeRabbit to resolve its review threads: posts exactly the comment "@coderabbitai resolve" on a pull request, and nothing else; it takes no body. Inputs: pr, ${repoLine}. Asks once per head: when such a comment is already newer than the current head's push, it posts nothing and answers that CodeRabbit was already asked at that head. Answers done, posted (the comment's url, or null when nothing was posted) and now. ${SAFETY} Example: actions.prs.resolveCodeRabbit({ pr: 123 }).`,
+			input: target, access: "all", run: run(writes.resolveCodeRabbit),
+		},
 		attach: {
 			description: `Put images on a pull request. Inputs: pr, ${repoLine}, files (paths relative to your workspace), to (comment or body), caption (optional, default the path). GitHub offers no supported upload outside its web page, so attach answers how instead: commit the images to the PR's branch, push, and link them with the markdown it gives. Paths outside your workspace are refused. Example: actions.prs.attach({ pr: 123, files: ["shots/after.png"], to: "comment", caption: "After" }).`,
 			input: attachInput, access: "all", run: run(writes.attach),

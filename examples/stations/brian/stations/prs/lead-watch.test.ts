@@ -110,3 +110,15 @@ test("the PRs lead is granted watchPrs and wakeAt and holds its own timer, while
   await s.pass()
   expect(s.kit.get(s.lead.id).sends.filter((sent) => sent.body.startsWith("[monitor"))).toEqual([])
 })
+
+test("the PRs lead arms a new-head watch that runs resolveCodeRabbit, and is refused one that runs the general comment", async () => {
+  const s = await standing()
+  await s.pass()
+  const leadSession = s.ctx({ kind: "user" }).sessions.find((session) => session.id === s.lead.id)!
+  const granted = (await s.station.sessionCapabilities!.forSession(leadSession, s.ctx({ kind: "user" }))).flatMap((grant) => grant.operations)
+  const check = async ({ operation }: { operation: string }) => (granted.includes(operation) ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." })
+  const tend = { ...s.tend, actions: { check } } as unknown as Tend<PrsDraw, WorkerCard>
+  const armed = await s.station.actions!.watchPrs!.run(tend, { name: "packs-cr-resolve", prs: ["1", "2"], require: ["new-head"], then: { kind: "act", action: "actions.prs.resolveCodeRabbit", input: "{}" } } as never, s.ctx(agentCaller(s.lead.id)))
+  expect(armed).toMatchObject({ monitorId: expect.any(String) })
+  await expect(s.station.actions!.watchPrs!.run(tend, { name: "packs-comment", prs: ["1"], require: ["new-head"], then: { kind: "act", action: "actions.prs.comment", input: JSON.stringify({ body: "@coderabbitai resolve" }) } } as never, s.ctx(agentCaller(s.lead.id)))).rejects.toThrow("no current grant")
+})

@@ -25,7 +25,7 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with and wears no shared leads ref, and holds every PR press and the three reads, never a worker's report or babysit", () => {
 		expect(prsLead("prs", WATCH, NO_MONITORS).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
-		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mute", "overview", "post", "push", "rebase", "refile", "refresh", "review", "reviewing", "send", "set-draft", "setReviewerRule", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
+		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "clearReviewerRule", "close", "discard", "explain", "fix", "fixing", "followups", "inspectPr", "mute", "overview", "post", "push", "rebase", "refile", "refresh", "resolveCodeRabbit", "review", "reviewing", "send", "set-draft", "setReviewerRule", "squash", "stop", "to-workers", "unmute", "verdict", "watchPrs"]);
 		expect(prsLead("prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});
 
@@ -34,9 +34,16 @@ describe("the PRs lead", () => {
 		expect(prsLead("prs", WATCH, NO_MONITORS).skill).toContain("Use it, not `watch`, for CI and review-bot conditions.");
 	});
 
-	test("its skill shows a new-head watch that comments, and says requestReview acts only on reviewers Brian chose", () => {
+	test("holds resolveCodeRabbit, never the general comment", () => {
+		expect(LEAD_ACTIONS).toContain("resolveCodeRabbit");
+		expect(LEAD_ACTIONS).not.toContain("comment" as never);
+		expect(prsLead("prs", WATCH, NO_MONITORS).grants("lead-1")[0]!.operations).not.toContain("actions.prs.comment");
+	});
+
+	test("its skill shows a new-head watch that asks CodeRabbit to resolve, and says requestReview acts only on reviewers Brian chose", () => {
 		const skill = prsLead("prs", WATCH, NO_MONITORS).skill;
-		expect(skill).toContain('require: ["new-head"], then: {kind: "act", action: "actions.prs.comment", input: {body: "@coderabbitai resolve"}}');
+		expect(skill).toContain('{name, prs: ["3580", "3997"], require: ["new-head"], then: {kind: "act", action: "actions.prs.resolveCodeRabbit", input: {}}}');
+		expect(skill).not.toContain("actions.prs.comment");
 		expect(skill).toContain("`actions.prs.requestReview` is a watch's act only when Brian chose those reviewers");
 		expect(skill).toContain("one action per watch");
 	});

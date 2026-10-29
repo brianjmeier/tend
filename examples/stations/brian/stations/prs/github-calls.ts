@@ -93,5 +93,5 @@ export const githubCalls = ({ runner, repository, managed, source, kind }: { run
 		catch (error) { throw plainly(error, "the pull request"); }
 	};
 
-	return { repositories, repositoryOf, plainly, run, call, json, guarded };
+	return { repositories, repositoryOf, plainly, run, call, parsed, json, guarded };
 };

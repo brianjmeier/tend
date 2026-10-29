@@ -27,7 +27,7 @@ const on = (name: string, reason: string, holds: (pr: PullRequest, now: number) 
 /** Working hours since the head was pushed, on Brian's clock: the fact a requested review's deadline reads. */
 export const reviewWaitedHoursOf = (headAgeMs: number, hours: WorkingHours, now: number): number => hours.workingHoursBetween(now - Math.max(0, headAgeMs), now)
 
-const headAtOf = (pr: PullRequest, now: number) => (pr.readAt ?? now) - pr.gh.headAgeMs
+export const headAtOf = (pr: PullRequest, now: number) => (pr.readAt ?? now) - pr.gh.headAgeMs
 const quietFor = (pr: PullRequest, now: number) => (pr.climb.ladder.head === pr.gh.head && pr.climb.ladder.quietSince !== null ? now - pr.climb.ladder.quietSince : 0)
 /** Brian has the ladder's question about this PR at its head, unanswered. */
 export const isStallAskOpen = (pr: PullRequest) => pr.climb.ladder.asked !== null && pr.climb.ladder.asked.head === pr.gh.head && pr.climb.ladder.asked.answer === null

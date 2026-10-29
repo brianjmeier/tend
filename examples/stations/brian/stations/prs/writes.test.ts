@@ -6,7 +6,8 @@ import type { ManagedCommandResult } from "./lib/managed-command";
 import { askBrianForReviewers, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
 import { prReads } from "./reads";
 import station from "./tend.station";
-import { prWrites, WRITE_ACTIONS } from "./writes";
+import { validateActionInput } from "../../../../../packages/tend/src/action-schema";
+import { prWrites, WRITE_ACTIONS, type HeadPush } from "./writes";
 
 type Answer = ManagedCommandResult | Error;
 
@@ -17,7 +18,7 @@ const named = (argv: readonly string[], name: string) => argv[2] === "graphql" &
 const restPath = (argv: readonly string[]) => (argv[1] === "api" && argv[2] !== "graphql" ? argv.find((arg) => arg.startsWith("repos/")) ?? "" : "");
 const methodOf = (argv: readonly string[]) => (argv.includes("-X") ? argv[argv.indexOf("-X") + 1]! : "GET");
 
-const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[] } = {}) => {
+const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: { author?: string; pending?: number[]; autoMerge?: string; gated?: string; sources?: readonly ReviewerSource[]; pushed?: () => HeadPush | null } = {}) => {
 	const calls: (readonly string[])[] = [];
 	const dropped: { repo: string; pr: number; by: string; method: string; callsBefore: number }[] = [];
 	const at = 1_000_000;
@@ -43,7 +44,7 @@ const world = (answer: (argv: readonly string[]) => Answer | undefined, facts: {
 	const runner = budgetedRunner(cautiousGitHubRunner(fake, service), { gate: createRateLimitGate({ now: () => at, random: () => 0 }), now: () => at, warn: () => {}, sleep: async () => {} });
 	const shape = { runner, repository: "acme/widgets", managed: ["acme/widgets"] };
 	const droppingAutoMerge = async (repo: string, pr: number, by: string, method: string) => { dropped.push({ repo, pr, by, method, callsBefore: writesTo(calls).length }); };
-	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async () => facts.sources ?? [] }), reads: prReads(shape) };
+	return { calls, dropped, writes: prWrites({ ...shape, droppingAutoMerge, gateOf: async () => facts.gated ?? null, reviewerSourcesOf: async () => facts.sources ?? [], headPushOf: async () => facts.pushed?.() ?? null }), reads: prReads(shape) };
 };
 
 const refusal = async (promise: Promise<unknown>): Promise<string> => {
@@ -364,4 +365,79 @@ test("a reply GitHub never answers, and that never lands, says it is safe to cal
 	const answer = await writes.reply({ pr: 7, replies: [{ threadId: "PRRT_one", body: "Done." }] });
 	expect(answer.results).toEqual([{ threadId: "PRRT_one", ok: false, why: "GitHub did not answer 3 times for the reply on pull request #7 in acme/widgets, and it is not on the thread, so it is safe to call again." }]);
 	expect(replyPosts(calls)).toHaveLength(3);
+});
+
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const github = () => {
+	const pr = { head: A, comments: [] as { body: string; createdAt: string; viewerDidAuthor: boolean; url: string }[] };
+	let clock = Date.parse("2026-10-29T15:00:00Z");
+	const answer = (argv: readonly string[]): Answer | undefined => {
+		if (named(argv, "ResolveAsks")) return ok({ data: { repository: { pullRequest: { headRefOid: pr.head, comments: { nodes: pr.comments } } } } });
+		if (methodOf(argv) === "POST" && restPath(argv) === "repos/acme/widgets/issues/7/comments") {
+			clock += 60_000;
+			const url = `u${pr.comments.length + 1}`;
+			pr.comments.push({ body: argv.find((arg) => arg.startsWith("body="))!.slice("body=".length), createdAt: new Date(clock).toISOString(), viewerDidAuthor: true, url });
+			return ok({ html_url: url });
+		}
+		return undefined;
+	};
+	const push = (head: string) => { clock += 60_000; pr.head = head; return { head, pushedAt: clock }; };
+	return { pr, answer, push, posts: (calls: readonly (readonly string[])[]) => writesTo(calls).filter((argv) => restPath(argv) === "repos/acme/widgets/issues/7/comments") };
+};
+
+test("resolveCodeRabbit posts exactly one issue comment, @coderabbitai resolve", async () => {
+	const gh = github();
+	const pushed = gh.push(A);
+	const { writes, calls } = world(gh.answer, { pushed: () => pushed });
+	const answer = await writes.resolveCodeRabbit({ pr: 7 });
+	expect(gh.posts(calls)).toHaveLength(1);
+	expect(gh.posts(calls)[0]).toContain("body=@coderabbitai resolve");
+	expect(gh.pr.comments.map((comment) => comment.body)).toEqual(["@coderabbitai resolve"]);
+	expect(answer.posted).toBe("u1");
+});
+
+test("resolveCodeRabbit takes no body: its schema refuses one", () => {
+	const input = station.actions!.resolveCodeRabbit!.input!;
+	expect(validateActionInput(input, { pr: 7 })).toEqual({ pr: 7 });
+	expect(() => validateActionInput(input, { pr: 7, body: "@coderabbitai approve" })).toThrow("body");
+});
+
+test("resolveCodeRabbit asks once per head: again at the same head it posts nothing, after a push it posts again", async () => {
+	const gh = github();
+	let pushed = gh.push(A);
+	const { writes, calls } = world(gh.answer, { pushed: () => pushed });
+	await writes.resolveCodeRabbit({ pr: 7 });
+	const again = await writes.resolveCodeRabbit({ pr: 7 });
+	expect(again.done).toContain(`already asked at ${A.slice(0, 7)}`);
+	expect(again.posted).toBeNull();
+	expect(gh.posts(calls)).toHaveLength(1);
+	pushed = gh.push(B);
+	const after = await writes.resolveCodeRabbit({ pr: 7 });
+	expect(after.posted).toBe("u2");
+	expect(gh.posts(calls)).toHaveLength(2);
+});
+
+test("resolveCodeRabbit posts when the station has no push time for the head GitHub shows", async () => {
+	const gh = github();
+	const stale = gh.push(A);
+	const { writes, calls } = world(gh.answer, { pushed: () => stale });
+	await writes.resolveCodeRabbit({ pr: 7 });
+	gh.pr.head = B;
+	await writes.resolveCodeRabbit({ pr: 7 });
+	const unknown = world(gh.answer);
+	await unknown.writes.resolveCodeRabbit({ pr: 7 });
+	expect(gh.posts([...calls, ...unknown.calls])).toHaveLength(3);
+});
+
+test("resolveCodeRabbit that timed out but landed is not posted again", async () => {
+	const gh = github();
+	const pushed = gh.push(A);
+	const { writes, calls } = world((argv) => {
+		const answered = gh.answer(argv);
+		return methodOf(argv) === "POST" ? new Error("gh timed out after 15000ms.") : answered;
+	}, { pushed: () => pushed });
+	const answer = await writes.resolveCodeRabbit({ pr: 7 });
+	expect(gh.posts(calls)).toHaveLength(1);
+	expect(answer.posted).toBe("u1");
 });

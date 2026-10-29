@@ -20,7 +20,7 @@ const COLLABORATION_ACTIONS = ["actions.backlog.collaborate"] as const;
 
 export const PR_SESSION_ACTIONS = [
 	"find", "view", "diff", "checkLogs",
-	"edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach",
+	"edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach", "resolveCodeRabbit",
 	"leases", "askLease", "releaseLease", "delegateLease",
 ] as const;
 

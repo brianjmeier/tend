@@ -3,12 +3,13 @@ import { isAbsolute, normalize } from "node:path";
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "./lib/managed-command";
 import { askBrianForReviewers, sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource } from "./lib/reviewer-requests";
+import { isResolveAsk } from "./facts";
 import { count, field, githubCalls, graphqlArgv, isUnanswered, list, Refused, text, type Repository } from "./github-calls";
 
 const SOURCE = "prs.writes";
 const THREAD_PAGE = 100;
 
-export const WRITE_ACTIONS = ["edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach"] as const;
+export const WRITE_ACTIONS = ["edit", "reply", "resolve", "reviewPr", "comment", "merge", "closePr", "reopen", "requestReview", "dismiss", "attach", "resolveCodeRabbit"] as const;
 export const VERDICTS = ["approve", "comment", "request-changes"] as const;
 export const PENDING_MOVES = ["submit", "discard"] as const;
 export const MERGE_METHODS = ["squash", "merge", "rebase"] as const;
@@ -45,6 +46,10 @@ const THREADS = `query PrThreads($owner: String!, $name: String!, $number: Int!,
 
 const LAST_REPLY = "query LastReply($thread: ID!) { node(id: $thread) { ... on PullRequestReviewThread { comments(last: 1) { nodes { url viewerDidAuthor body } } } } }";
 const REPLY_ATTEMPTS = 3;
+export const RESOLVE_CODERABBIT = "@coderabbitai resolve";
+const RESOLVE_ASKS = `query ResolveAsks($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+	headRefOid comments(last: 100) { nodes { body createdAt viewerDidAuthor url } }
+} } }`;
 const sameText = (a: string, b: string) => a.replace(/\r\n/g, "\n").trim() === b.replace(/\r\n/g, "\n").trim();
 const RESOLVE = "mutation ResolveThread($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
 const UNRESOLVE = "mutation UnresolveThread($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { id isResolved } } }";
@@ -88,7 +93,10 @@ export type GateOf = (repo: string, pr: number) => Promise<string | null>;
 /** Brian's standing sources of reviewers on a PR: his ladder answer naming them, and his reviewer rule. */
 export type ReviewerSourcesOf = (repo: string, pr: number) => Promise<readonly ReviewerSource[]>;
 export type RequestedBy = "user" | "agent";
-export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf }) => {
+/** The head the station last read for a PR and when it was pushed; null when the station has not read it. */
+export type HeadPush = { head: string; pushedAt: number };
+export type HeadPushOf = (repo: string, pr: number) => Promise<HeadPush | null>;
+export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateOf, reviewerSourcesOf, headPushOf }: { runner: ManagedCommandRunner; repository: string; managed: readonly string[]; droppingAutoMerge: DroppingAutoMerge; gateOf: GateOf; reviewerSourcesOf: ReviewerSourcesOf; headPushOf: HeadPushOf }) => {
 	const reading = githubCalls({ runner, repository, managed, source: SOURCE, kind: "read" });
 	const writing = githubCalls({ runner, repository, managed, source: SOURCE, kind: "write" });
 	const { repositoryOf } = writing;
@@ -279,6 +287,37 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 		return { repo: repo.full, pr: input.pr, done: `Commented on #${input.pr}.`, posted: text(field(posted, "html_url")) ?? "", now: await settled(repo, input.pr) };
 	};
 
+	const resolveAsksOf = async (repo: Repository, pr: number) => {
+		const read = field(await reading.json(graphqlArgv(RESOLVE_ASKS, { owner: repo.owner, name: repo.name }, { number: pr }), about(repo, pr)), "data", "repository", "pullRequest");
+		const asks = list(field(read, "comments", "nodes")).filter((node) => isResolveAsk(text(field(node, "body")) ?? ""));
+		return { head: text(field(read, "headRefOid")) ?? "", asks: asks.map((node) => ({ at: Date.parse(text(field(node, "createdAt")) ?? ""), mine: field(node, "viewerDidAuthor") === true, url: text(field(node, "url")) ?? "" })) };
+	};
+
+	const resolveCodeRabbit = async (input: Target) => {
+		const repo = repositoryOf(input.repo);
+		const what = `the ${RESOLVE_CODERABBIT} comment on ${about(repo, input.pr)}`;
+		const before = await resolveAsksOf(repo, input.pr);
+		const known = await headPushOf(repo.full, input.pr);
+		const short = before.head.slice(0, 7);
+		if (known !== null && known.head === before.head && before.asks.some((ask) => ask.at >= known.pushedAt)) {
+			return { repo: repo.full, pr: input.pr, done: `#${input.pr}: CodeRabbit was already asked at ${short}; nothing was posted.`, posted: null, now: await settled(repo, input.pr) };
+		}
+		const asked = `Asked CodeRabbit to resolve its threads on #${input.pr} at ${short}.`;
+		const mine = new Set(before.asks.filter((ask) => ask.mine).map((ask) => ask.url));
+		for (let attempt = 1; ; attempt += 1) {
+			const result = await writing.run(["gh", "api", "-X", "POST", `repos/${repo.full}/issues/${input.pr}/comments`, "-f", `body=${RESOLVE_CODERABBIT}`]);
+			const said = result instanceof Error ? result.message : result.exitCode === 0 ? null : `${result.stderr}\n${result.stdout}`;
+			if (said === null && !(result instanceof Error)) {
+				const posted = writing.parsed(result.stdout, what);
+				return { repo: repo.full, pr: input.pr, done: asked, posted: text(field(posted, "html_url")) ?? "", now: await settled(repo, input.pr) };
+			}
+			if (said === null || !isUnanswered(said)) throw writing.plainly(new Error(said ?? ""), what);
+			const landed = (await resolveAsksOf(repo, input.pr)).asks.find((ask) => ask.mine && !mine.has(ask.url));
+			if (landed !== undefined) return { repo: repo.full, pr: input.pr, done: asked, posted: landed.url, now: await settled(repo, input.pr) };
+			if (attempt === REPLY_ATTEMPTS) throw new Refused(`GitHub did not answer ${attempt} times for ${what}, and it is not on the pull request, so it is safe to call again.`);
+		}
+	};
+
 	const merge = async (input: MergeInput) => {
 		const repo = repositoryOf(input.repo);
 		const method: MergeMethod = oneOf(MERGE_METHODS, input.method ?? "squash", "method");
@@ -352,7 +391,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 	});
 	return {
 		edit: guarded(edit), reply: guarded(reply), resolve: guarded(resolve), reviewPr: guarded(reviewPr), comment: guarded(comment), merge: guarded(merge),
-		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy, checked: string | null) => guarded((target: RequestReviewInput) => requestReview(target, by, checked))(input), dismiss: guarded(dismiss), attach: guarded(attach),
+		closePr: guarded(closePr), reopen: guarded(reopen), requestReview: (input: RequestReviewInput, by: RequestedBy, checked: string | null) => guarded((target: RequestReviewInput) => requestReview(target, by, checked))(input), dismiss: guarded(dismiss), attach: guarded(attach), resolveCodeRabbit: guarded(resolveCodeRabbit),
 	};
 };
 

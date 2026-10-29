@@ -48,7 +48,8 @@ import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { githubNameOf } from "./lib/managed-repositories";
 import { FIND_STATES, LOG_LINES, PAGE_BYTES, prReads, VIEW_SECTIONS } from "./reads";
-import { prWrites, WRITE_ACTIONS, type GateOf, type ReviewerSourcesOf } from "./writes";
+import { headAtOf } from "./progress";
+import { prWrites, WRITE_ACTIONS, type GateOf, type HeadPushOf, type ReviewerSourcesOf } from "./writes";
 import { gateRefusal, openGateOf } from "./lib/pr-gates";
 import { writeActionsOf } from "./write-actions";
 import { repliesAs } from "./reply-outcome";
@@ -288,7 +289,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		return gate === null ? null : gateRefusal(pr, gate);
 	};
 	const reviewerSourcesOf: ReviewerSourcesOf = async (repo, pr) => (repo === repository ? (await storeOf()).reviewers.sourcesOf(pr) : []);
-	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, droppingAutoMerge: async (repo, pr, by, method) => {
+	const headPushOf: HeadPushOf = async (repo, pr) => {
+		const listed = repo === repository ? (await storeOf()).listed().find((candidate) => candidate.gh.number === pr) : undefined;
+		return listed === undefined ? null : { head: listed.gh.head, pushedAt: headAtOf(listed, now()) };
+	};
+	const writes = prWrites({ ...github, gateOf, reviewerSourcesOf, headPushOf, droppingAutoMerge: async (repo, pr, by, method) => {
 		if (repo === repository) await (await storeOf()).droppingAutoMerge(pr, by, method);
 	} });
 	const repoInput = { repo: { type: "string", optional: true, description: `The repository as owner/name, one of: ${reads.repositories.join(", ")}. Default ${repository}.` } } as const;
