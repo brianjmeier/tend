@@ -9,7 +9,7 @@ workspace = true
 
 [features]
 default = []
-desktop = ["dioxus/desktop", "dep:tend-client", "dep:tokio"]
+desktop = ["dioxus/desktop", "dep:tend-client", "dep:tokio", "tend-world/real"]
 web = ["dioxus/web", "dioxus-primitives/web"]
 
 [dependencies]

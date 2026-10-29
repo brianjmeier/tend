@@ -5,10 +5,16 @@ fn main() {
         eprintln!("tend-app: {error}");
         std::process::exit(2);
     });
+    let drafts = tend_app::desktop::drafts_folder(&options);
+    if let Err(error) = std::fs::create_dir_all(&drafts) {
+        eprintln!("tend-app: {}: {error}", drafts.display());
+        std::process::exit(2);
+    }
     let window = dioxus::desktop::WindowBuilder::new().with_title("Tend (Dioxus POC)");
     dioxus::LaunchBuilder::desktop()
         .with_cfg(dioxus::desktop::Config::new().with_window(window).with_menu(None))
         .with_context(options)
+        .with_context(tend_world::World::real())
         .launch(tend_app::desktop::App);
 }
 

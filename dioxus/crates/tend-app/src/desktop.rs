@@ -1,11 +1,15 @@
+use std::rc::Rc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
 use tend_client::Client;
+use tend_view::{Data, SessionId};
 use tend_wire::board::Snapshot;
 use tend_wire::r#gen::types::{SessionsTranscriptInput, SessionsTranscriptInputRead};
 use tend_wire::transcript::Transcript;
+use tend_world::World;
 
+use crate::catalog::conversation::composer::{Composer, ComposerPorts, draft_store};
 use crate::model::{Problems, ViewModel, view_model};
 use crate::options::Options;
 use crate::view::Screen;
@@ -20,11 +24,44 @@ return {
   shapes: document.querySelectorAll('[data-shape]').length,
   placeholders: document.querySelectorAll('[data-placeholder]').length,
   turns: document.querySelectorAll('[data-turn]').length,
+  said: [...document.querySelectorAll('[data-turn]')].map((turn) => turn.textContent),
 };
 "#;
 
+/// Types `words` into the composer as the person would; false while no composer is drawn.
+const TYPE: &str = r#"
+const box = document.querySelector('[data-composer] textarea');
+if (!box) return false;
+box.value = WORDS;
+box.dispatchEvent(new Event('input', { bubbles: true }));
+return true;
+"#;
+
+const SEND: &str = r#"document.querySelector('[data-composer] button').click(); return true;"#;
+
+/// Where the composer keeps each session's unsent words.
+/// shortcut: beside the daemon's socket, until A6's connect hands the app its own `Install`.
+pub fn drafts_folder(options: &Options) -> std::path::PathBuf {
+    options.socket.with_file_name("drafts")
+}
+
 #[component]
 pub fn App() -> Element {
+    let options = use_context::<Options>();
+    let world = use_context::<World>();
+    let socket = options.socket.clone();
+    use_context_provider(move || ComposerPorts {
+        turns: Rc::new(Client::new(socket)),
+        drafts: draft_store(world.files.clone(), drafts_folder(&options)),
+        clock: world.clock.clone(),
+        timers: world.timers.clone(),
+    });
+    // shortcut: no board data yet, until A2's fill reads C2's board; the composer reads its agent's
+    // state from it, so Stop shows only once that lands.
+    use_context_provider(|| {
+        Signal::new(Data { gardens: Vec::new(), scarves: Vec::new(), agents: Vec::new(), code_tendies: Vec::new(), asks: Vec::new(), drawn: Vec::new() })
+    });
+
     let options = use_context::<Options>();
     let snapshot = use_signal(|| None::<Snapshot>);
     let mut picked = use_signal(|| options.session.clone());
@@ -39,10 +76,16 @@ pub fn App() -> Element {
     use_future(move || follow_board(Client::new(socket.clone()), snapshot, problems));
     let socket = options.socket.clone();
     use_future(move || poll_transcript(Client::new(socket.clone()), model, transcript, problems));
-    use_future(move || self_check(options.self_check, model));
+    let say = options.say.clone();
+    use_future(move || self_check(options.self_check, say.clone(), model));
 
+    let session = model().picked.and_then(|id| SessionId::parse(id).ok());
     rsx! {
-        Screen { model: model(), on_pick: move |id| picked.set(Some(id)) }
+        Screen { model: model(), on_pick: move |id| picked.set(Some(id)),
+            if let Some(session) = session {
+                Composer { key: "{session}", session }
+            }
+        }
     }
 }
 
@@ -77,18 +120,49 @@ async fn poll_transcript(client: Client, model: Memo<ViewModel>, mut transcript:
     }
 }
 
-async fn self_check(within: Option<Duration>, model: Memo<ViewModel>) {
+/// Waits up to `within` for the page, counts what it rendered, prints it and exits: 0 only when it
+/// found sessions and turns, and, with `say`, the person's typed words among the turns after Send.
+/// Without `say` it also needs shapes, as a board the TS daemon seeds has.
+async fn self_check(within: Option<Duration>, say: Option<String>, model: Memo<ViewModel>) {
     let Some(within) = within else { return };
     let ready = async {
-        while !model.peek().board.is_some() || model.peek().turns.len() < 2 {
-            tokio::time::sleep(SELF_CHECK_EVERY).await;
+        match &say {
+            Some(words) => {
+                let typing = TYPE.replace("WORDS", &serde_json::Value::from(words.as_str()).to_string());
+                while document::eval(&typing).join::<bool>().await.ok() != Some(true) {
+                    tokio::time::sleep(SELF_CHECK_EVERY).await;
+                }
+                tokio::time::sleep(SELF_CHECK_EVERY).await;
+                let _ = document::eval(SEND).join::<bool>().await;
+                while !model.peek().turns.iter().any(|turn| turn.text.contains(words.as_str())) {
+                    tokio::time::sleep(SELF_CHECK_EVERY).await;
+                }
+            }
+            None => {
+                while model.peek().board.is_none() || model.peek().turns.len() < 2 {
+                    tokio::time::sleep(SELF_CHECK_EVERY).await;
+                }
+            }
         }
     };
     let _ = tokio::time::timeout(within, ready).await;
     tokio::time::sleep(SELF_CHECK_EVERY).await;
     let rendered = document::eval(RENDERED).join::<serde_json::Value>().await;
     let count = |key: &str| rendered.as_ref().ok().and_then(|r| r[key].as_u64()).unwrap_or(0);
-    let passed = count("sessions") > 0 && count("shapes") > 0 && count("turns") > 0;
+    let said = |words: &str| {
+        rendered
+            .as_ref()
+            .ok()
+            .and_then(|r| r["said"].as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .any(|turn| turn.as_str().is_some_and(|text| text.contains(words)))
+    };
+    let shown = match &say {
+        Some(words) => said(words),
+        None => count("shapes") > 0,
+    };
+    let passed = count("sessions") > 0 && count("turns") > 0 && shown;
     match &rendered {
         Ok(rendered) => println!("SELF-CHECK {rendered}"),
         Err(error) => println!("SELF-CHECK could not read the page: {error}"),

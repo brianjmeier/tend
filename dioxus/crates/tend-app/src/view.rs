@@ -20,8 +20,9 @@ body { margin: 0; background: var(--paper); color: var(--ink); font: 13px system
 .empty, .problem { color: var(--muted); padding: 12px; }
 "#;
 
+/// `children` sits under the picked session's turns: the composer, where the root mounts one.
 #[component]
-pub fn Screen(model: ViewModel, on_pick: EventHandler<String>) -> Element {
+pub fn Screen(model: ViewModel, on_pick: EventHandler<String>, children: Element) -> Element {
     rsx! {
         style { {STYLE} }
         div { class: "screen",
@@ -54,6 +55,7 @@ pub fn Screen(model: ViewModel, on_pick: EventHandler<String>) -> Element {
                         "{turn.text}"
                     }
                 }
+                {children}
             }
         }
     }
