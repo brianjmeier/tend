@@ -6079,6 +6079,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-opencode"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tempfile",
+ "tend-programs",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-pi"
 version = "0.0.0"
 dependencies = [
