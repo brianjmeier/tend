@@ -59,7 +59,7 @@ pub(crate) struct Conversation {
     assembler: Assembler,
     turn: Turn,
     stops: u64,
-    /// Since a stop, only the person's own words or Continue start a turn (KI-1).
+    /// Since the person's Stop, only the person's own words or Continue start a turn (KI-1).
     stopped: bool,
     queue: VecDeque<Delivery>,
     grace: Option<BoxFuture<'static, ()>>,
@@ -236,18 +236,21 @@ impl Conversation {
     }
 
     /// The interrupt goes before anything else; the answer follows at once, and the take-back after it.
+    /// Only the person's Stop holds later turns and takes the person's words back (KI-1); another
+    /// hand's, the gate's at its refusal limit, interrupts the running turn and leaves them be.
     async fn stop(&mut self, by: Hand, answer: oneshot::Sender<Stopped>) {
         let interrupt = self.running.stop().await;
         self.stops += 1;
-        self.stopped = true;
-        let (withdrawn, kept): (Vec<Delivery>, Vec<Delivery>) = self.queue.drain(..).partition(|d| d.from == Hand::Person);
+        let person = by == Hand::Person;
+        self.stopped |= person;
+        let (withdrawn, kept): (Vec<Delivery>, Vec<Delivery>) = self.queue.drain(..).partition(|d| person && d.from == Hand::Person);
         self.queue = kept.into();
         let stopping = matches!(self.turn, Turn::Running(_));
         let _ = answer.send(Stopped { stopping, withdrawn: withdrawn.into_iter().map(|d| d.words).collect() });
         self.hub.send(&self.id, TurnEvent::Stopped(by));
         let Turn::Running(live) = &mut self.turn else { return };
         live.aborted = true;
-        let taken = if live.output { None } else { live.unanswered.take() };
+        let taken = if live.output || !person { None } else { live.unanswered.take() };
         if let Some(words) = taken {
             let mut transcript = lock(&self.transcript);
             let draft = transcript.draft.take();

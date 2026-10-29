@@ -339,6 +339,9 @@ pub enum ItemOutcome {
 pub trait TurnEvents: Send + Sync {
     fn subscribe(&self) -> BoxStream<'static, (SessionId, TurnEvent)>;
     fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>>;
+    /// Interrupts the running turn, and answers once the stop is sent, never waiting for the turn to
+    /// end: the gate stops a turn from inside one of its calls.
+    fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

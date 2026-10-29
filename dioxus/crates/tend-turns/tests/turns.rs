@@ -440,6 +440,46 @@ async fn the_persons_own_words_after_a_stop_start_a_turn() {
 }
 
 #[tokio::test]
+async fn a_stop_through_turn_events_interrupts_the_running_turn_and_answers_before_the_turn_ends() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted].into_iter().chain(message("a", "Working."))).await;
+
+    let stopped = b.conversations.stop(&session(), Hand::Tend).await;
+
+    assert_eq!(stopped, Ok(()));
+    assert_eq!(program.stops(), 1);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Stopped(Hand::Tend)]);
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::Ended]);
+}
+
+#[tokio::test]
+async fn a_stop_for_a_session_with_no_conversation_here_is_refused_as_gone() {
+    let b = bench();
+
+    let refused = b.conversations.stop(&session(), Hand::Tend).await;
+
+    assert!(matches!(refused, Err(r) if r.kind == RefusalKind::Gone));
+}
+
+#[tokio::test]
+async fn a_stop_by_tend_leaves_the_persons_words_where_they_were_and_the_queued_ones_start_the_next_turn() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("look at the login page")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    assert_eq!(turns.deliver(person("and then this")).await, Delivered::Queued);
+
+    b.conversations.stop(&session(), Hand::Tend).await.unwrap();
+    program.send([ProgramEvent::TurnEnded]).await;
+
+    assert_eq!(turns.page(Cursor::Recent).draft, None);
+    assert_eq!(program.taken(), [(Mode::Prompt, "look at the login page".to_owned()), (Mode::Prompt, "and then this".to_owned())]);
+}
+
+#[tokio::test]
 async fn a_steer_goes_into_the_running_turn_once() {
     let b = bench();
     let (turns, program) = b.started(Interrupt::Accepted).await;

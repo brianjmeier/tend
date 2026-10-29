@@ -8,7 +8,7 @@ use futures::future::ready;
 use futures::{FutureExt, Stream, StreamExt};
 use tend_programs::record::Traffic;
 use tend_programs::{
-    Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
+    Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hand, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
     LaunchRefusal, McpServer, Mode, ModelRefusal, Program, ProgramEvent, Resume, ResumeToken, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
 };
 use tend_world::{Bytes, Exit, FakeWorld, Output, Script};
@@ -368,6 +368,17 @@ async fn turn_events_reach_every_subscriber_and_a_switch_to_another_credential_o
     assert_eq!(first.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(second.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(events.switches(), vec![(session, to)]);
+}
+
+#[tokio::test]
+async fn a_stop_through_turn_events_is_heard_as_stopped_by_the_hand_that_asked() {
+    let events = FakeTurnEvents::default();
+    let mut heard = events.subscribe();
+    let session: SessionId = "s-1".parse().unwrap();
+
+    events.stop(&session, Hand::Tend).await.unwrap();
+
+    assert_eq!(heard.next().await, Some((session, TurnEvent::Stopped(Hand::Tend))));
 }
 
 #[tokio::test]

@@ -159,6 +159,19 @@ impl Conversations {
     fn send(&self, s: &SessionId, event: TurnEvent) {
         lock(&self.listeners).retain(|listener| listener.unbounded_send((s.clone(), event.clone())).is_ok());
     }
+
+    /// What the session's task answers `command`, or `Gone` when the session has no conversation here.
+    fn ask<T: Send + 'static>(
+        &self,
+        s: &SessionId,
+        command: impl FnOnce(oneshot::Sender<T>) -> Command,
+    ) -> impl Future<Output = Result<T, Refusal>> + Send + 'static {
+        let gone = Refusal { kind: RefusalKind::Gone, why: format!("{s} has no conversation here") };
+        let (answer, answered) = oneshot::channel();
+        let task = lock(&self.tasks).get(s).and_then(WeakUnboundedSender::upgrade);
+        let sent = task.is_some_and(|task| task.send(command(answer)).is_ok());
+        async move { if sent { answered.await.map_err(|_| gone) } else { Err(gone) } }
+    }
 }
 
 impl TurnEvents for Conversations {
@@ -170,11 +183,12 @@ impl TurnEvents for Conversations {
 
     /// Lands once the running turn rests, and answers once the switch settled or its deadline passed.
     fn switch(&self, s: &SessionId, to: Route) -> BoxFuture<'_, Result<(), Refusal>> {
-        let gone = Refusal { kind: RefusalKind::Gone, why: format!("{s} has no conversation here") };
-        let (answer, answered) = oneshot::channel();
-        let task = lock(&self.tasks).get(s).and_then(WeakUnboundedSender::upgrade);
-        let sent = task.is_some_and(|task| task.send(Command::Switch(to, answer)).is_ok());
-        async move { if sent { answered.await.unwrap_or(Err(gone)) } else { Err(gone) } }.boxed()
+        self.ask(s, |answer| Command::Switch(to, answer)).map(Result::flatten).boxed()
+    }
+
+    /// A stop by `by`, as `Turns::stop` makes it; answers once the interrupt is sent.
+    fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.ask(s, |answer| Command::Stop(by, answer)).map(|stopped| stopped.map(drop)).boxed()
     }
 }
 

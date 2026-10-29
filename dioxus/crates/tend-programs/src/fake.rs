@@ -16,7 +16,7 @@ use tend_world::World;
 
 use crate::record::Traffic;
 use crate::{
-    BoxFuture, Capabilities, Delivery, DeliveryFault, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, Mode, ModelRefusal,
+    BoxFuture, Capabilities, Delivery, DeliveryFault, Hand, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, Mode, ModelRefusal,
     Program, ProgramEvent, ProgramName, Refusal, Resume, ResumeToken, Route, Running, SessionId, TurnEvent, TurnEvents,
 };
 
@@ -371,6 +371,12 @@ impl TurnEvents for FakeTurnEvents {
             drop(turns);
             self.send(s.clone(), TurnEvent::Switched(to));
         }
+        ready(Ok(())).boxed()
+    }
+
+    /// Heard at once as stopped by `by`; the test ends the turn.
+    fn stop(&self, s: &SessionId, by: Hand) -> BoxFuture<'_, Result<(), Refusal>> {
+        self.send(s.clone(), TurnEvent::Stopped(by));
         ready(Ok(())).boxed()
     }
 }
