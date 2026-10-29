@@ -36,6 +36,7 @@ import type { Ref } from "../lib/lanes/memory"
 import type { Speaker } from "../lib/lanes/lane"
 import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput, SessionRef } from "tend"
 import { ALWAYS_WORKING } from "./hours"
+import { Refused } from "../github-calls"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -321,6 +322,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const bodies = new Map<number, string>()
   let headRefusal: string | null = null
   const postRefusalsAfterEffect: string[] = []
+  let reviewRefusal: string | null = null
+  let reviewAttempts = 0
   let postHold: Promise<string | null> | null = null
   let nestedCursorFault: "missing" | "stalled" | "cyclic" | null = null
   let cyclicFirstCursor: string | null = null
@@ -606,6 +609,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         }) } } }
       },
       post: async (number, review, at, verdict) => {
+        reviewAttempts += 1
+        if (reviewRefusal !== null) throw new Refused(reviewRefusal)
         happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary })
         if (postHold !== null) {
           const held = postHold
@@ -982,6 +987,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       return release
     },
     githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalsAfterEffect.push(reason) },
+    githubRefusesReviews: (reason: string | null) => { reviewRefusal = reason },
+    reviewAttempts: () => reviewAttempts,
     githubRefusesAckOnce: (reason: string) => { acknowledgeRefusal = reason },
     acknowledgedReports: () => [...acknowledgedReports],
     githubBreaksNestedCursorOnce: (how: "missing" | "stalled" | "cyclic") => { nestedCursorFault = how },

@@ -398,6 +398,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-243 — A tools listing in an unchanged world answers from caches keyed on what it depends on, and the Mac stops re-reading the devbox's catalogue on every listing](upkeep/issues/243-tools-listings-answer-from-revision-keyed-caches.md) | bug | done |
 | [UPK-244 — Brian's setup: the devbox ladders keep their Pi-key probes when the setup is re-applied](upkeep/issues/244-devbox-ladders-keep-their-pi-key-probes.md) | bug | done |
 | [UPK-245 — A ladder can serve "every station no other ladder names", so workflow stations keep a fallback when the setup is re-applied](upkeep/issues/245-a-ladder-serves-the-rest.md) | bug | done |
+| [UPK-246 — PRs: a review filed at a head the author force-pushed away reviews again, and a review GitHub refuses is told to the lead once](upkeep/issues/246-a-review-at-a-gone-head-reviews-again.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -200,7 +200,7 @@ for (const status of ["processing", "committed"]) {
   })
 }
 
-test("a freed report whose head then moves leaves the row unfenced", async () => {
+test("a freed report whose head then moves leaves the row unfenced, and is not posted again at the head that moved away", async () => {
   const { tend } = await interruptedReview()
   await tend.tick()
   tend.github(n, { head: newer })
@@ -208,9 +208,9 @@ test("a freed report whose head then moves leaves the row unfenced", async () =>
   await tend.tick()
   await tend.tick()
   expect(tend.seen().find((entry) => entry.number === n)).toMatchObject({ headline: "reviewing" })
-  expect(posts(tend)).toHaveLength(2)
+  expect(posts(tend)).toHaveLength(1)
   await tend.tick()
-  expect(posts(tend)).toHaveLength(2)
+  expect(posts(tend)).toHaveLength(1)
 })
 
 test("a Post claim that opened its own assignment and never reached GitHub is freed, not fenced for good", async () => {

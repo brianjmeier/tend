@@ -1923,6 +1923,52 @@ describe("Reviewing on", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
+	describe("a review filed at a head the author force-pushed away is not posted there", () => {
+		const PUSHED_AWAY = "c".repeat(40);
+		const reviewedThenPushed = async (hold: boolean) => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await tend.tick();
+			tend.github(7, { head: PUSHED_AWAY });
+			await tend.tick();
+			await tend.reports.review("sess-1", { pr: 7, head: headOf(7), event: "REQUEST_CHANGES", findings: ["the retry loop never ends"], hold, why: "it changes the billing retry policy" });
+			await tend.tick();
+			return tend;
+		};
+
+		test("a landing review posts nothing, tells no one, and its reviewer re-reviews the new head with its findings in hand", async () => {
+			const tend = await reviewedThenPushed(false);
+			expect(tend.reviewAttempts()).toBe(0);
+			expect(posted(tend)).toEqual([]);
+			expect(tend.leadMails()).toEqual([]);
+			expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining(`Refetch, review the diff since ${headOf(7).slice(0, 7)}`) }]);
+			await tend.reports.review("sess-1", { pr: 7, head: PUSHED_AWAY, event: "APPROVE" });
+			await tend.tick();
+			expect(posted(tend)).toMatchObject([{ pr: 7, head: PUSHED_AWAY, event: "APPROVE" }]);
+		});
+
+		test("a held review names no head that is gone: no held notice, and its reviewer re-reviews the new head", async () => {
+			const tend = await reviewedThenPushed(true);
+			expect(commented(tend).filter((event) => event.body.startsWith("<!-- tend:held "))).toEqual([]);
+			expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining(`Refetch, review the diff since ${headOf(7).slice(0, 7)}`) }]);
+			expect(tend.leadMails()).toEqual([]);
+		});
+	});
+
+	test("a review GitHub refuses at the PR's own head is told to the PRs lead once, in GitHub's words, and never posted again tick after tick", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+		await tend.tick();
+		tend.githubRefusesReviews("review on acme/repo#7 refused: gh exited with status 1. gh: Unprocessable Entity (HTTP 422)");
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+		await tend.tick();
+		await tend.tick();
+		await tend.tick();
+		expect(tend.reviewAttempts()).toBe(1);
+		expect(tend.leadMails()).toHaveLength(1);
+		expect(tend.leadMails()[0]!.body).toContain("#7");
+		expect(tend.leadMails()[0]!.body).toContain("Unprocessable Entity (HTTP 422)");
+		expect(tend.leadMails()[0]!.body).toContain("Retrying cannot fix it");
+	});
+
 
 	describe("an ADR is never reviewed by the switch, only by a press — and a pressed review gives a verdict like any other", () => {
 		test("with reviewing on, an asked ADR starts no worker and posts no claim; it waits under Needs you for a Review press", async () => {

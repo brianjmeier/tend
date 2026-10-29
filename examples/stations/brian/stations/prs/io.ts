@@ -31,8 +31,11 @@ import { isCheckerAnswered, isLeaseAnswered } from "./lib/lanes/parking";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
 import { GitHubRateLimited } from "./store";
+import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
 import type { LeaseIo } from "./leases";
+
+const CLIENT_REFUSAL = /\(HTTP 4(?!01|03|29)\d\d\)/;
 
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
 export type Activation = { tend: PrsTend; ctx: StationProps };
@@ -195,7 +198,12 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
-				await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
+				try { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]); }
+				catch (error) {
+					const refused = refusedOn("review", number, error);
+					if (CLIENT_REFUSAL.test(refused.message)) throw new Refused(refused.message, { cause: error });
+					throw refused;
+				}
 			},
 			body: {
 				read: async (number) => (await gh(current(), ["api", `repos/${repository}/pulls/${number}`, "--jq", ".body"])).replace(/\n$/, ""),

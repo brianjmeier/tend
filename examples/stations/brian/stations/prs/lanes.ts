@@ -15,6 +15,8 @@ import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type 
 import type { Assignment } from "./lib/rules-engine"
 import type { Failure, Ref } from "./lib/lanes/memory"
 import { messageOf, quietly } from "./lib/errors"
+import { Refused } from "./github-calls"
+import { stationFailed } from "./lib/lanes/station-trouble"
 import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { withProjectPeers } from "./lib/projects/peer-guidance"
 import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectionEventOf as eventOfEjection, FLAKY, findingsAtHeadOf, openSelfReviewOf, REAL, refusedRebaseAt, roundAtOf } from "./obligations"
@@ -508,11 +510,16 @@ const settleSelfReview = async (pr: PullRequest, report: Review, session: Sessio
 const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io, effectId: string, round: number): Promise<Outcome> => {
   if (!route.isPublic) return settleSelfReview(pr, judged, session, io, round)
   const report = heldForAuthor(pr, judged, io)
+  if (report.head !== pr.gh.head) return draftedReviewOutcomeOf({ ...report, land: false }, session)
   if (!report.land) {
     await tellHeld(pr, report, io)
     return draftedReviewOutcomeOf(report, session)
   }
-  await postReview(pr, report, io, effectId)
+  try { await postReview(pr, report, io, effectId) }
+  catch (error) {
+    if (!(error instanceof Refused)) throw error
+    return stationFailed(session, report.head, `GitHub refused #${pr.gh.number}'s review at head ${short(report.head)}: ${error.message}`)
+  }
   return postedReviewOutcomeOf(report, session)
 }
 

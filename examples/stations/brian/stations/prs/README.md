@@ -155,7 +155,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   it files `pushed`; a `reviewed` settles by its **review route**
   (`lanes.ts`): someone else's PR hears it on GitHub (`onGitHub` — a claim
   before the start, a `land` posted as filed, a hold waiting as a draft for
-  Post, a give-up closing the claim); a draft of mine hears it inside Tend
+  Post, a give-up closing the claim; a review filed at a head the PR has
+  since moved from — a force-push — is neither posted nor held there: it is
+  kept as the draft and its reviewer reviews again at the new head, with no
+  word to the lead; a post GitHub refuses (a 4xx) settles once as a failure
+  retrying cannot fix, one station-trouble mail to the PRs lead naming the
+  PR and GitHub's words); a draft of mine hears it inside Tend
   alone (`inTend` — no claim or review posted: a `land` marks a draft ready
   at the head GitHub shows and stays on the desk as `kept` to read — a
   stacked draft (based on another PR's branch, or mid stack rebase) stays a

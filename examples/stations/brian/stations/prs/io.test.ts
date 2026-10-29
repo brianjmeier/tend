@@ -15,6 +15,7 @@ import type { WorkerDelegation } from "./lib/worker-delegation";
 import type { Report } from "./memory";
 import { createDatabaseWrites } from "./lib/database-writes";
 import { SessionGone } from "./lib/find-or-create-session";
+import { Refused } from "./github-calls";
 
 test("a stack watch replaces a complete owner-only file and never follows an existing file symlink", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watch-"));
@@ -333,6 +334,35 @@ test("an auto-merge or rebase GitHub refuses names the repository and the PR in 
 		await within(activation, async () => {
 			await expect(io.github.autoMerge(7, true, "rebase")).rejects.toThrow("auto-merge on acme/repo#7 refused: gh exited with status 1. GraphQL: Pull request is in clean status");
 			await expect(io.github.updateBranch(7)).rejects.toThrow("rebase on acme/repo#7 refused: gh exited with status 1. GraphQL: Pull request is in clean status");
+		});
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a review GitHub answers with a 4xx is a refusal that names the PR and GitHub's words; a server error is not", async () => {
+	let stderr = "gh: Unprocessable Entity (HTTP 422)";
+	const githubRunnerOf = githubRunnersOf({
+		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
+		now: () => 0,
+		warn: () => {},
+		sleep: async () => {},
+		runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr }) }),
+	});
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-review-refused-"));
+	try {
+		const { within, current } = activationScopeOf<Activation>("PRs");
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, pause: () => new Promise(() => {}), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		const activation: Activation = { tend: {} as PrsTend, ctx: { signal: new AbortController().signal } as StationProps };
+		const review = { kind: "reviewed" as const, head: "a".repeat(40), summary: "looks right", verdict: "APPROVE" as const, findings: [], land: true, heldFor: [], why: "small" };
+		await within(activation, async () => {
+			const refused = await io.github.post(7, review, review.head, "APPROVE").then(() => null, (error: unknown) => error);
+			expect(refused).toBeInstanceOf(Refused);
+			expect((refused as Error).message).toContain("review on acme/repo#7 refused: gh exited with status 1. gh: Unprocessable Entity (HTTP 422)");
+			stderr = "gh: Bad Gateway (HTTP 502)";
+			const failed = await io.github.post(7, review, review.head, "APPROVE").then(() => null, (error: unknown) => error);
+			expect(failed).not.toBeInstanceOf(Refused);
 		});
 	} finally {
 		await rmdir(dir);
