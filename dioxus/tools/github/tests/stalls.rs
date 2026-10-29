@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use tend_sdk::testing::FakeWorld;
 use tend_sdk::world::{Clock, FakeHttp, Http, HttpFault, HttpRequest, HttpResponse, Method};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, Roster, ScarfId, SettingId, SettingValue,
-    Store, StoreFault, Tool, ToolId, Verdict, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, Hand, Host, MonitorSpec, Push, RefusalKind, RegionId, RoleName, Roster, ScarfId, SettingId,
+    SettingValue, Store, StoreFault, Tool, ToolId, Verdict, View, Work, run_tool,
 };
 
 /// GitHub that answers its scripted answers, then stops answering.
