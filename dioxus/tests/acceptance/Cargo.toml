@@ -1,0 +1,24 @@
+[package]
+name = "acceptance"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The handover lane: two daemon binaries on temp installs.
+real-process = []
+
+[dependencies]
+futures.workspace = true
+tempfile.workspace = true
+tend-client.workspace = true
+tend-link.workspace = true
+tend-programs.workspace = true
+tend-repo.workspace = true
+tend-terminal.workspace = true
+tend-wire.workspace = true
+tend-world.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
