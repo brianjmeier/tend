@@ -35,7 +35,7 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
-import { answeredGone, answeredResting } from "./lib/session-gone";
+import { answeredGone, answeredResting, runningOrUnread } from "./lib/session-gone";
 import { createSessionMonitors } from "./lib/session-monitors";
 import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, UNLISTED_PR } from "./lead";
 import { hasGivenUp } from "./rules";
@@ -99,6 +99,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	setGate: "Hold a pull request as a draft until something is done",
 	liftGate: "Lift a gate on a pull request",
 	decideLease: "Decide who holds a contested pull request lease",
+	reassignLease: "Give a pull request's lease to a session or to Pull Requests",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
@@ -166,7 +167,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		life: async (sessionId) => {
 			const sessionAwait = current().tend.sessions.await;
 			if (await answeredGone(sessionAwait, sessionId)) return null;
-			return { alive: !(await answeredResting(sessionAwait, sessionId)) };
+			if (await answeredResting(sessionAwait, sessionId)) return { alive: false };
+			return { alive: true, conversation: { status: (await runningOrUnread(sessionAwait, sessionId)) ? "running" : "idle" } };
 		},
 		now,
 		own: () => current().ctx.sessions,
@@ -262,6 +264,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		logins: { type: "array", items: "string", description: "The GitHub logins to request as reviewers, such as [\"tarun\"]." },
 		project: { type: "string", optional: true, description: "A Linear project id from Backlog's index: only PRs filed under it. Leave out for all your PRs." },
 	} as const;
+	const reassignLeaseInput = { ...prInput, to: { type: "string", description: "The session id to give the lease to, or prs for Pull Requests." } } as const;
 	const leasesInput = { pr: { type: "number", optional: true, description: "One pull request; leave out for all of them." } } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
 	const inspectInput = {
@@ -550,7 +553,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
 			},
 			leases: {
-				description: "Read who holds each of your pull requests' leases (only the holder pushes to, rebases or merges a PR), the writes Pull Requests let through for it, its open gates, and the recent writes to it: each with who made it (a session, prs, or unattributed for a push no one in Tend recorded) and whether it is new work (a rebase or other station write is not).",
+				description: "Read who holds each of your pull requests' leases (only the holder pushes to, rebases or merges a PR), the holder's state (running, resting, returned, archived, stopped, the station, or free: the next writer takes it) and since when it has been idle, the writes Pull Requests let through for it, its open gates, and the recent writes to it: each with who made it (a session, prs, or unattributed for a push no one in Tend recorded) and whether it is new work (a rebase or other station write is not).",
 				input: leasesInput, access: "all",
 				run: reading(async (input: InferActionInput<typeof leasesInput>) => (await storeOf()).leases.read(input.pr ?? null)),
 			},
@@ -586,6 +589,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Lift a gate on this pull request of mine before its condition is met.",
 				input: liftGateInput, access: "user",
 				run: (tend, input: InferActionInput<typeof liftGateInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.liftGate(input.pr, input.name)),
+			},
+			reassignLease: {
+				description: "Give a pull request's lease to a session standing now, or to Pull Requests with to: \"prs\". Brian's press; a lead makes it only on his word. The old holder and the new one hear it.",
+				input: reassignLeaseInput, access: "user", delegable: true,
+				run: (tend, input: InferActionInput<typeof reassignLeaseInput>, ctx: ActionProps) =>
+					handed<InferActionInput<typeof reassignLeaseInput>>(asHand, (standing, pressed, hand) => standing.leases.reassign(pressed.pr, actorOf(ctx.caller, hand), pressed.to))(tend, input, ctx),
 			},
 			decideLease: {
 				description: "Settle a contested pull request lease, as the project's lock keeper or as Brian: grant it to an asker, transfer it to another session, or deny the asks.",

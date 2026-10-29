@@ -8,7 +8,7 @@ const HEAD = "a".repeat(40);
 const ATTACK: Gate = { name: "attack", until: { kind: "file", pattern: "handoffs/the-6234/attack-*.md" }, setBy: "sess-puffin", at: AT };
 const book = (gates: Gate[]): LeaseBook => ({
 	version: 1,
-	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder: { kind: "session", id: "sess-puffin", name: "windy-puffin" }, since: AT, head: HEAD, headAt: AT, delegated: [], gates, pending: null, released: [] }],
+	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder: { kind: "session", id: "sess-puffin", name: "windy-puffin" }, since: AT, head: HEAD, headAt: AT, delegated: [], gates, pending: null, released: [], woke: null }],
 });
 
 describe("a gate keeps its PR a draft with auto-merge off", () => {

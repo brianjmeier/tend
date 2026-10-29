@@ -23,6 +23,7 @@ import { createWorkerRetirement } from "./worker-retirement";
 import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRoster } from "./worker-roster";
 import type { ActionProps, ActionSection, StationProps, Tend } from "tend";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
+import { noteRests } from "./worker-rest";
 
 
 export type { MailAuthor, Seen, WorkerCard, WorkerStation, WorkerSession, WorkerTend } from "./worker-tend";
@@ -253,6 +254,7 @@ export const createWorkerDelegation = ({
 	};
 	const reconcile = async (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
 		const projection = await settle(tend, ctx);
+		await noteRests(tend, roster, new Map(ctx.sessions.map((session) => [session.id, session])), await roster.entries(), now);
 		if (projection.summary.leaving > 0) retirement.startDraining(tend, ctx);
 		nameBeside(tend, ctx);
 		archiveFinishedBeside(tend, ctx);

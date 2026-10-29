@@ -15,6 +15,8 @@ import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, LeaseSession, PrsDraw, Row, RowLease } from "./view";
 import type { PrExplanation } from "./store";
+import { clockOf } from "./lib/text";
+import { FREE_WORDS } from "./lib/pr-leases";
 import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, rewriteItemsOf, runWithWords, settingItemsOf, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
@@ -321,24 +323,31 @@ function LeaseHolderLink({ session, stage }: { readonly session: NonNullable<Row
 	return <LinkButton className="text-note" onClick={() => stage.openSession?.(session.id, "replace")}>Open {session.name}</LinkButton>;
 }
 
-function LeaseHolder({ holder, stage }: { readonly holder: RowLease["holder"]; readonly stage: Stage }) {
-	if (holder === null) return <>free</>;
+function LeaseHolderName({ holder, stage }: { readonly holder: NonNullable<RowLease["holder"]>; readonly stage: Stage }) {
 	if (holder.kind === "station" || stage.openSession === undefined) return <>{holder.name}</>;
 	return <LinkButton className="text-note" onClick={() => stage.openSession?.(holder.id, "replace")}>{holder.name}</LinkButton>;
 }
 
+function LeaseHolder({ lease, stage }: { readonly lease: RowLease; readonly stage: Stage }) {
+	if (lease.holder === null) return <>{FREE_WORDS}</>;
+	if (lease.idleSince === null) return <LeaseHolderName holder={lease.holder} stage={stage} />;
+	return <>held by idle <LeaseHolderName holder={lease.holder} stage={stage} /> since {clockOf(Date.parse(lease.idleSince))}</>;
+}
+
+const PRS_TARGET: LeaseSession = { id: "prs", name: "Pull Requests" };
+
 function LeaseLine({ row, lease, sessions, controls, stage }: { readonly row: Row; readonly lease: RowLease; readonly sessions: readonly LeaseSession[]; readonly controls: Controls; readonly stage: Stage }) {
 	const [giving, setGiving] = useState<LeaseSession | null>(null);
 	const { holder, asks } = lease;
-	const others = holder === null ? [] : sessions.filter((session) => holder.kind !== "session" || session.id !== holder.id);
+	const others = [...(holder?.kind === "station" ? [] : [PRS_TARGET]), ...sessions.filter((session) => holder?.kind !== "session" || session.id !== holder.id)];
 	const give = (to: LeaseSession) => {
-		const verb = VERB.giveLease(row.number, to.name);
+		const verb = VERB.giveLease(row.number, to.id);
 		controls.run(verbKey(verb, row.number), verb.action, verb.input);
 		setGiving(null);
 	};
 	return (
 		<div className="mt-4 flex flex-wrap items-center gap-2 text-note text-muted">
-			<span data-lease>Lease: <LeaseHolder holder={holder} stage={stage} />{asks.map((ask) => ` · ${ask.name} asks: ${ask.why}`).join("")}</span>
+			<span data-lease>Lease: <LeaseHolder lease={lease} stage={stage} />{asks.map((ask) => ` · ${ask.name} asks: ${ask.why}`).join("")}</span>
 			{asks.map((ask) => <VerbPress key={ask.id} verb={VERB.grantLease(row.number, ask.name)} pr={row.number} controls={controls} />)}
 			{asks.length === 0 ? null : <VerbPress verb={VERB.denyLease(row.number, asks[0]!.name)} pr={row.number} controls={controls} />}
 			{others.length === 0 ? null : <MenuButton label="Give lease to…" press={{ word: "Give lease to…", kind: "quiet", size: "comfortable" }} items={others.map((session) => ({ label: session.name, onSelect: () => setGiving(session) }))} />}

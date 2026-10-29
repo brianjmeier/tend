@@ -17,6 +17,14 @@ export const answeredRunning = (sessionAwait: SessionAwait, id: string): Promise
 
 export const answeredResting = (sessionAwait: SessionAwait, id: string): Promise<boolean> => answeredNow(sessionAwait, id, "resting");
 
+export const runningOrUnread = async (sessionAwait: SessionAwait, id: string): Promise<boolean> => {
+	try {
+		return (await sessionAwait({ session: { id, until: "running" }, timeoutMs: 1 })).kind === "session";
+	} catch {
+		return true;
+	}
+};
+
 export type CardDrawn = { kind: "drawn" } | { kind: "gone" } | { kind: "skipped" } | { kind: "refused"; words: string };
 
 export const CARD_REFUSAL_PREFIX = "Could not draw the worker card of ";

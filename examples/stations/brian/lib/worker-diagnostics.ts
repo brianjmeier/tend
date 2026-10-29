@@ -96,6 +96,11 @@ const failedResult = (base: WorkerResult, message: string): WorkerResult => {
 		},
 	};
 };
+export const restedAtOf = (snapshot: WorkerTranscript): string | null => {
+	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
+	const at = itemOf(items[items.length - 1]).at;
+	return typeof at === "string" ? at : null;
+};
 export function resultFromTranscript(
 	snapshot: WorkerTranscript,
 	at: string,
@@ -105,7 +110,7 @@ export function resultFromTranscript(
 	const thinkingLevel = settingValueOf(snapshot.program, "effort");
 	const base: WorkerResult = {
 		status: reported ? "succeeded" : "unknown",
-		at,
+		at: restedAtOf(snapshot) ?? at,
 		summary: reported ? "Worker reported and returned." : "Worker came to rest without reporting.",
 		...(model === undefined ? {} : { model }),
 		...(thinkingLevel === undefined ? {} : { thinkingLevel }),

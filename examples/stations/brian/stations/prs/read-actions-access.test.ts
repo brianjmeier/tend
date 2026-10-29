@@ -18,3 +18,9 @@ test("Workers are granted exactly the reads, writes and lease verbs PRs offers e
   expect<string[]>([...PR_SESSION_ACTIONS].sort()).toEqual(["find", "view", "diff", "checkLogs", ...WRITE_ACTIONS, "leases", "askLease", "releaseLease", "delegateLease"].sort())
   for (const name of PR_SESSION_ACTIONS) expect(station.actions![name]!.access).toBe("all")
 })
+
+test("reassigning a lease is Brian's press, which a lead may make on his word", () => {
+  const action = station.actions!.reassignLease!
+  expect(action.access).toBe("user")
+  expect(action.delegable).toBe(true)
+})

@@ -17,7 +17,7 @@ export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "explain", "refresh",
 	"fix", "review", "verdict", "followups", "refile", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
-	"push", "post", "discard", "set-draft", "auto-merge", "rebase", "squash", "close",
+	"push", "post", "discard", "set-draft", "auto-merge", "rebase", "squash", "close", "reassignLease",
 	"fixing", "reviewing", "setReviewerRule", "clearReviewerRule", "watchPrs", "resolveCodeRabbit",
 ] as const;
 
@@ -35,6 +35,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`, or pick one of its options with \`actions.${station}.choose\` \`{pr, option}\` (an option that names a press runs it without waking the worker). These are presses: your words reach the worker as mail in your own name, and a pick that names a press is pressed with Brian's hand.`,
 		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.rebase\` and \`actions.${station}.squash\` (both rewrite his branch; a conflict starts a fixer), \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
+		`Who pushes to a PR, only on his word: \`actions.${station}.reassignLease\` with \`{pr, to}\` gives its lease to a session id standing now, or to Pull Requests with \`to: "prs"\`; the old holder and the new one hear it. \`actions.${station}.leases\` reads every lease, its holder's state and since when it has been idle.`,
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 		`His reviewer rule, only when he asks: \`actions.${station}.setReviewerRule\` with \`{logins, project?}\` (GitHub logins; a Linear project id narrows it to that project's PRs) requests them on each of his ready, green PRs with no reviewer, now and on every pass, until \`actions.${station}.clearReviewerRule\`. Do not request reviewers by hand for a PR the rule covers.`,

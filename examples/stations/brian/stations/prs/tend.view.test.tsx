@@ -1643,37 +1643,46 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 	const leaseLine = (view: ReturnType<typeof deskWith>) => view.container.querySelector("[data-lease]")?.textContent;
 
 	test("the lease line names the station, a session, or a free lease, and an open ask", () => {
-		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [] }), async () => ({})))).toBe("Lease: Pull Requests");
+		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [], idleSince: null }), async () => ({})))).toBe("Lease: Pull Requests");
 		cleanup();
 		const opened: Array<[string, string]> = [];
-		const held = deskWith(leasedAs({ holder: { kind: "session", id: "sess-1", name: "gilded-egret" }, asks: [] }), async () => ({}), opened);
+		const held = deskWith(leasedAs({ holder: { kind: "session", id: "sess-1", name: "gilded-egret" }, asks: [], idleSince: null }), async () => ({}), opened);
 		expect(leaseLine(held)).toBe("Lease: gilded-egret");
 		fireEvent.click(within(held.container.querySelector("[data-lease]") as HTMLElement).getByRole("button", { name: "gilded-egret" }));
 		expect(opened).toEqual([["sess-1", "replace"]]);
 		cleanup();
-		expect(leaseLine(deskWith(leasedAs({ holder: null, asks: [] }), async () => ({})))).toBe("Lease: free");
+		expect(leaseLine(deskWith(leasedAs({ holder: null, asks: [], idleSince: null }), async () => ({})))).toBe("Lease: free: the next writer takes it");
 		cleanup();
-		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [asking] }), async () => ({})))).toBe("Lease: Pull Requests · plucky-vole asks: push Pack 3");
+		expect(leaseLine(deskWith(leasedAs({ holder: { kind: "session", id: "sess-1", name: "gilded-egret" }, asks: [], idleSince: "2026-10-28T17:40:00.000Z" }), async () => ({})))).toBe("Lease: held by idle gilded-egret since 17:40 UTC");
+		cleanup();
+		expect(leaseLine(deskWith(leasedAs({ holder: station, asks: [asking], idleSince: null }), async () => ({})))).toBe("Lease: Pull Requests · plucky-vole asks: push Pack 3");
 	});
 
-	test("Give lease to… transfers the lease as Brian after the confirm", async () => {
+	test("Give lease to… reassigns the lease after the confirm, to a session or to Pull Requests, a free one too", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const view = deskWith(leasedAs({ holder: station, asks: [] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		const view = deskWith(leasedAs({ holder: station, asks: [], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		openMenu(view.getByRole("button", { name: "Give lease to…" }));
 		fireEvent.click(view.getByRole("menuitem", { name: "plucky-vole" }));
 		const asked = view.getByRole("alertdialog", { name: "Give #3260's lease to plucky-vole?" });
 		fireEvent.click(within(asked).getByRole("button", { name: "Give lease" }));
-		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "transfer", to: "plucky-vole", reason: "Brian gave it from the PRs page." } }]));
+		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "sess-2" } }]));
+		cleanup();
+		calls.length = 0;
+		const free = deskWith(leasedAs({ holder: null, asks: [], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
+		openMenu(free.getByRole("button", { name: "Give lease to…" }));
+		fireEvent.click(free.getByRole("menuitem", { name: "Pull Requests" }));
+		fireEvent.click(within(free.getByRole("alertdialog", { name: "Give #3260's lease to Pull Requests?" })).getByRole("button", { name: "Give lease" }));
+		await waitFor(() => expect(calls.filter((call) => call.action === "reassignLease")).toEqual([{ action: "reassignLease", input: { pr: 3260, to: "prs" } }]));
 	});
 
 	test("Grant and Deny settle an open ask with the asker", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const view = deskWith(leasedAs({ holder: station, asks: [asking] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		const view = deskWith(leasedAs({ holder: station, asks: [asking], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		fireEvent.click(view.getByRole("button", { name: "Grant to plucky-vole" }));
 		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "grant", to: "plucky-vole", reason: "Brian granted it from the PRs page." } }]));
 		cleanup();
 		calls.length = 0;
-		const denying = deskWith(leasedAs({ holder: station, asks: [asking] }), async (action, input) => { calls.push({ action, input }); return {}; });
+		const denying = deskWith(leasedAs({ holder: station, asks: [asking], idleSince: null }), async (action, input) => { calls.push({ action, input }); return {}; });
 		fireEvent.click(denying.getByRole("button", { name: "Deny" }));
 		await waitFor(() => expect(calls.filter((call) => call.action === "decideLease")).toEqual([{ action: "decideLease", input: { pr: 3260, verdict: "deny", to: "plucky-vole", reason: "Brian denied it from the PRs page." } }]));
 	});

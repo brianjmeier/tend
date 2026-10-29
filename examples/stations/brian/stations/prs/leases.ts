@@ -2,12 +2,12 @@ import { messageOf } from "./lib/errors";
 import { requestIdFrom } from "./lib/request-id";
 import { groupBy } from "./lib/group-by";
 import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "./lib/pr-gates";
-import { BECAUSE, holderName, leaseOf, reconcileLeases, withDelegated, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
+import { BECAUSE, FREE_WORDS, holderName, leaseOf, leaseStatesOf, reconcileLeases, withDelegated, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
 import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "./lib/pr-keeper";
 import type { Io } from "./lanes";
 import { Refusal } from "./lib/refusal";
 
-export type LeaseSessions = { alive: SessionHolder[]; exited: SessionHolder[]; onBranches: { session: SessionHolder; branch: string }[] };
+export type LeaseSessions = HolderLives;
 export type LeaseIo = {
 	station: string;
 	book: () => Promise<LeaseBook>;
@@ -119,14 +119,15 @@ const isMetOf = (leases: LeaseIo, pr: LeasedPr | undefined) => (until: GateUntil
 	until.kind === "file" ? leases.filed(until.pattern) : Promise.resolve(pr?.passedChecks.includes(until.name) ?? false);
 const liftedWords = (pr: number, gate: Gate) => `The ${gate.name} gate on #${pr} lifted: ${untilWords(gate.until)}. Pull Requests no longer keeps #${pr} a draft for it.`;
 
-export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<{ book: LeaseBook; alive: SessionHolder[] }> => {
+export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly LeasedPr[]): Promise<{ book: LeaseBook; lives: LeaseSessions }> => {
 	const { leases } = io;
-	const [sessions, pushes] = await Promise.all([leases.sessions(), leases.pushes()]);
+	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(), leases.pushes(), leases.keepers()]);
 	const now = iso(io.now());
+	const asked = prs.flatMap((pr) => (firstAskOf(keepers, pr.number, sessions.alive) === null ? [] : [pr.number]));
 	const { book, fed, told } = await leases.mutate((current) => {
 		const reconciled = reconcileLeases({
-			now, station: leases.station, prs, pushes, book: current,
-			alive: sessions.alive, exited: sessions.exited, onBranches: sessions.onBranches,
+			now, station: leases.station, prs, pushes, book: current, asked,
+			...sessions,
 			handed: prs.flatMap((pr) => (pr.handedTo === null ? [] : [{ pr: pr.number, sessionId: pr.handedTo }])),
 			settled: prs.flatMap((pr) => pr.settled.map((sessionId) => ({ pr: pr.number, sessionId }))),
 		});
@@ -138,7 +139,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);
-	return { book: gated, alive: sessions.alive };
+	return { book: gated, lives: sessions };
 };
 
 const grantAsked = async (leases: LeaseIo, alive: readonly SessionHolder[], now: string): Promise<void> => {
@@ -324,13 +325,31 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			await tellHolder(leases, lifted.lease.holder, requestIdFrom("gate-lifted", pr, name, lifted.gate.at), `Brian lifted the ${name} gate on #${pr}. Pull Requests no longer keeps #${pr} a draft for it.`);
 			return { pr, lifted: name };
 		},
+		reassign: async (pr: number, actor: Actor, to: string) => {
+			if (actor.kind !== "brian") throw new Error(`Only Brian, or a lead acting on his word, reassigns #${pr}'s lease. Ask for it with actions.prs.askLease({ pr: ${pr}, why }).`);
+			const { alive } = await leases.sessions();
+			const next: Holder | undefined = to === "prs" ? station : alive.find((session) => session.id === to);
+			if (next === undefined) throw new Error(`${to} is not a session standing now: name one that is, or "prs" for Pull Requests.`);
+			const now = at();
+			const was = await leases.settle((book, keepers) => {
+				const lease = leaseOf(book, pr);
+				if (lease === null) throw new Error(`#${pr} has no lease: Pull Requests leases only your open pull requests.`);
+				return { book: withHolder(book, pr, next, now), keepers: withoutAsks(keepers, pr), result: lease };
+			});
+			const words = `Brian gave #${pr}'s lease to ${holderName(next)}`;
+			await leases.feed(was.project, [{ pr, at: now, by: "brian", what: `lease to ${holderName(next)} (reassigned)`, fromHead: was.head, toHead: was.head, newWork: false }]);
+			if (!isHeldBy(was.holder, next.id)) await tellHolder(leases, was.holder, requestIdFrom("lease-reassigned", pr, now, "was"), `${words}: only ${holderName(next)} pushes to ${was.branch} now. Ask for it again with actions.prs.askLease({ pr: ${pr}, why }) if you must.`);
+			await tellHolder(leases, next, requestIdFrom("lease-reassigned", pr, now, "to"), `${words}: it is yours now, and only you push to ${was.branch}.`);
+			return { pr, holder: holderName(next), was: was.holder === null ? FREE_WORDS : holderName(was.holder) };
+		},
 		read: async (pr: number | null) => {
-			const book = await leases.book();
+			const [book, lives] = await Promise.all([leases.book(), leases.sessions()]);
+			const states = leaseStatesOf(book, lives);
 			const shown = book.leases.filter((lease) => pr === null || lease.pr === pr);
 			const projects = [...new Set(shown.map((lease) => lease.project))];
 			const fed = (await Promise.all(projects.map((project) => leases.feedOf(project)))).flat().filter((entry) => shown.some((lease) => lease.pr === entry.pr));
 			return {
-				leases: shown.map((lease) => ({ pr: lease.pr, branch: lease.branch, project: lease.project, holder: lease.holder === null ? null : holderName(lease.holder), since: lease.since, delegated: lease.delegated, gates: lease.gates })),
+				leases: shown.map((lease) => ({ pr: lease.pr, branch: lease.branch, project: lease.project, holder: lease.holder === null ? null : holderName(lease.holder), holderState: states.get(lease.pr)!.state, idleSince: states.get(lease.pr)!.idleSince, since: lease.since, delegated: lease.delegated, gates: lease.gates })),
 				writes: fed.slice(-READ_WRITES),
 			};
 		},

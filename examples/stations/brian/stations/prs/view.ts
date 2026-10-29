@@ -52,7 +52,7 @@ const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
 })
 
 export type LeaseSession = { id: string; name: string }
-export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[] }
+export type RowLease = { holder: { kind: "station"; name: string } | { kind: "session"; id: string; name: string } | null; asks: { id: string; name: string; why: string }[]; idleSince: string | null }
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
   ticket: TicketKey | null; project: Project | null
@@ -247,7 +247,7 @@ const waitsOf = (pr: PullRequest, me: string): string[] => {
   return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.says(pr))
 }
 const leaseHolderOf = (holder: Holder): NonNullable<RowLease["holder"]> => (holder.kind === "session" ? { kind: "session", id: holder.id, name: holder.name } : { kind: "station", name: stationName(holder.id) })
-const leaseOfRow = (pr: PullRequest): RowLease | null => (pr.lease === null ? null : { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks: pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why })) })
+const leaseOfRow = (pr: PullRequest): RowLease | null => (pr.lease === null ? null : { holder: pr.lease.holder === null ? null : leaseHolderOf(pr.lease.holder), asks: pr.lease.asks.map((ask) => ({ id: ask.by.id, name: ask.by.name, why: ask.why })), idleSince: pr.lease.idleSince })
 const leaseSessionOf = (pr: PullRequest): LeaseSession | null => (pr.heldElsewhere?.holder.kind === "session" ? { id: pr.heldElsewhere.holder.id, name: pr.heldElsewhere.holder.name } : null)
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
 

@@ -196,6 +196,11 @@ const exactOutcome = (value: unknown): NonNullable<RosterEntry["outcome"]> => {
 	return { at: text(outcome.at), summary: text(outcome.summary) };
 };
 
+const exactRested = (value: unknown): NonNullable<RosterEntry["rested"]> => {
+	const rested = exactly(value, ["at", "said"]);
+	return { at: text(rested.at), said: rested.said === null ? null : text(rested.said) };
+};
+
 const RESULT_STATUSES: readonly unknown[] = ["succeeded", "failed", "cancelled", "unknown"];
 const isResultStatus = (value: unknown): value is WorkerResult["status"] => RESULT_STATUSES.includes(value);
 
@@ -325,6 +330,7 @@ const NESTED_FIELDS = [
 	"cloneRetention",
 	"serviceData",
 	"done",
+	"rested",
 	"leaving",
 	"owed",
 	"answering",
@@ -362,6 +368,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "cloneRetention", exactCloneRetention),
 		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
+		...optional(record, "rested", exactRested),
 		...optional(record, "leaving", exactLeaving),
 		...optional(record, "owed", (value) => (Array.isArray(value) ? value.map(exactOwed) : shape())),
 		...optional(record, "answering", (value) => (Array.isArray(value) ? value.map(exactAnswering) : shape())),

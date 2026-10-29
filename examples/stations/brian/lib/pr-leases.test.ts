@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { decodeLeaseBook, EMPTY_BOOK, leasePushRefusal, reconcileLeases, withHolder, withReleased, writeOf, type LeaseBook, type LeaseFacts, type LeasePr } from "./pr-leases";
+import { decodeLeaseBook, EMPTY_BOOK, IDLE_WAKE_MS, leasePushRefusal, leaseStatesOf, reconcileLeases, WAKE_GRACE_MS, withHolder, withReleased, writeOf, type IdleHolder, type LeaseBook, type LeaseFacts, type LeasePr } from "./pr-leases";
 
 const HEAD = "a".repeat(40);
 const MOVED = "b".repeat(40);
@@ -10,10 +10,10 @@ const PRS = { kind: "station", id: "prs" } as const;
 const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" } as const;
 
 const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "brian/the-6234", base: "main", head: HEAD, isDraft: true, project: "document-identity", ...over });
-const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], onBranches: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
+const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
-	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], pending: null, released: [], ...over }],
+	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], pending: null, released: [], woke: null, ...over }],
 });
 const holderOf = (book: LeaseBook, number = 4058) => book.leases.find((lease) => lease.pr === number)?.holder;
 
@@ -36,7 +36,7 @@ describe("who holds a PR's lease", () => {
 		expect(holderOf(reconcileLeases(facts({ book: held(mink), alive: [PUFFIN, mink], onBranches, handed })).book)).toEqual(mink);
 	});
 
-	test("an archived holder's draft lease is let go, and the PRs station takes it once the PR is out of draft", () => {
+	test("a holder no longer on the roster lets its draft lease go, and the PRs station takes it once the PR is out of draft", () => {
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN) })).book)).toBeNull();
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })] })).book)).toEqual(PRS);
 	});
@@ -95,6 +95,78 @@ describe("a session that let its lease go", () => {
 	test("does not keep another session on the branch, which never let it go, from holding it", () => {
 		const { book } = reconcileLeases(facts({ ...onBranch(PUFFIN, MINK), now: LATER, book: released(null) }));
 		expect(holderOf(book)).toEqual(MINK);
+	});
+});
+
+describe("a lease follows its holder's lifecycle", () => {
+	const LEAD = { kind: "session", id: "sess-lead", name: "steady-lead" } as const;
+	const RESTED = "2026-10-22T09:00:00.000Z";
+	const after = (ms: number) => new Date(Date.parse(RESTED) + ms).toISOString();
+	const resting = (over: Partial<IdleHolder> = {}): IdleHolder => ({ session: PUFFIN, state: "resting", since: RESTED, said: "Opened #4058 for review.", supervisor: null, ...over });
+	const idleFacts = (idle: IdleHolder, over: Partial<LeaseFacts> = {}) => facts({ book: held(PUFFIN), alive: [PUFFIN, LEAD], idle: [idle], ...over });
+
+	test("a resting Worker holding a PR out of draft hands it to PRs, its last words in the feed", () => {
+		const { book, fed } = reconcileLeases(idleFacts(resting(), { prs: [pr({ isDraft: false })] }));
+		expect(holderOf(book)).toEqual(PRS);
+		expect(fed).toEqual([expect.objectContaining({ pr: 4058, by: "prs", what: expect.stringContaining("lease to Pull Requests: windy-puffin came to rest at 09:00") })]);
+		expect(fed[0]!.what).toContain("Opened #4058 for review.");
+	});
+
+	test("a resting Worker on a draft keeps it until a day idle, is woken once, and then loses it to its supervisor", () => {
+		const day = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS - 60_000) }));
+		expect(holderOf(day.book)).toEqual(PUFFIN);
+		expect(day.told).toEqual([]);
+		const woken = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS), book: day.book }));
+		expect(holderOf(woken.book)).toEqual(PUFFIN);
+		expect(woken.told).toEqual([expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("You hold #4058") })]);
+		const again = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS + 60_000), book: woken.book }));
+		expect(again.told).toEqual([]);
+		expect(holderOf(again.book)).toEqual(PUFFIN);
+		const moved = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS + WAKE_GRACE_MS), book: again.book }));
+		expect(holderOf(moved.book)).toEqual(LEAD);
+		expect(moved.fed).toEqual([expect.objectContaining({ what: expect.stringContaining("lease to steady-lead") })]);
+	});
+
+	test("woken, a Worker that rests again later starts a new day; with no supervisor its lease goes to PRs", () => {
+		const woken = reconcileLeases(idleFacts(resting(), { now: after(IDLE_WAKE_MS) }));
+		const answered = reconcileLeases(idleFacts(resting({ since: after(IDLE_WAKE_MS + 60_000) }), { now: after(IDLE_WAKE_MS + WAKE_GRACE_MS), book: woken.book }));
+		expect(holderOf(answered.book)).toEqual(PUFFIN);
+		const silent = reconcileLeases(idleFacts(resting(), { now: after(IDLE_WAKE_MS + WAKE_GRACE_MS), book: woken.book }));
+		expect(holderOf(silent.book)).toEqual(PRS);
+	});
+
+	test("a returned background Worker's leases go to its supervisor", () => {
+		const { book } = reconcileLeases(idleFacts(resting({ state: "returned", supervisor: LEAD })));
+		expect(holderOf(book)).toEqual(LEAD);
+		expect(holderOf(reconcileLeases(idleFacts(resting({ state: "returned", supervisor: LEAD }), { prs: [pr({ isDraft: false })] })).book)).toEqual(LEAD);
+	});
+
+	test("an archived Worker's leases go to its supervisor, or to PRs", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }] })).book)).toEqual(LEAD);
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), archived: [{ session: PUFFIN, supervisor: null }] })).book)).toEqual(PRS);
+	});
+
+	test("a lease its idle or archived holder gives up goes free for a session asking for it", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), archived: [{ session: PUFFIN, supervisor: null }], asked: [4058] })).book)).toBeNull();
+		expect(holderOf(reconcileLeases(idleFacts(resting(), { prs: [pr({ isDraft: false })], asked: [4058] })).book)).toBeNull();
+	});
+
+	test("a running Worker keeps its leases", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), alive: [PUFFIN], prs: [pr({ isDraft: false })] })).book)).toEqual(PUFFIN);
+	});
+
+	test("a resting Worker on the branch of a free draft does not take its lease", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(null), alive: [PUFFIN], idle: [resting()], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }] })).book)).toBeNull();
+	});
+
+	test("each lease names its holder's state and how long it has been idle", () => {
+		const book: LeaseBook = { version: 1, leases: [...held(PUFFIN).leases, ...held(LEAD, { pr: 4059 }).leases, ...held(PRS, { pr: 4060 }).leases, ...held(null, { pr: 4061 }).leases, ...held({ kind: "session", id: "sess-old", name: "old-owl" }, { pr: 4062 }).leases] };
+		const states = leaseStatesOf(book, { alive: [PUFFIN, LEAD], exited: [], onBranches: [], idle: [resting()], archived: [{ session: { kind: "session", id: "sess-old", name: "old-owl" }, supervisor: null }] });
+		expect(states.get(4058)).toEqual({ state: "resting", idleSince: RESTED });
+		expect(states.get(4059)).toEqual({ state: "running", idleSince: null });
+		expect(states.get(4060)).toEqual({ state: "station", idleSince: null });
+		expect(states.get(4061)).toEqual({ state: "free: the next writer takes it", idleSince: null });
+		expect(states.get(4062)).toEqual({ state: "archived", idleSince: null });
 	});
 });
 
@@ -166,4 +238,9 @@ test("a lease book round-trips, and a malformed one is refused", () => {
 test("a lease book written before releases were recorded reads with none released", () => {
 	const { released: _released, ...before } = held(PUFFIN).leases[0]!;
 	expect(decodeLeaseBook(JSON.stringify({ version: 1, leases: [before] }))).toEqual(held(PUFFIN));
+});
+
+test("a lease book written before wakes were kept reads as never woken", () => {
+	const { woke: _, ...older } = held(PUFFIN).leases[0]!;
+	expect(decodeLeaseBook(JSON.stringify({ version: 1, leases: [older] }))).toEqual(held(PUFFIN));
 });

@@ -939,6 +939,20 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       idles: (sessionId: string) => { workerLives.set(sessionId, { alive: true, conversation: { status: "idle" } }) },
       leaves: (sessionId: string) => { workerLives.set(sessionId, null) },
       archive: (sessionId: string) => { const entry = workerEntries.get(sessionId); if (entry !== undefined) workerEntries.set(sessionId, { ...entry, archived: true }) },
+      rests: (sessionId: string, said: string | null = null) => {
+        workerLives.set(sessionId, { alive: true, conversation: { status: "idle" } })
+        const entry = workerEntries.get(sessionId)
+        if (entry !== undefined) workerEntries.set(sessionId, { ...entry, rested: { at: iso(nowMs), said } })
+      },
+      works: (sessionId: string) => {
+        workerLives.delete(sessionId)
+        const entry = workerEntries.get(sessionId)
+        if (entry !== undefined) { const { rested: _, ...working } = entry; workerEntries.set(sessionId, working) }
+      },
+      supervisedBy: (sessionId: string, supervisor: string, role: "frontline" | "background" = "background") => {
+        const entry = workerEntries.get(sessionId)
+        if (entry !== undefined) workerEntries.set(sessionId, { ...entry, role, supervisor })
+      },
       pushed: (sessionId: string, branches: string[]) => {
         const path = pushLogPath(leaseEnvironment)
         files.set(path, JSON.stringify(withPush(decodePushLog(files.get(path) ?? null), { at: iso(nowMs), sessionId, branches })))
@@ -1126,6 +1140,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       liftGate: (pr: number, name: string) => store.leases.liftGate(pr, name),
       askLease: (pr: number, session: string, why: string) => store.leases.ask(pr, { kind: "session", id: session, name: workerEntries.get(session)?.slot ?? session }, why),
       decideLease: (pr: number, by: Actor, decision: Decision) => store.leases.decide(pr, by, decision),
+      leases: (pr: number | null = null) => store.leases.read(pr),
+      reassignLease: (pr: number, to: string, by: Actor = BRIAN) => store.leases.reassign(pr, by, to),
     },
     reports: {
       question: async (session: string, report: { pr: number; question: string; head?: string; options?: readonly OptionInput[]; summary?: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; findings?: string[] }) => { await file(session, { kind: "question", question: report.question, head: report.head ?? currentHead(report.pr), options: report.options === undefined ? [] : [...report.options], ...(report.summary === undefined ? {} : { summary: report.summary }), ...(report.verdict === undefined ? {} : { verdict: report.verdict }), ...(report.findings === undefined ? {} : { findings: report.findings }) }) },

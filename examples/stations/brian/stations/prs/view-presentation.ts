@@ -88,7 +88,7 @@ export const VERB = {
   rebase: (row: Pick<Row, "number" | "base" | "stackedOn">): Verb => ({ id: "rebase", label: `Rebase onto ${row.stackedOn === null ? row.base : `#${row.stackedOn}`}`, icon: "git", action: "rebase", input: { pr: row.number } }),
   squash: (row: Pick<Row, "number" | "base">): Verb => ({ id: "squash", label: "Squash to one commit", title: `Squash the branch to one commit with the PR's title and body, rebase it onto ${row.base} and force-push it.`, icon: "git", action: "squash", input: { pr: row.number } }),
   close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
-  giveLease: (pr: number, to: string): Verb => ({ id: "give-lease", label: "Give lease", icon: "users", action: "decideLease", input: { pr, verdict: "transfer", to, reason: "Brian gave it from the PRs page." } }),
+  giveLease: (pr: number, to: string): Verb => ({ id: "give-lease", label: "Give lease", icon: "users", action: "reassignLease", input: { pr, to } }),
   grantLease: (pr: number, to: string): Verb => ({ id: "grant-lease", label: `Grant to ${to}`, icon: "check", action: "decideLease", input: { pr, verdict: "grant", to, reason: "Brian granted it from the PRs page." } }),
   denyLease: (pr: number, to: string): Verb => ({ id: "deny-lease", label: "Deny", icon: "x", action: "decideLease", input: { pr, verdict: "deny", to, reason: "Brian denied it from the PRs page." } }),
 }

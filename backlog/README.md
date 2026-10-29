@@ -421,6 +421,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-266 — The report mailbox and Backlog's lane state are never written in place, and a torn mailbox no longer stops every settle](upkeep/issues/266-report-mailbox-and-lane-state-are-never-written-in-place.md) | bug | done |
 | [UPK-267 — A workflow ends with its orchestrator, however the orchestrator went, and the Lead can end one on Brian's word](upkeep/issues/267-workflow-stations-end-with-their-orchestrator.md) | bug | done |
 | [UPK-268 — Upkeep never loses a machine's reports quietly, and asks each machine only for reports changed since it last read](upkeep/issues/268-upkeep-never-loses-a-machines-reports-quietly.md) | bug | done |
+| [UPK-269 — PR leases follow the Worker that holds them, and Brian can list and reassign them](upkeep/issues/269-pr-leases-follow-the-worker-lifecycle.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

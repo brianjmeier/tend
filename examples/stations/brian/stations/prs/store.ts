@@ -2,7 +2,7 @@
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
-import { EMPTY_BOOK, heldElsewhereOf, leaseOf, type Actor, type Gate, type HeldElsewhere, type Holder, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
+import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type HolderLives, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
 import { factsOf, IN_HOURS, LIST_QUERY, mergedFactsOf, NESTED_QUERY, NO_REVIEW_BOT_NUDGE, pullAlias, pullsQueryOf, reviewBotLoginOf, short, standaloneCommentsOf, type Who, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type ListedPull, type MergeMethod, type PullNode, type ReviewHours } from "./facts"
@@ -147,9 +147,12 @@ const elsewhereOf = (held: HeldElsewhere | undefined, memory: Memory): HeldElsew
 }
 
 export type Leased = { gates: readonly Gate[]; lease: PrLease | null }
-const leasedIn = (book: LeaseBook, keepers: KeeperBook) => (pr: number): Leased => {
-  const lease = leaseOf(book, pr)
-  return lease === null ? { gates: [], lease: null } : { gates: lease.gates, lease: { holder: lease.holder, asks: asksOn(keepers, pr) } }
+const leasedIn = (book: LeaseBook, keepers: KeeperBook, lives: HolderLives) => {
+  const states = leaseStatesOf(book, lives)
+  return (pr: number): Leased => {
+    const lease = leaseOf(book, pr)
+    return lease === null ? { gates: [], lease: null } : { gates: lease.gates, lease: { holder: lease.holder, asks: asksOn(keepers, pr), idleSince: states.get(pr)?.idleSince ?? null } }
+  }
 }
 
 export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number, filings: ReadonlyMap<number, readonly Filing[]>, dropped: ReadonlyMap<number, DroppedAutoMerge>, scope: ReadonlyMap<number, ScopeBlock>, elsewhere: ReadonlyMap<number, HeldElsewhere>, leasedOf: (pr: number) => Leased, climbOf: (gh: GitHubFacts) => Climb): PullRequest[] => {
@@ -478,7 +481,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const given = leaseGuarded(unguarded)
   let leaseBook: LeaseBook = EMPTY_BOOK
   let leaseKeepers: KeeperBook = EMPTY_KEEPERS
-  let leaseAlive: readonly SessionHolder[] = []
+  let leaseLives: HolderLives = { alive: [], exited: [], idle: [], archived: [], onBranches: [] }
   const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
     if (draft) await droppingWith(n, "draft")
     await setDraft(n, draft)
@@ -985,13 +988,13 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const mine = facts.filter((gh) => !gh.isMerged && gh.author === io.settings.me)
     const reconciled = await watch.step("the lease reconcile", () => reconcileOn(io, unguarded.github, mine.map((gh) => ({ number: gh.number, branch: gh.headRef, base: gh.baseRef, head: gh.head, isDraft: gh.isDraft, isAutoMergeOn: gh.isAutoMergeOn, passedChecks: gh.passedChecks, project: projectOfPr(gh), handedTo: handedTo(gh.number), settled: settledOf(gh.number) }))))
     leaseBook = reconciled.book
-    leaseAlive = reconciled.alive
+    leaseLives = reconciled.lives
     leaseKeepers = await watch.step("the lease keepers read", () => io.leases.keepers())
     return facts
   }
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readLeased,
-    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers), climbOf),
+    build: (facts, memories) => withParents(facts, memories, wallUntil, filings, dropped, todaysBlocks(scope, io.now()), heldElsewhereOf(leaseBook, io.leases.station), leasedIn(leaseBook, leaseKeepers, leaseLives), climbOf),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
     ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, filings: filings.get(number) ?? [], droppedAutoMerge: dropped.get(number) ?? null, workflowScope: todaysBlocks(scope, io.now()).get(number) ?? null, heldElsewhere: null, lease: null, gates: [], climb: climbOf(mergedFactsOf(before?.gh, number)) }),
@@ -2003,7 +2006,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const decided = await leaseActed.decide(...args)
     core.quicken()
     return decided
-  }, alive: (): readonly SessionHolder[] => leaseAlive, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
+  }, alive: (): readonly SessionHolder[] => leaseLives.alive, acting: <T,>(actor: Actor, run: () => Promise<T>) => io.leases.actingAs(actor, run) }
   return { climb: climbAll, reviewers, read, rows, explain, leases, droppingAutoMerge, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, where: watch.where, restingUntil: core.restingUntil, isSeeded: core.isSeeded, subjectOfSession, progress, assignmentOfSession: core.assignmentOfSession, reportAdmission, lastAssignmentOf, currentRoundFor, retireRound, recordLate, actions: { ...afterRead(gatedActions), setSwitch: actions.setSwitch, refuse: actions.refuse } }
 }
 

@@ -52,7 +52,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 	expect(renamed).toEqual([{ id: "sess-1", identity: { displayName: "A literal name" } }])
 })
 
-test("an arrival's or a verb's settle never names a lane: a lane gone between the activation's sessions and the transcript read fails nothing, and the loop's reconcile still names", async () => {
+test("an arrival's or a verb's settle never names a lane nor stamps its rest: a lane gone between the activation's sessions and the transcript read fails nothing, and the loop's reconcile still names it and stamps its rest, once each", async () => {
 	const fixture = stationIoFixture();
 	let entries: any[] = [{
 		slot: "slot-1", sessionId: "sess-gone", role: "background", origin: { kind: "user" },
@@ -84,12 +84,13 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 	await delegation.settle(tend, ctx)
 	expect(read).toEqual([])
 	await delegation.reconcile(tend, ctx)
-	expect(read).toEqual(["sess-gone"])
+	expect(read).toEqual(["sess-gone", "sess-gone"])
 	await expect(delegation.reconcile(tend, ctx)).resolves.toHaveProperty("summary.leaving", 0)
 	await delegation.reconcile(tend, ctx)
 	await delegation.reconcile(tend, ctx)
 	expect(warnings).toEqual(['Worker naming failed for slot-1: The session "sess-gone" does not exist.'])
-	expect(read).toEqual(["sess-gone"])
+	expect(read).toEqual(["sess-gone", "sess-gone"])
+	expect(entries[0].rested).toEqual({ at: new Date(fixture.clock.now()).toISOString(), said: null })
 })
 
 test("a reconcile, and a settle behind it, answer while a lane's naming is still out; one naming runs at a time, and the next reconcile names again once it returned", async () => {
