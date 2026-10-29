@@ -13,7 +13,7 @@ export const reviewsRef = (caller: string): SessionRef => ({ kind: REVIEWS_KIND,
 
 type TranscriptRead = (input: { id: string }) => Promise<{ items: readonly ConversationTranscriptRow[] }>;
 export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers" | "send"> & { transcript?: TranscriptRead };
-export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file">; memory?: Partial<Pick<Tend["memory"], "ahead">> };
+export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file">; memory?: object };
 type Ahead = (session: string) => Promise<void>;
 const NOT_AHEAD: Ahead = async () => {};
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
@@ -104,9 +104,9 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, probeEveryMs: options.restartWaitMostMs, report: options.report });
 
 	const aheadOf = (tend: ReviewerTend): Ahead => {
-		const ahead = tend.memory?.ahead;
+		const ahead: unknown = tend.memory !== undefined && "ahead" in tend.memory ? tend.memory.ahead : undefined;
 		if (typeof ahead !== "function") return NOT_AHEAD;
-		return (session) => ahead({ session }).catch((error: unknown) => {
+		return (session) => Promise.resolve().then(() => ahead({ session })).catch((error: unknown) => {
 			options.report(`The Safety reviewer ${session} could not be moved ahead of other starts waiting for memory: ${messageOf(error)}`);
 		});
 	};
