@@ -646,6 +646,7 @@ pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received)
 - Must keep: The contract runs on the two routes its caller names, in a folder it makes through the world and removes after, so P1-P4 run it unchanged against a real install; it makes up no model, credential or folder.
 - Must keep: A launch and a switch carry the whole route (program, credential by name, model, effort), so a move that keeps the model on another credential is a switch (UPK-201, UPK-221).
 - Must keep: A model refusal says what its provider reported: a spent window by name with its reset, a spend limit, a rate limit with its reset, an overload, a server error, a signed-out credential or refused content; D6 marks and retries from it (UPK-202).
+- Must keep: Each recorded scenario keeps its expected events and its expected transcript beside its two lanes; the `Recorder` writes all three, and the replay tests in P1-P4 and D5 compare against them.
 - Test: Contract: the guidance names the tools' place as the program's own setup reports it, for every adapter (f146f7ca7, UPK-232).
 - Test: Contract: each adapter's delivered launch carries every guidance item, including the `files.give` trigger (UPK-195).
 - Test: Contract: a launch carries the same MCP server whatever model or provider the session runs on, and a relaunch after a first turn that never started carries it again (devbox reports 133, 137).
@@ -733,6 +734,10 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: `handover_mid_turn` (group 8; D32, D34, D5, D8): a handover during a turn, as D34 and D32 have it (every handover restarts every agent): the new daemon relaunches the session once on its own conversation (`Resume::Continue`), the turn carries on, and the cut-off work logs one warning, never an error. A helper MCP session that survives the swap is the real-process lane's.
 - Test: `c2_round_trip`: every shape the Rust daemon serves decodes against C2's fixtures, and every C2 fixture is served by some procedure.
 - Test: Real-process lane `handover_two_binaries`: two daemon binaries on one temp `Install`, the newcomer taking the old one's own socket and writer; a helper MCP session that survives the swap; a newcomer that fails health while the old daemon keeps the socket; after a passing handover every session revives.
+- Test: `tools_follow_a_move` (group 4; D11, D19, D2): a session moved while a call is in flight is judged against the station that now holds it, its next tool list is the new station's, and it is never left with only the base tools. Unarmed until D19 lands.
+- Test: `long_text_travels` (group 9; D26, D5): a 1 MB mail, brief and answer each arrive as an attachment with a preview; none is refused for length. Unarmed until D26 lands.
+- Test: `mail_to_what_is_not_a_session` (group A; D26, D11, D7): a role, a removed id and a truncated id are each sent 50 times; the role send is delivered or waits for a holder, each bad id is refused with its reason and the closest live sessions, and the refusals are one log group with a count. Unarmed until D26 lands.
+- Test: `revive_and_move_through_delivery` (group C; D32, D5, D11): a waiting conversation moved to an agent mid-turn is queued behind that turn; a session revived without its launch inputs gets them written or is parked with its reason. Unarmed until D32 lands.
 - Must not migrate: A scenario ported from the Bun suite; a scenario `#[ignore]`d instead of waiting on its module; a scenario that reaches past the wire into a module
 
 ### App track
@@ -768,13 +773,13 @@ pub struct BoardPath(Vec<Subject>); impl BoardPath { pub fn open(&mut self, s: S
 
 #### A3 `catalog` · core · M · wave 1
 
-The `Show` match and the generic entries: `Stack`, `Row`, `Card`, `Heading`, `Prose` (comrak HTML), `Chip`, `List`, `Progress`, `Opens`, toasts, and the visible "can't show this" box.
+The `Show` match and the generic entries, one file each as C8 laid them out (`stack.rs`, `row.rs`, `card.rs`, ...): `Stack`, `Row`, `Card`, `Heading`, `Prose` (comrak HTML), `Chip`, `List`, `Progress`, `Opens`, toasts, and the visible "can't show this" box.
 
 ```rust
 #[component] pub fn Show(view: View) -> Element;   // unknown kind: the box, logged, never a blank board
 ```
 
-- `tend-app/src/catalog/{mod,layout,prose,chip,list,unknown}.rs` · depends on C2, C8 · old app slice 1
+- `tend-app/src/catalog/` · depends on C2, C8 · old app slice 1
 - Owner: K2 · reviewed by K3
 - Adapters and fakes: SSR render of JSON fixtures; the shared accessibility suite: axe in the WebKit lane over every `Show` arm, rendered from its fixture.
 - Ports: `kit/overlays.tsx:791-941`, `kit/markdown-preview.tsx:194` · rows dec-views, dec-toasts, dec-markdown
@@ -1293,6 +1298,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: Settled assignments and receipts are indexed by route once per revision; a rule touches only its own route (b92424153, UPK-212).
 - Must keep: The runtime owns the shutting-down fact (c1e708ec3).
 - Must keep: A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting; an overrun names the step it was at (UPK-236).
+- Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run `Failed` with the panic's message logged once; the daemon and every other run keep going.
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
 
@@ -1435,6 +1441,7 @@ pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), Fil
 - Must keep: The run records `home`, `left_from` and `pinned {ladder, by, at}` (80559029c, 30f8dc18c, UPK-203, UPK-218).
 - Must keep: Session states move only through one transition table (which event may move a session from which state, and what is refused while archived). It is applied with a compare-and-swap on the state read, and a refusal is a typed no-op: illegal transition, superseded, or conflict.
 - Must keep: The lifecycle diagram in the docs is drawn from the table by a snapshot test, so it cannot go stale.
+- Must keep: A minted or renamed callsign never starts with `s-`, so `Roster::find` can never read a callsign as a session id.
 - Test: A delegated child is in its supervisor's tree from the moment the delegate answers: the supervisor reads its state, transcript and report and can cancel it, whatever scarf the child wears; a child that ends without reporting reaches the supervisor as ended without a report, with its last words (devbox reports 46, 47, 51, 53).
 - Test: Every pair of state and event not in the table is refused as an illegal transition and changes nothing; two racing transitions from one state leave exactly one applied and the other answered as a conflict.
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-station sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
@@ -1523,6 +1530,7 @@ pub fn listing(caller: &SessionId, roster: &Roster, scarves: &dyn ScarfBook) -> 
 - Owner: K10 · reviewed by K7, K9
 - Adapters and fakes: `FakeRoster` and a fixture `ScarfBook` from C5.
 - Ports: `C:1371-1404`, `D/sessions/grant-store.ts`, `grant-journal.ts`, `grant-call-projection.ts` · rows fix-grants
+- Must keep: A `verdict` is admitted only from a caller whose scarf picks T12 (verdicts); any other caller is refused before the gate hears it, and a test says so on the fake `Cx` and the real one.
 - Test: A tool whose work runs on another machine stays listed through a link timeout or drop; a call then answers `Refused` naming the machine and its link state (4388bf28c, UPK-230; optional).
 - Test: A `tools/list` cancelled by a shutdown answers within the grace; nothing is let go (UPK-205).
 - Test: A session's own credential reaches `tools/list` and every verb its scarf lists, on every machine, for every scarf and every garden node; there is no separate declare step for a credential to be refused (reports 5, 6, 8, 11).

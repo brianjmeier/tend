@@ -195,7 +195,7 @@
         "crates/tend-view",
         "src/tokens_test.rs",
         "tend-app/src/board/",
-        "tend-app/src/catalog/{mod,layout,prose,chip,list,unknown}.rs",
+        "tend-app/src/catalog/",
         "tend-app/src/face/",
         "tend-app/tailwind.css"
       ],
