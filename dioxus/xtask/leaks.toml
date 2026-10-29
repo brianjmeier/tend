@@ -8,3 +8,6 @@ review = "src/gen is today's wire: grants.mint takes a `review` field"
 
 [tend-client]
 gcloud = "the manual lane isolates the TS daemon's gcloud config inside a temp home"
+
+[tend-link]
+lane = "C7's card names the pipe's `Lane`: control, streams and bulk each ride their own connection"

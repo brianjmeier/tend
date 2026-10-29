@@ -5297,6 +5297,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-link"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-programs"
 version = "0.0.0"
 dependencies = [
@@ -5305,6 +5314,15 @@ dependencies = [
  "serde_json",
  "sha2",
  "tend-wire",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
+name = "tend-repo"
+version = "0.0.0"
+dependencies = [
+ "futures",
  "tend-world",
  "tokio",
 ]
