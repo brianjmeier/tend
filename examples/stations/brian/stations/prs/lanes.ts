@@ -77,6 +77,8 @@ export type Io = LaneIo<Report> & {
     postComment: (number: number, body: string) => Promise<number>
     /** Replaces an issue comment's body; `gone` when GitHub no longer has it. */
     editComment: (id: number, body: string) => Promise<"edited" | "gone">
+    /** Deletes an issue comment; `gone` when GitHub no longer has it. */
+    deleteComment: (id: number) => Promise<"deleted" | "gone">
     /** Whether a comment of the PR's carries `marker`, read from GitHub now. */
     hasComment: (number: number, marker: string) => Promise<boolean>
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>

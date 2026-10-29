@@ -202,6 +202,8 @@ export type CommentWrites = {
   post: (pr: number, body: string) => Promise<number>
   /** Replaces a comment's body; `gone` when GitHub no longer has it. */
   edit: (id: number, body: string) => Promise<"edited" | "gone">
+  /** Deletes a comment; `gone` when GitHub no longer has it. */
+  remove: (id: number) => Promise<"deleted" | "gone">
 }
 export type RunCommentsIo = {
   agent: string
@@ -214,17 +216,17 @@ export type RunCommentsIo = {
 }
 /** How a run opens its comment: post a new one, edit the one kept, or keep it off GitHub (a standing claim of ours made before comments were kept). */
 export type Opening = "post" | "reuse" | "quiet"
-type Kept = { pr: number; id: number | null; isQuiet: boolean; run: Run; shownAt: number; isDirty: boolean; edits: number }
+type Kept = { pr: number; id: number | null; isQuiet: boolean; isRetired: boolean; run: Run; shownAt: number; isDirty: boolean; edits: number }
 type At = { number: number; head: Head }
 
 const keyOf = (pr: number, lane: RunLane) => `${pr}:${lane}`
 const keptOf = (text: string | null): Map<string, Kept> => {
   if (text === null || text.trim() === "") return new Map()
-  const entries = JSON.parse(text) as (Omit<Kept, "edits"> & { edits?: number })[]
-  return new Map(entries.map((entry) => [keyOf(entry.pr, entry.run.lane), { ...entry, edits: entry.edits ?? 0 }]))
+  const entries = JSON.parse(text) as (Omit<Kept, "edits" | "isRetired"> & { edits?: number; isRetired?: boolean })[]
+  return new Map(entries.map((entry) => [keyOf(entry.pr, entry.run.lane), { ...entry, edits: entry.edits ?? 0, isRetired: entry.isRetired ?? false }]))
 }
 
-/** The one progress comment each PR's review or fix run keeps on GitHub: opened when the run starts, edited at most every 30 seconds as its worker reports, and flushed when the run ends. */
+/** The one progress comment each PR's review or fix run keeps on GitHub: opened when the run starts, edited at most every 30 seconds as its worker reports, and flushed when the run ends; a review's is deleted once its review posts, since the review carries the same steps, and stays retired at that head so nothing reposts it. */
 export const runCommentsOf = (io: RunCommentsIo) => {
   let kept = new Map<string, Kept>()
   let tail: Promise<unknown> = Promise.resolve()
@@ -253,22 +255,32 @@ export const runCommentsOf = (io: RunCommentsIo) => {
     await save()
   }
   const isDue = (entry: Kept) => io.now() - entry.shownAt >= EDIT_EVERY_MS
+  const retired = async (entry: Kept) => {
+    await put({ ...entry, id: null, isRetired: true, isDirty: false })
+    if (entry.isQuiet || entry.id === null) return
+    try {
+      if (await io.github.remove(entry.id) === "gone") io.warn(`#${entry.pr}'s review progress comment ${entry.id} was already gone from GitHub when its review posted.`)
+    } catch (error) {
+      io.warn(`#${entry.pr}'s review progress comment ${entry.id} could not be deleted after its review posted: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   return {
     load: async () => { kept = keptOf(await io.read()) },
     /** Opens the run's comment; a refused post throws, so a review never starts unclaimed. */
     begin: (pr: At, lane: RunLane, opening: Opening) => serial(async () => {
       const standing = kept.get(keyOf(pr.number, lane))
-      const entry: Kept = { pr: pr.number, id: opening === "reuse" ? standing?.id ?? null : null, isQuiet: opening === "quiet", run: freshRun(lane, pr.head), shownAt: 0, isDirty: false, edits: standing?.edits ?? 0 }
+      const entry: Kept = { pr: pr.number, id: opening === "reuse" ? standing?.id ?? null : null, isQuiet: opening === "quiet", isRetired: false, run: freshRun(lane, pr.head), shownAt: 0, isDirty: false, edits: standing?.edits ?? 0 }
       await put(await shown(entry))
     }),
     /** The comment kept for a run at this head, if any. */
     standing: (pr: number, lane: RunLane): { id: number | null; head: Head } | null => {
       const entry = kept.get(keyOf(pr, lane))
-      return entry === undefined ? null : { id: entry.id, head: entry.run.head }
+      return entry === undefined || entry.isRetired ? null : { id: entry.id, head: entry.run.head }
     },
     report: (pr: At, lane: RunLane, call: ProgressCall) => serial(async () => {
-      const standing = kept.get(keyOf(pr.number, lane)) ?? { pr: pr.number, id: null, isQuiet: false, run: freshRun(lane, pr.head), shownAt: 0, isDirty: false, edits: 0 }
+      const standing = kept.get(keyOf(pr.number, lane)) ?? { pr: pr.number, id: null, isQuiet: false, isRetired: false, run: freshRun(lane, pr.head), shownAt: 0, isDirty: false, edits: 0 }
+      if (standing.isRetired && standing.run.head === pr.head) return
       const next = { ...standing, run: applied(standing.run, call), isDirty: true }
       await put(isDue(next) ? await shownQuietly(next) : next)
     }),
@@ -277,7 +289,8 @@ export const runCommentsOf = (io: RunCommentsIo) => {
     }),
     finish: (pr: number, lane: RunLane, ending: Ending) => serial(async () => {
       const standing = kept.get(keyOf(pr, lane))
-      if (standing === undefined) return
+      if (standing === undefined || standing.isRetired) return
+      if (lane === "review" && ending.kind === "posted") return retired(standing)
       await put(await shownQuietly({ ...standing, run: { ...standing.run, ending } }))
     }),
     /** What the review run at this head worked through, for the posted review. */

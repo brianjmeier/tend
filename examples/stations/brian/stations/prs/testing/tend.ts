@@ -321,6 +321,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let daemonRefusal: string | null = null
   const startRefusals = new Map<number, string>()
   let commentRefusal: string | null = null
+  let commentDeleteRefusal: string | null = null
   const commentRefusals = new Map<number, string>()
   let compareRefusal: string | null = null
   let bodyRefusal: string | null = null
@@ -731,6 +732,14 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         said.set(pr, said.get(pr)!.map((comment) => (comment.id === `said-${id}` ? { ...comment, body } : comment)))
         return "edited"
       },
+      deleteComment: async (id) => {
+        if (commentDeleteRefusal !== null) throw new Error(commentDeleteRefusal)
+        const pr = [...said].find(([, comments]) => comments.some((comment) => comment.id === `said-${id}`))?.[0]
+        if (pr === undefined) return "gone"
+        happened.push({ kind: "commentDeleted", pr, id })
+        said.set(pr, said.get(pr)!.filter((comment) => comment.id !== `said-${id}`))
+        return "deleted"
+      },
     },
     roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id) && !unlisted.has(session.id)),
     workers: {
@@ -940,6 +949,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     ledger,
     now: () => nowMs,
     stateFile: () => files.get(statePath)!,
+    keptRunComments: () => (JSON.parse(files.get(`${statePath}.run-comments.json`) ?? "[]") as { pr: number; id: number | null; run: { lane: string } }[]).map(({ pr, id, run }) => ({ pr, lane: run.lane, id })),
     writeState: (text: string) => { files.set(statePath, text) },
     stacksFile: () => files.get(`${statePath}.stacks.json`),
     setStacksFile: (text: string) => { files.set(`${statePath}.stacks.json`, text) },
@@ -997,6 +1007,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubRefusesCommentsOn: (pr: number, reason: string | null) => { if (reason === null) commentRefusals.delete(pr); else commentRefusals.set(pr, reason) },
     githubRefusesCompare: (reason: string | null) => { compareRefusal = reason },
+    githubRefusesCommentDeletes: (reason: string | null) => { commentDeleteRefusal = reason },
     githubRefusesBody: (reason: string | null) => { bodyRefusal = reason },
     githubForgetsNotices: (number: number) => { said.delete(number) },
     githubDeletesComment: (id: number) => { for (const [pr, comments] of said) said.set(pr, comments.filter((comment) => comment.id !== `said-${id}`)) },

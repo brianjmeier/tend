@@ -363,6 +363,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				}
 				return "edited";
 			},
+			deleteComment: async (id) => {
+				try { await gh(current(), ["api", "-X", "DELETE", `repos/${repository}/issues/comments/${id}`]); }
+				catch (error) {
+					if (/\b404\b|Not Found/i.test(messageOf(error))) return "gone";
+					throw error;
+				}
+				return "deleted";
+			},
 			dismissReview: async (_number, reviewId, message) => {
 				await gh(current(), ["api", "graphql", "-f", "query=mutation($id: ID!, $message: String!) { dismissPullRequestReview(input: { pullRequestReviewId: $id, message: $message }) { pullRequestReview { id } } }", "-f", `id=${reviewId}`, "-f", `message=${message}`]);
 			},

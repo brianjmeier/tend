@@ -107,7 +107,8 @@ const isRunLane = (lane: LaneName): lane is RunLane => lane === "review" || lane
 const endingOf = (lane: RunLane, report: Report, settled: Outcome): Ending | null => {
   if (lane === "review") {
     if (report.kind !== "reviewed") return null
-    return settled.kind === "drafted" ? { kind: "held" } : { kind: "posted", verdict: report.verdict }
+    if (settled.kind === "drafted") return { kind: "held" }
+    return settled.kind === "handled" ? { kind: "posted", verdict: report.verdict } : null
   }
   switch (report.kind) {
     case "pushed": return { kind: "pushed", commit: report.head, line: report.summary }
@@ -488,7 +489,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     now: () => given.now(),
     read: () => given.file.read(runCommentsPath(given.settings.statePath)),
     write: (text) => given.file.write(runCommentsPath(given.settings.statePath), text),
-    github: { post: (n, body) => outer.github.postComment(n, body), edit: (id, body) => outer.github.editComment(id, body) },
+    github: { post: (n, body) => outer.github.postComment(n, body), edit: (id, body) => outer.github.editComment(id, body), remove: (id) => outer.github.deleteComment(id) },
     warn: (line) => given.warn(line),
   })
   const withChecked = (n: number, review: Review): Review => (review.checked === undefined ? { ...review, checked: runComments.checkedOf(n, review.head) } : review)

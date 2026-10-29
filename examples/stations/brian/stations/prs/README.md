@@ -380,8 +380,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   about to review a PR leaves an issue comment carrying a marker; a claim
   names one head and is dead after 24 hours, so a crashed agent never holds
   a PR. The claimer's review landing at that head closes it — ours carries
-  the close marker in its own body, so a review costs one comment, not two —
-  and a close comment withdraws a claim no review followed:
+  the close marker in its own body, and once it posts the station deletes
+  its claim comment, so a posted review leaves only itself on the PR — and a
+  close comment withdraws a claim no review followed. A deleted claim reads
+  as no claim, ours and other agents' readers alike:
 
   ```
   <!-- tend:claim head=<40-hex sha> -->    ← issue comment, before the worker starts
@@ -416,7 +418,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   keeps none. Workers report with `actions.prs.progress`; the station edits
   at most once every 30 seconds per comment, the latest state winning (a
   pending edit goes out on the next pass), and flushes at once when the run
-  ends. A comment deleted on GitHub is posted afresh and kept. The review's
+  ends — except a review's, which is not flushed: once its review posts on
+  GitHub (at once, or when Brian presses Post on one waiting for him) the
+  station deletes it (`DELETE issues/comments/<id>`, best-effort: a failed or
+  404 delete is logged and never fails the review) and marks it retired at
+  that head, so no later pass or flush reposts it. A review that waits for
+  Brian, stops or gives up keeps its comment, and so does every fix run's.
+  Any other comment deleted on GitHub is posted afresh and kept. The review's
   steps are the backbone of the review-pr skill's Tend mode (`REVIEW_STEPS`,
   pinned to `report-progress.md`, the section `tend-mode.md` carries); the
   worker may add its own and report any experiment under a step in its own

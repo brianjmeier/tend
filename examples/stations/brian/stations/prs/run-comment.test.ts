@@ -300,6 +300,7 @@ describe("keeping the comment on GitHub", () => {
           edits.push({ id, body })
           return "edited"
         },
+        remove: async (id) => (comments.delete(id) ? "deleted" : "gone"),
       },
     })
     return { comments: comments$, github: comments, posts, edits, later: (ms: number) => { now += ms }, reload: async () => { await comments$.load() } }
@@ -374,9 +375,42 @@ describe("keeping the comment on GitHub", () => {
     await at.comments.begin({ number: 7, head: HEAD }, "review", "quiet")
     at.later(EDIT_EVERY_MS)
     await at.comments.report({ number: 7, head: HEAD }, "review", call("Understand the change", { done: true, outcome: "read it" }))
+    expect(at.comments.checkedOf(7, HEAD)[0]!.state).toBe("done")
     await at.comments.finish(7, "review", { kind: "posted", verdict: "APPROVE" })
     expect(at.posts).toHaveLength(0)
     expect(at.edits).toHaveLength(0)
-    expect(at.comments.checkedOf(7, HEAD)[0]!.state).toBe("done")
+    expect(at.comments.standing(7, "review")).toBeNull()
+  })
+
+  test("a posted review deletes its comment instead of flushing it, forgets it, and nothing later reposts it", async () => {
+    const at = world()
+    await at.comments.begin({ number: 7, head: HEAD }, "review", "post")
+    at.later(EDIT_EVERY_MS)
+    await at.comments.report({ number: 7, head: HEAD }, "review", call("Understand the change", { done: true, outcome: "read it" }))
+    const editsBefore = at.edits.length
+    await at.comments.finish(7, "review", { kind: "posted", verdict: "APPROVE" })
+    expect(at.github.size).toBe(0)
+    expect(at.edits).toHaveLength(editsBefore)
+    expect(at.comments.standing(7, "review")).toBeNull()
+    at.later(EDIT_EVERY_MS)
+    await at.comments.report({ number: 7, head: HEAD }, "review", call("Write the review", { done: true }))
+    await at.comments.flush()
+    await at.reload()
+    await at.comments.flush()
+    expect(at.posts).toHaveLength(1)
+    expect(at.comments.standing(7, "review")).toBeNull()
+  })
+
+  test("a held or stopped review, and a fix that pushed, keep their comment", async () => {
+    const at = world()
+    await at.comments.begin({ number: 7, head: HEAD }, "review", "post")
+    await at.comments.finish(7, "review", { kind: "held" })
+    await at.comments.begin({ number: 8, head: HEAD }, "review", "post")
+    await at.comments.finish(8, "review", { kind: "stopped", why: "it gave up" })
+    await at.comments.begin({ number: 9, head: HEAD }, "fix", "post")
+    await at.comments.finish(9, "fix", { kind: "pushed", commit: NEXT, line: "guards it" })
+    expect(at.github.size).toBe(3)
+    expect([7, 8].map((pr) => at.comments.standing(pr, "review")?.id)).toEqual([at.posts[0], at.posts[1]])
+    expect(at.comments.standing(9, "fix")?.id).toBe(at.posts[2])
   })
 })

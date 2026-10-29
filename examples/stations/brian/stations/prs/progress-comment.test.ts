@@ -18,12 +18,14 @@ const asked = (number: number): WorldPull => ({ number, requestedReviewers: [ME]
 const red = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "failing", failingChecks: ["unit"], ...over });
 const commented = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commented" }> => event.kind === "commented");
 const edited = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commentEdited" }> => event.kind === "commentEdited");
+const deleted = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commentDeleted" }> => event.kind === "commentDeleted");
+const keptOf = (tend: Tend, lane: "review" | "fix") => tend.keptRunComments().find((entry) => entry.pr === 7 && entry.lane === lane);
 const posted = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "posted" }> => event.kind === "posted");
 const headerOf = (body: string) => body.split("\n")[1];
 const goalOf = (tend: Tend) => tend.happened.find((event): event is Extract<Happened, { kind: "started" }> => event.kind === "started")!.goal;
 
 describe("a review of someone else's PR keeps one progress comment: its claim", () => {
-	test("the claim is posted once, progress only edits it, its marker line stays first and the end says the review is posted", async () => {
+	test("the claim is posted once, progress only edits it, its marker line stays first, and the posted review deletes it", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 		await tend.tick();
 		expect(commented(tend)).toHaveLength(1);
@@ -40,11 +42,15 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 			expect(edit.body.split("\n")[0]).toBe(`<!-- tend:claim head=${headOf(7)} -->`);
 		}
 		expect(edited(tend).at(-1)!.body).toContain("\n🍃 fed the parser random ranges: no crash");
+		const editsBefore = edited(tend).length;
 		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(commented(tend)).toHaveLength(1);
-		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🌿 Tend reviewed head ${headOf(7).slice(0, 7)} and approves.`);
+		expect(edited(tend)).toHaveLength(editsBefore);
+		expect(deleted(tend)).toEqual([{ kind: "commentDeleted", pr: 7, id: claim.id }]);
+		expect(keptOf(tend, "review")?.id ?? null).toBeNull();
+		expect(posted(tend)).toHaveLength(1);
 		expect(posted(tend)[0]!.body).toContain("\nUnderstand the change: PDF chunks are registered with their page ranges");
 	});
 
@@ -77,6 +83,7 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 		await tend.tick();
 		expect(posted(tend)).toHaveLength(0);
 		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`☘️ Tend reviewed head ${headOf(7).slice(0, 7)}: the review is waiting for @brian to read it.`);
+		expect(deleted(tend)).toEqual([]);
 	});
 
 	test("a review that gives up ends its comment with a 🍂 line", async () => {
@@ -87,7 +94,73 @@ describe("a review of someone else's PR keeps one progress comment: its claim", 
 			await tend.tick();
 		}
 		expect(headerOf(edited(tend).at(-1)!.body)).toStartWith(`🍂 Tend stopped at head ${headOf(7).slice(0, 7)}:`);
+		expect(deleted(tend)).toEqual([]);
+		expect(keptOf(tend, "review")?.id).toBe(commented(tend)[0]!.id);
 	});
+});
+
+describe("a posted review leaves only itself on the PR", () => {
+	const reviewed = async (over: { hold?: boolean } = {}) => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+		await tend.tick();
+		await tend.reports.progress("sess-1", { pr: 7, step: "Understand the change", done: true, outcome: "read the graph commit" });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", ...over });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		return { tend, claim: commented(tend)[0]! };
+	};
+	const tendArtifacts = (tend: Tend) => [...commented(tend).filter((comment) => !deleted(tend).some((gone) => gone.id === comment.id)), ...posted(tend)];
+
+	test("after an approval posts, the only Tend artifact left on the PR is the review, and later passes never repost the claim", async () => {
+		const { tend } = await reviewed();
+		expect(tendArtifacts(tend)).toEqual([expect.objectContaining({ kind: "posted", pr: 7 })]);
+		await tend.tick();
+		await tend.reports.progress("sess-1", { pr: 7, step: "Write the review", done: true }).catch(() => undefined);
+		await tend.tick();
+		tend.github(7, { recordedReviews: [{ id: "github-review-1", head: headOf(7), by: ME, state: "APPROVED", body: posted(tend)[0]!.body }] });
+		await tend.reboot();
+		await tend.tick();
+		await tend.tick();
+		expect(commented(tend)).toHaveLength(1);
+		expect(deleted(tend)).toHaveLength(1);
+		expect(tendArtifacts(tend)).toHaveLength(1);
+	});
+
+	test("the claim reader reads a PR whose claim was deleted after our review as unclaimed", async () => {
+		const { tend } = await reviewed();
+		await tend.tick();
+		expect(tend.store().read().subjects.find((pr) => pr.gh.number === 7)?.gh.reviewClaim).toBeNull();
+	});
+
+	test("a review waiting for Brian keeps its comment, and Brian's Post deletes it", async () => {
+		const { tend, claim } = await reviewed({ hold: true });
+		expect(posted(tend)).toHaveLength(0);
+		expect(deleted(tend)).toEqual([]);
+		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`☘️ Tend reviewed head ${headOf(7).slice(0, 7)}: the review is waiting for @brian to read it.`);
+		await tend.press.post(7);
+		await tend.tick();
+		expect(posted(tend)).toHaveLength(1);
+		expect(deleted(tend)).toEqual([{ kind: "commentDeleted", pr: 7, id: claim.id }]);
+		expect(keptOf(tend, "review")?.id ?? null).toBeNull();
+	});
+
+	for (const [answer, refuse] of [["404", (tend: Tend, claim: { id: number }) => tend.githubDeletesComment(claim.id)], ["500", (tend: Tend) => tend.githubRefusesCommentDeletes("HTTP 500: Server Error")]] as const) {
+		test(`a delete GitHub answers with ${answer} is logged, the comment is forgotten, and the review stands`, async () => {
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+			await tend.tick();
+			refuse(tend, commented(tend)[0]!);
+			await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			await tend.tick();
+			expect(posted(tend)).toHaveLength(1);
+			expect(keptOf(tend, "review")?.id ?? null).toBeNull();
+			expect(commented(tend)).toHaveLength(1);
+			expect(tend.store().read().memories.get(7)?.failures.review).toBeUndefined();
+			expect(tend.warnings().filter((line) => line.startsWith("#7's review progress comment"))).toHaveLength(1);
+		});
+	}
 });
 
 describe("a fix run on Brian's PR keeps one progress comment", () => {
@@ -113,6 +186,7 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 		expect(commented(tend)).toHaveLength(1);
 		expect(edited(tend).at(-1)!.id).toBe(comment.id);
 		expect(edited(tend).at(-1)!.body.split("\n")[0]).toBe(`<!-- tend:progress lane=fix head=${PUSHED} -->`);
+		expect(deleted(tend)).toEqual([]);
 	});
 
 	test("a fix run that stops ends with a 🍂 line", async () => {
@@ -122,6 +196,8 @@ describe("a fix run on Brian's PR keeps one progress comment", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(headerOf(edited(tend).at(-1)!.body)).toBe(`🍂 Tend stopped at head ${headOf(7).slice(0, 7)}: the failing check passes on a rerun.`);
+		expect(deleted(tend)).toEqual([]);
+		expect(keptOf(tend, "fix")?.id).toBe(commented(tend)[0]!.id);
 	});
 });
 
