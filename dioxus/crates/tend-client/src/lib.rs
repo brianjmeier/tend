@@ -90,8 +90,8 @@ struct RefusalBody {
 
 pub struct Client {
     socket: PathBuf,
-    /// The bearer of the session this client speaks for; the person's client sends none.
-    session: Option<HeaderValue>,
+    /// The bearer this client sends: the app's credential, or the session's it speaks for.
+    bearer: Option<HeaderValue>,
 }
 
 /// What became of one MCP message handed to the daemon.
@@ -106,8 +106,17 @@ pub enum McpPosted {
 }
 
 impl Client {
+    /// A client that sends no credential: the TS daemon's person, or a health probe.
     pub fn new(socket: impl Into<PathBuf>) -> Self {
-        Self { socket: socket.into(), session: None }
+        Self { socket: socket.into(), bearer: None }
+    }
+
+    /// The person's app, sending the credential its daemon minted for it with every request.
+    ///
+    /// # Errors
+    /// `Request` when the credential cannot ride in a header.
+    pub fn for_app(socket: impl Into<PathBuf>, credential: &str) -> Result<Self, ClientError> {
+        Self::bearing(socket, credential)
     }
 
     /// A client that speaks for the session `credential` names, as an agent's helper does: every
@@ -116,8 +125,12 @@ impl Client {
     /// # Errors
     /// `Request` when the credential cannot ride in a header.
     pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Self, ClientError> {
+        Self::bearing(socket, credential)
+    }
+
+    fn bearing(socket: impl Into<PathBuf>, credential: &str) -> Result<Self, ClientError> {
         let bearer = HeaderValue::from_str(&format!("Bearer {credential}")).map_err(hyper::http::Error::from)?;
-        Ok(Self { socket: socket.into(), session: Some(bearer) })
+        Ok(Self { socket: socket.into(), bearer: Some(bearer) })
     }
 
     /// Hands one MCP message, a JSON-RPC line, to the daemon's MCP endpoint as this client's session.
@@ -180,7 +193,7 @@ impl Client {
             .header("host", "tend.local")
             .header("content-type", "application/json")
             .header("accept", "application/json");
-        if let Some(bearer) = &self.session {
+        if let Some(bearer) = &self.bearer {
             request = request.header(AUTHORIZATION, bearer);
         }
         Ok(sender.send_request(request.body(Full::new(Bytes::from(body.unwrap_or_default())))?).await?)

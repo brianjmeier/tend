@@ -1,34 +1,42 @@
 //! The MCP endpoint the helper bridges an agent's program to. One JSON-RPC message per POST, so
 //! nothing lives on a connection and a helper that redials after a restart or a handover picks up
-//! where it was. Each session's tool listing carries a version; the changes feed names the
-//! version again on every board change, so the helper can tell its program until it lists anew.
+//! where it was. Each session's tool listing carries a version, and its answer is encoded once per
+//! version; the changes feed names a session's version when it opens and again only when that
+//! session's own listing changes, never because the board or another session moved (R-356).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
 use hyper::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tend_sdk::{McpTools, ToolId, ToolListing};
-use tend_wire::next::{Answer, SessionId};
+use tend_wire::next::{Answer, Refusal, RefusalKind, SessionId};
 use tokio::sync::watch;
 
 use crate::{BuildId, Reply, Snapshot, json_reply, ndjson, refused, reply, streaming};
 
-/// The listing each session's own program last asked for. The daemon's own reads of a listing
-/// are peeks and never land here.
+/// The listing each session's own program last asked for, with its answer as sent. The daemon's
+/// own reads of a listing are peeks and never land here.
 #[derive(Clone)]
 pub struct Listings {
     tools: Arc<dyn McpTools>,
-    last: Arc<Mutex<HashMap<SessionId, ToolListing>>>,
+    last: Arc<Mutex<HashMap<SessionId, Served>>>,
+}
+
+struct Served {
+    listing: ToolListing,
+    answer: Arc<str>,
 }
 
 impl Listings {
     /// True when the session's program last listed its tools without one it is served now: its
     /// row says it can't reach its tools. A program that has not listed yet is not judged.
     pub fn cannot_reach(&self, session: &SessionId) -> bool {
-        let Some(last) = lock(&self.last).get(session).cloned() else {
+        let Some(last) = lock(&self.last).get(session).map(|served| served.listing.clone()) else {
             return false;
         };
         self.tools.list(session).tools.iter().any(|served| !last.tools.iter().any(|listed| listed.id == served.id))
@@ -94,15 +102,18 @@ impl Endpoint {
         let Some(id) = message.id else {
             return reply(StatusCode::ACCEPTED, "application/json", http_body_util::BodyExt::boxed(http_body_util::Empty::new()));
         };
-        let result = match message.method.as_str() {
-            "initialize" => Ok(self.initialize(&message.params)),
-            "ping" => Ok(json!({})),
+        let result: Result<Arc<str>, (i64, String)> = match message.method.as_str() {
+            "initialize" => Ok(self.initialize(&message.params).to_string().into()),
+            "ping" => Ok("{}".into()),
             "tools/list" => Ok(self.list(&session)),
-            "tools/call" => self.call(&session, message.params).await,
+            "tools/call" => self.call(&session, message.params).await.map(|called| called.to_string().into()),
             other => Err((NO_METHOD, format!("Tend serves no {other}"))),
         };
         match result {
-            Ok(result) => json_reply(StatusCode::OK, &json!({ "jsonrpc": "2.0", "id": id, "result": result })),
+            Ok(result) => {
+                let body = format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#);
+                reply(StatusCode::OK, "application/json", Full::new(Bytes::from(body)).boxed())
+            }
             Err((code, words)) => rpc_error(&id, code, &words),
         }
     }
@@ -116,33 +127,39 @@ impl Endpoint {
         })
     }
 
-    /// The program's own listing: the one `Listings` answers from.
-    fn list(&self, session: &SessionId) -> Value {
+    /// The program's own listing: the one `Listings` answers from. Its answer is encoded once and
+    /// sent again as long as the listing stays the same.
+    fn list(&self, session: &SessionId) -> Arc<str> {
         let listing = self.listings.tools.list(session);
-        let shown = shown(&listing);
-        lock(&self.listings.last).insert(session.clone(), listing);
-        shown
+        let mut last = lock(&self.listings.last);
+        if let Some(served) = last.get(session).filter(|served| served.listing == listing) {
+            return served.answer.clone();
+        }
+        let answer: Arc<str> = shown(&listing).to_string().into();
+        last.insert(session.clone(), Served { listing, answer: answer.clone() });
+        answer
     }
 
+    /// Runs a tool the session's listing holds now; any other name is refused `unknown`, naming
+    /// the tools it does hold.
     async fn call(&self, session: &SessionId, params: Value) -> Result<Value, (i64, String)> {
         let params =
             serde_json::from_value::<CallParams>(params).map_err(|error| (INVALID_PARAMS, format!("tools/call takes {{name, arguments}}: {error}")))?;
         let peek = self.listings.tools.list(session);
-        let tool = match peek.tools.iter().find(|listed| mcp_name(&listed.id) == params.name) {
-            Some(listed) => listed.id.clone(),
-            None => match ToolId::parse(params.name.as_str()) {
-                Ok(tool) => tool,
-                Err(error) => return Ok(tool_result(&json!({ "refused": { "kind": "invalid", "why": error.to_string() } }), true)),
-            },
+        let answer = match peek.tools.iter().find(|listed| mcp_name(&listed.id) == params.name) {
+            Some(listed) => self.listings.tools.call(session, &listed.id, params.arguments.unwrap_or_else(|| json!({}))).await,
+            None => Answer::Refused(Refusal {
+                kind: RefusalKind::Unknown { closest: peek.tools.iter().map(|listed| mcp_name(&listed.id)).collect() },
+                why: format!("{} is not one of your tools", params.name),
+            }),
         };
-        let answer = self.listings.tools.call(session, &tool, params.arguments.unwrap_or_else(|| json!({}))).await;
         let refused = matches!(answer, Answer::Refused(_));
         let value = serde_json::to_value(&answer).map_err(|error| (INVALID_PARAMS, format!("the answer could not be written: {error}")))?;
         Ok(tool_result(&value, refused))
     }
 
-    /// The session's listing version now, then again on every board change: peeks, which never
-    /// count as the program's listing.
+    /// The session's listing version now, then again whenever its listing changes. The board
+    /// moving is only the wake to look: peeks, which never count as the program's listing.
     pub(crate) fn changes(&self, caller: Option<SessionId>, board: Option<watch::Receiver<Snapshot>>) -> Reply {
         let Some(session) = caller else {
             return unheld();
@@ -153,8 +170,13 @@ impl Endpoint {
             if let Some(board) = board.as_mut() {
                 board.borrow_and_update();
             }
+            let mut told: Option<ToolListing> = None;
             loop {
-                yield ndjson(&json!({ "version": version(&tools.list(&session)) }));
+                let listing = tools.list(&session);
+                if told.as_ref() != Some(&listing) {
+                    yield ndjson(&json!({ "version": version(&listing) }));
+                    told = Some(listing);
+                }
                 match board.as_mut() {
                     Some(board) => {
                         if board.changed().await.is_err() {
@@ -205,4 +227,26 @@ fn rpc_error(id: &Value, code: i64, words: &str) -> Reply {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use tend_sdk::testing::FakeMcpTools;
+    use tend_sdk::{Listed, Schema, ToolId, ToolListing};
+
+    use super::*;
+
+    // traces: D2 keep "its answer encoded once per version"
+    #[test]
+    fn a_listing_that_has_not_moved_is_answered_with_the_answer_already_encoded() {
+        let echo = Listed { id: ToolId::parse("echo").unwrap(), input: Schema(json!({ "type": "object" })) };
+        let endpoint = Endpoint::new(Arc::new(FakeMcpTools::new(ToolListing { tools: vec![echo] })), BuildId::new("build-7"));
+        let session = SessionId::parse("s-quiet-heron").unwrap();
+
+        let first = endpoint.list(&session);
+        let again = endpoint.list(&session);
+
+        assert!(Arc::ptr_eq(&first, &again), "an unchanged listing was encoded again");
+    }
 }

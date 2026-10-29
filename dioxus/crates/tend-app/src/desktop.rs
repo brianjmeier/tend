@@ -45,13 +45,23 @@ pub fn drafts_folder(options: &Options) -> std::path::PathBuf {
     options.socket.with_file_name("drafts")
 }
 
+/// The person's client: with the credential the Rust daemon writes beside its socket, or none for
+/// the TS daemon, which writes none.
+/// shortcut: read beside the socket, until A6's connect hands the app its credential.
+fn person(socket: &std::path::Path) -> Client {
+    match std::fs::read_to_string(socket.with_file_name("app-credential")) {
+        Ok(credential) => Client::for_app(socket, credential.trim()).unwrap_or_else(|_| Client::new(socket)),
+        Err(_) => Client::new(socket),
+    }
+}
+
 #[component]
 pub fn App() -> Element {
     let options = use_context::<Options>();
     let world = use_context::<World>();
     let socket = options.socket.clone();
     use_context_provider(move || ComposerPorts {
-        turns: Rc::new(Client::new(socket)),
+        turns: Rc::new(person(&socket)),
         drafts: draft_store(world.files.clone(), drafts_folder(&options)),
         clock: world.clock.clone(),
         timers: world.timers.clone(),
@@ -73,9 +83,9 @@ pub fn App() -> Element {
     });
 
     let socket = options.socket.clone();
-    use_future(move || follow_board(Client::new(socket.clone()), snapshot, problems));
+    use_future(move || follow_board(person(&socket), snapshot, problems));
     let socket = options.socket.clone();
-    use_future(move || poll_transcript(Client::new(socket.clone()), model, transcript, problems));
+    use_future(move || poll_transcript(person(&socket), model, transcript, problems));
     let say = options.say.clone();
     use_future(move || self_check(options.self_check, say.clone(), model));
 

@@ -2,7 +2,12 @@
 //! the build id, the procedures the root registers, the board stream resumed from a revision, and
 //! the MCP endpoint the helper (D8) bridges an agent's program to. The endpoint's tools are
 //! whatever the root hands in through C5's `McpTools`, so this crate knows none of them.
+//!
+//! Every request is resolved once to its caller by its bearer: the person's app answers to the
+//! procedures and the board stream; a session's credential reaches the MCP endpoint and the
+//! procedures served as a session (the gate behind its hook), nothing else.
 
+mod collection;
 mod mcp;
 
 use std::collections::HashMap;
@@ -34,6 +39,7 @@ use tokio::net::UnixListener;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
+pub use collection::{Collection, PAGE};
 pub use mcp::Listings;
 
 /// The build this daemon runs, as `hello` and the health answer name it, so an app of another
@@ -120,11 +126,20 @@ pub enum ServeFault {
 
 type Body = BoxBody<Bytes, Infallible>;
 type Reply = Response<Body>;
-type Dispatch = Arc<dyn Fn(Option<SessionId>, Bytes) -> BoxFuture<'static, Reply> + Send + Sync>;
+type Dispatch = Arc<dyn Fn(Caller, Bytes) -> BoxFuture<'static, Reply> + Send + Sync>;
 type Answering<O> = BoxFuture<'static, Result<O, Refusal>>;
+
+/// Who sent a request, by its bearer.
+enum Caller {
+    App,
+    Session(SessionId),
+    Nobody,
+}
 
 pub struct Server {
     build: BuildId,
+    /// The bearer the person's app sends; the root mints it and hands it only to the app.
+    app: String,
     speakers: Arc<dyn Speakers>,
     procedures: HashMap<&'static str, Dispatch>,
     board: Option<watch::Receiver<Snapshot>>,
@@ -132,19 +147,21 @@ pub struct Server {
 }
 
 impl Server {
-    /// A daemon of `build` whose agents' credentials `speakers` names.
-    pub fn new(build: BuildId, speakers: Arc<dyn Speakers>) -> Self {
-        Server { build, speakers, procedures: HashMap::new(), board: None, mcp: None }
+    /// A daemon of `build` whose app sends `app` as its bearer and whose agents' credentials
+    /// `speakers` names.
+    pub fn new(build: BuildId, app: String, speakers: Arc<dyn Speakers>) -> Self {
+        Server { build, app, speakers, procedures: HashMap::new(), board: None, mcp: None }
     }
 
-    /// Serves `P` with `h`. An input that is not `P`'s generated input, a stray field included,
-    /// is refused before `h` sees it (KI-28).
+    /// Serves `P` with `h` to the person's app; any other caller is refused, `denied`. An input
+    /// that is not `P`'s generated input, a stray field included, is refused before `h` sees it
+    /// (KI-28).
     pub fn handle<P>(&mut self, h: impl Handler<P>)
     where
         P: Procedure + 'static,
         P::Output: Send,
     {
-        self.register::<P>(move |_, input| h.handle(input));
+        self.register::<P, ()>(app_only, "answers only the person's app", move |(), input| h.handle(input));
     }
 
     /// Serves `P` with `h` as the calling session, which `h` is handed; a caller whose credential
@@ -154,30 +171,50 @@ impl Server {
         P: Procedure + 'static,
         P::Output: Send,
     {
-        self.register::<P>(move |caller, input| match caller {
-            Some(caller) => h.handle(caller, input),
-            None => {
-                ready(Err(Refusal { kind: RefusalKind::Denied, why: format!("{} speaks only for a session, by the credential its launch gave it", P::NAME) }))
-                    .boxed()
-            }
+        self.register::<P, SessionId>(session_only, "speaks only for a session, by the credential its launch gave it", move |caller, input| {
+            h.handle(caller, input)
         });
     }
 
-    fn register<P>(&mut self, run: impl Fn(Option<SessionId>, P::Input) -> Answering<P::Output> + Send + Sync + 'static)
-    where
+    fn register<P, Who: 'static>(
+        &mut self,
+        who: fn(Caller) -> Option<Who>,
+        only: &'static str,
+        run: impl Fn(Who, P::Input) -> Answering<P::Output> + Send + Sync + 'static,
+    ) where
         P: Procedure + 'static,
         P::Output: Send,
     {
-        let dispatch: Dispatch = Arc::new(move |caller, body: Bytes| match serde_json::from_slice::<P::Input>(&body) {
-            Err(error) => ready(refused(StatusCode::BAD_REQUEST, "invalid", &format!("{} takes another input: {error}", P::NAME))).boxed(),
-            Ok(input) => run(caller, input)
-                .map(|answer| match answer {
-                    Ok(output) => json_reply(StatusCode::OK, &output),
-                    Err(refusal) => refused(StatusCode::BAD_REQUEST, code(&refusal.kind), &refusal.why),
-                })
-                .boxed(),
+        let dispatch: Dispatch = Arc::new(move |caller, body: Bytes| {
+            let Some(caller) = who(caller) else {
+                return ready(refused(StatusCode::BAD_REQUEST, "denied", &format!("{} {only}", P::NAME))).boxed();
+            };
+            match serde_json::from_slice::<P::Input>(&body) {
+                Err(error) => ready(refused(StatusCode::BAD_REQUEST, "invalid", &format!("{} takes another input: {error}", P::NAME))).boxed(),
+                Ok(input) => run(caller, input)
+                    .map(|answer| match answer {
+                        Ok(output) => json_reply(StatusCode::OK, &output),
+                        Err(refusal) => refused(StatusCode::BAD_REQUEST, code(&refusal.kind), &refusal.why),
+                    })
+                    .boxed(),
+            }
         });
         self.procedures.insert(P::NAME, dispatch);
+    }
+
+    /// Serves `c` as the procedure `name`, to the person's app: every answer carries the
+    /// collection's revision, a caller that already holds it is answered `unchanged`, and the
+    /// items come a page at a time.
+    pub fn collection(&mut self, name: &'static str, c: impl Collection) {
+        let dispatch: Dispatch = Arc::new(move |caller, body: Bytes| {
+            let answer = match app_only(caller).map(|()| collection::answer(&c, &body)) {
+                None => refused(StatusCode::BAD_REQUEST, "denied", &format!("{name} answers only the person's app")),
+                Some(Ok(answer)) => json_reply(StatusCode::OK, &answer),
+                Some(Err(error)) => refused(StatusCode::BAD_REQUEST, "invalid", &format!("{name} takes {{revision?, from?}}: {error}")),
+            };
+            ready(answer).boxed()
+        });
+        self.procedures.insert(name, dispatch);
     }
 
     pub fn stream(&mut self, s: impl SnapshotSource) {
@@ -220,28 +257,35 @@ struct Routes {
 }
 
 impl Routes {
+    fn caller(&self, request: &Request<Incoming>) -> Caller {
+        let bearer = request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));
+        match bearer {
+            Some(credential) if credential == self.server.app => Caller::App,
+            Some(credential) => self.server.speakers.speaker(credential).map_or(Caller::Nobody, Caller::Session),
+            None => Caller::Nobody,
+        }
+    }
+
     async fn route(&self, request: Request<Incoming>) -> Reply {
         let method = request.method().clone();
         let path = request.uri().path().to_owned();
         let query = request.uri().query().map(str::to_owned);
         let server = &self.server;
-        let caller = request
-            .headers()
-            .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .and_then(|credential| server.speakers.speaker(credential));
+        let caller = self.caller(&request);
         match (method, path.as_str()) {
             (Method::GET, "/v1/health") => json_reply(StatusCode::OK, &self.health()),
-            (Method::GET, "/v1/board/stream") => self.board(query.as_deref()),
+            (Method::GET, "/v1/board/stream") => match app_only(caller) {
+                Some(()) => self.board(query.as_deref()),
+                None => refused(StatusCode::BAD_REQUEST, "denied", "the board stream answers only the person's app"),
+            },
             (Method::GET, "/v1/mcp/changes") => match &server.mcp {
-                Some(endpoint) => endpoint.changes(caller, server.board.clone()),
+                Some(endpoint) => endpoint.changes(session_only(caller), server.board.clone()),
                 None => serves_no_mcp(),
             },
             (Method::POST, "/v1/mcp") => match (&server.mcp, body(request).await) {
                 (None, _) => serves_no_mcp(),
                 (Some(_), Err(error)) => unread(&error),
-                (Some(endpoint), Ok(body)) => endpoint.message(caller, &body).await,
+                (Some(endpoint), Ok(body)) => endpoint.message(session_only(caller), &body).await,
             },
             (Method::POST, route) => match route.strip_prefix("/v1/rpc/").and_then(|name| server.procedures.get(name)) {
                 Some(dispatch) => match body(request).await {
@@ -322,6 +366,17 @@ impl Head {
             object.extend(fields);
         }
         ndjson(&Value::Object(object))
+    }
+}
+
+fn app_only(caller: Caller) -> Option<()> {
+    matches!(caller, Caller::App).then_some(())
+}
+
+fn session_only(caller: Caller) -> Option<SessionId> {
+    match caller {
+        Caller::Session(session) => Some(session),
+        Caller::App | Caller::Nobody => None,
     }
 }
 

@@ -6,7 +6,7 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use clap::Parser;
@@ -100,31 +100,16 @@ async fn judge(socket: PathBuf, credential: &str, program: &str, stdin: &str, wo
     }
 }
 
-/// What the program last listed and the daemon's latest version, so the helper tells the program
-/// its tools changed on every change until it lists them again.
-#[derive(Default)]
-struct Listed {
-    listed: Option<String>,
-    latest: Option<String>,
+/// What the teller hears: a version of the session's tool listing, as the program got it or as
+/// the daemon has it now, or the quiet after its last word ending.
+enum Heard {
+    Listed(String),
+    Latest(String),
+    Quiet,
 }
 
-impl Listed {
-    /// The program asked for a listing and got `version`; true when the daemon has moved past it.
-    fn listed(&mut self, version: String) -> bool {
-        self.listed = Some(version);
-        self.stale()
-    }
-
-    /// The daemon's listing is `version` now; true when the program's listing is not it.
-    fn latest(&mut self, version: String) -> bool {
-        self.latest = Some(version);
-        self.stale()
-    }
-
-    fn stale(&self) -> bool {
-        self.listed.is_some() && self.latest.is_some() && self.listed != self.latest
-    }
-}
+/// The program is told at most once in this long.
+pub const TELL_EVERY: Duration = Duration::from_secs(1);
 
 const LIST_CHANGED: &str = r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#;
 const FIRST_WAIT: Duration = Duration::from_millis(250);
@@ -151,15 +136,16 @@ impl Backoff {
 /// Reading the program's messages failed.
 pub async fn mcp(daemon: Client, from_program: impl AsyncRead + Unpin, to_program: impl AsyncWrite + Unpin + Send + 'static, world: World) -> io::Result<()> {
     let daemon = Arc::new(daemon);
-    let listed = Arc::new(Mutex::new(Listed::default()));
     let (out, outbox) = mpsc::unbounded_channel();
+    let (heard, hearing) = mpsc::unbounded_channel();
     let mut tasks = JoinSet::new();
     tasks.spawn(write(to_program, outbox));
-    tasks.spawn(announce(daemon.clone(), listed.clone(), out.clone(), world.clone()));
+    tasks.spawn(tell(hearing, out.clone(), world.clone()));
+    tasks.spawn(follow(daemon.clone(), heard.clone(), world.clone()));
     let mut lines = BufReader::new(from_program).lines();
     while let Some(line) = lines.next_line().await? {
         if !line.trim().is_empty() {
-            tasks.spawn(relay(daemon.clone(), line, listed.clone(), out.clone(), world.clone()));
+            tasks.spawn(relay(daemon.clone(), line, heard.clone(), out.clone(), world.clone()));
         }
         while tasks.try_join_next().is_some() {}
     }
@@ -178,7 +164,7 @@ async fn write(mut to_program: impl AsyncWrite + Unpin, mut outbox: mpsc::Unboun
 /// Hands one message to the daemon and its answer back. A message that never reached the daemon
 /// waits for it; one that may have reached it is sent again only when running it twice is
 /// harmless, which a tool call is not.
-async fn relay(daemon: Arc<Client>, line: String, listed: Arc<Mutex<Listed>>, out: mpsc::UnboundedSender<String>, world: World) {
+async fn relay(daemon: Arc<Client>, line: String, heard: mpsc::UnboundedSender<Heard>, out: mpsc::UnboundedSender<String>, world: World) {
     let message = serde_json::from_str::<Value>(&line).ok();
     let id = message.as_ref().and_then(|message| message.get("id")).cloned();
     let method = message.as_ref().and_then(|message| message.get("method")).and_then(Value::as_str).map(str::to_owned);
@@ -193,35 +179,34 @@ async fn relay(daemon: Arc<Client>, line: String, listed: Arc<Mutex<Listed>>, ou
             Err(other) => break McpPosted::Refused(other.to_string()),
         }
     };
-    let (answer, stale) = match posted {
+    let answer = match posted {
         McpPosted::Accepted => return,
         McpPosted::Answer(text) => {
             let reply = serde_json::from_str::<Value>(&text).ok();
             let version = reply.as_ref().and_then(|reply| reply.pointer("/result/_meta/tend~1version")).and_then(Value::as_str);
-            let stale = version.filter(|_| method.as_deref() == Some("tools/list")).is_some_and(|version| lock(&listed).listed(version.to_owned()));
-            (text, stale)
+            if let Some(version) = version.filter(|_| method.as_deref() == Some("tools/list")) {
+                let _ = heard.send(Heard::Listed(version.to_owned()));
+            }
+            text
         }
         McpPosted::Refused(words) => match id {
-            Some(id) => (json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": words } }).to_string(), false),
+            Some(id) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": words } }).to_string(),
             None => return,
         },
     };
     // The program closing its end ends the bridge; an answer it no longer reads is moot.
     let _ = out.send(answer);
-    if stale {
-        let _ = out.send(LIST_CHANGED.to_owned());
-    }
 }
 
-/// Follows the daemon's changes feed for this session, redialling it whenever it drops, and tells
-/// the program its tools changed whenever the daemon's version is not the one it last listed.
-async fn announce(daemon: Arc<Client>, listed: Arc<Mutex<Listed>>, out: mpsc::UnboundedSender<String>, world: World) {
+/// Follows the daemon's changes feed for this session, redialling it whenever it drops. The feed
+/// names the session's version when it opens and again only when that session's listing changes.
+async fn follow(daemon: Arc<Client>, heard: mpsc::UnboundedSender<Heard>, world: World) {
     let mut backoff = Backoff::new();
     loop {
         if let Ok(mut feed) = daemon.tool_changes().await {
             while let Ok(Some(version)) = feed.next().await {
                 backoff = Backoff::new();
-                if lock(&listed).latest(version) && out.send(LIST_CHANGED.to_owned()).is_err() {
+                if heard.send(Heard::Latest(version)).is_err() {
                     return;
                 }
             }
@@ -230,6 +215,59 @@ async fn announce(daemon: Arc<Client>, listed: Arc<Mutex<Listed>>, out: mpsc::Un
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+/// The versions the teller knows: what the program last listed, what the daemon has, and what
+/// the program was last told of.
+#[derive(Default)]
+struct Versions {
+    listed: Option<String>,
+    latest: Option<String>,
+    told: Option<String>,
+}
+
+impl Versions {
+    /// The program listed once, the daemon has moved past that listing, and the program has not
+    /// been told of where it moved.
+    fn owes_word(&self) -> bool {
+        self.listed.is_some() && self.latest.is_some() && self.listed != self.latest && self.told != self.latest
+    }
+
+    fn hear(&mut self, heard: Heard) {
+        match heard {
+            Heard::Listed(version) => {
+                self.listed = Some(version);
+                self.told = None;
+            }
+            Heard::Latest(version) => self.latest = Some(version),
+            Heard::Quiet => {}
+        }
+    }
+}
+
+/// Tells the program its tools changed: once for each version it has not listed, at most once
+/// every `TELL_EVERY`, and never once it has listed what the daemon has.
+async fn tell(mut hearing: mpsc::UnboundedReceiver<Heard>, out: mpsc::UnboundedSender<String>, world: World) {
+    let mut versions = Versions::default();
+    let mut quiet_until = world.clock.now();
+    loop {
+        if versions.owes_word() && world.clock.now() >= quiet_until {
+            if out.send(LIST_CHANGED.to_owned()).is_err() {
+                return;
+            }
+            versions.told.clone_from(&versions.latest);
+            quiet_until = world.clock.now() + TELL_EVERY;
+        } else {
+            let heard = if versions.owes_word() {
+                // What the program listed meanwhile wins over the quiet ending, so it is never told of a listing it holds.
+                tokio::select! {
+                    biased;
+                    heard = hearing.recv() => heard,
+                    () = world.timers.sleep_until(quiet_until) => Some(Heard::Quiet),
+                }
+            } else {
+                hearing.recv().await
+            };
+            let Some(heard) = heard else { return };
+            versions.hear(heard);
+        }
+    }
 }

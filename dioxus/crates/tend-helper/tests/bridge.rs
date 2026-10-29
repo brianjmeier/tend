@@ -8,7 +8,7 @@ use clap::Parser;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 use tend_client::Client;
-use tend_helper::{HOOK_PATIENCE, Hooked, Job, hook, mcp};
+use tend_helper::{HOOK_PATIENCE, Hooked, Job, TELL_EVERY, hook, mcp};
 use tend_sdk::testing::FakeMcpTools;
 use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 const CREDENTIAL: &str = "0123456789abcdef0123456789abcdef";
+const APP: &str = "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0";
 
 fn session() -> SessionId {
     SessionId::parse("s-quiet-heron").unwrap()
@@ -84,7 +85,7 @@ impl FakeDaemon {
     async fn up(socket: &Path, tools: &[&str]) -> FakeDaemon {
         let tools = Changing::serving(tools);
         let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
-        let mut server = Server::new(BuildId::new("build-7"), Arc::new(OneSpeaker));
+        let mut server = Server::new(BuildId::new("build-7"), APP.to_owned(), Arc::new(OneSpeaker));
         server.stream(watching);
         server.mcp(tools.clone());
         let at = socket.to_owned();
@@ -125,16 +126,23 @@ struct Program {
 }
 
 impl Program {
-    fn launch(socket: &Path) -> Program {
-        let fake = FakeWorld::new();
-        let world: World = fake.world.clone();
+    /// A program whose helper speaks for the session `credential` names, on `world`'s clock,
+    /// which only the test moves.
+    fn bridged(socket: &Path, credential: &str, world: World) -> Program {
         let (to_helper, helper_in) = tokio::io::duplex(1 << 16);
         let (helper_out, from_helper) = tokio::io::duplex(1 << 16);
-        let daemon = Client::for_session(socket, CREDENTIAL).unwrap();
+        let daemon = Client::for_session(socket, credential).unwrap();
         let helper = tokio::spawn(async move { mcp(daemon, helper_in, helper_out, world).await.unwrap() });
-        // Time passes only where the helper waits to redial.
+        Program { to_helper, from_helper: BufReader::new(from_helper).lines(), _helper: helper, _ticking: tokio::spawn(async {}) }
+    }
+
+    /// A program whose helper speaks for `credential`'s session, on a clock that moves whenever
+    /// the helper waits.
+    fn launch_as(socket: &Path, credential: &str) -> Program {
+        let fake = FakeWorld::new();
+        let mut program = Program::bridged(socket, credential, fake.world.clone());
         let clock = fake.clock.clone();
-        let ticking = tokio::spawn(async move {
+        program._ticking = tokio::spawn(async move {
             loop {
                 if clock.sleeping() > 0 {
                     clock.advance(Duration::from_secs(5));
@@ -142,7 +150,11 @@ impl Program {
                 tokio::task::yield_now().await;
             }
         });
-        Program { to_helper, from_helper: BufReader::new(from_helper).lines(), _helper: helper, _ticking: ticking }
+        program
+    }
+
+    fn launch(socket: &Path) -> Program {
+        Program::launch_as(socket, CREDENTIAL)
     }
 
     async fn send(&mut self, message: Value) {
@@ -250,31 +262,126 @@ async fn a_handover_onto_a_daemon_with_the_same_tools_tells_the_program_nothing(
     assert_eq!(pong["id"], 2, "a handover onto the same tools told the program they changed: {pong}");
 }
 
-// traces: D8 keep "and again on each change until the client calls `tools/list`"
+// traces: D8 keep "sends `notifications/tools/list_changed` once; it repeats at most once a second, and only while that session's list still differs from what its client last listed"
 #[tokio::test(flavor = "multi_thread")]
-async fn the_program_is_told_again_on_each_change_until_it_lists_its_tools() {
+async fn the_program_is_told_once_per_change_at_most_once_a_second_and_not_once_it_has_listed() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = FakeDaemon::up(&socket_in(&dir), &["echo"]).await;
-    let mut program = Program::launch(&daemon.socket);
+    let fake = FakeWorld::new();
+    let mut program = Program::bridged(&daemon.socket, CREDENTIAL, fake.world.clone());
     daemon.listed(1).await;
     program.start().await;
     program.ask(1, "tools/list", json!({})).await;
 
     daemon.tools.become_(&["echo", "mail"]);
     daemon.move_board();
-    assert!(is_list_changed(&program.read().await));
-    daemon.move_board();
-    assert!(is_list_changed(&program.read().await), "a program that missed the word is not told again");
+    assert!(is_list_changed(&program.read().await), "the first change is told at once");
 
-    program.ask(2, "tools/list", json!({})).await;
-    let peeks = daemon.tools.now().listed().len();
-    daemon.move_board();
-    daemon.listed(peeks + 1).await;
     daemon.tools.become_(&["echo", "mail", "ask"]);
     daemon.move_board();
-    assert!(is_list_changed(&program.read().await));
+    while fake.clock.sleeping() == 0 {
+        tokio::task::yield_now().await;
+    }
+    fake.clock.advance(TELL_EVERY);
+    assert!(is_list_changed(&program.read().await), "a second change within the second is told once it has passed");
+
+    daemon.tools.become_(&["echo", "mail", "ask", "draw"]);
+    daemon.move_board();
+    while fake.clock.sleeping() == 0 {
+        tokio::task::yield_now().await;
+    }
+    let listed = program.ask(2, "tools/list", json!({})).await;
+    fake.clock.advance(TELL_EVERY);
     let pong = program.ask(3, "ping", json!({})).await;
+    assert_eq!(names(&listed), ["echo", "mail", "ask", "draw"]);
     assert_eq!(pong["id"], 3, "the program was told after it listed the tools it is served: {pong}");
+}
+
+/// Five sessions, each with its own tools, which a test can change one at a time; each listing
+/// is counted, the daemon's own peeks among them.
+struct Five {
+    tools: Mutex<Vec<ToolListing>>,
+    looked: Mutex<Vec<usize>>,
+}
+
+const FIVE: [&str; 5] = ["s-quiet-heron", "s-bold-finch", "s-calm-otter", "s-swift-wren", "s-dark-pike"];
+
+fn five_credential(n: usize) -> String {
+    format!("{n:032x}")
+}
+
+fn which(session: &SessionId) -> usize {
+    FIVE.iter().position(|name| *name == session.as_str()).unwrap()
+}
+
+impl Five {
+    fn looked(&self) -> Vec<usize> {
+        self.looked.lock().unwrap().clone()
+    }
+
+    /// Waits until every session's listing has been read more often than `before`.
+    async fn looked_past(&self, before: &[usize]) {
+        while self.looked().iter().zip(before).any(|(now, then)| now <= then) {
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+impl Speakers for Five {
+    fn speaker(&self, credential: &str) -> Option<SessionId> {
+        (0..FIVE.len()).find(|n| five_credential(*n) == credential).map(|n| SessionId::parse(FIVE[n]).unwrap())
+    }
+}
+
+impl McpTools for Five {
+    fn list(&self, caller: &SessionId) -> ToolListing {
+        self.looked.lock().unwrap()[which(caller)] += 1;
+        self.tools.lock().unwrap()[which(caller)].clone()
+    }
+
+    fn call(&self, _caller: &SessionId, tool: &ToolId, _input: Value) -> BoxFuture<'_, Answer> {
+        let refused = Refusal { kind: RefusalKind::Unreachable, why: format!("nothing answers {tool}") };
+        Box::pin(async move { Answer::Refused(refused) })
+    }
+}
+
+// traces: D2 test "Five helpers see 100 board changes and make no `tools/list` call"
+// traces: D8 keep "A change anywhere else never reaches the helper"
+#[tokio::test(flavor = "multi_thread")]
+async fn five_helpers_hear_nothing_of_board_changes_and_one_sessions_change_reaches_only_its_helper() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = socket_in(&dir);
+    let five = Arc::new(Five { tools: Mutex::new(vec![listing(&["echo"]); 5]), looked: Mutex::new(vec![0; 5]) });
+    let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
+    let mut server = Server::new(BuildId::new("build-7"), APP.to_owned(), five.clone());
+    server.stream(watching);
+    server.mcp(five.clone());
+    let at = socket.clone();
+    let _serving = tokio::spawn(async move { server.serve(&at).await.unwrap() });
+    while tokio::net::UnixStream::connect(&socket).await.is_err() {
+        tokio::task::yield_now().await;
+    }
+    let mut programs: Vec<Program> = (0..5).map(|n| Program::launch_as(&socket, &five_credential(n))).collect();
+    for program in &mut programs {
+        program.start().await;
+        program.ask(1, "tools/list", json!({})).await;
+    }
+    five.looked_past(&[1; 5]).await;
+
+    for revision in 2..=101 {
+        let before = five.looked();
+        board.send_modify(|board| board.revision = revision);
+        five.looked_past(&before).await;
+    }
+    five.tools.lock().unwrap()[2] = listing(&["echo", "mail"]);
+    board.send_modify(|board| board.revision += 1);
+
+    assert!(is_list_changed(&programs[2].read().await));
+    assert_eq!(names(&programs[2].ask(2, "tools/list", json!({})).await), ["echo", "mail"]);
+    for (n, program) in programs.iter_mut().enumerate() {
+        let pong = program.ask(3, "ping", json!({})).await;
+        assert_eq!(pong["id"], 3, "helper {n} told its program something more: {pong}");
+    }
 }
 
 // traces: D8 not "a forwarded call's link failure reaching the caller as its own daemon being down"
@@ -320,7 +427,7 @@ type Asked = Arc<Mutex<Vec<(SessionId, PermissionsJudgeInput)>>>;
 /// with the questions it was asked.
 async fn gate(socket: &Path, verdict: Option<ProgramJudgmentVerdict>) -> (JoinHandle<()>, Asked) {
     let asked = Asked::default();
-    let mut server = Server::new(BuildId::new("build-7"), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new("build-7"), APP.to_owned(), Arc::new(OneSpeaker));
     let record = asked.clone();
     server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
         record.lock().unwrap().push((caller, input));

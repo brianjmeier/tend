@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
@@ -13,7 +14,7 @@ use serde_json::{Value, json};
 use tend_client::{Client, ClientError};
 use tend_sdk::testing::FakeMcpTools;
 use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
-use tend_serve::{BuildId, Listings, Server, Snapshot, Speakers};
+use tend_serve::{BuildId, Collection, Listings, PAGE, Server, Snapshot, Speakers};
 use tend_wire::r#gen::types::{Empty, HostReleaseInput, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_wire::r#gen::{host, permissions};
 use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId};
@@ -23,6 +24,12 @@ use tokio::task::JoinHandle;
 
 const BUILD: &str = "build-7";
 const CREDENTIAL: &str = "0123456789abcdef0123456789abcdef";
+const APP: &str = "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0";
+
+/// The person's app, with the credential its daemon minted for it.
+fn app(socket: &Path) -> Client {
+    Client::for_app(socket, APP).unwrap()
+}
 
 /// A daemon served on a socket in its own temp folder, stopped when dropped.
 struct Daemon {
@@ -113,7 +120,7 @@ struct Mcp {
 async fn mcp_daemon(tools: &[&str]) -> Mcp {
     let tools = Changing::serving(tools);
     let (board, watching) = watch::channel(board(1));
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.stream(watching);
     let listings = server.mcp(tools.clone());
     Mcp { daemon: serve(server).await, tools, listings, board }
@@ -150,9 +157,9 @@ struct Lines {
 }
 
 impl Lines {
-    async fn open(socket: &Path, path: &str) -> Lines {
+    async fn open(socket: &Path, path: &str, credential: &str) -> Lines {
         let request =
-            Request::get(path).header("host", "tend.local").header("authorization", format!("Bearer {CREDENTIAL}")).body(Full::new(Bytes::new())).unwrap();
+            Request::get(path).header("host", "tend.local").header("authorization", format!("Bearer {credential}")).body(Full::new(Bytes::new())).unwrap();
         let response = send(socket, request).await;
         assert_eq!(response.status(), StatusCode::OK);
         Lines { body: response.into_body(), buffer: Vec::new() }
@@ -180,25 +187,25 @@ fn version(listed: &Value) -> String {
 
 #[tokio::test]
 async fn a_procedure_the_root_registers_answers_its_generated_input() {
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|input: HostReleaseInput| async move {
         assert_eq!(input.station_id, "home");
         Ok(Empty {})
     });
     let daemon = serve(server).await;
 
-    let answer = Client::new(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap();
+    let answer = app(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap();
 
     assert_eq!(answer, Empty {});
 }
 
 #[tokio::test]
 async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|_: HostReleaseInput| async move { Err(Refusal { kind: RefusalKind::Gone, why: "home released already".to_owned() }) });
     let daemon = serve(server).await;
 
-    let refused = Client::new(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
+    let refused = app(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
 
     match refused {
         ClientError::Refused { code, message } => {
@@ -211,11 +218,11 @@ async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
 
 #[tokio::test]
 async fn an_input_with_a_field_its_procedure_does_not_name_is_refused() {
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|_: HostReleaseInput| async move { Ok(Empty {}) });
     let daemon = serve(server).await;
 
-    let (status, refusal) = post(&daemon.socket, "/v1/rpc/host.release", None, json!({ "stationId": "home", "force": true })).await;
+    let (status, refusal) = post(&daemon.socket, "/v1/rpc/host.release", Some(APP), json!({ "stationId": "home", "force": true })).await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(refusal["error"]["code"], "invalid");
@@ -224,16 +231,16 @@ async fn an_input_with_a_field_its_procedure_does_not_name_is_refused() {
 
 #[tokio::test]
 async fn a_procedure_nothing_serves_is_refused_by_its_name() {
-    let daemon = serve(Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker))).await;
+    let daemon = serve(Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker))).await;
 
-    let refused = Client::new(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
+    let refused = app(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
 
     assert!(refused.to_string().contains("host.release"), "{refused}");
 }
 
 #[tokio::test]
 async fn health_names_the_build_the_daemon_runs() {
-    let daemon = serve(Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker))).await;
+    let daemon = serve(Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker))).await;
 
     let health = Client::new(&daemon.socket).health().await.unwrap();
 
@@ -244,10 +251,10 @@ async fn health_names_the_build_the_daemon_runs() {
 #[tokio::test]
 async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
     let (moves, watching) = watch::channel(board(3));
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.stream(watching);
     let daemon = serve(server).await;
-    let mut stream = Client::new(&daemon.socket).board().await.unwrap();
+    let mut stream = app(&daemon.socket).board().await.unwrap();
 
     assert_eq!(stream.next().await.unwrap().unwrap().revision, 3);
     moves.send(board(4)).unwrap();
@@ -260,10 +267,10 @@ async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
 #[tokio::test]
 async fn a_board_stream_resumed_from_a_revision_sends_only_the_boards_after_it() {
     let (moves, watching) = watch::channel(board(3));
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.stream(watching);
     let daemon = serve(server).await;
-    let mut lines = Lines::open(&daemon.socket, "/v1/board/stream?from=3").await;
+    let mut lines = Lines::open(&daemon.socket, "/v1/board/stream?from=3", APP).await;
     assert_eq!(lines.next().await["type"], "hello");
 
     moves.send(board(4)).unwrap();
@@ -288,18 +295,25 @@ async fn a_sessions_listing_carries_a_version_that_moves_with_its_tools() {
     assert_eq!(names(&moved), ["echo", "mail"]);
 }
 
-// traces: D2 keep "a change (reconnect, or a handover onto a build with other tools) reaches the helper"
+// traces: D2 keep "a session is told `tools/list_changed` only when its own list changes"
 #[tokio::test]
-async fn the_changes_feed_names_the_new_version_on_the_board_change_that_brings_it() {
+async fn the_changes_feed_names_a_new_version_only_when_the_sessions_own_listing_changes() {
     let mcp = mcp_daemon(&["echo"]).await;
-    let mut feed = Lines::open(&mcp.daemon.socket, "/v1/mcp/changes").await;
+    let mut feed = Lines::open(&mcp.daemon.socket, "/v1/mcp/changes", CREDENTIAL).await;
     let before = feed.next().await["version"].clone();
+    for revision in 2..=4 {
+        let peeks = mcp.tools.now().listed().len();
+        mcp.board.send(board(revision)).unwrap();
+        while mcp.tools.now().listed().len() == peeks {
+            tokio::task::yield_now().await;
+        }
+    }
 
     mcp.tools.become_(&["echo", "mail"]);
-    mcp.board.send(board(2)).unwrap();
+    mcp.board.send(board(5)).unwrap();
 
     let after = feed.next().await["version"].clone();
-    assert_ne!(before, after);
+    assert_ne!(before, after, "a board change that left the tools alone was named");
     assert_eq!(after.as_str().unwrap(), version(&rpc(&mcp.daemon.socket, 1, "tools/list", json!({})).await));
 }
 
@@ -310,7 +324,7 @@ async fn the_daemons_own_reads_of_a_listing_never_count_as_the_programs_listing(
     let heron = session("s-quiet-heron");
     rpc(&mcp.daemon.socket, 1, "tools/list", json!({})).await;
     mcp.tools.become_(&["echo", "mail"]);
-    let mut feed = Lines::open(&mcp.daemon.socket, "/v1/mcp/changes").await;
+    let mut feed = Lines::open(&mcp.daemon.socket, "/v1/mcp/changes", CREDENTIAL).await;
 
     feed.next().await;
     rpc(&mcp.daemon.socket, 2, "tools/call", json!({ "name": "echo", "arguments": {} })).await;
@@ -378,11 +392,102 @@ async fn an_mcp_message_without_a_credential_a_session_holds_is_refused() {
     let message = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
 
     let (unnamed, _) = post(&mcp.daemon.socket, "/v1/mcp", None, message.clone()).await;
-    let (unheld, _) = post(&mcp.daemon.socket, "/v1/mcp", Some("ffffffffffffffffffffffffffffffff"), message).await;
+    let (unheld, _) = post(&mcp.daemon.socket, "/v1/mcp", Some("ffffffffffffffffffffffffffffffff"), message.clone()).await;
+    let (the_app, _) = post(&mcp.daemon.socket, "/v1/mcp", Some(APP), message).await;
 
     assert_eq!(unnamed, StatusCode::UNAUTHORIZED);
     assert_eq!(unheld, StatusCode::UNAUTHORIZED);
+    assert_eq!(the_app, StatusCode::UNAUTHORIZED, "the app is no session");
     assert!(mcp.tools.now().listed().is_empty());
+}
+
+// traces: D2 keep "A `tools/call` names a tool in that session's current listing or is refused `Unknown`"
+#[tokio::test]
+async fn a_call_naming_a_tool_the_listing_does_not_hold_is_refused_unknown_and_never_run() {
+    let mcp = mcp_daemon(&["echo"]).await;
+
+    let reply = rpc(&mcp.daemon.socket, 1, "tools/call", json!({ "name": "mail", "arguments": {} })).await;
+
+    assert_eq!(reply["result"]["isError"], true);
+    let answer: Answer = serde_json::from_value(reply["result"]["structuredContent"].clone()).unwrap();
+    let Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, why }) = answer else { panic!("{reply}") };
+    assert_eq!(closest, ["echo"]);
+    assert!(why.contains("mail"), "{why}");
+    assert!(mcp.tools.now().called().is_empty(), "a name the listing does not hold reached the tools");
+}
+
+// traces: D2 keep "Procedures and the board stream answer only the app's credential"
+#[tokio::test]
+async fn procedures_and_the_board_stream_answer_only_the_apps_credential() {
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let released = Arc::new(Mutex::new(0));
+    let count = released.clone();
+    server.handle::<host::Release>(move |_: HostReleaseInput| {
+        *count.lock().unwrap() += 1;
+        async move { Ok(Empty {}) }
+    });
+    server.stream(watch::channel(board(1)).1);
+    let daemon = serve(server).await;
+    let release = HostReleaseInput { station_id: "home".to_owned() };
+
+    for caller in [Client::new(&daemon.socket), Client::for_session(&daemon.socket, CREDENTIAL).unwrap()] {
+        let procedure = caller.call::<host::Release>(&release).await.unwrap_err();
+        let board = caller.board().await.err().unwrap();
+        for refused in [procedure, board] {
+            assert!(matches!(&refused, ClientError::Refused { code: Some(code), .. } if code == "denied"), "{refused}");
+        }
+    }
+    assert_eq!(*released.lock().unwrap(), 0, "a caller other than the app reached a procedure");
+
+    app(&daemon.socket).call::<host::Release>(&release).await.unwrap();
+    assert!(app(&daemon.socket).board().await.is_ok());
+    assert_eq!(*released.lock().unwrap(), 1);
+}
+
+/// 1,000 ended sessions, as `sessions.archived` will serve them, at a revision a test moves.
+struct Ended {
+    revision: Arc<AtomicU64>,
+    rows: Vec<Value>,
+}
+
+impl Collection for Ended {
+    fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
+    }
+
+    fn items(&self, from: usize, limit: usize) -> Vec<Value> {
+        self.rows.iter().skip(from).take(limit).cloned().collect()
+    }
+}
+
+// traces: D2 test "No procedure answers a growing collection whole on every call"
+#[tokio::test]
+async fn a_growing_collection_answers_its_revision_unchanged_to_a_caller_at_it_and_pages_the_rest() {
+    let revision = Arc::new(AtomicU64::new(7));
+    let rows = (0..1_000).map(|n| json!({ "id": format!("s-ended-{n}"), "callsign": "quiet heron", "history": "x".repeat(200) })).collect();
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    server.collection("sessions.archived", Ended { revision: revision.clone(), rows });
+    let daemon = serve(server).await;
+    let ask = |asked: Value| post(&daemon.socket, "/v1/rpc/sessions.archived", Some(APP), asked);
+
+    let (_, first) = ask(json!({})).await;
+    let (_, second) = ask(json!({ "revision": 7, "from": 100 })).await;
+    let (_, last) = ask(json!({ "revision": 7, "from": 900 })).await;
+    let (_, again) = ask(json!({ "revision": 7 })).await;
+    revision.store(8, Ordering::Relaxed);
+    let (_, moved) = ask(json!({ "revision": 7 })).await;
+    let (stray, _) = ask(json!({ "revision": 7, "all": true })).await;
+    let (stranger, _) = post(&daemon.socket, "/v1/rpc/sessions.archived", Some(CREDENTIAL), json!({})).await;
+
+    assert_eq!((first["revision"].as_u64(), first["items"].as_array().unwrap().len(), first["next"].as_u64()), (Some(7), PAGE, Some(100)));
+    assert_eq!(second["items"][0]["id"], "s-ended-100");
+    assert_eq!(second["next"], 200);
+    assert_eq!((last["items"].as_array().unwrap().len(), &last["next"]), (100, &Value::Null), "{}", last["next"]);
+    assert_eq!(again, json!({ "revision": 7, "unchanged": true }));
+    assert!(serde_json::to_vec(&again).unwrap().len() < 1024);
+    assert_eq!((moved["revision"].as_u64(), moved["items"][0]["id"].as_str()), (Some(8), Some("s-ended-0")));
+    assert_eq!(stray, StatusCode::BAD_REQUEST);
+    assert_eq!(stranger, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -435,7 +540,7 @@ fn bash() -> PermissionsJudgeInput {
 /// A daemon serving `permissions.judge` as the calling session, with the calls it ran.
 async fn judging() -> (Daemon, Arc<Mutex<Vec<(SessionId, PermissionsJudgeInput)>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     let record = asked.clone();
     server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
         let answer = judged(&input);
@@ -460,9 +565,10 @@ async fn a_session_procedure_refuses_a_caller_no_session_holds() {
     let (daemon, asked) = judging().await;
 
     let unnamed = Client::new(&daemon.socket).call::<permissions::Judge>(&bash()).await.unwrap_err();
+    let the_app = app(&daemon.socket).call::<permissions::Judge>(&bash()).await.unwrap_err();
     let stranger = Client::for_session(&daemon.socket, "ffffffffffffffffffffffffffffffff").unwrap().call::<permissions::Judge>(&bash()).await.unwrap_err();
 
-    for refused in [unnamed, stranger] {
+    for refused in [unnamed, the_app, stranger] {
         assert!(matches!(&refused, ClientError::Refused { code: Some(code), .. } if code == "denied"), "{refused}");
     }
     assert!(asked.lock().unwrap().is_empty(), "a caller no session holds reached the handler");

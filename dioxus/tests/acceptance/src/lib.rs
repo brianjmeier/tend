@@ -12,6 +12,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use futures::FutureExt;
 use futures::future::BoxFuture;
 use tempfile::TempDir;
 use tend_client::Client;
@@ -19,7 +20,7 @@ use tend_link::FakePipe;
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_world::{FakeWorld, Install, MachineId, ManualClock, SeqIds, World};
+use tend_world::{FakeWorld, Files, Install, MachineId, ManualClock, SeqIds, World};
 
 /// A known-issues group by its heading: `"1"` to `"33"`, or `"A"` to `"F"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -147,9 +148,14 @@ impl Daemons<'_> {
         self.daemons.get(at).unwrap_or_else(|| panic!("this scenario has {} daemon(s), not {}", self.daemons.len(), at + 1))
     }
 
-    /// The person's client for daemon `at`, as the app on that machine holds it.
+    /// The person's client for daemon `at`, as the app on that machine holds it: with the
+    /// credential that daemon wrote beside its socket.
     pub fn client(&self, at: usize) -> Client {
-        Client::new(self.daemon(at).on.install.socket.clone())
+        let on = &self.daemon(at).on;
+        let file = on.install.socket.with_file_name(tend_daemon::APP_CREDENTIAL);
+        let read = on.world.files.read(&file).now_or_never().unwrap_or_else(|| panic!("{} is read at once", file.display()));
+        let credential = read.unwrap_or_else(|error| panic!("the daemon wrote no app credential at {}: {error}", file.display()));
+        Client::for_app(on.install.socket.clone(), &String::from_utf8_lossy(&credential)).unwrap_or_else(|error| panic!("{error}"))
     }
 
     /// Daemon `at`'s fake program: every session that daemon launches runs on it, and the next prompt

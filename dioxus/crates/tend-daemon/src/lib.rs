@@ -58,7 +58,14 @@ pub enum ComposeFault {
     Stopped(String),
     #[error("the rule table is refused: {}", .0.why)]
     Rules(Refusal),
+    #[error("cannot write the app's credential: {0}")]
+    Credential(std::io::Error),
 }
+
+/// The file beside the daemon's socket that holds the credential the person's app sends.
+/// shortcut: a file any process of the person can read, until A6's connect hands the app its
+/// credential when it starts the daemon.
+pub const APP_CREDENTIAL: &str = "app-credential";
 
 /// A composed daemon, serving on its install's socket. Dropping it stops serving.
 pub struct Daemon {
@@ -88,15 +95,17 @@ impl Drop for Daemon {
 /// once the socket takes connections.
 ///
 /// # Errors
-/// The socket cannot be bound.
+/// The app's credential cannot be written, or the socket cannot be bound.
 pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon, ComposeFault> {
+    let app = w.ids.mint().to_string();
+    w.files.write_atomic(&install.socket.with_file_name(APP_CREDENTIAL), app.clone().into()).await.map_err(ComposeFault::Credential)?;
     let tools = tools_of(&parts.toolsets);
     let sessions = Sessions::new(w.clone(), &install, &parts);
     let ports = Ports { admit: parts.admit, judge: parts.judge, sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
     let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), rules, ports);
 
-    let mut server = Server::new(parts.build, sessions.clone());
+    let mut server = Server::new(parts.build, app, sessions.clone());
     server.stream(sessions.board());
     server.mcp(Arc::new(SessionTools { runtime, tools, sessions: sessions.clone() }));
     let s = sessions.clone();
