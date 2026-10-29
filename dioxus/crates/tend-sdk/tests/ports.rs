@@ -167,6 +167,17 @@ async fn a_held_judge_answers_each_call_only_when_the_test_answers_its_check() {
 }
 
 #[test]
+fn a_held_checker_answers_a_waiting_call_only_when_the_test_answers_its_check() {
+    let checker = FakeChecker::held();
+    let allow = Verdict::Allow { by: Hand::Person };
+    let mut waiting = checker.check(gated("check-1"));
+    assert_eq!((&mut waiting).now_or_never(), None);
+
+    assert!(checker.answer(&"check-1".parse().unwrap(), allow.clone()));
+    assert_eq!(waiting.now_or_never(), Some(allow), "the answered call did not hear its verdict");
+}
+
+#[test]
 fn a_held_checkers_verdict_after_its_call_was_dropped_reaches_nobody() {
     let checker = FakeChecker::held();
 
