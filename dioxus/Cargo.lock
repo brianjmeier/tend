@@ -5443,14 +5443,11 @@ dependencies = [
 name = "tend-helper"
 version = "0.0.0"
 dependencies = [
- "bytes",
  "clap",
  "futures",
- "http-body-util",
- "hyper",
- "hyper-util",
  "serde_json",
  "tempfile",
+ "tend-client",
  "tend-sdk",
  "tend-serve",
  "tend-wire",

@@ -7,10 +7,13 @@ use std::time::Duration;
 use clap::Parser;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
-use tend_helper::{Daemon, HOOK_BLOCKS, Job, hook, mcp};
+use tend_client::Client;
+use tend_helper::{HOOK_PATIENCE, Hooked, Job, hook, mcp};
 use tend_sdk::testing::FakeMcpTools;
 use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Server, Snapshot, Speakers};
+use tend_wire::r#gen::permissions;
+use tend_wire::r#gen::types::{PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId};
 use tend_world::{FakeWorld, World};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines};
@@ -127,7 +130,7 @@ impl Program {
         let world: World = fake.world.clone();
         let (to_helper, helper_in) = tokio::io::duplex(1 << 16);
         let (helper_out, from_helper) = tokio::io::duplex(1 << 16);
-        let daemon = Daemon::new(socket.to_owned(), CREDENTIAL).unwrap();
+        let daemon = Client::for_session(socket, CREDENTIAL).unwrap();
         let helper = tokio::spawn(async move { mcp(daemon, helper_in, helper_out, world).await.unwrap() });
         // Time passes only where the helper waits to redial.
         let clock = fake.clock.clone();
@@ -300,7 +303,7 @@ async fn a_message_from_a_credential_no_session_holds_is_refused_in_the_daemons_
     let daemon = FakeDaemon::up(&socket_in(&dir), &["echo"]).await;
     let (to_helper, helper_in) = tokio::io::duplex(1 << 12);
     let (helper_out, from_helper) = tokio::io::duplex(1 << 12);
-    let stranger = Daemon::new(daemon.socket.clone(), "ffffffffffffffffffffffffffffffff").unwrap();
+    let stranger = Client::for_session(&daemon.socket, "ffffffffffffffffffffffffffffffff").unwrap();
     let _helper = tokio::spawn(mcp(stranger, helper_in, helper_out, FakeWorld::new().world));
     let mut program =
         Program { to_helper, from_helper: BufReader::new(from_helper).lines(), _helper: tokio::spawn(async {}), _ticking: tokio::spawn(async {}) };
@@ -311,20 +314,179 @@ async fn a_message_from_a_credential_no_session_holds_is_refused_in_the_daemons_
     assert!(refused["error"]["message"].as_str().unwrap().contains("credential"), "{refused}");
 }
 
+type Asked = Arc<Mutex<Vec<(SessionId, PermissionsJudgeInput)>>>;
+
+/// A daemon whose gate answers `verdict` to every command, or never answers when there is none,
+/// with the questions it was asked.
+async fn gate(socket: &Path, verdict: Option<ProgramJudgmentVerdict>) -> (JoinHandle<()>, Asked) {
+    let asked = Asked::default();
+    let mut server = Server::new(BuildId::new("build-7"), Arc::new(OneSpeaker));
+    let record = asked.clone();
+    server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
+        record.lock().unwrap().push((caller, input));
+        let verdict = verdict.clone();
+        async move {
+            match verdict {
+                Some(verdict) => Ok(ProgramJudgment { verdict, reason: "checker".to_owned(), text: "Not in this worktree.".to_owned(), stops_turn: false }),
+                None => futures::future::pending::<Result<ProgramJudgment, Refusal>>().await,
+            }
+        }
+    });
+    let at = socket.to_owned();
+    let serving = tokio::spawn(async move { server.serve(&at).await.unwrap() });
+    while tokio::net::UnixStream::connect(socket).await.is_err() {
+        tokio::task::yield_now().await;
+    }
+    (serving, asked)
+}
+
+const BASH: &str = r#"{"session_id":"abc","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"rm -rf build"},"cwd":"/work/tend"}"#;
+
+async fn hook_as(socket: &Path, credential: &str, program: &str, stdin: &str) -> Hooked {
+    hook(socket.to_owned(), credential, program, stdin, &FakeWorld::new().world).await
+}
+
+fn blocked(hooked: &Hooked) -> bool {
+    matches!(hooked, Hooked::Blocked(words) if words.contains("blocked")) && hooked.status() == 2
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hook_asks_the_gate_as_its_session_and_lets_an_allowed_command_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_gate, asked) = gate(&socket_in(&dir), Some(ProgramJudgmentVerdict::Allowed)).await;
+
+    let hooked = hook_as(&socket_in(&dir), CREDENTIAL, "claude-code", BASH).await;
+
+    assert_eq!(hooked, Hooked::Allowed);
+    assert_eq!(hooked.status(), 0);
+    let asked = asked.lock().unwrap().clone();
+    let question = PermissionsJudgeInput {
+        door: "claude-code".to_owned(),
+        tool: "Bash".to_owned(),
+        input: json!({ "command": "rm -rf build" }),
+        cwd: Some("/work/tend".to_owned()),
+    };
+    assert_eq!(asked, [(session(), question)]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_the_gate_does_not_allow_is_denied_in_the_gates_words() {
+    for verdict in [ProgramJudgmentVerdict::Refused, ProgramJudgmentVerdict::Unavailable, ProgramJudgmentVerdict::Pending] {
+        let dir = tempfile::tempdir().unwrap();
+        let (_gate, _) = gate(&socket_in(&dir), Some(verdict.clone())).await;
+
+        let hooked = hook_as(&socket_in(&dir), CREDENTIAL, "claude-code", BASH).await;
+
+        let Hooked::Denied(answer) = &hooked else { panic!("{verdict:?} answered {hooked:?}") };
+        let answer: Value = serde_json::from_str(answer).unwrap();
+        assert_eq!(answer["hookSpecificOutput"]["permissionDecision"], "deny");
+        assert_eq!(answer["hookSpecificOutput"]["permissionDecisionReason"], "Not in this worktree.");
+        assert_eq!(hooked.status(), 0, "Claude Code reads a deny only from a hook that exits 0");
+    }
+}
+
 // traces: D8 not "a hook that lets a command through when it can't reach the gate"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hook_blocks_a_command_when_no_daemon_answers_its_socket() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let hooked = hook_as(&socket_in(&dir), CREDENTIAL, "claude-code", BASH).await;
+
+    assert!(blocked(&hooked), "{hooked:?}");
+}
+
+// traces: D8 not "a hook that lets a command through when it can't reach the gate"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hook_blocks_a_command_when_the_socket_drops_while_the_gate_judges() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = tokio::net::UnixListener::bind(socket_in(&dir)).unwrap();
+    let dropping = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut read = [0; 64];
+        let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut read).await;
+    });
+
+    let hooked = hook_as(&socket_in(&dir), CREDENTIAL, "claude-code", BASH).await;
+
+    dropping.await.unwrap();
+    assert!(blocked(&hooked), "{hooked:?}");
+}
+
+// traces: D8 not "a hook that lets a command through when it can't reach the gate"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hook_blocks_a_command_when_the_gate_is_past_its_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_gate, asked) = gate(&socket_in(&dir), None).await;
+    let fake = FakeWorld::new();
+    let world = fake.world.clone();
+    let socket = socket_in(&dir);
+    let hooking = tokio::spawn(async move { hook(socket, CREDENTIAL, "claude-code", BASH, &world).await });
+    while fake.clock.sleeping() == 0 || asked.lock().unwrap().is_empty() {
+        tokio::task::yield_now().await;
+    }
+
+    fake.clock.advance(HOOK_PATIENCE);
+
+    let hooked = hooking.await.unwrap();
+    assert!(blocked(&hooked), "{hooked:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hook_blocks_a_command_for_a_credential_no_session_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_gate, asked) = gate(&socket_in(&dir), Some(ProgramJudgmentVerdict::Allowed)).await;
+
+    let stranger = hook_as(&socket_in(&dir), "ffffffffffffffffffffffffffffffff", "claude-code", BASH).await;
+    let nobody = hook_as(&socket_in(&dir), "", "claude-code", BASH).await;
+
+    assert!(blocked(&stranger), "{stranger:?}");
+    assert!(blocked(&nobody), "{nobody:?}");
+    assert!(asked.lock().unwrap().is_empty());
+}
+
+// traces: D8 not "KI-28: stray input dropped"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hook_blocks_a_command_it_cannot_read_or_a_program_it_does_not_speak() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_gate, asked) = gate(&socket_in(&dir), Some(ProgramJudgmentVerdict::Allowed)).await;
+
+    for (program, stdin) in [("claude-code", "rm -rf build"), ("claude-code", r#"{"tool_input":{"command":"ls"}}"#), ("codex", BASH)] {
+        let hooked = hook_as(&socket_in(&dir), CREDENTIAL, program, stdin).await;
+        assert!(blocked(&hooked), "{program} {stdin}: {hooked:?}");
+    }
+    assert!(asked.lock().unwrap().is_empty());
+}
+
 #[test]
-fn the_hook_blocks_a_command_whenever_it_cannot_ask_the_gate() {
-    assert_eq!(Job::try_parse_from(["tend-helper", "hook", "claude-code"]).unwrap(), Job::Hook { program: "claude-code".to_owned() });
-    assert_eq!(HOOK_BLOCKS, 2, "Claude Code blocks a command only on exit status 2");
-    assert!(hook("claude-code").contains("blocked"));
+fn the_helpers_hook_exits_two_so_its_program_blocks_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut helper = std::process::Command::new(env!("CARGO_BIN_EXE_tend-helper"))
+        .args(["hook", "--socket"])
+        .arg(socket_in(&dir))
+        .arg("claude-code")
+        .env("TEND_SESSION_TOKEN", CREDENTIAL)
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut helper.stdin.take().unwrap(), BASH.as_bytes()).unwrap();
+
+    let ran = helper.wait_with_output().unwrap();
+
+    assert_eq!(ran.status.code(), Some(2), "Claude Code blocks a command only on exit status 2");
+    assert!(String::from_utf8_lossy(&ran.stderr).contains("blocked"));
 }
 
 // traces: D8 not "KI-28: stray input dropped"
 #[test]
 fn a_stray_argument_is_refused_not_dropped() {
     assert!(Job::try_parse_from(["tend-helper", "mcp", "--socket", "/tmp/d.sock", "--session", "s-quiet-heron"]).is_err());
-    assert!(Job::try_parse_from(["tend-helper", "hook", "claude-code", "Bash"]).is_err());
+    assert!(Job::try_parse_from(["tend-helper", "hook", "--socket", "/tmp/d.sock", "claude-code", "Bash"]).is_err());
     assert_eq!(Job::try_parse_from(["tend-helper", "mcp", "--socket", "/tmp/d.sock"]).unwrap(), Job::Mcp { socket: PathBuf::from("/tmp/d.sock") });
+    assert_eq!(
+        Job::try_parse_from(["tend-helper", "hook", "--socket", "/tmp/d.sock", "claude-code"]).unwrap(),
+        Job::Hook { socket: PathBuf::from("/tmp/d.sock"), program: "claude-code".to_owned() }
+    );
 }
 
 // traces: D8 not "`call`, `action` and `diagnose` commands"

@@ -1,25 +1,21 @@
 //! D8 helper: the small binary every program launches by absolute path. `mcp` is a standard stdio
 //! MCP server that relays each message to the daemon's MCP endpoint (D2) as the session its
-//! credential names, redialling a dropped socket so the program never sees a restart or a
-//! handover. `hook` answers block whenever the gate cannot answer. The helper decides nothing:
-//! the daemon answers every message.
+//! credential names, redialling a dropped socket so the program keeps its MCP session across a
+//! daemon restart. `hook` asks the gate (D28) about each of the program's commands and blocks it
+//! whenever the gate cannot answer. The helper decides nothing: the daemon answers every message.
 
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use bytes::Bytes;
 use clap::Parser;
-use http_body_util::{BodyExt, Full};
-use hyper::body::{Body, Incoming};
-use hyper::header::{AUTHORIZATION, HeaderValue, InvalidHeaderValue};
-use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
+use tend_client::{Client, ClientError, McpPosted};
+use tend_wire::r#gen::permissions;
+use tend_wire::r#gen::types::{PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
 use tend_world::World;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
@@ -32,85 +28,76 @@ pub enum Job {
         #[arg(long)]
         socket: PathBuf,
     },
-    /// Runs before each of the program's commands; blocks it whenever the gate cannot answer.
-    Hook { program: String },
+    /// Asks the gate about one of the program's commands, as the session `TEND_SESSION_TOKEN`
+    /// names; blocks it whenever the gate cannot answer.
+    Hook {
+        #[arg(long)]
+        socket: PathBuf,
+        program: String,
+    },
 }
 
-/// The exit status that tells a program its hook blocked the command.
-pub const HOOK_BLOCKS: u8 = 2;
+/// How long the hook waits for the gate before it blocks the command.
+pub const HOOK_PATIENCE: Duration = Duration::from_secs(140);
 
-/// The words a blocked command carries back to its program.
-// shortcut: the wire has no procedure that asks the gate yet, so every command is blocked; the hook asks D28 once the wire carries it.
-pub fn hook(program: &str) -> String {
-    format!("Tend could not judge this {program} command, so it was blocked: the gate cannot be asked from this build.")
+/// The programs whose hook input and answer the helper speaks.
+const DOORS: &[&str] = &["claude-code"];
+
+/// What the hook tells its program.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Hooked {
+    /// The gate allowed the command.
+    Allowed,
+    /// The gate did not allow it: the program's own deny, carrying the gate's words, for stdout.
+    Denied(String),
+    /// The gate could not answer, in words for stderr.
+    Blocked(String),
 }
 
-/// The daemon's MCP endpoint, reached as one session.
-pub struct Daemon {
-    socket: PathBuf,
-    bearer: HeaderValue,
-}
-
-impl Daemon {
-    /// The endpoint behind `socket`, as the session `credential` names.
-    ///
-    /// # Errors
-    /// The credential cannot ride in a header.
-    pub fn new(socket: PathBuf, credential: &str) -> Result<Daemon, InvalidHeaderValue> {
-        Ok(Daemon { socket, bearer: HeaderValue::from_str(&format!("Bearer {credential}"))? })
-    }
-
-    async fn send(&self, method: Method, path: &str, body: Bytes) -> Result<Response<Incoming>, Dropped> {
-        let stream = UnixStream::connect(&self.socket).await.map_err(|_| Dropped::Unreached)?;
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.map_err(|_| Dropped::Unreached)?;
-        tokio::spawn(connection);
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header("host", "tend.local")
-            .header(AUTHORIZATION, self.bearer.clone())
-            .body(Full::new(body))
-            .map_err(|_| Dropped::Unreached)?;
-        sender.send_request(request).await.map_err(|error| Dropped::Midway(error.to_string()))
-    }
-
-    async fn post(&self, message: &str) -> Result<Posted, Dropped> {
-        let response = self.send(Method::POST, "/v1/mcp", Bytes::from(message.to_owned())).await?;
-        let status = response.status();
-        let body = response.into_body().collect().await.map_err(|error| Dropped::Midway(error.to_string()))?.to_bytes();
-        Ok(match status {
-            StatusCode::OK => Posted::Reply(body),
-            StatusCode::ACCEPTED => Posted::Accepted,
-            _ => Posted::Refused(refusal_words(&body)),
-        })
-    }
-
-    async fn changes(&self) -> Result<Incoming, Dropped> {
-        let response = self.send(Method::GET, "/v1/mcp/changes", Bytes::new()).await?;
-        if response.status() != StatusCode::OK {
-            return Err(Dropped::Unreached);
+impl Hooked {
+    /// The hook's exit status: 2 is the only one that blocks a command.
+    pub fn status(&self) -> u8 {
+        match self {
+            Hooked::Allowed | Hooked::Denied(_) => 0,
+            Hooked::Blocked(_) => 2,
         }
-        Ok(response.into_body())
     }
 }
 
-enum Posted {
-    Reply(Bytes),
-    Accepted,
-    Refused(String),
+/// Asks the gate behind `socket`, as the session `credential` names, about the command `program`
+/// describes on its hook's stdin. Anything that keeps the gate from answering blocks the command.
+pub async fn hook(socket: PathBuf, credential: &str, program: &str, stdin: &str, world: &World) -> Hooked {
+    match judge(socket, credential, program, stdin, world).await {
+        Ok(judgment) if judgment.verdict == ProgramJudgmentVerdict::Allowed => Hooked::Allowed,
+        Ok(judgment) => Hooked::Denied(
+            json!({ "hookSpecificOutput": { "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": judgment.text } })
+                .to_string(),
+        ),
+        Err(why) => Hooked::Blocked(format!("Tend could not judge this call, so it was blocked: {why}")),
+    }
 }
 
-/// Why a message did not reach the daemon: before it was sent, or after.
-enum Dropped {
-    Unreached,
-    Midway(String),
-}
-
-fn refusal_words(body: &[u8]) -> String {
-    serde_json::from_slice::<Value>(body)
-        .ok()
-        .and_then(|refusal| refusal.pointer("/error/message").and_then(Value::as_str).map(str::to_owned))
-        .unwrap_or_else(|| String::from_utf8_lossy(body).into_owned())
+async fn judge(socket: PathBuf, credential: &str, program: &str, stdin: &str, world: &World) -> Result<ProgramJudgment, String> {
+    if !DOORS.contains(&program) {
+        return Err(format!("the hook takes one program: {}.", DOORS.join(", ")));
+    }
+    if credential.is_empty() {
+        return Err("no session credential (TEND_SESSION_TOKEN); the hook speaks only for a Tend session.".to_owned());
+    }
+    let call = serde_json::from_str::<Value>(stdin).map_err(|error| format!("the program's hook input is not JSON: {error}"))?;
+    let tool = call.get("tool_name").and_then(Value::as_str).ok_or("the program's hook input names no tool.")?;
+    let input = PermissionsJudgeInput {
+        door: program.to_owned(),
+        tool: tool.to_owned(),
+        input: call.get("tool_input").filter(|input| !input.is_null()).cloned().unwrap_or_else(|| json!({})),
+        cwd: call.get("cwd").and_then(Value::as_str).map(str::to_owned),
+    };
+    let client = Client::for_session(socket, credential).map_err(|error| error.to_string())?;
+    let late = world.timers.sleep_until(world.clock.now() + HOOK_PATIENCE);
+    tokio::select! {
+        answer = client.call::<permissions::Judge>(&input) => answer.map_err(|error| error.to_string()),
+        () = late => Err(format!("the gate did not answer within {} seconds.", HOOK_PATIENCE.as_secs())),
+    }
 }
 
 /// What the program last listed and the daemon's latest version, so the helper tells the program
@@ -158,11 +145,11 @@ impl Backoff {
     }
 }
 
-/// Serves the program's MCP until it closes its end.
+/// Serves the program's MCP, as the session `daemon` speaks for, until the program closes its end.
 ///
 /// # Errors
 /// Reading the program's messages failed.
-pub async fn mcp(daemon: Daemon, from_program: impl AsyncRead + Unpin, to_program: impl AsyncWrite + Unpin + Send + 'static, world: World) -> io::Result<()> {
+pub async fn mcp(daemon: Client, from_program: impl AsyncRead + Unpin, to_program: impl AsyncWrite + Unpin + Send + 'static, world: World) -> io::Result<()> {
     let daemon = Arc::new(daemon);
     let listed = Arc::new(Mutex::new(Listed::default()));
     let (out, outbox) = mpsc::unbounded_channel();
@@ -191,29 +178,30 @@ async fn write(mut to_program: impl AsyncWrite + Unpin, mut outbox: mpsc::Unboun
 /// Hands one message to the daemon and its answer back. A message that never reached the daemon
 /// waits for it; one that may have reached it is sent again only when running it twice is
 /// harmless, which a tool call is not.
-async fn relay(daemon: Arc<Daemon>, line: String, listed: Arc<Mutex<Listed>>, out: mpsc::UnboundedSender<String>, world: World) {
+async fn relay(daemon: Arc<Client>, line: String, listed: Arc<Mutex<Listed>>, out: mpsc::UnboundedSender<String>, world: World) {
     let message = serde_json::from_str::<Value>(&line).ok();
     let id = message.as_ref().and_then(|message| message.get("id")).cloned();
     let method = message.as_ref().and_then(|message| message.get("method")).and_then(Value::as_str).map(str::to_owned);
     let mut backoff = Backoff::new();
     let posted = loop {
-        match daemon.post(&line).await {
+        match daemon.mcp(&line).await {
             Ok(posted) => break posted,
-            Err(Dropped::Midway(why)) if method.as_deref() == Some("tools/call") => {
-                break Posted::Refused(format!("Tend's daemon went away while this call ran, so it may or may not have run: {why}"));
+            Err(ClientError::Http(why)) if method.as_deref() == Some("tools/call") => {
+                break McpPosted::Refused(format!("Tend's daemon went away while this call ran, so it may or may not have run: {why}"));
             }
-            Err(Dropped::Unreached | Dropped::Midway(_)) => backoff.wait(&world).await,
+            Err(ClientError::Io(_) | ClientError::Http(_)) => backoff.wait(&world).await,
+            Err(other) => break McpPosted::Refused(other.to_string()),
         }
     };
     let (answer, stale) = match posted {
-        Posted::Accepted => return,
-        Posted::Reply(body) => {
-            let reply = serde_json::from_slice::<Value>(&body).ok();
+        McpPosted::Accepted => return,
+        McpPosted::Answer(text) => {
+            let reply = serde_json::from_str::<Value>(&text).ok();
             let version = reply.as_ref().and_then(|reply| reply.pointer("/result/_meta/tend~1version")).and_then(Value::as_str);
             let stale = version.filter(|_| method.as_deref() == Some("tools/list")).is_some_and(|version| lock(&listed).listed(version.to_owned()));
-            (String::from_utf8_lossy(&body).into_owned(), stale)
+            (text, stale)
         }
-        Posted::Refused(words) => match id {
+        McpPosted::Refused(words) => match id {
             Some(id) => (json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": words } }).to_string(), false),
             None => return,
         },
@@ -227,25 +215,14 @@ async fn relay(daemon: Arc<Daemon>, line: String, listed: Arc<Mutex<Listed>>, ou
 
 /// Follows the daemon's changes feed for this session, redialling it whenever it drops, and tells
 /// the program its tools changed whenever the daemon's version is not the one it last listed.
-async fn announce(daemon: Arc<Daemon>, listed: Arc<Mutex<Listed>>, out: mpsc::UnboundedSender<String>, world: World) {
+async fn announce(daemon: Arc<Client>, listed: Arc<Mutex<Listed>>, out: mpsc::UnboundedSender<String>, world: World) {
     let mut backoff = Backoff::new();
     loop {
-        if let Ok(mut feed) = daemon.changes().await {
-            let mut buffer = Vec::new();
-            while let Some(Ok(frame)) = feed.frame().await {
-                buffer.extend_from_slice(frame.data_ref().map_or(&[][..], |data| data.as_ref()));
-                while let Some(end) = buffer.iter().position(|byte| *byte == b'\n') {
-                    let line: Vec<u8> = buffer.drain(..=end).collect();
-                    let version = serde_json::from_slice::<Value>(&line).ok().and_then(|line| line.get("version").and_then(Value::as_str).map(str::to_owned));
-                    if let Some(version) = version {
-                        backoff = Backoff::new();
-                        if lock(&listed).latest(version) && out.send(LIST_CHANGED.to_owned()).is_err() {
-                            return;
-                        }
-                    }
-                }
-                if feed.is_end_stream() {
-                    break;
+        if let Ok(mut feed) = daemon.tool_changes().await {
+            while let Ok(Some(version)) = feed.next().await {
+                backoff = Backoff::new();
+                if lock(&listed).latest(version) && out.send(LIST_CHANGED.to_owned()).is_err() {
+                    return;
                 }
             }
         }

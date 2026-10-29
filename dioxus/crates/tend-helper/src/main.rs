@@ -1,46 +1,67 @@
 //! The helper's root: reads its command line and the session credential, binds the real world.
 
+use std::io::Read;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use tend_helper::{Daemon, HOOK_BLOCKS, Job, hook, mcp};
+use tend_client::Client;
+use tend_helper::{Hooked, Job, hook, mcp};
 use tend_world::World;
+use tokio::runtime::Runtime;
 
 const USAGE: u8 = 64;
+const CREDENTIAL: &str = "TEND_SESSION_TOKEN";
 
 fn main() -> ExitCode {
+    let credential = std::env::var(CREDENTIAL).unwrap_or_default();
     match Job::parse() {
-        Job::Hook { program } => {
-            eprintln!("{}", hook(&program));
-            ExitCode::from(HOOK_BLOCKS)
-        }
-        Job::Mcp { socket } => {
-            let Some(credential) = std::env::var("TEND_SESSION_TOKEN").ok().filter(|token| !token.is_empty()) else {
-                eprintln!("tend-helper mcp: no session credential (TEND_SESSION_TOKEN); the MCP server speaks only for a Tend session.");
-                return ExitCode::from(USAGE);
-            };
-            let daemon = match Daemon::new(socket, &credential) {
-                Ok(daemon) => daemon,
-                Err(error) => {
-                    eprintln!("tend-helper mcp: TEND_SESSION_TOKEN is no credential: {error}");
-                    return ExitCode::from(USAGE);
-                }
-            };
-            let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(runtime) => runtime,
-                Err(error) => {
-                    eprintln!("tend-helper mcp: {error}");
-                    return ExitCode::FAILURE;
-                }
-            };
-            let served = runtime.block_on(async { mcp(daemon, tokio::io::stdin(), tokio::io::stdout(), World::real()).await });
-            match served {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("tend-helper mcp: {error}");
-                    ExitCode::FAILURE
-                }
+        Job::Hook { socket, program } => {
+            let hooked = run_hook(socket, &credential, &program);
+            match &hooked {
+                Hooked::Allowed => {}
+                Hooked::Denied(answer) => println!("{answer}"),
+                Hooked::Blocked(words) => eprintln!("{words}"),
             }
+            ExitCode::from(hooked.status())
+        }
+        Job::Mcp { socket } => run_mcp(socket, &credential),
+    }
+}
+
+/// The hook's answer; a helper that cannot even ask blocks the command too.
+fn run_hook(socket: PathBuf, credential: &str, program: &str) -> Hooked {
+    let mut stdin = String::new();
+    let ready = std::io::stdin().read_to_string(&mut stdin).map_err(|error| format!("its hook input did not arrive: {error}")).and_then(|_| runtime());
+    match ready {
+        Ok(runtime) => runtime.block_on(hook(socket, credential, program, &stdin, &World::real())),
+        Err(why) => Hooked::Blocked(format!("Tend could not judge this call, so it was blocked: {why}")),
+    }
+}
+
+fn run_mcp(socket: PathBuf, credential: &str) -> ExitCode {
+    if credential.is_empty() {
+        eprintln!("tend-helper mcp: no session credential ({CREDENTIAL}); the MCP server speaks only for a Tend session.");
+        return ExitCode::from(USAGE);
+    }
+    let daemon = match Client::for_session(socket, credential) {
+        Ok(daemon) => daemon,
+        Err(error) => {
+            eprintln!("tend-helper mcp: {CREDENTIAL} is no credential: {error}");
+            return ExitCode::from(USAGE);
+        }
+    };
+    let served =
+        runtime().and_then(|runtime| runtime.block_on(mcp(daemon, tokio::io::stdin(), tokio::io::stdout(), World::real())).map_err(|error| error.to_string()));
+    match served {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("tend-helper mcp: {why}");
+            ExitCode::FAILURE
         }
     }
+}
+
+fn runtime() -> Result<Runtime, String> {
+    tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|error| error.to_string())
 }

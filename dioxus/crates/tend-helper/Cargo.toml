@@ -12,12 +12,10 @@ name = "tend-helper"
 path = "src/main.rs"
 
 [dependencies]
-bytes.workspace = true
 clap.workspace = true
-http-body-util.workspace = true
-hyper.workspace = true
-hyper-util.workspace = true
 serde_json.workspace = true
+tend-client.workspace = true
+tend-wire.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 tokio = { workspace = true, features = ["io-std"] }
 
@@ -26,5 +24,4 @@ futures.workspace = true
 tempfile.workspace = true
 tend-sdk.workspace = true
 tend-serve.workspace = true
-tend-wire.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
