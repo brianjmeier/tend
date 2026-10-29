@@ -1,0 +1,18 @@
+[package]
+name = "tool-databases"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tend-sdk.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+futures.workspace = true

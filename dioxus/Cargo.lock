@@ -6460,6 +6460,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-databases"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tend-sdk",
+ "tokio",
+]
+
+[[package]]
 name = "tool-hours"
 version = "0.0.0"
 dependencies = [
