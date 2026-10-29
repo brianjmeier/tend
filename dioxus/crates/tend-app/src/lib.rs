@@ -8,3 +8,5 @@ pub mod view;
 pub mod desktop;
 #[cfg(feature = "web")]
 pub mod fixture;
+#[cfg(test)]
+mod tokens_test;

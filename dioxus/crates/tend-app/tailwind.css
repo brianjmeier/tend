@@ -1,0 +1,368 @@
+/* Tend's tokens for the Dioxus app, compiled by dx's Tailwind v4 step. Everything between the copy
+   markers is the kit's token layer, verbatim; `tokens_match_kit` fails when it drifts. Change the
+   kit first, then copy again. */
+@import "tailwindcss";
+@source "./src";
+
+@font-face {
+  font-family: "Caveat";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/assets/fonts/caveat-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/assets/fonts/geist-latin.woff2") format("woff2");
+}
+
+/* copied from packages/kit/src/design-system.css */
+@theme {
+  --spacing: 4px;
+
+  --text-pane-title: 14.5px;
+  --text-prose: 14.5px;
+  --text-prose--line-height: 1.6;
+  --text-row-title: 13px;
+  --text-ui: 13.5px;
+  --text-meta: 12px;
+  --text-eyebrow: 11px;
+  --text-eyebrow--font-weight: 600;
+  --text-eyebrow--letter-spacing: 0.05em;
+  --text-fact: 11px;
+  --text-hand: 15px;
+  --text-touch: 15px;
+  --text-wordmark: 22px;
+
+  --color-paper: #fffefd;
+  --color-paper-deep: #fffefd;
+  --color-surface: #fffefd;
+  --color-card: #fffefd;
+  --color-ink: #292430;
+  --color-muted: #6e6676;
+  --color-faint: #6e6676;
+  --color-turn: #f0edf2;
+  --color-line: #e7e2e9;
+  --color-line-strong: #c7bccf;
+  --color-accent: #786384;
+  --color-control-thumb: #fffefd;
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 20%);
+  --color-accent-foreground: #ffffff;
+  --color-accent-wash: #efebf5;
+  --color-accent-text: #68547e;
+  --color-green: #3d7653;
+  --color-amber: #8f641e;
+  --color-red: #a64743;
+  --color-red-wash: #f6e8e6;
+  --color-hover: #f8f5f9;
+  --color-selected: #f2edf6;
+  --color-control: #ddd3e8;
+  --color-control-hover: #d2c5df;
+  --color-control-ink: #51405e;
+  --color-focus: #786384;
+  --color-input-line: #958aa0;
+  --color-green-wash: #edf3ed;
+  --color-amber-wash: #f7f0e4;
+  --color-station-1-mark: #668644;
+  --color-station-1-wash: #edf1e9;
+  --color-station-1-text: #596f47;
+  --color-station-2-mark: #7a6fb1;
+  --color-station-2-wash: #efebf5;
+  --color-station-2-text: #68547e;
+  --color-station-3-mark: #9d712d;
+  --color-station-3-wash: #f4eee4;
+  --color-station-3-text: #816334;
+  --color-station-4-mark: #ac606d;
+  --color-station-4-wash: #f4e9eb;
+  --color-station-4-text: #865963;
+  --color-station-5-mark: #238b8b;
+  --color-station-5-wash: #e5f4f3;
+  --color-station-5-text: #1d6767;
+  --color-station-6-mark: #4280b2;
+  --color-station-6-wash: #e8f1fb;
+  --color-station-6-text: #3b5e81;
+  --color-board-ink: var(--color-ink);
+  --color-board-accent: #7a5c92;
+  --color-board-accent-wash: rgb(122 92 146 / 9%);
+  --color-board-green: var(--color-green);
+  --color-board-amber: var(--color-amber);
+  --color-board-brick: #a64743;
+  --color-board-muted: #6e6676;
+  --color-board-selection: #0a87b8;
+  --color-board-presence: #b0388e;
+  --color-selection: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --color-scrim: rgb(0 0 0 / 22%);
+
+  --z-menu: 20;
+  --z-dialog: 60;
+  --z-drag: 100;
+
+  --text-stamp: var(--text-fact);
+  --text-note: var(--text-meta);
+  --text-body: var(--text-touch);
+  --color-surface-strong: var(--color-surface);
+  --color-warning-text: var(--color-amber);
+  --color-dialog-overlay: var(--color-scrim);
+  --color-board-paper: var(--color-surface);
+
+  --font-sans: "Geist", -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+
+  --radius-chip: 4px;
+  --radius-row: 5px;
+  --radius-press: 6px;
+  --radius-tab: 7px;
+  --radius-card: 8px;
+  --radius-menu: 8px;
+  --radius-pane: 10px;
+  --radius-palette: 12px;
+
+  --shadow-card: 0 1px 2px rgb(41 36 48 / 5%);
+  --shadow-pop: 0 12px 32px rgb(41 36 48 / 14%), 0 0 0 1px rgb(41 36 48 / 6%);
+
+  --animate-working: tend-working 1.6s ease-in-out infinite;
+  @keyframes tend-working {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  --animate-suggestion-in: tend-suggestion-in 200ms ease;
+  --animate-suggestion-out: tend-suggestion-out 160ms ease forwards;
+  --animate-time-left: tend-time-left 1s linear forwards;
+  @keyframes tend-suggestion-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes tend-suggestion-out {
+    to {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes tend-time-left {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
+  --animate-leaf-gust: tend-leaf-gust 5.2s infinite;
+  @keyframes tend-leaf-gust {
+    0% {
+      transform: rotate(-4deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    8.97% {
+      transform: rotate(14deg);
+      animation-timing-function: cubic-bezier(0.7, 0, 0.8, 1);
+    }
+    16.03% {
+      transform: rotate(-7deg);
+      animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+    }
+    23.08% {
+      transform: rotate(3deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    30.13% {
+      transform: rotate(-4deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.4, 1);
+    }
+    44.23% {
+      transform: rotate(-3deg);
+      animation-timing-function: linear;
+    }
+    50% {
+      transform: rotate(-5deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    60.26% {
+      transform: rotate(8deg);
+      animation-timing-function: cubic-bezier(0.7, 0, 0.67, 1);
+    }
+    67.95% {
+      transform: rotate(-3deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    76.28% {
+      transform: rotate(1deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    83.97% {
+      transform: rotate(-4deg);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.4, 1);
+    }
+    100% {
+      transform: rotate(-4deg);
+    }
+  }
+  --animate-leaf-bend: tend-leaf-bend 5.2s infinite;
+  @keyframes tend-leaf-bend {
+    0% {
+      transform: skewX(0deg) scaleX(1);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    10.9% {
+      transform: skewX(-7deg) scaleX(0.96);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    17.95% {
+      transform: skewX(3deg) scaleX(1);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    25% {
+      transform: skewX(-1deg) scaleX(0.997);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    32.05% {
+      transform: skewX(0deg) scaleX(0.994);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    62.18% {
+      transform: skewX(-4deg) scaleX(0.98);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    69.87% {
+      transform: skewX(1deg) scaleX(1);
+      animation-timing-function: cubic-bezier(0.33, 0, 0.67, 1);
+    }
+    100% {
+      transform: skewX(0deg) scaleX(1);
+    }
+  }
+  --animate-leaf-drift: tend-leaf-drift 9s infinite;
+  @keyframes tend-leaf-drift {
+    0% {
+      transform: translate(0px, 0px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    }
+    28.15% {
+      transform: translate(1.6px, -0.8px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    }
+    54.81% {
+      transform: translate(-0.6px, 0.5px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    }
+    77.78% {
+      transform: translate(1px, 0.2px);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    }
+    100% {
+      transform: translate(0px, 0px);
+    }
+  }
+  --animate-leaf-breathe: tend-leaf-breathe 3.6s ease-in-out infinite alternate;
+  @keyframes tend-leaf-breathe {
+    to {
+      opacity: 0.35;
+    }
+  }
+}
+
+:root[data-appearance="dark"] {
+  --color-paper: #26222b;
+  --color-paper-deep: #26222b;
+  --color-surface: #26222b;
+  --color-card: #26222b;
+  --color-ink: #f0ebf2;
+  --color-muted: #c2b9cb;
+  --color-faint: #a9a0b1;
+  --color-turn: #36303d;
+  --color-line: #3f3846;
+  --color-line-strong: #5e5366;
+  --color-accent: #c4aed8;
+  --color-control-thumb: #f0ebf2;
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 20%);
+  --color-accent-foreground: #1d1a21;
+  --color-accent-wash: #2f2939;
+  --color-accent-text: #cdbfe1;
+  --color-green: #9fcaa5;
+  --color-amber: #d9bf86;
+  --color-red: #eaa9a5;
+  --color-red-wash: #3a2324;
+  --color-hover: #2c2731;
+  --color-selected: #352c3e;
+  --color-control: #5e4a68;
+  --color-control-hover: #6b5576;
+  --color-control-ink: #f1e7f6;
+  --color-focus: #c4aed8;
+  --color-input-line: #82758c;
+  --color-green-wash: #1f2e24;
+  --color-amber-wash: #33291a;
+  --color-station-1-mark: #a2c580;
+  --color-station-1-wash: #283024;
+  --color-station-1-text: #bccdab;
+  --color-station-2-mark: #b6adf3;
+  --color-station-2-wash: #2f2939;
+  --color-station-2-text: #cdbfe1;
+  --color-station-3-mark: #ddae6c;
+  --color-station-3-wash: #33291d;
+  --color-station-3-text: #ddbf91;
+  --color-station-4-mark: #ef9ca9;
+  --color-station-4-wash: #37262a;
+  --color-station-4-text: #e3b7be;
+  --color-station-5-mark: #5ecbcb;
+  --color-station-5-wash: #193131;
+  --color-station-5-text: #a3d8d7;
+  --color-station-6-mark: #7fbef3;
+  --color-station-6-wash: #212e3b;
+  --color-station-6-text: #b2d0ef;
+  --color-board-accent: #c6a9de;
+  --color-board-accent-wash: rgb(198 169 222 / 14%);
+  --color-board-brick: #eaa9a5;
+  --color-board-muted: #a39aab;
+  --color-board-selection: #3fc4e6;
+  --color-board-presence: #e57fc8;
+  --color-scrim: rgb(0 0 0 / 42%);
+  --shadow-card: none;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 50%), 0 0 0 1px rgb(240 235 242 / 11%);
+}
+
+@utility shadow-card {
+  box-shadow: var(--shadow-card);
+}
+@utility shadow-pop {
+  box-shadow: var(--shadow-pop);
+}
+
+@utility type-stamp {
+  font-size: var(--text-fact);
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+@utility type-mono-fact {
+  font-family: var(--font-mono);
+  font-size: var(--text-fact);
+}
+@utility type-mono-body {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+}
+@utility type-mono-copy {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: 1.45;
+}
+@utility type-hand-note {
+  font-family: var(--font-hand);
+  font-size: var(--text-hand);
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+@utility type-wordmark {
+  font-family: var(--font-hand);
+  font-size: var(--text-wordmark);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+/* end of copy from packages/kit/src/design-system.css */
