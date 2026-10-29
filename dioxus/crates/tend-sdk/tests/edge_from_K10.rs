@@ -8,7 +8,8 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
-use tend_sdk::testing::*;
+use tend_sdk::testing::{FakeChecker, FakeRoster, Garden};
+use tend_sdk::world::RefName;
 use tend_sdk::*;
 
 fn tool_id(s: &str) -> ToolId {
@@ -37,7 +38,7 @@ impl Tool for Counter {
         self.id.clone()
     }
     fn input(&self) -> Schema {
-        fixture::schema()
+        Schema(json!({ "type": "object" }))
     }
     fn call<'a>(&'a self, cx: &'a Cx, _input: Value) -> BoxFuture<'a, Answer> {
         async move {
@@ -57,7 +58,7 @@ impl Tool for Hangs {
         tool_id("hangs")
     }
     fn input(&self) -> Schema {
-        fixture::schema()
+        Schema(json!({ "type": "object" }))
     }
     fn call<'a>(&'a self, _cx: &'a Cx, _input: Value) -> BoxFuture<'a, Answer> {
         futures::future::pending().boxed()
@@ -87,8 +88,8 @@ fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
 fn a_tool_that_never_answers_is_refused_unreachable_at_the_deadline() {
     rt().block_on(async {
         let garden = Garden::new(vec![toolset(vec![Arc::new(Hangs)])], vec![scarf("waits", &["hangs"], vec![])]);
-        let cx = garden.wear(&scarf_id("waits"));
-        let clock = garden.clock();
+        let cx = garden.wear(&scarf_id("waits")).unwrap();
+        let clock = &garden.world().clock;
         let call = run_tool(&Hangs, &cx, json!({}));
         let advance = async {
             tokio::task::yield_now().await;
@@ -96,7 +97,7 @@ fn a_tool_that_never_answers_is_refused_unreachable_at_the_deadline() {
         };
         let (answer, ()) = tokio::join!(call, advance);
         match answer {
-            Answer::Refused(refusal) => assert!(matches!(refusal, Refusal::Unreachable { .. })),
+            Answer::Refused(refusal) => assert_eq!(refusal.kind, RefusalKind::Unreachable),
             other => panic!("expected a refusal, got {other:?}"),
         }
     });
@@ -106,11 +107,8 @@ fn a_tool_that_never_answers_is_refused_unreachable_at_the_deadline() {
 fn a_tool_that_answers_before_the_deadline_is_not_refused() {
     rt().block_on(async {
         let counter = Counter { id: tool_id("counter") };
-        let garden = Garden::new(
-            vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") })])],
-            vec![scarf("counts", &["counter"], vec![])],
-        );
-        let cx = garden.wear(&scarf_id("counts"));
+        let garden = Garden::new(vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") })])], vec![scarf("counts", &["counter"], vec![])]);
+        let cx = garden.wear(&scarf_id("counts")).unwrap();
         let answer = run_tool(&counter, &cx, json!({})).await;
         assert!(matches!(answer, Answer::Done(_)), "{answer:?}");
     });
@@ -130,8 +128,8 @@ fn every_scarf_that_picks_a_tool_shares_its_store() {
             vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") })])],
             vec![scarf("first", &["counter"], vec![]), scarf("second", &["counter"], vec![])],
         );
-        let first = garden.wear(&scarf_id("first"));
-        let second = garden.wear(&scarf_id("second"));
+        let first = garden.wear(&scarf_id("first")).unwrap();
+        let second = garden.wear(&scarf_id("second")).unwrap();
         assert_eq!(first.call(&tool_id("counter"), json!({})).await, done("count", json!(1)));
         assert_eq!(second.call(&tool_id("counter"), json!({})).await, done("count", json!(2)));
     });
@@ -168,8 +166,8 @@ fn a_store_refuses_writes_once_its_run_has_ended() {
         let kept = Arc::new(Mutex::new(None));
         let rule: Arc<dyn Rule> = Arc::new(Detaches { kept: kept.clone() });
         let garden = Garden::new(vec![], vec![scarf("keeper", &[], vec![rule])]);
-        let cx = garden.wear(&scarf_id("keeper"));
-        garden.emit(&cx, Event::Tick).await;
+        let cx = garden.wear(&scarf_id("keeper")).unwrap();
+        garden.emit(&cx, Event::Tick { at: tend_sdk::world::FakeWorld::START }).await;
         let detached = kept.lock().unwrap().take().expect("the rule ran");
         assert_eq!(detached.store().put("after", json!(true)), Err(StoreFault::Closed));
     });
@@ -184,8 +182,8 @@ fn a_start_whose_brief_names_a_tool_the_receiver_does_not_pick_is_refused() {
             vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") }), Arc::new(Hangs)])],
             vec![scarf("lead", &["counter"], vec![]), scarf("worker", &["hangs"], vec![])],
         );
-        let lead = garden.wear(&scarf_id("lead"));
-        let answer = lead.start(&scarf_id("worker"), Brief::new("use counter to count")).await;
+        let lead = garden.wear(&scarf_id("lead")).unwrap();
+        let answer = lead.start(&scarf_id("worker"), Brief::new("use `counter` to count")).await;
         assert!(matches!(answer, Answer::Refused(_)), "{answer:?}");
         assert!(garden.record().starts.is_empty());
     });
@@ -198,7 +196,7 @@ fn a_start_whose_brief_names_only_picked_tools_is_recorded() {
             vec![toolset(vec![Arc::new(Counter { id: tool_id("counter") })])],
             vec![scarf("lead", &[], vec![]), scarf("worker", &["counter"], vec![])],
         );
-        let lead = garden.wear(&scarf_id("lead"));
+        let lead = garden.wear(&scarf_id("lead")).unwrap();
         let answer = lead.start(&scarf_id("worker"), Brief::new("use `counter` to count")).await;
         assert!(!matches!(answer, Answer::Refused(_)), "{answer:?}");
         assert_eq!(garden.record().starts.len(), 1);
@@ -210,10 +208,10 @@ fn a_start_whose_brief_names_only_picked_tools_is_recorded() {
 fn a_push_through_the_context_is_recorded() {
     rt().block_on(async {
         let garden = Garden::new(vec![], vec![scarf("pusher", &[], vec![])]);
-        let cx = garden.wear(&scarf_id("pusher"));
+        let cx = garden.wear(&scarf_id("pusher")).unwrap();
         let push = Push { to: RefName::parse("refs/heads/topic").unwrap(), lease: None };
         let _ = cx.push(push.clone()).await;
-        assert_eq!(garden.record().pushes, vec![push]);
+        assert_eq!(garden.record().pushes.into_iter().map(|(_, p)| p).collect::<Vec<_>>(), vec![push]);
     });
 }
 
@@ -252,14 +250,34 @@ fn the_shared_ports_are_thread_safe_trait_objects() {
 // test against FakeRoster: a roster a test writes, seen by every watcher.
 #[test]
 fn every_watcher_sees_the_roster_a_test_writes() {
-    let fake = FakeRoster::default();
+    let fake = FakeRoster::new(vec![]);
     let gate_side: tokio::sync::watch::Receiver<Arc<Roster>> = fake.watch();
     let other = fake.watch();
-    let before = gate_side.borrow().clone();
-    fake.write(Roster::default());
+    fake.put(entry("session-1", "lead"));
     assert!(gate_side.has_changed().unwrap());
     assert!(other.has_changed().unwrap());
-    let _ = before;
+    assert_eq!(gate_side.borrow().find(&SessionRef::new("session-1")).map(|e| e.scarf.clone()), Some(scarf_id("lead")));
+}
+
+fn entry(id: &str, scarf: &str) -> RosterEntry {
+    RosterEntry {
+        id: SessionId::parse(id).unwrap(),
+        callsign: format!("{id}-sign"),
+        scarf: scarf_id(scarf),
+        garden: GardenId::parse("garden").unwrap(),
+        host: MachineId::parse("mac").unwrap(),
+        state: WorkState::Idle,
+        parent: None,
+    }
+}
+
+fn gated_call() -> GatedCall {
+    GatedCall {
+        check: CheckId::parse("check-1").unwrap(),
+        caller: Caller { who: Hand::Session(SessionId::parse("session-1").unwrap()), scarf: scarf_id("lead"), garden: GardenId::parse("garden").unwrap() },
+        gated: Gated::Tool { tool: tool_id("counter"), input: json!({}) },
+        at: tend_sdk::world::FakeWorld::START,
+    }
 }
 
 // The gate waits on the checker; a checker that never answers is how its 45 s wait and fail
@@ -267,17 +285,17 @@ fn every_watcher_sees_the_roster_a_test_writes() {
 #[test]
 fn a_silent_checker_never_answers() {
     let checker: Arc<dyn Checker> = Arc::new(FakeChecker::silent());
-    let mut check = checker.check(fixture::gated_call());
+    let mut check = checker.check(gated_call());
     assert!((&mut check).now_or_never().is_none());
 }
 
 #[test]
 fn an_answering_checker_answers_its_verdict_and_records_the_call() {
-    let fake = Arc::new(FakeChecker::answering(Verdict::Allow));
+    let fake = Arc::new(FakeChecker::answering(Verdict::Allow { by: Hand::Person }));
     let checker: Arc<dyn Checker> = fake.clone();
-    let call = fixture::gated_call();
+    let call = gated_call();
     let verdict = checker.check(call.clone()).now_or_never().expect("answers at once");
-    assert_eq!(verdict, Verdict::Allow);
+    assert_eq!(verdict, Verdict::Allow { by: Hand::Person });
     assert_eq!(fake.asked(), vec![call]);
 }
 
