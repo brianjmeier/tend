@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use futures::channel::{mpsc, oneshot};
 use futures::future::ready;
@@ -15,7 +16,9 @@ use tend_programs::{
     McpServer, Mode, ModelRefusal, Program, ProgramEvent, ProgramName, RefusalKind, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
     record::{Recorder, Recording, Scenario, replay},
 };
-use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When, assemble};
+use tend_turns::{
+    Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When, assemble,
+};
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote};
 use tend_world::{Bytes, FakeWorld, Files, Lock, LockFault, MemFiles, World};
 
@@ -931,4 +934,95 @@ async fn a_session_whose_folder_cannot_be_read_keeps_its_rows_in_memory_and_over
 
     assert_eq!(shown_all(&turns), ["User: go"]);
     assert_eq!(b.fake.world.files.read(&first).await.unwrap(), Bytes::from_static(b"kept"));
+}
+
+/// Stalled is a running turn whose program has said nothing for `STALL_SILENCE` (D11's "stalled").
+#[tokio::test]
+async fn a_running_turn_whose_program_goes_silent_stalls_once_per_silence() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    drained(&mut b.events);
+
+    b.fake.clock.advance(STALL_SILENCE - Duration::from_secs(1));
+    program.send([opened("a", ItemKind::Message)]).await;
+    b.fake.clock.advance(STALL_SILENCE - Duration::from_secs(1));
+    settle().await;
+    assert!(drained(&mut b.events).is_empty(), "a program that speaks within the window is working");
+
+    b.fake.clock.advance(Duration::from_secs(1));
+    settle().await;
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::Stalled { silent_for: STALL_SILENCE }], "one stall per silence");
+    assert_eq!(STALL_SILENCE, Duration::from_mins(15), "the plan's stalled is 15 minutes silent");
+
+    program.send([delta("a", "back"), closed("a", ItemOutcome::Done)]).await;
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::Stalled { silent_for: STALL_SILENCE }], "speaking again starts a new silence");
+}
+
+#[tokio::test]
+async fn a_resting_conversation_never_stalls() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+
+    b.fake.clock.advance(STALL_SILENCE * 3);
+    settle().await;
+
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended]);
+}
+
+#[tokio::test]
+async fn the_persons_next_words_take_the_draft_a_stop_gave_back() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("look at the login page")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    turns.stop(Hand::Person).await;
+    program.send([ProgramEvent::TurnEnded]).await;
+
+    turns.deliver(person("look at the login page, please")).await;
+
+    assert_eq!(turns.page(Cursor::Recent).draft, None);
+}
+
+// traces: D5 keep "A turn whose program still runs background agents stays open"
+#[tokio::test]
+async fn an_agent_that_reports_between_turns_then_a_turn_the_program_starts_for_its_report_each_rest() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted, opened("a", ItemKind::Agent { name: "scout".to_owned() }), ProgramEvent::TurnEnded]).await;
+    program.send([closed("a", ItemOutcome::Done)]).await;
+
+    program.send([ProgramEvent::TurnStarted].into_iter().chain(message("m", "The scout found it.")).chain([ProgramEvent::TurnEnded])).await;
+
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended, TurnEvent::Started, TurnEvent::Ended]);
+    assert_eq!(shown_all(&turns), ["User: go", "agent Done", "Agent: The scout found it."]);
+    assert_eq!(turns.deliver(person("next")).await, Delivered::Started);
+}
+
+#[tokio::test]
+async fn a_switch_that_lands_while_the_prior_program_runs_a_turn_of_its_own_puts_that_turn_to_rest() {
+    let mut b = bench();
+    let (turns, prior) = b.started(Interrupt::Accepted).await;
+    let land = b.launches.expect();
+    let switched = switching(&b, "codex");
+    settle().await;
+    prior.send([ProgramEvent::TurnStarted, opened("t", ItemKind::Tool { tool: "board".to_owned() })]).await;
+
+    let next = b.program(Capabilities::default());
+    land.send(Ok(next.launch(plan()).await.unwrap())).ok().unwrap();
+    settle().await;
+
+    assert_eq!(switched.await.unwrap(), Ok(()));
+    assert_eq!(drained(&mut b.events), [TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(route("codex"))]);
+    assert_eq!(shown_all(&turns), ["board Failed"], "what the prior program left open did not finish");
+    assert_eq!(turns.deliver(person("carry on")).await, Delivered::Started);
+    assert_eq!(next.deliveries().iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["carry on"]);
 }

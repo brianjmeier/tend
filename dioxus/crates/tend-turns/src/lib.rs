@@ -31,6 +31,9 @@ pub const STOP_GRACE: Duration = Duration::from_secs(5);
 /// How long a program switch has to settle before the session stays where it was.
 pub const SWITCH_DEADLINE: Duration = Duration::from_secs(60);
 
+/// How long a running turn's program may say nothing before the conversation reads as stalled.
+pub const STALL_SILENCE: Duration = Duration::from_secs(15 * 60);
+
 /// How many rows a page holds.
 pub const PAGE: usize = 50;
 

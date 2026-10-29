@@ -14,7 +14,7 @@ use tend_world::Instant;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::assembler::{self, Assembler};
-use crate::{Command, Conversations, Delivered, Delivery, Row, STOP_GRACE, SWITCH_DEADLINE, Stopped, Transcript, Wait, When, lock};
+use crate::{Command, Conversations, Delivered, Delivery, Row, STALL_SILENCE, STOP_GRACE, SWITCH_DEADLINE, Stopped, Transcript, Wait, When, lock};
 
 enum Turn {
     Idle,
@@ -35,6 +35,7 @@ enum Next {
     Command(Option<Command>),
     Event(Option<ProgramEvent>),
     Grace,
+    Silence,
     Landed(Landing),
 }
 
@@ -63,6 +64,9 @@ pub(crate) struct Conversation {
     stopped: bool,
     queue: VecDeque<Delivery>,
     grace: Option<BoxFuture<'static, ()>>,
+    /// The running turn's program last said something then; the window ends `STALL_SILENCE` later.
+    heard: Instant,
+    silence: Option<BoxFuture<'static, ()>>,
     switch: Option<Switch>,
     gone: bool,
 }
@@ -122,6 +126,7 @@ impl Conversation {
             }
         }
         lock(&transcript).rows = rows;
+        let heard = hub.world.clock.now();
         Conversation {
             id,
             running,
@@ -134,6 +139,8 @@ impl Conversation {
             stopped: false,
             queue: VecDeque::new(),
             grace: None,
+            heard,
+            silence: None,
             switch: None,
             gone: false,
         }
@@ -149,6 +156,7 @@ impl Conversation {
                     () = wait(&mut self.grace) => Next::Grace,
                     landed = land(&mut self.switch) => Next::Landed(landed),
                     event = events.next(), if !self.gone => Next::Event(event),
+                    () = wait(&mut self.silence) => Next::Silence,
                 }
             };
             match next {
@@ -169,6 +177,7 @@ impl Conversation {
                     let _ = self.running.stop().await;
                     self.rest().await;
                 }
+                Next::Silence => self.silent(),
                 Next::Event(Some(event)) => self.read(event).await,
                 Next::Event(None) => self.gone = true,
             }
@@ -182,6 +191,7 @@ impl Conversation {
         }
         if d.from == Hand::Person {
             self.stopped = false;
+            lock(&self.transcript).draft = None;
             self.hub.send(&self.id, TurnEvent::PersonSaid);
         }
         match (&self.turn, d.when) {
@@ -208,6 +218,7 @@ impl Conversation {
             Ok(()) => {
                 let unanswered = (d.from == Hand::Person).then(|| d.words.clone());
                 self.turn = Turn::Running(Live { stops: self.stops, started: false, output: false, aborted: false, unanswered });
+                self.listen();
                 self.said(&d).await;
                 Delivered::Started
             }
@@ -291,6 +302,32 @@ impl Conversation {
         self.write(finished).await;
         if self.assembler.resting() {
             self.rest().await;
+        } else if let Turn::Running(_) = self.turn {
+            self.listen();
+        }
+    }
+
+    /// The running turn's program spoke: its silence starts over.
+    fn listen(&mut self) {
+        self.heard = self.hub.world.clock.now();
+        if self.silence.is_none() {
+            self.watch_silence();
+        }
+    }
+
+    fn watch_silence(&mut self) {
+        self.silence = Some(self.hub.world.timers.sleep_until(self.heard + STALL_SILENCE));
+    }
+
+    /// The window ended: a turn silent all of it stalls, once until its program speaks again. Only a
+    /// running turn watches its silence; resting ends the watch.
+    fn silent(&mut self) {
+        let quiet = self.hub.world.clock.now().since(self.heard);
+        if quiet < STALL_SILENCE {
+            self.watch_silence();
+        } else {
+            self.silence = None;
+            self.hub.send(&self.id, TurnEvent::Stalled { silent_for: quiet });
         }
     }
 
@@ -315,6 +352,12 @@ impl Conversation {
 
     /// Puts the running turn to rest, whether it ended or its stop's grace ran out, then sends what waits.
     async fn rest(&mut self) {
+        self.put_to_rest().await;
+        self.begin_switch();
+        self.dispatch().await;
+    }
+
+    async fn put_to_rest(&mut self) {
         if let Turn::Running(live) = std::mem::replace(&mut self.turn, Turn::Idle) {
             let mut finished = {
                 let mut transcript = lock(&self.transcript);
@@ -326,10 +369,9 @@ impl Conversation {
             }
             self.write(finished).await;
             self.grace = None;
+            self.silence = None;
             self.hub.send(&self.id, TurnEvent::Ended);
         }
-        self.begin_switch();
-        self.dispatch().await;
     }
 
     /// One switch at a time; it begins at once between turns, else when the running turn rests.
@@ -358,13 +400,15 @@ impl Conversation {
         switch.landing = Some((now, landing.boxed()));
     }
 
-    /// A settled switch replaces the program; one that did not leaves the session on its prior
-    /// program, or stalled when that program is gone. The launch is dropped either way, so held words
-    /// follow that state and never reach a late launch.
+    /// A settled switch rests a turn the prior program started meanwhile and replaces the program;
+    /// one that did not leaves the session on its prior program, or stalled when that program is
+    /// gone. The launch is dropped either way, so held words follow that state and never reach a
+    /// late launch.
     async fn landed(&mut self, landed: Landing) {
         let Some(Switch { to, answer, landing }) = self.switch.take() else { return };
         match landed {
             Ok(running) => {
+                self.put_to_rest().await;
                 self.running = running;
                 self.gone = false;
                 self.assembler = Assembler::default();
