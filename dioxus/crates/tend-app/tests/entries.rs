@@ -24,14 +24,19 @@ fn heading(text: &str, level: u8) -> View {
     View::Heading(Heading { text: text.to_owned(), level })
 }
 
-fn prose(html: &str) -> View {
-    View::Prose(Prose { html: html.to_owned() })
+fn prose(markdown: &str) -> View {
+    View::Prose(Prose { markdown: markdown.to_owned() })
+}
+
+/// The tags inside a rendered prose entry, outermost first, the entry itself left out.
+fn prose_tags(page: &El) -> Vec<&str> {
+    page.with("data-view")[0].all().into_iter().skip(1).map(|el| el.tag).collect()
 }
 
 // traces: A3 not "KI-27: a page drawing its own primitive"
 #[test]
 fn a_container_draws_every_item_through_the_catalog_in_its_order() {
-    let items = || vec![heading("Refund webhook", 2), prose("<p>2 of 6 steps shipped</p>")];
+    let items = || vec![heading("Refund webhook", 2), prose("2 of 6 steps shipped")];
     let containers = [
         (View::Stack(Stack { items: items() }), "stack"),
         (View::Row(Row { items: items() }), "row"),
@@ -63,13 +68,60 @@ fn a_heading_is_the_html_heading_of_its_level_kept_between_one_and_six() {
     assert_eq!(show(heading("Payments", 2)).words(), "Payments");
 }
 
+// traces: A3 keep "Prose renders its markdown as the kit's preview does"
 #[test]
-fn prose_shows_the_html_the_daemon_rendered_as_markup() {
-    let page = show(prose("<p>2 of <em>6</em> shipped</p>"));
+fn prose_renders_its_markdown_into_the_elements_the_kits_preview_draws() {
+    let page = show(prose(
+        "# Plan\n\n2 of *6* **shipped**, `cargo test` ~~red~~  \nnext\n\n- one\n- [x] two\n\n3. three\n\n> quoted\n\n```rust\nfn x() {}\n```\n\n---\n\n| step | state |\n| --- | --- |\n| build | green |\n\n###### small",
+    ));
 
-    let el = page.with("data-view")[0];
-    assert_eq!(el.attr("dangerous_inner_html"), Some("<p>2 of <em>6</em> shipped</p>"));
-    assert_eq!(el.words(), "");
+    let words = |tag| page.tagged(tag).iter().map(|el| el.words()).collect::<Vec<_>>();
+    assert_eq!(words("h1"), ["Plan"]);
+    assert_eq!(words("h4"), ["small"]);
+    assert_eq!([words("em"), words("strong"), words("code"), words("s")], [["6"], ["shipped"], ["cargo test"], ["red"]]);
+    assert_eq!(page.tagged("br").len(), 1);
+    assert_eq!(words("li"), ["one", "two", "three"]);
+    assert_eq!(page.tagged("input")[0].attr("checked"), Some("true"));
+    assert_eq!(page.tagged("ol")[0].attr("start"), Some("3"));
+    assert_eq!(words("blockquote"), ["quoted"]);
+    let code = page.tagged("pre");
+    assert_eq!((code[0].attr("data-language"), code[0].words()), (Some("rust"), "fn x() {}".to_owned()));
+    assert_eq!(page.tagged("hr").len(), 1);
+    assert_eq!([words("th"), words("td")], [["step", "state"], ["build", "green"]]);
+    assert!(page.tagged("thead").len() == 1 && page.tagged("tbody").len() == 1);
+}
+
+// traces: A3 keep "raw HTML shows as text"
+#[test]
+fn raw_html_in_prose_shows_as_text_and_never_becomes_markup() {
+    let page = show(prose("Hi <b onclick=\"steal()\">there</b>\n\n<script>alert(1)</script>"));
+
+    assert!(prose_tags(&page).iter().all(|tag| !["b", "script"].contains(tag)), "{:?}", prose_tags(&page));
+    assert_eq!(page.words(), "Hi <b onclick=\"steal()\">there</b> <script>alert(1)</script>");
+}
+
+// traces: A3 keep "a link opens only on a safe scheme"
+#[test]
+fn a_prose_link_opens_only_on_a_safe_scheme() {
+    let page = show(prose(
+        "[docs](https://tend.dev/docs) [mail](mailto:brian@tend.dev) [plan](#plan) [up](../notes) [steal](javascript:alert(1)) [frame](data:text/html,x) [file](file:///etc/passwd) <https://tend.dev> www.tend.dev",
+    ));
+
+    let links = page.tagged("a");
+    let hrefs: Vec<_> = links.iter().map(|a| a.attr("href").unwrap()).collect();
+    assert_eq!(hrefs, ["https://tend.dev/docs", "mailto:brian@tend.dev", "#plan", "../notes", "https://tend.dev", "http://www.tend.dev"]);
+    assert!(links.iter().all(|a| a.attr("target") == Some("_blank") && a.attr("rel") == Some("noreferrer")));
+    assert_eq!(page.words(), "docs mail plan up steal frame file https://tend.dev www.tend.dev");
+}
+
+// traces: A3 keep "an image shows its alt text"
+#[test]
+fn a_prose_image_shows_its_alt_text_and_fetches_nothing() {
+    let page = show(prose("![build chart](https://tracker.example/pixel.png)"));
+
+    assert!(page.tagged("img").is_empty());
+    assert!(page.all().iter().all(|el| el.attrs.iter().all(|(_, value)| !value.contains("tracker.example"))));
+    assert_eq!(page.words(), "[image: build chart]");
 }
 
 #[test]
@@ -114,8 +166,13 @@ fn a_draw_this_build_cannot_show_says_so_and_names_what_it_was() {
     let unknown = show(View::from_value(serde_json::json!({ "kind": "sparkline", "points": [1, 2] })));
     let unreadable = show(View::from_value(serde_json::json!({ "kind": "heading", "text": "no level" })));
     let unnamed = show(View::from_value(serde_json::json!({ "items": [] })));
+    let own_html = show(View::from_value(serde_json::json!({ "kind": "prose", "html": "<img src=x onerror=steal()>" })));
 
-    assert_eq!([&unknown, &unreadable, &unnamed].map(El::words), ["Can't show this sparkline", "Can't show this heading", "Can't show this"]);
+    assert_eq!(
+        [&unknown, &unreadable, &unnamed, &own_html].map(El::words),
+        ["Can't show this sparkline", "Can't show this heading", "Can't show this", "Can't show this prose"]
+    );
+    assert!(own_html.tagged("img").is_empty());
     assert_eq!(kinds(&unknown), ["unknown"]);
 }
 
