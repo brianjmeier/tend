@@ -114,10 +114,12 @@ pub struct Call {
     pub input: Value,
 }
 
-/// A call admission let through, on its way to the gate.
+/// A call admission let through, on its way to the gate: its caller as owner state has it now,
+/// read on this call and never taken from the call's own copy (KI-4). The gated call and the
+/// tool's `Cx` are built from it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Admitted {
-    pub call: Call,
+    pub caller: Caller,
 }
 
 pub trait Admit: Send + Sync {

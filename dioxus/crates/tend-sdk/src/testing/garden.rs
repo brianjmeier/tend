@@ -1,7 +1,7 @@
 //! A fake garden: real tool crates and scarves running over a scripted world with a manual clock,
-//! recording what its Tendies ask, draw, hand off, start, monitor and push.
+//! recording what its Tendies ask, draw, hand off, start, monitor, push and judge.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -9,14 +9,16 @@ use std::sync::{Arc, Mutex};
 use futures::FutureExt;
 use futures::future::ready;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, Condition, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
+use tend_wire::next::{
+    Answer, Ask, CheckId, Condition, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View,
+};
 use tend_world::{FakeWorld, Push};
 
 use super::{id, lock};
 use crate::tool::refused;
 use crate::{
-    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, RuleId, Scarf, SettingValue, Store, StoreFault, Tool, ToolId, Toolset, Work,
-    run_tool,
+    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, RuleId, Scarf, SettingValue, Store, StoreFault, Tool, ToolId, Toolset, Verdict,
+    Work, run_tool,
 };
 
 /// A brief as its receiver reads it, and the scarf it went to.
@@ -59,6 +61,8 @@ pub struct Record {
     pub starts: Vec<Started>,
     pub monitors: Vec<(MonitorId, MonitorSpec)>,
     pub pushes: Vec<(Hand, Push)>,
+    /// Each verdict that settled a check, in order.
+    pub verdicts: Vec<(CheckId, Verdict)>,
 }
 
 /// The fake garden every tool and scarf is tested in. Its library holds every tool of the toolsets
@@ -85,6 +89,8 @@ struct State {
     roles: BTreeMap<RoleName, ScarfId>,
     chosen: BTreeMap<SettingId, Value>,
     stores: BTreeMap<String, Arc<MemStore>>,
+    /// The checks a judge event asked about and no verdict has settled.
+    waiting: BTreeSet<CheckId>,
     record: Record,
 }
 
@@ -115,8 +121,11 @@ impl Garden {
     }
 
     /// Runs, in order, every rule of the wearer's scarf that wakes on `event`, and answers how each
-    /// run ended.
+    /// run ended. A judge event's check waits for a verdict from then on.
     pub async fn emit(&self, cx: &Cx, event: Event) -> Vec<(RuleId, Outcome)> {
+        if let Event::Judge(call) = &event {
+            lock(&self.grounds.state).waiting.insert(call.check.clone());
+        }
         let scarf = &cx.caller().scarf;
         let rules = self.grounds.scarves.get(scarf).map(|worn| worn.rules.clone()).unwrap_or_default();
         let mut outcomes = Vec::new();
@@ -275,6 +284,20 @@ impl Host for Grounds {
         let done = Done::new("pushed", p.to.as_str());
         lock(&self.state).record.pushes.push((cx.caller().who.clone(), p));
         ready(Answer::Done(done)).boxed()
+    }
+
+    fn verdict<'a>(&'a self, _cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer> {
+        let mut state = lock(&self.state);
+        let answer = if state.waiting.remove(check) {
+            state.record.verdicts.push((check.clone(), v));
+            Answer::Done(Done::new("settled", check.as_str()))
+        } else if state.record.verdicts.iter().any(|(settled, _)| settled == check) {
+            refused(RefusalKind::Gone, format!("check {check} is already settled"))
+        } else {
+            let closest = nearest(check.as_str(), state.waiting.iter().map(CheckId::as_str));
+            refused(RefusalKind::Unknown { closest }, format!("no check {check} waits for a verdict"))
+        };
+        ready(answer).boxed()
     }
 
     fn setting(&self, _cx: &Cx, id: &SettingId) -> Option<SettingValue> {

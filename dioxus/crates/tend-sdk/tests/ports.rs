@@ -117,9 +117,21 @@ fn admission_refuses_only_the_tools_it_was_told_to_and_keeps_every_call() {
     let allowed = Call { caller: caller("s-1"), tool: "hours.now".parse().unwrap(), input: json!({}) };
     let denied = Call { caller: caller("s-1"), tool: "notes.add".parse().unwrap(), input: json!({ "text": "hi" }) };
 
-    assert_eq!(admit.admit(&allowed).map(|admitted| admitted.call), Ok(allowed.clone()));
-    assert_eq!(admit.admit(&denied).map(|admitted| admitted.call), Err(refusal));
+    assert_eq!(admit.admit(&allowed).map(|admitted| admitted.caller), Ok(caller("s-1")));
+    assert_eq!(admit.admit(&denied).map(|admitted| admitted.caller), Err(refusal));
     assert_eq!(admit.asked(), vec![allowed, denied]);
+}
+
+#[test]
+fn admission_answers_the_caller_as_owner_state_has_it_now_not_as_the_call_carries_it() {
+    let admit = FakeAdmit::default();
+    let call = Call { caller: caller("s-1"), tool: "hours.now".parse().unwrap(), input: json!({}) };
+    let changed_scarf = Caller { scarf: "planner".parse().unwrap(), ..caller("s-1") };
+
+    admit.wears(changed_scarf.clone());
+
+    assert_eq!(admit.admit(&call).map(|admitted| admitted.caller), Ok(changed_scarf));
+    assert_eq!(admit.admit(&Call { caller: caller("s-2"), ..call }).map(|admitted| admitted.caller), Ok(caller("s-2")));
 }
 
 #[tokio::test]
@@ -138,6 +150,30 @@ fn a_silent_judge_or_checker_never_answers() {
     assert_eq!(judge.judge(gated("check-1")).now_or_never(), None);
     assert_eq!(checker.check(gated("check-2")).now_or_never(), None);
     assert_eq!(checker.asked(), vec![gated("check-2")]);
+}
+
+#[tokio::test]
+async fn a_held_judge_answers_each_call_only_when_the_test_answers_its_check() {
+    let judge = FakeJudge::held();
+    let allow = Verdict::Allow { by: Hand::Person };
+    let mut waiting = judge.judge(gated("check-1"));
+    assert_eq!((&mut waiting).now_or_never(), None);
+
+    assert!(!judge.answer(&"check-2".parse().unwrap(), allow.clone()), "a check nobody asked about was answered");
+    assert!(judge.answer(&"check-1".parse().unwrap(), allow.clone()));
+    assert_eq!(waiting.await, allow);
+    assert!(!judge.answer(&"check-1".parse().unwrap(), allow), "one check was answered twice");
+    assert_eq!(judge.asked(), vec![gated("check-1")]);
+}
+
+#[test]
+fn a_held_checkers_verdict_after_its_call_was_dropped_reaches_nobody() {
+    let checker = FakeChecker::held();
+
+    drop(checker.check(gated("check-1")));
+
+    assert!(!checker.answer(&"check-1".parse().unwrap(), Verdict::Allow { by: Hand::Person }));
+    assert_eq!(checker.asked(), vec![gated("check-1")]);
 }
 
 #[tokio::test]

@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,8 +10,8 @@ use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
 use tend_sdk::wire::{AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
-    Address, Answer, Ask, BoxFuture, Brief, Condition, Control, Cx, Done, Event, EventKind, Hand, MonitorSpec, Outcome, Push, Refusal, RefusalKind, RoleName,
-    ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, View, When, Work,
+    Address, Answer, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, Gated, GatedCall, Hand, MonitorSpec, Outcome, Push,
+    Refusal, RefusalKind, RoleName, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When, Work,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -251,6 +252,44 @@ async fn a_push_goes_through_the_garden_and_is_recorded_with_who_pushed() {
 
     assert_eq!(answer, Answer::Done(Done::new("pushed", "refs/heads/feature/hours")));
     assert_eq!(garden.record().pushes, vec![(planner.caller().who.clone(), push)]);
+}
+
+/// A gate and a reviewer, and the call the gate asks about, which waits once the gate's judge
+/// event is emitted.
+fn judged() -> (Garden, Cx, Cx, GatedCall) {
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("gate", &[], Vec::new()), fixture::scarf("reviewer", &[], Vec::new())]);
+    let (gate, reviewer) = (garden.wear(&scarf("gate")).unwrap(), garden.wear(&scarf("reviewer")).unwrap());
+    let command = Gated::Command { line: "git push".to_owned(), cwd: PathBuf::from("/work") };
+    let call = GatedCall { check: "check-1".parse().unwrap(), caller: reviewer.caller().clone(), gated: command, at: garden.world().clock.wall() };
+    (garden, gate, reviewer, call)
+}
+
+#[tokio::test]
+async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded() {
+    let (garden, gate, reviewer, call) = judged();
+    garden.emit(&gate, Event::Judge(call.clone())).await;
+    let allow = Verdict::Allow { by: reviewer.caller().who.clone() };
+
+    let answer = reviewer.verdict(&call.check, allow.clone()).await;
+
+    assert_eq!(answer, Answer::Done(Done::new("settled", "check-1")));
+    assert_eq!(garden.record().verdicts, vec![(call.check, allow)]);
+}
+
+#[tokio::test]
+async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_check_is_gone() {
+    let (garden, gate, reviewer, call) = judged();
+    let refuse = Verdict::Refuse { reason: "pushes to main".to_owned(), by: reviewer.caller().who.clone() };
+    let other: CheckId = "check-2".parse().unwrap();
+    garden.emit(&gate, Event::Judge(call.clone())).await;
+
+    let unknown = reviewer.verdict(&other, refuse.clone()).await;
+    reviewer.verdict(&call.check, refuse.clone()).await;
+    let again = reviewer.verdict(&call.check, Verdict::Allow { by: Hand::Person }).await;
+
+    assert_eq!(kind(&unknown), Some(&RefusalKind::Unknown { closest: vec!["check-1".to_owned()] }));
+    assert_eq!(kind(&again), Some(&RefusalKind::Gone));
+    assert_eq!(garden.record().verdicts, vec![(call.check, refuse)]);
 }
 
 fn with_settings() -> Garden {

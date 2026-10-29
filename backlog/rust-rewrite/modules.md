@@ -578,23 +578,25 @@ pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }
 impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer;
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> T; pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
-          pub async fn push(&self, p: Push) -> Answer; }   // the caller's worktree, through the Repo port; the only way a tool pushes
+          pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes
+          pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer; }   // a reviewer settles the check the gate waits on (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
 // store(): scoped to the calling tool's id, so every scarf that imports a tool shares its state (one GitHub budget, one pool)
 // tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
-pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs/pushes, manual clock */
+pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/draws/hand-offs/pushes/verdicts (a judge event's check waits for one), manual clock */
                   pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */ }
 // shared daemon types and ports
 pub struct Roster { /* every session: id, callsign, scarf worn, garden, host machine, state, tree */ }   pub struct OwnerState { /* what each owner holds: tree, folders, repositories, PR threads */ }
 pub trait SessionLookup: Send + Sync { fn find(&self, r: &SessionRef) -> Option<RosterEntry>; fn watch(&self) -> watch::Receiver<Arc<Roster>>; }
 pub trait ScarfBook: Send + Sync { fn scarf(&self, s: &ScarfId) -> Option<&Scarf>; }
 pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, Refusal>; }   pub trait Judge: Send + Sync { fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }
+pub struct Admitted { pub caller: Caller }   // the caller as owner state has it now, read on this call, never the call's own copy (KI-4); D3 builds the gated call and the tool's Cx from it
 pub trait Checker: Send + Sync { fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }   // the gate asks the scarf that answers its judge event
 pub trait McpTools: Send + Sync { fn list(&self, caller: &SessionId) -> ToolListing; fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>; }
 ```
 
 - `crates/tend-sdk` · depends on C2, C3
 - Owner: K1 · reviewed by K10
-- Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`) records what it was asked. Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
+- Adapters and fakes: `tend_sdk::testing::Garden` is the fake every tool, scarf and the rule runtime's contract suite use. The real `Cx` is built by D3. A fake per shared port (`FakeRoster`, `FakeLookup`, `FakeAdmit`, `FakeJudge`, `FakeChecker`, `FakeMcpTools`) records what it was asked. `FakeAdmit::wears(caller)` admits a hand as the scarf it wears now; `FakeJudge` and `FakeChecker` answer at once (`answering`), never (`silent`), or once the test answers the check (`held`, then `answer(check, verdict)`). Replay fixtures for GitHub GraphQL and Linear come only from `Recorder` in a real-lane run; each carries the API version, the date and a checksum.
 - Ports: `packages/tend/src/` (handle.ts, station-config.ts, skills.ts, request-rules.ts), `lib/rules-engine/`, `lib/lanes/` · rows rebuild-core (the capability list), fix-grants, fix-secrets, fix-lanes (park outcome), dec-handoff, dec-models-scarf
 - Test: `tend_sdk::testing` renders every brief a scarf sends and fails when a brief names a tool the receiving session's scarf does not pick (devbox reports 24, 42, 45).
 - Must not migrate: KI-3 `{}` success; KI-7 opt-in `ctx.signal`; KI-11 actions that block; KI-15 parks counted as failures; KI-B reading another scarf's files; a budget primitive

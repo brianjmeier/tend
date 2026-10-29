@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tend_wire::next::{Answer, Ask, GardenId, Hand, RegionId, RoleName, ScarfId, SettingId, View};
+use tend_wire::next::{Answer, Ask, CheckId, GardenId, Hand, RegionId, RoleName, ScarfId, SettingId, View};
 use tend_world::{Push, World};
 
-use crate::{BoxFuture, Brief, MonitorSpec, ToolId, Work};
+use crate::{BoxFuture, Brief, MonitorSpec, ToolId, Verdict, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +51,7 @@ pub trait Host: Send + Sync {
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer>;
+    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer>;
     /// The setting as this caller sees it; `None` when nothing declares it.
     fn setting(&self, cx: &Cx, id: &SettingId) -> Option<SettingValue>;
 }
@@ -129,5 +130,11 @@ impl Cx {
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes.
     pub async fn push(&self, p: Push) -> Answer {
         self.host.push(self, p).await
+    }
+
+    /// Settles the check the gate waits on with a reviewer's verdict. A check nothing waits on is
+    /// refused `Unknown`; one already settled, or given up on, `Gone`.
+    pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer {
+        self.host.verdict(self, check, v).await
     }
 }

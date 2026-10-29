@@ -1,18 +1,19 @@
 //! A fake of each port that crosses daemon modules. Each answers what its test set and records what
 //! it was asked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
+use futures::channel::oneshot;
 use futures::future::{pending, ready};
 use serde_json::Value;
-use tend_wire::next::{Answer, Refusal, RefusalKind, SessionId};
+use tend_wire::next::{Answer, CheckId, Hand, Refusal, RefusalKind, SessionId};
 use tokio::sync::watch;
 
 use super::lock;
 use crate::{
-    Admit, Admitted, BoxFuture, Call, Checker, GatedCall, Judge, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId, ToolListing, Verdict,
+    Admit, Admitted, BoxFuture, Call, Caller, Checker, GatedCall, Judge, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId, ToolListing, Verdict,
 };
 
 /// The roster a test writes: every watcher sees each change.
@@ -78,10 +79,12 @@ impl SessionLookup for FakeLookup {
     }
 }
 
-/// Admits every call but those to a tool it was told to refuse, keeping every call it was asked.
+/// Admits every call but those to a tool it was told to refuse, as its caller wears now, keeping
+/// every call it was asked.
 #[derive(Default)]
 pub struct FakeAdmit {
     refusals: Mutex<BTreeMap<ToolId, Refusal>>,
+    wearing: Mutex<HashMap<Hand, Caller>>,
     asked: Mutex<Vec<Call>>,
 }
 
@@ -89,6 +92,12 @@ impl FakeAdmit {
     /// Every later call to `tool` is refused with `refusal`.
     pub fn refuse(&self, tool: ToolId, refusal: Refusal) {
         lock(&self.refusals).insert(tool, refusal);
+    }
+
+    /// Every later call from `caller.who` is admitted as `caller`, whatever scarf and garden the
+    /// call carries: the session changed scarf since its program last listed its tools.
+    pub fn wears(&self, caller: Caller) {
+        lock(&self.wearing).insert(caller.who.clone(), caller);
     }
 
     pub fn asked(&self) -> Vec<Call> {
@@ -101,27 +110,48 @@ impl Admit for FakeAdmit {
         lock(&self.asked).push(call.clone());
         match lock(&self.refusals).get(&call.tool) {
             Some(refusal) => Err(refusal.clone()),
-            None => Ok(Admitted { call: call.clone() }),
+            None => Ok(Admitted { caller: lock(&self.wearing).get(&call.caller.who).unwrap_or(&call.caller).clone() }),
         }
     }
 }
 
-/// Answers every gated call with one verdict, or never answers, keeping every call it was asked.
+/// Answers every gated call with one verdict, never, or once the test answers its check, keeping
+/// every call it was asked.
 struct Verdicts {
-    verdict: Option<Verdict>,
+    answers: Answers,
     asked: Mutex<Vec<GatedCall>>,
 }
 
+enum Answers {
+    Every(Verdict),
+    Never,
+    Held(Mutex<BTreeMap<CheckId, oneshot::Sender<Verdict>>>),
+}
+
 impl Verdicts {
-    fn new(verdict: Option<Verdict>) -> Verdicts {
-        Verdicts { verdict, asked: Mutex::default() }
+    fn new(answers: Answers) -> Verdicts {
+        Verdicts { answers, asked: Mutex::default() }
     }
 
     fn answer(&self, call: GatedCall) -> BoxFuture<'_, Verdict> {
+        let check = call.check.clone();
         lock(&self.asked).push(call);
-        match self.verdict.clone() {
-            Some(verdict) => ready(verdict).boxed(),
-            None => pending().boxed(),
+        match &self.answers {
+            Answers::Every(verdict) => ready(verdict.clone()).boxed(),
+            Answers::Never => pending().boxed(),
+            Answers::Held(waiting) => {
+                let (tell, told) = oneshot::channel();
+                lock(waiting).insert(check, tell);
+                told.map(|told| told.unwrap_or_else(|_| Verdict::Unavailable { why: "the test never answered".to_owned() })).boxed()
+            }
+        }
+    }
+
+    /// Hands `verdict` to the held call on `check`, and answers whether one still waited on it.
+    fn settle(&self, check: &CheckId, verdict: Verdict) -> bool {
+        match &self.answers {
+            Answers::Held(waiting) => lock(waiting).remove(check).is_some_and(|tell| tell.send(verdict).is_ok()),
+            Answers::Every(_) | Answers::Never => false,
         }
     }
 
@@ -137,12 +167,23 @@ pub struct FakeJudge {
 
 impl FakeJudge {
     pub fn answering(verdict: Verdict) -> FakeJudge {
-        FakeJudge { verdicts: Verdicts::new(Some(verdict)) }
+        FakeJudge { verdicts: Verdicts::new(Answers::Every(verdict)) }
     }
 
     /// A gate that never answers, for the deadline its caller keeps.
     pub fn silent() -> FakeJudge {
-        FakeJudge { verdicts: Verdicts::new(None) }
+        FakeJudge { verdicts: Verdicts::new(Answers::Never) }
+    }
+
+    /// A gate whose every call waits until the test answers its check.
+    pub fn held() -> FakeJudge {
+        FakeJudge { verdicts: Verdicts::new(Answers::Held(Mutex::default())) }
+    }
+
+    /// Answers the held call on `check`, and says whether one still waited on it: a call dropped
+    /// first, or never made, hears nothing.
+    pub fn answer(&self, check: &CheckId, verdict: Verdict) -> bool {
+        self.verdicts.settle(check, verdict)
     }
 
     pub fn asked(&self) -> Vec<GatedCall> {
@@ -163,12 +204,24 @@ pub struct FakeChecker {
 
 impl FakeChecker {
     pub fn answering(verdict: Verdict) -> FakeChecker {
-        FakeChecker { verdicts: Verdicts::new(Some(verdict)) }
+        FakeChecker { verdicts: Verdicts::new(Answers::Every(verdict)) }
     }
 
     /// A checker that never answers, for the deadline the gate keeps.
     pub fn silent() -> FakeChecker {
-        FakeChecker { verdicts: Verdicts::new(None) }
+        FakeChecker { verdicts: Verdicts::new(Answers::Never) }
+    }
+
+    /// A checker whose every call waits until the test answers its check, as a reviewer's late
+    /// verdict would.
+    pub fn held() -> FakeChecker {
+        FakeChecker { verdicts: Verdicts::new(Answers::Held(Mutex::default())) }
+    }
+
+    /// Answers the held call on `check`, and says whether one still waited on it: a call dropped
+    /// first, or never made, hears nothing.
+    pub fn answer(&self, check: &CheckId, verdict: Verdict) -> bool {
+        self.verdicts.settle(check, verdict)
     }
 
     pub fn asked(&self) -> Vec<GatedCall> {
