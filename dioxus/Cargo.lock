@@ -5894,6 +5894,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-claude-code"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "semver",
+ "serde_json",
+ "tend-programs",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tend-client"
 version = "0.0.0"
 dependencies = [
