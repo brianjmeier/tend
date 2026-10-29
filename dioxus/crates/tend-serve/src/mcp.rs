@@ -16,12 +16,6 @@ use tokio::sync::watch;
 
 use crate::{BuildId, Reply, Snapshot, json_reply, ndjson, refused, reply, streaming};
 
-/// Who an agent's credential speaks for. The root fills it from the sessions that launched the
-/// programs; a credential no session holds speaks for nobody.
-pub trait Speakers: Send + Sync {
-    fn speaker(&self, credential: &str) -> Option<SessionId>;
-}
-
 /// The listing each session's own program last asked for. The daemon's own reads of a listing
 /// are peeks and never land here.
 #[derive(Clone)]
@@ -43,7 +37,6 @@ impl Listings {
 
 pub(crate) struct Endpoint {
     listings: Listings,
-    speakers: Arc<dyn Speakers>,
     build: BuildId,
 }
 
@@ -77,20 +70,17 @@ const INVALID_PARAMS: i64 = -32602;
 const PROTOCOL: &str = "2025-06-18";
 
 impl Endpoint {
-    pub(crate) fn new(tools: Arc<dyn McpTools>, speakers: Arc<dyn Speakers>, build: BuildId) -> Endpoint {
-        Endpoint { listings: Listings { tools, last: Arc::default() }, speakers, build }
+    pub(crate) fn new(tools: Arc<dyn McpTools>, build: BuildId) -> Endpoint {
+        Endpoint { listings: Listings { tools, last: Arc::default() }, build }
     }
 
     pub(crate) fn listings(&self) -> Listings {
         self.listings.clone()
     }
 
-    fn speaker(&self, credential: Option<&str>) -> Option<SessionId> {
-        credential.and_then(|credential| self.speakers.speaker(credential))
-    }
-
-    pub(crate) async fn message(&self, credential: Option<&str>, body: &[u8]) -> Reply {
-        let Some(session) = self.speaker(credential) else {
+    /// One message from `caller`'s program; nobody's message is refused unread.
+    pub(crate) async fn message(&self, caller: Option<SessionId>, body: &[u8]) -> Reply {
+        let Some(session) = caller else {
             return unheld();
         };
         let message = match serde_json::from_slice::<Value>(body) {
@@ -153,8 +143,8 @@ impl Endpoint {
 
     /// The session's listing version now, then again on every board change: peeks, which never
     /// count as the program's listing.
-    pub(crate) fn changes(&self, credential: Option<&str>, board: Option<watch::Receiver<Snapshot>>) -> Reply {
-        let Some(session) = self.speaker(credential) else {
+    pub(crate) fn changes(&self, caller: Option<SessionId>, board: Option<watch::Receiver<Snapshot>>) -> Reply {
+        let Some(session) = caller else {
             return unheld();
         };
         let tools = self.listings.tools.clone();

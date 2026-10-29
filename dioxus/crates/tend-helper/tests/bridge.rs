@@ -81,9 +81,9 @@ impl FakeDaemon {
     async fn up(socket: &Path, tools: &[&str]) -> FakeDaemon {
         let tools = Changing::serving(tools);
         let (board, watching) = watch::channel(Snapshot { revision: 1, stations: json!([]) });
-        let mut server = Server::new(BuildId::new("build-7"));
+        let mut server = Server::new(BuildId::new("build-7"), Arc::new(OneSpeaker));
         server.stream(watching);
-        server.mcp(tools.clone(), Arc::new(OneSpeaker));
+        server.mcp(tools.clone());
         let at = socket.to_owned();
         let serving = tokio::spawn(async move { server.serve(&at).await.unwrap() });
         // The socket's file appears a moment before it listens.

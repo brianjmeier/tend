@@ -14,8 +14,8 @@ use tend_client::{Client, ClientError};
 use tend_sdk::testing::FakeMcpTools;
 use tend_sdk::{Listed, McpTools, Schema, ToolId, ToolListing};
 use tend_serve::{BuildId, Listings, Server, Snapshot, Speakers};
-use tend_wire::r#gen::host;
-use tend_wire::r#gen::types::{Empty, HostReleaseInput};
+use tend_wire::r#gen::types::{Empty, HostReleaseInput, PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
+use tend_wire::r#gen::{host, permissions};
 use tend_wire::next::{Answer, Done, Refusal, RefusalKind, SessionId};
 use tokio::net::UnixStream;
 use tokio::sync::watch;
@@ -113,9 +113,9 @@ struct Mcp {
 async fn mcp_daemon(tools: &[&str]) -> Mcp {
     let tools = Changing::serving(tools);
     let (board, watching) = watch::channel(board(1));
-    let mut server = Server::new(BuildId::new(BUILD));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
     server.stream(watching);
-    let listings = server.mcp(tools.clone(), Arc::new(OneSpeaker));
+    let listings = server.mcp(tools.clone());
     Mcp { daemon: serve(server).await, tools, listings, board }
 }
 
@@ -180,7 +180,7 @@ fn version(listed: &Value) -> String {
 
 #[tokio::test]
 async fn a_procedure_the_root_registers_answers_its_generated_input() {
-    let mut server = Server::new(BuildId::new(BUILD));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|input: HostReleaseInput| async move {
         assert_eq!(input.station_id, "home");
         Ok(Empty {})
@@ -194,7 +194,7 @@ async fn a_procedure_the_root_registers_answers_its_generated_input() {
 
 #[tokio::test]
 async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
-    let mut server = Server::new(BuildId::new(BUILD));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|_: HostReleaseInput| async move { Err(Refusal { kind: RefusalKind::Gone, why: "home released already".to_owned() }) });
     let daemon = serve(server).await;
 
@@ -211,7 +211,7 @@ async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
 
 #[tokio::test]
 async fn an_input_with_a_field_its_procedure_does_not_name_is_refused() {
-    let mut server = Server::new(BuildId::new(BUILD));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|_: HostReleaseInput| async move { Ok(Empty {}) });
     let daemon = serve(server).await;
 
@@ -224,7 +224,7 @@ async fn an_input_with_a_field_its_procedure_does_not_name_is_refused() {
 
 #[tokio::test]
 async fn a_procedure_nothing_serves_is_refused_by_its_name() {
-    let daemon = serve(Server::new(BuildId::new(BUILD))).await;
+    let daemon = serve(Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker))).await;
 
     let refused = Client::new(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
 
@@ -233,7 +233,7 @@ async fn a_procedure_nothing_serves_is_refused_by_its_name() {
 
 #[tokio::test]
 async fn health_names_the_build_the_daemon_runs() {
-    let daemon = serve(Server::new(BuildId::new(BUILD))).await;
+    let daemon = serve(Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker))).await;
 
     let health = Client::new(&daemon.socket).health().await.unwrap();
 
@@ -244,7 +244,7 @@ async fn health_names_the_build_the_daemon_runs() {
 #[tokio::test]
 async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
     let (moves, watching) = watch::channel(board(3));
-    let mut server = Server::new(BuildId::new(BUILD));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
     server.stream(watching);
     let daemon = serve(server).await;
     let mut stream = Client::new(&daemon.socket).board().await.unwrap();
@@ -260,7 +260,7 @@ async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
 #[tokio::test]
 async fn a_board_stream_resumed_from_a_revision_sends_only_the_boards_after_it() {
     let (moves, watching) = watch::channel(board(3));
-    let mut server = Server::new(BuildId::new(BUILD));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
     server.stream(watching);
     let daemon = serve(server).await;
     let mut lines = Lines::open(&daemon.socket, "/v1/board/stream?from=3").await;
@@ -422,4 +422,48 @@ async fn a_notification_is_taken_without_an_answer() {
 
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(reply, Value::Null);
+}
+
+fn judged(input: &PermissionsJudgeInput) -> ProgramJudgment {
+    ProgramJudgment { verdict: ProgramJudgmentVerdict::Allowed, reason: "checker".to_owned(), text: input.tool.clone(), stops_turn: false }
+}
+
+fn bash() -> PermissionsJudgeInput {
+    PermissionsJudgeInput { door: "claude-code".to_owned(), tool: "Bash".to_owned(), input: json!({ "command": "ls" }), cwd: None }
+}
+
+/// A daemon serving `permissions.judge` as the calling session, with the calls it ran.
+async fn judging() -> (Daemon, Arc<Mutex<Vec<(SessionId, PermissionsJudgeInput)>>>) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let mut server = Server::new(BuildId::new(BUILD), Arc::new(OneSpeaker));
+    let record = asked.clone();
+    server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
+        let answer = judged(&input);
+        record.lock().unwrap().push((caller, input));
+        async move { Ok(answer) }
+    });
+    (serve(server).await, asked)
+}
+
+#[tokio::test]
+async fn a_session_procedure_runs_as_the_session_its_credential_speaks_for() {
+    let (daemon, asked) = judging().await;
+
+    let answer = Client::for_session(&daemon.socket, CREDENTIAL).unwrap().call::<permissions::Judge>(&bash()).await.unwrap();
+
+    assert_eq!(answer.verdict, ProgramJudgmentVerdict::Allowed);
+    assert_eq!(*asked.lock().unwrap(), [(session("s-quiet-heron"), bash())]);
+}
+
+#[tokio::test]
+async fn a_session_procedure_refuses_a_caller_no_session_holds() {
+    let (daemon, asked) = judging().await;
+
+    let unnamed = Client::new(&daemon.socket).call::<permissions::Judge>(&bash()).await.unwrap_err();
+    let stranger = Client::for_session(&daemon.socket, "ffffffffffffffffffffffffffffffff").unwrap().call::<permissions::Judge>(&bash()).await.unwrap_err();
+
+    for refused in [unnamed, stranger] {
+        assert!(matches!(&refused, ClientError::Refused { code: Some(code), .. } if code == "denied"), "{refused}");
+    }
+    assert!(asked.lock().unwrap().is_empty(), "a caller no session holds reached the handler");
 }

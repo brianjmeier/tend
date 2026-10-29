@@ -28,13 +28,13 @@ use serde_json::{Map, Value, json};
 use tend_sdk::McpTools;
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::Health;
-use tend_wire::next::{Refusal, RefusalKind};
+use tend_wire::next::{Refusal, RefusalKind, SessionId};
 use tend_wire::stream::PROTOCOL_VERSION;
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-pub use mcp::{Listings, Speakers};
+pub use mcp::Listings;
 
 /// The build this daemon runs, as `hello` and the health answer name it, so an app of another
 /// build can refuse it.
@@ -68,6 +68,30 @@ where
     }
 }
 
+/// Answers one procedure as the session that calls it: `permissions.judge` from an agent's hook,
+/// say. The caller is the session its credential speaks for; a caller no session holds is refused
+/// before the handler runs.
+pub trait SessionHandler<P: Procedure>: Send + Sync + 'static {
+    fn handle(&self, caller: SessionId, input: P::Input) -> BoxFuture<'static, Result<P::Output, Refusal>>;
+}
+
+impl<P, F, Fut> SessionHandler<P> for F
+where
+    P: Procedure,
+    F: Fn(SessionId, P::Input) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<P::Output, Refusal>> + Send + 'static,
+{
+    fn handle(&self, caller: SessionId, input: P::Input) -> BoxFuture<'static, Result<P::Output, Refusal>> {
+        self(caller, input).boxed()
+    }
+}
+
+/// Who an agent's credential speaks for. The root fills it from the sessions that launched the
+/// programs; a credential no session holds speaks for nobody.
+pub trait Speakers: Send + Sync {
+    fn speaker(&self, credential: &str) -> Option<SessionId>;
+}
+
 /// The board at one revision, as the stream's `snapshot` event carries it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
@@ -96,18 +120,21 @@ pub enum ServeFault {
 
 type Body = BoxBody<Bytes, Infallible>;
 type Reply = Response<Body>;
-type Dispatch = Arc<dyn Fn(Bytes) -> BoxFuture<'static, Reply> + Send + Sync>;
+type Dispatch = Arc<dyn Fn(Option<SessionId>, Bytes) -> BoxFuture<'static, Reply> + Send + Sync>;
+type Answering<O> = BoxFuture<'static, Result<O, Refusal>>;
 
 pub struct Server {
     build: BuildId,
+    speakers: Arc<dyn Speakers>,
     procedures: HashMap<&'static str, Dispatch>,
     board: Option<watch::Receiver<Snapshot>>,
     mcp: Option<mcp::Endpoint>,
 }
 
 impl Server {
-    pub fn new(build: BuildId) -> Self {
-        Server { build, procedures: HashMap::new(), board: None, mcp: None }
+    /// A daemon of `build` whose agents' credentials `speakers` names.
+    pub fn new(build: BuildId, speakers: Arc<dyn Speakers>) -> Self {
+        Server { build, speakers, procedures: HashMap::new(), board: None, mcp: None }
     }
 
     /// Serves `P` with `h`. An input that is not `P`'s generated input, a stray field included,
@@ -117,11 +144,33 @@ impl Server {
         P: Procedure + 'static,
         P::Output: Send,
     {
-        let h = Arc::new(h);
-        let dispatch: Dispatch = Arc::new(move |body: Bytes| match serde_json::from_slice::<P::Input>(&body) {
+        self.register::<P>(move |_, input| h.handle(input));
+    }
+
+    /// Serves `P` with `h` as the calling session, which `h` is handed; a caller whose credential
+    /// no session holds is refused, `denied`, and `h` never runs.
+    pub fn handle_as<P>(&mut self, h: impl SessionHandler<P>)
+    where
+        P: Procedure + 'static,
+        P::Output: Send,
+    {
+        self.register::<P>(move |caller, input| match caller {
+            Some(caller) => h.handle(caller, input),
+            None => {
+                ready(Err(Refusal { kind: RefusalKind::Denied, why: format!("{} speaks only for a session, by the credential its launch gave it", P::NAME) }))
+                    .boxed()
+            }
+        });
+    }
+
+    fn register<P>(&mut self, run: impl Fn(Option<SessionId>, P::Input) -> Answering<P::Output> + Send + Sync + 'static)
+    where
+        P: Procedure + 'static,
+        P::Output: Send,
+    {
+        let dispatch: Dispatch = Arc::new(move |caller, body: Bytes| match serde_json::from_slice::<P::Input>(&body) {
             Err(error) => ready(refused(StatusCode::BAD_REQUEST, "invalid", &format!("{} takes another input: {error}", P::NAME))).boxed(),
-            Ok(input) => h
-                .handle(input)
+            Ok(input) => run(caller, input)
                 .map(|answer| match answer {
                     Ok(output) => json_reply(StatusCode::OK, &output),
                     Err(refusal) => refused(StatusCode::BAD_REQUEST, code(&refusal.kind), &refusal.why),
@@ -135,10 +184,10 @@ impl Server {
         self.board = Some(s.subscribe());
     }
 
-    /// Serves `tools` to the agents `speakers` names, and answers the listings each session's
-    /// program asked for, so a row can say a session cannot reach its tools.
-    pub fn mcp(&mut self, tools: Arc<dyn McpTools>, speakers: Arc<dyn Speakers>) -> Listings {
-        let endpoint = mcp::Endpoint::new(tools, speakers, self.build.clone());
+    /// Serves `tools` to each agent as the session its credential speaks for, and answers the
+    /// listings each session's program asked for, so a row can say a session cannot reach its tools.
+    pub fn mcp(&mut self, tools: Arc<dyn McpTools>) -> Listings {
+        let endpoint = mcp::Endpoint::new(tools, self.build.clone());
         let listings = endpoint.listings();
         self.mcp = Some(endpoint);
         listings
@@ -175,24 +224,28 @@ impl Routes {
         let method = request.method().clone();
         let path = request.uri().path().to_owned();
         let query = request.uri().query().map(str::to_owned);
-        let credential =
-            request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")).map(str::to_owned);
         let server = &self.server;
+        let caller = request
+            .headers()
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .and_then(|credential| server.speakers.speaker(credential));
         match (method, path.as_str()) {
             (Method::GET, "/v1/health") => json_reply(StatusCode::OK, &self.health()),
             (Method::GET, "/v1/board/stream") => self.board(query.as_deref()),
             (Method::GET, "/v1/mcp/changes") => match &server.mcp {
-                Some(endpoint) => endpoint.changes(credential.as_deref(), server.board.clone()),
+                Some(endpoint) => endpoint.changes(caller, server.board.clone()),
                 None => serves_no_mcp(),
             },
             (Method::POST, "/v1/mcp") => match (&server.mcp, body(request).await) {
                 (None, _) => serves_no_mcp(),
                 (Some(_), Err(error)) => unread(&error),
-                (Some(endpoint), Ok(body)) => endpoint.message(credential.as_deref(), &body).await,
+                (Some(endpoint), Ok(body)) => endpoint.message(caller, &body).await,
             },
             (Method::POST, route) => match route.strip_prefix("/v1/rpc/").and_then(|name| server.procedures.get(name)) {
                 Some(dispatch) => match body(request).await {
-                    Ok(body) => dispatch(body).await,
+                    Ok(body) => dispatch(caller, body).await,
                     Err(error) => unread(&error),
                 },
                 None => refused(StatusCode::NOT_FOUND, "unknown", &format!("this daemon serves no {route}")),
