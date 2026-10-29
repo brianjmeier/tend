@@ -20,6 +20,7 @@ const GATES = ['fmt', 'clippy', 'test', 'boundaries', 'leaks', 'scarfDiff', 'mut
 
 const RULES = `Standing rules (Brian's, not up for change):
 - Work only inside the git worktree you are given; the repo is ${REPO}. Never touch ~/.config/tend, ~/Library/Application Support/dev.michiadas.tend, the installed app, ai-sharing or Brian's setup. No global installs; tools come from the repo's nix flake.
+- Any test that runs a real agent program or model (a real lane, the fixture recorder, a manual lane, the tracer) runs it only on this machine's Claude subscription (Claude Code as signed in). Never a litellm key, an API key or any other provider credential, and never read or export one. On the devbox, the only model a test may run is DeepSeek at low effort.
 - The Rust app lives in dioxus/. The TS/Tauri app must keep working: never edit it.
 - Plain separate git commands (a guard refuses compound ones). Worktrees share one repo, so never check out a branch by name that another worktree may hold: use \`git switch --detach <sha>\` or create a new branch at a sha. Commit with Conventional Commits and end each message with "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>". Never push; only the integrator and the contract lane push, to main.
 - Load the rust-skills skill (.claude/skills/rust-skills) before writing Rust, and inject-io-interfaces and test-writing before writing tests. IO is injected; no real clock, network or randomness in tests.
