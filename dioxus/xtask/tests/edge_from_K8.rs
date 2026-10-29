@@ -16,14 +16,14 @@ fn said(out: &Output) -> String {
 }
 
 #[test]
-fn traceability_names_every_unbuilt_d1_bullet_as_an_orphan() {
+fn traceability_passes_d1_with_every_bullet_mapped_to_its_test() {
     let out = xtask(&["traceability", "D1"]);
 
-    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    assert_eq!(out.status.code(), Some(0), "{}", said(&out));
     let said = said(&out);
-    assert!(said.contains("content key"), "the Must keep on the run journal is an orphan: {said}");
-    assert!(said.contains("re-serializes only what changed"), "the commit-size Test is an orphan: {said}");
-    assert!(said.contains("Lock contract"), "the lock Test is an orphan: {said}");
+    assert!(said.contains("content key"), "the Must keep on the run journal is named with its test: {said}");
+    assert!(said.contains("re-serializes only what changed"), "the commit-size Test is named with its tests: {said}");
+    assert!(said.contains("Lock contract"), "the lock Test is named with its tests: {said}");
 }
 
 #[test]
