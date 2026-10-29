@@ -42,6 +42,7 @@ export type TransportClient = {
   events(listener: (event: ConversationEvent) => void): () => void
   decoded(listener: (decoded: DecodedFrame) => void): () => void
   readonly exited: Promise<ChildExit>
+  pid(): number | null
   kill(): void
   readonly closed: Promise<void>
   close(): Promise<void>
@@ -200,6 +201,7 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
     },
     exited: child.exited,
     closed: child.closed,
+    pid: child.pid,
     kill: child.kill,
     close: () => scope.close(),
   }

@@ -56,6 +56,8 @@ export type NdjsonChild = {
   frames(listener: (frame: unknown) => void): () => void
   readonly exited: Promise<ChildExit>
   readonly ended: Promise<ChildExit>
+  /** The program's process id once it is spawned. */
+  pid(): number | null
   kill(): void
   readonly closed: Promise<void>
   close(): Promise<void>
@@ -345,6 +347,7 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
     exited: death.promise,
     ended: ended.promise,
     closed: closed.promise,
+    pid: () => child?.pid ?? null,
     kill: () => kill(CHILD_STOP_BOUNDS.ordinary),
     close: () => scope.close(),
   }

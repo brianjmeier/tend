@@ -20,6 +20,7 @@ const machine = async (stateDirectory: string) => {
     machine: "dev-brian",
     scope: runtime.scope("services"),
     probe: { read: async () => ({ totalBytes: 32 * GIB, availableBytes: 12 * GIB }) },
+    resident: { read: async () => null },
     clock,
     writer,
     report: () => {},

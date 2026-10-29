@@ -64,6 +64,7 @@ export const prepareStationActivation = (options: {
   const stationMemory: Tend["memory"] | undefined = memory === undefined ? undefined : {
     machines: () => memory.machines(),
     ask: (input) => memory.admission.ask({ key: input.key, bytes: input.bytes, owner: memoryOwner, by: "automatic" }),
+    settle: async (input) => { memory.admission.settle(memoryOwner, input.key) },
     withdraw: async (input) => { memory.admission.withdraw(memoryOwner, input.key) },
     ahead: async (input) => {
       const own = options.writer.current().stations.find((station) => station.id === options.stationId)?.sessions.some((session) => session.id === input.session)

@@ -201,7 +201,8 @@ import {
 } from "./transcript-access"
 import { inform, report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
-import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "../machines/memory-admission"
+import type { StartedBy } from "../machines/memory-admission"
+import type { AgentAdmitted, StartMemory } from "../machines/start-memory"
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
@@ -1293,8 +1294,9 @@ export const createConversationHost = (options: {
   toolsListed: (child: ConversationChild, abandon: AbortSignal) => Promise<void>
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
-  /** The machine's memory line: every program start waits in it. */
-  memory: Pick<MemoryAdmission, "wait">
+  /** The machine's memory line: every program start waits in it, sized by
+   *  what its program has been seen to use. */
+  memory: Pick<StartMemory, "wait">
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory, launchEnvironment } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
@@ -1444,12 +1446,13 @@ export const createConversationHost = (options: {
       return changed ? next : undefined
     }).then(() => undefined)
 
-  const startWhenMemoryAllows = async (id: string, epoch: number, by: StartedBy, inLine: () => void): Promise<void> => {
+  const startWhenMemoryAllows = async (id: string, epoch: number, program: string, by: StartedBy, inLine: () => void): Promise<AgentAdmitted> => {
     let marked: Promise<void> | undefined
+    let admitted: AgentAdmitted
     try {
-      await options.memory.wait({
+      admitted = await options.memory.wait({
         key: id,
-        bytes: CONVERSATION_START_BYTES,
+        program,
         by,
         onWaiting: () => {
           memoryWaiting.add(id)
@@ -1461,6 +1464,7 @@ export const createConversationHost = (options: {
       memoryWaiting.delete(id)
     }
     await marked
+    return admitted
   }
 
   const answeredInLine = async <Value>(what: string, started: Promise<Value>, inLine: Promise<void>, early: Value): Promise<Value> => {
@@ -2538,8 +2542,9 @@ export const createConversationHost = (options: {
           })
       }
       let entry: Running
+      let admitted: AgentAdmitted | undefined
       try {
-        await startWhenMemoryAllows(id, 1, input.by, inLine.resolve)
+        admitted = await startWhenMemoryAllows(id, 1, input.program.id, input.by, inLine.resolve)
         entry = await standUpChild({
           sessionId: id,
           epoch: 1,
@@ -2558,11 +2563,13 @@ export const createConversationHost = (options: {
           ...(input.kept === undefined ? {} : { kept: input.kept }),
           ...(carried === undefined || handoff === undefined ? {} : { prefix: carried.rows, handoff }),
         })
+        admitted.running(entry.client.pid())
         if (!scope.accepting) {
           await takeChild(entry)
           speakably("The daemon is stopping.")
         }
       } catch (error) {
+        admitted?.running(null)
         await removeRecord()
         throw error
       }
@@ -3084,8 +3091,9 @@ export const createConversationHost = (options: {
         ? options.program
         : policy?.programOf(found.stationId, run.program)
       let entry: Running
+      let admitted: AgentAdmitted | undefined
       try {
-        await startWhenMemoryAllows(id, epoch, options.by, inLine)
+        admitted = await startWhenMemoryAllows(id, epoch, run.program, options.by, inLine)
         entry = await standUpChild({
           sessionId: id,
           epoch,
@@ -3107,6 +3115,7 @@ export const createConversationHost = (options: {
           kept,
           ...(run.handoff === undefined ? {} : { prefix: carried, handoff: run.handoff }),
         })
+        admitted.running(entry.client.pid())
         if (!scope.accepting) {
           const failures: unknown[] = []
           try {
@@ -3128,6 +3137,7 @@ export const createConversationHost = (options: {
           speakably("The daemon is stopping.")
         }
       } catch (error) {
+        admitted?.running(null)
         try {
           await restFailedRevive(error)
         } catch (cleanup) {

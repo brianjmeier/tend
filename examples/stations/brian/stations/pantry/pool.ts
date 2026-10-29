@@ -124,7 +124,7 @@ export type PoolDeps = {
 	settings: PoolSettings;
 	newId(): string;
 	now(): number;
-	memory: Pick<Tend["memory"], "ask" | "withdraw" | "machines">;
+	memory: Pick<Tend["memory"], "ask" | "withdraw" | "machines"> & { settle?: (input: { key: string }) => Promise<void> };
 };
 
 type BuildingGolden = Extract<Golden, { state: "building" }>;
@@ -228,6 +228,11 @@ export const createPantry = (deps: PoolDeps) => {
 		return golden !== undefined && golden.state === "ready" ? golden : null;
 	};
 
+	const settled = (key: string): void => {
+		if (typeof deps.memory.settle !== "function") return;
+		deps.memory.settle({ key }).catch(() => {});
+	};
+
 	const startJob = (instance: Instance, golden: ReadyGolden | null): void => {
 		const job = (async () => {
 			let change: (held: Instance) => Instance;
@@ -240,9 +245,11 @@ export const createPantry = (deps: PoolDeps) => {
 				}
 				const connect = await onFreePorts(instance.block, () => deps.driver.bringUp(instance.workdir, projectOf(instance.id), { needs: instance.needs }), (from, tried) =>
 					blockMoved(from, tried, instance.workdir, projectOf(instance.id), (state, to) => withInstance(state, instance.id, (held) => ({ ...held, block: to }))));
+				settled(memoryKeyOf(instance.id));
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
 				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
 			} catch (error) {
+				settled(memoryKeyOf(instance.id));
 				change = (held) => ({ ...held, state: "failed", error: messageOf(error), failedAt: iso(now()) });
 				text = (whose) => `${sentence(whose)} failed to start: ${messageOf(error)}`;
 			}
@@ -269,6 +276,7 @@ export const createPantry = (deps: PoolDeps) => {
 				change = (held) => ({ ...recordOf(held), state: "failed", trouble: troubleOf(error), error: messageOf(error) });
 				text = `${sentence(schemaNamed(golden))} failed to prepare: ${messageOf(error)}`;
 			}
+			settled(name);
 			await settledInto((state) => (state.goldens.some((held) => held.key === golden.key) ? noted(withGolden(state, golden.key, change), text) : state));
 		})().finally(() => jobs.delete(name));
 		jobs.set(name, job);

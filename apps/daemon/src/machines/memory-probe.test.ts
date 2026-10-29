@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { readingOfMeminfo, readingOfMemoryLevel } from "./memory-probe"
+import { readingOfMeminfo, readingOfMemoryLevel, residentOfPs, residentOfStatus } from "./memory-probe"
 
 describe("reading a machine's memory", () => {
   test("Linux: what the kernel says new work can have without swapping", () => {
@@ -18,5 +18,15 @@ describe("reading a machine's memory", () => {
 
   test("macOS: a level that is not a percentage is refused", () => {
     expect(() => readingOfMemoryLevel("high", 1)).toThrow('kern.memorystatus_level read "high", not a percentage.')
+  })
+
+  test("Linux: a process's resident memory is its VmRSS", () => {
+    expect(residentOfStatus("Name:\tpi\nVmRSS:\t  276480 kB\nThreads:\t9\n")).toBe(276480 * 1024)
+    expect(residentOfStatus("Name:\tpi\n")).toBeNull()
+  })
+
+  test("macOS: a process's resident memory is ps's rss, and a gone process reads nothing", () => {
+    expect(residentOfPs(" 276480\n")).toBe(276480 * 1024)
+    expect(residentOfPs("")).toBeNull()
   })
 })

@@ -6,6 +6,7 @@ import type { OwnerClock } from "../runtime/timers"
 export const GIB = 1024 ** 3
 export const CONVERSATION_START_BYTES = GIB
 export const ADMITTED_SETTLE_MS = 60_000
+export const HEAD_PATIENCE_MS = 120_000
 export const WAITING_RECHECK_MS = 5_000
 export const DERIVED_FLOOR_SHARE = 0.25
 
@@ -20,6 +21,7 @@ export type MemoryFacts = {
   readonly floorBytes: number
   readonly floor: FloorSource
   readonly waiting: number
+  readonly reservedBytes: number
 }
 
 export type MemoryAsk = { readonly key: string; readonly owner: string; readonly bytes: number; readonly by: StartedBy }
@@ -33,10 +35,15 @@ export type MemoryWait = {
   readonly onWaiting: () => void
 }
 
+/** An admitted start's hold on memory the machine does not show yet:
+ *  `settled` once the work runs, and the machine counts it itself. */
+export type MemoryHold = { settled(): void }
+
 export type MemoryAdmission = {
-  wait(start: MemoryWait): Promise<void>
+  wait(start: MemoryWait): Promise<MemoryHold>
   ask(ask: MemoryAsk): Promise<MemoryAnswer>
   ahead(start: string): void
+  settle(owner: string, key: string): void
   withdraw(owner: string, key: string): void
   retire(owner: string): void
   facts(): Promise<MemoryFacts>
@@ -52,7 +59,7 @@ type Waiter = {
 
 const RANK: Readonly<Record<StartedBy, number>> = { blocking: 0, person: 1, automatic: 2 }
 
-type Reservation = { readonly bytes: number; readonly until: number }
+type Reservation = { readonly id: string; readonly bytes: number; readonly until: number }
 
 const STOPPING = "The daemon is stopping."
 
@@ -78,6 +85,7 @@ export const createMemoryAdmission = (options: {
   const ticketOwners = new Map<string, string>()
   const markedAhead = new Set<string>()
   let reservations: Reservation[] = []
+  let headSkippedSince: { readonly id: string; readonly at: number } | undefined
   let recheck: unknown
   let pumping: Promise<void> | undefined
   let again = false
@@ -123,14 +131,38 @@ export const createMemoryAdmission = (options: {
     }, WAITING_RECHECK_MS)
   }
 
+  const settleReservation = (id: string): void => {
+    const before = reservations.length
+    reservations = reservations.filter((reservation) => reservation.id !== id)
+    if (reservations.length !== before) pump().catch((error: unknown) => { options.report("[tend] the memory line could not be checked:", error) })
+  }
+
+  const admitAt = (at: number): void => {
+    const [waiter] = line.splice(at, 1)
+    reservations.push({ id: waiter!.id, bytes: waiter!.bytes, until: clock.now() + ADMITTED_SETTLE_MS })
+    waiter!.admit()
+  }
+
+  const headOutOfPatience = (head: Waiter): boolean => {
+    if (headSkippedSince === undefined || headSkippedSince.id !== head.id) return false
+    return clock.now() - headSkippedSince.at >= HEAD_PATIENCE_MS
+  }
+
   const admitHeads = (reading: MemoryReading | null): void => {
+    const fits = (waiter: Waiter): boolean =>
+      reading === null || reading.availableBytes - reservedNow() - waiter.bytes >= floorOf(reading.totalBytes).floorBytes
     while (line.length > 0) {
       const head = line[0]!
-      const fits = reading === null || reading.availableBytes - reservedNow() - head.bytes >= floorOf(reading.totalBytes).floorBytes
-      if (!fits) return
-      line.shift()
-      reservations.push({ bytes: head.bytes, until: clock.now() + ADMITTED_SETTLE_MS })
-      head.admit()
+      if (fits(head)) {
+        if (headSkippedSince?.id === head.id) headSkippedSince = undefined
+        admitAt(0)
+        continue
+      }
+      if (headOutOfPatience(head)) return
+      const later = line.findIndex((waiter, at) => at > 0 && fits(waiter))
+      if (later === -1) return
+      if (headSkippedSince?.id !== head.id) headSkippedSince = { id: head.id, at: clock.now() }
+      admitAt(later)
     }
   }
 
@@ -183,7 +215,7 @@ export const createMemoryAdmission = (options: {
 
   let waits = 0
 
-  const wait = async (start: MemoryWait): Promise<void> => {
+  const wait = async (start: MemoryWait): Promise<MemoryHold> => {
     assertOpen()
     requireBytes(start.bytes, "A start's memory")
     const id = `wait:${String(++waits)}:${start.key}`
@@ -200,6 +232,7 @@ export const createMemoryAdmission = (options: {
       await pump()
       if (line.some((waiter) => waiter.id === id)) start.onWaiting()
       await promise
+      return { settled: () => { settleReservation(id) } }
     } finally {
       stops.delete(stop)
       start.signal?.removeEventListener("abort", aborted)
@@ -243,6 +276,8 @@ export const createMemoryAdmission = (options: {
 
   const withdraw = (owner: string, key: string): void => { forget(ticketId(owner, key)) }
 
+  const settle = (owner: string, key: string): void => { settleReservation(ticketId(owner, key)) }
+
   const retire = (owner: string): void => {
     for (const [id, held] of [...ticketOwners]) if (held === owner) forget(id)
   }
@@ -254,8 +289,9 @@ export const createMemoryAdmission = (options: {
       availableBytes: reading.availableBytes,
       ...floorOf(reading.totalBytes),
       waiting: line.length,
+      reservedBytes: reservedNow(),
     }
   }
 
-  return { wait, ask, ahead, withdraw, retire, facts }
+  return { wait, ask, ahead, settle, withdraw, retire, facts }
 }

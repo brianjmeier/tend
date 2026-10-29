@@ -1011,6 +1011,9 @@ export type MachineMemory = {
   floor: "set" | "derived"
   /** Starts in line for memory on this machine right now. */
   waiting: number
+  /** Memory held for admitted starts the machine does not show yet;
+   *  `null` from a daemon too old to say. */
+  reservedBytes: number | null
 }
 
 export type MemoryListing = {
@@ -1261,15 +1264,19 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Trusted station code only — no wire verb, no agent tool. Ask this
      *  machine's memory line to start work the station calls heavy (a
      *  database). Never waits: answers `admitted` or `waiting`. A start
-     *  admitted is counted against the machine until the machine shows it;
-     *  a waiting ask leaves the line with `withdraw` or when the station
-     *  stops. */
+     *  admitted is counted against the machine until `settle` says it
+     *  runs, or a minute at most; a waiting ask leaves the line with
+     *  `withdraw` or when the station stops. */
     ask(input: MemoryAskInput): Promise<MemoryAskAnswer>
     /** Trusted station code only. This station's session starts work that
      *  blocks other agents (a Safety judgment): its start goes ahead of every
      *  other start waiting for memory, or its next start does when none
      *  waits yet. */
     ahead(input: { session: string }): Promise<void>
+    /** Trusted station code only. The admitted start runs (or never
+     *  will): the machine now shows what it holds, so the line stops
+     *  counting it. A key not admitted answers quietly. */
+    settle(input: { key: string }): Promise<void>
     /** Trusted station code only. Leave the memory line: the start is no
      *  longer wanted. A key not in line answers quietly. */
     withdraw(input: { key: string }): Promise<void>

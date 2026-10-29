@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { testClock, SECOND } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { ADMITTED_SETTLE_MS, createMemoryAdmission, GIB, WAITING_RECHECK_MS, type MemoryReading } from "./memory-admission"
+import { ADMITTED_SETTLE_MS, createMemoryAdmission, GIB, HEAD_PATIENCE_MS, WAITING_RECHECK_MS, type MemoryHold, type MemoryReading } from "./memory-admission"
+import { createStartMemory, START_FLOOR_BYTES, START_SAMPLE_MS, MIB } from "./start-memory"
+
+const DATABASE = 100 * MIB
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => { await Promise.all(runtimes.splice(0).map((runtime) => runtime.dispose())) })
@@ -23,8 +26,9 @@ const machine = (options: { availableGiB: number; floorGiB?: number | null; tota
   })
   const started: string[] = []
   const waited: string[] = []
+  const holds = new Map<string, MemoryHold>()
   const start = (key: string, by: "person" | "automatic" | "blocking", bytes = GIB) =>
-    gate.wait({ key, bytes, by, onWaiting: () => { waited.push(key) } }).then(() => { started.push(key) }, (error: unknown) => { started.push(`${key} refused: ${(error as Error).message}`) })
+    gate.wait({ key, bytes, by, onWaiting: () => { waited.push(key) } }).then((hold) => { holds.set(key, hold); started.push(key) }, (error: unknown) => { started.push(`${key} refused: ${(error as Error).message}`) })
   return {
     runtime,
     gate,
@@ -33,6 +37,7 @@ const machine = (options: { availableGiB: number; floorGiB?: number | null; tota
     started,
     waited,
     start,
+    holds,
     free: (availableGiB: number) => { reading = { totalBytes: (options.totalGiB ?? 32) * GIB, availableBytes: availableGiB * GIB } },
     breakProbe: () => { reading = new Error("no /proc") },
     setFloor: (gib: number | null) => { floor = gib === null ? null : gib * GIB },
@@ -129,13 +134,69 @@ describe("starting work against the machine's memory", () => {
     expect(m.started).toEqual(["safety-reviewer", "worker-1"])
   })
 
-  test("a big start at the head is not overtaken by small ones behind it", async () => {
-    const m = machine({ availableGiB: 6 })
-    void m.start("database", "automatic", 3 * GIB)
-    void m.start("conversation", "automatic", GIB / 2)
+  test("a start that settles stops counting, so the next ask that fits what is really free goes at once", async () => {
+    const m = machine({ availableGiB: 5.05 })
+    await m.start("pi", "automatic")
+    void m.start("database", "automatic", DATABASE)
     await m.settle()
-    expect(m.started).toEqual([])
-    expect(m.waited).toEqual(["database", "conversation"])
+    expect(m.started).toEqual(["pi"])
+    m.free(4.8)
+    m.holds.get("pi")!.settled()
+    await m.settle()
+    expect(m.started).toEqual(["pi", "database"])
+    expect((await m.gate.facts()).reservedBytes).toBe(DATABASE)
+  })
+
+  test("a start that never settles stops counting after the settle time", async () => {
+    const m = machine({ availableGiB: 5.5 })
+    await m.start("pi", "automatic")
+    expect((await m.gate.facts()).reservedBytes).toBe(GIB)
+    await m.clock.advance(ADMITTED_SETTLE_MS - 1)
+    expect((await m.gate.facts()).reservedBytes).toBe(GIB)
+    await m.clock.advance(1)
+    expect((await m.gate.facts()).reservedBytes).toBe(0)
+  })
+
+  test("a small start behind a head that does not fit goes, and the head keeps its place", async () => {
+    const m = machine({ availableGiB: 6 })
+    void m.start("conversation", "automatic", 3 * GIB)
+    void m.start("database", "automatic", DATABASE)
+    void m.start("another conversation", "automatic", 3 * GIB)
+    await m.settle()
+    expect(m.started).toEqual(["database"])
+    expect(m.waited).toEqual(["conversation", "another conversation"])
+    m.free(9.2)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["database", "conversation"])
+  })
+
+  test("a head skipped for its patience is not overtaken again, and goes first once room appears", async () => {
+    const m = machine({ availableGiB: 6 })
+    void m.start("conversation", "automatic", 3 * GIB)
+    void m.start("database 1", "automatic", DATABASE)
+    await m.settle()
+    expect(m.started).toEqual(["database 1"])
+    await m.clock.advance(HEAD_PATIENCE_MS)
+    void m.start("database 2", "automatic", DATABASE)
+    await m.settle()
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["database 1"])
+    m.free(7.05)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["database 1", "conversation"])
+    m.free(9)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["database 1", "conversation", "database 2"])
+  })
+
+  test("under backfill the person's starts still go before automatic ones", async () => {
+    const m = machine({ availableGiB: 5.5 })
+    void m.start("big", "automatic", 3 * GIB)
+    void m.start("mail wakes a worker", "automatic", GIB)
+    void m.start("the person revives a conversation", "person", GIB)
+    await m.settle()
+    expect(m.started).toEqual(["the person revives a conversation"])
+    expect(m.waited).toEqual(["big", "mail wakes a worker"])
   })
 
   test("unset, the floor is a quarter of the machine", async () => {
@@ -144,7 +205,7 @@ describe("starting work against the machine's memory", () => {
     void m.start("b", "automatic")
     await m.settle()
     expect(m.started).toEqual(["a"])
-    expect(await m.gate.facts()).toEqual({ totalBytes: 32 * GIB, availableBytes: 9.5 * GIB, floorBytes: 8 * GIB, floor: "derived", waiting: 1 })
+    expect(await m.gate.facts()).toEqual({ totalBytes: 32 * GIB, availableBytes: 9.5 * GIB, floorBytes: 8 * GIB, floor: "derived", waiting: 1, reservedBytes: GIB })
     m.setFloor(2)
     expect(await m.gate.facts()).toMatchObject({ floorBytes: 2 * GIB, floor: "set" })
   })
@@ -160,9 +221,21 @@ describe("starting work against the machine's memory", () => {
     expect(await m.gate.ask({ ...ask, key: "database pantry-2" })).toEqual({ state: "waiting", ahead: 0 })
   })
 
+  test("a station's admitted start stops counting once the station says it runs", async () => {
+    const m = machine({ availableGiB: 5.5 })
+    const ask = { key: "database pantry-1", owner: "pantry", bytes: GIB, by: "automatic" } as const
+    expect(await m.gate.ask(ask)).toEqual({ state: "admitted" })
+    expect((await m.gate.facts()).reservedBytes).toBe(GIB)
+    m.gate.settle("pantry", "database pantry-1")
+    expect((await m.gate.facts()).reservedBytes).toBe(0)
+  })
+
   test("a station that stops leaves the line, and the next in line goes", async () => {
     const m = machine({ availableGiB: 5.5 })
     expect(await m.gate.ask({ key: "big", owner: "pantry", bytes: 3 * GIB, by: "automatic" })).toEqual({ state: "waiting", ahead: 0 })
+    await m.start("backfilled", "automatic")
+    await m.clock.advance(HEAD_PATIENCE_MS)
+    m.started.length = 0
     const going = m.start("conversation", "automatic")
     await m.settle()
     expect(m.started).toEqual([])
@@ -200,5 +273,59 @@ describe("starting work against the machine's memory", () => {
     expect(m.started).toEqual(["a refused: The daemon is stopping."])
     expect(m.clock.armed()).toBe(0)
     await m.clock.advance(10 * SECOND)
+  })
+})
+
+describe("sizing an agent start by what its program has been seen to use", () => {
+  const world = () => {
+    const runtime = createDaemonRuntime()
+    runtimes.push(runtime)
+    const clock = testClock({ startsAt: Date.UTC(2026, 9, 29, 22) })
+    const resident = new Map<number, number>()
+    const asked: number[] = []
+    const memory = createStartMemory({
+      scope: runtime.scope("services"),
+      admission: { wait: async (start) => { asked.push(start.bytes); return { settled: () => {} } } },
+      resident: { read: async (pid) => resident.get(pid) ?? null },
+      clock,
+      report: () => {},
+    })
+    const run = async (program: string, pid: number, bytes: number) => {
+      resident.set(pid, bytes)
+      const admitted = await memory.wait({ key: `s${String(pid)}`, program, by: "automatic", onWaiting: () => {} })
+      admitted.running(pid)
+      await clock.advance(START_SAMPLE_MS)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+    return { memory, asked, run, clock }
+  }
+
+  test("a program never measured asks the flat start", async () => {
+    const w = world()
+    await w.memory.wait({ key: "s1", program: "claude-code", by: "person", onWaiting: () => {} })
+    expect(w.asked).toEqual([GIB])
+  })
+
+  test("after pi is seen at about 270 MB, the next pi start asks about that, not 1 GiB", async () => {
+    const w = world()
+    for (const [pid, mib] of [[1, 262], [2, 270], [3, 275], [4, 268], [5, 281]] as const) await w.run("pi", pid, mib * MIB)
+    w.asked.length = 0
+    await w.memory.wait({ key: "next", program: "pi", by: "automatic", onWaiting: () => {} })
+    await w.memory.wait({ key: "other", program: "claude-code", by: "automatic", onWaiting: () => {} })
+    expect(w.asked).toEqual([281 * MIB, GIB])
+  })
+
+  test("a program seen small still asks the floor", async () => {
+    const w = world()
+    await w.run("pi", 1, 40 * MIB)
+    expect(w.memory.bytesOf("pi")).toBe(START_FLOOR_BYTES)
+  })
+
+  test("a start that never came up is not measured", async () => {
+    const w = world()
+    const admitted = await w.memory.wait({ key: "s1", program: "pi", by: "automatic", onWaiting: () => {} })
+    admitted.running(null)
+    await w.clock.advance(START_SAMPLE_MS)
+    expect(w.memory.bytesOf("pi")).toBe(GIB)
   })
 })

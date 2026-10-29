@@ -14,7 +14,7 @@ import { subtitleOf } from "./view";
 
 const MINUTE = 60_000;
 
-const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
+const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = [], tend: { settles: boolean } = { settles: true }) => {
 	let at = Date.parse("2026-10-01T10:00:00.000Z");
 	const clock = () => at;
 	const kit = requestTestKit({ stations: ["workers", "pantry", "backlog"], now: () => new Date(at).toISOString() });
@@ -95,7 +95,10 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	const memoryLine: string[] = [];
 	const memoryFailures = new Set<string>();
 	const memoryAsks: { key: string; bytes: number }[] = [];
+	const memorySettled: string[] = [];
+	const devboxMemory = { totalBytes: 64e9, availableBytes: 19e9, floorBytes: 16e9, floor: "derived" as const, waiting: 0, reservedBytes: 0 };
 	const memory: Parameters<typeof createPantry>[0]["memory"] = {
+		...(tend.settles ? { settle: async ({ key }: { key: string }) => { memorySettled.push(key); } } : {}),
 		ask: async ({ key, bytes }) => {
 			memoryAsks.push({ key, bytes });
 			if (memoryFailures.delete(key)) throw new Error("The memory line is unreachable.");
@@ -104,7 +107,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 			return { state: "waiting", ahead: memoryLine.indexOf(key) };
 		},
 		withdraw: async ({ key }) => { memoryLine.splice(0, memoryLine.length, ...memoryLine.filter((waiting) => waiting !== key)); },
-		machines: async () => ({ hosts: [{ machine: "devbox", local: true, memory: { totalBytes: 64e9, availableBytes: 19e9, floorBytes: 16e9, floor: "derived", waiting: 0 } }], unreachable: [] }),
+		machines: async () => ({ hosts: [{ machine: "devbox", local: true, memory: devboxMemory }], unreachable: [] }),
 	};
 	const deps: Parameters<typeof createPantry>[0] = {
 		store: {
@@ -206,7 +209,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		state = { ...state, goldens: [...state.goldens, ...ready] };
 	};
 	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
-	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); } };
+	return { kit, calls, schemas, volumes, freeDisk: (bytes: number) => { free = bytes; }, diskFree: () => free, unreadableDisk: (message: string | null) => { diskUnreadable = message; }, goldenCalls, recordedAtGolden, goldenDisk, upgradeCli: (version: string) => { cli = version; }, failGolden: (error: Error | null) => { goldenFailure = error; }, memoryAsks, memorySettled, pass, ask, configure, outcomeOf, granted, release, renew, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; }, failStop: (message: string | null) => { stopFailure = message; }, interruptAfterRemoval: () => { interruptAfterRemoval = true; }, leaveFolders: (ids: string[], changedAt = at) => { for (const id of ids) disk.set(id, changedAt); }, leaveVolumes: (projects: string[], changedAt = at) => { for (const project of projects) { volumes.set(`supabase_db_${project}`, 1e8); volumesAt.set(`supabase_db_${project}`, changedAt); } }, failPrepare: (message: string | null) => { prepareFailure = message; }, recordedAtPrepare, seed: (next: PoolState) => { state = structuredClone(next); }, failMemoryOnce: (key: string) => { memoryFailures.add(key); }, failListing: (message: string | null) => { unlistable = message; }, bindPorts: (ports: number[]) => { bound = new Set(ports); }, failGoldenOnce: (...errors: Error[]) => { goldenFailuresQueued.push(...errors); }, failUpOnce: (...messages: string[]) => { upFailuresQueued.push(...messages); } };
 };
 
 describe("a holder's named leases", () => {
@@ -435,6 +438,24 @@ describe("what a database needs", () => {
 		await w.pass();
 		expect(w.memoryAsks.map((asked) => asked.bytes / 1024 ** 2)).toEqual([512, 768, 1280]);
 		expect(w.calls.filter((call) => call.startsWith("up"))).toEqual(["up pantry-1 db", "up pantry-3 auth", "up pantry-5"]);
+	});
+
+	test("a database start stops holding memory in the line once its job reports it started", async () => {
+		const w = world();
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("up"))).toEqual(["up pantry-1 db"]);
+		expect(w.memorySettled).toEqual(["database 1"]);
+	});
+
+	test("on a tend whose memory line cannot settle, a database still starts", async () => {
+		const w = world({}, [], { settles: false });
+		w.schemas("schema-1");
+		await w.ask("a", "schema-1", "isolated", "db");
+		await w.pass();
+		expect(w.calls.filter((call) => call.startsWith("up"))).toEqual(["up pantry-1 db"]);
+		expect(w.memorySettled).toEqual([]);
 	});
 
 	test("asking with another need keeps the database the holder works on until the new one is up, then lets the old one go", async () => {

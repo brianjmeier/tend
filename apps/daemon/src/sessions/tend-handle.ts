@@ -500,6 +500,10 @@ export const makeTendHandle = (options: {
         assertLive()
         return memoryOr().ask(input)
       },
+      settle: async (input) => {
+        assertLive()
+        return memoryOr().settle(input)
+      },
       withdraw: async (input) => {
         assertLive()
         return memoryOr().withdraw(input)

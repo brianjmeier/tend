@@ -118,7 +118,7 @@ import { decodeStationHealthListing } from "../../../../packages/protocol/src/st
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 import { createMachineMemory } from "../machines/machine-memory"
-import { realMemoryProbe } from "../machines/memory-probe"
+import { realMemoryProbe, realResidentReader } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
 import { report as daemonReport } from "../runtime/report"
 import { createHomeMailOutbox, homeMailDelivery, rosterCallsigns, rosterHolds, rosterSender, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
@@ -491,12 +491,13 @@ const boot = bootDaemonWithRollback({
       machine: machineId,
       scope: runtime.scope("services"),
       probe: realMemoryProbe(process.platform),
+      resident: realResidentReader(process.platform),
       clock: realClock,
       writer,
       report: daemonReport,
     })
     runtime.checkpoint()
-    const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), launchEnvironment, scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: machineMemory.starts, randomId: () => crypto.randomUUID(), launchEnvironment, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
       personPrompted: (sessionId, words) => sessions.personPrompted(sessionId, words),
       toolsListed: (child, abandon) => sessions.whenToolsListed(child, abandon),

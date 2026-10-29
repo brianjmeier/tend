@@ -1,6 +1,7 @@
 import { plentyOfMemory } from "../test-support/memory"
 import { ALLOW_EVERYTHING } from "./agent-fence"
-import { createMemoryAdmission, GIB, WAITING_RECHECK_MS, type MemoryAdmission } from "../machines/memory-admission"
+import { createMemoryAdmission, GIB, WAITING_RECHECK_MS } from "../machines/memory-admission"
+import { createStartMemory, type StartMemory } from "../machines/start-memory"
 import { testIds } from "../test-support/ids"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createMailDelivery, MAIL_READY, MailPutToRest } from "../sessions/mail-delivery"
@@ -5434,15 +5435,17 @@ describe("a conversation waits for its machine's memory", () => {
     const runtime = createDaemonRuntime()
     const clock = testClock({ startsAt: 1_000_000_000_000 })
     let availableBytes = 4.5 * GIB
-    const memory = createMemoryAdmission({
+    const admission = createMemoryAdmission({
       scope: runtime.scope("services"),
       probe: { read: async () => ({ totalBytes: 32 * GIB, availableBytes }) },
       clock,
       floorSetting: () => 4 * GIB,
       report: () => {},
     })
+    const memory = createStartMemory({ scope: runtime.scope("services"), admission, resident: { read: async () => null }, clock, report: () => {} })
     return {
       memory,
+      admission,
       frees: async () => { availableBytes = 16 * GIB; await clock.advance(WAITING_RECHECK_MS) },
       dispose: () => runtime.dispose(),
     }
@@ -5458,6 +5461,18 @@ describe("a conversation waits for its machine's memory", () => {
     await machine.frees()
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first turn after memory freed")
     expect(runOf(writer, id).summary.waitingForMemory).toBeUndefined()
+    await machine.dispose()
+  })
+
+  test("a started conversation stops holding its memory in the line once its program is up", async () => {
+    const machine = scarceMemory()
+    const { host, writer } = await world({ memory: machine.memory })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Settles", program: fakeProgram })
+    await until(() => runOf(writer, id).summary.waitingForMemory !== undefined ? true : undefined, "the conversation waiting for memory")
+    await machine.frees()
+    await until(() => recordOf(writer, id)?.alive === true && runOf(writer, id).summary.waitingForMemory === undefined ? true : undefined, "the conversation started")
+    expect((await machine.admission.facts()).reservedBytes).toBe(0)
+    await host.rest(id, "person")
     await machine.dispose()
   })
 
@@ -5480,7 +5495,7 @@ describe("a conversation waits for its machine's memory", () => {
     const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start) }, report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) } })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Stands up", program: fakeProgram })
     await host.rest(id, "person")
-    memory = { wait: () => admitted.promise }
+    memory = { wait: () => admitted.promise.then(() => ({ running: () => {} })) }
     const revived = host.revive(id, { by: "automatic", program: fakeProgram, then: "continue" })
     await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive standing it up")
     const mail = host.deliverMail(id, "the brief", "queue", "now")
@@ -5569,7 +5584,7 @@ describe("sessions.prompt answers what became of the words", () => {
 describe("a restart continues every turn it cut off, whoever started it", () => {
   const CONTINUED = "You said: Continue the interrupted work."
 
-  const restart = async (directory: string, memory?: Pick<MemoryAdmission, "wait">) => {
+  const restart = async (directory: string, memory?: Pick<StartMemory, "wait">) => {
     for (const entry of worlds.splice(0)) {
       await entry.host.stop()
       await entry.writer.close()
@@ -5682,7 +5697,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const cut = (await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Cut", program: fakeProgram, prompt: { message: "sleep", voice: spokenByStation("workers") } })).id
     await until(() => runOf(writer, cut).summary.status === "running" ? true : undefined, "the turn running")
     const waited: string[] = []
-    const rebooted = await restart(directory, { wait: async (start) => { waited.push(start.key) } })
+    const rebooted = await restart(directory, { wait: async (start) => { waited.push(start.key); return { running: () => {} } } })
     expect(rebooted.swept).toEqual({ attempted: [cut], failed: [] })
     expect(waited).toEqual([cut])
     expect(recordOf(rebooted.writer, ended)?.alive).toBe(false)

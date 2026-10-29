@@ -427,6 +427,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-272 — Safety names a provider refusal and holds while the key is out of budget](upkeep/issues/272-safety-names-a-provider-refusal-and-holds-while-the-key-is-out-of-budget.md) | bug | done |
 | [UPK-273 — Upkeep's keeper messages any Worker on any machine and reads every machine's reports and logs through Tend, with no ssh](upkeep/issues/273-keeper-reaches-every-machine-through-tend.md) | bug | done |
 | [UPK-274 — Only starting an agent waits for memory: a PRs pass never waits on a queued session, a station write shows as itself, and a Safety judgment starts ahead](upkeep/issues/274-only-starting-an-agent-waits-for-memory.md) | bug | done |
+| [UPK-275 — The memory line counts memory that really exists: reservations end when the work runs, agent starts ask what their program uses, and small asks go ahead](upkeep/issues/275-the-memory-line-counts-memory-that-really-exists.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

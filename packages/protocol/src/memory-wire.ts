@@ -16,6 +16,7 @@ export const decodeMachineMemory = (value: unknown): MachineMemory => {
     floorBytes: count(memory.floorBytes),
     floor,
     waiting: count(memory.waiting),
+    reservedBytes: memory.reservedBytes === undefined || memory.reservedBytes === null ? null : count(memory.reservedBytes),
   }
 }
 
