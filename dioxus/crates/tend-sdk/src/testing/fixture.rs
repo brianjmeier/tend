@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use tend_wire::next::Answer;
 
 use super::id;
-use crate::{BoxFuture, Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Tool, ToolId};
+use crate::{BoxFuture, Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Tool, ToolId, Toolset};
 
 type Call = dyn for<'a> Fn(&'a Cx, Value) -> BoxFuture<'a, Answer> + Send + Sync;
 type Run = dyn for<'a> Fn(&'a Cx, Event) -> BoxFuture<'a, Outcome> + Send + Sync;
@@ -41,6 +41,11 @@ where
     F: for<'a> Fn(&'a Cx, Value) -> BoxFuture<'a, Answer> + Send + Sync + 'static,
 {
     Arc::new(ClosureTool { id: id(name), call: Box::new(call) })
+}
+
+/// A toolset of `tools`, with no settings or secrets.
+pub fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
+    Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
 }
 
 struct ClosureRule {

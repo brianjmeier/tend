@@ -18,10 +18,6 @@ fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
     fixture::tool(id, move |_, _| futures::future::ready(Answer::Done(done.clone())).boxed())
 }
 
-fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
-    Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
-}
-
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
 }
@@ -40,13 +36,14 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
 /// Two tools, `hours.now` and `notes.add`, a planner that picks `notes.add` and a helper that
 /// picks `hours.now`.
 fn two_scarves() -> Garden {
-    let tools = toolset(vec![answering("hours.now", Done::new("hour", 9)), answering("notes.add", Done::new("added", 1))]);
+    let tools = fixture::toolset(vec![answering("hours.now", Done::new("hour", 9)), answering("notes.add", Done::new("added", 1))]);
     Garden::new(vec![tools], vec![fixture::scarf("planner", &["notes.add"], Vec::new()), fixture::scarf("helper", &["hours.now"], Vec::new())])
 }
 
 #[tokio::test]
 async fn a_picked_tool_no_toolset_offers_is_unknown_and_the_closest_names_are_offered() {
-    let garden = Garden::new(vec![toolset(vec![answering("hours.now", Done::new("hour", 9))])], vec![fixture::scarf("clock", &["hours.nwo"], Vec::new())]);
+    let garden =
+        Garden::new(vec![fixture::toolset(vec![answering("hours.now", Done::new("hour", 9))])], vec![fixture::scarf("clock", &["hours.nwo"], Vec::new())]);
     let clock = garden.wear(&scarf("clock")).unwrap();
 
     let answer = clock.call(&tool("hours.nwo"), json!({})).await;
@@ -120,7 +117,7 @@ async fn a_start_or_hand_off_whose_brief_names_a_tool_the_receiver_does_not_pick
 
 #[tokio::test]
 async fn a_tool_whose_id_is_a_plain_word_is_named_only_in_code_style() {
-    let tools = toolset(vec![answering("push", Done::new("pushed", "main"))]);
+    let tools = fixture::toolset(vec![answering("push", Done::new("pushed", "main"))]);
     let garden = Garden::new(vec![tools], vec![fixture::scarf("writer", &[], Vec::new()), fixture::scarf("sender", &["push"], Vec::new())]);
     let sender = garden.wear(&scarf("sender")).unwrap();
 

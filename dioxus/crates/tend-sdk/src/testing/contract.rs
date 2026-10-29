@@ -11,7 +11,8 @@ use tend_wire::next::{Answer, Condition, Done, Refusal, RefusalKind, ScarfId};
 use tend_world::{Push, RefName};
 
 use super::{fixture, id, lock};
-use crate::{BoxFuture, Brief, Cx, Event, EventKind, Outcome, RuleId, Scarf, StoreFault, Tool, Toolset};
+use crate::tool::refused;
+use crate::{BoxFuture, Brief, Cx, Event, EventKind, Outcome, RuleId, Scarf, StoreFault, Toolset};
 
 /// What a scenario needs of a garden beside the `Cx` it hands out.
 pub trait Bench {
@@ -20,10 +21,6 @@ pub trait Bench {
     /// Runs, in order, every rule of the wearer's scarf that wakes on `event`, and answers how each
     /// run ended.
     fn emit<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>;
-}
-
-fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
-    Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
 }
 
 fn wear(garden: &impl Bench, scarf: &str) -> Cx {
@@ -37,10 +34,6 @@ fn kind(answer: &Answer) -> Option<&RefusalKind> {
     }
 }
 
-fn failed(why: String) -> Refusal {
-    Refusal { kind: RefusalKind::Gone, why }
-}
-
 /// Calls: a session calls only what its scarf picks, a tool's answer reaches its caller as the tool
 /// gave it (KI-3), and a rule whose call waits on what its wearer cannot change parks, never fails
 /// (KI-15).
@@ -51,7 +44,7 @@ pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
     let gate = fixture::tool("gate.ask", move |_, _| ready(Answer::Queued(queued.clone())).boxed());
     let land = fixture::rule("land", &[EventKind::Started], |cx, _| async move { cx.call(&id("gate.ask"), json!({})).await.into() }.boxed());
     let scarves = vec![fixture::scarf("lander", &["echo", "gate.ask"], vec![land]), fixture::scarf("bystander", &[], Vec::new())];
-    let garden = make(vec![toolset(vec![echo, gate])], scarves);
+    let garden = make(vec![fixture::toolset(vec![echo, gate])], scarves);
     let lander = wear(&garden, "lander");
 
     let echoed = lander.call(&id("echo"), json!("hello")).await;
@@ -69,17 +62,17 @@ pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
     let count = fixture::tool("count", |cx, _| {
         let seen = cx.store().get("count").and_then(|seen| seen.as_u64()).unwrap_or(0) + 1;
         let counted = cx.store().put("count", json!(seen));
-        ready(counted.map_or_else(|fault| Answer::Refused(failed(format!("{fault:?}"))), |()| Answer::Done(Done::new("count", seen)))).boxed()
+        ready(counted.map_or_else(|fault| refused(RefusalKind::Gone, format!("{fault:?}")), |()| Answer::Done(Done::new("count", seen)))).boxed()
     });
     let kept: Arc<Mutex<Option<Cx>>> = Arc::default();
     let keeps = kept.clone();
     let note = fixture::rule("note", &[EventKind::Started], move |cx, _| {
         *lock(&keeps) = Some(cx.clone());
         let noted = cx.store().put("plan", json!({ "step": 2 }));
-        ready(noted.map_or_else(|fault| Outcome::Failed(failed(format!("{fault:?}"))), |()| Outcome::Settled)).boxed()
+        ready(noted.map_or_else(|fault| refused(RefusalKind::Gone, format!("{fault:?}")).into(), |()| Outcome::Settled)).boxed()
     });
     let scarves = vec![fixture::scarf("keeper", &["count"], vec![note]), fixture::scarf("visitor", &["count"], Vec::new())];
-    let garden = make(vec![toolset(vec![count])], scarves);
+    let garden = make(vec![fixture::toolset(vec![count])], scarves);
     let (keeper, visitor) = (wear(&garden, "keeper"), wear(&garden, "visitor"));
 
     let counted = [keeper.call(&id("count"), json!({})).await, visitor.call(&id("count"), json!({})).await];
@@ -101,7 +94,7 @@ pub async fn briefs<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
     let note = fixture::tool("notes.add", |_, _| ready(Answer::Done(Done::new("added", 1))).boxed());
     let scarves =
         vec![fixture::scarf("planner", &[], Vec::new()), fixture::scarf("helper", &[], Vec::new()), fixture::scarf("scribe", &["notes.add"], Vec::new())];
-    let garden = make(vec![toolset(vec![note])], scarves);
+    let garden = make(vec![fixture::toolset(vec![note])], scarves);
     let planner = wear(&garden, "planner");
     let brief = || Brief::new("Write each hour down with `notes.add`.");
 

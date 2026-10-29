@@ -7,11 +7,7 @@ use futures::FutureExt;
 use futures::future::pending;
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, Tool, ToolId, Toolset};
-
-fn toolset(tools: Vec<Arc<dyn Tool>>) -> Toolset {
-    Toolset { tools, settings: Vec::new(), secrets: Vec::new() }
-}
+use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, ToolId};
 
 fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()
@@ -60,7 +56,7 @@ async fn a_cancelled_run_stops_where_it_waits_and_what_it_leaves_behind_writes_n
 #[tokio::test]
 async fn a_tool_that_never_answers_is_refused_at_the_deadline() {
     let seed = fixture::tool("seed", |_, _| pending().boxed());
-    let garden = Garden::new(vec![toolset(vec![seed])], vec![fixture::scarf("cook", &["seed"], Vec::new())]);
+    let garden = Garden::new(vec![fixture::toolset(vec![seed])], vec![fixture::scarf("cook", &["seed"], Vec::new())]);
     let cook = garden.wear(&scarf("cook")).unwrap();
     let seed = tool("seed");
 
