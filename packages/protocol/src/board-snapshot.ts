@@ -2,7 +2,7 @@ import type { SessionRevealed } from "./session-reveal"
 import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
 import type { BoardsRecord } from "../../boards/src/board-geometry"
 import type { BoardViewersRecord } from "../../boards/src/board-hands"
-import { isRecord, type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
+import { type AgentWait, type MemoryHold, type MovedFor, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
 import type { ConnectionFailureReason } from "./connection-state"
 import type { AskCounts } from "./session-ask"
 
@@ -130,27 +130,82 @@ export const cloneStationDefaults = (
   ...(defaults.model === undefined ? {} : { model: { ...defaults.model } }),
 })
 
-const canonicalJsonValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonicalJsonValue)
-  if (!isRecord(value)) return value
-  const sorted: Record<string, unknown> = Object.create(null)
-  for (const key of Object.keys(value).sort()) {
-    sorted[key] = canonicalJsonValue(value[key])
+const OMITTED = Symbol("omitted")
+
+const jsonValueOf = (value: unknown, key: string | number): unknown => {
+  let resolved = value
+  if (
+    typeof resolved === "object" &&
+    resolved !== null &&
+    typeof (resolved as { toJSON?: unknown }).toJSON === "function"
+  ) {
+    resolved = (resolved as { toJSON: (key: string) => unknown }).toJSON(String(key))
   }
-  return sorted
+  if (resolved instanceof Number) return jsonNumberOf(Number(resolved))
+  if (resolved instanceof String) return String(resolved)
+  if (resolved instanceof Boolean) return resolved.valueOf()
+  if (typeof resolved === "number") return jsonNumberOf(resolved)
+  if (resolved === undefined || typeof resolved === "function" || typeof resolved === "symbol") {
+    return OMITTED
+  }
+  return resolved
 }
 
-const serializedVisibleStation = (station: WireStation): string => {
-  const { updatedRevision: _, ...visible } = station
-  const json = JSON.stringify(visible)
-  return JSON.stringify(canonicalJsonValue(JSON.parse(json)))
+const jsonNumberOf = (value: number): number | null =>
+  Number.isFinite(value) ? value : null
+
+const isListedKey = (record: object, key: string): boolean =>
+  Object.prototype.propertyIsEnumerable.call(record, key)
+
+const sameJsonValue = (left: unknown, right: unknown): boolean => {
+  if (left === right) return true
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false
+  }
+  const leftIsArray = Array.isArray(left)
+  if (leftIsArray !== Array.isArray(right)) return false
+  if (leftIsArray) return sameJsonArray(left, right as unknown[])
+  return sameJsonObject(left, right, null)
+}
+
+const sameJsonArray = (left: readonly unknown[], right: readonly unknown[]): boolean => {
+  if (left.length !== right.length) return false
+  for (let index = 0; index < left.length; index += 1) {
+    const leftEntry = jsonValueOf(left[index], index)
+    const rightEntry = jsonValueOf(right[index], index)
+    if (!sameJsonValue(leftEntry === OMITTED ? null : leftEntry, rightEntry === OMITTED ? null : rightEntry)) {
+      return false
+    }
+  }
+  return true
+}
+
+const sameJsonObject = (left: object, right: object, skippedKey: string | null): boolean => {
+  const leftRecord = left as Record<string, unknown>
+  const rightRecord = right as Record<string, unknown>
+  let leftCount = 0
+  for (const key in leftRecord) {
+    if (key === skippedKey || !isListedKey(leftRecord, key)) continue
+    const leftEntry = jsonValueOf(leftRecord[key], key)
+    if (leftEntry === OMITTED) continue
+    leftCount += 1
+    if (!isListedKey(rightRecord, key)) return false
+    const rightEntry = jsonValueOf(rightRecord[key], key)
+    if (rightEntry === OMITTED || !sameJsonValue(leftEntry, rightEntry)) return false
+  }
+  let rightCount = 0
+  for (const key in rightRecord) {
+    if (key === skippedKey || !isListedKey(rightRecord, key)) continue
+    if (jsonValueOf(rightRecord[key], key) === OMITTED) continue
+    rightCount += 1
+  }
+  return leftCount === rightCount
 }
 
 export const sameVisibleStation = (
   left: WireStation,
   right: WireStation,
-): boolean =>
-  serializedVisibleStation(left) === serializedVisibleStation(right)
+): boolean => left === right || sameJsonObject(left, right, "updatedRevision")
 
 export const cloneComposer = (composer: ComposerRecord): ComposerRecord => ({
   recents: composer.recents.map((model) => ({ ...model })),
