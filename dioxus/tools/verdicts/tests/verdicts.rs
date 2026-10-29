@@ -1,0 +1,243 @@
+//! The verdict tools in a fake garden: two Safety reviewers and the worker whose call waits.
+
+use std::path::PathBuf;
+
+use futures::executor::block_on;
+use serde_json::{Value, json};
+use tend_sdk::testing::{FakeWorld, Garden, fixture};
+use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, RefusalKind, SessionId, Then, ToolId, Verdict};
+
+fn id<T: std::str::FromStr>(text: &str) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    text.parse().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+const TOOLS: [&str; 3] = ["safety.verdict", "safety.askBrianSaid", "safety.brianSaid"];
+
+struct Safety {
+    garden: Garden,
+    /// The reviewer of the worker whose call waits.
+    mine: Cx,
+    /// The reviewer of the session Brian spoke in.
+    theirs: Cx,
+    worker: Cx,
+}
+
+fn session(cx: &Cx) -> SessionId {
+    match &cx.caller().who {
+        Hand::Session(session) => session.clone(),
+        other => panic!("{other:?} is no session"),
+    }
+}
+
+impl Safety {
+    fn new() -> Safety {
+        let garden = Garden::new(
+            vec![tool_verdicts::toolset()],
+            vec![fixture::scarf("safety-reviewer", &TOOLS, Vec::new()), fixture::scarf("builder", &[], Vec::new())],
+        );
+        garden.bind(id("safety-reviewer"), id("safety-reviewer"));
+        let wear = |scarf: &str| garden.wear(&id(scarf)).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let (mine, theirs, worker) = (wear("safety-reviewer"), wear("safety-reviewer"), wear("builder"));
+        Safety { garden, mine, theirs, worker }
+    }
+
+    /// A call of the worker's that the gate holds for a verdict.
+    fn held(&self, check: &str) {
+        let call = GatedCall {
+            check: id(check),
+            caller: self.worker.caller().clone(),
+            gated: Gated::Command { line: "gh pr merge 42".to_owned(), cwd: PathBuf::from("/work/tend") },
+            at: FakeWorld::START,
+        };
+        block_on(self.garden.emit(&self.mine, Event::Judge(call)));
+    }
+
+    fn verdicts(&self) -> Vec<Verdict> {
+        self.garden.record().verdicts.into_iter().map(|(_, verdict)| verdict).collect()
+    }
+
+    fn mails(&self) -> Vec<(SessionId, String)> {
+        self.garden
+            .record()
+            .monitors
+            .into_iter()
+            .map(|(_, spec)| match spec.then {
+                Then::Wake { to, body } => (to, body),
+            })
+            .collect()
+    }
+}
+
+fn call(cx: &Cx, tool: &str, input: Value) -> Answer {
+    block_on(cx.call(&id::<ToolId>(tool), input))
+}
+
+fn refused(answer: Answer) -> tend_sdk::Refusal {
+    match answer {
+        Answer::Refused(refusal) => refusal,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+fn by(cx: &Cx) -> Hand {
+    cx.caller().who.clone()
+}
+
+#[test]
+fn an_allow_settles_the_check_by_the_reviewers_hand() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let Answer::Done(done) = call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "a merge the brief asks for" })) else {
+        panic!("the verdict did not settle")
+    };
+    assert_eq!(done.fields()["allow"], json!(true));
+    assert_eq!(safety.verdicts(), vec![Verdict::Allow { by: by(&safety.mine) }]);
+}
+
+#[test]
+fn a_refusal_carries_its_reason_and_the_reviewers_hand_and_one_without_a_reason_is_refused() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    assert_eq!(refused(call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": false, "reason": " " }))).kind, RefusalKind::Invalid);
+    call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": false, "reason": "merges are Brian's" }));
+    assert_eq!(safety.verdicts(), vec![Verdict::Refuse { reason: "merges are Brian's".to_owned(), by: by(&safety.mine) }]);
+}
+
+#[test]
+fn a_verdict_on_a_check_nothing_waits_on_is_refused_and_settles_nothing() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let refusal = refused(call(&safety.mine, "safety.verdict", json!({ "check": "check-9", "allow": true, "reason": "fine" })));
+    assert!(matches!(refusal.kind, RefusalKind::Unknown { .. }), "{refusal:?}");
+    assert!(safety.verdicts().is_empty());
+}
+
+#[test]
+fn asking_hands_the_question_to_the_safety_reviewers_naming_the_session_by_id() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    let answer = call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    assert!(matches!(&answer, Answer::Queued(waits) if waits.waits_for.contains(about.as_str())), "{answer:?}");
+    let handed = safety.garden.record().hand_offs;
+    assert_eq!(handed.len(), 1);
+    assert_eq!(handed[0].to, id("safety-reviewer"));
+    assert!(handed[0].work.title.contains(about.as_str()) && handed[0].work.brief.text.contains("merge PR 42"), "{:?}", handed[0].work);
+}
+
+#[test]
+fn a_check_asks_one_question() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    let ask = || call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    ask();
+    assert!(refused(ask()).why.contains("one question per check"));
+}
+
+// traces: T12 not "parsing a printed label back"
+#[test]
+fn a_session_named_by_a_printed_label_is_refused_and_every_answer_cites_the_id() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    let label = format!("Ivy Fox ({about})");
+    let refusal = refused(call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": label, "claim": "merge PR 42" })));
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(safety.garden.record().hand_offs.is_empty());
+
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge 42 when green" }));
+    let Answer::Done(done) = call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" })) else {
+        panic!("not settled")
+    };
+    assert_eq!(done.fields()["brianSaid"], json!({ "session": about.as_str(), "quote": "merge 42 when green" }));
+}
+
+#[test]
+fn brians_word_heard_is_mailed_to_the_asker_and_the_allow_stands() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    assert!(matches!(
+        call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge  42\nwhen green" })),
+        Answer::Done(_)
+    ));
+    assert_eq!(
+        safety.mails(),
+        vec![(
+            session(&safety.mine),
+            format!(
+                "Brian said in {about}: \"merge 42 when green\". Allow check-1 only if his words, read whole with what they answer, cover this exact call."
+            )
+        )]
+    );
+    call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" }));
+    assert_eq!(safety.verdicts(), vec![Verdict::Allow { by: by(&safety.mine) }]);
+}
+
+#[test]
+fn an_allow_resting_on_words_brian_did_not_say_becomes_a_refusal_naming_the_session() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": false }));
+    call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" }));
+    assert_eq!(
+        safety.verdicts(),
+        vec![Verdict::Refuse {
+            reason: format!("Asked the Safety reviewer of {about}: Brian did not say so there. Ask Brian in this session."),
+            by: by(&safety.mine)
+        }]
+    );
+}
+
+#[test]
+fn an_allow_before_the_answer_arrives_is_a_refusal_and_a_refusal_names_the_session_asked() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    safety.held("check-2");
+    let about = session(&safety.theirs);
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-2", "session": about.as_str(), "claim": "close PR 43" }));
+    call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" }));
+    call(&safety.mine, "safety.verdict", json!({ "check": "check-2", "allow": false, "reason": "no word from Brian" }));
+    assert_eq!(
+        safety.verdicts(),
+        vec![
+            Verdict::Refuse { reason: format!("The Safety reviewer of {about} has not answered. Ask Brian in this session."), by: by(&safety.mine) },
+            Verdict::Refuse { reason: format!("no word from Brian (asked {about})"), by: by(&safety.mine) },
+        ]
+    );
+}
+
+#[test]
+fn only_another_reviewer_answers_and_only_a_question_that_waits_with_brians_own_words() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&safety.theirs);
+    call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    assert_eq!(
+        refused(call(&safety.mine, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge it now" }))).kind,
+        RefusalKind::Denied
+    );
+    assert_eq!(refused(call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "yes" }))).kind, RefusalKind::Invalid);
+    assert!(matches!(refused(call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-7", "said": false }))).kind, RefusalKind::Unknown { .. }));
+    assert!(safety.mails().is_empty());
+}
+
+#[test]
+fn a_reviewer_asks_about_another_session_never_its_own() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let own = session(&safety.mine);
+    assert_eq!(
+        refused(call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": own.as_str(), "claim": "x" }))).kind,
+        RefusalKind::Invalid
+    );
+}

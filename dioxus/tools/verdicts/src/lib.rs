@@ -1,0 +1,291 @@
+//! How a Safety reviewer answers the gate: `safety.verdict` settles a check with the reviewer's
+//! hand as `by`; `safety.askBrianSaid` asks another session's reviewer whether Brian said what the
+//! call claims, and `safety.brianSaid` is that reviewer's answer, mailed back. Sessions are named
+//! and cited by id, never by a printed label to be read back (KI-14).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tend_sdk::wire::{CheckId, Condition, Done, IdError};
+use tend_sdk::{
+    Answer, BoxFuture, Brief, Cx, Hand, MonitorSpec, Refusal, RefusalKind, RoleName, Schema, SessionId, Then, Tool, ToolId, Toolset, Verdict, When, Work,
+};
+
+const REVIEWERS: &str = "safety-reviewer";
+const ASK_BRIAN: &str = "Ask Brian in this session.";
+const MIN_QUOTE_WORDS: usize = 2;
+
+/// An id from a literal this crate spells; its tests parse every one.
+fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
+    text.parse().unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
+    Refusal { kind, why: why.into() }
+}
+
+/// What the reviewer of another session said of Brian's word there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Heard {
+    Said { session: SessionId, quote: String },
+    NotSaid { session: SessionId },
+    Unanswered { session: SessionId },
+}
+
+impl Heard {
+    fn session(&self) -> &SessionId {
+        match self {
+            Heard::Said { session, .. } | Heard::NotSaid { session } | Heard::Unanswered { session } => session,
+        }
+    }
+}
+
+/// A reviewer's verdict on one check, with what it heard of Brian's word, if it asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerdictBody {
+    pub allow: bool,
+    pub reason: String,
+    pub brian: Option<Heard>,
+}
+
+/// Settles `check` with the caller's hand as `by`. An allow resting on Brian's word that was not
+/// heard is a refusal; a refusal after asking names the session asked, by id.
+pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer {
+    let by = cx.caller().who.clone();
+    let reason = v.reason.trim().to_owned();
+    let settled = match (v.allow, &v.brian) {
+        (false, _) if reason.is_empty() => return Answer::Refused(refusal(RefusalKind::Invalid, "a refusal says why: give a reason")),
+        (true, None | Some(Heard::Said { .. })) => Verdict::Allow { by: by.clone() },
+        (true, Some(Heard::NotSaid { session })) => {
+            Verdict::Refuse { reason: format!("Asked the Safety reviewer of {session}: Brian did not say so there. {ASK_BRIAN}"), by: by.clone() }
+        }
+        (true, Some(Heard::Unanswered { session })) => {
+            Verdict::Refuse { reason: format!("The Safety reviewer of {session} has not answered. {ASK_BRIAN}"), by: by.clone() }
+        }
+        (false, Some(heard)) if !reason.contains(heard.session().as_str()) => {
+            Verdict::Refuse { reason: format!("{reason} (asked {})", heard.session()), by: by.clone() }
+        }
+        (false, _) => Verdict::Refuse { reason, by: by.clone() },
+    };
+    let allowed = matches!(settled, Verdict::Allow { .. });
+    match cx.verdict(check, settled).await {
+        Answer::Done(done) => {
+            let done = done.with("allow", allowed).with("by", serde_json::to_value(&by).unwrap_or(Value::Null));
+            Answer::Done(match &v.brian {
+                Some(Heard::Said { session, quote }) if allowed => done.with("brianSaid", json!({ "session": session.as_str(), "quote": quote })),
+                _ => done,
+            })
+        }
+        other => other,
+    }
+}
+
+struct Question {
+    check: CheckId,
+    asker: SessionId,
+    about: SessionId,
+}
+
+/// What the three tools share while checks wait: the questions out and what each check heard.
+#[derive(Default)]
+struct Board {
+    questions: BTreeMap<String, Question>,
+    heard: BTreeMap<CheckId, Heard>,
+}
+
+type Shared = Arc<Mutex<Board>>;
+
+fn lock(board: &Shared) -> MutexGuard<'_, Board> {
+    board.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn decode<T: for<'de> Deserialize<'de>>(input: Value) -> Result<T, Refusal> {
+    serde_json::from_value(input).map_err(|error| refusal(RefusalKind::Invalid, error.to_string()))
+}
+
+fn asker_of(cx: &Cx) -> Result<SessionId, Refusal> {
+    match &cx.caller().who {
+        Hand::Session(session) => Ok(session.clone()),
+        _ => Err(refusal(RefusalKind::Denied, "only a Safety reviewer's session asks or answers")),
+    }
+}
+
+fn check_of(text: &str) -> Result<CheckId, Refusal> {
+    text.parse().map_err(|error: IdError| refusal(RefusalKind::Invalid, format!("{text} is no check id: {error}")))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VerdictInput {
+    check: String,
+    allow: bool,
+    reason: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskInput {
+    check: String,
+    session: String,
+    claim: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnswerInput {
+    question: String,
+    said: bool,
+    #[serde(default)]
+    quote: String,
+}
+
+async fn give_verdict(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
+    let asked: VerdictInput = decode(input)?;
+    let check = check_of(&asked.check)?;
+    let brian = lock(board).heard.get(&check).cloned();
+    let answer = verdict(cx, &check, VerdictBody { allow: asked.allow, reason: asked.reason, brian }).await;
+    if matches!(answer, Answer::Done(_)) {
+        let mut board = lock(board);
+        board.heard.remove(&check);
+        board.questions.retain(|_, question| question.check != check);
+    }
+    Ok(answer)
+}
+
+async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
+    let asked: AskInput = decode(input)?;
+    let asker = asker_of(cx)?;
+    let check = check_of(&asked.check)?;
+    let about: SessionId = asked.session.trim().parse().map_err(|_| {
+        refusal(RefusalKind::Invalid, format!("{} is no session id: name the session by its id (like session-5), not by a label", asked.session))
+    })?;
+    if about == asker {
+        return Err(refusal(RefusalKind::Invalid, "ask about another session: this one is your own"));
+    }
+    let question = format!("q-{}", cx.world().ids.mint());
+    {
+        let mut board = lock(board);
+        if board.heard.contains_key(&check) {
+            return Err(refusal(RefusalKind::Invalid, format!("one question per check: {check} has asked already")));
+        }
+        board.heard.insert(check.clone(), Heard::Unanswered { session: about.clone() });
+        board.questions.insert(question.clone(), Question { check: check.clone(), asker, about: about.clone() });
+    }
+    let brief = Brief::new(format!(
+        "Question {question}: a call in another session claims Brian said this in {about}: \"{}\". Read only Brian's own words in {about}, then answer with `safety.brianSaid` {{\"question\": \"{question}\", \"said\": true or false, \"quote\": his exact words}}.",
+        asked.claim.trim()
+    ));
+    match cx.hand_off(id::<RoleName>(REVIEWERS), Work { title: format!("Did Brian say so in {about}?"), brief }).await {
+        Answer::Refused(refused) => {
+            let mut board = lock(board);
+            board.heard.remove(&check);
+            board.questions.remove(&question);
+            Err(refused)
+        }
+        _ => Ok(Answer::Queued(Condition { waits_for: format!("the Safety reviewer of {about} to answer {question}; the answer arrives by mail") })),
+    }
+}
+
+async fn answer(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
+    let answered: AnswerInput = decode(input)?;
+    let answerer = asker_of(cx)?;
+    let quote = answered.quote.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (check, asker, about) = {
+        let board = lock(board);
+        let Some(question) = board.questions.get(&answered.question) else {
+            let closest = board.questions.keys().take(3).cloned().collect();
+            return Err(refusal(RefusalKind::Unknown { closest }, format!("no question {} waits for an answer", answered.question)));
+        };
+        (question.check.clone(), question.asker.clone(), question.about.clone())
+    };
+    if answerer == asker {
+        return Err(refusal(RefusalKind::Denied, format!("{} is yours: the Safety reviewer of {about} answers it", answered.question)));
+    }
+    if answered.said && quote.split(' ').filter(|word| !word.is_empty()).count() < MIN_QUOTE_WORDS {
+        return Err(refusal(RefusalKind::Invalid, "quote Brian's exact words, at least two of them"));
+    }
+    let (heard, body) = match answered.said {
+        true => (
+            Heard::Said { session: about.clone(), quote: quote.clone() },
+            format!("Brian said in {about}: \"{quote}\". Allow {check} only if his words, read whole with what they answer, cover this exact call."),
+        ),
+        false => (
+            Heard::NotSaid { session: about.clone() },
+            format!("Asked the Safety reviewer of {about}: Brian did not say so there. Refuse {check}. {ASK_BRIAN}"),
+        ),
+    };
+    {
+        let mut board = lock(board);
+        board.questions.remove(&answered.question);
+        board.heard.insert(check, heard);
+    }
+    let mailed = cx.monitor(MonitorSpec { when: When::At(cx.world().clock.wall()), then: Then::Wake { to: asker, body } }).await;
+    Ok(match mailed {
+        Answer::Refused(refused) => Answer::Refused(refused),
+        _ => Answer::Done(Done::new("answered", answered.question)),
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Which {
+    Verdict,
+    Ask,
+    Answer,
+}
+
+struct VerdictTool {
+    which: Which,
+    board: Shared,
+}
+
+impl Tool for VerdictTool {
+    fn id(&self) -> ToolId {
+        id(match self.which {
+            Which::Verdict => "safety.verdict",
+            Which::Ask => "safety.askBrianSaid",
+            Which::Answer => "safety.brianSaid",
+        })
+    }
+
+    fn input(&self) -> Schema {
+        let text = json!({ "type": "string" });
+        let (description, properties, required) = match self.which {
+            Which::Verdict => (
+                "Settles a check: allow, or refuse with the reason. The only way a Safety reviewer answers the gate.",
+                json!({ "check": text, "allow": { "type": "boolean" }, "reason": text }),
+                json!(["check", "allow", "reason"]),
+            ),
+            Which::Ask => (
+                "Asks the Safety reviewer of another session, named by its id, whether Brian said what this check's call claims. One question per check; the answer arrives by mail.",
+                json!({ "check": text, "session": text, "claim": text }),
+                json!(["check", "session", "claim"]),
+            ),
+            Which::Answer => (
+                "Answers a question another reviewer asked about Brian's words in the session you review: said, and his exact words.",
+                json!({ "question": text, "said": { "type": "boolean" }, "quote": text }),
+                json!(["question", "said"]),
+            ),
+        };
+        Schema(json!({ "type": "object", "description": description, "properties": properties, "required": required, "additionalProperties": false }))
+    }
+
+    fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
+        Box::pin(async move {
+            let answered = match self.which {
+                Which::Verdict => give_verdict(cx, &self.board, input).await,
+                Which::Ask => ask(cx, &self.board, input).await,
+                Which::Answer => answer(cx, &self.board, input).await,
+            };
+            answered.unwrap_or_else(Answer::Refused)
+        })
+    }
+}
+
+/// The verdict tools, sharing what their checks heard while they wait.
+pub fn toolset() -> Toolset {
+    let board = Shared::default();
+    let tool = |which| Arc::new(VerdictTool { which, board: board.clone() }) as Arc<dyn Tool>;
+    Toolset { tools: vec![tool(Which::Verdict), tool(Which::Ask), tool(Which::Answer)], settings: Vec::new(), secrets: Vec::new() }
+}
