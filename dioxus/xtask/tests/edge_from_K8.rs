@@ -72,3 +72,24 @@ fn leaks_passes_on_this_workspace() {
 
     assert_eq!(out.status.code(), Some(0), "{}", said(&out));
 }
+
+#[test]
+fn leaks_finds_a_real_timeout_or_interval_a_handover_or_a_window_could_wait_on() {
+    for line in ["let health = tokio::time::timeout(deadline, parts.health()).await;", "let mut window = tokio::time::interval(SIXTY_SECONDS);"] {
+        assert!(!xtask::leaks::ambient_in(line).is_empty(), "a real timer outside the world's Timers: {line}");
+    }
+}
+
+#[test]
+fn leaks_finds_ids_minted_outside_the_worlds_id_source() {
+    assert!(!xtask::leaks::ambient_in("let run = uuid::Uuid::new_v4();").is_empty(), "uuid v4 is a workspace dependency and bypasses World::ids");
+}
+
+#[test]
+fn the_workspace_declares_the_bench_crate_d1s_wall_time_lane_runs_on() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask sits in the workspace");
+    let manifest: toml::Table = std::fs::read_to_string(root.join("Cargo.toml")).expect("the root manifest").parse().expect("toml");
+    let declared = manifest["workspace"]["dependencies"].as_table().expect("[workspace.dependencies]");
+
+    assert!(declared.contains_key("criterion"), "D1's card puts wall time in a criterion bench, and no builder adds a crate");
+}
