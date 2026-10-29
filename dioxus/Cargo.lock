@@ -6312,6 +6312,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tend-zellij"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "rustix",
+ "tend-terminal",
+ "tend-world",
+ "tokio",
+]
+
+[[package]]
 name = "tendril"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
