@@ -52,18 +52,23 @@ fn arg(p: &Path) -> String {
 }
 
 impl GitRepo {
-    /// Runs git in `at`. A folder that is not there is `Missing`; git that cannot start is `Refused`.
+    /// Runs git in `at`, never in a repository enclosing it, with git's messages in English. A
+    /// folder that is not there or is no repository is `Missing`; git that cannot start is `Refused`.
     async fn run(&self, at: &Path, args: &[&str]) -> Result<Ran, RepoFault> {
-        let mut command = Command::new(&self.git.program, "/").args(["-C".to_owned(), arg(at)]).args(args.iter().copied()).env("GIT_TERMINAL_PROMPT", "0");
-        for (key, value) in &self.git.env {
-            command = command.env(key.clone(), value.clone());
+        let mut command = Command::new(&self.git.program, "/").args(["-C".to_owned(), arg(at)]).args(args.iter().copied());
+        command.env.extend(self.git.env.iter().cloned());
+        command = command.env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C");
+        if let Some(parent) = at.parent() {
+            command = command.env("GIT_CEILING_DIRECTORIES", arg(parent));
         }
         let output = self.w.processes.run(command).await;
         let text = |bytes: &Bytes| String::from_utf8_lossy(bytes).trim().to_owned();
         let ran = Ran { ok: output.succeeded(), stdout: text(&output.stdout), stderr: text(&output.stderr) };
         match output.exit {
             Exit::NotStarted(why) => Err(RepoFault::Refused(why)),
-            _ if !ran.ok && ran.stderr.contains("cannot change to") => Err(RepoFault::Missing(at.to_path_buf())),
+            _ if !ran.ok && ["cannot change to", "not a git repository"].iter().any(|gone| ran.stderr.contains(gone)) => {
+                Err(RepoFault::Missing(at.to_path_buf()))
+            }
             _ => Ok(ran),
         }
     }
@@ -157,11 +162,8 @@ impl GitRepo {
     }
 
     async fn remove_worktree(&self, at: &Path) -> Result<(), RepoFault> {
-        let common = self.run(at, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await?;
-        if !common.ok {
-            return Err(RepoFault::Missing(at.to_path_buf()));
-        }
-        let removed = self.run(Path::new(&common.stdout), &["worktree", "remove", &arg(at)]).await?;
+        let common = self.done(at, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await?;
+        let removed = self.run(Path::new(&common), &["worktree", "remove", &arg(at)]).await?;
         match removed.stderr {
             _ if removed.ok => Ok(()),
             why if why.contains("modified or untracked") => Err(RepoFault::Dirty(at.to_path_buf())),
@@ -181,12 +183,15 @@ impl GitRepo {
         args.extend(lease.as_deref());
         args.extend(["origin", onto.as_str()]);
         let ran = self.run(at, &args).await?;
-        // `--porcelain` marks a ref the remote refused with `!`, its reason in the last field, and
-        // one that already held what was sent with `=`.
+        // `--porcelain` marks a ref the remote refused with `!`, its reason in the last field (the
+        // remote's own words come on stderr as `remote:` lines), and one that already held what was
+        // sent with `=`.
         let marked = |mark: char| ran.stdout.lines().find(|line| line.starts_with(mark));
         let rejected = |why: &str| Err(RepoFault::Rejected { to: p.to.clone(), why: why.to_owned() });
         if let Some(line) = marked('!') {
-            return rejected(line.rsplit('\t').next().unwrap_or(line));
+            let reason = line.rsplit('\t').next().unwrap_or(line);
+            let said = ran.stderr.lines().filter_map(|said| said.strip_prefix("remote:")).map(str::trim).filter(|said| !said.is_empty());
+            return rejected(&std::iter::once(reason).chain(said).collect::<Vec<_>>().join("; "));
         }
         if !ran.ok {
             return Err(RepoFault::Unreachable(ran.stderr));
