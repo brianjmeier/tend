@@ -67,6 +67,10 @@ pub(crate) struct Conversation {
     /// The running turn's program last said something then; the window ends `STALL_SILENCE` later.
     heard: Instant,
     silence: Option<BoxFuture<'static, ()>>,
+    /// The running turn stalled, until its program speaks again or the turn rests.
+    stalled: bool,
+    /// The program is compacting its context, until it starts over (KI-2).
+    compacting: bool,
     switch: Option<Switch>,
     gone: bool,
 }
@@ -141,6 +145,8 @@ impl Conversation {
             grace: None,
             heard,
             silence: None,
+            stalled: false,
+            compacting: false,
             switch: None,
             gone: false,
         }
@@ -198,6 +204,10 @@ impl Conversation {
             (Turn::Idle, _) if switching => {
                 self.queue.push_back(d);
                 Delivered::Held(Wait::Switching)
+            }
+            _ if self.compacting => {
+                self.queue.push_back(d);
+                Delivered::Held(Wait::Compacting)
             }
             (Turn::Idle, _) if self.stopped => {
                 self.queue.push_back(d);
@@ -293,6 +303,12 @@ impl Conversation {
                 }
             }
             ProgramEvent::Exited { .. } => self.gone = true,
+            ProgramEvent::Compacting => {
+                self.compacting = true;
+                self.hub.send(&self.id, TurnEvent::Compacting);
+            }
+            ProgramEvent::SessionReset => self.compacting = false,
+            ProgramEvent::Resumable(token) => self.hub.send(&self.id, TurnEvent::Resumable(token.clone())),
             _ => {}
         }
         let finished = {
@@ -305,11 +321,17 @@ impl Conversation {
         } else if let Turn::Running(_) = self.turn {
             self.listen();
         }
+        if let ProgramEvent::SessionReset = event {
+            self.dispatch().await;
+        }
     }
 
-    /// The running turn's program spoke: its silence starts over.
+    /// The running turn's program spoke: its silence starts over, and a stall ends.
     fn listen(&mut self) {
         self.heard = self.hub.world.clock.now();
+        if std::mem::take(&mut self.stalled) {
+            self.hub.send(&self.id, TurnEvent::Working);
+        }
         if self.silence.is_none() {
             self.watch_silence();
         }
@@ -327,6 +349,7 @@ impl Conversation {
             self.watch_silence();
         } else {
             self.silence = None;
+            self.stalled = true;
             self.hub.send(&self.id, TurnEvent::Stalled { silent_for: quiet });
         }
     }
@@ -370,6 +393,7 @@ impl Conversation {
             self.write(finished).await;
             self.grace = None;
             self.silence = None;
+            self.stalled = false;
             self.hub.send(&self.id, TurnEvent::Ended);
         }
     }
@@ -411,6 +435,7 @@ impl Conversation {
                 self.put_to_rest().await;
                 self.running = running;
                 self.gone = false;
+                self.compacting = false;
                 self.assembler = Assembler::default();
                 self.hub.send(&self.id, TurnEvent::Switched(to));
                 let _ = answer.send(Ok(()));
@@ -431,7 +456,7 @@ impl Conversation {
     }
 
     async fn dispatch(&mut self) {
-        if self.stopped || self.gone || self.switch.is_some() || matches!(self.turn, Turn::Running(_)) {
+        if self.stopped || self.gone || self.compacting || self.switch.is_some() || matches!(self.turn, Turn::Running(_)) {
             return;
         }
         if let Some(next) = self.queue.pop_front() {

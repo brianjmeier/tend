@@ -13,7 +13,7 @@ use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_programs::{
     BoxFuture, Capabilities, Credential, DeliveryFault, FakeProgram, Guidance, Hand, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal,
-    McpServer, Mode, ModelRefusal, Program, ProgramEvent, ProgramName, RefusalKind, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
+    McpServer, Mode, ModelRefusal, Program, ProgramEvent, ProgramName, RefusalKind, ResumeToken, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
     record::{Recorder, Recording, Scenario, replay},
 };
 use tend_turns::{
@@ -62,6 +62,11 @@ async fn settle() {
     for _ in 0..1000 {
         tokio::task::yield_now().await;
     }
+}
+
+/// The conversation a fake program's first launch names.
+fn named() -> TurnEvent {
+    TurnEvent::Resumable(ResumeToken("conversation-id-1".to_owned()))
 }
 
 fn drained(events: &mut BoxStream<'static, (SessionId, TurnEvent)>) -> Vec<TurnEvent> {
@@ -243,7 +248,7 @@ async fn a_prompt_starts_a_turn_whose_events_come_back_as_rows() {
     settle().await;
 
     assert_eq!(shown_all(&turns), ["User: what is on the board?", "Agent: Looking at it.", "board Done", "command Done"]);
-    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, named(), TurnEvent::Started, TurnEvent::Ended]);
 }
 
 // traces: D5 keep "it mints ids, owns turn and item lifecycle, orders and dedupes"
@@ -606,7 +611,7 @@ async fn a_switch_asked_mid_turn_lands_when_the_turn_rests_and_the_next_words_go
 
     assert_eq!(switched.await.unwrap(), Ok(()));
     assert_eq!(b.launches.asked(), [route("codex")]);
-    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(route("codex"))]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(route("codex")), named()]);
     assert_eq!(turns.deliver(person("carry on")).await, Delivered::Started);
     assert_eq!(next.deliveries().iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["carry on"]);
     assert_eq!(prior.taken(), [(Mode::Prompt, "go".to_owned())]);
@@ -668,7 +673,7 @@ async fn a_turn_whose_background_agent_still_runs_stays_open_and_takes_new_words
     turns.deliver(person("look into this")).await;
     settle().await;
 
-    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started], "the turn stays open past the program's turn end");
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, named(), TurnEvent::Started], "the turn stays open past the program's turn end");
     assert_eq!(turns.deliver(person("also check the tests")).await, Delivered::Steered);
     program.report("scout");
     settle().await;
@@ -961,7 +966,86 @@ async fn a_running_turn_whose_program_goes_silent_stalls_once_per_silence() {
     program.send([delta("a", "back"), closed("a", ItemOutcome::Done)]).await;
     b.fake.clock.advance(STALL_SILENCE);
     settle().await;
-    assert_eq!(drained(&mut b.events), [TurnEvent::Stalled { silent_for: STALL_SILENCE }], "speaking again starts a new silence");
+    assert_eq!(
+        drained(&mut b.events),
+        [TurnEvent::Working, TurnEvent::Stalled { silent_for: STALL_SILENCE }],
+        "speaking again ends the stall and starts a new silence"
+    );
+}
+
+#[tokio::test]
+async fn a_stall_lasts_until_its_program_speaks_again_or_its_turn_ends() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted]).await;
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    drained(&mut b.events);
+
+    program.send([opened("a", ItemKind::Message), delta("a", "still here")]).await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::Working], "working once, however much it says");
+
+    b.fake.clock.advance(STALL_SILENCE);
+    settle().await;
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::Stalled { silent_for: STALL_SILENCE }, TurnEvent::Ended], "the turn's end ends the stall");
+}
+
+#[tokio::test]
+async fn a_working_turn_is_never_told_working() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+
+    program.send([ProgramEvent::TurnStarted].into_iter().chain(message("m", "done")).chain([ProgramEvent::TurnEnded])).await;
+
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended]);
+}
+
+/// KI-2: words for a session whose program is compacting wait quietly, then go once it is done.
+#[tokio::test]
+async fn words_for_a_compacting_conversation_are_held_until_its_context_starts_over() {
+    let mut b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded, ProgramEvent::Compacting]).await;
+    assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started, TurnEvent::Ended, TurnEvent::Compacting]);
+
+    assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Held(Wait::Compacting));
+    assert_eq!(turns.deliver(said("and a steer", mail_from(), When::Steer)).await, Delivered::Held(Wait::Compacting));
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "nothing reaches a compacting program");
+
+    program.send([ProgramEvent::SessionReset]).await;
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "mail for you".to_owned()), "held words go once it is done, in order");
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken().last().unwrap(), &(Mode::Prompt, "and a steer".to_owned()));
+    assert_eq!(program.taken().len(), 3, "each held word goes once");
+}
+
+#[tokio::test]
+async fn a_compaction_mid_turn_holds_steers_until_it_is_done() {
+    let b = bench();
+    let (turns, program) = b.started(Interrupt::Accepted).await;
+    turns.deliver(person("go")).await;
+    program.send([ProgramEvent::TurnStarted, ProgramEvent::Compacting]).await;
+
+    assert_eq!(turns.deliver(said("look here", mail_from(), When::Steer)).await, Delivered::Held(Wait::Compacting));
+    program.send([ProgramEvent::TurnEnded]).await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned())], "a turn that ends mid-compaction still holds the words");
+
+    program.send([ProgramEvent::SessionReset]).await;
+    assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Prompt, "look here".to_owned())]);
+}
+
+#[tokio::test]
+async fn each_conversation_its_program_names_is_passed_on_and_the_latest_counts() {
+    let mut b = bench();
+    let (_turns, program) = b.started(Interrupt::Accepted).await;
+
+    program.send([ProgramEvent::Resumable(ResumeToken("first".to_owned())), ProgramEvent::Resumable(ResumeToken("second".to_owned()))]).await;
+
+    assert_eq!(drained(&mut b.events), [TurnEvent::Resumable(ResumeToken("first".to_owned())), TurnEvent::Resumable(ResumeToken("second".to_owned()))]);
 }
 
 #[tokio::test]
@@ -1021,7 +1105,7 @@ async fn a_switch_that_lands_while_the_prior_program_runs_a_turn_of_its_own_puts
     settle().await;
 
     assert_eq!(switched.await.unwrap(), Ok(()));
-    assert_eq!(drained(&mut b.events), [TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(route("codex"))]);
+    assert_eq!(drained(&mut b.events), [TurnEvent::Started, TurnEvent::Ended, TurnEvent::Switched(route("codex")), named()]);
     assert_eq!(shown_all(&turns), ["board Failed"], "what the prior program left open did not finish");
     assert_eq!(turns.deliver(person("carry on")).await, Delivered::Started);
     assert_eq!(next.deliveries().iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["carry on"]);

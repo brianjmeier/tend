@@ -74,6 +74,8 @@ pub enum Wait {
     Stopped,
     /// Its program is being switched; the words follow wherever the switch leaves the session.
     Switching,
+    /// Its program is compacting its context; the words go once the context starts over (KI-2).
+    Compacting,
 }
 
 /// Launches a session's program on a new route, as a switch asks.
