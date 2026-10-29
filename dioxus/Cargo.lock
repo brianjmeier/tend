@@ -6483,6 +6483,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-overseer"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
 name = "tool-safety-rules"
 version = "0.0.0"
 dependencies = [
