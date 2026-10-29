@@ -510,7 +510,6 @@ pub struct Face { pub session: SessionId }   // the state, scarf and callsign ar
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
-pub enum Address { Session(SessionId), Role(RoleName), Person }
 pub enum LinkState { Connected, Slow, DevboxBusy, SignedOut, Updating, Down { since: At } }
 pub struct Landing { pub requested: ModelChoice, pub landed: ModelChoice, pub reason: LandingReason, pub until: Until }
 pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it answers", "until you sign in"
@@ -522,7 +521,8 @@ pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it 
 - Ports: `backlog/rust-rewrite/gardens-build-plan.md` §1, §2, §5, "Data the daemon lacks"; `ports/safety.md` §7; `ports/prs.md` §7 · rows dec-views, dec-asks, dec-answer-by, dec-undo, dec-handed-off, dec-handoff, fix-fallbacks (landing record), rebuild-link (states)
 - Must keep: `Landing.until` tells an at-time from "checking until it answers" and "until you sign in"; an at-time renders on the person's clock (d711ea5a8, UPK-202).
 - Must keep: A drawn face names only its session, so it always shows the agent's live state; a face drawn with its own state, scarf slot or callsign is the "can't show this" box.
-- Must not migrate: KI-3 (no unit-like success), KI-A (no stringly address), KI-12 (no per-surface wording)
+- Must keep: Mail names only a session: there is no address type. A role is reached through `hand_off` and the person through `ask`, so a station or a person's name can never be looked up as a session.
+- Must not migrate: KI-3 (no unit-like success), KI-A (mail names only a session: a role is a hand-off, the person an ask), KI-12 (no per-surface wording)
 
 #### C3 `world` · core · M · wave 0a
 
@@ -744,7 +744,7 @@ cargo test -p acceptance --features real-process    // the handover lane: two da
 - Test: Real-process lane `handover_two_binaries`: two daemon binaries on one temp `Install`, the newcomer taking the old one's own socket and writer; a helper MCP session that survives the swap; a newcomer that fails health while the old daemon keeps the socket; after a passing handover every session revives.
 - Test: `tools_follow_a_move` (group 4; D11, D19, D2): a session moved while a call is in flight is judged against the station that now holds it, its next tool list is the new station's, and it is never left with only the base tools. Unarmed until D19 lands.
 - Test: `long_text_travels` (group 9; D26, D5): a 1 MB mail, brief and answer each arrive as an attachment with a preview; none is refused for length. Unarmed until D26 lands.
-- Test: `mail_to_what_is_not_a_session` (group A; D26, D11, D7): a role, a removed id and a truncated id are each sent 50 times; the role send is delivered or waits for a holder, each bad id is refused with its reason and the closest live sessions, and the refusals are one log group with a count. Unarmed until D26 lands.
+- Test: `mail_to_a_session_that_is_not_there` (group A; D26, D11, D7): a removed id and a truncated id are each mailed 50 times; the removed one is refused `Gone`, the truncated one `Unknown` with the closest live sessions, and each is one log group with a count of 50. Unarmed until D26 lands.
 - Test: `tracer` (the tracer bullet; D2, D3, D5, D8, R2): a session the person spawns over the wire takes their words, its program's rows come back through `sessions.transcript`, and one tool call made as that session, on the socket and credential its launch hands the helper, is admitted, judged, run and answered.
 - Test: `revive_and_move_through_delivery` (group C; D32, D5, D11): a waiting conversation moved to an agent mid-turn is queued behind that turn; a session revived without its launch inputs gets them written or is parked with its reason. Unarmed until D32 lands.
 - Must not migrate: A scenario ported from the Bun suite; a scenario `#[ignore]`d instead of waiting on its module; a scenario that reaches past the wire into a module
@@ -1286,7 +1286,11 @@ pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn hand
 - Owner: K9 · reviewed by K2, K4, K8, K10
 - Adapters and fakes: `tend-client` (existing) as the test caller; `FakeMcpTools` from C5.
 - Ports: `D/transport/daemon-server.ts`, `answer-frames.ts`, `encoded-events.ts`, `apps/cli/src/mcp.ts` (server half) · rows port-skew, fix-phone-line (resume from a revision), fix-mcp
-- Must keep: The tool list per session is versioned; a change (reconnect, or a handover onto a build with other tools) reaches the helper as `tools/list_changed`; the daemon's own reads of a listing are peeks, never a client's listing; a session whose last listing lacks its scarf's tools shows "can't reach its tools" on its row (fa94e4649, UPK-206).
+- Must keep: The tool list per session is versioned and its answer encoded once per version; a session is told `tools/list_changed` only when its own list changes (reconnect, a move, a handover onto a build with other tools), never because another session or a board changed (R-356); the daemon's own reads of a listing are peeks, never a client's listing; a session whose last listing lacks its scarf's tools shows "can't reach its tools" on its row (fa94e4649, UPK-206).
+- Must keep: A `tools/call` names a tool in that session's current listing or is refused `Unknown`; a name is never parsed into a tool id the listing does not hold.
+- Must keep: Procedures and the board stream answer only the app's credential; a session's credential reaches the MCP endpoint and nothing else, so an agent cannot call a procedure past admission and the gate.
+- Test: Five helpers see 100 board changes and make no `tools/list` call; a change to one session's tools costs that session's helper exactly one listing and the others none (R-356).
+- Test: No procedure answers a growing collection whole on every call: a list answer carries its revision, a caller that already holds it is answered `Unchanged`, and a list without a bound (ended sessions, log groups, reports) is paged; with 1,000 ended sessions a repeated call at the same revision answers in under 1 KB (R-359).
 - Must not migrate: Streams that restart from a whole snapshot
 
 #### D3 `runtime` · core · L · wave 1
@@ -1309,6 +1313,8 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: The runtime owns the shutting-down fact (c1e708ec3).
 - Must keep: A rule run's steps are named: a step past 30 s logs one line naming it and keeps waiting; an overrun names the step it was at (UPK-236).
 - Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run `Failed` with the panic's message logged once; the daemon and every other run keep going.
+- Must keep: A settled verdict's `by` is the settling caller's hand, never a value the verdict carries.
+- Must keep: The scarf that answers judge events is named by R2; a table in which two scarves wake on `Judge` is refused when it is built, never resolved by iteration order.
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
 
@@ -1413,7 +1419,7 @@ async fn mcp(socket: &Path) -> !   // stdio MCP <-> the daemon's MCP endpoint (D
 - Owner: K9 · reviewed by K5
 - Adapters and fakes: Fake socket server that drops and comes back; a handover test with two fake daemons; `hook` answers block with no daemon, a dropped socket, or a gate past its wait; rollback against a temp-dir `Install` with no daemon.
 - Ports: `apps/cli/src/mcp.ts`, `hook.ts`, `rollback.ts` · rows fix-cli, fix-mcp, port-rollback
-- Must keep: When the daemon's tool list for a session changes (reconnect, or a handover onto a build with different tools), the helper sends `notifications/tools/list_changed`, and again on each change until the client calls `tools/list` (fa94e4649, UPK-206).
+- Must keep: When the daemon's tool list for a session changes (reconnect, or a handover onto a build with different tools), the helper sends `notifications/tools/list_changed` once; it repeats at most once a second, and only while that session's list still differs from what its client last listed. A change anywhere else never reaches the helper (fa94e4649, UPK-206; R-356).
 - Must not migrate: KI-28: stray input dropped; a `tend` command on PATH; `call`, `action` and `diagnose` commands; a hook that lets a command through when it can't reach the gate; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222)
 
 #### D10 `link` · core · M · wave 1
@@ -1452,8 +1458,10 @@ pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), Fil
 - Must keep: Session states move only through one transition table (which event may move a session from which state, and what is refused while archived). It is applied with a compare-and-swap on the state read, and a refusal is a typed no-op: illegal transition, superseded, or conflict.
 - Must keep: The lifecycle diagram in the docs is drawn from the table by a snapshot test, so it cannot go stale.
 - Must keep: A minted or renamed callsign never starts with `s-`, so `Roster::find` can never read a callsign as a session id.
+- Must keep: An ended session leaves the live document at once: the document keeps one slim row per ended session (id, callsign, scarf, garden, dates), and the rest of its record lives in that session's own part, read only when someone opens it. Ending or sweeping a session writes its own part and row, never the others' (R-359).
 - Test: A delegated child is in its supervisor's tree from the moment the delegate answers: the supervisor reads its state, transcript and report and can cancel it, whatever scarf the child wears; a child that ends without reporting reaches the supervisor as ended without a report, with its last words (devbox reports 46, 47, 51, 53).
 - Test: Every pair of state and event not in the table is refused as an illegal transition and changes nothing; two racing transitions from one state leave exactly one applied and the other answered as a conflict.
+- Test: With 1,000 ended sessions each holding 10 KB of history, ending one more hands `Files::write_atomic` under 20 KB, counted by the fake (R-359).
 - Must not migrate: KI-8: "stopped by the daemon" reported as the agent's failure; KI-24: four reclamation paths and per-station sweeps after the fact; CS-08 leaked processes; KI-6 (UPK-117): a session verb run on the wrong machine (`host_of` is the one answer R2's dispatch asks)
 
 #### D13 `settings` · core · M · wave 2
@@ -1588,7 +1596,7 @@ pub struct Monitors; impl Monitors { pub async fn add(&self, owner: &SessionId, 
 - Owner: K6 · reviewed by K7, K10
 - Adapters and fakes: Manual clock; fake runtime events; the real D26 for `Wake`.
 - Ports: `lib/worker-monitors.ts`, `lib/monitor-runtime.ts` · rows fix-monitors
-- Must keep: A check monitor's action may wake another Tendy: `then: Wake { to: Address, body }`; `to` is checked at add against whom the owner may mail, and delivered through D26 mail (1f9d4d522, UPK-197).
+- Must keep: A check monitor's action may wake another Tendy: `then: Wake { to: SessionId, body }`; `to` is checked at add against whom the owner may mail, and delivered through D26 mail (1f9d4d522, UPK-197).
 - Test: Every Tendy, whatever scarf it wears or garden node it stands in, can add, list and remove monitors (UPK-196).
 - Must not migrate: KI-E: an absent previous value; monitors only for Workers
 
@@ -1611,14 +1619,15 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 Mail between Tendies, on one machine or across machines (home mail): the address parsed at the edge, readiness as one enum, idempotency keys, long text as an attachment, delivery through `Turns`; mail for a Tendy hosted elsewhere goes over that machine's link. Who a Tendy is and where it lives come from C5's `SessionLookup`, so it starts in wave 2 without D11.
 
 ```rust
-pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, w: World) -> Self; pub async fn send(&self, from: Hand, to: Address, m: Message) -> Answer; }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
+pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, w: World) -> Self; pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer; }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
 ```
 
 - `crates/tend-mail` · depends on D5, D10
 - Owner: K6 · reviewed by K7, K8, K9, K11
 - Adapters and fakes: The real D5 driven by `FakeProgram`, never a fake of `Turns`; two daemons' links over `FakePipe` for home mail; `FakeLookup` from C5.
 - Ports: `D/sessions/session-mail.ts`, `mail-delivery.ts`, `D/conversations/message-delivery.ts`, `D/stations/station-requests.ts:101`, `D/machines/home-mail.ts` · rows fix-mail, port-ssh (home mail)
-- Must not migrate: KI-2: per-state cases in a retry loop; KI-A: a role looked up as a session; KI-9
+- Must keep: Delivered mail lives in the receiving session's conversation, never inline in a session record or the state document, so no ended session's mail rides along in a commit (R-359).
+- Must not migrate: KI-2: per-state cases in a retry loop; KI-A: mail to a role or the person (they are a hand-off and an ask); KI-9
 
 #### D27 `asks` · core · M · wave 3
 

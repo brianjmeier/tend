@@ -213,9 +213,9 @@ rewrite should build it differently (**redo**).
 - **Rust:** redo. Build the stored value only through its validating constructor, and decode a collection item by item, so one bad record cannot take the store (and every call behind it) down.
 
 ### 32. The hot path reads each thing once
-- **Invariant:** A busy daemon names what held it. A commit re-serializes only what changed, settled work is indexed per route once per revision, a session's sent turns are read once, and a transcript read decodes each row once.
+- **Invariant:** A busy daemon names what held it. Nothing is re-read, re-encoded or re-sent because something unrelated changed: a session is told its tools changed only when its own list did, a list answer is `Unchanged` for a caller already at its revision, an ended session's record and mail live in its own part and leave the live document, and archiving one session writes only that session. A commit re-serializes only what changed, settled work is indexed per route once per revision, a session's sent turns are read once, and a transcript read decodes each row once.
 - **Where:** core, state (D1), runtime (D3), turns (D5), diagnostics (D7).
-- **Covers:** UPK-212, UPK-224, UPK-234.
+- **Covers:** UPK-212, UPK-224, UPK-234; R-356 (tool-list re-reads on every board change, 1,400 a minute at peak); R-359 (a 12 MB archive of 747 ended sessions, 7 MB of it inline mail, re-encoded on every archive and sent whole by `sessions.archived` 21–48 times a minute).
 - **Rust:** keep the indexes and the stall watch. Hold them with tests that count work over a large fixture (300 PRs, 3,300 settled assignments): bytes handed to `Files::write_atomic` per commit, rows decoded per transcript page, reads per revision. A manual clock measures no time, so wall time is a criterion bench in a non-gating lane.
 
 ### 33. Guidance reaches the model on every program
@@ -268,11 +268,11 @@ A second pass on 2026-10-28 read the 47 reports no Upkeep ticket references (bui
 
 A third pass on 2026-10-28 read the devbox's 141 reports (builds alpha.97 to alpha.189). Each machine numbers its reports from 1, so the devbox's are cited as "devbox report N"; a bare "report N" above is the Mac's. Upkeep tickets already answer 53 of them. The other 88 are named the same way: on a group's Covers line (often with a new sentence in its invariant and a Must keep or Test in `modules.md`), in group A, or in the table at the end. Some reports carry filings about other failures, folded in before UPK-73 (devbox reports 12 and 50); each filing was read on its own.
 
-### A. Mail addressed to something that is not a session
-- **Invariant:** `to` resolves through one resolver that knows sessions (id or callsign, on any machine), station roles and the person. A role ("prs", "prs-lead") goes to whoever holds that role, or waits until someone does, and the person's name becomes an ask. A stale, removed or truncated id is refused once with a typed reason (`Unknown`, `Unreachable`, `Gone`) and the live candidates closest to it. The same refused send from the same sender is one log group with a count, not a new failure each time. Test: send to a role, a removed id and a truncated id 50 times each; the role send is delivered, and each of the other two leaves one group with count 50.
+### A. Mail names only a session
+- **Invariant:** Mail goes only to a session. Work for a role is a hand-off the stations resolve (to whoever holds the role, or waiting until someone does), and a question for the person is an ask; neither is mail, so nothing that is not a session can be mailed. An id that names no live session is refused once with a typed reason (`Gone` for one that ended, `Unknown` with the live sessions closest to it, `Unreachable` for one on a machine that cannot be reached). The same refused send from the same sender is one log group with a count. Test: mail a removed id and a truncated id 50 times each; each leaves one group with count 50.
 - **Where:** core, mail.
 - **Reports:** 7, 129, 143, 156, 163 (5). They span alpha.127 to alpha.174 and continued after UPK-20 and UPK-151; UPK-182 covers only the remote half of 156. Devbox report 23 is the same gap from the other side: a Worker could not find the lead by role.
-- **Rust:** redo. Make the address an enum (`Session(Id) | Role(StationRole) | Person`) parsed at the edge, so a station or person name is never looked up as a session.
+- **Rust:** redo. There is no address type: mail takes a `SessionId`, a role goes through `hand_off`, the person through `ask`. The TS gap came from one `to` string that could mean any of the three.
 
 ### B. One bad read still fails the whole pass
 - **Invariant:** A failure while reading outside data, or another scarf's data, belongs to its own item, whatever its message says. A decode error from an external tool (bad UTF-8, a bad escape, cut-off JSON) shrinks or skips that item. A scarf never parses another scarf's state file; it asks the owning scarf through a typed read, so a shape change there cannot stop its loop. Test: feed the PRs tick one item with invalid UTF-8 and the Backlog tick a roster with one unknown entry; both passes finish, and the bad item is reported once.
