@@ -215,6 +215,9 @@ export const createPrBabysitting = (to: string) => {
 			}
 			for (const handoff of forSession(pass.ctx.asked)) await pass.tend.requests.open({ to, kind: BABYSIT_WITHDRAWN, input: { handoff: handoff.id } });
 		},
+		handedOver: (requests: readonly StationRequest[], sessionId: string): Handoff | null =>
+			standingOf(claimsOf(requests.filter((request) => request.to === to && request.outcome.state === "pending"), to)).holding
+				.find((request) => request.input.sessionId === sessionId)?.input ?? null,
 		standing: (pass: RequestPass, sessions: Sessions): Handoff[] =>
 			claimsOf(pass.ctx.requests.filter((request) => request.kind === BABYSITTING && request.outcome.state === "pending"), to)
 				.map((watch) => watch.input)
@@ -320,6 +323,7 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 			return listed.flatMap(ownPrOf(settings))[0] ?? null;
 		},
 		withdraw: (pass: RequestPass, sessionId: string) => handoff.withdraw(pass, sessionId),
+		handedOver: (requests: readonly StationRequest[], sessionId: string) => handoff.handedOver(requests, sessionId),
 		standing: (pass: RequestPass, sessions: Sessions) => handoff.standing(pass, sessions),
 		advance: async (input: Omit<Advance, "stationId" | "destination">) => {
 			const reported = await handoff.advance({ ...input, stationId: stations.me, destination: stations.prs });

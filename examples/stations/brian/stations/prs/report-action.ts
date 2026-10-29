@@ -47,7 +47,7 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 		const subject = standing.subjectOfSession(caller.sessionId);
 		if (subject === null) {
 			console.warn(`[prs] a ${input.kind} report from session ${caller.sessionId} found no pull request remembering it.`);
-			return late(new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`));
+			return late(new Error(`No pull request remembers session ${caller.sessionId}: this session holds no PR on this station, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`));
 		}
 		const { pr, lane } = subject;
 		if (input.pr !== undefined && input.pr !== pr) throw new Error(`This session works on #${pr}.`);

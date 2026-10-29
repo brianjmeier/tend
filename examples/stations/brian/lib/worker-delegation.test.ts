@@ -663,7 +663,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		ownerStationId: "my-workers", workersStationId: "my-workers",
 		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
 	})
-	const grants = await delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Build it" }, {
+	const grants = await delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Build it", alive: true }, {
 		asked: [
 			{ id: "mine", from: { kind: "agent", sessionId: "sess-1" } },
 			{ id: "other", from: { kind: "agent", sessionId: "sess-2" } },
@@ -680,13 +680,13 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.send")
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("sessions.prompt")
 	expect(grants.flatMap((grant) => grant.operations)).not.toContain("requests.settle")
-	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger" })).toEqual([])
+	expect(await delegation.capabilitiesFor({ id: "stranger", displayName: "A stranger", alive: true })).toEqual([])
 	const occupied = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [{ ...entry, sessionId: "real-worker" }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
-	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed" })).toEqual([])
+	expect(await occupied.capabilitiesFor({ id: "stranger", displayName: "worker:slot-1 · Spoofed", alive: true })).toEqual([])
 	const backlog = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId, now: () => new Date(fixture.clock.now()).toISOString(),
 		roster: { entries: async () => [{ ...entry, origin: { kind: "station", stationId: "my-backlog", goal: "Spec" } }] } as never,
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => ({}) as never,
@@ -694,7 +694,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		ownerStationId: "my-workers", workersStationId: "my-workers",
 		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
 	})
-	const backlogGrants = await backlog.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Spec" })
+	const backlogGrants = await backlog.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Spec", alive: true })
 	expect(backlogGrants.flatMap((grant) => grant.operations)).toContain("actions.my-backlog.report")
 	expect(backlogGrants.flatMap((grant) => grant.operations)).not.toContain("actions.my-prs.send-review")
 	expect(backlogGrants.find((grant) => grant.operations.includes("requests.open"))?.resources).toEqual(["my-workers", "my-backlog"])
@@ -1425,9 +1425,56 @@ test("a PRs Worker archived while it was off the board is granted its station's 
 		ownerStationId: "my-prs", workersStationId: "my-workers",
 		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
 	})
-	const session = { id: "sess-1", displayName: "worker:slot-1 · Fix it" }
-	const prsActionsOf = async () => (await delegation.capabilitiesFor(session, { briefedBy: "my-prs" })).flatMap((grant) => grant.operations).filter((operation) => operation.startsWith("actions.my-prs."))
-	expect(await prsActionsOf()).toEqual([])
+	const session = { id: "sess-1", displayName: "worker:slot-1 · Fix it", alive: true }
+	const prsActionsOf = async (briefedBy?: string) => (await delegation.capabilitiesFor(session, briefedBy === undefined ? {} : { briefedBy })).flatMap((grant) => grant.operations).filter((operation) => operation.startsWith("actions.my-prs."))
+	expect(await prsActionsOf()).toEqual(["actions.my-prs.report"])
 	await delegation.reconcile(tend, { sessions: [{ ...session, alive: true, conversation: { status: "running", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
-	expect(await prsActionsOf()).toContain("actions.my-prs.report")
+	expect(await prsActionsOf()).toContain("actions.my-prs.reply")
+	expect(await prsActionsOf("my-prs")).toContain("actions.my-prs.report")
+})
+
+const archivedPrsDelegation = (entry: Record<string, unknown>) => {
+	const fixture = stationIoFixture();
+	let entries: any[] = [entry]
+	let intents: any[] = [{ slot: "slot-1", reason: "archive", cwd: "/clones/slot-1", at: "2026-10-29T16:00:00.000Z", sessionId: "sess-1" }]
+	const roster = {
+		entries: async () => entries,
+		mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => {
+			const next = change(entries); entries = next.entries; return next.result
+		},
+		patch: async (slot: string, change: (entry: any) => any) => { entries = entries.map((each) => each.slot === slot ? change(each) : each) },
+	}
+	const cleanup = {
+		intents: async () => intents,
+		mutate: async (change: (current: any[]) => { intents: any[]; result: unknown }) => {
+			const next = change(intents); intents = next.intents; return next.result
+		},
+	}
+	const delegation = createWorkerDelegation({ runnerFor: () => ({ run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) }), pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
+		roster: roster as never, cleanup: cleanup as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "reclaim", peerEntries: async () => [], workspacesFor: () => ({}) as never,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+		ownerStationId: "my-prs", workersStationId: "my-workers",
+		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective", upkeep: "my-upkeep" },
+	})
+	return { delegation, entries: () => entries, intents: () => intents }
+}
+
+test("a live PRs Worker whose roster entry was archived, and whose PR's lanes still name it, is restored and granted its worker actions at once", async () => {
+	const archived = { slot: "slot-1", sessionId: "sess-1", role: "background", origin: { kind: "station", stationId: "my-prs", goal: "Fix it" }, supervisor: null, root: "slot-1", goal: "Fix it", workspace: { mode: "isolated", cwd: "/clones/slot-1", repository: "monorepo", branch: "b" }, archived: true }
+	const s = archivedPrsDelegation(archived)
+	const granted = (await s.delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Fix it", alive: true }, { briefedBy: "my-prs" })).flatMap((grant) => grant.operations)
+	expect(granted).toContain("actions.my-prs.report")
+	expect(granted).toContain("actions.my-prs.reply")
+	expect(s.entries()[0]!.archived).toBeUndefined()
+	expect(s.intents()).toEqual([])
+})
+
+test("an archived PRs Worker whose lanes no longer name it, or whose session is not alive, stays archived with only the report action", async () => {
+	const archived = { slot: "slot-1", sessionId: "sess-1", role: "background", origin: { kind: "station", stationId: "my-prs", goal: "Fix it" }, supervisor: null, root: "slot-1", goal: "Fix it", workspace: { mode: "conversation" }, archived: true }
+	const s = archivedPrsDelegation(archived)
+	expect(await s.delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Fix it", alive: true }, {})).toEqual([{ operations: ["actions.my-prs.report"], resources: ["@action"] }])
+	expect(await s.delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Fix it", alive: false }, { briefedBy: "my-prs" })).toEqual([{ operations: ["actions.my-prs.report"], resources: ["@action"] }])
+	expect(s.entries()[0]!.archived).toBe(true)
 })

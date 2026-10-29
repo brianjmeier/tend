@@ -229,6 +229,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		return done;
 	};
 
+	const reinstate = (slot: string, sessionId: string): Promise<void> => holding(slot, () => markRestored(slot, sessionId));
+
 	const restore = async (
 		tend: Handle,
 		session: { id: string; displayName: string },
@@ -440,5 +442,5 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		...[...orphansKept].map(([slot, kept]) => ({ slot, message: `${CLONE_KEPT} · ${kept.fragment}` })),
 	];
 
-	return { remove, restore, preparing, reconcileCleanup, cleanupFailures, discardPending };
+	return { remove, restore, reinstate, preparing, reconcileCleanup, cleanupFailures, discardPending };
 };

@@ -393,6 +393,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			forSession: async (session, ctx) => {
 				if (isLockKeeper(session)) return LOCK_KEEPER_GRANTS;
 				if (lead.isLead(session)) return lead.grants(session.id);
+				const handed = babysitting.handedOver(ctx.requests, session.id);
+				if (handed !== null) await quietly(registerBabysitter(roster, handed, stationId));
 				return delegation.capabilitiesFor(session, { ...ctx, ...(await briefs(session.id) ? { briefedBy: stationId } : {}) });
 			},
 		},

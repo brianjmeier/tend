@@ -68,7 +68,7 @@ const standing = async () => {
   const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
   const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
-  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, statePath: settings.statePath }
+  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy, roster, requests, statePath: settings.statePath }
 }
 
 test("a PR whose step ran out of tries is mailed to the PRs lead once, tagged station trouble, naming the PR and where to read", async () => {
@@ -142,6 +142,31 @@ test("a PR babysitter whose roster record is gone gets it back on the next pass,
   const held = s.ctx({ kind: "user" })
   const granted = await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === babysitter.id)!, held)
   expect(granted.flatMap((grant) => grant.operations)).toContain("actions.prs.report")
+})
+
+test("a session Workers handed over to babysit a PR is granted the PRs worker actions on its first declaration, before any pass adopts it", async () => {
+  const s = await standing()
+  const station = s.open()
+  const babysitter = await s.kit.sessions.spawn({ displayName: "worker:w2 · Babysit PR #1", conversation: { keepAlive: false } })
+  const clone = { namespace: "workers", slot: "w2", cwd: "/clones/w2", repository: "a/b", branch: "brian/the-1" }
+  await s.requests.handle("workers").open({ to: "prs", kind: "babysit", input: { pr: 1, sessionId: babysitter.id, slot: "w2", checkout: clone.cwd, clones: [clone], source: "workers", summary: null, body: null } })
+  const held = s.ctx({ kind: "user" })
+  const granted = (await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === babysitter.id)!, held)).flatMap((grant) => grant.operations)
+  expect(granted).toContain("actions.prs.report")
+  expect(granted).toContain("actions.prs.reply")
+  expect((await s.roster.entries()).find((entry) => entry.sessionId === babysitter.id)?.goal).toBe("Babysit PR #1")
+})
+
+test("a live session the PRs roster never knew, holding no PR, is granted only the report action, and its report is refused because it holds no PR here", async () => {
+  const s = await standing()
+  const station = s.open()
+  await s.pass(station)
+  const stranger = await s.kit.sessions.spawn({ displayName: "A stranger", conversation: { keepAlive: false } })
+  const held = s.ctx({ kind: "user" })
+  const granted = await station.sessionCapabilities!.forSession(held.sessions.find((session) => session.id === stranger.id)!, held)
+  expect(granted).toEqual([{ operations: ["actions.prs.report"], resources: ["@action"] }])
+  await expect(Promise.resolve(station.actions!.report!.run(s.tend, { kind: "nothing", summary: "done" } as never, s.ctx(agentCaller(stranger.id))))).rejects.toThrow("this session holds no PR on this station")
+  expect((await s.roster.entries()).some((entry) => entry.sessionId === stranger.id)).toBe(false)
 })
 
 test("the PRs lead's actions.prs.requestReview naming someone Brian did not is refused with the way to ask him; his own press, or his words Safety found in the session, go on to GitHub", async () => {

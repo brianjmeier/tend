@@ -143,14 +143,19 @@ export const createWorkerDelegation = ({
 		for (const child of descendants) if (child.kind === "pending") await discardPending(tend, child.slot);
 		await retirement.leave(tend, ctx, new Map(descendants.filter(isLanded).map((child) => [child.slot, { reach: "worker", end: event.reason }])));
 	};
-	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[]; briefedBy?: string } = {}) => {
+	const prsStationId = actionStationIds?.prs ?? "prs";
+	const reportFloor = ownerStationId === prsStationId ? [{ resources: ["@action"], operations: [`actions.${prsStationId}.report`] }] : [];
+	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName" | "alive">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[]; briefedBy?: string } = {}) => {
 		const entries = await roster.entries();
 		const slot = slotFromDisplayName(session.displayName);
-		const entry = entries.find((candidate) => candidate.sessionId === session.id) ??
+		const found = entries.find((candidate) => candidate.sessionId === session.id) ??
 			(slot === undefined ? undefined : entries.find((candidate) => candidate.slot === slot && candidate.sessionId === undefined));
-		if (entry === undefined || entry.archived === true || (entry.departed === true && entry.sessionId !== session.id)) return [];
+		if (found === undefined) return reportFloor;
+		const retired = found.archived === true || (found.departed === true && found.sessionId !== session.id);
+		if (retired && (ctx.briefedBy === undefined || !session.alive)) return reportFloor;
+		if (retired) await lifecycle.reinstate(found.slot, session.id);
 		return [
-			...workerCapabilityProfile({ ...entry, sessionId: session.id }, ownerStationId, workersStationId, actionStationIds, ctx.briefedBy),
+			...workerCapabilityProfile({ ...found, sessionId: session.id }, ownerStationId, workersStationId, actionStationIds, ctx.briefedBy),
 			...workerRequestCapabilityProfile(session.id, ctx.asked ?? []),
 		].map(({ resources, operations }) => ({ resources, operations }));
 	};

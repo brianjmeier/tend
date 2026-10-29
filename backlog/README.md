@@ -408,6 +408,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-253 — The session archive is a slim index over one cold record per session, and sessions.archived answers by revision](upkeep/issues/253-the-archive-is-a-slim-index-over-cold-records.md) | bug | done |
 | [UPK-254 — PRs: a narrow resolveCodeRabbit action the lead holds, so a watch asks CodeRabbit to resolve on every push](upkeep/issues/254-prs-resolve-coderabbit-action.md) | bug | done |
 | [UPK-255 — Lanes: card-refusal and dead-worker errors saved before R-355 clear when the memory is read](upkeep/issues/255-saved-card-and-dead-worker-errors-clear-on-load.md) | bug | done |
+| [UPK-256 — A PRs Worker the roster archived, or one just handed over from Workers, keeps its PRs actions; a stranger gets only report](upkeep/issues/256-a-prs-worker-the-roster-lost-keeps-its-actions.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
