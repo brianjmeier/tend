@@ -80,13 +80,13 @@ pub struct Chip {
     pub state: WorkState,
 }
 
-/// A Tendy's face; a draw names the state, never its dot or colour.
+/// A Tendy's face, named by its session alone: whoever renders it reads the agent's state, scarf
+/// and callsign from the data it holds then, so a face shows the live state and a draw cannot pick
+/// its state, colour or name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct Face {
     pub session: SessionId,
-    pub scarf_slot: u8,
-    pub state: WorkState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -5293,6 +5293,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tend-client",
+ "tend-view",
  "tend-wire",
  "tokio",
 ]

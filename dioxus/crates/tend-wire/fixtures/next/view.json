@@ -3,7 +3,7 @@
   { "kind": "row", "items": [ { "kind": "chip", "state": { "state": "working", "verb": "reading" } } ] },
   { "kind": "card", "items": [ { "kind": "note", "by": "Tendy", "at": "2026-10-28T10:40:00Z", "text": "stepped in: restarted quiet-heron" } ] },
   { "kind": "list", "items": [ { "kind": "prose", "html": "<p>3 databases</p>" } ] },
-  { "kind": "face", "session": "quiet-heron", "scarfSlot": 3, "state": { "state": "stalled", "silentFor": 1080000 } },
+  { "kind": "face", "session": "quiet-heron" },
   {
     "kind": "grid",
     "columns": ["Spec", "Build", "Review"],
@@ -12,7 +12,7 @@
         "header": "Refund webhook",
         "cells": [
           { "kind": "chip", "state": { "state": "done", "handedTo": "builder" } },
-          { "kind": "face", "session": "bold-finch", "scarfSlot": 1, "state": { "state": "working", "verb": "fixing" } },
+          { "kind": "face", "session": "bold-finch" },
           { "kind": "chip", "state": { "state": "waits", "forStep": "build" } }
         ]
       }

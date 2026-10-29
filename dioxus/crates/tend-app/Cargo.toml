@@ -17,6 +17,7 @@ dioxus.workspace = true
 dioxus-primitives.workspace = true
 serde_json.workspace = true
 tend-client = { workspace = true, optional = true }
+tend-view.workspace = true
 tend-wire.workspace = true
 tokio = { workspace = true, optional = true }
 

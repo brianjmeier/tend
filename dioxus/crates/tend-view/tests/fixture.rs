@@ -10,6 +10,7 @@ fn template<'a>(all: &'a [Template], id: &str) -> &'a Template {
     all.iter().find(|template| template.id.as_str() == id).unwrap()
 }
 
+// traces: C8 keep "The five shipped templates' ids are what D14 serves"
 #[test]
 fn the_shipped_templates_are_home_garden_agent_code_tendy_and_settings_and_only_home_is_locked() {
     let shipped = templates();

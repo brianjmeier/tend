@@ -503,6 +503,7 @@ The new shapes the Gardens model adds to the wire, before any daemon serves them
 ```rust
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
 pub enum View { Stack(..), Card(..), Prose(..), Grid(..), Ask(..), Face(..), Press(..), Page(..), Conversation(..), /* §5 */ Unknown(Value) }
+pub struct Face { pub session: SessionId }   // the state, scarf and callsign are read from the app's data when the face renders, never drawn
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
@@ -517,6 +518,7 @@ pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it 
 - Adapters and fakes: Hand-written JSON fixtures per shape; C9's round trip checks the Rust daemon's served output against them.
 - Ports: `backlog/rust-rewrite/gardens-build-plan.md` §1, §2, §5, "Data the daemon lacks"; `ports/safety.md` §7; `ports/prs.md` §7 · rows dec-views, dec-asks, dec-answer-by, dec-undo, dec-handed-off, dec-handoff, fix-fallbacks (landing record), rebuild-link (states)
 - Must keep: `Landing.until` tells an at-time from "checking until it answers" and "until you sign in"; an at-time renders on the person's clock (d711ea5a8, UPK-202).
+- Must keep: A drawn face names only its session, so it always shows the agent's live state; a face drawn with its own state, scarf slot or callsign is the "can't show this" box.
 - Must not migrate: KI-3 (no unit-like success), KI-A (no stringly address), KI-12 (no per-surface wording)
 
 #### C3 `world` · core · M · wave 0a
@@ -681,12 +683,15 @@ pub struct Data { pub gardens: Vec<Garden>, pub scarves: Vec<ScarfInfo>, pub age
 pub struct Agent { pub session: SessionId, pub callsign: String, pub scarf: ScarfId, pub garden: Option<GardenId>, pub state: WorkState }   pub struct Drawn { pub session: SessionId, pub region: RegionId, pub view: View }
 pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;   // signature only; A2 builds it; `now` is the wall time the data's own times (`answer_by`, `since`) are read against
 #[component] pub fn Show(view: View) -> Element;                                         // match with one arm per entry; each arm calls a stub in its own file
+// An entry reads the app's live data from the `Signal<Data>` the board provides as Dioxus context (`use_context::<Signal<Data>>()`, so tend-app depends on tend-view):
+// a face finds its session in `Data.agents` (state through A2's `resolve`, callsign, scarf) and its scarf in `Data.scarves` (slot, name)
 ```
 
 - `crates/tend-view (types), tend-app/src/catalog/ stubs, fixtures/templates.json` · depends on C2 · old app slice 2
 - Owner: K1 · reviewed by K2
 - Adapters and fakes: `fixtures/templates.json` (Home locked) and `Data::fixture()`; these are the fakes app modules render against.
 - Ports: `backlog/rust-rewrite/gardens-build-plan.md` §1 type sketch · rows dec-views
+- Must keep: The five shipped templates' ids are what D14 serves and A2's `Templates::for_subject` opens: `home` for Home, `garden` for a garden, `agent` for an agent, `code-tendy` for a code Tendy, `settings` for Settings; only `home` is locked.
 
 #### C9 `acceptance` · core · L · wave 0b
 

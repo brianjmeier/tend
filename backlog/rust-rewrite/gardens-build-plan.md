@@ -237,9 +237,9 @@ visible "can't show this" box and is logged; it never blanks the board. The
 entries are generic, so no garden or ticket concept enters Tend's catalog:
 
 `Stack`/`Row` (layout) · `Card` · `Heading` · `Prose` (HTML the daemon renders
-with comrak) · `List` · `Chip { state }` · `Face { session, scarf_slot, state }` (the
-renderer resolves `WorkState` to dot, pose and word, so a draw cannot pick its
-own colour) ·
+with comrak) · `List` · `Chip { state }` · `Face { session }` (the renderer
+reads the agent's state, scarf and callsign from the data it holds and resolves
+`WorkState` to dot, pose and word, so a draw cannot pick its own state or colour) ·
 `Grid { columns, rows: [{ header, cells }] }` (the plan grid) · `Ask { session,
 ask }` (embeds the live ask) · `Note { by, at, text }` (stepped in, refused) ·
 `Progress` · `Board { session, board }` (a drawn board fitted to its region) ·

@@ -7,8 +7,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Address, Answer, Answered, Ask, At, CodeTendy, Done, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName, RefusalRecord,
-    RoleName, ScarfInfo, SessionId, Template, Until, View, WorkState,
+    Address, Answer, Answered, Ask, At, CodeTendy, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, ModelChoice, ModelId, ProgramName,
+    RefusalRecord, RoleName, ScarfInfo, SessionId, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -149,6 +149,18 @@ fn a_kind_it_does_not_know_or_cannot_read_is_the_cant_show_this_box() {
         let view: View = serde_json::from_value(drawn.clone()).unwrap();
         assert_eq!(view, View::Unknown(drawn.clone()));
         assert_eq!(serde_json::to_value(&view).unwrap(), drawn, "an unknown entry changed on the way back");
+    }
+}
+
+// traces: C2 keep "A drawn face names only its session"
+#[test]
+fn a_face_names_only_its_session_and_one_drawn_with_a_state_slot_or_callsign_is_the_cant_show_this_box() {
+    let face = json!({ "kind": "face", "session": "quiet-heron" });
+    assert_eq!(View::from_value(face.clone()), View::Face(Face { session: SessionId::parse("quiet-heron").unwrap() }));
+    for (field, value) in [("state", json!({ "state": "idle" })), ("scarfSlot", json!(3)), ("callsign", json!("quiet-heron"))] {
+        let mut drawn = face.clone();
+        drawn[field] = value;
+        assert_eq!(View::from_value(drawn.clone()), View::Unknown(drawn), "a face drawn with its own {field} decoded");
     }
 }
 
