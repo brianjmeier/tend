@@ -269,7 +269,7 @@ export const cardRefusalOf = <D, L extends string, C extends string>(memory: Mem
 export const currentSession = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null
 export const isBusy = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session))
-export const isWaitingForMemory = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session) && session.waitingForMemory === true)
+export const isWaitingForMemory = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session) && session.waitingForMemory === true && session.reported !== true)
 export const isStopping = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => isBusy(memory) && sessionsOf(memory).filter(([, session]) => isRunning(session)).every(([, session]) => session.reported === true)
 export const asReadBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L): Memory<D, L, C> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }

@@ -13,7 +13,9 @@ export const reviewsRef = (caller: string): SessionRef => ({ kind: REVIEWS_KIND,
 
 type TranscriptRead = (input: { id: string }) => Promise<{ items: readonly ConversationTranscriptRow[] }>;
 export type ReviewerSessions = Pick<Tend["sessions"], "spawn" | "prompt" | "delete" | "revive" | "peers" | "send"> & { transcript?: TranscriptRead };
-export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file"> };
+export type ReviewerTend = { sessions: ReviewerSessions; reports: Pick<Tend["reports"], "file">; memory?: Partial<Pick<Tend["memory"], "ahead">> };
+type Ahead = (session: string) => Promise<void>;
+const NOT_AHEAD: Ahead = async () => {};
 type Standing = { id: string; alive: boolean; refs?: readonly SessionRef[]; conversation?: { status: string; revision: number; turnEnd?: TurnEnd } };
 export type HeldCheck = {
 	resolve: (verdict: CallVerdict) => void;
@@ -100,6 +102,14 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const alarmed = new Set<string>();
 	const shown = new Map<string, string>();
 	const outage = createOutage({ stationId: options.stationId, clock: options.clock, alertAfterMs: options.outageAlertMs, probeEveryMs: options.restartWaitMostMs, report: options.report });
+
+	const aheadOf = (tend: ReviewerTend): Ahead => {
+		const ahead = tend.memory?.ahead;
+		if (typeof ahead !== "function") return NOT_AHEAD;
+		return (session) => ahead({ session }).catch((error: unknown) => {
+			options.report(`The Safety reviewer ${session} could not be moved ahead of other starts waiting for memory: ${messageOf(error)}`);
+		});
+	};
 
 	const standingOf = (caller: string): Promise<string | null> => options.standing(caller).catch((error: unknown) => {
 		options.report(`Brian's standing words for ${caller} could not be read: ${messageOf(error)}`);
@@ -225,7 +235,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		const owed = owedBy(id);
 		options.report(`The Safety reviewer ${id} for ${caller} ended its turn without a verdict, so a fresh reviewer takes its ${String(owed.length)} check(s).`);
 		try {
-			const fresh = await start(tend.sessions, caller, owed.map(([, check]) => check.words).filter((words) => words !== "").join("\n\n"), owed.length, null);
+			const fresh = await start(tend.sessions, aheadOf(tend), caller, owed.map(([, check]) => check.words).filter((words) => words !== "").join("\n\n"), owed.length, null);
 			replaced.set(fresh.id, id);
 			for (const [checkId, check] of owed) if (pending.get(checkId) === check) check.reviewer = fresh.id;
 		} catch (error) {
@@ -254,7 +264,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			else if (!session.alive && !revived.has(session.id) && !waking.has(caller) && heldWordsOf(session.id).length > 0) {
 				const standing = standingFor(caller, onBoard);
 				if (standing?.id !== session.id) continue;
-				await wake(sessions, caller, standing, []).catch((error: unknown) => {
+				await wake(sessions, aheadOf(tend), caller, standing, []).catch((error: unknown) => {
 					options.report(`The Safety reviewer ${session.id} for ${caller} could not be woken: ${messageOf(error)}`);
 				});
 			}
@@ -263,14 +273,15 @@ export const createReviewer = (options: ReviewerOptions) => {
 
 	const heldWordsOf = (id: string): string[] => [...pending.values()].filter((check) => check.reviewer === id && check.words).map((check) => check.words);
 
-	const wake = (sessions: ReviewerSessions, caller: string, standing: Assigned, words: readonly string[]): Promise<string> => {
+	const wake = (sessions: ReviewerSessions, ahead: Ahead, caller: string, standing: Assigned, words: readonly string[]): Promise<string> => {
 		const message = [...heldWordsOf(standing.id), ...words].join("\n\n");
 		const woken = (async () => {
 			try {
+				await ahead(standing.id);
 				await sessions.revive(standing.id, { then: "words" });
 			} catch (error) {
 				options.report(`The Safety reviewer ${standing.id} for ${caller} could not be revived, so a fresh one starts: ${messageOf(error)}`);
-				const fresh = await start(sessions, caller, message, 1, standing.id);
+				const fresh = await start(sessions, ahead, caller, message, 1, standing.id);
 				for (const check of pending.values()) if (check.reviewer === standing.id) check.reviewer = fresh.id;
 				return fresh.id;
 			}
@@ -284,13 +295,14 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return woken;
 	};
 
-	const start = (sessions: ReviewerSessions, caller: string, words: string, reviews: number, retired: string | null): Promise<Assigned> => {
+	const start = (sessions: ReviewerSessions, ahead: Ahead, caller: string, words: string, reviews: number, retired: string | null): Promise<Assigned> => {
 		const spawning = (async () => {
 			const down = outage.standing();
 			if (down !== null && !outage.mayStart(caller)) throw new Error(down);
 			const standing = await standingOf(caller);
 			const prompt = briefed(true, standing, undefined, words);
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt } });
+			await ahead(id);
 			if (standing !== null) shown.set(id, standing);
 			const fresh = { id, reviews, briefed: true };
 			assigned.set(caller, fresh);
@@ -304,22 +316,22 @@ export const createReviewer = (options: ReviewerOptions) => {
 		return spawning;
 	};
 
-	const conversationFor = async (sessions: ReviewerSessions, onBoard: readonly Standing[], caller: string, words: string): Promise<string> => {
+	const conversationFor = async (sessions: ReviewerSessions, ahead: Ahead, onBoard: readonly Standing[], caller: string, words: string): Promise<string> => {
 		for (let waiting = starting.get(caller) ?? waking.get(caller); waiting !== undefined; waiting = starting.get(caller) ?? waking.get(caller)) await waiting.catch(() => undefined);
 		const standing = standingFor(caller, onBoard);
 		const isAnswering = heldFor(caller) > 1;
 		if (standing !== null && (standing.reviews < options.maxReviews || isAnswering)) {
 			assigned.set(caller, { id: standing.id, reviews: standing.reviews + 1, briefed: true });
-			if (standing.resting) return wake(sessions, caller, standing, [words]);
+			if (standing.resting) return wake(sessions, ahead, caller, standing, [words]);
 			await promptWith(sessions, caller, standing.id, !standing.briefed, words);
 			return standing.id;
 		}
-		return (await start(sessions, caller, words, 1, standing?.id ?? null)).id;
+		return (await start(sessions, ahead, caller, words, 1, standing?.id ?? null)).id;
 	};
 
 	const startReady = async (sessions: ReviewerSessions, caller: string): Promise<void> => {
 		try {
-			const fresh = await start(sessions, caller, ready(caller), 0, null);
+			const fresh = await start(sessions, NOT_AHEAD, caller, ready(caller), 0, null);
 			const probe = pending.get(readyIdOf(caller));
 			if (probe !== undefined) probe.reviewer = fresh.id;
 		} catch (error) {
@@ -409,7 +421,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				const probed = () => { outage.probeEnded(call.sessionId); };
 				answer.then(probed, probed);
 			}
-			conversationFor(sessions, onBoard, call.sessionId, words).then(
+			conversationFor(sessions, aheadOf(tend), onBoard, call.sessionId, words).then(
 				(reviewer) => {
 					const waiting = pending.get(checkId);
 					if (waiting !== undefined) waiting.reviewer = reviewer;
@@ -434,7 +446,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 		owned,
 		ask: async (tend: ReviewerTend, onBoard: readonly Standing[], caller: string, words: string): Promise<string> => {
 			await reconcile(tend, onBoard);
-			return conversationFor(tend.sessions, onBoard, caller, words);
+			return conversationFor(tend.sessions, aheadOf(tend), onBoard, caller, words);
 		},
 		verdict: (sessionId: string, input: VerdictInput, onBoard: readonly Standing[]): void => {
 			const { reviewing, waiting } = owned(sessionId, input.check, onBoard, "Only the Safety reviewer answers checks.");

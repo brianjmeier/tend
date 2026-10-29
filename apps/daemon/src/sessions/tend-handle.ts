@@ -504,6 +504,10 @@ export const makeTendHandle = (options: {
         assertLive()
         return memoryOr().withdraw(input)
       },
+      ahead: async (input) => {
+        assertLive()
+        return memoryOr().ahead(input)
+      },
     },
     files: {
       give: async () => speakably("A session gives the person a file with files.give; station code gives none."),

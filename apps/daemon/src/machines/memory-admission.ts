@@ -11,7 +11,7 @@ export const DERIVED_FLOOR_SHARE = 0.25
 
 export type MemoryReading = { readonly totalBytes: number; readonly availableBytes: number }
 export type MemoryProbe = { read(): Promise<MemoryReading> }
-export type StartedBy = "person" | "automatic"
+export type StartedBy = "blocking" | "person" | "automatic"
 export type FloorSource = "set" | "derived"
 
 export type MemoryFacts = {
@@ -36,6 +36,7 @@ export type MemoryWait = {
 export type MemoryAdmission = {
   wait(start: MemoryWait): Promise<void>
   ask(ask: MemoryAsk): Promise<MemoryAnswer>
+  ahead(start: string): void
   withdraw(owner: string, key: string): void
   retire(owner: string): void
   facts(): Promise<MemoryFacts>
@@ -43,10 +44,13 @@ export type MemoryAdmission = {
 
 type Waiter = {
   readonly id: string
+  readonly start: string | null
   readonly bytes: number
   readonly by: StartedBy
   readonly admit: () => void
 }
+
+const RANK: Readonly<Record<StartedBy, number>> = { blocking: 0, person: 1, automatic: 2 }
 
 type Reservation = { readonly bytes: number; readonly until: number }
 
@@ -72,6 +76,7 @@ export const createMemoryAdmission = (options: {
   const line: Waiter[] = []
   const granted = new Set<string>()
   const ticketOwners = new Map<string, string>()
+  const markedAhead = new Set<string>()
   let reservations: Reservation[] = []
   let recheck: unknown
   let pumping: Promise<void> | undefined
@@ -149,7 +154,7 @@ export const createMemoryAdmission = (options: {
   }
 
   const enqueue = (waiter: Waiter): void => {
-    const after = waiter.by === "person" ? line.findIndex((other) => other.by === "automatic") : -1
+    const after = line.findIndex((other) => RANK[other.by] > RANK[waiter.by])
     if (after === -1) line.push(waiter)
     else line.splice(after, 0, waiter)
   }
@@ -172,6 +177,7 @@ export const createMemoryAdmission = (options: {
     line.length = 0
     granted.clear()
     ticketOwners.clear()
+    markedAhead.clear()
     for (const stop of [...stops]) stop(new Error(STOPPING))
   })
 
@@ -188,7 +194,8 @@ export const createMemoryAdmission = (options: {
     }
     stops.add(stop)
     start.signal?.addEventListener("abort", aborted, { once: true })
-    enqueue({ id, bytes: start.bytes, by: start.by, admit: resolve })
+    const by = markedAhead.delete(start.key) ? "blocking" : start.by
+    enqueue({ id, start: start.key, bytes: start.bytes, by, admit: resolve })
     try {
       await pump()
       if (line.some((waiter) => waiter.id === id)) start.onWaiting()
@@ -207,7 +214,7 @@ export const createMemoryAdmission = (options: {
     const queued = (): boolean => line.some((waiter) => waiter.id === id)
     if (!granted.has(id) && !queued()) {
       ticketOwners.set(id, ask.owner)
-      enqueue({ id, bytes: ask.bytes, by: ask.by, admit: () => { granted.add(id) } })
+      enqueue({ id, start: null, bytes: ask.bytes, by: ask.by, admit: () => { granted.add(id) } })
     }
     await pump()
     if (granted.delete(id)) {
@@ -221,6 +228,17 @@ export const createMemoryAdmission = (options: {
     granted.delete(id)
     ticketOwners.delete(id)
     if (leave(id)) pump().catch((error: unknown) => { options.report("[tend] the memory line could not be checked:", error) })
+  }
+
+  const ahead = (start: string): void => {
+    const at = line.findIndex((waiter) => waiter.start === start)
+    if (at === -1) {
+      markedAhead.add(start)
+      return
+    }
+    const [waiter] = line.splice(at, 1)
+    enqueue({ ...waiter!, by: "blocking" })
+    pump().catch((error: unknown) => { options.report("[tend] the memory line could not be checked:", error) })
   }
 
   const withdraw = (owner: string, key: string): void => { forget(ticketId(owner, key)) }
@@ -239,5 +257,5 @@ export const createMemoryAdmission = (options: {
     }
   }
 
-  return { wait, ask, withdraw, retire, facts }
+  return { wait, ask, ahead, withdraw, retire, facts }
 }

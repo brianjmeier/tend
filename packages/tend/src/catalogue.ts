@@ -32,6 +32,7 @@ type TendHandleOnlyPath =
   | "stations.actions"
   | "stations.calls"
   | "memory.ask"
+  | "memory.ahead"
   | "memory.withdraw"
   | "actions.invoke"
   | "actions.check"

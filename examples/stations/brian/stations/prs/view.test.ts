@@ -196,8 +196,8 @@ for (const [name, pr, plate, state] of [
   })
 }
 
-test("every Working row requires a live worker turn, or a stop or push in flight", () => {
-  const live = new Set(["isStopping", "isFixReleased", "isReviewRedone", "isJudgingEjection", "isReadingApprovals", "isSelfReviewing", "isFixing", "isWorking"])
+test("every Working row requires a live worker turn, or a stop, push or station write in flight", () => {
+  const live = new Set(["isStopping", "isStationWriting", "isFixReleased", "isReviewRedone", "isJudgingEjection", "isReadingApprovals", "isSelfReviewing", "isFixing", "isWorking"])
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV, ci: "failing" }] })
   const rows = SITUATIONS.rows
   try {

@@ -23,7 +23,7 @@ const machine = (options: { availableGiB: number; floorGiB?: number | null; tota
   })
   const started: string[] = []
   const waited: string[] = []
-  const start = (key: string, by: "person" | "automatic", bytes = GIB) =>
+  const start = (key: string, by: "person" | "automatic" | "blocking", bytes = GIB) =>
     gate.wait({ key, bytes, by, onWaiting: () => { waited.push(key) } }).then(() => { started.push(key) }, (error: unknown) => { started.push(`${key} refused: ${(error as Error).message}`) })
   return {
     runtime,
@@ -85,6 +85,48 @@ describe("starting work against the machine's memory", () => {
     m.free(7)
     await m.clock.advance(ADMITTED_SETTLE_MS)
     expect(m.started).toEqual(["the person revives a conversation", "mail wakes a worker", "the lead starts a worker"])
+  })
+
+  test("a start that blocks other agents goes before the person's and every queued revival", async () => {
+    const m = machine({ availableGiB: 3 })
+    void m.start("a Worker revived after the restart", "automatic")
+    void m.start("the person revives a conversation", "person")
+    void m.start("a reviewer for a Safety judgment", "blocking")
+    await m.settle()
+    m.free(5.5)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["a reviewer for a Safety judgment"])
+  })
+
+  test("a station lifts a start already waiting ahead of the revivals queued before it", async () => {
+    const m = machine({ availableGiB: 3 })
+    void m.start("worker-1", "automatic")
+    void m.start("worker-2", "automatic")
+    void m.start("safety-reviewer", "automatic")
+    await m.settle()
+    m.gate.ahead("safety-reviewer")
+    m.free(5.5)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["safety-reviewer"])
+  })
+
+  test("a session marked before its start enters the line goes ahead when it does, once", async () => {
+    const m = machine({ availableGiB: 3 })
+    void m.start("worker-1", "automatic")
+    m.gate.ahead("safety-reviewer")
+    void m.start("safety-reviewer", "automatic")
+    await m.settle()
+    m.free(5.5)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["safety-reviewer"])
+    m.free(3)
+    await m.clock.advance(ADMITTED_SETTLE_MS)
+    void m.start("worker-2", "automatic")
+    void m.start("safety-reviewer", "automatic")
+    await m.settle()
+    m.free(5.5)
+    await m.clock.advance(WAITING_RECHECK_MS)
+    expect(m.started).toEqual(["safety-reviewer", "worker-1"])
   })
 
   test("a big start at the head is not overtaken by small ones behind it", async () => {

@@ -268,7 +268,7 @@ test("a PR worker whose conversation waits for an agent to come back is carried 
 	}
 });
 
-const restoringIo = (restore: (id: string) => Promise<void>, preparing: () => Promise<void> | undefined) => {
+const restoringIo = (restore: (id: string) => Promise<void>, preparing: () => Promise<void> | undefined, started: Promise<void> = Promise.resolve()) => {
 	const heard: string[] = [];
 	const managed: Promise<unknown>[] = [];
 	const tend = {
@@ -276,6 +276,8 @@ const restoringIo = (restore: (id: string) => Promise<void>, preparing: () => Pr
 		sessions: {
 			restore: async (id: string) => { heard.push(`restore ${id}`); await restore(id); },
 			send: async ({ id, body }: { id: string; body: string }) => { heard.push(`send ${id}: ${body}`); },
+			revive: async (id: string) => { heard.push(`revive ${id}`); },
+			prompt: async ({ id, message }: { id: string; message: string }) => { await started; heard.push(`prompt ${id}: ${message}`); },
 		},
 	} as unknown as PrsTend;
 	const delegation = { preparing } as unknown as WorkerDelegation;
@@ -312,6 +314,20 @@ test("a restore the hook fails twice tells the sender plainly, naming the worker
 	await expect(sent).rejects.toThrow("the hook did not answer within 60 seconds");
 	await expect(sent).rejects.toThrow("it is safe to retry");
 	expect(heard).toEqual(["restore sess-w", "restore sess-w"]);
+});
+
+const queuedWorker = { id: "sess-q", running: true, waitingForMemory: true as const, heldBy: null, checkout: "/clones/q", startedAt: 1, lastActiveAt: 1 };
+
+test("words to a PR worker waiting for memory never hold the station's pass: they reach it once its start is admitted", async () => {
+	const admitted = Promise.withResolvers<void>();
+	const { io, heard, settled } = restoringIo(async () => {}, () => undefined, admitted.promise);
+	await io.workers.send(queuedWorker, "Rebase onto main", ["brief"], "r1");
+	await io.workers.relay(queuedWorker, { by: "user", text: "Look at the flaky test too" });
+	const prompts = () => heard.filter((line) => line.startsWith("prompt "));
+	expect(prompts()).toEqual([]);
+	admitted.resolve();
+	await settled();
+	expect(prompts()).toEqual(["prompt sess-q: Rebase onto main", "prompt sess-q: Look at the flaky test too"]);
 });
 
 test("a PR worker neither on the board nor in the archive answers as gone after one try, naming it, and nothing is sent", async () => {

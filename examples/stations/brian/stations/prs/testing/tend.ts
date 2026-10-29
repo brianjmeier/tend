@@ -330,6 +330,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const bodies = new Map<number, string>()
   let headRefusal: string | null = null
   const postRefusalsAfterEffect: string[] = []
+  const postCancels: string[] = []
   let reviewRefusal: string | null = null
   let reviewAttempts = 0
   let postHold: Promise<string | null> | null = null
@@ -630,6 +631,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       post: async (number, review, at, verdict) => {
         reviewAttempts += 1
         if (reviewRefusal !== null) throw new Refused(reviewRefusal)
+        const cancelled = postCancels.shift()
+        if (cancelled !== undefined) throw new Error(cancelled)
         happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary })
         if (postHold !== null) {
           const held = postHold
@@ -1041,6 +1044,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       postHold = new Promise<string | null>((resolve) => { release = resolve })
       return release
     },
+    githubCancelsPostOnce: (reason: string) => { postCancels.push(reason) },
     githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalsAfterEffect.push(reason) },
     githubRefusesReviews: (reason: string | null) => { reviewRefusal = reason },
     reviewAttempts: () => reviewAttempts,

@@ -65,6 +65,11 @@ export const prepareStationActivation = (options: {
     machines: () => memory.machines(),
     ask: (input) => memory.admission.ask({ key: input.key, bytes: input.bytes, owner: memoryOwner, by: "automatic" }),
     withdraw: async (input) => { memory.admission.withdraw(memoryOwner, input.key) },
+    ahead: async (input) => {
+      const own = options.writer.current().stations.find((station) => station.id === options.stationId)?.sessions.some((session) => session.id === input.session)
+      if (own !== true) throw new Error(`The session "${input.session}" is not in the station "${options.stationId}"; a station moves only its own starts ahead.`)
+      memory.admission.ahead(input.session)
+    },
   }
   const handleFor = (actor: StationChangeAuthor | undefined, running: StationMailRun, start?: SessionStart): Tend => makeTendHandle({
     stationId: options.stationId,

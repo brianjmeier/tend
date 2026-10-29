@@ -1,6 +1,6 @@
 import { plentyOfMemory } from "../test-support/memory"
 import { ALLOW_EVERYTHING } from "./agent-fence"
-import { createMemoryAdmission, GIB, WAITING_RECHECK_MS } from "../machines/memory-admission"
+import { createMemoryAdmission, GIB, WAITING_RECHECK_MS, type MemoryAdmission } from "../machines/memory-admission"
 import { testIds } from "../test-support/ids"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createMailDelivery, MAIL_READY, MailPutToRest } from "../sessions/mail-delivery"
@@ -5569,13 +5569,13 @@ describe("sessions.prompt answers what became of the words", () => {
 describe("a restart continues every turn it cut off, whoever started it", () => {
   const CONTINUED = "You said: Continue the interrupted work."
 
-  const restart = async (directory: string) => {
+  const restart = async (directory: string, memory?: Pick<MemoryAdmission, "wait">) => {
     for (const entry of worlds.splice(0)) {
       await entry.host.stop()
       await entry.writer.close()
       await entry.runtime.dispose()
     }
-    const rebooted = await rebootedWorld(directory)
+    const rebooted = await rebootedWorld(directory, memory === undefined ? {} : { memory })
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(), stands: standsIn(() => rebooted.writer.current(), "local"), machineId: "local",
@@ -5672,6 +5672,22 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const rebooted = await restart(directory)
     expect(rebooted.swept).toEqual({ attempted: [], failed: [] })
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
+  })
+
+  test("after a restart only the session with work cut off waits for memory; one whose turn had ended starts only when something is sent to it", async () => {
+    const { host, writer, directory } = await world()
+    const ended = (await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Ended", program: fakeProgram, prompt: { message: "hello", voice: spokenByStation("workers") } })).id
+    await until(() => said(host, ended).includes("You said: hello") && runOf(writer, ended).summary.status === "idle" ? true : undefined, "the ended turn")
+    expect(host.transcript(ended)?.turnEnd).toEqual({ kind: "ended" })
+    const cut = (await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Cut", program: fakeProgram, prompt: { message: "sleep", voice: spokenByStation("workers") } })).id
+    await until(() => runOf(writer, cut).summary.status === "running" ? true : undefined, "the turn running")
+    const waited: string[] = []
+    const rebooted = await restart(directory, { wait: async (start) => { waited.push(start.key) } })
+    expect(rebooted.swept).toEqual({ attempted: [cut], failed: [] })
+    expect(waited).toEqual([cut])
+    expect(recordOf(rebooted.writer, ended)?.alive).toBe(false)
+    await rebooted.host.revive(ended, { by: "automatic", then: "words", program: fakeProgram })
+    expect(waited).toEqual([cut, ended])
   })
 
   test("a turn that finished before the restart does not continue", async () => {

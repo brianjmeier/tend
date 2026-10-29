@@ -35,6 +35,7 @@ import { databaseRestoreChips, type DatabaseWritesReader } from "./lib/database-
 import { isCheckerAnswered, isLeaseAnswered } from "./lib/lanes/parking";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
+import type { Session } from "./lib/lanes/memory";
 import { GitHubRateLimited, isGitHubTimeout } from "./store";
 import { Refused } from "./github-calls";
 import type { PrsDraw } from "./view";
@@ -248,11 +249,15 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	const restoreOrGone = async (tend: PrsTend, id: string): Promise<void> => {
 		if (await restoreForWork(tend, id) === "gone") throw new SessionGone(id);
 	};
-	const onceReady = async (tend: PrsTend, id: string, deliver: () => Promise<void>): Promise<void> => {
-		const pending = delegation.preparing(tend, id);
-		if (pending === undefined) return deliver();
-		const delivered = pending.then(deliver).catch((error: unknown) => console.warn(`[prs] Words for the worker ${id} were not delivered after its clone came back: ${messageOf(error)}`));
+	const inBackground = (tend: PrsTend, id: string, after: string, delivering: Promise<void>): void => {
+		const delivered = delivering.catch((error: unknown) => console.warn(`[prs] Words for the worker ${id} were not delivered after ${after}: ${messageOf(error)}`));
 		void Promise.resolve(tend.manage(() => ({ result: delivered, teardown: () => {} }))).catch(() => undefined);
+	};
+	const onceReady = async (tend: PrsTend, session: Session, deliver: () => Promise<void>): Promise<void> => {
+		const pending = delegation.preparing(tend, session.id);
+		if (pending !== undefined) return inBackground(tend, session.id, "its clone came back", pending.then(deliver));
+		if (session.waitingForMemory === true) return inBackground(tend, session.id, "its start was admitted", deliver());
+		return deliver();
 	};
 	return {
 		settings,
@@ -473,14 +478,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			send: async (session, body, tags, requestId) => {
 				const { tend } = current();
 				if (session.offBoard === true) await restoreOrGone(tend, session.id);
-				await onceReady(tend, session.id, () => continueSession(tend.sessions, session, body, tags, `prs-${requestId}`));
+				await onceReady(tend, session, () => continueSession(tend.sessions, session, body, tags, `prs-${requestId}`));
 			},
 			relay: async (session, said) => {
 				const { tend, ctx } = current();
 				if (session.offBoard === true) await restoreOrGone(tend, session.id);
 				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);
 				const requestId = `prs-${world.newId()}`;
-				await onceReady(tend, session.id, () => relaySaid(tend.sessions, { id: session.id, isAlive }, said, requestId));
+				await onceReady(tend, session, () => relaySaid(tend.sessions, { id: session.id, isAlive }, said, requestId));
 			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),

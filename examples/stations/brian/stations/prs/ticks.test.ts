@@ -1969,6 +1969,25 @@ describe("Reviewing on", () => {
 		expect(tend.leadMails()[0]!.body).toContain("Retrying cannot fix it");
 	});
 
+	test("a review post gh cancelled mid-call is posted again by the station from the report, while every session waits for memory and no agent starts, and its row names that write", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
+		await tend.tick();
+		tend.githubCancelsPostOnce("review on acme/repo#7 refused: gh was cancelled.");
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toEqual([]);
+		tend.waitsForMemory("sess-1", true);
+		const before = { started: started(tend).length, spoken: spoken(tend).length, restored: restored(tend).length };
+		tend.wait(1);
+		await tend.tick();
+		expect(row(tend, 7)).toMatchObject({ plate: "working", headline: "posting the review · retrying: review on acme/repo#7 refused: gh was cancelled." });
+		tend.wait(1);
+		await tend.tick();
+		expect(posted(tend)).toMatchObject([{ pr: 7, event: "APPROVE" }]);
+		expect({ started: started(tend).length, spoken: spoken(tend).length, restored: restored(tend).length }).toEqual(before);
+	});
+
 
 	describe("an ADR is never reviewed by the switch, only by a press — and a pressed review gives a verdict like any other", () => {
 		test("with reviewing on, an asked ADR starts no worker and posts no claim; it waits under Needs you for a Review press", async () => {

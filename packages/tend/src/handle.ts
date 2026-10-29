@@ -1265,6 +1265,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  a waiting ask leaves the line with `withdraw` or when the station
      *  stops. */
     ask(input: MemoryAskInput): Promise<MemoryAskAnswer>
+    /** Trusted station code only. This station's session starts work that
+     *  blocks other agents (a Safety judgment): its start goes ahead of every
+     *  other start waiting for memory, or its next start does when none
+     *  waits yet. */
+    ahead(input: { session: string }): Promise<void>
     /** Trusted station code only. Leave the memory line: the start is no
      *  longer wanted. A key not in line answers quietly. */
     withdraw(input: { key: string }): Promise<void>

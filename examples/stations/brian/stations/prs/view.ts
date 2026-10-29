@@ -21,7 +21,7 @@ import { isParkedAt, waitingWordOf } from "./lib/lanes/parking"
 import { LEAD_NAME } from "./lead-ref"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
-import { isClimbable, isStallAskOpen, progressOf, type Progress } from "./progress"
+import { isClimbable, isStallAskOpen, progressOf, stationWriteOf, type Progress } from "./progress"
 import { stalledWords, stepOf } from "./ladder"
 import type { ReviewerRule } from "./reviewer-rule"
 import { findingsOpenWord } from "./lib/revision-loop"
@@ -343,6 +343,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Ticket refused", [on("isTicketRefused", "no refused ticket", isTicketRefused)], "needsYou", "refile", "needs", says(ticketRefusedHeadline, "bad", null)),
   row("Report refused",[on("wasRefused", "no refused report", wasRefused)], "stuck", null, "broken", says(refusedHeadline, "bad", null)),
   row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn", null)),
+  row("Station writing", [on("isStationWriting", "no station write retrying", (pr) => stationWriteOf(pr) !== null)], "working", null, "working", says((pr) => stationWriteOf(pr) ?? "", "ok", null)),
   row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),
   row("Waiting for memory", [on("isWaitingForMemory", "no worker waiting for memory", waitsForMemory)], "queued", "stop", "queued", says(() => "waiting for memory", "none", null)),

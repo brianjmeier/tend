@@ -27,6 +27,9 @@ export const stationFailed = <D, L extends string, C extends string>(session: Se
 export const stationTroubleOf = <L extends string>(memory: Pick<Memory<unknown, L>, "troubles">): Trouble<L> | undefined =>
   memory.troubles.find((trouble) => trouble.kind !== "worker" && isStuck(trouble))
 
+export const retryingWriteOf = <L extends string>(memory: Pick<Memory<unknown, L>, "troubles">): Trouble<L> | undefined =>
+  memory.troubles.find((trouble) => trouble.kind === "settle" && !isStuck(trouble))
+
 export const stationTroubleHeadline = (why: string, isRouted: boolean, leadName: string): string =>
   `station trouble · ${why} · ${isRouted ? "with" : "telling"} the ${leadName}`
 

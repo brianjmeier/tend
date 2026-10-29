@@ -1,9 +1,9 @@
 import { isReadyToLand, isStacked, threadsAwaitingAuthor } from "./facts"
 import { engineFor, type Check } from "./lib/rules-engine"
 import { pick } from "./lib/rules-engine/rules"
-import { stationTroubleOf } from "./lib/lanes/station-trouble"
+import { retryingWriteOf, stationTroubleOf } from "./lib/lanes/station-trouble"
 import { isWaitingForMemory } from "./lib/lanes/memory"
-import { isHeldAt, isReleasedAt, type PullRequest } from "./memory"
+import { isHeldAt, isReleasedAt, type LaneName, type PullRequest } from "./memory"
 import { givenUpReadingOf, givenUpWorkOf, isBusy, isMuted, REVIEW_BOT_RETRY_MS, REVIEW_BOT_TRIES } from "./rules"
 import { holderName } from "./lib/pr-leases"
 import { findingsAtHeadOf, owesFix } from "./obligations"
@@ -46,6 +46,15 @@ const retryingTrouble = (pr: PullRequest) => {
   return trouble !== undefined && trouble.retryable
 }
 
+const POSTING_LANES: readonly (LaneName | null)[] = ["review", "self-review"]
+const writeWordsOf = (lane: LaneName | null): string => (POSTING_LANES.includes(lane) ? "posting the review" : `settling the ${lane ?? "station"} report`)
+
+/** The station's own write this PR waits on, retried on the station's next passes with no agent, in words. */
+export const stationWriteOf = (pr: PullRequest): string | null => {
+  const write = retryingWriteOf(pr.memory)
+  return write === undefined ? null : `${writeWordsOf(write.lane)} · retrying: ${write.why}`
+}
+
 export const isBotPastBudget = (pr: PullRequest, now: number) => isBotBehind(pr) && now - headAtOf(pr, now) >= REVIEW_BOT_BUDGET_MS
 export const isCiPastBudget = (pr: PullRequest, now: number) => isCiRunning(pr) && now - headAtOf(pr, now) >= CI_BUDGET_MS
 export const isReviewPastWindow = (pr: PullRequest, now: number) => isReviewAsked(pr) && pr.climb.reviewWaitedHours >= pr.climb.reviewWindowHours
@@ -56,6 +65,7 @@ const PROGRESS = progress.table<Omit<Progress, "since">>([
   progress.branch("Worker asks you", [on("hasQuestion", "no worker question open", (pr) => pr.memory.question !== null)], () => ({ kind: "asking", reason: "its worker asks you" })),
   progress.branch("Fix waits for your Push", [on("isFixHeld", "no fix held", (pr) => isHeldAt(pr.memory, pr.gh.head, "fix"))], () => ({ kind: "asking", reason: "a fix waits for your Push" })),
   progress.branch("Asked you why it stalled", [on("isLadderAskOpen", "no stall question open", isStallAskOpen)], () => ({ kind: "asking", reason: "asked you" })),
+  progress.branch("Station writing", [on("isStationWriting", "no station write retrying", (pr) => stationWriteOf(pr) !== null)], (f) => ({ kind: "moving", reason: stationWriteOf(f.pr) ?? "" })),
   progress.branch("A worker is on it", [on("isBusy", "no worker running", (pr) => isBusy(pr.memory))], () => ({ kind: "moving", reason: "a worker is on it" })),
   progress.branch("Pushing", [on("isPushing", "no fix released to push", (pr) => pr.memory.sessions.fix !== undefined && isReleasedAt(pr.memory, pr.gh.head, "fix"))], () => ({ kind: "moving", reason: "pushing" })),
   progress.branch("Landing", [on("isLanding", "not queued, set to merge or ready", (pr) => pr.gh.isQueued || (!pr.gh.isDraft && (pr.gh.isAutoMergeOn || isReadyToLand(pr.gh))))], () => ({ kind: "landing", reason: "landing" })),

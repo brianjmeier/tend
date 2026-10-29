@@ -41,7 +41,7 @@ const reviewerOn = (id: string, caller: string | null, alive = true): Standing =
 type Peer = { id: string; refs: SessionRef[]; station: { id: string; name: string }; archived: boolean };
 const peerOf = (id: string, archived: boolean, station = "safety"): Peer => ({ id, refs: [REVIEWER_REF], station: { id: station, name: station }, archived });
 
-const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string> } = {}) => {
+const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldChecks; deadlineMs?: number; board?: Standing[]; maxReviews?: number; peers?: Peer[] | Error; standing?: Map<string, string>; ahead?: boolean } = {}) => {
 	const mailed: { id: string; to?: "user"; body: string }[] = [];
 	const spawned: { id: string; refs: readonly SessionRef[]; prompt: string }[] = [];
 	const prompts: { id: string; message: string }[] = [];
@@ -72,7 +72,8 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	const sessions: ReviewerSessions = { ...fake, archive: async (id: string) => { archived.push(id); }, ...overrides } as ReviewerSessions;
 	const reports: string[] = [];
 	const filed: ReportInput[] = [];
-	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } } };
+	const aheads: string[] = [];
+	const tend: ReviewerTend = { sessions, reports: { file: async (input) => { filed.push(input); return { machine: "local", number: filed.length, title: input.title, joined: 0 }; } }, ...(store.ahead === true ? { memory: { ahead: async ({ session }: { session: string }) => { aheads.push(session); } } } : {}) };
 	const { clock, advance } = manualClock();
 	let checks = 0;
 	const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock, newCheckId: () => `chk-${String(++checks)}`, held: store.held ?? new Map(), maxReviews: store.maxReviews ?? 2, deadlineMs: store.deadlineMs ?? 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: 15 * MINUTE, standing: async (caller) => store.standing?.get(caller) ?? "", onFresh: (caller) => { fresh.push(caller); }, report: (line) => { reports.push(line); } });
@@ -82,7 +83,7 @@ const world = (overrides: Partial<ReviewerSessions> = {}, store: { held?: HeldCh
 	let turns = 0;
 	const settled = (id: string) => { board.find((session) => session.id === id)!.conversation = { status: "idle", revision: ++turns, turnEnd: { kind: "ended" } }; };
 	const reconcile = () => reviewer.reconcile(tend, board);
-	return { reviewer, sessions, tend, filed, mailed, settled, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
+	return { reviewer, sessions, tend, aheads, filed, mailed, settled, spawned, prompts, deleted, archived, asked, revived, fresh, reports, advance, board, review, answer, fail, reconcile };
 };
 
 const running = new AbortController().signal;
@@ -249,6 +250,52 @@ describe("one reviewer per gated session", () => {
 		expect(verdict).toEqual({ allow: true, reason: "ok" });
 		await reviewer.gated(tend, board, [], running);
 		expect(deleted).toEqual(["reviewer-old"]);
+	});
+});
+
+describe("a reviewer started for a judgment blocks other agents", () => {
+	test("its start goes ahead of other starts waiting for memory: a fresh one once spawned, a resting one before its revive; a warm-up does not", async () => {
+		const held: HeldChecks = new Map();
+		const { reviewer, tend, aheads, revived, spawned, board, review, answer } = world({}, { held, ahead: true, board: [reviewerOn("reviewer-7", A, false)] });
+		await reviewer.gated(tend, board, [A, B], running);
+		expect(spawned.map((entry) => entry.refs)).toEqual([[REVIEWER_REF, reviewsRef(B)]]);
+		expect(aheads).toEqual([]);
+		const fromA = review(A);
+		await settle();
+		expect(revived).toEqual(["reviewer-7"]);
+		expect(aheads).toEqual(["reviewer-7"]);
+		answer("reviewer-7", "chk-1");
+		await fromA;
+		const fresh = world({}, { ahead: true });
+		const fromFresh = fresh.review(A);
+		await settle();
+		expect(fresh.aheads).toEqual(["reviewer-1"]);
+		fresh.answer("reviewer-1", "chk-1");
+		await fromFresh;
+	});
+
+	test("a tend that cannot move a start ahead still starts and revives the reviewer as before", async () => {
+		const held: HeldChecks = new Map();
+		const { tend, revived, prompts, review, answer, reports } = world({}, { held, board: [reviewerOn("reviewer-7", A, false)] });
+		expect(tend.memory).toBeUndefined();
+		const pending = review(A);
+		await settle();
+		expect(revived).toEqual(["reviewer-7"]);
+		expect(prompts).toMatchObject([{ id: "reviewer-7" }]);
+		answer("reviewer-7", "chk-1");
+		await pending;
+		expect(reports).toEqual([]);
+	});
+
+	test("a move ahead the daemon refuses is said, and the reviewer still starts", async () => {
+		const made = world({}, { ahead: true });
+		made.tend.memory = { ahead: async () => { throw new Error("not this station's session"); } };
+		const pending = made.review(A);
+		await settle();
+		expect(made.spawned).toHaveLength(1);
+		expect(made.reports).toEqual(["The Safety reviewer reviewer-1 could not be moved ahead of other starts waiting for memory: not this station's session"]);
+		made.answer("reviewer-1", "chk-1");
+		await pending;
 	});
 });
 

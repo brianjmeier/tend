@@ -324,7 +324,7 @@ export const HOST_BOOT = 1_000_000
 
 export const rebootedWorld = async (
   directory: string,
-  options: { report?: Report; policy?: ConversationPolicy; hostClock?: Pick<Clock, "now"> } = {},
+  options: { report?: Report; policy?: ConversationPolicy; hostClock?: Pick<Clock, "now">; memory?: Parameters<typeof createConversationHost>[0]["memory"] } = {},
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const { report, policy } = options
   const runtime = createDaemonRuntime()
@@ -334,7 +334,7 @@ export const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT),
+  const host = createConversationHost({ memory: options.memory ?? plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT),
     scope: runtime.scope("services"),
     turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
