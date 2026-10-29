@@ -29,7 +29,7 @@ fn stop_during_mail_delivery(d: &mut Daemons) -> BoxFuture<'_, ()> {
         let person = d.client(0);
         let sender = steps::spawn(&person, "sender").await;
         let receiver = steps::spawn(&person, "receiver").await;
-        d.program(&receiver).play(vec![Step::Say("reading the mail".to_owned()), Step::Run("make test".to_owned())]);
+        d.program(0).play(vec![Step::Say("reading the mail".to_owned()), Step::Run("make test".to_owned())]);
         steps::mail(d, &sender, &receiver, MAIL).await;
         steps::until(&person, &receiver, Until::Running).await;
         steps::stop(&person, &receiver).await;
@@ -126,13 +126,13 @@ fn handover_mid_turn(d: &mut Daemons) -> BoxFuture<'_, ()> {
     async move {
         let person = d.client(0);
         let s = steps::spawn(&person, "builder").await;
-        d.program(&s).play(vec![Step::Say("building".to_owned()), Step::Run("make build".to_owned())]);
+        d.program(0).play(vec![Step::Say("building".to_owned()), Step::Run("make build".to_owned())]);
         steps::prompt(&person, &s, "build the refund step").await;
         steps::until(&person, &s, Until::Running).await;
-        let launches = d.program(&s).launches().len();
+        let launches = d.program(0).launches().len();
         steps::hand_over(d, 0).await;
         steps::until(&person, &s, Until::Alive).await;
-        assert_eq!(d.program(&s).launches().len(), launches, "the helper redials; the program never sees the handover");
+        assert_eq!(d.program(0).launches().len(), launches, "the helper redials; the program never sees the handover");
         assert_eq!(steps::logged(d, 0).await, (1, 0), "the cut-off work logs one warning and no error");
     }
     .boxed()

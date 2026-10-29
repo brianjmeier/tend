@@ -676,7 +676,7 @@ The Rust daemon's finish line. One named Rust scenario per known-issues group th
 pub struct Scenario { pub name: &'static str, pub groups: &'static [KiGroup], pub needs: &'static [ModuleId], pub run: fn(&mut Daemons) -> BoxFuture<'_, ()> }
 pub trait Harness { fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle>; }   // src/harness.rs calls R2's compose; the integrator writes that one file
 pub struct Daemons; impl Daemons { pub fn one(h: &dyn Harness) -> Self; pub fn two(h: &dyn Harness) -> Self; pub fn client(&self, at: usize) -> Client;
-                                   pub fn program(&self, s: &SessionId) -> &FakeProgram; pub fn pipe(&self) -> &FakePipe; pub fn repo(&self) -> &FakeRepo; pub fn clock(&self) -> &ManualClock; }
+                                   pub fn program(&self, at: usize) -> &FakeProgram; pub fn pipe(&self) -> &FakePipe; pub fn repo(&self) -> &FakeRepo; pub fn clock(&self) -> &ManualClock; }   // every session daemon `at` launches runs on its one program, so no launch has to name its session
 cargo test -p acceptance                            // armed scenarios must pass; unarmed ones name the module they wait on
 cargo test -p acceptance --features real-process    // the handover lane: two daemon binaries on temp Installs
 ```

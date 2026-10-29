@@ -19,7 +19,6 @@ use tend_link::FakePipe;
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_wire::next::SessionId;
 use tend_world::{FakeWorld, Install, MachineId, ManualClock, SeqIds, World};
 
 /// A known-issues group by its heading: `"1"` to `"33"`, or `"A"` to `"F"`.
@@ -116,11 +115,10 @@ impl Daemons {
         Client::new(self.daemon(at).install.socket.clone())
     }
 
-    /// The fake program session `s` runs: the one of the daemon whose launch handed the helper `s`.
-    /// Its next prompt, on that daemon, plays what a scenario scripts.
-    pub fn program(&self, s: &SessionId) -> &FakeProgram {
-        let launched = |daemon: &&Daemon| daemon.program.launches().iter().any(|plan| plan.mcp.args.iter().any(|arg| arg == s.as_str()));
-        self.daemons.iter().find(launched).map(|daemon| &*daemon.program).unwrap_or_else(|| panic!("no daemon has launched {s}"))
+    /// Daemon `at`'s fake program: every session that daemon launches runs on it, and the next prompt
+    /// any of them takes plays what a scenario scripts.
+    pub fn program(&self, at: usize) -> &FakeProgram {
+        &self.daemon(at).program
     }
 
     pub fn pipe(&self) -> &FakePipe {

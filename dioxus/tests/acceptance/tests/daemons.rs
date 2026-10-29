@@ -9,19 +9,15 @@ use acceptance::{DaemonHandle, Daemons, Fakes, Harness, ModuleId, Scenario, arm}
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tend_programs::{Guidance, Hook, LaunchPlan, McpServer, ModelChoice, Program};
-use tend_wire::next::SessionId;
 use tend_world::{Bytes, FakeWorld, Files, Install, World};
 
 const HELPER: &str = "/opt/tend/helper";
 
-/// Stands in for R2: each daemon launches one session on its program, named after its machine.
+/// Stands in for R2: each daemon launches one session on its program, in a folder named after its
+/// machine.
 #[derive(Default)]
 struct OneSessionEach {
     composed: Mutex<Vec<(String, Install)>>,
-}
-
-fn session_on(machine: &str) -> SessionId {
-    (if machine == "mac" { "bold-finch" } else { "quiet-heron" }).parse().unwrap()
 }
 
 impl Harness for OneSessionEach {
@@ -34,7 +30,7 @@ impl Harness for OneSessionEach {
                 guidance: Guidance::tend(),
                 skills: Vec::new(),
                 model: ModelChoice { program: "claude-code".parse().unwrap(), model: "provider-a:large".parse().unwrap() },
-                mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned(), session_on(&machine).to_string()] },
+                mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()] },
                 hook: Some(Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()] }),
                 resume: None,
             };
@@ -72,20 +68,12 @@ fn two_daemons_keep_one_clock_and_each_its_own_files() {
 }
 
 #[test]
-fn a_sessions_program_is_the_one_its_daemon_launched_it_on() {
+fn each_daemons_sessions_run_on_its_own_program() {
     let d = Daemons::two(&OneSessionEach::default());
 
-    let launched = d.program(&session_on("devbox")).launches();
+    let launched = [0, 1].map(|at| d.program(at).launches().iter().map(|plan| plan.cwd.clone()).collect::<Vec<_>>());
 
-    assert_eq!(launched.iter().map(|plan| plan.cwd.clone()).collect::<Vec<_>>(), [PathBuf::from("/work/devbox")]);
-}
-
-#[test]
-#[should_panic(expected = "no daemon has launched calm-otter")]
-fn a_session_no_daemon_launched_has_no_program() {
-    let d = Daemons::one(&OneSessionEach::default());
-
-    d.program(&"calm-otter".parse().unwrap());
+    assert_eq!(launched, [[PathBuf::from("/work/mac")], [PathBuf::from("/work/devbox")]]);
 }
 
 #[test]
@@ -100,7 +88,7 @@ static PROBED: AtomicUsize = AtomicUsize::new(0);
 
 fn probe(d: &mut Daemons) -> BoxFuture<'_, ()> {
     async move {
-        let launched = d.program(&session_on("devbox")).launches().len();
+        let launched = d.program(1).launches().len();
         PROBED.fetch_add(launched, Ordering::SeqCst);
     }
     .boxed()
