@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use tend_client::{Client, ClientError};
-use tend_wire::transcript::{TranscriptRead, TranscriptRequest};
+use tend_wire::r#gen::sessions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 
@@ -121,8 +121,8 @@ async fn board_stream_keeps_the_latest_whole_snapshot() {
 #[tokio::test]
 async fn transcript_posts_the_read_and_decodes_the_answer() {
     let daemon = fake_daemon();
-    let request = TranscriptRequest { id: "s1".into(), read: TranscriptRead::Older { cursor: "cursor-3".into() } };
-    let transcript = Client::new(&daemon.socket).transcript(&request).await.unwrap();
+    let input = serde_json::from_value(serde_json::json!({"id": "s1", "read": "older", "cursor": "cursor-3"})).unwrap();
+    let transcript = Client::new(&daemon.socket).transcript(&input).await.unwrap();
     assert_eq!(transcript.items.len(), 5);
     let seen = daemon.seen.lock().unwrap().clone();
     let body: serde_json::Value = serde_json::from_slice(&seen[0].body).unwrap();
@@ -132,7 +132,8 @@ async fn transcript_posts_the_read_and_decodes_the_answer() {
 #[tokio::test]
 async fn rpc_refusals_carry_the_daemon_message_and_code() {
     let daemon = fake_daemon();
-    let error = Client::new(&daemon.socket).rpc::<_, serde_json::Value>("sessions.spawn", &serde_json::json!({"stationId": "nope"})).await.unwrap_err();
+    let input = serde_json::from_value(serde_json::json!({"stationId": "nope", "displayName": "nope"})).unwrap();
+    let error = Client::new(&daemon.socket).call::<sessions::Spawn>(&input).await.unwrap_err();
     assert!(matches!(&error, ClientError::Refused { code: Some(code), message } if code == "invalid-input" && message == "no such station"), "{error}");
 }
 

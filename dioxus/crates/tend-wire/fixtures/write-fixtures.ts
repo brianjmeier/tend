@@ -4,6 +4,7 @@ import { decodeConversationItem } from "../../../../packages/protocol/src/conver
 import type { ConversationSnapshot } from "../../../../packages/protocol/src/conversation-wire"
 import type { WireSession, WireSnapshot, WireStation } from "../../../../packages/protocol/src/board-snapshot"
 import { decodeBoards, type BoardsRecord } from "../../../../packages/boards/src/board-geometry"
+import healthCases from "../../../../packages/protocol/src/daemon-health-cases.json"
 
 const refuse = (detail: string): never => { throw new Error(detail) }
 const here = Bun.argv[2] ?? refuse("usage: bun write-fixtures.ts <out-dir>")
@@ -80,7 +81,7 @@ line(writer.status("ready"))
 for await (const chunk of encodeStreamObject(writer.wrap({ type: "snapshot", snapshot: small }), options)) chunks.push(chunk)
 chunks.push(new Uint8Array([0x0a]))
 for await (const chunk of encodeStreamObject(writer.wrap({ type: "snapshot", snapshot: large }), options)) chunks.push(chunk)
-await Bun.write(`${here}/board-stream.ndjson`, new Blob(chunks))
+await Bun.write(`${here}/board-stream.ndjson`, Buffer.concat(chunks))
 
 const items = [
   { role: "user", parts: [{ kind: "text", text: "hello wire" }], at: "2026-10-27T12:00:00.000Z" },
@@ -108,3 +109,4 @@ const transcript: ConversationSnapshot = {
   exit: null,
 }
 await Bun.write(`${here}/transcript-answer.json`, JSON.stringify(transcript, null, 2) + "\n")
+await Bun.write(`${here}/health-cases.json`, JSON.stringify(healthCases, null, 2) + "\n")

@@ -3,7 +3,8 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use tend_client::Client;
 use tend_wire::board::Snapshot;
-use tend_wire::transcript::{Transcript, TranscriptRead, TranscriptRequest};
+use tend_wire::r#gen::types::{SessionsTranscriptInput, SessionsTranscriptInputRead};
+use tend_wire::transcript::Transcript;
 
 use crate::model::{Problems, ViewModel, view_model};
 use crate::options::Options;
@@ -62,7 +63,9 @@ async fn follow_board(client: Client, mut snapshot: Signal<Option<Snapshot>>, mu
 async fn poll_transcript(client: Client, model: Memo<ViewModel>, mut transcript: Signal<Option<(String, Transcript)>>, mut problems: Signal<Problems>) {
     loop {
         if let Some(id) = model.peek().picked.clone() {
-            match client.transcript(&TranscriptRequest { id: id.clone(), read: TranscriptRead::Recent }).await {
+            let recent =
+                SessionsTranscriptInput { id: id.clone(), read: Some(SessionsTranscriptInputRead::Recent), cursor: None, content_id: None, offset: None };
+            match client.transcript(&recent).await {
                 Ok(answer) => {
                     transcript.set(Some((id, answer)));
                     problems.write().transcript = None;

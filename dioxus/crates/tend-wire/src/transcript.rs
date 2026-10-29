@@ -1,19 +1,6 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct TranscriptRequest {
-    pub id: String,
-    #[serde(flatten)]
-    pub read: TranscriptRead,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "read", rename_all = "lowercase")]
-pub enum TranscriptRead {
-    Recent,
-    Older { cursor: String },
-}
-
+/// The rows of a `sessions.transcript` answer the app renders; the whole answer is generated in `r#gen`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcript {

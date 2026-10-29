@@ -3,7 +3,7 @@ use std::process::Command;
 
 use tend_wire::board::{Anchor, BoardEvent, Shape, Snapshot};
 use tend_wire::stream::{BOARD_MAX_BYTES, RECORD_MAX_BYTES, StreamReader, WireError};
-use tend_wire::transcript::{Part, Transcript, TranscriptRead, TranscriptRequest};
+use tend_wire::transcript::{Part, Transcript};
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")
@@ -86,8 +86,7 @@ fn transcript_fixture_decodes() {
 }
 
 #[test]
-#[ignore = "needs bun on PATH (the root flake's dev shell has it)"]
-fn fixtures_from_current_ts_code_decode() {
+fn the_fixtures_are_what_the_ts_code_writes_today() {
     let out = tempfile::tempdir().unwrap();
     let status = Command::new("bun")
         .arg(fixtures().join("write-fixtures.ts"))
@@ -95,8 +94,11 @@ fn fixtures_from_current_ts_code_decode() {
         .status()
         .expect("bun is not on PATH; run through `nix develop --command`");
     assert!(status.success());
-    check_board_stream(out.path());
-    check_transcript(out.path());
+    for entry in std::fs::read_dir(out.path()).unwrap() {
+        let written = entry.unwrap().path();
+        let name = written.file_name().unwrap();
+        assert!(std::fs::read(&written).unwrap() == std::fs::read(fixtures().join(name)).unwrap(), "{name:?} drifted: rerun write-fixtures.ts into fixtures/");
+    }
 }
 
 fn fixture_lines() -> Vec<Vec<u8>> {
@@ -137,13 +139,6 @@ fn refuses_a_failure_frame() {
     let mut reader = StreamReader::<BoardEvent>::new(BOARD_MAX_BYTES);
     let error = reader.line(br#"{"streamObjectVersion":1,"type":"failure","code":"resource-busy","message":"busy"}"#).unwrap_err();
     assert!(matches!(error, WireError::Failure { code, .. } if code == "resource-busy"));
-}
-
-#[test]
-fn transcript_requests_take_the_catalogue_input_forms() {
-    let encode = |read| serde_json::to_value(TranscriptRequest { id: "s1".into(), read }).unwrap();
-    assert_eq!(encode(TranscriptRead::Recent), serde_json::json!({"id": "s1", "read": "recent"}));
-    assert_eq!(encode(TranscriptRead::Older { cursor: "c".into() }), serde_json::json!({"id": "s1", "read": "older", "cursor": "c"}));
 }
 
 const BEGIN: usize = 4;

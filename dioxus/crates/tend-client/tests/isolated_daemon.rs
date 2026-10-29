@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use serde::Deserialize;
 use tend_client::{BoardStream, Client};
 use tend_wire::board::{Shape, Snapshot};
-use tend_wire::transcript::{Part, TranscriptRead, TranscriptRequest};
+use tend_wire::r#gen::{board as board_procedures, sessions};
+use tend_wire::transcript::Part;
 use tokio::process::{Child, Command};
 
 struct IsolatedDaemon {
@@ -84,11 +84,6 @@ async fn board_until(board: &mut BoardStream, wanted: impl Fn(&Snapshot) -> bool
     }
 }
 
-#[derive(Deserialize)]
-struct Spawned {
-    id: String,
-}
-
 fn drawn(snapshot: &Snapshot, session: &str) -> bool {
     snapshot.stations.iter().flat_map(|station| &station.sessions).any(|s| {
         s.id == session
@@ -114,36 +109,20 @@ async fn reads_a_real_session_board_and_chat() {
     let mut board = client.board().await.unwrap();
     board_until(&mut board, |snapshot| snapshot.stations.iter().any(|station| station.id == "chats")).await;
 
-    let spawned: Spawned = client
-        .rpc(
-            "sessions.spawn",
-            &serde_json::json!({
-                "stationId": "chats",
-                "displayName": "POC chat",
-                "conversation": {"keepAlive": false, "prompt": "hello wire"},
-                "invocationId": "poc-spawn-1",
-            }),
-        )
-        .await
-        .unwrap();
+    let spawn = serde_json::json!({"stationId": "chats", "displayName": "POC chat", "conversation": {"keepAlive": false, "prompt": "hello wire"}});
+    let spawned = client.call::<sessions::Spawn>(&serde_json::from_value(spawn).unwrap()).await.unwrap();
 
-    let _: serde_json::Value = client
-        .rpc(
-            "board.patch",
-            &serde_json::json!({
-                "session": spawned.id,
-                "board": "b-poc",
-                "create": true,
-                "ops": [{"op": "add", "shape": {"id": "a", "kind": "rect", "x": 40, "y": 40, "w": 160, "h": 56, "text": "parse"}}],
-                "invocationId": "poc-patch-1",
-            }),
-        )
-        .await
-        .unwrap();
+    let patch = serde_json::json!({
+        "session": spawned.id,
+        "board": "b-poc",
+        "create": true,
+        "ops": [{"op": "add", "shape": {"id": "a", "kind": "rect", "x": 40, "y": 40, "w": 160, "h": 56, "text": "parse"}}],
+    });
+    client.call::<board_procedures::Patch>(&serde_json::from_value(patch).unwrap()).await.unwrap();
 
     board_until(&mut board, |snapshot| drawn(snapshot, &spawned.id)).await;
 
-    let request = TranscriptRequest { id: spawned.id.clone(), read: TranscriptRead::Recent };
+    let request = serde_json::from_value(serde_json::json!({"id": spawned.id, "read": "recent"})).unwrap();
     until("the agent's answer", async || {
         let transcript = client.transcript(&request).await.unwrap();
         transcript

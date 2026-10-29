@@ -8,16 +8,19 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tend_wire::Procedure;
 use tend_wire::board::{BoardEvent, Snapshot};
-use tend_wire::health::Health;
+use tend_wire::r#gen::sessions;
+use tend_wire::r#gen::types::Health;
 use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader, WireError};
-use tend_wire::transcript::{Transcript, TranscriptRequest};
+use tend_wire::transcript::Transcript;
 use tokio::net::UnixStream;
 
 #[derive(Debug)]
 pub enum ClientError {
     Io(std::io::Error),
     Http(hyper::Error),
+    Request(hyper::http::Error),
     Status(StatusCode, String),
     Refused { code: Option<String>, message: String },
     Json(serde_json::Error),
@@ -29,6 +32,7 @@ impl fmt::Display for ClientError {
         match self {
             Self::Io(error) => write!(f, "socket: {error}"),
             Self::Http(error) => write!(f, "http: {error}"),
+            Self::Request(error) => write!(f, "request: {error}"),
             Self::Status(status, body) => write!(f, "daemon answered {status}: {body}"),
             Self::Refused { code: Some(code), message } => write!(f, "daemon refused ({code}): {message}"),
             Self::Refused { code: None, message } => write!(f, "daemon refused: {message}"),
@@ -49,6 +53,12 @@ impl From<std::io::Error> for ClientError {
 impl From<hyper::Error> for ClientError {
     fn from(error: hyper::Error) -> Self {
         Self::Http(error)
+    }
+}
+
+impl From<hyper::http::Error> for ClientError {
+    fn from(error: hyper::http::Error) -> Self {
+        Self::Request(error)
     }
 }
 
@@ -89,14 +99,20 @@ impl Client {
         json_answer(response).await
     }
 
-    pub async fn rpc<I: Serialize, O: DeserializeOwned>(&self, procedure: &str, input: &I) -> Result<O, ClientError> {
+    /// Calls one procedure with its generated input and decodes its generated answer.
+    pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, ClientError> {
+        self.post(P::NAME, input).await
+    }
+
+    /// `sessions.transcript`, decoded as the rows the app renders.
+    pub async fn transcript(&self, input: &<sessions::Transcript as Procedure>::Input) -> Result<Transcript, ClientError> {
+        self.post(sessions::Transcript::NAME, input).await
+    }
+
+    async fn post<I: Serialize, O: DeserializeOwned>(&self, procedure: &str, input: &I) -> Result<O, ClientError> {
         let body = serde_json::to_vec(input)?;
         let response = self.send(Method::POST, &format!("/v1/rpc/{procedure}"), Some(body)).await?;
         json_answer(response).await
-    }
-
-    pub async fn transcript(&self, request: &TranscriptRequest) -> Result<Transcript, ClientError> {
-        self.rpc("sessions.transcript", request).await
     }
 
     pub async fn board(&self) -> Result<BoardStream, ClientError> {
@@ -117,8 +133,7 @@ impl Client {
             .header("host", "tend.local")
             .header("content-type", "application/json")
             .header("accept", "application/json")
-            .body(Full::new(Bytes::from(body.unwrap_or_default())))
-            .expect("request parts are valid");
+            .body(Full::new(Bytes::from(body.unwrap_or_default())))?;
         Ok(sender.send_request(request).await?)
     }
 }
