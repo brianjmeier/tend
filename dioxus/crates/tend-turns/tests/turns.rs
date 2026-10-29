@@ -523,6 +523,21 @@ async fn a_switch_for_a_session_with_no_conversation_here_is_refused_as_gone() {
     assert!(b.launches.asked().is_empty());
 }
 
+#[tokio::test]
+async fn a_switch_reaches_its_own_session_when_another_conversation_started_after_it() {
+    let b = bench();
+    let (_turns, _prior) = b.started(Interrupt::Accepted).await;
+    let (other, _program) = driven(true, Interrupt::Accepted);
+    let _other = b.conversations.start(SessionId::parse("s-calm-otter").unwrap(), other).await;
+    let land = b.launches.expect();
+
+    let switched = switching(&b, "codex");
+    settle().await;
+    land.send(Ok(b.program(Capabilities::default()).launch(plan()).await.unwrap())).ok().unwrap();
+
+    assert_eq!(switched.await.unwrap(), Ok(()));
+}
+
 /// Asks for a switch to `to` and answers what it settled to, once it has.
 fn switching(b: &Bench, to: &str) -> tokio::task::JoinHandle<Result<(), tend_programs::Refusal>> {
     let (conversations, to) = (b.conversations.clone(), route(to));
@@ -638,7 +653,9 @@ async fn queued_words_go_into_a_turn_held_open_by_an_agent_and_the_turn_ends_wit
     assert_eq!(turns.deliver(said("mail for you", mail_from(), When::Queue)).await, Delivered::Steered);
     program.send([closed("a", ItemOutcome::Done)]).await;
     assert_eq!(drained(&mut b.events), [TurnEvent::PersonSaid, TurnEvent::Started], "one agent still runs");
-    program.send([closed("b", ItemOutcome::Done)]).await;
+    program.send([ProgramEvent::TurnStarted, closed("b", ItemOutcome::Done)]).await;
+    assert!(drained(&mut b.events).is_empty(), "the turn the steer started still runs after the last agent reports");
+    program.send([ProgramEvent::TurnEnded]).await;
 
     assert_eq!(program.taken(), [(Mode::Prompt, "go".to_owned()), (Mode::Steer, "mail for you".to_owned())]);
     assert_eq!(drained(&mut b.events), [TurnEvent::Ended]);
