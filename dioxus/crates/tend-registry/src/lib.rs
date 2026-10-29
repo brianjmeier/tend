@@ -1,13 +1,13 @@
-//! The compiled tools and scarves: every tool by its id, every scarf by its id with the tools it
-//! picks and the settings, secrets, skills, template and rules it declares. Built once, from what
-//! the daemon was compiled with; a scarf that picks a tool no toolset has, or two tools or two
-//! scarves under one id, is a clash. Fills C5's `ScarfBook`.
+//! The compiled tools and scarves: every tool's input by its id, every scarf by its id with the
+//! tools it picks and the settings, secrets, skills, template and rules it declares. It hands out a
+//! tool's input, never the tool, so nothing that reads the book can call a tool past the gate. Built
+//! once, from what the daemon was compiled with; a scarf that picks a tool no toolset has, or two
+//! tools or two scarves under one id, is a clash. Fills C5's `ScarfBook`.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::sync::Arc;
 
-use tend_sdk::{Scarf, ScarfBook, ScarfId, Tool, ToolId, Toolset};
+use tend_sdk::{Scarf, ScarfBook, ScarfId, Schema, ToolId, Toolset};
 
 /// Why the compiled tools and scarves cannot make a registry.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -21,7 +21,7 @@ pub enum Clash {
 }
 
 pub struct Registry {
-    tools: BTreeMap<ToolId, Arc<dyn Tool>>,
+    inputs: BTreeMap<ToolId, Schema>,
     scarves: BTreeMap<ScarfId, Scarf>,
 }
 
@@ -40,12 +40,12 @@ impl Registry {
     /// The first clash: a scarf that picks a tool no toolset has, or two tools or two scarves
     /// under one id.
     pub fn new(toolsets: Vec<Toolset>, scarves: Vec<Scarf>) -> Result<Registry, Clash> {
-        let mut registry = Registry { tools: BTreeMap::new(), scarves: BTreeMap::new() };
+        let mut registry = Registry { inputs: BTreeMap::new(), scarves: BTreeMap::new() };
         for tool in toolsets.into_iter().flat_map(|set| set.tools) {
-            insert_once(&mut registry.tools, tool.id(), tool, Clash::TwoTools)?;
+            insert_once(&mut registry.inputs, tool.id(), tool.input(), Clash::TwoTools)?;
         }
         for scarf in scarves {
-            if let Some(tool) = scarf.tools.iter().find(|tool| !registry.tools.contains_key(*tool)) {
+            if let Some(tool) = scarf.tools.iter().find(|tool| !registry.inputs.contains_key(*tool)) {
                 return Err(Clash::Unpicked { scarf: scarf.id.clone(), tool: tool.clone() });
             }
             insert_once(&mut registry.scarves, scarf.id.clone(), scarf, Clash::TwoScarves)?;
@@ -61,14 +61,14 @@ impl Registry {
     pub fn scarf(&self, s: &ScarfId) -> Option<&Scarf> {
         self.scarves.get(s)
     }
-
-    pub fn tool(&self, t: &ToolId) -> Option<&Arc<dyn Tool>> {
-        self.tools.get(t)
-    }
 }
 
 impl ScarfBook for Registry {
     fn scarf(&self, s: &ScarfId) -> Option<&Scarf> {
         Registry::scarf(self, s)
+    }
+
+    fn input(&self, tool: &ToolId) -> Option<Schema> {
+        self.inputs.get(tool).cloned()
     }
 }

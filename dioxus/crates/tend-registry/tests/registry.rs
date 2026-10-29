@@ -32,8 +32,6 @@ fn each_scarf_lists_the_tools_it_picks_and_its_declarations() {
     assert!(registry.tools_for(&id("nobody")).is_empty(), "a scarf the registry does not hold picks nothing");
     assert_eq!(registry.scarf(&id("planner")).map(|scarf| scarf.settings.clone()), Some(vec![budget]));
     assert!(registry.scarf(&id("nobody")).is_none());
-    assert_eq!(registry.tool(&id("hours.now")).map(|tool| tool.id()), Some(id("hours.now")));
-    assert!(registry.tool(&id("hours.later")).is_none());
 }
 
 #[test]
@@ -42,6 +40,8 @@ fn the_registry_is_the_scarf_book_admission_reads() {
     let book: &dyn ScarfBook = &registry;
 
     assert_eq!(book.scarf(&id("echoer")).map(|scarf| scarf.tools.clone()), Some(vec![id("echo")]));
+    assert_eq!(book.input(&id("echo")), Some(fixture::tool("echo", |_, _| ready(Answer::Done(Done::new("ran", true))).boxed()).input()));
+    assert_eq!(book.input(&id("hours.later")), None, "a tool no toolset has has no input");
 }
 
 #[test]
