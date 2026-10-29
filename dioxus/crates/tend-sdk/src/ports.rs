@@ -41,14 +41,8 @@ impl Roster {
 
     /// Every session below `root`: its children, theirs, and so on.
     pub fn tree(&self, root: &SessionId) -> Vec<&RosterEntry> {
-        let mut below: Vec<&RosterEntry> = Vec::new();
-        let mut parents = vec![root];
-        while let Some(parent) = parents.pop() {
-            let children: Vec<&RosterEntry> = self.entries.iter().filter(|entry| entry.parent.as_ref() == Some(parent)).collect();
-            parents.extend(children.iter().map(|child| &child.id));
-            below.extend(children);
-        }
-        below
+        let children = self.entries.iter().filter(|entry| entry.parent.as_ref() == Some(root));
+        children.flat_map(|child| std::iter::once(child).chain(self.tree(&child.id))).collect()
     }
 }
 

@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeWorld, McpCall};
+use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeWorld, McpCall, fixture};
 use tend_sdk::{
     Address, Admit, Answer, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
-    RefusalKind, RosterEntry, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verdict, When, WorkState,
+    RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verdict, When, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -88,6 +88,15 @@ fn the_tree_below_a_session_holds_its_children_and_theirs() {
     below.sort_unstable();
 
     assert_eq!(below, ["child", "grandchild"]);
+}
+
+#[test]
+fn a_book_of_scarves_finds_each_scarf_by_its_id_and_none_it_lacks() {
+    let book = vec![fixture::scarf("planner", &[], Vec::new()), fixture::scarf("helper", &[], Vec::new())];
+
+    let found = |id: &str| book.scarf(&id.parse().unwrap()).map(|scarf| scarf.id.to_string());
+
+    assert_eq!((found("helper"), found("planner"), found("scout")), (Some("helper".to_owned()), Some("planner".to_owned()), None));
 }
 
 #[test]

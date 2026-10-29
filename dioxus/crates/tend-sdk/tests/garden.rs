@@ -62,6 +62,27 @@ async fn a_picked_tool_no_toolset_offers_is_unknown_and_the_closest_names_are_of
     assert_eq!(kind(&answer), Some(&RefusalKind::Unknown { closest: vec!["hours.now".to_owned()] }));
 }
 
+#[tokio::test]
+async fn a_rule_run_lists_what_its_scarfs_sessions_keep_and_what_it_removes_is_gone_for_them() {
+    let tidy = fixture::rule("tidy", &[EventKind::Started], |cx, _| {
+        async move {
+            cx.store().remove("plan").unwrap();
+            cx.store().put("left", json!(cx.store().keys())).unwrap();
+            Outcome::Settled
+        }
+        .boxed()
+    });
+    let garden = Garden::new(Vec::new(), vec![fixture::scarf("keeper", &[], vec![tidy])]);
+    let keeper = garden.wear(&scarf("keeper")).unwrap();
+    keeper.store().put("plan", json!({ "step": 2 })).unwrap();
+    keeper.store().put("notes", json!(["refunds"])).unwrap();
+
+    garden.emit(&keeper, Event::Started).await;
+
+    assert_eq!(keeper.store().get("plan"), None);
+    assert_eq!(keeper.store().get("left"), Some(json!(["notes"])));
+}
+
 #[test]
 fn wearing_a_scarf_the_garden_lacks_is_refused_with_the_closest_names() {
     let garden = two_scarves();
