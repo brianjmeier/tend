@@ -49,6 +49,9 @@ pub struct Data {
     pub gardens: Vec<Garden>,
     pub scarves: Vec<ScarfInfo>,
     pub agents: Vec<Agent>,
+    /// The Home Tendy, one of `agents`, whose conversation Home's chat region shows; none while Home
+    /// has no Tendy.
+    pub home_tendy: Option<SessionId>,
     pub code_tendies: Vec<CodeTendy>,
     pub asks: Vec<Ask>,
     pub drawn: Vec<Drawn>,

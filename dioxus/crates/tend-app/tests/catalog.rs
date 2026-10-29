@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use dioxus::dioxus_core::{AttributeValue, DynamicNode, ScopeId, TemplateAttribute, TemplateNode, VNode, VirtualDom};
-use dioxus::prelude::Signal;
+use dioxus::prelude::*;
 use tend_app::catalog::{Show, ShowProps};
-use tend_view::Data;
+use tend_view::{BoardPath, Data};
 use tend_wire::next::{Card, List, Row, Stack, View};
 
 const VIEWS: &str = include_str!("../../tend-wire/fixtures/next/view.json");
@@ -22,14 +22,23 @@ fn with_nested(view: View) -> Vec<View> {
     std::iter::once(view).chain(nested.into_iter().flat_map(with_nested)).collect()
 }
 
-fn shown(view: View) -> Vec<String> {
-    let mut dom = VirtualDom::new_with_props(Show, ShowProps { view });
-    let data = dom.in_scope(ScopeId::ROOT, || Signal::new(Data::fixture()));
+/// `dom` rendered under the root contexts the app root provides.
+fn rendered(mut dom: VirtualDom) -> VirtualDom {
+    let (data, path) = dom.in_scope(ScopeId::ROOT, || (Signal::new(Data::fixture()), Signal::new(BoardPath::home())));
     dom.provide_root_context(data);
+    dom.provide_root_context(path);
     dom.rebuild_in_place();
+    dom
+}
+
+fn kinds(dom: &VirtualDom) -> Vec<String> {
     let mut kinds = Vec::new();
-    walk(&dom, dom.base_scope().root_node(), &mut kinds);
+    walk(dom, dom.base_scope().root_node(), &mut kinds);
     kinds
+}
+
+fn shown(view: View) -> Vec<String> {
+    kinds(&rendered(VirtualDom::new_with_props(Show, ShowProps { view })))
 }
 
 fn walk(dom: &VirtualDom, vnode: &VNode, kinds: &mut Vec<String>) {
@@ -88,4 +97,17 @@ fn a_draw_this_build_cannot_read_shows_the_unknown_entry_instead_of_nothing() {
     let shown: Vec<Vec<String>> = unreadable.into_iter().map(|value| shown(View::from_value(value))).collect();
 
     assert_eq!(shown, vec![vec!["unknown".to_owned()]; 3]);
+}
+
+#[component]
+fn ReadsTheRootContexts() -> Element {
+    let _read = (use_context::<Signal<Data>>(), use_context::<Signal<BoardPath>>());
+    rsx! {
+        div { "data-view": "reader" }
+    }
+}
+
+#[test]
+fn an_entry_reads_the_apps_data_and_the_open_board_path_from_the_root_context() {
+    assert_eq!(kinds(&rendered(VirtualDom::new(ReadsTheRootContexts))), ["reader"]);
 }

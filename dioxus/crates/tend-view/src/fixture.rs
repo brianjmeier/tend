@@ -81,6 +81,7 @@ impl Data {
                 agent("still-moth", "builder", Some("onboarding"), WorkState::Waits { for_step: "spec".to_owned() }),
                 agent("tendy", "home", None, WorkState::Idle),
             ],
+            home_tendy: Some(parsed("s-tendy")),
             code_tendies: vec![
                 tendy("pantry", "Pantry", "pantry", TendyState::Working { word: "3 databases".to_owned() }),
                 tendy(

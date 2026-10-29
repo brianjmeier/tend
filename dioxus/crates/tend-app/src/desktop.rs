@@ -69,7 +69,15 @@ pub fn App() -> Element {
     // shortcut: no board data yet, until A2's fill reads C2's board; the composer reads its agent's
     // state from it, so Stop shows only once that lands.
     use_context_provider(|| {
-        Signal::new(Data { gardens: Vec::new(), scarves: Vec::new(), agents: Vec::new(), code_tendies: Vec::new(), asks: Vec::new(), drawn: Vec::new() })
+        Signal::new(Data {
+            gardens: Vec::new(),
+            scarves: Vec::new(),
+            agents: Vec::new(),
+            home_tendy: None,
+            code_tendies: Vec::new(),
+            asks: Vec::new(),
+            drawn: Vec::new(),
+        })
     });
 
     let options = use_context::<Options>();

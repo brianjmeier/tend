@@ -99,6 +99,7 @@ fn every_name_in_the_fixture_data_points_at_something_it_holds() {
     assert!(data.gardens.iter().all(|garden| garden.scarves.iter().all(|scarf| scarves.contains(scarf))));
     assert!(data.asks.iter().all(|ask| sessions.contains(&ask.session)));
     assert!(data.drawn.iter().all(|drawn| sessions.contains(&drawn.session) && drawn_regions.contains(&drawn.region)));
+    assert!(data.home_tendy.as_ref().is_some_and(|tendy| sessions.contains(tendy)), "Home's chat region shows no agent the fixture holds");
 }
 
 #[test]

@@ -29,9 +29,10 @@ mod unknown;
 use dioxus::prelude::*;
 use tend_wire::next::View;
 
-/// Draws `view`. An entry reads the app's live data from the `Signal<Data>` the board provides as
-/// context (`use_context::<Signal<tend_view::Data>>()`): a face finds its session's state, callsign
-/// and scarf there.
+/// Draws `view`. An entry reads the app's live data and the open board's path from the context the
+/// app root provides (`use_context::<Signal<tend_view::Data>>()`, `Signal<tend_view::BoardPath>`):
+/// a face finds its session's state, callsign and scarf in the data, and an `Opens` press opens its
+/// board on the path.
 #[component]
 pub fn Show(view: View) -> Element {
     match view {
