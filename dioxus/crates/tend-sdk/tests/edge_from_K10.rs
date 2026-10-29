@@ -290,6 +290,7 @@ fn entry(id: &str, scarf: &str) -> RosterEntry {
         scarf: scarf_id(scarf),
         garden: GardenId::parse("garden").unwrap(),
         host: MachineId::parse("mac").unwrap(),
+        worktree: None,
         state: WorkState::Idle,
         parent: None,
     }

@@ -22,6 +22,7 @@ fn entry(id: &str, callsign: &str, parent: Option<&str>) -> RosterEntry {
         scarf: "helper".parse().unwrap(),
         garden: "home".parse().unwrap(),
         host: MachineId::parse("mac").unwrap(),
+        worktree: None,
         state: WorkState::Idle,
         parent: parent.map(session),
     }
@@ -48,6 +49,17 @@ fn the_lookup_finds_a_session_by_id_or_callsign_and_keeps_what_it_was_asked() {
     assert_eq!(by_callsign, by_id);
     assert_eq!(missing, None);
     assert_eq!(lookup.asked(), ["s-1", "quiet-heron", "loud-crow"].map(SessionRef::new).to_vec());
+}
+
+#[test]
+fn the_lookup_finds_the_worktree_a_session_pushes_from_and_none_for_one_without() {
+    let working = RosterEntry { worktree: Some(PathBuf::from("/work/quiet-heron")), ..entry("s-1", "quiet-heron", None) };
+    let lookup = FakeLookup::new(FakeRoster::new(vec![working, entry("s-2", "loud-crow", None)]));
+
+    let worktree = |named: &str| lookup.find(&SessionRef::new(named)).and_then(|found| found.worktree);
+
+    assert_eq!(worktree("quiet-heron"), Some(PathBuf::from("/work/quiet-heron")));
+    assert_eq!(worktree("s-2"), None);
 }
 
 #[test]

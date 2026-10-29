@@ -569,7 +569,7 @@ cargo xtask leaks               // core crates, whole words only: no GitHub|Line
 
 #### C5 `sdk` · core · L · wave 0b
 
-Everything a tool or a scarf can see: tools, rules, events, the context a rule or tool runs in, tool and scarf declarations (settings, secrets, skills, template; a scarf never names a ladder), stores, monitors, hand-off, asks and draws. Plus `tend_sdk::testing`, the fake garden every tool and scarf tests in. It also holds the daemon's shared session types and the ports that cross daemon modules, so no module waits on another to learn them: `Roster` and `OwnerState` (D11 fills them; D19 and D28 read them), `SessionLookup` (D11 fills it; D26 and D30 ask it), `ScarfBook` (D4 fills it), `Admit`, `Judge` and `Checker` (D19, D28 and D3 fill them), and `McpTools` (R2 builds it from D19's list and D3's call; D2 serves it).
+Everything a tool or a scarf can see: tools, rules, events, the context a rule or tool runs in, tool and scarf declarations (settings, secrets, skills, template; a scarf never names a ladder), stores, monitors, hand-off, asks and draws. Plus `tend_sdk::testing`, the fake garden every tool and scarf tests in. It also holds the daemon's shared session types and the ports that cross daemon modules, so no module waits on another to learn them: `Roster` and `OwnerState` (D11 fills them; D19 and D28 read them), `SessionLookup` (D11 fills it; D3, D26 and D30 ask it), `ScarfBook` (D4 fills it), `Admit`, `Judge` and `Checker` (D19, D28 and D3 fill them), and `McpTools` (R2 builds it from D19's list and D3's call; D2 serves it).
 
 ```rust
 pub struct Toolset { pub tools: Vec<Arc<dyn Tool>>, pub settings: Vec<SettingDecl>, pub secrets: Vec<SecretDecl> }   // every tools/* crate exports `pub fn toolset() -> Toolset`
@@ -590,7 +590,7 @@ pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool
                   pub mod contract { pub trait Bench { fn wear(&self, s: &ScarfId) -> Result<Cx, Refusal>; fn emit<'a>(&'a self, cx: &'a Cx, e: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>; }
                                      pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B); /* and stores, briefs: the scenarios Garden and D3's runtime both pass */ } }
 // shared daemon types and ports
-pub struct Roster { /* every session: id, callsign, scarf worn, garden, host machine, state, tree; `tree(root)` lists each session below once, even where parents loop */ }   pub struct OwnerState { /* what each owner holds: tree, folders, repositories, PR threads */ }
+pub struct Roster { /* every session: id, callsign, scarf worn, garden, host machine, worktree (where its pushes go from), state, tree; `tree(root)` lists each session below once, even where parents loop */ }   pub struct OwnerState { /* what each owner holds: tree, folders, repositories, PR threads */ }
 pub trait SessionLookup: Send + Sync { fn find(&self, r: &SessionRef) -> Option<RosterEntry>; fn watch(&self) -> watch::Receiver<Arc<Roster>>; }
 pub trait ScarfBook: Send + Sync { fn scarf(&self, s: &ScarfId) -> Option<&Scarf>; }
 pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, Refusal>; }   pub trait Judge: Send + Sync { fn judge(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }
@@ -1282,16 +1282,16 @@ pub struct Server; impl Server { pub fn new(build: BuildId) -> Self; pub fn hand
 
 #### D3 `runtime` · core · L · wave 1
 
-The rule runtime: typed events, subscriptions, one task scope per run that cancellation drops, deadlines on every tool call, `Answer` and `Outcome`, parking on a condition, the real `Cx`. It owns the order of every call, from an agent over MCP or from a rule through `Cx::call`: admit, then gate, then call. Admission and the gate stay their own modules (D19, D28); they fill C5's `Admit` and `Judge` ports and R2 hands them in. This crate fills C5's `Checker` (the gate's question goes to the scarf whose rule answers the judge event) and the call half of `McpTools`. `Cx::push` goes to the Repo port.
+The rule runtime: typed events, subscriptions, one task scope per run that cancellation drops, deadlines on every tool call, `Answer` and `Outcome`, parking on a condition, the real `Cx`. It owns the order of every call, from an agent over MCP or from a rule through `Cx::call`: admit, then gate, then call. Admission and the gate stay their own modules (D19, D28); they fill C5's `Admit` and `Judge` ports and R2 hands them in. This crate fills C5's `Checker` (the gate's question goes to the scarf whose rule answers the judge event) and the call half of `McpTools`. `Cx::push` goes to the Repo port from the pusher's worktree, as C5's `SessionLookup` finds it when it pushes.
 
 ```rust
-pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules: RuleTable, admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, repo: Arc<dyn Repo>) -> Self; pub fn emit(&self, e: Event); pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer;   // admit → judge → call, always in that order
+pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules: RuleTable, admit: Arc<dyn Admit>, judge: Arc<dyn Judge>, sessions: Arc<dyn SessionLookup>, repo: Arc<dyn Repo>) -> Self; pub fn emit(&self, e: Event); pub async fn call(&self, caller: Caller, tool: &ToolId, input: Value) -> Answer;   // admit → judge → call, always in that order
                                   pub async fn cancel(&self, run: RunId); pub fn checker(&self) -> Arc<dyn Checker>; }
 ```
 
 - `crates/tend-runtime` · depends on C5, C3, C7
 - Owner: K10 · reviewed by K6, K7, K9, K12, K13
-- Adapters and fakes: Runs `tend_sdk::testing` scenarios as its contract: the same scenario passes on the fake `Cx` and the real one. A refused admission never reaches the gate, and a refused verdict never reaches the tool (fake `Admit` and `Judge` record the order); `FakeRepo` for `Cx::push`.
+- Adapters and fakes: Runs `tend_sdk::testing` scenarios as its contract: the same scenario passes on the fake `Cx` and the real one. A refused admission never reaches the gate, and a refused verdict never reaches the tool (fake `Admit` and `Judge` record the order); `FakeLookup` and `FakeRepo` for `Cx::push`.
 - Ports: `lib/rules-engine/`, `lib/revision-loop/`, `lib/lanes/store.ts`, `D/stations/station-hosting.ts` (pass scopes) · rows rebuild-core, rebuild-hosting, fix-lanes, fix-reports (typed refusal)
 - Must keep: A call cancelled while parked in admit or judge rejects at once with the reason; a verdict that arrives after the cancel never runs the tool; the tool's scope aborts on the caller's cancel as well as on shutdown (8fd9db430, UPK-208).
 - Must keep: Every rule run has a deadline; a run past it is cancelled and logged once, naming the rule, step and item; a slow run logs its slowest steps (f66658faa, UPK-226).
@@ -1424,7 +1424,7 @@ pub struct Link; impl Link { pub fn start(m: MachineId, pipe: Arc<dyn Pipe>, w: 
 
 #### D11 `sessions` · core · L · wave 2
 
-Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden, which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session's record owns its worktree, process group, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, fills and files dropped). Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in; the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`; at each turn end it asks `decide` and hands a move back through `TurnEvents::switch`. Fills C5's `Roster`, `OwnerState` and `SessionLookup`.
+Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden, which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session's record owns its worktree, process group, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, fills and files dropped). Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in; the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`; at each turn end it asks `decide` and hands a move back through `TurnEvents::switch`. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup`.
 
 ```rust
 pub struct Sessions; impl Sessions { pub fn spawn(&self, s: SpawnSpec) -> Result<SessionId, SpawnRefusal>; pub fn get(&self, id: &SessionRef) -> Option<SessionView>; pub fn host_of(&self, id: &SessionRef) -> Option<MachineId>;

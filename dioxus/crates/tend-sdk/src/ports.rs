@@ -22,6 +22,8 @@ pub struct RosterEntry {
     pub scarf: ScarfId,
     pub garden: GardenId,
     pub host: MachineId,
+    /// The worktree the session works in on its host, if it holds one: its pushes go from here.
+    pub worktree: Option<PathBuf>,
     pub state: WorkState,
     /// The session that started this one, if any; parents make the tree.
     pub parent: Option<SessionId>,
