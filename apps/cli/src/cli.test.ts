@@ -818,7 +818,7 @@ describe("the person's drafts, from a session's shell", () => {
         agentToolInputs: sessions.toolSurfaceOf,
         drawStation: async () => {},
         actionTools: () => [],
-        releaseMachinePin: async () => {}, restartStation: async () => {},
+        releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
         reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
       }),
       resolveAgent: (token) => sessions.resolveAgent(token),

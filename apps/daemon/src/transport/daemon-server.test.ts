@@ -487,7 +487,7 @@ const startSessionDaemon = async (
       agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [],
-      releaseMachinePin: async () => {}, restartStation: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
       reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
     }),
     resolveAgent: (token) => sessions.resolveAgent(token),
@@ -1220,7 +1220,7 @@ describe("POST /v1/rpc/<name>", () => {
       agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [],
-      releaseMachinePin: async () => {}, restartStation: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
       reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
     }), undefined, {}, undefined, { clock, report: (message, error) => { reports.push({ message, error }) } })
     const answered = rpc(socketPath, "sessions.transcript", { id: "conversation" }).then(() => "answered", () => "closed")
@@ -1262,7 +1262,7 @@ describe("POST /v1/rpc/<name>", () => {
       agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [],
-      releaseMachinePin: async () => {}, restartStation: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
       reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
     }), undefined, { resolveAgent: (presented) => sessions.resolveAgent(presented) }, undefined,
     { clock, report: (message, error) => { reports.push({ message, error }) } })
@@ -4099,7 +4099,7 @@ describe("board comments over the wire", () => {
         agentToolInputs: sessions.toolSurfaceOf,
         drawStation: async () => {},
         actionTools: () => [],
-        releaseMachinePin: async () => {}, restartStation: async () => {},
+        releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
         reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
       }),
       resolveAgent: (token) => sessions.resolveAgent(token),

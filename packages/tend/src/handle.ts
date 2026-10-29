@@ -1116,9 +1116,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     host(input: StationHostInput): Promise<StationHostReceipt>
     /** Trusted station code only — no wire verb, no agent tool. Release a
      * station this station hosts for one of its sessions: its code stops
-     * and its record leaves; sessions still standing in it stay under
-     * station-unavailable, nothing is killed. An id already released
-     * answers quietly; anyone else's is refused. */
+     * and its record leaves; nothing is killed. Resting sessions in it go
+     * home; running ones keep it under owner-gone until they rest. Released
+     * again by the station that owned it, or after its owner left, it sends
+     * every session home and goes. An id nothing holds answers quietly;
+     * anyone else's is refused with the reason. */
     release(input: StationReleaseInput): Promise<void>
   }
 

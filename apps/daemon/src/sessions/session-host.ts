@@ -1756,8 +1756,8 @@ export const createSessionHost = (options: {
   ): boolean => {
     const owned = document.stations.find((station) => station.id === ownerStationId)
     const acting = document.stations.find((station) => station.id === withinStationId)
+    if (owned?.ownerSessionId === undefined) return owned?.formerOwner?.stationId === withinStationId
     return (
-      owned?.ownerSessionId !== undefined &&
       acting !== undefined &&
       acting.sessions.some((session) => session.id === owned.ownerSessionId)
     )

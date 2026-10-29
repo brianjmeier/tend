@@ -669,7 +669,7 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, agentToolInputs: hostedAgentToolInputs(sessions.toolSurfaceOf, owner.hosting.actionToolsRevision), sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
     drawStation: (id, draw) => owner.hosting.drawStation(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
-    releaseMachinePin: async () => {}, restartStation: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
+    releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
     resolveAgent: token => token === "a".repeat(32) ? { sessionId: "agent-session", stationId: "author", callsign: "called-agent-session" } : undefined })
   owner.runtime.own(() => server.stop())
@@ -713,7 +713,7 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
   const socketPath = join(setup.root, "retry.sock")
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, agentToolInputs: sessions.toolSurfaceOf, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
-    drawStation: async () => {}, actionTools: () => [], releaseMachinePin: async () => {}, restartStation: async () => {},
+    drawStation: async () => {}, actionTools: () => [], releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const token = "a".repeat(32)
   const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,

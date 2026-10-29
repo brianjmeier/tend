@@ -138,6 +138,7 @@ export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<Proc
     agentToolInputs: hostedAgentToolInputs(world.sessions.toolSurfaceOf, world.host.actionToolsRevision),
     releaseMachinePin: async () => {},
     restartStation: async () => {},
+    sendStationHome: async () => {},
     reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>
       world.host.reload(stationId, expectedFingerprint, retainedInvocationId),
     ...extra,

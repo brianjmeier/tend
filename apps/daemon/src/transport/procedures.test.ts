@@ -149,7 +149,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
       releaseMachinePin: async (stationId: string) => {
         releases.push(stationId)
       },
-      restartStation: async () => {},
+      restartStation: async () => {}, sendStationHome: async () => {},
       reloadStation: async (
         stationId: string,
         expectedFingerprint: string | undefined,
@@ -2674,7 +2674,7 @@ describe("Settings › Agents procedures", () => {
       actionTools: () => [],
       agentToolInputs: world.sessions.toolSurfaceOf,
       reloadStation: async () => ({ fingerprint: "f", revision: 1 }),
-      releaseMachinePin: async () => {}, restartStation: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
     })
     return { ...world, procedures, calls }
   }

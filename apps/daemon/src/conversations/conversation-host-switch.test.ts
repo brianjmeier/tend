@@ -594,7 +594,7 @@ test("a program switch starts the new program on a credential its Tend MCP can u
     agentToolInputs: sessions.toolSurfaceOf,
     drawStation: async () => {},
     actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
-    releaseMachinePin: async () => {}, restartStation: async () => {},
+    releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
     reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
   })
   const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Switching program", program: namedFakeAgent("fake-a") }, "remember this")
@@ -663,7 +663,7 @@ const declaredGrantsWorld = async () => {
     agentToolInputs: created.toolSurfaceOf,
     drawStation: async () => {},
     actionTools: (audience) => (audience.kind === "agent" ? STATION_GRANTS[audience.stationId] ?? [] : []).map(action),
-    releaseMachinePin: async () => {}, restartStation: async () => {},
+    releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
     reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
   })
   const actionsListedFor = async (token: string) => {

@@ -1861,6 +1861,7 @@ export function Shell({
       else if (verb === "redial") void machineRecovery.retry?.().catch(refuse)
       else if (verb === "sign-in") void machineRecovery.signIn?.().catch(refuse)
       else if (verb === "configure") openSettingsAt("stations")
+      else if (verb === "send-home") void client.sendStationHome(stationId).catch(refuse)
     },
   }
 

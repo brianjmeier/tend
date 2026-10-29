@@ -88,6 +88,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.visit::<host::Release>();
     visit.visit::<host::Reload>();
     visit.visit::<host::Restart>();
+    visit.visit::<host::SendHome>();
     visit.visit::<logs::Groups>();
     visit.visit::<machines::Discard>();
     visit.visit::<machines::UploadAppend>();

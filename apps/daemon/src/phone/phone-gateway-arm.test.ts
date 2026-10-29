@@ -93,7 +93,7 @@ const world = async (
         agentToolInputs: sessions.toolSurfaceOf,
         drawStation: async () => {},
         actionTools: () => [],
-        releaseMachinePin: async () => {}, restartStation: async () => {},
+        releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
         reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
         gateway,
         ...(options.remoteHosting === undefined

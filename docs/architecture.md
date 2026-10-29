@@ -1654,7 +1654,10 @@ The recurring laws, and where tests cross each interface:
   (`tend-handle.test.ts`, `station-presentation.test.tsx`).
 - **A failed reload keeps the last working version** — and a removed
   station keeps its sessions under `station-unavailable`
-  (`station-hosting.test.ts`).
+  (`station-hosting.test.ts`). A session-owned station whose owner left is
+  the exception: its resting sessions go home, its running ones keep it
+  under `owner-gone` until they rest, and its former owner station or the
+  person's Send them home press clears it.
 - **Unaccepted processes retain an owner.** Spawn/revive custody, the orphan
   ledger, and shutdown reconciliation (`terminal-runtime.test.ts`,
   `session-host.test.ts`); terminal wrapper cleanup

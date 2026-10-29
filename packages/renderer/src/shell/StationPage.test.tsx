@@ -110,6 +110,19 @@ describe("the station page's frame in the header state slot", () => {
     }
   })
 
+  test("a station whose owner is gone names the sessions still in it and offers Send them home", () => {
+    let presses = 0
+    const detail = 'The session that owned "wf-review" is gone. Inside stays here while it runs, then goes home.'
+    const view = mount({ frame: { kind: "owner-gone", detail } }, () => {
+      presses += 1
+    })
+
+    expect(view.getByText(detail)).toBeTruthy()
+    expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Send them home" }))
+    expect(presses).toBe(1)
+  })
+
   test("a failing loop offers Retry, not Reload", () => {
     let retries = 0
     const view = mount({ frame: { kind: "loop-failing", detail: "The loop threw." } }, () => {

@@ -117,14 +117,15 @@ export type FrameTrait = {
 }
 
 /** What a frame's recovery press does: reload the station's code, restart
- *  it, retry the connection, redial its machine, sign the machine in, or
- *  open its settings. */
-export type FrameRecoveryVerb = "reload" | "restart" | "retry" | "redial" | "sign-in" | "configure"
+ *  it, retry the connection, redial its machine, sign the machine in, open
+ *  its settings, or send the sessions left in it home. */
+export type FrameRecoveryVerb = "reload" | "restart" | "retry" | "redial" | "sign-in" | "configure" | "send-home"
 
 /** Every frame kind a station wears on the wire and its traits, in the
  *  order a station shows them: when it wears several, the earliest stands. */
 export const FRAME_TRAITS = Object.freeze({
   "station-unavailable": { word: "Unreachable", failure: null, thrown: false, busy: false, recovery: "retry" },
+  "owner-gone": { word: "Owner gone", failure: null, thrown: false, busy: false, recovery: "send-home" },
   "duplicate-id": { word: "Duplicate", failure: null, thrown: false, busy: false, recovery: "retry" },
   provisioning: { word: "Provisioning", failure: null, thrown: false, busy: true, recovery: null },
   building: { word: "Building", failure: null, thrown: false, busy: true, recovery: null },

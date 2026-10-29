@@ -422,6 +422,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-267 — A workflow ends with its orchestrator, however the orchestrator went, and the Lead can end one on Brian's word](upkeep/issues/267-workflow-stations-end-with-their-orchestrator.md) | bug | done |
 | [UPK-268 — Upkeep never loses a machine's reports quietly, and asks each machine only for reports changed since it last read](upkeep/issues/268-upkeep-never-loses-a-machines-reports-quietly.md) | bug | done |
 | [UPK-269 — PR leases follow the Worker that holds them, and Brian can list and reassign them](upkeep/issues/269-pr-leases-follow-the-worker-lifecycle.md) | bug | done |
+| [UPK-270 — A station whose owner left sends its sessions home, and its former owner or Brian can clear it](upkeep/issues/270-a-station-whose-owner-left-sends-its-sessions-home.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

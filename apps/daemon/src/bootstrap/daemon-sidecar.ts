@@ -596,6 +596,7 @@ const boot = bootDaemonWithRollback({
       writer,
       sessions,
       rehomeSessions: (from, to) => sessions.moveAll(from, to),
+      sendHome: (id, to) => sessions.userVerbs().move(id, to),
       machineId,
       remoteStations,
       changes: stationChanges,
@@ -863,6 +864,7 @@ const boot = bootDaemonWithRollback({
         hosting.reload(stationId, expectedFingerprint, retainedInvocationId),
       releaseMachinePin: (stationId) => hosting.releaseMachinePin(stationId),
       restartStation: (stationId) => hosting.restart(stationId),
+      sendStationHome: (stationId) => hosting.sendHome(stationId),
       stations: {
         directory: stationsRoot,
         list: async () => hosting.stations(),

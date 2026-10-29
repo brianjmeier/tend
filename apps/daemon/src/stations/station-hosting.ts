@@ -98,6 +98,8 @@ import {
   declaredAgentFieldsOf,
   declaredAgentOf,
   glanceSummaryOf,
+  type FormerOwner,
+  type SessionRecord,
   type StationActionFacts,
   type StationRecord,
   type StateDocument,
@@ -150,6 +152,7 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
   "reload-failing",
   "settings-refused",
   "station-unavailable",
+  "owner-gone",
   "unpinned-activation",
   "building",
   "stopped-after-failure",
@@ -182,6 +185,22 @@ const OWNED_NAME_PREFIX = "owned:"
 const ownedNameOf = (stationId: string): string => `${OWNED_NAME_PREFIX}${stationId}`
 const isOwnedName = (name: string): boolean => name.startsWith(OWNED_NAME_PREFIX)
 const ownedStationIdOf = (name: string): string => name.slice(OWNED_NAME_PREFIX.length)
+const isShell = (station: StationRecord): boolean => station.formerOwner !== undefined && station.ownerSessionId === undefined
+const isShellOf = (station: StationRecord, ownerStationId: string): boolean => isShell(station) && station.formerOwner?.stationId === ownerStationId
+const namesOf = (sessions: readonly SessionRecord[]): string => {
+  const names = sessions.map(session => session.displayName)
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+}
+const ownerGoneDetail = (station: StationRecord): string => {
+  const running = station.sessions.filter(session => session.alive)
+  const resting = station.sessions.filter(session => !session.alive)
+  const one = running.length === 1
+  return [
+    `The session that owned "${station.id}" is gone.`,
+    ...(running.length === 0 ? [] : [`${namesOf(running)} ${one ? "stays" : "stay"} here while ${one ? "it runs" : "they run"}, then ${one ? "goes" : "go"} home.`]),
+    ...(resting.length === 0 ? [] : [`${namesOf(resting)} ${resting.length === 1 ? "waits" : "wait"} to go home.`]),
+  ].join(" ")
+}
 
 const isUnder = (path: string, root: string): boolean => path === root || path.startsWith(`${root}/`)
 
@@ -498,6 +517,7 @@ export type StationRow = {
 export type StationHost = {
   containFailure(reason: unknown): boolean
   restart(stationId: string): Promise<void>
+  sendHome(stationId: string): Promise<void>
   createSourcePublicationOwner(): SourcePublicationOwner
   reserveSourcePublication(owner: SourcePublicationOwner, claim: SourcePublicationClaim): Promise<SourcePublicationReservation>
   releaseSourcePublication(owner: SourcePublicationOwner, reservation: SourcePublicationReservation): Promise<void>
@@ -621,6 +641,7 @@ export const startStationHosting = (options: {
   pollIntervalMs?: number
   sessions?: SessionWiring
   rehomeSessions?: (fromStationId: string, toStationId: string) => Promise<void>
+  sendHome?: (sessionId: string, toStationId: string) => Promise<void>
   remoteStations?: RemoteStationDelegate
   machinePins?: MachinePinSink
   programs?: ProgramPreflight
@@ -714,7 +735,7 @@ export const startStationHosting = (options: {
     const own = record?.sessions ?? []
     const ownIds = new Set(own.map((session) => session.id))
     const hosted = document.stations.flatMap((station) =>
-      station.ownerSessionId !== undefined && ownIds.has(station.ownerSessionId)
+      (station.ownerSessionId !== undefined && ownIds.has(station.ownerSessionId)) || isShellOf(station, config.id)
         ? station.sessions.map((session) => ({ session, hostedIn: station.id }))
         : [])
     return {
@@ -2070,6 +2091,10 @@ export const startStationHosting = (options: {
     }
   }
 
+  const formerOwnerOf = (station: StationRecord, retiring: readonly DirectoryState[]): FormerOwner | undefined => {
+    const retired = retiring.find(state => state.owner !== undefined && ownedStationIdOf(state.name) === station.id)
+    return retired?.owner === undefined ? station.formerOwner : { stationId: retired.owner.stationId }
+  }
   const publishWorld = async (
     reloadTarget?: ReloadTarget,
     remoteHandoff?: DirectoryState,
@@ -2178,9 +2203,11 @@ export const startStationHosting = (options: {
           for (const station of document.stations) {
             if (seenIds.has(station.id)) continue
             if (station.sessions.length === 0 && !reservedStationIds.has(station.id)) continue
-            const { ownerSessionId: _retiredOwner, ...retained } = station
+            const { ownerSessionId: _retiredOwner, formerOwner: _formerOwner, ...retained } = station
+            const formerOwner = formerOwnerOf(station, retiring)
             next.push({
               ...retained,
+              ...(formerOwner === undefined ? {} : { formerOwner }),
               view: null,
               conditions: [
                 ...station.conditions.filter(
@@ -2189,12 +2216,14 @@ export const startStationHosting = (options: {
                     condition.kind !== "loop-failing" &&
                     condition.kind !== "arrival-failing",
                 ),
-                {
-                  kind: "station-unavailable",
-                  detail: reservedStationIds.has(station.id)
-                    ? "The station source is reserved for publication."
-                    : `No directory declares "${station.id}" anymore.`,
-                },
+                formerOwner !== undefined && !reservedStationIds.has(station.id)
+                  ? { kind: "owner-gone", detail: ownerGoneDetail(station) }
+                  : {
+                      kind: "station-unavailable",
+                      detail: reservedStationIds.has(station.id)
+                        ? "The station source is reserved for publication."
+                        : `No directory declares "${station.id}" anymore.`,
+                    },
               ],
             })
           }
@@ -3026,6 +3055,7 @@ export const startStationHosting = (options: {
     if (!admitting()) return
     live = true
     firstLive.resolve()
+    queueSendingHome(writer.current())
   }
   const failingBuilds = new Set<string>()
   const showBuildFailing = (error: unknown): Promise<void> => admitHosting(async () => {
@@ -3766,6 +3796,49 @@ export const startStationHosting = (options: {
     for (const state of orphans) await retireOwned(state)
     await publishWorld()
   })
+  const homeOf = (shell: StationRecord, session: SessionRecord): string | undefined =>
+    [...[...(session.movedFrom ?? [])].reverse(), session.lifecycleOwner?.stationId, shell.formerOwner?.stationId ?? undefined]
+      .find((id): id is string => id !== undefined && id !== shell.id && declaredFacts(id) !== undefined)
+  const sendOccupantsHome = async (shell: StationRecord, running: boolean): Promise<void> => {
+    const send = options.sendHome
+    if (send === undefined) return
+    for (const session of shell.sessions) {
+      if (session.alive && !running) continue
+      const home = homeOf(shell, session)
+      if (home === undefined) continue
+      await send(session.id, home).catch((error: unknown) =>
+        report(`[tend] "${session.id}" could not go home from "${shell.id}" to "${home}":`, error))
+    }
+  }
+  const clearShell = async (stationId: string): Promise<SessionRecord[]> => {
+    const shell = writer.current().stations.find(station => station.id === stationId && isShell(station))
+    if (shell !== undefined) await sendOccupantsHome(shell, true)
+    await publishWorld()
+    return writer.current().stations.find(station => station.id === stationId)?.sessions ?? []
+  }
+  const wantsSendingHome = (document: StateDocument): boolean =>
+    document.stations.some(station => isShell(station) &&
+      (station.sessions.length === 0 || station.sessions.some(session => !session.alive && homeOf(station, session) !== undefined)))
+  let sendingHome = false
+  const sendRestingHome = (): Promise<void> => admitHosting(async () => {
+    sendingHome = false
+    if (!admitting()) return
+    for (const shell of writer.current().stations.filter(isShell)) await sendOccupantsHome(shell, false)
+    await publishWorld()
+  })
+  const queueSendingHome = (document: StateDocument): void => {
+    if (sendingHome || !admitting() || options.sendHome === undefined || !wantsSendingHome(document)) return
+    sendingHome = true
+    void sendRestingHome().catch(reportReconciliationFailureSafely)
+  }
+  const sendHome = (stationId: string): Promise<void> => admitHosting(async () => {
+    assertHostingOpen()
+    if (!writer.current().stations.some(station => station.id === stationId && isShell(station))) {
+      throw new Error(`The station "${stationId}" has no sessions to send home: its owner is not gone.`)
+    }
+    const stays = await clearShell(stationId)
+    if (stays.length > 0) throw new Error(`${namesOf(stays)} found no station to go home to; move them by hand.`)
+  })
   const releaseOwned = async (callerStationId: string, input: StationReleaseInput, lease: MutationLease): Promise<void> => {
     lease.assertLive()
     assertHostingOpen()
@@ -3781,8 +3854,12 @@ export const startStationHosting = (options: {
       const state = directories.get(ownedNameOf(stationId))
       if (state?.owner === undefined) {
         const standing = document.stations.find(station => station.id === stationId)
-        const isRunning = standing !== undefined && !standing.conditions.some(condition => condition.kind === "station-unavailable")
-        if (isRunning) refuse("it is not session-owned")
+        if (standing === undefined) return
+        if (standing.formerOwner === undefined) refuse("it is not session-owned")
+        if (standing.formerOwner?.stationId === null) refuse("an older build left it without naming its owner, and its sessions go home as they rest")
+        if (standing.formerOwner?.stationId !== callerStationId) refuse(`its owner is gone and "${callerStationId}" did not own it`)
+        const stays = await clearShell(stationId)
+        if (stays.length > 0) refuse(`${namesOf(stays)} found no station to go home to`)
         return
       }
       const owner = state.owner.session
@@ -3803,6 +3880,7 @@ export const startStationHosting = (options: {
     previewChoices = next
     refreshLaunchPreviews()
   }))
+  hostingScope.own(writer.subscribe(queueSendingHome))
   hostingScope.own(writer.subscribe(document => {
     if (retiringOrphans || !admitting() || orphanedOwned(document).length === 0) return
     retiringOrphans = true
@@ -4324,6 +4402,7 @@ export const startStationHosting = (options: {
     enterCredential: (input) => enterCredential(credentialBackend, hostedCredentials(), input),
     hostOwned,
     releaseOwned,
+    sendHome,
     reconcileReleasedSource,
     reconcileBeforeServing,
     markStationsBuilding,

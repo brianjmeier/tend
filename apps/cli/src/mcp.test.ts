@@ -192,7 +192,7 @@ describe("tend mcp", () => {
         updateLine: createUpdateLine({ state: async () => null, install: async () => null, switchNow: async () => null }),
         drawStation: async () => {},
         actionTools: (audience) => audience.kind === "agent" ? actionsOf(audience.stationId) : [...actionsOf("workers"), ...actionsOf("prs")],
-        releaseMachinePin: async () => {}, restartStation: async () => {},
+        releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
         reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
       }),
       resolveAgent: (token) => sessions.resolveAgent(token),

@@ -91,7 +91,7 @@ const openWorld = async () => {
     drawStation: async () => {},
     actionTools: () => [],
     releaseMachinePin: async () => {},
-    restartStation: async () => {},
+    restartStation: async () => {}, sendStationHome: async () => {},
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
   })
   const agent = (sessionId: string, stationId: string) => ({

@@ -681,6 +681,20 @@ const defaultServesTheRest: StateDocumentRung = {
   }),
 }
 
+const isOwnerlessShell = (station: Record<string, unknown>): boolean =>
+  !Object.hasOwn(station, "ownerSessionId") &&
+  Array.isArray(station.sessions) && station.sessions.length > 0 &&
+  Array.isArray(station.conditions) && station.conditions.some((condition) => isRecord(condition) && condition.kind === "station-unavailable")
+
+const shellsGoHome: StateDocumentRung = {
+  summary: "a station left standing only for the sessions in it remembers it outlived its owner, so they go home",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) =>
+      isOwnerlessShell(station) ? { ...station, formerOwner: { stationId: null } } : station))),
+  }),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -716,6 +730,7 @@ const LADDER: readonly StateDocumentRung[] = [
   conversationHome,
   namedLadders,
   defaultServesTheRest,
+  shellsGoHome,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

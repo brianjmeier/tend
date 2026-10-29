@@ -152,6 +152,7 @@ describe("frameOf", () => {
   test("the pinned order is the plan's, exactly", () => {
     expect(FRAME_KINDS).toEqual([
       "station-unavailable",
+      "owner-gone",
       "duplicate-id",
       "provisioning",
       "building",

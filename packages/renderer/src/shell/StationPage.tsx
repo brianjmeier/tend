@@ -66,6 +66,7 @@ const RECOVERY_PRESS: Readonly<Record<FrameRecoveryVerb, FrameRecovery>> = {
   redial: { label: "Retry connection", word: "Retry", icon: "refresh", verb: "redial" },
   "sign-in": { label: "Sign in", word: "Sign in", icon: "key", verb: "sign-in" },
   configure: { label: "Configure", word: "Configure", icon: "settings", verb: "configure" },
+  "send-home": { label: "Send them home", word: "Send home", icon: "home", verb: "send-home" },
 }
 
 const machineCanAnswer = (verb: FrameRecoveryVerb, machine: MachineRecovery): FrameRecoveryVerb | null => {

@@ -29,3 +29,12 @@ impl Procedure for Restart {
     type Input = types::HostRestartInput;
     type Output = types::Empty;
 }
+
+pub struct SendHome;
+
+impl crate::sealed::Sealed for SendHome {}
+impl Procedure for SendHome {
+    const NAME: &'static str = "host.sendHome";
+    type Input = types::HostSendHomeInput;
+    type Output = types::Empty;
+}

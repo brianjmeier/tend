@@ -2170,6 +2170,13 @@ pub struct HostRestartInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostSendHomeInput {
+    #[serde(rename = "stationId")]
+    pub station_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogsGroupsAnswer {
     pub hosts: Vec<LogsGroupsAnswerHostsItem>,
     pub unreachable: Vec<serde_json::Value>,

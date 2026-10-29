@@ -340,7 +340,12 @@ export type StationRecord = {
   sessions: SessionRecord[]
   boards?: BoardsRecord
   ownerSessionId?: string
+  formerOwner?: FormerOwner
 }
+
+/** The station whose session owned a station that outlived it; null when
+ *  an older build left the shell without saying. */
+export type FormerOwner = { stationId: string | null }
 
 export type StoredInvocationAnswer =
   | { outcome: "result"; result: unknown }
@@ -1480,6 +1485,12 @@ export const decodeComposer = (value: unknown, where: string): ComposerRecord =>
   }
 }
 
+const decodeFormerOwner = (value: unknown, where: string): FormerOwner => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["stationId"], where)
+  return { stationId: value.stationId === null ? null : expectString(value.stationId, `${where}.stationId`) }
+}
+
 const decodeCondition = (value: unknown, where: string): FrameCondition => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["kind", "detail"], ["reason"], where)
@@ -1541,7 +1552,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "formerOwner"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1573,6 +1584,9 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId")
       ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) }
+      : {}),
+    ...(Object.hasOwn(record, "formerOwner")
+      ? { formerOwner: decodeFormerOwner(record.formerOwner, `${where}.formerOwner`) }
       : {}),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),

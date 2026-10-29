@@ -663,7 +663,7 @@ describe("the conversation host", () => {
       agentToolInputs: sessions.toolSurfaceOf,
       drawStation: async () => {},
       actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
-      releaseMachinePin: async () => {}, restartStation: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {},
       reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
     })
     discover = async token => {

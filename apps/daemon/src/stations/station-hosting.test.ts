@@ -70,7 +70,7 @@ import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
-import { projectSnapshot, type FrameCondition, type StationRecord, type SessionRecord } from "../state/state-document"
+import { everySession, projectSnapshot, type FrameCondition, type StationRecord, type SessionRecord } from "../state/state-document"
 import {
   openStateWriter,
   STATE_DOCUMENT_FILENAME,
@@ -159,6 +159,7 @@ const openWorld = async (
     writer,
     sessions,
     rehomeSessions: (from, to) => sessions.moveAll(from, to),
+    sendHome: (id, to) => sessions.userVerbs().move(id, to),
     ...(servesState === true ? { servedSnapshots: createStateSnapshotSource(writer) } : {}),
     ...(native === true
       ? {
@@ -997,14 +998,20 @@ const restartWorld = async (input: {
   stationsRoot: string
   stateDirectory: string
   remoteStations?: HostingOptions["remoteStations"]
+  withSessions?: true
 }) => {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
+  const sessions = input.withSessions === true
+    ? createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(input.stateDirectory, "tend.sock") })
+    : undefined
   const host = startHosting({
     stationsRoot: input.stationsRoot,
     stateDirectory: input.stateDirectory,
     writer,
     remoteStations: input.remoteStations,
+    ...(sessions === undefined ? {} : { sessions, sendHome: (id: string, to: string) => sessions.userVerbs().move(id, to) }),
   })
+  sessions?.wireHosting(host)
   running.push({ host, writer })
   return { host, writer }
 }
@@ -8138,7 +8145,7 @@ export default defineStation({
     expect(world.stationOf("wf-2")).toBeUndefined()
   })
 
-  test("the owner's session archived retires what it owned and drops the record; its sessions stand under station-unavailable", async () => {
+  test("the owner's session archived retires what it owned and drops the record; its running sessions stand under owner-gone", async () => {
     const world = await openOwnerWorld()
     const directory = await writeTree("wf-gone", "x")
     await world.activate(directory, "wf-gone")
@@ -8147,17 +8154,17 @@ export default defineStation({
     await world.sessions.userVerbs().archive(world.session)
 
     await eventually(() => {
-      expect(world.stationOf("wf-gone")?.conditions).toMatchObject([{ kind: "station-unavailable" }])
+      expect(world.stationOf("wf-gone")?.conditions).toMatchObject([{ kind: "owner-gone" }])
     })
     expect(world.stationOf("wf-gone")?.ownerSessionId).toBeUndefined()
     expect(world.stationOf("wf-gone")?.sessions.map(({ id }) => id)).toEqual([inside])
     expect(await world.records()).toEqual([])
     await expect(world.host.invokeAction("wf-gone", "ping", {})).rejects.toThrow('The station "wf-gone" is not running.')
     await world.host.tick()
-    expect(world.stationOf("wf-gone")?.conditions).toMatchObject([{ kind: "station-unavailable" }])
+    expect(world.stationOf("wf-gone")?.conditions).toMatchObject([{ kind: "owner-gone" }])
   })
 
-  test("release by the owner's station retires the hosted station and drops its record; sessions inside stand station-unavailable; the same id again answers quietly; a stranger's station and a root station are refused", async () => {
+  test("release by the owner's station retires the hosted station and drops its record; running sessions inside stand owner-gone; releasing it again sends them home; an id nothing holds answers quietly; a stranger's station and a root station are refused", async () => {
     const world = await openOwnerWorld()
     await writeStationDirectory(world.stationsRoot, "stranger", ownerSource("stranger"))
     await world.host.tick()
@@ -8173,21 +8180,132 @@ export default defineStation({
     const before = world.writer.current().revision
     expect(await world.release("wf-done")).toEqual({})
     expect(world.writer.current().revision).toBeGreaterThan(before)
-    expect(world.stationOf("wf-done")?.conditions).toMatchObject([{ kind: "station-unavailable" }])
+    expect(world.stationOf("wf-done")?.conditions).toMatchObject([{ kind: "owner-gone" }])
     expect(world.stationOf("wf-done")?.ownerSessionId).toBeUndefined()
     expect(world.stationOf("wf-done")?.sessions.map(({ id }) => id)).toEqual([inside])
     expect(await world.records()).toEqual([])
     await expect(world.host.invokeAction("wf-done", "ping", {})).rejects.toThrow('The station "wf-done" is not running.')
 
     expect(await world.release("wf-done")).toEqual({})
+    expect(world.stationOf("wf-done")).toBeUndefined()
+    expect(stationsOf(world.writer).find(station => station.id === "owner")?.sessions.map(({ id }) => id)).toContain(inside)
     expect(await world.release("wf-never")).toEqual({})
     await world.host.tick()
-    expect(world.stationOf("wf-done")?.conditions).toMatchObject([{ kind: "station-unavailable" }])
     expect(await Bun.file(join(directory, "tend.station.ts")).exists()).toBe(true)
     const again = await world.activate(directory, "wf-done")
     expect(again.stationId).toBe("wf-done")
     expect(world.stationOf("wf-done")?.ownerSessionId).toBe(world.session)
     expect(world.stationOf("wf-done")?.conditions).toEqual([])
+  })
+
+  const rest = (world: { writer: StateWriter }, ...ids: string[]) => world.writer.write(document => ({
+    ...document,
+    stations: document.stations.map(station => ({ ...station, sessions: station.sessions.map(session => ids.includes(session.id) ? { ...session, alive: false } : session) })),
+  }))
+  const whereIs = (world: { writer: StateWriter }, id: string) => stationsOf(world.writer).find(station => station.sessions.some(session => session.id === id))?.id
+
+  test("an owner leaving with resting sessions in its station leaves no shell: each goes home, to where it was moved from or else to the owner's station, keeping its record", async () => {
+    const world = await openOwnerWorld()
+    await writeStationDirectory(world.stationsRoot, "desk", ownerSource("desk"))
+    await world.host.tick()
+    await world.activate(await writeTree("wf-rest", "x"), "wf-rest")
+    const { id: moved } = await world.sessions.userVerbs().spawnInto("desk", { displayName: "Moved", launch: { executable: "sh" } })
+    await world.sessions.userVerbs().move(moved, "wf-rest")
+    const { id: born } = await world.sessions.userVerbs().spawnInto("wf-rest", { displayName: "Born", launch: { executable: "sh" } })
+    await rest(world, moved, born)
+    const before = everySession(world.writer.current()).filter(({ id }) => id === moved || id === born).map(({ id, callsign, displayName }) => ({ id, callsign, displayName }))
+
+    await world.sessions.userVerbs().archive(world.session)
+
+    await eventually(() => {
+      expect(world.stationOf("wf-rest")).toBeUndefined()
+      expect(whereIs(world, moved)).toBe("desk")
+      expect(whereIs(world, born)).toBe("owner")
+    })
+    expect(everySession(world.writer.current()).filter(({ id }) => id === moved || id === born).map(({ id, callsign, displayName }) => ({ id, callsign, displayName }))).toEqual(before)
+  })
+
+  test("a running session keeps the shell, shown as outliving its owner, until it rests; then it goes home and the shell goes", async () => {
+    const world = await openOwnerWorld()
+    await world.activate(await writeTree("wf-busy", "x"), "wf-busy")
+    const { id: inside } = await world.sessions.userVerbs().spawnInto("wf-busy", { displayName: "Inside", launch: { executable: "sh" } })
+
+    await world.sessions.userVerbs().archive(world.session)
+
+    await eventually(() => {
+      expect(world.stationOf("wf-busy")?.conditions).toEqual([{ kind: "owner-gone", detail: 'The session that owned "wf-busy" is gone. Inside stays here while it runs, then goes home.' }])
+    })
+    expect(world.stationOf("wf-busy")?.formerOwner).toEqual({ stationId: "owner" })
+    expect(world.stationOf("wf-busy")?.sessions.map(({ id }) => id)).toEqual([inside])
+    await world.host.tick()
+    expect(whereIs(world, inside)).toBe("wf-busy")
+
+    await rest(world, inside)
+
+    await eventually(() => {
+      expect(world.stationOf("wf-busy")).toBeUndefined()
+      expect(whereIs(world, inside)).toBe("owner")
+    })
+  })
+
+  test("the person's Send them home press takes every session out of a shell, running or not, and the shell goes; a station that is no shell is refused", async () => {
+    const world = await openOwnerWorld()
+    await world.activate(await writeTree("wf-press", "x"), "wf-press")
+    const { id: inside } = await world.sessions.userVerbs().spawnInto("wf-press", { displayName: "Inside", launch: { executable: "sh" } })
+    await world.sessions.userVerbs().archive(world.session)
+    await eventually(() => expect(world.stationOf("wf-press")?.conditions).toMatchObject([{ kind: "owner-gone" }]))
+
+    await expect(world.host.sendHome("owner")).rejects.toThrow('The station "owner" has no sessions to send home: its owner is not gone.')
+    await world.host.sendHome("wf-press")
+
+    expect(world.stationOf("wf-press")).toBeUndefined()
+    expect(whereIs(world, inside)).toBe("owner")
+  })
+
+  test("the station that owned a shell sees its sessions, may move them and release the shell; another station is refused, saying why", async () => {
+    const world = await openOwnerWorld()
+    await writeStationDirectory(world.stationsRoot, "stranger", ownerSource("stranger"))
+    await world.host.tick()
+    await world.activate(await writeTree("wf-left", "x"), "wf-left")
+    const { id: first } = await world.sessions.userVerbs().spawnInto("wf-left", { displayName: "First", launch: { executable: "sh" } })
+    const { id: second } = await world.sessions.userVerbs().spawnInto("wf-left", { displayName: "Second", launch: { executable: "sh" } })
+    await world.sessions.userVerbs().archive(world.session)
+    await eventually(() => expect(world.stationOf("wf-left")?.conditions).toMatchObject([{ kind: "owner-gone" }]))
+
+    expect(await world.host.invokeAction("owner", "sessions", {})).toEqual(expect.arrayContaining([[first, "wf-left"], [second, "wf-left"]]))
+    expect(await world.host.invokeAction("stranger", "sessions", {})).toEqual([])
+    await expect(world.sessions.verbsFor("stranger").move(first, "stranger")).rejects.toThrow(`The session "${first}" belongs to "wf-left"`)
+    await expect(world.release("wf-left", "stranger")).rejects.toThrow('The session-owned station "wf-left" cannot be released: its owner is gone and "stranger" did not own it.')
+
+    await world.sessions.verbsFor("owner").move(first, "owner")
+    expect(whereIs(world, first)).toBe("owner")
+    expect(await world.release("wf-left")).toEqual({})
+    expect(world.stationOf("wf-left")).toBeUndefined()
+    expect(whereIs(world, second)).toBe("owner")
+    expect(await world.release("wf-left")).toEqual({})
+  })
+
+  test("a shell an older build left is cleared at start: its resting sessions go home", async () => {
+    const world = await openOwnerWorld()
+    await closeWorld(world.host, world.writer)
+    const editor = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: world.stateDirectory })
+    await editor.write(document => {
+      const owner = document.stations.find(({ id }) => id === "owner")!
+      const left = { ...owner.sessions[0]!, id: "sess-left", callsign: "left-over", token: "tok-left", alive: false, movedFrom: ["owner"] }
+      return {
+        ...document,
+        stations: [...document.stations, { id: "wf-old", title: "Old", updatedRevision: 1, draw: null, view: null, conditions: [{ kind: "station-unavailable", detail: 'No directory declares "wf-old" anymore.' }], sessions: [left], formerOwner: { stationId: null } }],
+      }
+    })
+    await editor.close()
+
+    const restarted = await restartWorld({ ...world, withSessions: true })
+    await restarted.host.reconcileBeforeServing()
+
+    await eventually(() => {
+      expect(stationsOf(restarted.writer).map(({ id }) => id)).toEqual(["owner"])
+      expect(whereIs(restarted, "sess-left")).toBe("owner")
+    })
   })
 
   test("a released station is not re-hosted at boot", async () => {

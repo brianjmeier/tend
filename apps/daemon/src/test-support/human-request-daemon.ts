@@ -43,6 +43,7 @@ try {
       agentToolInputs: hostedAgentToolInputs(sessions.toolSurfaceOf, host.actionToolsRevision),
       releaseMachinePin: async () => {},
       restartStation: async () => {},
+      sendStationHome: async () => {},
       reloadStation: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
     }),
     views: host.views,
