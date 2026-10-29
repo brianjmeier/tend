@@ -623,7 +623,7 @@ pub mod record { pub struct Recorder; /* wraps a real Running; writes event fixt
 - Test: Contract: the guidance names the tools' place as the program's own setup reports it, for every adapter (f146f7ca7, UPK-232).
 - Test: Contract: each adapter's delivered launch carries every guidance item, including the `files.give` trigger (UPK-195).
 - Test: Contract: a launch carries the same MCP server whatever model or provider the session runs on, and a relaunch after a first turn that never started carries it again (devbox reports 133, 137).
-- Test: Each program port replays every recorded scenario through D5's assembler and produces the same transcript as the scenario's expected one, except for the differences listed for that program.
+- Test: The recorded-scenario format round-trips: a fixture scenario written by the recorder reads back lane for lane, and a listed difference names its program and reason.
 - Must not migrate: KI-F: guidance only in MCP server instructions; the carry rewiring Pi's and Claude Code's setup; a tool path or transport particular to one program; more than one hook per program
 
 #### C7 `machine-ports` · core · M · wave 0b
@@ -1105,6 +1105,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Ports: `packages/tend/src/programs/pi.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
 - Must keep: LiteLLM's budget 429 decodes as a spent window, any other 429 as `rate_limited`, a 401 or an expired key as `signed_out` (d711ea5a8, UPK-202).
 - Test: Pi's "already processing" refusal decodes as `Busy`, and the prompt is sent again once the turn ends (b0b5a77ab, UPK-198; optional).
+- Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P2 `claude-code` · core · M · wave 1
@@ -1119,6 +1120,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Owner: K5 · reviewed by K6, K9
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/claude-code.ts:66,142`, `apps/cli/src/hook.ts` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P3 `codex` · core · M · wave 1
@@ -1133,6 +1135,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Owner: K5 · reviewed by K6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/codex.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P4 `opencode` · core · M · wave 1
@@ -1147,6 +1150,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Owner: K5 · reviewed by K6
 - Adapters and fakes: Contract suite from C6 against a real install in a manual lane; event fixtures in the fast lane replay what C6's `Recorder` wrote in that lane, and the hand-back names the recording run.
 - Ports: `packages/tend/src/programs/opencode.ts`, `D/permissions/gated-asks.ts:24` · rows port-skills, fix-mcp, fix-carried, dec-gate-asks, port-models (launch)
+- Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture
 
 #### P5 `zellij` · core · M · wave 1
@@ -1279,6 +1283,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 - Test: Paging a large resting transcript decodes each row once (4616b2c12).
 - Test: A program switch that does not settle within its deadline returns the session to its prior program, or to stalled with the reason; mail held for the switch then follows that state and is never retried against the switch (report 150).
 - Test: A Claude Code turn with a background agent running stays open, and a message sent meanwhile is delivered as a steer, not queued behind the turn.
+- Test: The assembler turns each recorded C6 scenario's semantic events into the scenario's expected transcript, for every program.
 - Must not migrate: KI-1: `isStopLatched`; KI-C: revive and move as a separate prompt call; KI-9: a length cap per surface; re-reading a session's sent turns from disk on every call (0bfaa1af0, UPK-234); re-decoding a whole read for every transcript page (4616b2c12, UPK-224)
 
 #### D6 `models` · core · M · wave 1
