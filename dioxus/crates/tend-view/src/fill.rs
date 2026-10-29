@@ -6,7 +6,7 @@ use std::time::Duration;
 use tend_wire::next::{AskEntry, AskScope, Card, Conversation, Desk, Face, Opens, Prose, Region, Row, Source, Stack, TendyState};
 
 use crate::state::span;
-use crate::{Ask, At, CodeTendy, Data, Filled, Garden, Subject, Template, View};
+use crate::{Ask, At, CodeTendy, Data, Filled, Garden, SessionId, Subject, Template, View};
 
 /// The board `subject` opens: `template`, with a view for each region `data` fills at `now`, the
 /// wall time its asks' `answer_by` and its outages' `since` are read against.
@@ -31,7 +31,7 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         Source::SettingsBand => Some(opens("Settings", Subject::Settings)),
         Source::Roster => roster(garden(subject, data)?, data),
         Source::Header => Some(View::Face(Face { session: agent?.clone() })),
-        Source::Chat => Some(View::Conversation(Conversation { session: agent?.clone() })),
+        Source::Chat => Some(View::Conversation(Conversation { session: chat(subject, agent, data)?.clone() })),
         Source::Desk => Some(View::Desk(Desk { session: agent?.clone() })),
         Source::Drawn => {
             let session = agent?;
@@ -39,6 +39,15 @@ fn view(subject: &Subject, region: &Region, data: &Data, now: At) -> Option<View
         }
         Source::State => Some(state(tendy(subject, data)?, now)),
         Source::Standup | Source::PlanGrid | Source::Notes | Source::Log | Source::Buttons | Source::Section(_) => None,
+    }
+}
+
+/// Whose conversation a chat region shows: the agent's own on its board, the Home Tendy's on Home
+/// once the data holds that agent.
+fn chat<'a>(subject: &Subject, agent: Option<&'a SessionId>, data: &'a Data) -> Option<&'a SessionId> {
+    match subject {
+        Subject::Home => data.home_tendy.as_ref().filter(|tendy| data.agents.iter().any(|agent| agent.session == **tendy)),
+        Subject::Agent(_) | Subject::Garden(_) | Subject::CodeTendy(_) | Subject::Settings => agent,
     }
 }
 
@@ -93,20 +102,15 @@ fn state(tendy: &CodeTendy, now: At) -> View {
     })
 }
 
-/// Plain text as a prose paragraph, escaped so the data's words never become markup.
+/// Plain text as prose, each ASCII punctuation mark backslash-escaped so the data's words never
+/// become markdown.
 fn prose(text: &str) -> View {
-    let mut html = String::with_capacity(text.len() + 7);
-    html.push_str("<p>");
+    let mut markdown = String::with_capacity(text.len() * 2);
     for c in text.chars() {
-        match c {
-            '&' => html.push_str("&amp;"),
-            '<' => html.push_str("&lt;"),
-            '>' => html.push_str("&gt;"),
-            '"' => html.push_str("&quot;"),
-            '\'' => html.push_str("&#39;"),
-            c => html.push(c),
+        if c.is_ascii_punctuation() {
+            markdown.push('\\');
         }
+        markdown.push(c);
     }
-    html.push_str("</p>");
-    View::Prose(Prose { html })
+    View::Prose(Prose { markdown })
 }

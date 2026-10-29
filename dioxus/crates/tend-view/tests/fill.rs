@@ -34,8 +34,8 @@ fn ask(callsign: &str, id: &str) -> View {
     View::Ask(AskEntry { session: format!("s-{callsign}").parse().unwrap(), ask: id.parse().unwrap() })
 }
 
-fn prose(html: &str) -> View {
-    View::Prose(Prose { html: html.to_owned() })
+fn prose(markdown: &str) -> View {
+    View::Prose(Prose { markdown: markdown.to_owned() })
 }
 
 fn opens(label: &str, subject: Subject) -> View {
@@ -55,7 +55,25 @@ fn a_filled_board_keeps_its_template_and_fills_only_regions_it_has_something_for
     let filled = board(Subject::Home);
 
     assert_eq!(filled.template.id.as_str(), "home");
-    assert_eq!(filled_regions(&filled), ["asks", "gardens", "code-tendies", "settings"]);
+    assert_eq!(filled_regions(&filled), ["asks", "gardens", "code-tendies", "chat", "settings"]);
+}
+
+#[test]
+fn homes_chat_region_shows_the_home_tendys_conversation() {
+    let filled = board(Subject::Home);
+
+    assert_eq!(region(&filled, "chat"), Some(View::Conversation(Conversation { session: "s-tendy".parse().unwrap() })));
+}
+
+#[test]
+fn home_without_a_tendy_the_data_holds_leaves_its_chat_region_empty() {
+    let home = |home_tendy: Option<&str>| {
+        let data = Data { home_tendy: home_tendy.map(|session| session.parse().unwrap()), ..Data::fixture() };
+        region(&fill(&Subject::Home, &templates()[0], &data, now()), "chat")
+    };
+
+    assert_eq!(home(None), None);
+    assert_eq!(home(Some("s-gone")), None);
 }
 
 #[test]
@@ -82,7 +100,7 @@ fn each_garden_card_opens_its_garden_and_shows_its_goal_and_its_roster() {
     let payments = Subject::Garden("payments".parse().unwrap());
     let faces = row(["calm-otter", "bold-finch", "quiet-heron", "swift-wren"].map(face).to_vec());
     assert_eq!(cards.len(), 2);
-    assert_eq!(cards[0], View::Card(Card { items: vec![opens("Payments", payments), prose("<p>Refunds go out the day they are asked for</p>"), faces] }));
+    assert_eq!(cards[0], View::Card(Card { items: vec![opens("Payments", payments), prose("Refunds go out the day they are asked for"), faces] }));
 }
 
 #[test]
@@ -92,7 +110,7 @@ fn homes_code_tendies_card_has_a_row_per_code_tendy_with_its_state_read_against_
     let Some(View::Stack(Stack { items: rows })) = region(&filled, "code-tendies") else { panic!("no code Tendies") };
     let tunnels = Subject::CodeTendy("tunnels".parse().unwrap());
     assert_eq!(rows.len(), 5);
-    assert_eq!(rows[1], row(vec![opens("Tunnels", tunnels), prose("<p>devbox unreachable for 20 min</p>")]));
+    assert_eq!(rows[1], row(vec![opens("Tunnels", tunnels), prose("devbox unreachable for 20 min")]));
 }
 
 #[test]
@@ -102,11 +120,7 @@ fn every_code_tendy_state_reads_as_one_line() {
         .map(|id| region(&board(Subject::CodeTendy(id.parse().unwrap())), "state").unwrap())
         .collect();
 
-    assert_eq!(
-        lines,
-        ["<p>3 databases</p>", "<p>devbox unreachable for 20 min</p>", "<p>restarting for 2 min</p>", "<p>stopped for 1 h</p>", "<p>waiting on you</p>"]
-            .map(prose)
-    );
+    assert_eq!(lines, ["3 databases", "devbox unreachable for 20 min", "restarting for 2 min", "stopped for 1 h", "waiting on you"].map(prose));
 }
 
 #[test]
@@ -176,11 +190,11 @@ fn a_regions_source_decides_what_fills_it_whichever_board_it_sits_on() {
 #[test]
 fn text_from_the_data_is_escaped_before_it_becomes_prose() {
     let mut data = Data::fixture();
-    data.gardens[0].goal = "Refunds <script>alert(1)</script> & \"more\"".to_owned();
+    data.gardens[0].goal = "1. Refunds <script>alert(1)</script> & *[more](javascript:x)*".to_owned();
 
     let filled = fill(&Subject::Home, &templates()[0], &data, now());
 
     let Some(View::Stack(Stack { items })) = region(&filled, "gardens") else { panic!("no garden cards") };
     let View::Card(Card { items: card }) = &items[0] else { panic!("not a card") };
-    assert_eq!(card[1], prose("<p>Refunds &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;more&quot;</p>"));
+    assert_eq!(card[1], prose(r"1\. Refunds \<script\>alert\(1\)\<\/script\> \& \*\[more\]\(javascript\:x\)\*"));
 }
