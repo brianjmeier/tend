@@ -7,7 +7,7 @@ mod ask;
 mod board;
 mod card;
 mod chip;
-mod conversation;
+pub mod conversation;
 mod desk;
 mod face;
 mod grid;

@@ -1,3 +1,5 @@
+pub mod composer;
+
 use dioxus::prelude::*;
 use tend_wire::next::Conversation;
 

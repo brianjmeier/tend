@@ -1,0 +1,315 @@
+//! The composer: the person's words go out as their turn (`sessions.prompt`), Stop asks the turn to
+//! stop (`sessions.recall`), and a half-typed draft is kept in a file so a dropped connection or a
+//! restart never loses it (KI-26). The daemon owns the stop; the composer never latches one (KI-1).
+
+use std::future::Future;
+use std::io;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use dioxus::prelude::*;
+use futures::{Stream, StreamExt};
+use tend_view::Data;
+use tend_wire::next::{SessionId, WorkState};
+use tend_world::{Bytes, Clock, Files, Timers};
+
+/// How long a turn may outlive an answered Stop before the composer says "Still stopping…".
+pub const STOP_GRACE: Duration = Duration::from_secs(5);
+
+/// A daemon call in flight; it fails with the words to show the person.
+pub type Call<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + 'a>>;
+
+/// The daemon calls the composer makes.
+pub trait Turns {
+    /// The person's turn, queued behind a running one.
+    fn prompt<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()>;
+    /// Asks the running turn to stop; answers once the stop is sent, with any words it took back.
+    fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>>;
+}
+
+/// What the composer needs from the app, provided once as Dioxus context by the app root.
+#[derive(Clone)]
+pub struct ComposerPorts {
+    pub turns: Rc<dyn Turns>,
+    pub drafts: Drafts,
+    pub clock: Arc<dyn Clock>,
+    pub timers: Arc<dyn Timers>,
+}
+
+/// Each session's unsent words, one file per session in a folder of the app's own.
+#[derive(Clone)]
+pub struct Drafts {
+    files: Arc<dyn Files>,
+    folder: PathBuf,
+}
+
+pub fn draft_store(files: Arc<dyn Files>, folder: PathBuf) -> Drafts {
+    Drafts { files, folder }
+}
+
+impl Drafts {
+    /// The session's kept words; none kept reads as empty.
+    pub async fn read(&self, session: &SessionId) -> io::Result<String> {
+        match self.files.read(&self.path(session)).await {
+            Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Keeps the session's words; empty words remove the draft.
+    pub async fn keep(&self, session: &SessionId, words: &str) -> io::Result<()> {
+        let path = self.path(session);
+        match words {
+            "" => self.files.remove(&path).await,
+            words => self.files.write_atomic(&path, Bytes::from(words.to_owned())).await,
+        }
+    }
+
+    fn path(&self, session: &SessionId) -> PathBuf {
+        self.folder.join(format!("{session}.txt"))
+    }
+}
+
+/// Where a Stop the person pressed stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    Asked,
+    Answered,
+    OutlivedGrace,
+}
+
+/// What happened, applied to the composer's state by [`Composing::apply`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    Restored(String),
+    Edited(String),
+    Sent(String),
+    Stopping,
+    Stopped(Vec<String>),
+    OutlivedGrace,
+    TurnEnded,
+    Refused(String),
+}
+
+/// The composer as the person sees it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Composing {
+    pub text: String,
+    pub stop: Option<Stop>,
+    pub refused: Option<String>,
+}
+
+impl Composing {
+    pub fn apply(&mut self, change: Change) {
+        match change {
+            Change::Restored(words) if self.text.is_empty() => self.text = words,
+            Change::Restored(_) => {}
+            Change::Edited(words) => {
+                self.text = words;
+                self.refused = None;
+            }
+            Change::Sent(words) => {
+                if self.text == words {
+                    self.text.clear();
+                }
+                self.refused = None;
+            }
+            Change::Stopping => self.stop = Some(Stop::Asked),
+            Change::Stopped(withdrawn) => {
+                if self.stop == Some(Stop::Asked) {
+                    self.stop = Some(Stop::Answered);
+                }
+                if self.text.is_empty() {
+                    self.text = withdrawn.join("\n\n");
+                }
+            }
+            Change::OutlivedGrace if self.stop == Some(Stop::Answered) => self.stop = Some(Stop::OutlivedGrace),
+            Change::OutlivedGrace => {}
+            Change::TurnEnded => self.stop = None,
+            Change::Refused(why) => {
+                if self.stop == Some(Stop::Asked) {
+                    self.stop = None;
+                }
+                self.refused = Some(why);
+            }
+        }
+    }
+
+    /// The status line under the composer, if any.
+    pub fn status(&self, running: bool) -> Option<&'static str> {
+        match self.stop {
+            Some(Stop::Asked) => Some("Stopping…"),
+            Some(Stop::OutlivedGrace) if running => Some("Still stopping…"),
+            _ => None,
+        }
+    }
+}
+
+/// Applies a change to the composer and answers the words it now holds.
+pub type Apply<'a> = &'a mut dyn FnMut(Change) -> String;
+
+/// Shows the session's kept draft, unless the person has already typed.
+pub async fn restore(ports: &ComposerPorts, session: &SessionId, apply: Apply<'_>) {
+    match ports.drafts.read(session).await {
+        Ok(words) => apply(Change::Restored(words)),
+        Err(error) => apply(Change::Refused(format!("Your draft could not be read: {error}"))),
+    };
+}
+
+/// The person typed: show it, and hand it to [`keep_drafts`].
+pub fn edit(words: String, apply: Apply<'_>, keep: &dyn Fn(String)) {
+    apply(Change::Edited(words.clone()));
+    keep(words);
+}
+
+/// Keeps each draft handed to it, one at a time and in order, so the words kept last are the
+/// words typed last.
+pub async fn keep_drafts(ports: &ComposerPorts, session: &SessionId, mut drafts: impl Stream<Item = String> + Unpin, apply: Apply<'_>) {
+    while let Some(words) = drafts.next().await {
+        if let Err(error) = ports.drafts.keep(session, &words).await {
+            apply(Change::Refused(format!("Your draft could not be kept: {error}")));
+        }
+    }
+}
+
+/// Sends the words as the person's turn. Refused, they stay in the composer and in the draft.
+pub async fn send(ports: &ComposerPorts, session: &SessionId, words: String, apply: Apply<'_>, keep: &dyn Fn(String)) {
+    if words.trim().is_empty() {
+        return;
+    }
+    match ports.turns.prompt(session, &words).await {
+        Ok(()) => keep(apply(Change::Sent(words))),
+        Err(why) => {
+            apply(Change::Refused(why));
+        }
+    }
+}
+
+/// Asks the turn to stop. "Stopping…" lasts until the stop is answered; a turn still running a
+/// grace later reads "Still stopping…".
+pub async fn stop(ports: &ComposerPorts, session: &SessionId, apply: Apply<'_>) {
+    apply(Change::Stopping);
+    match ports.turns.stop(session).await {
+        Ok(withdrawn) => {
+            apply(Change::Stopped(withdrawn));
+            ports.timers.sleep_until(ports.clock.now() + STOP_GRACE).await;
+            apply(Change::OutlivedGrace);
+        }
+        Err(why) => {
+            apply(Change::Refused(why));
+        }
+    }
+}
+
+fn running(data: &Data, session: &SessionId) -> bool {
+    data.agents.iter().any(|agent| &agent.session == session && matches!(agent.state, WorkState::Working { .. } | WorkState::Stalled { .. }))
+}
+
+/// The composer for one session. Key it by session where one place shows several in turn.
+#[component]
+pub fn Composer(session: SessionId) -> Element {
+    let ports = use_context::<ComposerPorts>();
+    let data = use_context::<Signal<Data>>();
+    let mut state = use_signal(Composing::default);
+    let changer = move || {
+        move |change: Change| {
+            state.with_mut(|composing| {
+                composing.apply(change);
+                composing.text.clone()
+            })
+        }
+    };
+
+    let keeper = use_coroutine({
+        let (ports, session) = (ports.clone(), session.clone());
+        move |drafts: UnboundedReceiver<String>| {
+            let (ports, session) = (ports.clone(), session.clone());
+            async move { keep_drafts(&ports, &session, drafts, &mut changer()).await }
+        }
+    });
+    let keep = move |words: String| keeper.send(words);
+    use_future({
+        let (ports, session) = (ports.clone(), session.clone());
+        move || {
+            let (ports, session) = (ports.clone(), session.clone());
+            async move { restore(&ports, &session, &mut changer()).await }
+        }
+    });
+    use_effect({
+        let session = session.clone();
+        move || {
+            if !running(&data.read(), &session) {
+                state.with_mut(|composing| composing.apply(Change::TurnEnded));
+            }
+        }
+    });
+
+    let is_running = running(&data.read(), &session);
+    let composing = state.read().clone();
+    let on_input = move |event: FormEvent| edit(event.value(), &mut changer(), &keep);
+    let on_send = {
+        let (ports, session) = (ports.clone(), session.clone());
+        move |_| {
+            let (ports, session) = (ports.clone(), session.clone());
+            let words = state.peek().text.clone();
+            spawn(async move { send(&ports, &session, words, &mut changer(), &keep).await });
+        }
+    };
+    let on_stop = move |_| {
+        let (ports, session) = (ports.clone(), session.clone());
+        spawn(async move { stop(&ports, &session, &mut changer()).await });
+    };
+
+    rsx! {
+        div { "data-composer": "",
+            textarea { "aria-label": "Message", value: composing.text, oninput: on_input }
+            button { onclick: on_send, "Send" }
+            if is_running {
+                button { onclick: on_stop, "Stop" }
+            }
+            if let Some(status) = composing.status(is_running) {
+                p { role: "status", {status} }
+            }
+            if let Some(why) = composing.refused {
+                p { role: "alert", {why} }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "desktop")]
+mod daemon {
+    use tend_client::Client;
+    use tend_wire::r#gen::sessions;
+    use tend_wire::r#gen::types::{SessionsAbortInput, SessionsPromptInput, SessionsPromptInputDelivery};
+
+    use super::{Call, SessionId, Turns};
+
+    impl Turns for Client {
+        fn prompt<'a>(&'a self, session: &'a SessionId, words: &'a str) -> Call<'a, ()> {
+            Box::pin(async move {
+                let input = SessionsPromptInput {
+                    id: session.to_string(),
+                    message: words.to_owned(),
+                    attachments: None,
+                    delivery: SessionsPromptInputDelivery::Queue,
+                    recall: None,
+                    request_id: None,
+                    expected_input_revision: None,
+                };
+                self.call::<sessions::Prompt>(&input).await.map(drop).map_err(|error| error.to_string())
+            })
+        }
+
+        fn stop<'a>(&'a self, session: &'a SessionId) -> Call<'a, Vec<String>> {
+            Box::pin(async move {
+                let answer = self.call::<sessions::Recall>(&SessionsAbortInput { id: session.to_string() }).await.map_err(|error| error.to_string())?;
+                Ok(answer.withdrawn.into_iter().map(|withdrawn| withdrawn.message).collect())
+            })
+        }
+    }
+}

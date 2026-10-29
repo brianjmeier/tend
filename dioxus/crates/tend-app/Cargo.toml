@@ -15,10 +15,12 @@ web = ["dioxus/web", "dioxus-primitives/web"]
 [dependencies]
 dioxus.workspace = true
 dioxus-primitives.workspace = true
+futures.workspace = true
 serde_json.workspace = true
 tend-client = { workspace = true, optional = true }
 tend-view.workspace = true
 tend-wire.workspace = true
+tend-world.workspace = true
 tokio = { workspace = true, optional = true }
 
 [dev-dependencies]
