@@ -667,31 +667,39 @@ export const startDaemonServer = async (options: {
     } })
   }
 
-  const agentToolFeedOf = (request: Request): ((changed: () => void) => AgentToolFeed) | undefined => {
+  const startingPublicationOf = (request: Request): Promise<void> | undefined => {
+    const token = /^Bearer ([0-9a-f]{32})$/.exec(request.headers.get("authorization") ?? "")?.[1]
+    if (token === undefined || options.resolveAgent?.(token) !== undefined) return undefined
+    return options.resolveStartingAgent?.(token)?.publication.catch(() => {})
+  }
+
+  const agentToolFeedOf = (request: Request): ((source: SnapshotSource, changed: () => void) => AgentToolFeed) | undefined => {
     const match = /^Bearer ([0-9a-f]{32})$/.exec(request.headers.get("authorization") ?? "")
     const token = match === null ? undefined : match[1]!
     const identity = token === undefined ? undefined : options.resolveAgent?.(token)
     const inputsOf = options.agentToolInputs
     if (token === undefined || identity === undefined || inputsOf === undefined) return undefined
-    const readList = async (signal: AbortSignal): Promise<string> => {
+    const readList = (source: SnapshotSource) => async (signal: AbortSignal): Promise<string> => {
       const caller = await callerForUnstoredCall({ kind: "agent", token })
       const procedure = Object.hasOwn(procedures, "tools") ? procedures.tools : options.resolveProcedure?.("tools")
       if (caller === undefined || procedure === undefined) return "unreadable"
       const answer = await runProcedure("tools", procedure, { peek: true }, executionFor(caller, signal), "feed")
-      return createHash("sha256").update(answer.outcome === "result" ? encodedJsonOf(answer.result, JSON.stringify) : JSON.stringify(answer)).digest("hex")
+      const holder = source.current().stations.find((station) => station.sessions.some((session) => session.id === identity.sessionId))?.id ?? ""
+      return createHash("sha256").update(`${holder}\n`).update(answer.outcome === "result" ? encodedJsonOf(answer.result, JSON.stringify) : JSON.stringify(answer)).digest("hex")
     }
-    return (changed) => {
-      const list = watchToolList({ readList, inputs: () => options.resolveAgent?.(token) === undefined ? "revoked" : inputsOf(identity.sessionId), changed, report, timers: options.clock })
+    return (source, changed) => {
+      const list = watchToolList({ readList: readList(source), inputs: () => options.resolveAgent?.(token) === undefined ? "revoked" : inputsOf(identity.sessionId), changed, report, timers: options.clock })
       const stopRelists = options.subscribeRelists?.((sessionId) => { if (sessionId === identity.sessionId) changed() }) ?? (() => {})
       return {
         poke: list.poke,
+        revision: list.revision,
         stop: () => { list.stop(); stopRelists() },
         hungUp: () => options.agentBridgeClosed?.({ sessionId: identity.sessionId, token }),
       }
     }
   }
 
-  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", agentToolFeed: ((changed: () => void) => AgentToolFeed) | undefined) => {
+  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", agentToolFeed: ((source: SnapshotSource, changed: () => void) => AgentToolFeed) | undefined, published: Promise<void> | undefined) => {
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
     const greeting = [
@@ -715,27 +723,31 @@ export const startDaemonServer = async (options: {
       maxObjectBytes: STREAM_BOARD_MAX_BYTES,
       mapObject: shape === "snapshots"
         ? snapshot => envelope.wrap({ type: "snapshot", snapshot })
-        : () => envelope.wrap({ type: "changed" }),
+        : () => envelope.wrap(feed === undefined ? { type: "changed" } : { type: "changed", scope: feed.revision() }),
       onCancel: () => unsubscribe(),
     })
-    feed = agentToolFeed?.(() => latest.publish(source.current()))
+    feed = agentToolFeed?.(source, () => latest.publish(source.current()))
     const publish = (snapshot: ReturnType<SnapshotSource["current"]>): void => {
       if (feed === undefined) return latest.publish(snapshot)
       feed.poke()
     }
-    latest.publish(source.current())
+    if (feed === undefined) latest.publish(source.current())
     stopSubscription = source.subscribe(publish)
     if (shape === "changes" && options.subscribeToolChanges !== undefined) {
       stopToolChanges = options.subscribeToolChanges(() => publish(source.current()))
     }
     const reader = latest.stream.getReader()
+    const ended = published?.then(() => ({ done: true as const, value: undefined }))
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
         const first = greeting.shift()
         if (first !== undefined) { controller.enqueue(first); return }
-        const next = await reader.read()
-        if (next.done) controller.close()
-        else controller.enqueue(next.value)
+        const next = await (ended === undefined ? reader.read() : Promise.race([reader.read(), ended]))
+        if (!next.done) { controller.enqueue(next.value); return }
+        controller.close()
+        if (ended === undefined) return
+        unsubscribe()
+        await reader.cancel()
       },
       async cancel() { unsubscribe(); await reader.cancel(); reader.releaseLock() },
     }, { highWaterMark: 0 })
@@ -1574,8 +1586,8 @@ export const startDaemonServer = async (options: {
             : request.headers.has("authorization") ? credentialedSnapshots : snapshots
           return new Response(
             pathname === "/v1/board/stream"
-              ? boardStream(source, lifetime, "snapshots", undefined)
-              : boardStream(source, lifetime, "changes", agentToolFeedOf(request)),
+              ? boardStream(source, lifetime, "snapshots", undefined, undefined)
+              : boardStream(source, lifetime, "changes", agentToolFeedOf(request), startingPublicationOf(request)),
             {
               headers: {
                 "cache-control": "no-store",

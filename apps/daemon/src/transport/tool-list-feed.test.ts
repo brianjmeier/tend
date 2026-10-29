@@ -42,11 +42,13 @@ test("a read that fails after a change keeps the change pending and retries on t
   f.inputsAre("second")
   f.feed.poke()
   await f.settle()
-  expect(f.changes()).toBe(0)
+  expect(f.changes()).toBe(1)
+  expect(f.feed.revision()).toBe("a")
   expect(f.reports).toHaveLength(1)
   expect(f.armed.filter((each) => !each.cleared)).toHaveLength(1)
   await f.fire()
-  expect(f.changes()).toBe(1)
+  expect(f.changes()).toBe(2)
+  expect(f.feed.revision()).toBe("b")
   expect(f.armed.filter((each) => !each.cleared)).toEqual([])
 })
 
@@ -65,13 +67,16 @@ test("a first read that fails retries with a growing, capped delay, and the firs
   expect(f.reports).toHaveLength(1)
 })
 
-test("an unchanged list after a good read announces nothing and arms nothing", async () => {
+test("the first list read announces its revision, and an unchanged list after it announces nothing and arms nothing", async () => {
   const f = feedOf([list("a"), list("a")])
+  expect(f.feed.revision()).toBeUndefined()
   await f.settle()
+  expect(f.changes()).toBe(1)
+  expect(f.feed.revision()).toBe("a")
   f.inputsAre("second")
   f.feed.poke()
   await f.settle()
-  expect(f.changes()).toBe(0)
+  expect(f.changes()).toBe(1)
   expect(f.armed).toEqual([])
 })
 

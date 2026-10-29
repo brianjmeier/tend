@@ -6,6 +6,7 @@ const MAX_RETRY_DELAY_MS = 15_000
 
 export type ToolListFeed = {
   readonly poke: () => void
+  readonly revision: () => string | undefined
   readonly stop: () => void
 }
 
@@ -40,8 +41,9 @@ export const watchToolList = (io: {
     io.readList(abort.signal)
       .then((list) => {
         if (abort.signal.aborted) return
-        if (failures > 0 || (heldList !== undefined && list !== heldList)) io.changed()
+        const changedFrom = heldList
         heldList = list
+        if (failures > 0 || changedFrom !== list) io.changed()
         failures = 0
       })
       .catch((error: unknown) => {
@@ -67,6 +69,7 @@ export const watchToolList = (io: {
       heldInputs = inputs
       read()
     },
+    revision: () => heldList,
     stop: () => {
       abort.abort()
       if (retry !== undefined) io.timers.clearTimeout(retry)

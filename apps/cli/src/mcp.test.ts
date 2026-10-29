@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { InMemoryTransport } from "@modelcontextprotocol/server"
 
 import { runTendCli, type CliIo } from "./cli"
-import { runTendMcp, TOOL_LIST_PATIENCE_MS, type McpIo } from "./mcp"
+import { runTendMcp, SCOPE_SILENCE_MS, TOOL_LIST_PATIENCE_MS, type McpIo } from "./mcp"
 import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-refusals"
 import { TEND_PRESENCE, TEND_SKILL } from "../../../packages/tend/src/agent-guidance"
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
@@ -96,6 +96,7 @@ const mcpClient = (transport: InMemoryTransport) => {
       return answered.promise
     },
     notify: (method: string, params: Record<string, unknown>) => transport.send({ jsonrpc: "2.0", method, params }),
+    count: (method: string): number => notices.filter((notice) => notice.method === method).length,
     notice: async (method: string): Promise<JsonRpc> => {
       for (;;) {
         const index = notices.findIndex((notice) => notice.method === method)
@@ -103,6 +104,25 @@ const mcpClient = (transport: InMemoryTransport) => {
         await noticed.promise
       }
     },
+  }
+}
+
+const scriptedFeed = (send: McpIo["fetch"] = fetch as McpIo["fetch"]) => {
+  const text = new TextEncoder()
+  let feed: ReadableStreamDefaultController<Uint8Array> | undefined
+  let opens = 0
+  const opened = Promise.withResolvers<void>()
+  return {
+    fetch: ((input, init) => {
+      if (new URL(String(input)).pathname !== "/v1/board/changes") return send(input, init)
+      opens += 1
+      opened.resolve()
+      return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: (controller) => { feed = controller } })))
+    }) as McpIo["fetch"],
+    opened: opened.promise,
+    opens: () => opens,
+    frame: (scope?: string) => feed!.enqueue(text.encode(JSON.stringify(scope === undefined ? { type: "changed" } : { type: "changed", scope }) + "\n")),
+    keepalive: () => feed!.enqueue(text.encode("\n")),
   }
 }
 
@@ -821,6 +841,64 @@ describe("tend mcp", () => {
     timers.runOut()
     await compacted()
     await expect(Promise.race([client.notice("notifications/tools/list_changed").then(() => "again"), client.request("tools/list", {}).then(() => "settled")])).resolves.toBe("settled")
+  })
+
+  const scoped = async () => {
+    const { socketPath, grantStore } = await daemon()
+    const feed = scriptedFeed()
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, feed.fetch)
+    const toolReads = () => served.requests.filter(({ path }) => path === "/v1/rpc/tools").length
+    await served.client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "pi", version: "1" } })
+    await served.client.notify("notifications/initialized", {})
+    await feed.opened
+    feed.frame("scope-1")
+    await Bun.sleep(20)
+    await served.client.request("tools/list", {})
+    return { ...served, feed, grantStore, toolReads }
+  }
+
+  test("a hundred frames that leave this session's scope revision alone announce nothing and ask the daemon for no tools, and the client's lists answer from cache", async () => {
+    const { client, feed, toolReads } = await scoped()
+    const settled = toolReads()
+    for (let frame = 0; frame < 100; frame += 1) feed.frame("scope-1")
+    await Bun.sleep(20)
+    await client.request("tools/list", {})
+    expect(client.count("notifications/tools/list_changed")).toBe(0)
+    expect(toolReads()).toBe(settled)
+  })
+
+  test("one frame that moves this session's scope revision announces once, and the client's next list asks the daemon once", async () => {
+    const { client, feed, toolReads } = await scoped()
+    const settled = toolReads()
+    feed.frame("scope-2")
+    await client.notice("notifications/tools/list_changed")
+    await Bun.sleep(20)
+    expect(client.count("notifications/tools/list_changed")).toBe(0)
+    expect(toolReads()).toBe(settled)
+    await client.request("tools/list", {})
+    await client.request("tools/list", {})
+    expect(toolReads()).toBe(settled + 1)
+  })
+
+  test("the feed's keepalive lines keep it open: the bridge does not reconnect or re-read on them", async () => {
+    const { feed, timers, toolReads } = await scoped()
+    const settled = toolReads()
+    for (let beat = 0; beat < 3; beat += 1) feed.keepalive()
+    await Bun.sleep(20)
+    timers.runShorterThan(1_000)
+    await Bun.sleep(20)
+    expect(feed.opens()).toBe(1)
+    expect(toolReads()).toBe(settled)
+  })
+
+  test("ten minutes without a scope revision re-validate once with one cheap read, which announces a scope that moved unheard", async () => {
+    const { client, grantStore, timers, toolReads } = await scoped()
+    const settled = toolReads()
+    await grantStore.mint({ issuer: "workers", sessionId: "sess-plan", for: "session", resources: ["worker-2"], operations: ["actions.workers.triage"], epoch: "unheard" })
+    await timers.elapse(SCOPE_SILENCE_MS)
+    await client.notice("notifications/tools/list_changed")
+    expect(toolReads()).toBe(settled + 1)
+    await timers.armed(SCOPE_SILENCE_MS)
   })
 
   test("a board change that leaves the scope alone is not announced", async () => {

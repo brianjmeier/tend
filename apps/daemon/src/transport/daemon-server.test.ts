@@ -3043,6 +3043,11 @@ const agentToolFeedWorld = async (agentBridgeClosed: (child: { sessionId: string
       for (const listener of snapshotListeners) listener(current)
     },
     grantsMove: (to: string) => { inputs.set("sess-own", to); for (const listener of toolListeners) listener() },
+    sessionMovesTo: (stationId: string) => {
+      current = { ...current, revision: current.revision + 1, stations: current.stations.map((station) => ({ ...station, sessions: station.id === stationId ? [{ id: "sess-own" }] : [] })) } as unknown as typeof current
+      inputs.set("sess-own", `in-${stationId}`)
+      for (const listener of snapshotListeners) listener(current)
+    },
     toolsBecome: (next: unknown[]) => { tools = next },
   }
 }
@@ -3059,6 +3064,51 @@ test("a session's changes feed says changed when its own tool list changes, and 
   world.grantsMove("grants-3")
   expect((await heard)[0]).toMatchObject({ type: "changed", sequence: world.opened + 1 })
   await world.changes.cancel()
+})
+
+test("a session's changes feed carries its scope revision: a grant that gives it a new action moves it, a board write unrelated to its grants does not, and a move to another station moves it even when its list stays the same", async () => {
+  const world = await agentToolFeedWorld()
+  const opening = world.changes.lines[2]!.scope
+  expect(opening).toEqual(expect.any(String))
+  let hasHeard = false
+  const granted = world.changes.read(1).then((lines) => { hasHeard = true; return lines })
+  world.move("two")
+  world.grantsMove("grants-2")
+  await world.settle()
+  expect(hasHeard).toBe(false)
+  world.toolsBecome([{ name: "sessions.send", input: { type: "object" } }, { name: "actions.workers.ask", input: { type: "object" } }])
+  world.grantsMove("grants-3")
+  const grantedScope = (await granted)[0]!.scope
+  expect(grantedScope).toEqual(expect.any(String))
+  expect(grantedScope).not.toBe(opening)
+  const moved = world.changes.read(1)
+  world.sessionMovesTo("prs")
+  const movedScope = (await moved)[0]!.scope
+  expect(movedScope).toEqual(expect.any(String))
+  expect(movedScope).not.toBe(grantedScope)
+  await world.changes.cancel()
+})
+
+test("a changes feed opened with a credential still starting carries no scope and ends once that credential publishes, so its bridge reopens it with its own scope", async () => {
+  const token = "0123456789abcdef0123456789abcdef"
+  const published = Promise.withResolvers<void>()
+  let isLive = false
+  const source: SnapshotSource = { current: () => ({ revision: 1, stations: [] }) as unknown as ReturnType<SnapshotSource["current"]>, subscribe: () => () => {} }
+  const { socketPath } = await startTestDaemon({ tools: async () => ({ tools: [] }) }, source, {
+    resolveAgent: (presented) => isLive && presented === token ? { sessionId: "sess-own", stationId: "workers", callsign: "brisk-otter" } : undefined,
+    resolveStartingAgent: (presented) => !isLive && presented === token ? { sessionId: "sess-own", stationId: "workers", publication: published.promise } : undefined,
+  }, undefined, {
+    agentToolInputs: agentToolInputsOf({ surfaceOf: () => "grants-1", actionToolsRevision: () => "local", snapshots: source }),
+  })
+  const starting = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes", { headers: { authorization: `Bearer ${token}` } }), 3)
+  expect(starting.lines[2]).toMatchObject({ type: "changed" })
+  expect(starting.lines[2]).not.toHaveProperty("scope")
+  isLive = true
+  published.resolve()
+  expect(await starting.read(1)).toEqual([])
+  const live = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes", { headers: { authorization: `Bearer ${token}` } }), 3)
+  expect(live.lines[2]!.scope).toEqual(expect.any(String))
+  await live.cancel()
 })
 
 test("a session's bridge hanging up its changes feed is heard as that bridge's close, naming the session and the credential it spoke with", async () => {

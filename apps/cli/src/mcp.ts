@@ -27,6 +27,7 @@ export const MCP_SERVER_NAME = "tend"
 
 const CALL_PATIENCE_MS = 2_000_000_000
 export const TOOL_LIST_PATIENCE_MS = 20_000
+export const SCOPE_SILENCE_MS = 600_000
 
 const REFRESH_PACE_MS = 1_000
 const RECONNECT_DELAY_MS = 250
@@ -151,6 +152,8 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   const servers = new Set<McpServer>()
   let stopped = false
   let listedSinceAnnounced = true
+  let revision: string | undefined
+  let stopSilence: (() => void) | undefined
   let changes = 0
   let stopPace: (() => void) | undefined
   let chases = 0
@@ -203,26 +206,55 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
     }
   }
 
-  const reconcile = async (): Promise<void> => {
+  const scopeMoved = (): void => {
+    isCurrent = false
+    changes += 1
+    announce()
+  }
+
+  const revalidate = async (): Promise<void> => {
     const readFrom = changes
     const differs = await api.peek(refreshStop.signal)
       .then((entries) => scopeText(entries) !== known)
       .catch((error: unknown) => !refreshStop.signal.aborted || isCredentialRefusal(error))
-    if (differs && readFrom === changes) announce()
+    if (stopped) return
+    if (differs && readFrom === changes) scopeMoved()
+    awaitScope()
   }
 
-  const onBoardChanged = (reconciling: boolean): void => {
+  const awaitScope = (): void => {
+    stopSilence?.()
+    stopSilence = io.startTimer(SCOPE_SILENCE_MS, () => {
+      stopSilence = undefined
+      refreshing = revalidate()
+    })
+  }
+
+  const onFrame = (scope: string | undefined, isFirstOnFeed: boolean): void => {
     if (stopped) return
-    isCurrent = false
-    changes += 1
-    if (!reconciling) {
-      announce()
+    if (scope === undefined) {
+      isCurrent = false
+      changes += 1
+      if (isFirstOnFeed) refreshing = revalidate()
+      else announce()
       return
     }
-    refreshing = reconcile()
+    if (scope === revision) {
+      awaitScope()
+      if (!listedSinceAnnounced) announce()
+      return
+    }
+    const isFirst = revision === undefined
+    revision = scope
+    if (isFirst) refreshing = revalidate()
+    else {
+      awaitScope()
+      scopeMoved()
+    }
   }
 
-  const stopFeed = watchBoardChanges({ ...io, fetch: api.fetch }, onBoardChanged)
+  awaitScope()
+  const stopFeed = watchBoardChanges({ ...io, fetch: api.fetch }, onFrame)
 
   const closed = Promise.withResolvers<void>()
   const handle = serveStdio(
@@ -245,6 +277,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   refreshStop.abort()
   stopPace?.()
   stopChase?.()
+  stopSilence?.()
   stopFeed()
   await refreshing
   await handle.close()
@@ -271,7 +304,7 @@ const closingWith = (inner: Transport, onClosed: () => void): Transport => {
 }
 
 
-const watchBoardChanges = (io: McpIo, changed: (reconcile: boolean) => void): (() => void) => {
+const watchBoardChanges = (io: McpIo, heard: (scope: string | undefined, isFirstOnFeed: boolean) => void): (() => void) => {
   let stopped = false
   let delayMs = RECONNECT_DELAY_MS
   let hangUp: AbortController | undefined
@@ -299,17 +332,18 @@ const watchBoardChanges = (io: McpIo, changed: (reconcile: boolean) => void): ((
       if (!response.ok || response.body === null) throw new Error(`The board feed answered ${response.status}.`)
       const decoder = new TextDecoder()
       let buffered = ""
-      let reconcile = true
+      let isFirstOnFeed = true
       for await (const chunk of response.body) {
         buffered += decoder.decode(chunk, { stream: true })
         let newline = buffered.indexOf("\n")
         while (newline !== -1) {
           const line = buffered.slice(0, newline)
           buffered = buffered.slice(newline + 1)
-          if ((JSON.parse(line) as { type?: unknown }).type === "changed") {
+          const frame = line.length === 0 ? undefined : JSON.parse(line) as { type?: unknown; scope?: unknown }
+          if (frame?.type === "changed") {
             delayMs = RECONNECT_DELAY_MS
-            changed(reconcile)
-            reconcile = false
+            heard(typeof frame.scope === "string" ? frame.scope : undefined, isFirstOnFeed)
+            isFirstOnFeed = false
           }
           newline = buffered.indexOf("\n")
         }
