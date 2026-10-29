@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use tend_sdk::{
-    Admit, Admitted, Call, Caller, Hand, Held, Listed, OwnerState, Refusal, RefusalKind, Roster, RosterEntry, Scarf, ScarfBook, Schema, SessionId, SessionRef,
-    ToolId, ToolListing,
+    Admit, Admitted, Call, Caller, Hand, Held, Listed, OwnerState, Refusal, RefusalKind, Roster, RosterEntry, Scarf, ScarfBook, SessionId, SessionRef,
+    ToolListing,
 };
 use tokio::sync::watch;
 
@@ -44,12 +44,12 @@ pub fn admit(call: &Call, roster: &Roster, scarves: &dyn ScarfBook) -> Result<Ad
     }
 }
 
-/// What `tools/list` shows `caller`: every tool the scarf it wears now picks, with the input
-/// `input` gives it. A session the roster no longer holds, or whose scarf no book holds, lists
+/// What `tools/list` shows `caller`: every tool the scarf it wears now picks, with the input the
+/// book gives it. A session the roster no longer holds, or whose scarf no book holds, lists
 /// nothing.
-pub fn listing(caller: &SessionId, roster: &Roster, scarves: &dyn ScarfBook, input: &dyn Fn(&ToolId) -> Option<Schema>) -> ToolListing {
+pub fn listing(caller: &SessionId, roster: &Roster, scarves: &dyn ScarfBook) -> ToolListing {
     let picks = worn(caller, roster, scarves).map(|(scarf, _)| scarf.tools.as_slice()).unwrap_or_default();
-    ToolListing { tools: picks.iter().filter_map(|tool| Some(Listed { id: tool.clone(), input: input(tool)? })).collect() }
+    ToolListing { tools: picks.iter().filter_map(|tool| Some(Listed { id: tool.clone(), input: scarves.input(tool)? })).collect() }
 }
 
 /// The session `target` names, when it is `caller` or below it in the tree, whatever each wears.

@@ -16,8 +16,8 @@ use tend_repo::FakeRepo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
 use tend_sdk::testing::{FakeJudge, FakeLookup, FakeRoster, FakeVerbs, FakeWorld, Garden, fixture};
 use tend_sdk::{
-    Admit, Answer, Call, Caller, Done, Hand, Held, OwnerState, RefusalKind, Roster, RosterEntry, Scarf, ScarfBook, Schema, SessionId, SessionRef, ToolId,
-    Verdict, WorkState,
+    Admit, Answer, Call, Caller, Done, Hand, Held, OwnerState, RefusalKind, Roster, RosterEntry, Scarf, ScarfBook, SessionId, SessionRef, ToolId, Verdict,
+    WorkState,
 };
 
 fn id<T: FromStr<Err = E>, E: Debug>(text: &str) -> T {
@@ -54,12 +54,14 @@ fn scarves() -> Vec<Scarf> {
     ]
 }
 
-fn schema(tool: &ToolId) -> Option<Schema> {
-    Some(Schema(json!({ "tool": tool.as_str() })))
+/// The scarf book: `scarves()` over a toolset holding every tool they pick.
+fn book() -> Garden {
+    let tools = ["safety.verdict", "hours.now", "plan.read"].map(|name| fixture::tool(name, |_, _| ready(done()).boxed()));
+    Garden::new(vec![fixture::toolset(tools.into())], scarves())
 }
 
 fn listed(session: &str, roster: &Roster, book: &dyn ScarfBook) -> Vec<ToolId> {
-    listing(&id(session), roster, book, &schema).tools.into_iter().map(|tool| tool.id).collect()
+    listing(&id(session), roster, book).tools.into_iter().map(|tool| tool.id).collect()
 }
 
 fn kind<T: Debug>(admitted: Result<T, tend_sdk::Refusal>) -> RefusalKind {
@@ -81,7 +83,7 @@ fn a_verdict_is_admitted_only_from_a_scarf_that_picks_it_on_the_real_cx() {
     let roster = FakeRoster::new(vec![entry("s-1", "worker", "billing", "mac", None), entry("s-2", "reviewer", "home", "mac", None)]);
     let judge = Arc::new(FakeJudge::answering(Verdict::Allow { by: Hand::Tend }));
     let ports = Ports {
-        admit: Arc::new(Admission::new(roster.watch(), Arc::new(scarves()))),
+        admit: Arc::new(Admission::new(roster.watch(), Arc::new(book()))),
         judge: judge.clone(),
         sessions: Arc::new(FakeLookup::new(roster.clone())),
         repo: Arc::new(FakeRepo::default()),
@@ -115,7 +117,7 @@ fn a_verdict_is_admitted_only_from_a_scarf_that_picks_it_on_the_fake_cx() {
 // traces: D19 test "A tool whose work runs on another machine stays listed through a link timeout or drop"
 #[test]
 fn a_session_on_another_machine_lists_and_is_admitted_to_its_scarfs_tools_whatever_its_link() {
-    let book = scarves();
+    let book = book();
     let roster = roster(vec![entry("s-1", "worker", "billing", "devbox", None)]);
 
     assert_eq!(listed("s-1", &roster, &book), [id("hours.now"), id("plan.read")], "admission reads no link state, so a dropped link unlists nothing");
@@ -125,7 +127,7 @@ fn a_session_on_another_machine_lists_and_is_admitted_to_its_scarfs_tools_whatev
 // traces: D19 test "A tools/list cancelled by a shutdown answers within the grace; nothing is let go"
 #[test]
 fn tools_list_answers_at_once_so_a_shutdown_has_nothing_to_let_go() {
-    let book = scarves();
+    let book = book();
     let roster = FakeRoster::new(vec![entry("s-1", "worker", "billing", "mac", None)]);
 
     let answered: Vec<ToolId> = listed("s-1", &roster.roster(), &book);
@@ -136,8 +138,8 @@ fn tools_list_answers_at_once_so_a_shutdown_has_nothing_to_let_go() {
 // traces: D19 test "A session's own credential reaches tools/list and every verb its scarf lists, on every machine, for every scarf and every garden node; there is no separate declare step for a credential to be refused"
 #[test]
 fn every_session_lists_and_calls_what_its_scarf_picks_on_every_machine_and_garden_with_no_declare_step() {
-    let book = scarves();
-    for scarf in &book {
+    let book = book();
+    for scarf in &scarves() {
         for host in ["mac", "devbox"] {
             for garden in ["home", "billing", "billing-node-2"] {
                 let roster = roster(vec![entry("s-1", scarf.id.as_str(), garden, host, None)]);
@@ -158,14 +160,14 @@ fn every_session_lists_and_calls_what_its_scarf_picks_on_every_machine_and_garde
 #[test]
 fn a_session_that_changes_scarf_is_listed_and_admitted_as_it_wears_now() {
     let roster = FakeRoster::new(vec![entry("s-1", "worker", "billing", "mac", None)]);
-    let admission = Admission::new(roster.watch(), Arc::new(scarves()));
+    let admission = Admission::new(roster.watch(), Arc::new(book()));
     assert_eq!(kind(admission.admit(&call("s-1", "worker", "safety.verdict"))), RefusalKind::Denied);
 
     roster.put(entry("s-1", "reviewer", "home", "mac", None));
 
     let admitted = admission.admit(&call("s-1", "worker", "safety.verdict")).unwrap();
     assert_eq!(admitted.caller, Caller { who: Hand::Session(id("s-1")), scarf: id("reviewer"), garden: id("home") });
-    assert_eq!(listed("s-1", &roster.roster(), &scarves()), [id("safety.verdict"), id("hours.now")]);
+    assert_eq!(listed("s-1", &roster.roster(), &book()), [id("safety.verdict"), id("hours.now")]);
 }
 
 // traces: D19 not "KI-5: authority from caller input"
@@ -173,27 +175,38 @@ fn a_session_that_changes_scarf_is_listed_and_admitted_as_it_wears_now() {
 fn a_call_claiming_another_scarf_or_garden_is_admitted_as_the_roster_has_it() {
     let roster = roster(vec![entry("s-1", "worker", "billing", "mac", None)]);
 
-    let claimed = admit(&call("s-1", "reviewer", "safety.verdict"), &roster, &scarves());
-    let admitted = admit(&call("s-1", "reviewer", "hours.now"), &roster, &scarves()).unwrap();
+    let claimed = admit(&call("s-1", "reviewer", "safety.verdict"), &roster, &book());
+    let admitted = admit(&call("s-1", "reviewer", "hours.now"), &roster, &book()).unwrap();
 
     assert_eq!(kind(claimed), RefusalKind::Denied, "a call's claimed scarf decided what it may call");
     assert_eq!(admitted.caller, Caller { who: Hand::Session(id("s-1")), scarf: id("worker"), garden: id("billing") });
 }
 
 #[test]
+fn tools_list_gives_each_picked_tool_with_the_input_the_book_gives_it() {
+    let book = book();
+    let roster = roster(vec![entry("s-1", "worker", "billing", "mac", None)]);
+
+    let tools = listing(&id("s-1"), &roster, &book).tools;
+
+    let inputs: Vec<_> = tools.iter().map(|tool| Some(tool.input.clone())).collect();
+    assert_eq!(inputs, [book.input(&id("hours.now")), book.input(&id("plan.read"))]);
+}
+
+#[test]
 fn a_session_the_roster_does_not_hold_lists_nothing_and_is_refused_gone() {
     let roster = roster(vec![entry("s-1", "worker", "billing", "mac", None)]);
 
-    assert!(listed("s-9", &roster, &scarves()).is_empty());
-    assert_eq!(kind(admit(&call("s-9", "worker", "hours.now"), &roster, &scarves())), RefusalKind::Gone);
+    assert!(listed("s-9", &roster, &book()).is_empty());
+    assert_eq!(kind(admit(&call("s-9", "worker", "hours.now"), &roster, &book())), RefusalKind::Gone);
 }
 
 #[test]
 fn a_session_wearing_a_scarf_no_book_holds_lists_nothing_and_is_refused() {
     let roster = roster(vec![entry("s-1", "retired", "billing", "mac", None)]);
 
-    assert!(listed("s-1", &roster, &scarves()).is_empty());
-    assert_eq!(kind(admit(&call("s-1", "worker", "hours.now"), &roster, &scarves())), RefusalKind::Invalid);
+    assert!(listed("s-1", &roster, &book()).is_empty());
+    assert_eq!(kind(admit(&call("s-1", "worker", "hours.now"), &roster, &book())), RefusalKind::Invalid);
 }
 
 #[test]
@@ -201,8 +214,8 @@ fn a_call_tend_makes_for_a_rule_is_admitted_under_the_scarf_the_runtime_gave_it(
     let tend = Call { caller: Caller { who: Hand::Tend, scarf: id("reviewer"), garden: id("home") }, tool: id("safety.verdict"), input: Value::Null };
     let refused = Call { tool: id("plan.read"), ..tend.clone() };
 
-    assert_eq!(admit(&tend, &Roster::default(), &scarves()).unwrap().caller, tend.caller);
-    assert_eq!(kind(admit(&refused, &Roster::default(), &scarves())), RefusalKind::Denied);
+    assert_eq!(admit(&tend, &Roster::default(), &book()).unwrap().caller, tend.caller);
+    assert_eq!(kind(admit(&refused, &Roster::default(), &book())), RefusalKind::Denied);
 }
 
 #[test]
