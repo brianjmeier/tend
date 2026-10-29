@@ -487,6 +487,9 @@ Today's wire, generated: every procedure in the catalogue and the app procedures
 // generated; one module per procedure family
 pub mod gen { pub mod sessions; pub mod board; pub mod stations; pub mod settings; /* … */ }
 pub trait Procedure { const NAME: &'static str; type Input: Serialize; type Output: DeserializeOwned; }
+// tend-client: the person's client, or one speaking for a session by its launch's bearer credential (D8 over D2's MCP endpoint); ClientError::Io and Request sent nothing, Http may have reached the daemon
+impl Client { pub fn new(socket: impl Into<PathBuf>) -> Client; pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Client, ClientError>; pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, ClientError>; pub async fn mcp(&self, message: &str) -> Result<McpPosted, ClientError>; pub async fn tool_changes(&self) -> Result<ToolChanges, ClientError>; }
+pub enum McpPosted { Answer(String), Accepted, Refused(String) }
 ```
 
 - `crates/tend-wire (src/gen/, fixtures/)` · depends on nothing · old app slice 0

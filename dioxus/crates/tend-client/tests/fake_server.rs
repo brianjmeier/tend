@@ -3,8 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use tend_client::{Client, ClientError};
-use tend_wire::r#gen::sessions;
+use serde_json::json;
+use tend_client::{Client, ClientError, McpPosted};
+use tend_wire::r#gen::types::ProgramJudgmentVerdict;
+use tend_wire::r#gen::{permissions, sessions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 
@@ -17,8 +19,12 @@ fn fixture(name: &str) -> Vec<u8> {
 struct Seen {
     method: String,
     path: String,
+    authorization: Option<String>,
     body: Vec<u8>,
 }
+
+/// The session the fake daemon knows, by the credential its launch was given.
+const CREDENTIAL: &str = "5f0c9e1d2b3a48767f6e5d4c3b2a1908";
 
 struct Reply {
     status: u16,
@@ -44,11 +50,14 @@ async fn read_request(stream: &mut UnixStream) -> Seen {
         .lines()
         .find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|value| value.trim().parse::<usize>().unwrap()))
         .unwrap_or(0);
+    let authorization = head
+        .lines()
+        .find_map(|line| line.split_once(':').filter(|(name, _)| name.eq_ignore_ascii_case("authorization")).map(|(_, value)| value.trim().to_owned()));
     while bytes.len() < head_end + length {
         let read = stream.read(&mut buffer).await.unwrap();
         bytes.extend_from_slice(&buffer[..read]);
     }
-    Seen { method, path, body: bytes[head_end..head_end + length].to_vec() }
+    Seen { method, path, authorization, body: bytes[head_end..head_end + length].to_vec() }
 }
 
 async fn write_chunked(stream: &mut UnixStream, reply: Reply) {
@@ -64,11 +73,25 @@ async fn write_chunked(stream: &mut UnixStream, reply: Reply) {
 
 fn route(seen: &Seen) -> Reply {
     let json = |status, body| Reply { status, content_type: "application/json", body };
+    let session = seen.authorization.as_deref().and_then(|value| value.strip_prefix("Bearer ")) == Some(CREDENTIAL);
     match (seen.method.as_str(), seen.path.as_str()) {
         ("GET", "/v1/health") => json(200, br#"{"protocolVersion":1,"daemonInstanceId":"d1","buildId":"0.0.1-fake","status":"ready"}"#.to_vec()),
         ("GET", "/v1/board/stream") => Reply { status: 200, content_type: "application/x-ndjson", body: fixture("board-stream.ndjson") },
         ("POST", "/v1/rpc/sessions.transcript") => json(200, fixture("transcript-answer.json")),
         ("POST", "/v1/rpc/sessions.spawn") => json(400, br#"{"error":{"message":"no such station","code":"invalid-input"}}"#.to_vec()),
+        ("POST", "/v1/mcp" | "/v1/rpc/permissions.judge") | ("GET", "/v1/mcp/changes") if !session => {
+            json(401, br#"{"error":{"message":"speaks only for a session","code":"denied"}}"#.to_vec())
+        }
+        ("POST", "/v1/rpc/permissions.judge") => {
+            json(200, br#"{"verdict":"refused","reason":"checker","text":"Removing the whole checkout needs a person's yes.","stopsTurn":false}"#.to_vec())
+        }
+        ("POST", "/v1/mcp") => match serde_json::from_slice::<serde_json::Value>(&seen.body).unwrap().get("id") {
+            Some(id) => json(200, serde_json::json!({"jsonrpc": "2.0", "id": id, "result": {"tools": []}}).to_string().into_bytes()),
+            None => json(202, Vec::new()),
+        },
+        ("GET", "/v1/mcp/changes") => {
+            Reply { status: 200, content_type: "application/x-ndjson", body: b"{\"version\":\"v1\"}\n{\"version\":\"v2\"}\n".to_vec() }
+        }
         _ => json(404, br#"{"error":{"message":"not found"}}"#.to_vec()),
     }
 }
@@ -144,4 +167,98 @@ async fn a_missing_socket_is_an_io_error_not_a_fallback() {
     let dir = tempfile::tempdir().unwrap();
     let error = Client::new(dir.path().join("absent.sock")).health().await.unwrap_err();
     assert!(matches!(error, ClientError::Io(_)), "{error}");
+}
+
+#[tokio::test]
+async fn a_session_client_hands_the_daemon_an_mcp_request_and_reads_its_answer() {
+    let daemon = fake_daemon();
+    let client = Client::for_session(&daemon.socket, CREDENTIAL).unwrap();
+
+    let posted = client.mcp(r#"{"jsonrpc":"2.0","id":7,"method":"tools/list"}"#).await.unwrap();
+
+    let McpPosted::Answer(answer) = posted else { panic!("{posted:?}") };
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).unwrap(), json!({"jsonrpc": "2.0", "id": 7, "result": {"tools": []}}));
+}
+
+#[tokio::test]
+async fn a_session_clients_notification_is_accepted() {
+    let daemon = fake_daemon();
+    let client = Client::for_session(&daemon.socket, CREDENTIAL).unwrap();
+
+    let posted = client.mcp(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await.unwrap();
+
+    assert_eq!(posted, McpPosted::Accepted);
+}
+
+#[tokio::test]
+async fn an_mcp_message_for_a_session_the_daemon_does_not_know_is_refused_in_its_words() {
+    let daemon = fake_daemon();
+    let client = Client::for_session(&daemon.socket, "0123456789abcdef0123456789abcdef").unwrap();
+
+    let posted = client.mcp(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).await.unwrap();
+
+    assert_eq!(posted, McpPosted::Refused("speaks only for a session".to_owned()));
+}
+
+#[tokio::test]
+async fn tool_changes_read_each_version_the_daemon_sends_until_it_ends_them() {
+    let daemon = fake_daemon();
+    let mut changes = Client::for_session(&daemon.socket, CREDENTIAL).unwrap().tool_changes().await.unwrap();
+
+    assert_eq!(changes.next().await.unwrap().as_deref(), Some("v1"));
+    assert_eq!(changes.next().await.unwrap().as_deref(), Some("v2"));
+    assert_eq!(changes.next().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn tool_changes_for_a_client_that_speaks_for_no_session_are_refused() {
+    let daemon = fake_daemon();
+
+    let error = Client::new(&daemon.socket).tool_changes().await.unwrap_err();
+
+    assert!(matches!(&error, ClientError::Status(status, _) if status.as_u16() == 401), "{error}");
+}
+
+#[tokio::test]
+async fn a_session_client_asks_the_gate_as_its_session() {
+    let daemon = fake_daemon();
+    let call = serde_json::from_value(json!({"door": "claude-code", "tool": "Bash", "input": {"command": "rm -rf /work/tend"}, "cwd": "/work/tend"})).unwrap();
+
+    let judged = Client::for_session(&daemon.socket, CREDENTIAL).unwrap().call::<permissions::Judge>(&call).await.unwrap();
+
+    assert_eq!(judged.verdict, ProgramJudgmentVerdict::Refused);
+    assert_eq!(judged.text, "Removing the whole checkout needs a person's yes.");
+}
+
+#[tokio::test]
+async fn an_mcp_message_that_never_reached_the_daemon_is_an_io_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = Client::for_session(dir.path().join("absent.sock"), CREDENTIAL).unwrap();
+
+    let error = client.mcp(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call"}"#).await.unwrap_err();
+
+    assert!(matches!(error, ClientError::Io(_)), "{error}");
+}
+
+#[tokio::test]
+async fn an_mcp_message_the_daemon_read_before_hanging_up_is_an_http_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("tend.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        read_request(&mut stream).await;
+    });
+    let client = Client::for_session(&socket, CREDENTIAL).unwrap();
+
+    let error = client.mcp(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call"}"#).await.unwrap_err();
+
+    assert!(matches!(error, ClientError::Http(_)), "{error}");
+}
+
+#[test]
+fn a_credential_that_cannot_ride_in_a_header_is_refused_before_anything_is_sent() {
+    let error = Client::for_session("/nonexistent/tend.sock", "5f0c9e1d\n2b3a4876").err().unwrap();
+
+    assert!(matches!(error, ClientError::Request(_)), "{error}");
 }

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use bytes::{Buf, Bytes};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
+use hyper::header::{AUTHORIZATION, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
@@ -16,6 +17,8 @@ use tend_wire::stream::{BOARD_MAX_BYTES, StreamReader, WireError};
 use tend_wire::transcript::Transcript;
 use tokio::net::UnixStream;
 
+/// Why a call failed. `Io` (the socket was not reached) and `Request` (it could not be built) sent
+/// nothing; `Http` failed once connected, so the request may have reached the daemon.
 #[derive(Debug)]
 pub enum ClientError {
     Io(std::io::Error),
@@ -87,11 +90,51 @@ struct RefusalBody {
 
 pub struct Client {
     socket: PathBuf,
+    /// The bearer of the session this client speaks for; the person's client sends none.
+    session: Option<HeaderValue>,
+}
+
+/// What became of one MCP message handed to the daemon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpPosted {
+    /// The daemon's JSON-RPC answer, as it sent it.
+    Answer(String),
+    /// A notification, taken.
+    Accepted,
+    /// Not taken, in the daemon's words: a credential it does not know, say.
+    Refused(String),
 }
 
 impl Client {
     pub fn new(socket: impl Into<PathBuf>) -> Self {
-        Self { socket: socket.into() }
+        Self { socket: socket.into(), session: None }
+    }
+
+    /// A client that speaks for the session `credential` names, as an agent's helper does: every
+    /// request carries the credential as its bearer.
+    ///
+    /// # Errors
+    /// `Request` when the credential cannot ride in a header.
+    pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Self, ClientError> {
+        let bearer = HeaderValue::from_str(&format!("Bearer {credential}")).map_err(hyper::http::Error::from)?;
+        Ok(Self { socket: socket.into(), session: Some(bearer) })
+    }
+
+    /// Hands one MCP message, a JSON-RPC line, to the daemon's MCP endpoint as this client's session.
+    pub async fn mcp(&self, message: &str) -> Result<McpPosted, ClientError> {
+        let response = self.send(Method::POST, "/v1/mcp", Some(message.as_bytes().to_vec())).await?;
+        let status = response.status();
+        let text = String::from_utf8_lossy(&response.into_body().collect().await?.to_bytes()).into_owned();
+        Ok(match status {
+            StatusCode::OK => McpPosted::Answer(text),
+            StatusCode::ACCEPTED => McpPosted::Accepted,
+            _ => McpPosted::Refused(serde_json::from_str::<Refusal>(&text).map_or(text, |refusal| refusal.error.message)),
+        })
+    }
+
+    /// The version of this client's session's tool listing: now, and again on every change.
+    pub async fn tool_changes(&self) -> Result<ToolChanges, ClientError> {
+        Ok(ToolChanges(self.feed("/v1/mcp/changes").await?))
     }
 
     pub async fn health(&self) -> Result<Health, ClientError> {
@@ -116,25 +159,31 @@ impl Client {
     }
 
     pub async fn board(&self) -> Result<BoardStream, ClientError> {
-        let response = self.send(Method::GET, "/v1/board/stream", None).await?;
+        Ok(BoardStream { lines: self.feed("/v1/board/stream").await?, reader: StreamReader::new(BOARD_MAX_BYTES), build_id: None, latest: None })
+    }
+
+    async fn feed(&self, path: &str) -> Result<Lines, ClientError> {
+        let response = self.send(Method::GET, path, None).await?;
         if response.status() != StatusCode::OK {
             return Err(refusal(response).await);
         }
-        Ok(BoardStream { body: response.into_body(), buffer: Vec::new(), reader: StreamReader::new(BOARD_MAX_BYTES), build_id: None, latest: None })
+        Ok(Lines { body: response.into_body(), buffer: Vec::new() })
     }
 
     async fn send(&self, method: Method, path: &str, body: Option<Vec<u8>>) -> Result<Response<Incoming>, ClientError> {
         let stream = UnixStream::connect(&self.socket).await?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
         tokio::spawn(connection);
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method(method)
             .uri(path)
             .header("host", "tend.local")
             .header("content-type", "application/json")
-            .header("accept", "application/json")
-            .body(Full::new(Bytes::from(body.unwrap_or_default())))?;
-        Ok(sender.send_request(request).await?)
+            .header("accept", "application/json");
+        if let Some(bearer) = &self.session {
+            request = request.header(AUTHORIZATION, bearer);
+        }
+        Ok(sender.send_request(request.body(Full::new(Bytes::from(body.unwrap_or_default())))?).await?)
     }
 }
 
@@ -158,9 +207,48 @@ async fn refusal(response: Response<Incoming>) -> ClientError {
     }
 }
 
-pub struct BoardStream {
+/// A daemon's feed, line by line; no line may pass the board's limit.
+#[derive(Debug)]
+struct Lines {
     body: Incoming,
     buffer: Vec<u8>,
+}
+
+impl Lines {
+    async fn next(&mut self) -> Result<Option<Vec<u8>>, ClientError> {
+        loop {
+            if let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
+                return Ok(Some(self.buffer.drain(..=end).collect()));
+            }
+            let Some(frame) = self.body.frame().await else { return Ok(None) };
+            if let Ok(data) = frame?.into_data() {
+                self.buffer.extend_from_slice(&data);
+            }
+            if self.buffer.len() > BOARD_MAX_BYTES {
+                return Err(WireError::TooLarge.into());
+            }
+        }
+    }
+}
+
+/// The versions of a session's tool listing as the daemon sends them, until it ends the feed.
+#[derive(Debug)]
+pub struct ToolChanges(Lines);
+
+#[derive(Deserialize)]
+struct ToolVersion {
+    version: String,
+}
+
+impl ToolChanges {
+    pub async fn next(&mut self) -> Result<Option<String>, ClientError> {
+        let Some(line) = self.0.next().await? else { return Ok(None) };
+        Ok(Some(serde_json::from_slice::<ToolVersion>(&line)?.version))
+    }
+}
+
+pub struct BoardStream {
+    lines: Lines,
     reader: StreamReader<BoardEvent>,
     build_id: Option<String>,
     latest: Option<Snapshot>,
@@ -168,30 +256,17 @@ pub struct BoardStream {
 
 impl BoardStream {
     pub async fn next(&mut self) -> Result<Option<&Snapshot>, ClientError> {
-        loop {
-            while let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = self.buffer.drain(..=end).collect();
-                match self.reader.line(&line)? {
-                    Some(BoardEvent::Hello { build_id, .. }) => self.build_id = Some(build_id),
-                    Some(BoardEvent::Snapshot { snapshot }) => {
-                        self.latest = Some(snapshot);
-                        return Ok(self.latest.as_ref());
-                    }
-                    Some(BoardEvent::Status { .. }) | None => {}
+        while let Some(line) = self.lines.next().await? {
+            match self.reader.line(&line)? {
+                Some(BoardEvent::Hello { build_id, .. }) => self.build_id = Some(build_id),
+                Some(BoardEvent::Snapshot { snapshot }) => {
+                    self.latest = Some(snapshot);
+                    return Ok(self.latest.as_ref());
                 }
-            }
-            match self.body.frame().await {
-                Some(frame) => {
-                    if let Ok(data) = frame?.into_data() {
-                        self.buffer.extend_from_slice(&data);
-                    }
-                    if self.buffer.len() > BOARD_MAX_BYTES {
-                        return Err(WireError::TooLarge.into());
-                    }
-                }
-                None => return Ok(None),
+                Some(BoardEvent::Status { .. }) | None => {}
             }
         }
+        Ok(None)
     }
 
     pub fn latest(&self) -> Option<&Snapshot> {

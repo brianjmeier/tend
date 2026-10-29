@@ -24,7 +24,7 @@ fn owed(step: &str, until: &str) -> ! {
     panic!("the {step} step waits on {until} (contract lane)")
 }
 
-const AGENT_CALL: &str = "a scripted agent call that reaches the daemon (C6's fake program through the plan's MCP server)";
+const AGENT_CALL: &str = "R2 serving D2's MCP endpoint, which the step calls as its session (C1's Client::for_session, with the credential its launch carries in C6's LaunchPlan.mcp.env)";
 
 /// The station a scenario's sessions start on.
 pub const BUILDER: &str = "builder";
