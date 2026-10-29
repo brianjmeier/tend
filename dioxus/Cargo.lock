@@ -6483,6 +6483,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-tunnels"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "serde",
+ "serde_json",
+ "tend-sdk",
+]
+
+[[package]]
 name = "tower"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
