@@ -10,4 +10,3 @@ workspace = true
 [dependencies]
 serde_json.workspace = true
 tend-wire.workspace = true
-tend-world.workspace = true

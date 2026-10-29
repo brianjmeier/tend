@@ -4,8 +4,7 @@
 
 pub mod fixture;
 
-pub use tend_wire::next::{Ask, CodeTendy, Garden, GardenRef, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyRef, View, WorkState};
-pub use tend_world::Instant;
+pub use tend_wire::next::{Ask, At, CodeTendy, Garden, GardenRef, RegionId, ScarfId, ScarfInfo, SessionId, Subject, Template, TendyRef, View, WorkState};
 
 /// A board ready to render: its template, and a view for each region filled. A region with no
 /// view is empty and takes no space.
@@ -71,8 +70,9 @@ pub struct Drawn {
     pub view: View,
 }
 
-/// The board `subject` opens: `template`, with a view for each region `data` fills at `now`.
-pub fn fill(subject: &Subject, template: &Template, data: &Data, now: Instant) -> Filled {
+/// The board `subject` opens: `template`, with a view for each region `data` fills at `now`, the
+/// wall time its asks' `answer_by` and its outages' `since` are read against.
+pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled {
     let _waits_on_a2 = (subject, template, data, now);
     todo!("fill waits on A2 (view-model)")
 }

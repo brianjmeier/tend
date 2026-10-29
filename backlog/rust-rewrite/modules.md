@@ -658,7 +658,7 @@ The app's internal contract: the subject, the filled board, the resolved face va
 pub enum Subject { Home, Garden(GardenRef), Agent(SessionId), CodeTendy(TendyRef), Settings }
 pub struct Filled { pub template: Template, pub views: Vec<(RegionId, View)> }
 pub struct Resolved { pub dot: Dot, pub pose: Pose, pub word: String }
-pub fn fill(subject: &Subject, template: &Template, data: &Data, now: Instant) -> Filled;   // signature only; A2 builds it
+pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;   // signature only; A2 builds it; `now` is the wall time the data's own times (`answer_by`, `since`) are read against
 #[component] pub fn Show(view: View) -> Element;                                         // match with one arm per entry; each arm calls a stub in its own file
 ```
 
@@ -714,7 +714,7 @@ cargo test -p tend-app tokens_match_kit   // fails naming the first token that d
 
 ```rust
 impl Templates { pub fn for_subject(&self, s: &Subject) -> &Template; }
-pub fn fill(subject: &Subject, template: &Template, data: &Data, now: Instant) -> Filled;
+pub fn fill(subject: &Subject, template: &Template, data: &Data, now: At) -> Filled;
 pub fn resolve(state: &WorkState) -> Resolved;  pub fn roll_up(cells: &[WorkState]) -> Attention;
 pub struct BoardPath(Vec<Subject>); impl BoardPath { pub fn open(&mut self, s: Subject); pub fn rise(&mut self); }
 ```
