@@ -241,6 +241,8 @@ pub enum ProgramEvent {
         input_tokens: u64,
         output_tokens: u64,
     },
+    /// The program began compacting its context; a `SessionReset` follows once it is done.
+    Compacting,
     /// The program's context starts over, as after a compaction or a clear.
     SessionReset,
     /// The model would not answer, for the reason its provider gave.
@@ -344,8 +346,16 @@ pub enum TurnEvent {
     Started,
     Ended,
     PersonSaid,
-    Stalled { silent_for: Duration },
+    /// The running turn's program has said nothing for `silent_for`; the stall lasts until `Working`
+    /// or `Ended`.
+    Stalled {
+        silent_for: Duration,
+    },
+    /// A stalled turn's program spoke again, and the turn runs on.
+    Working,
     Compacting,
     Switched(Route),
     Stopped(Hand),
+    /// The conversation a later launch continues, each time the program names it; the latest counts.
+    Resumable(ResumeToken),
 }

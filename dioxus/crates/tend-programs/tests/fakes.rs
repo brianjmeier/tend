@@ -2,13 +2,14 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use futures::future::ready;
 use futures::{FutureExt, Stream, StreamExt};
 use tend_programs::record::Traffic;
 use tend_programs::{
     Capabilities, Credential, Delivery, DeliveryFault, FakeProgram, FakeTurnEvents, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, LaunchPlan,
-    LaunchRefusal, McpServer, Mode, ModelRefusal, Program, ProgramEvent, Resume, ResumeToken, Route, Running, Step, TurnEvent, TurnEvents,
+    LaunchRefusal, McpServer, Mode, ModelRefusal, Program, ProgramEvent, Resume, ResumeToken, Route, Running, SessionId, Step, TurnEvent, TurnEvents,
 };
 use tend_world::{Bytes, Exit, FakeWorld, Output, Script};
 
@@ -367,4 +368,23 @@ async fn turn_events_reach_every_subscriber_and_a_switch_to_another_credential_o
     assert_eq!(first.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(second.next().await, Some((session.clone(), TurnEvent::Switched(to.clone()))));
     assert_eq!(events.switches(), vec![(session, to)]);
+}
+
+#[tokio::test]
+async fn a_subscriber_hears_the_conversation_a_turn_names_and_a_stalled_turn_working_again_in_order() {
+    let events = FakeTurnEvents::default();
+    let heard = events.subscribe();
+    let session: SessionId = "s-1".parse().unwrap();
+    let sent = vec![
+        TurnEvent::Resumable(ResumeToken("conversation-1".to_owned())),
+        TurnEvent::Started,
+        TurnEvent::Stalled { silent_for: Duration::from_mins(15) },
+        TurnEvent::Working,
+        TurnEvent::Ended,
+    ];
+
+    sent.iter().for_each(|event| events.send(session.clone(), event.clone()));
+
+    let got: Vec<TurnEvent> = heard.take(sent.len()).map(|(_, event)| event).collect().await;
+    assert_eq!(got, sent);
 }

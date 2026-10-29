@@ -690,6 +690,7 @@ fn every_semantic_event_reads_back_from_the_fake_programs_traffic() {
         ProgramEvent::ItemClosed { item: item("msg-1"), outcome: ItemOutcome::Done },
         ProgramEvent::ItemOpened { item: item("agent-1"), kind: ItemKind::Agent { name: "explorer".to_owned() } },
         ProgramEvent::Usage { input_tokens: 1200, output_tokens: 80 },
+        ProgramEvent::Compacting,
         ProgramEvent::SessionReset,
         ProgramEvent::ModelRefused(ModelRefusal::Spent { window: "weekly".parse().unwrap(), resets: Some(FakeWorld::START) }),
         ProgramEvent::ModelRefused(ModelRefusal::Overloaded),
