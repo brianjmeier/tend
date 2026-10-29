@@ -45,11 +45,11 @@ pub fn drafts_folder(options: &Options) -> std::path::PathBuf {
     options.socket.with_file_name("drafts")
 }
 
-/// The person's client: with the credential the Rust daemon writes beside its socket, or none for
-/// the TS daemon, which writes none.
-/// shortcut: read beside the socket, until A6's connect hands the app its credential.
+/// The person's client: with the credential the Rust daemon keeps in `credentials/app` beside its
+/// socket (R2's `app_credential`), or none for the TS daemon, which writes none.
+/// shortcut: read from that file, until A6's connect hands the app its credential.
 fn person(socket: &std::path::Path) -> Client {
-    match std::fs::read_to_string(socket.with_file_name("app-credential")) {
+    match std::fs::read_to_string(socket.with_file_name("credentials").join("app")) {
         Ok(credential) => Client::for_app(socket, credential.trim()).unwrap_or_else(|_| Client::new(socket)),
         Err(_) => Client::new(socket),
     }

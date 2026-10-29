@@ -724,6 +724,9 @@ impl Files for Counting {
     fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
         self.files.write_atomic(p, b)
     }
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.files.write_private(p, b)
+    }
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         if self.unlistable {
             return ready(Err(io::Error::from(io::ErrorKind::PermissionDenied))).boxed();

@@ -86,6 +86,12 @@ pub async fn files(files: &dyn Files, root: &Path) {
     files.remove(&root.join("a")).await.expect("remove a folder and its contents");
     files.remove(&root.join("a")).await.expect("removing what is gone is not an error");
     assert_eq!(files.list(&root.join("a")).await.unwrap_err().kind(), io::ErrorKind::NotFound);
+
+    let secret = root.join("own/secret");
+    files.write_private(&secret, Bytes::from_static(b"one")).await.expect("write privately into a missing folder");
+    files.write_private(&secret, Bytes::from_static(b"two")).await.expect("overwrite privately");
+    assert_eq!(files.read(&secret).await.unwrap(), Bytes::from_static(b"two"));
+    assert_eq!(files.list(&root.join("own")).await.unwrap(), vec![secret], "a private write left its draft behind");
 }
 
 /// HTTP, against a server at `base` that answers `GET /ping` with 200 `pong` and echoes the body of

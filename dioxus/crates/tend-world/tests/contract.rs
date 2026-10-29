@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use http_body_util::BodyExt;
@@ -68,4 +69,18 @@ async fn the_real_world_keeps_the_contract() {
     contract::files(&*world.files, &dir.path().join("files")).await;
 
     contract::http(&*world.http, &serve().await, "http://127.0.0.1:9").await;
+}
+
+#[tokio::test]
+async fn a_private_write_is_readable_by_its_owner_alone_even_in_a_folder_that_was_open() {
+    let world = World::real();
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("app");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    world.files.write_private(&folder.join("credential"), Bytes::from_static(b"secret")).await.unwrap();
+
+    let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode(&folder), mode(&folder.join("credential"))), (0o700, 0o600));
 }

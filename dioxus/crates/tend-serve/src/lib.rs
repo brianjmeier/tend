@@ -30,6 +30,7 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use subtle::ConstantTimeEq;
 use tend_sdk::McpTools;
 use tend_wire::Procedure;
 use tend_wire::r#gen::types::Health;
@@ -128,6 +129,11 @@ type Body = BoxBody<Bytes, Infallible>;
 type Reply = Response<Body>;
 type Dispatch = Arc<dyn Fn(Caller, Bytes) -> BoxFuture<'static, Reply> + Send + Sync>;
 type Answering<O> = BoxFuture<'static, Result<O, Refusal>>;
+
+/// Whether a bearer is `credential`, in time that does not depend on where they differ.
+pub fn same_credential(bearer: &str, credential: &str) -> bool {
+    bool::from(bearer.as_bytes().ct_eq(credential.as_bytes()))
+}
 
 /// Who sent a request, by its bearer.
 enum Caller {
@@ -260,7 +266,7 @@ impl Routes {
     fn caller(&self, request: &Request<Incoming>) -> Caller {
         let bearer = request.headers().get(AUTHORIZATION).and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));
         match bearer {
-            Some(credential) if credential == self.server.app => Caller::App,
+            Some(credential) if same_credential(credential, &self.server.app) => Caller::App,
             Some(credential) => self.server.speakers.speaker(credential).map_or(Caller::Nobody, Caller::Session),
             None => Caller::Nobody,
         }

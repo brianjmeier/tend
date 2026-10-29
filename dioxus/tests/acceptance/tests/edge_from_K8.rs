@@ -30,7 +30,7 @@ impl Harness for Noting {
             socket: install.socket,
             machine: format!("{:?}", fakes.machine),
         });
-        Box::pin(async { DaemonHandle(Box::new(())) })
+        Box::pin(async { DaemonHandle { running: Box::new(()), app: "noting".to_owned() } })
     }
 }
 

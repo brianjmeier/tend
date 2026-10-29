@@ -328,6 +328,10 @@ impl Files for MemFiles {
         futures::future::ready(self.write(p, b)).boxed()
     }
 
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        futures::future::ready(self.write(p, b)).boxed()
+    }
+
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         let entries = lock(&self.entries);
         let listed = match entries.get(p) {

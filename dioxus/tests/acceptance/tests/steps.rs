@@ -14,7 +14,7 @@ struct Idle;
 
 impl Harness for Idle {
     fn compose(&self, _: World, _: Install, _: Fakes) -> BoxFuture<'_, DaemonHandle> {
-        async { DaemonHandle(Box::new(())) }.boxed()
+        async { DaemonHandle { running: Box::new(()), app: "idle".to_owned() } }.boxed()
     }
 }
 

@@ -22,7 +22,7 @@ use tend_sdk::{Admit, Answer, Caller, Judge, Listed, McpTools, Scarf, SessionId,
 use tend_serve::{BuildId, ServeFault, Server};
 use tend_wire::r#gen::{permissions, sessions as wire};
 use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId};
-use tend_world::{Install, MachineId, World};
+use tend_world::{Files, Install, MachineId, World};
 use tokio::task::JoinHandle;
 
 use crate::sessions::Sessions;
@@ -58,30 +58,43 @@ pub enum ComposeFault {
     Stopped(String),
     #[error("the rule table is refused: {}", .0.why)]
     Rules(Refusal),
-    #[error("cannot write the app's credential: {0}")]
+    #[error("the app's credential: {0}")]
     Credential(std::io::Error),
 }
 
-/// The file beside the daemon's socket that holds the credential the person's app sends.
-/// shortcut: a file any process of the person can read, until A6's connect hands the app its
-/// credential when it starts the daemon.
-pub const APP_CREDENTIAL: &str = "app-credential";
+/// Where the daemon on `install` keeps the credential the person's app sends: a file only the
+/// person can read (`0600`), in a folder beside the socket only the person can open (`0700`). It is
+/// minted fresh at each compose and removed when the daemon stops.
+/// shortcut: any process of the person can still read it, until A6's connect hands the app its
+/// credential when it starts the daemon and no file holds it.
+pub fn app_credential(install: &Install) -> PathBuf {
+    install.socket.with_file_name("credentials").join("app")
+}
 
-/// A composed daemon, serving on its install's socket. Dropping it stops serving.
+/// A composed daemon, serving on its install's socket. Dropping it stops serving; stopping it
+/// through `run` also removes the app's credential.
 pub struct Daemon {
     serving: JoinHandle<Result<(), ServeFault>>,
+    files: Arc<dyn Files>,
+    credential: PathBuf,
 }
 
 impl Daemon {
-    /// Serves until the socket fails.
+    /// Serves until the socket fails or `stop` resolves, then removes the app's credential.
     ///
     /// # Errors
-    /// The socket's fault, or the serving task's end.
-    pub async fn run(mut self) -> Result<(), ComposeFault> {
-        match (&mut self.serving).await {
-            Ok(served) => Ok(served?),
-            Err(error) => Err(ComposeFault::Stopped(error.to_string())),
-        }
+    /// The socket's fault, the serving task's end, or a credential that cannot be removed.
+    pub async fn run(mut self, stop: impl Future<Output = ()>) -> Result<(), ComposeFault> {
+        let served = tokio::select! {
+            served = &mut self.serving => match served {
+                Ok(served) => served.map_err(ComposeFault::from),
+                Err(error) => Err(ComposeFault::Stopped(error.to_string())),
+            },
+            () = stop => Ok(()),
+        };
+        self.serving.abort();
+        let removed = self.files.remove(&self.credential).await.map_err(ComposeFault::Credential);
+        served.and(removed)
     }
 }
 
@@ -98,7 +111,9 @@ impl Drop for Daemon {
 /// The app's credential cannot be written, or the socket cannot be bound.
 pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon, ComposeFault> {
     let app = w.ids.mint().to_string();
-    w.files.write_atomic(&install.socket.with_file_name(APP_CREDENTIAL), app.clone().into()).await.map_err(ComposeFault::Credential)?;
+    let credential = app_credential(&install);
+    w.files.write_private(&credential, app.clone().into()).await.map_err(ComposeFault::Credential)?;
+    let files = w.files.clone();
     let tools = tools_of(&parts.toolsets);
     let sessions = Sessions::new(w.clone(), &install, &parts);
     let ports = Ports { admit: parts.admit, judge: parts.judge, sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
@@ -135,7 +150,7 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         Some(Ok(())) => return Err(ComposeFault::Stopped("the server ended as it started".to_owned())),
         None => {}
     }
-    Ok(Daemon { serving: tokio::spawn(serving) })
+    Ok(Daemon { serving: tokio::spawn(serving), files, credential })
 }
 
 fn unwired(what: &str) -> Refusal {
@@ -186,5 +201,39 @@ impl Verbs for Unwired {
             Verb::Monitor(_) => "a monitor waits on D23",
         };
         futures::future::ready(Answer::Refused(unwired(owner))).boxed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use tend_programs::{Capabilities, FakeProgram};
+    use tend_repo::FakeRepo;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn each_start_writes_a_fresh_app_credential_and_a_stop_removes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = World::fake();
+        let install = Install::under(dir.path());
+        let compose_once = || {
+            let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
+            let parts =
+                tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default())).unwrap();
+            compose(fake.world.clone(), install.clone(), parts)
+        };
+        let credential = app_credential(&install);
+
+        let first = compose_once().await.unwrap();
+        let minted = fake.world.files.read(&credential).await.unwrap();
+        first.run(async {}).await.unwrap();
+        assert_eq!(fake.world.files.read(&credential).await.unwrap_err().kind(), std::io::ErrorKind::NotFound, "a stopped daemon left its credential");
+
+        std::fs::remove_file(&install.socket).unwrap();
+        let second = compose_once().await.unwrap();
+        assert_ne!(fake.world.files.read(&credential).await.unwrap(), minted, "a start reused the last start's credential");
+        drop(second);
     }
 }

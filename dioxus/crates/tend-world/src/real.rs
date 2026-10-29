@@ -2,6 +2,7 @@
 //! and opens connections; everything else receives these through `World`.
 
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
@@ -174,6 +175,48 @@ struct RealFiles {
     written: AtomicU64,
 }
 
+/// Who may read a written file: anyone the person's umask lets, or its owner alone (the file
+/// `0600` inside a `0700` folder).
+#[derive(Clone, Copy)]
+enum Access {
+    Shared,
+    Owner,
+}
+
+impl RealFiles {
+    /// Writes a draft beside `p` and renames it over `p`, so a reader sees the whole file or the old one.
+    fn write(&self, p: &Path, b: Bytes, access: Access) -> impl Future<Output = io::Result<()>> + use<> {
+        let p = p.to_path_buf();
+        let n = self.written.fetch_add(1, Ordering::Relaxed);
+        async move {
+            let parent = p.parent().ok_or_else(|| io::Error::other(format!("{} has no folder", p.display())))?;
+            tokio::fs::create_dir_all(parent).await?;
+            if let Access::Owner = access {
+                tokio::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700)).await?;
+            }
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let draft = parent.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
+            let written = async {
+                let mut open = tokio::fs::OpenOptions::new();
+                open.write(true).create_new(true);
+                if let Access::Owner = access {
+                    open.mode(0o600);
+                }
+                let mut file = open.open(&draft).await?;
+                file.write_all(&b).await?;
+                file.flush().await?;
+                drop(file);
+                tokio::fs::rename(&draft, &p).await
+            }
+            .await;
+            if written.is_err() {
+                let _ = tokio::fs::remove_file(&draft).await;
+            }
+            written
+        }
+    }
+}
+
 async fn remove(p: PathBuf) -> io::Result<()> {
     let removed = match tokio::fs::symlink_metadata(&p).await {
         Ok(meta) if meta.is_dir() => tokio::fs::remove_dir_all(&p).await,
@@ -193,24 +236,11 @@ impl Files for RealFiles {
     }
 
     fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
-        let p = p.to_path_buf();
-        let n = self.written.fetch_add(1, Ordering::Relaxed);
-        async move {
-            let parent = p.parent().ok_or_else(|| io::Error::other(format!("{} has no folder", p.display())))?;
-            tokio::fs::create_dir_all(parent).await?;
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            let draft = parent.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
-            let written = async {
-                tokio::fs::write(&draft, &b).await?;
-                tokio::fs::rename(&draft, &p).await
-            }
-            .await;
-            if written.is_err() {
-                let _ = tokio::fs::remove_file(&draft).await;
-            }
-            written
-        }
-        .boxed()
+        self.write(p, b, Access::Shared).boxed()
+    }
+
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.write(p, b, Access::Owner).boxed()
     }
 
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {

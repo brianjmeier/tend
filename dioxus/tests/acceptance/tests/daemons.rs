@@ -66,7 +66,7 @@ impl Harness for OneSessionEach {
             };
             let running = fakes.program.launch(plan).await.unwrap();
             self.said.lock().unwrap().push(format!("{machine} up"));
-            DaemonHandle(Box::new((running, Stops { machine, said: self.said.clone() })))
+            DaemonHandle { running: Box::new((running, Stops { machine, said: self.said.clone() })), app: "one-session-each".to_owned() }
         }
         .boxed()
     }

@@ -17,6 +17,7 @@ hyper-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+subtle.workspace = true
 tend-sdk.workspace = true
 tend-wire.workspace = true
 thiserror.workspace = true

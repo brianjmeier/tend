@@ -11,7 +11,7 @@ use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_programs::{Credential, Guidance, Hook, LaunchPlan, LaunchRefusal, McpServer, Program, Route, Running, Skill, TurnEvent, TurnEvents};
 use tend_sdk::{Caller, Roster, RosterEntry, SessionLookup, SessionRef};
-use tend_serve::{Snapshot, Speakers};
+use tend_serve::{Snapshot, Speakers, same_credential};
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, Turns, When};
 use tend_wire::r#gen::types::{
     ConversationPromptAnswer, ConversationPromptTurn, ConversationRecallAnswer, ConversationWithdrawn, SessionsAbortInput, SessionsPromptInput,
@@ -247,7 +247,7 @@ async fn follow(sessions: Weak<Sessions>, mut events: futures::stream::BoxStream
 
 impl Speakers for Sessions {
     fn speaker(&self, credential: &str) -> Option<SessionId> {
-        lock(&self.live).iter().find(|(_, live)| live.credential == credential).map(|(id, _)| id.clone())
+        lock(&self.live).iter().find(|(_, live)| same_credential(credential, &live.credential)).map(|(id, _)| id.clone())
     }
 }
 

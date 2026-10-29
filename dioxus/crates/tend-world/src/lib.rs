@@ -214,6 +214,9 @@ pub trait Files: Send + Sync {
     fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>>;
     /// Writes the whole file or nothing, creating missing parent folders.
     fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>;
+    /// As `write_atomic`, readable only by the person: the file readable and writable by its owner
+    /// alone, inside a folder only its owner can open.
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>;
     /// The entries directly inside a folder, sorted.
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>>;
     fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>>;

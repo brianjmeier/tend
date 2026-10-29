@@ -28,8 +28,10 @@ impl Harness for R2 {
         async move {
             let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), Arc::new(fakes.repo))
                 .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
-            let daemon = tend_daemon::compose(w, install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));
-            DaemonHandle(Box::new(daemon))
+            let credential = tend_daemon::app_credential(&install);
+            let daemon = tend_daemon::compose(w.clone(), install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));
+            let app = w.files.read(&credential).await.unwrap_or_else(|error| panic!("R2 wrote no app credential at {}: {error}", credential.display()));
+            DaemonHandle { running: Box::new(daemon), app: String::from_utf8_lossy(&app).into_owned() }
         }
         .boxed()
     }

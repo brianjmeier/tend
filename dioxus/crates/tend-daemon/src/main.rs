@@ -40,8 +40,22 @@ fn run(args: &Args) -> Result<(), String> {
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");
-        daemon.run().await.map_err(|error| error.to_string())
+        daemon.run(stopped()).await.map_err(|error| error.to_string())
     })
+}
+
+/// Resolves when the person or the system asks the daemon to stop (SIGINT or SIGTERM). A daemon
+/// that cannot watch for them serves until it is killed, and leaves its app's credential behind.
+async fn stopped() {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut interrupt), Ok(mut terminate)) = (signal(SignalKind::interrupt()), signal(SignalKind::terminate())) else {
+        tracing::error!("tend-daemon: cannot watch for a stop signal; the app's credential stays until the next start");
+        return std::future::pending().await;
+    };
+    tokio::select! {
+        _ = interrupt.recv() => {}
+        _ = terminate.recv() => {}
+    }
 }
 
 /// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands, and no repository
