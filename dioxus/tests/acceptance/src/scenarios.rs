@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tend_programs::{Resume, Step};
+use tend_programs::record::Traffic;
+use tend_programs::{LaunchPlan, Program, ProgramEvent, Resume, Step};
 use tend_repo::{Remote, Repo};
 use tend_wire::r#gen::sessions;
 use tend_wire::r#gen::types::{SessionsAwaitInputSessionUntil as Until, SessionsShowInput};
@@ -133,12 +134,21 @@ fn handover_mid_turn<'d>(d: &'d mut Daemons<'_>) -> BoxFuture<'d, ()> {
         d.program(0).play(vec![Step::Run("make build".to_owned())]);
         steps::prompt(&person, &s, "build the refund step").await;
         steps::until(&person, &s, Until::Running).await;
-        let launched = d.program(0).launches().len();
+        let program = d.program(0);
+        let launched = program.launches().len();
+        let said: Vec<ProgramEvent> = program
+            .traffic()
+            .iter()
+            .flat_map(|traffic| match traffic {
+                Traffic::Received(message) => program.translate(message),
+                Traffic::Sent(_) => Vec::new(),
+            })
+            .collect();
         steps::hand_over(d, 0).await;
         steps::until(&person, &s, Until::Running).await;
         let relaunched = d.program(0).launches().split_off(launched);
-        let resumed = matches!(relaunched.as_slice(), [again] if matches!(again.resume, Some(Resume::Continue(_))));
-        assert!(resumed, "the new daemon relaunches the session once, on its own conversation: {relaunched:?}");
+        let resumed = matches!(relaunched.as_slice(), [LaunchPlan { resume: Some(Resume::Continue(token)), .. }] if said.contains(&ProgramEvent::Resumable(token.clone())));
+        assert!(resumed, "the new daemon relaunches the session once, on the conversation its program named: {relaunched:?}");
         assert_eq!(steps::logged(d, 0).await, (1, 0), "the cut-off work logs one warning and no error");
     }
     .boxed()
