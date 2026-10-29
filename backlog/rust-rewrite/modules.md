@@ -559,7 +559,7 @@ pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher
 
 #### C4 `boundaries` · core · S · wave 0a
 
-The checks that keep the shape: a scarf depends on `tend-sdk` and tool crates, never on another scarf; a tool never depends on a scarf; a change to `scarves/**` or `tools/**` touches no core crate (the daemon root R2 excepted, where a new scarf is listed); core names no product or workflow word; adapters are reached only from a root; only `adapters/git` runs `git push`. Wave 0 also fixes `[workspace.dependencies]`: every third-party crate and its version, so no builder adds one.
+The checks that keep the shape: a scarf depends on `tend-sdk` and tool crates, never on another scarf; a tool never depends on a scarf; a change to `scarves/**` or `tools/**` touches no core crate (the daemon root R2 excepted, where a new scarf is listed); core names no product or workflow word; adapters are reached only from a root, and from a core crate's tests on the adapter of a port it uses; only `adapters/git` runs `git push`. Wave 0 also fixes `[workspace.dependencies]`: every third-party crate and its version, so no builder adds one.
 
 ```rust
 cargo xtask boundaries          // cargo metadata: dependency rules below
@@ -2217,7 +2217,7 @@ dioxus/
 - a crate under `tools/` depends on a scarf, or on anything but `tend-sdk` and other crates under `tools/`;
 - `tend-sdk` depends on anything but `tend-wire` and `tend-world`;
 - a crate under `adapters/` depends on anything but its port crate and `tend-world`;
-- anything but `tend-daemon` depends on a scarf, a tool or an adapter crate (scarves on tools excepted), or anything but `tend-app` depends on `tend-view`'s app-only parts;
+- anything but `tend-daemon` depends on a scarf, a tool or an adapter crate (scarves on tools excepted, and a core crate's `[dev-dependencies]` naming the adapter of a port it uses, so its tests run once on the real adapter, as D15's on P6 git), or anything but `tend-app` depends on `tend-view`'s app-only parts;
 - a core crate depends on `tend-app`;
 - any crate but `adapters/git` runs `git push` (the one push path);
 - anything depends on `tests/acceptance`, which may itself depend on `tend-daemon` and every fake;
@@ -2293,9 +2293,9 @@ Interface you build:
     pub async fn held(&self) -> Vec<HeldWorktree>;   // read from the repositories, never stored
   }
   CheckoutRefusal::{BranchHeld { by: SessionId }, NotManaged(Remote), Repo(RepoFault)}
-You may depend on: C3 world, C7 Repo port (FakeRepo), P6 git for one
-  integrated lane. Keep no state: a worktree's path names its owner, and the
-  session's record (D11) keeps the holding.
+You may depend on: C3 world, C7 Repo port (FakeRepo), P6 git as a
+  dev-dependency for one integrated lane. Keep no state: a worktree's path
+  names its owner, and the session's record (D11) keeps the holding.
 Ports from TS: lib/workspace-checkout.ts:54, lib/clone-disposal.ts,
   clone-retention.ts, clone-services.ts, clone-transfer.ts,
   lib/managed-workspaces.ts ·

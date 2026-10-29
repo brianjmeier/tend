@@ -48,6 +48,8 @@ pub enum On {
 #[derive(Debug, Clone)]
 pub struct Dep {
     pub key: String,
+    /// Named under `[dev-dependencies]`: only the member's own tests build it.
+    pub dev: bool,
     pub on: On,
 }
 
@@ -127,11 +129,12 @@ fn member_dirs(root: &Path, patterns: &[Value]) -> Vec<PathBuf> {
     dirs
 }
 
-fn dependency_tables(manifest: &Table) -> Vec<&Table> {
-    const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
-    let mut tables: Vec<&Table> = SECTIONS.iter().filter_map(|s| manifest.get(*s).and_then(Value::as_table)).collect();
+/// Each dependency table, with whether it is `[dev-dependencies]`.
+fn dependency_tables(manifest: &Table) -> Vec<(bool, &Table)> {
+    const SECTIONS: [(&str, bool); 3] = [("dependencies", false), ("dev-dependencies", true), ("build-dependencies", false)];
+    let mut tables: Vec<(bool, &Table)> = SECTIONS.iter().filter_map(|&(s, dev)| manifest.get(s).and_then(Value::as_table).map(|t| (dev, t))).collect();
     for target in manifest.get("target").and_then(Value::as_table).into_iter().flat_map(Table::values) {
-        tables.extend(SECTIONS.iter().filter_map(|s| target.get(*s).and_then(Value::as_table)));
+        tables.extend(SECTIONS.iter().filter_map(|&(s, dev)| target.get(s).and_then(Value::as_table).map(|t| (dev, t))));
     }
     tables
 }
@@ -148,8 +151,8 @@ pub fn load(root: &Path) -> Result<Workspace, String> {
         let name = member.get("package").and_then(|p| p.get("name")).and_then(Value::as_str).unwrap_or_default().to_owned();
         let deps = dependency_tables(&member)
             .into_iter()
-            .flat_map(|table| table.iter())
-            .map(|(key, spec)| Dep { key: key.clone(), on: resolve(root, &dir, key, spec, &shared) })
+            .flat_map(|(dev, table)| table.iter().map(move |(key, spec)| (dev, key, spec)))
+            .map(|(dev, key, spec)| Dep { key: key.clone(), dev, on: resolve(root, &dir, key, spec, &shared) })
             .collect();
         let dir = relative(root, &dir);
         members.push(Member { name, kind: kind_of(&dir), dir, deps });

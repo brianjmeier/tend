@@ -122,6 +122,9 @@ fn a_third_party_crate_outside_the_workspace_dependencies_fails_boundaries() {
     assert!(found.iter().all(|f| f.contains("is not in [workspace.dependencies]")));
 }
 
+const ONLY_THE_DAEMON_ON_AN_ADAPTER: &str =
+    "only tend-daemon (R2) depends on an adapter; a core crate's [dev-dependencies] may name the adapter of a port it uses";
+
 #[test]
 fn an_adapter_is_reached_only_from_the_daemon_root_and_depends_only_on_port_crates_and_tend_world() {
     let to_git = "git = { path = \"../../adapters/git\" }";
@@ -138,9 +141,37 @@ fn an_adapter_is_reached_only_from_the_daemon_root_and_depends_only_on_port_crat
     assert_eq!(
         found,
         vec![
-            "crates/tend-app depends on adapters/git: only tend-daemon (R2) depends on a scarf, a tool or an adapter".to_owned(),
-            "crates/tend-sessions depends on adapters/git: only tend-daemon (R2) depends on a scarf, a tool or an adapter".to_owned(),
+            format!("crates/tend-app depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
+            format!("crates/tend-sessions depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
             "adapters/zellij depends on crates/tend-wire: an adapter depends only on its port crate and tend-world".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_core_crates_tests_may_run_on_the_adapter_of_a_port_it_uses_and_nothing_else_reaches_an_adapter() {
+    let root = ROOT.replace("\"scarves/*\"]", "\"scarves/*\", \"tests/acceptance\"]");
+    let tests_on = |deps: &str, dev_deps: &str| format!("{deps}\n\n[dev-dependencies]\n{dev_deps}");
+    let (repo, git) = ("tend-repo = { path = \"../tend-repo\" }", "git = { path = \"../../adapters/git\" }");
+    let found = boundaries_of(&[
+        ("Cargo.toml", root),
+        ("crates/tend-repo/Cargo.toml", package("tend-repo", "")),
+        ("crates/tend-terminal/Cargo.toml", package("tend-terminal", "")),
+        ("adapters/git/Cargo.toml", package("git", "tend-repo = { path = \"../../crates/tend-repo\" }")),
+        ("adapters/zellij/Cargo.toml", package("zellij", "tend-terminal = { path = \"../../crates/tend-terminal\" }")),
+        ("crates/tend-worktrees/Cargo.toml", package("tend-worktrees", &tests_on(repo, git))),
+        ("crates/tend-sessions/Cargo.toml", package("tend-sessions", &format!("{repo}\n{git}"))),
+        ("crates/tend-mail/Cargo.toml", package("tend-mail", &tests_on(repo, "zellij = { path = \"../../adapters/zellij\" }"))),
+        ("crates/tend-files/Cargo.toml", package("tend-files", &tests_on("", &format!("{repo}\n{git}")))),
+        ("tests/acceptance/Cargo.toml", package("acceptance", &tests_on("tend-repo = { path = \"../../crates/tend-repo\" }", git))),
+    ]);
+    assert_eq!(
+        found,
+        [
+            format!("crates/tend-files depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
+            format!("crates/tend-mail depends on adapters/zellij: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
+            format!("crates/tend-sessions depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
+            format!("tests/acceptance depends on adapters/git: {ONLY_THE_DAEMON_ON_AN_ADAPTER}"),
         ]
     );
 }
