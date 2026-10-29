@@ -1,0 +1,111 @@
+//! Pi's `--mode rpc` events, one line at a time, as semantic events. Each line is read on its own:
+//! an item is named by what the line carries (an assistant message's `responseId` or `timestamp`, a
+//! tool execution's `toolCallId`), never by what came before.
+
+use serde_json::{Map, Value};
+use tend_programs::{ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, WindowName};
+
+/// The name Tend's MCP server has in Pi, so its tools are `mcp__tend__<tool>`.
+pub(crate) const SERVER: &str = "tend";
+pub(crate) const TOOL_PREFIX: &str = "mcp__tend__";
+
+/// How the add-on's refusal starts, so a blocked command reads as blocked.
+pub(crate) const GATE_SAYS: &str = "Tend's gate";
+
+/// The window LiteLLM's spent budget is marked on, as today's TS names it.
+const BUDGET: &str = "budget";
+
+pub(crate) fn translate(line: &str) -> Vec<ProgramEvent> {
+    let Ok(Value::Object(frame)) = serde_json::from_str::<Value>(line) else {
+        return Vec::new();
+    };
+    match text(&frame, "type") {
+        Some("agent_start") => vec![ProgramEvent::TurnStarted],
+        Some("agent_settled") => vec![ProgramEvent::TurnEnded],
+        Some("compaction_end") => vec![ProgramEvent::SessionReset],
+        Some("message_end") => frame.get("message").and_then(Value::as_object).map(message).unwrap_or_default(),
+        Some("tool_execution_start") if !nested(&frame) => opened(&frame).into_iter().collect(),
+        Some("tool_execution_end") if !nested(&frame) => closed(&frame).into_iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn text<'a>(frame: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    frame.get(key).and_then(Value::as_str)
+}
+
+/// A call another tool made (a codemode script's) reaches only that tool, never the transcript.
+fn nested(frame: &Map<String, Value>) -> bool {
+    frame.contains_key("parentToolCallId")
+}
+
+/// An assistant message, once Pi has it whole: its words, what it used, and why the model would not
+/// answer when it stopped on an error.
+fn message(message: &Map<String, Value>) -> Vec<ProgramEvent> {
+    if text(message, "role") != Some("assistant") {
+        return Vec::new();
+    }
+    let mut events = Vec::new();
+    let blocks = message.get("content").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let said: Vec<&str> =
+        blocks.iter().filter(|block| block.get("type").and_then(Value::as_str) == Some("text")).filter_map(|block| block.get("text")?.as_str()).collect();
+    let named = text(message, "responseId").map(str::to_owned).or_else(|| message.get("timestamp").and_then(Value::as_u64).map(|at| at.to_string()));
+    if let (false, Some(name)) = (said.is_empty(), named) {
+        let item = ItemRef(name);
+        events.push(ProgramEvent::ItemOpened { item: item.clone(), kind: ItemKind::Message });
+        events.push(ProgramEvent::TextDelta { item: item.clone(), text: said.concat() });
+        events.push(ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done });
+    }
+    let usage = message.get("usage");
+    let count = |key: &str| usage.and_then(|usage| usage.get(key)).and_then(Value::as_u64);
+    if let (Some(input_tokens), Some(output_tokens)) = (count("input"), count("output")) {
+        events.push(ProgramEvent::Usage { input_tokens, output_tokens });
+    }
+    if text(message, "stopReason") == Some("error") {
+        events.extend(refusal_of(text(message, "errorMessage").unwrap_or_default()).map(ProgramEvent::ModelRefused));
+    }
+    events
+}
+
+/// Whether `error` starts with the status `code` as a word of its own.
+fn starts_with_status(error: &str, code: &str) -> bool {
+    error.strip_prefix(code).is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
+/// Why the model would not answer, by the error Pi's provider gave (d711ea5a8, UPK-202): a 401 or
+/// an expired key is a sign-out; LiteLLM's budget 429 spends the budget window and any other 429 is
+/// a rate limit; a content filter refuses the request. Anything else is no refusal Tend acts on.
+pub(crate) fn refusal_of(error: &str) -> Option<ModelRefusal> {
+    if starts_with_status(error, "401") || error.to_lowercase().starts_with("your authentication token has expired") {
+        return Some(ModelRefusal::SignedOut);
+    }
+    if starts_with_status(error, "429") {
+        let spent = error.contains("ExceededBudget") || error.contains("Budget has been exceeded");
+        let window = WindowName::parse(BUDGET).unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"));
+        return Some(if spent { ModelRefusal::Spent { window, resets: None } } else { ModelRefusal::RateLimited { resets: None } });
+    }
+    error.ends_with("finish_reason: content_filter").then_some(ModelRefusal::ContentRefused)
+}
+
+fn opened(frame: &Map<String, Value>) -> Option<ProgramEvent> {
+    let item = ItemRef(text(frame, "toolCallId")?.to_owned());
+    let name = text(frame, "toolName")?;
+    let args = frame.get("args").cloned().unwrap_or(Value::Null);
+    let kind = if name.starts_with(TOOL_PREFIX) {
+        ItemKind::Tool { tool: name.to_owned() }
+    } else {
+        let line = args.get("command").and_then(Value::as_str).map_or_else(|| format!("{name} {args}"), str::to_owned);
+        ItemKind::Command { line }
+    };
+    Some(ProgramEvent::ItemOpened { item, kind })
+}
+
+fn closed(frame: &Map<String, Value>) -> Option<ProgramEvent> {
+    let item = ItemRef(text(frame, "toolCallId")?.to_owned());
+    let content = frame.get("result").and_then(|result| result.get("content")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let said = content.iter().filter_map(|block| block.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n");
+    let errored = frame.get("isError").and_then(Value::as_bool) == Some(true);
+    // shortcut: a block is told apart by the add-on's own wording in the result, until a recorded run shows Pi's exact shape.
+    let outcome = if errored && said.contains(GATE_SAYS) { ItemOutcome::Blocked { why: said } } else { ItemOutcome::Done };
+    Some(ProgramEvent::ItemClosed { item, outcome })
+}
