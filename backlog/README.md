@@ -400,6 +400,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-245 — A ladder can serve "every station no other ladder names", so workflow stations keep a fallback when the setup is re-applied](upkeep/issues/245-a-ladder-serves-the-rest.md) | bug | done |
 | [UPK-246 — PRs: a review filed at a head the author force-pushed away reviews again, and a review GitHub refuses is told to the lead once](upkeep/issues/246-a-review-at-a-gone-head-reviews-again.md) | bug | done |
 | [UPK-247 — PRs: a reload never leaves a red line on a row, and a card refusal clears once the card is drawn](upkeep/issues/247-a-reload-is-not-a-red-line-on-a-pr.md) | bug | done |
+| [UPK-248 — Upkeep's writeSpec answers as soon as the spec is saved, not after every queued builder has started](upkeep/issues/248-keeper-actions-answer-before-their-follow-up.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

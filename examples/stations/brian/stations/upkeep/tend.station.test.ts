@@ -181,10 +181,16 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
   } as unknown as Tend<UpkeepDraw, WorkerCard>
   let stop = new AbortController()
   const ctx = (caller: ActionProps["caller"], from?: { page: string }): ActionProps => ({ ...(from === undefined ? {} : { from }), machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, signal: stop.signal, caller, agentChoice: { kind: "not-requested" }, checked: null })
-  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, from?: { page: string }) => {
+  const drain = async () => { while (managed.length > 0) await managed.shift() }
+  const call = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, from?: { page: string }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve(action.run(tend, input as never, ctx(caller, from)))
+  }
+  const invoke = async (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, from?: { page: string }) => {
+    const answer = await call(name, input, caller, from)
+    await drain()
+    return answer
   }
   const as = (sessionId: string): ActionProps["caller"] => agentCaller(sessionId)
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
@@ -196,8 +202,8 @@ const fixture = (seams: { asks: boolean; buildersAtOnce?: number } = { asks: tru
   const tierOf = (id: string) => lastDraw().tiers.find((tier) => tier.cases.some((drawn) => drawn.id === id))?.label
   const spec = { report: "R-1", title: "Push on an ADR question refused although Brian pressed it", problem: "p", cause: "c", change: "ch", tests: "t", size: "reload" }
   return {
-    station, reactivate: () => { station = make() }, kit, mail, rested, archived, onDisk, keeps, prepared, invoke,
-    drain: async () => { while (managed.length > 0) await managed.shift() }, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
+    station, reactivate: () => { station = make() }, kit, mail, rested, archived, onDisk, keeps, prepared, invoke, call,
+    drain, as, loop, heard, keeper, builders, wordsTo, lastDraw, tierOf, spec,
     answer: (id: string, text: string) => {
       const asked = mail.filter((sent) => sent.id === id).at(-1)?.body ?? "nothing asked"
       transcripts.set(id, { status: "idle", items: [{ item: { role: "agent", parts: [{ kind: "text", text: "An old final message." }] } }, { item: { role: "user", parts: [{ kind: "text", text: asked }] } }, { item: { role: "agent", parts: [{ kind: "text", text }] } }] })
@@ -1381,7 +1387,7 @@ const stoppedAfterSpawn = async (stopping: (f: ReturnType<typeof fixture>, stop:
   const { f, builder } = await twoSpecced()
   f.holdNextSpawn()
   const stop = f.stoppable()
-  const landing = f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
+  const landing = f.call("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
   await f.spawnHeld()
   f.releaseSpawn()
   await new Promise((resolve) => setImmediate(resolve))
@@ -1392,19 +1398,18 @@ const stoppedAfterSpawn = async (stopping: (f: ReturnType<typeof fixture>, stop:
   return f
 }
 
-test("a landed call stopped while it starts the next builder returns at once, records no half-started builder, and leaves no unrecorded builder alive", async () => {
+test("a landed call stopped while it starts the next builder answers at once, and the builder it spawned is recorded once, never left unrecorded", async () => {
   const { f, builder } = await twoSpecced()
   f.holdNextSpawn()
   const stop = f.stoppable()
-  const landing = f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
+  const landing = f.call("landed", { commit: "abc1234def", size: "reload" }, f.as(builder)).then(() => "answered", (error: unknown) => `refused: ${(error as Error).message}`)
   await f.spawnHeld()
   stop.abort(new Error("the activation retired"))
-  expect(await within100ms(landing)).toStartWith("refused: ")
+  expect(await within100ms(landing)).toBe("answered")
   f.releaseSpawn()
   await f.drain()
   await settled()
   expect(caseOnDisk(f, "R-1").phase).not.toBe("building")
-  expect(caseOnDisk(f, "R-2")).toMatchObject({ phase: "queued", builder: null })
   f.stoppable()
   await f.loop()
   const live = liveBuildersOf(f, "R-2")
@@ -1455,4 +1460,62 @@ test("the clone sweep runs at most once every ten minutes", async () => {
   f.later(1)
   await f.loop()
   expect(f.archived).toEqual([builder])
+})
+
+test("writeSpec answers as soon as the spec is saved, though its builder never finishes starting", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.holdNextSpawn()
+  const writing = f.call("writeSpec", f.spec, f.as(keeper))
+  await f.spawnHeld()
+  expect(await within100ms(writing)).toEqual({ report: "R-1", queued: true })
+  expect(caseOnDisk(f, "R-1")).toMatchObject({ phase: "queued", builder: null })
+  f.releaseSpawn()
+  await f.drain()
+})
+
+test("writeSpec stopped while its builder starts still answers, and the next pass starts the builder", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.holdNextSpawn()
+  const stop = f.stoppable()
+  const writing = f.call("writeSpec", f.spec, f.as(keeper)).then((answer) => answer, (error: unknown) => `refused: ${(error as Error).message}`)
+  await f.spawnHeld()
+  stop.abort(new Error("the upkeep loop pass has run for 10 minutes"))
+  expect(await within100ms(writing)).toEqual({ report: "R-1", queued: true })
+  f.releaseSpawn()
+  await f.drain()
+  await settled()
+  f.stoppable()
+  await f.loop()
+  const live = liveBuildersOf(f, "R-1")
+  expect(live).toHaveLength(1)
+  expect(caseOnDisk(f, "R-1")).toMatchObject({ phase: "building", builder: live[0]!.id })
+})
+
+test("a builder start that fails after writeSpec answered is recorded on the case", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  f.failSpawns(1)
+  expect(await f.invoke("writeSpec", f.spec, f.as(keeper))).toEqual({ report: "R-1", queued: true })
+  await f.drain()
+  expect(f.builders()).toHaveLength(0)
+  expect(f.lastDraw().tiers.find((tier) => tier.phase === "queued")!.cases[0]!.meta).toContain("no builder could start: No uplifter could start on Claude Code · claude-opus-5-5: no room")
+})
+
+test("a second spec for a case already building says the spec on record is the one being built", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  await f.loop()
+  const keeper = f.keeper().id
+  await f.invoke("writeSpec", f.spec, f.as(keeper))
+  await f.drain()
+  f.later(60_000)
+  await expect(f.invoke("writeSpec", f.spec, f.as(keeper))).rejects.toThrow("R-1 is already building on the spec you wrote at 12:00 UTC")
 })

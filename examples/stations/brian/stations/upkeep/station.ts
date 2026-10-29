@@ -614,6 +614,14 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     return value
   }
 
+  const afterAnswer = (tend: Tend<UpkeepDraw, WorkerCard>, action: string, work: () => Promise<void>): void => {
+    const stop = stopOf()
+    const done = work().then(() => draw(tend)).catch((error: unknown) => {
+      if (!stop.aborted) console.error(`[upkeep] ${action}: its follow-up failed after it answered:`, error)
+    })
+    if (typeof tend.manage === "function") void Promise.resolve(tend.manage(() => ({ result: done, teardown: () => done }))).catch(() => undefined)
+  }
+
   return defineWorkerStation<UpkeepDraw, WorkerCard>(delegation, {
     id: stationId,
     title: "Upkeep",
@@ -681,7 +689,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = merged(standing, input.report, input.into)
             return { next: made.state, value: made.held }
           })
-          await restBuilder(tend as UpkeepTend, joined)
+          afterAnswer(tend, "merge", () => restBuilder(tend as UpkeepTend, joined))
           return { report: joined.id, joined: input.into }
         },
       },
@@ -745,8 +753,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const written = specWritten(standing, input.report, input.title, spec, now())
             return { next: written.state, value: written.held }
           })
-          await startBuilders(tend as UpkeepTend, ctx)
-          await draw(tend)
+          afterAnswer(tend, "writeSpec", () => startBuilders(tend as UpkeepTend, ctx))
           return { report: queued.id, queued: true }
         },
       },
@@ -760,8 +767,10 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = dismissed(standing, caseNamed(standing, input.report), "keeper", input.reason)
             return { next: made.state, value: made.held }
           })
-          await restBuilder(tend as UpkeepTend, closed)
-          await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
+          afterAnswer(tend, "notTend", async () => {
+            await restBuilder(tend as UpkeepTend, closed)
+            await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
+          })
           return { report: closed.id, closed: true }
         },
       },
@@ -774,7 +783,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = held(standing, session, input.reason)
             return { next: made.state, value: made.held }
           })
-          await tellKeeper(tend as UpkeepTend, ctx, holdWords(holding, input.reason), [holding.id], newRequestId())
+          afterAnswer(tend, "hold", () => tellKeeper(tend as UpkeepTend, ctx, holdWords(holding, input.reason), [holding.id], newRequestId()))
           return { report: holding.id, waiting: "the keeper" }
         },
       },
@@ -786,9 +795,11 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
             const made = dismissed(standing, caseNamed(standing, input.report), "you", input.reason)
             return { next: made.state, value: made.held }
           })
-          if ((await upkeepFile.read()).keeper !== null) await tellKeeper(tend as UpkeepTend, ctx, dismissedWords(closed, input.reason), [], newRequestId())
-          await restBuilder(tend as UpkeepTend, closed)
-          await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
+          afterAnswer(tend, "dismiss", async () => {
+            if ((await upkeepFile.read()).keeper !== null) await tellKeeper(tend as UpkeepTend, ctx, dismissedWords(closed, input.reason), [], newRequestId())
+            await restBuilder(tend as UpkeepTend, closed)
+            await tellReporters(tend as UpkeepTend, closed, closedWords(closed, input.reason))
+          })
           return { report: closed.id, closed: true }
         },
       },
@@ -808,10 +819,11 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
           })
           const answer = { report: done.id, waiting: size === "reload" ? "nothing: you can stop" : "the next install: you can stop" }
           if (again) return answer
-          if (size === "reload") await tellReporters(tend as UpkeepTend, done, fixedWords(done, input.commit, size))
-          await tellKeeper(tend as UpkeepTend, ctx, landedKeeperWords(done, input.commit, size), [], `upkeep-landed-${done.id}-${input.commit}`)
-          await startBuilders(tend as UpkeepTend, ctx)
-          await draw(tend)
+          afterAnswer(tend, "landed", async () => {
+            if (size === "reload") await tellReporters(tend as UpkeepTend, done, fixedWords(done, input.commit, size))
+            await tellKeeper(tend as UpkeepTend, ctx, landedKeeperWords(done, input.commit, size), [], `upkeep-landed-${done.id}-${input.commit}`)
+            await startBuilders(tend as UpkeepTend, ctx)
+          })
           return answer
         },
       },

@@ -1,6 +1,7 @@
 import type { LogGroup, LogGroupListing, Report, ReportListing } from "tend"
 
 import { decoderRefusing } from "./file-decoder"
+import { clockOf } from "./lib/text"
 import type { StoredFile } from "./stored"
 
 export type Phase = "reading" | "asking" | "waiting" | "queued" | "building" | "installing" | "done" | "dismissed" | "joined"
@@ -126,6 +127,7 @@ export const keeperOnly = (state: State, sessionId: string): void => {
 
 export const keeperCase = (state: State, id: string): Case => {
   const held = caseNamed(state, id)
+  if (held.phase === "building" && held.queuedAt !== null) throw new Error(`${held.id} is already building on the spec you wrote at ${clockOf(held.queuedAt)}; it is not the keeper's to change.`)
   if (!KEEPERS.includes(held.phase)) throw new Error(`${held.id} is ${held.phase}; it is not the keeper's to change.`)
   return held
 }
