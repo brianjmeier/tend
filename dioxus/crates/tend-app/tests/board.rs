@@ -215,6 +215,22 @@ fn the_top_bar_counts_open_asks_and_working_agents_in_words() {
 }
 
 #[test]
+fn the_asks_count_is_a_press_that_opens_home_and_stands_out_only_while_asks_are_open() {
+    let count = |asks| {
+        let page = top_bar(BoardPath::home(), asks, 0);
+        let el = page
+            .with("data-count")
+            .into_iter()
+            .find(|el| el.attr("data-count") == Some("asks"))
+            .map(|el| (el.tag, el.attr("data-waiting").map(str::to_owned), el.attr("onclick").is_some()));
+        el.unwrap()
+    };
+
+    assert_eq!(count(2), ("button", Some("true".to_owned()), true));
+    assert_eq!(count(0), ("button", Some("false".to_owned()), true));
+}
+
+#[test]
 fn the_route_draws_the_top_bar_over_the_board_that_is_open() {
     let open = path(&[Subject::Agent("s-bold-finch".parse().unwrap())]);
     let template = shipped("agent");

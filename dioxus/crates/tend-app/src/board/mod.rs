@@ -11,6 +11,7 @@ use crate::catalog::Show;
 
 /// The board's layout, then the catalog's entries, each reading the kit's tokens.
 const SHEETS: [&str; 2] = [include_str!("board.css"), include_str!("../catalog/catalog.css")];
+const TOP_BAR: &str = include_str!("top_bar.css");
 
 /// `board`'s regions that have a view, in reading order when stacked; a region with nothing to
 /// show takes no space.
@@ -42,31 +43,34 @@ pub fn Board(board: Filled) -> Element {
 }
 
 /// The breadcrumb from Home to the open board, each board above it a press that rises to it, and
-/// the counts of open asks and working agents.
+/// the counts of open asks and working agents. The asks count opens Home, where every ask is.
 #[component]
 pub fn TopBar(path: BoardPath, asks: u32, working: u32) -> Element {
     let data = use_context::<Signal<Data>>();
     let mut open = use_context::<Signal<BoardPath>>();
-    let names: Vec<String> = path.subjects().iter().map(|subject| name(subject, &data.read())).collect();
-    let current = names.len().saturating_sub(1);
+    let crumbs: Vec<(Subject, String)> = path.subjects().iter().map(|subject| (subject.clone(), name(subject, &data.read()))).collect();
+    let current = crumbs.len().saturating_sub(1);
     let asks_word = if asks == 1 { "ask" } else { "asks" };
     rsx! {
+        style { {TOP_BAR} }
         header { "data-top-bar": "",
             nav { aria_label: "Board path",
-                for (depth, name) in names.into_iter().enumerate() {
+                for (depth, (subject, name)) in crumbs.into_iter().enumerate() {
                     if depth == current {
                         span { "data-crumb": "", aria_current: "page", "{name}" }
                     } else {
-                        button {
-                            "data-crumb": "",
-                            onclick: move |_| (depth..current).for_each(|_| open.write().rise()),
-                            "{name}"
-                        }
+                        button { "data-crumb": "", r#type: "button", onclick: move |_| open.write().open(subject.clone()), "{name}" }
                     }
                 }
             }
-            span { "data-count": "", "{asks} {asks_word}" }
-            span { "data-count": "", "{working} working" }
+            button {
+                "data-count": "asks",
+                "data-waiting": asks > 0,
+                r#type: "button",
+                onclick: move |_| open.write().open(Subject::Home),
+                "{asks} {asks_word}"
+            }
+            span { "data-count": "working", "{working} working" }
         }
     }
 }
