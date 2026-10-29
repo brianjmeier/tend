@@ -31,8 +31,8 @@ fn scarf(id: &str, name: &str, slot: u8, code_only: bool) -> ScarfInfo {
     ScarfInfo { id: parsed(id), name: name.to_owned(), slot, code_only, base: true }
 }
 
-fn agent(session: &str, scarf: &str, garden: Option<&str>, state: WorkState) -> Agent {
-    Agent { session: parsed(session), callsign: session.to_owned(), scarf: parsed(scarf), garden: garden.map(parsed), state }
+fn agent(callsign: &str, scarf: &str, garden: Option<&str>, state: WorkState) -> Agent {
+    Agent { session: parsed(&format!("s-{callsign}")), callsign: callsign.to_owned(), scarf: parsed(scarf), garden: garden.map(parsed), state }
 }
 
 fn tendy(id: &str, name: &str, scarf: &str, state: TendyState) -> CodeTendy {
@@ -96,7 +96,7 @@ impl Data {
             asks: vec![
                 Ask {
                     id: parsed("ask-7"),
-                    session: parsed("calm-otter"),
+                    session: parsed("s-calm-otter"),
                     context: "The refund step can run nightly or on every request.".to_owned(),
                     questions: vec![Question {
                         question: "When should refunds go out?".to_owned(),
@@ -111,7 +111,7 @@ impl Data {
                 },
                 Ask {
                     id: parsed("ask-8"),
-                    session: parsed("bold-finch"),
+                    session: parsed("s-bold-finch"),
                     context: "The bank's sandbox has no partial refunds.".to_owned(),
                     questions: vec![Question {
                         question: "Build partial refunds now?".to_owned(),
@@ -123,7 +123,7 @@ impl Data {
                 },
             ],
             drawn: vec![Drawn {
-                session: parsed("bold-finch"),
+                session: parsed("s-bold-finch"),
                 region: parsed("card"),
                 view: View::Card(Card {
                     items: vec![
