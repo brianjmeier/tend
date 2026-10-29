@@ -100,7 +100,7 @@ impl Event {
 }
 
 /// What a start or a hand-off tells the receiving Tendy, as it reads it. A brief names only tools
-/// the receiving scarf picks; `testing::Garden` refuses one that names another.
+/// the receiving scarf picks: a start or hand-off whose brief `names` another is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Brief {
     pub text: String,
@@ -109,6 +109,15 @@ pub struct Brief {
 impl Brief {
     pub fn new(text: impl Into<String>) -> Brief {
         Brief { text: text.into() }
+    }
+
+    /// Whether the brief names `tool`: in code style (`` `push` ``) or, for an id that is more than
+    /// one plain lowercase word (`hours.now`, `closeTunnel`), as any whole word.
+    pub fn names(&self, tool: &ToolId) -> bool {
+        let id = tool.as_str();
+        let is_plain_word = id.bytes().all(|b| b.is_ascii_lowercase());
+        let mut words = self.text.split(|c: char| !(c.is_ascii_alphanumeric() || ".:_-".contains(c))).map(|word| word.trim_end_matches(['.', ':', '_', '-']));
+        self.text.contains(&format!("`{id}`")) || (!is_plain_word && words.any(|word| word == id))
     }
 }
 

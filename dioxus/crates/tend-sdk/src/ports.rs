@@ -1,18 +1,18 @@
 //! The daemon's shared session types and the ports that cross daemon modules, so no module waits on
 //! another to learn them: the sessions module fills the roster, owner state and lookup; the
 //! registry fills the scarf book; admission, the gate and the runtime fill `Admit`, `Judge` and
-//! `Checker`; the daemon root builds `McpTools`.
+//! `Checker`; the daemon root builds `McpTools` and `Verbs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::Value;
-use tend_wire::next::{Answer, At, CheckId, GardenId, Hand, Refusal, ScarfId, SessionId, WorkState};
+use tend_wire::next::{Answer, Ask, At, CheckId, GardenId, Hand, Refusal, RegionId, RoleName, ScarfId, SessionId, View, WorkState};
 use tend_world::MachineId;
 use tokio::sync::watch;
 
-use crate::{BoxFuture, Caller, Scarf, Schema, ToolId};
+use crate::{BoxFuture, Brief, Caller, MonitorSpec, Scarf, Schema, ToolId, Work};
 
 /// One session as the roster knows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,4 +184,20 @@ pub struct ToolListing {
 pub trait McpTools: Send + Sync {
     fn list(&self, caller: &SessionId) -> ToolListing;
     fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>;
+}
+
+/// A verb the runtime hands on to the module that owns it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Verb {
+    HandOff { to: RoleName, work: Work },
+    Start { scarf: ScarfId, brief: Brief },
+    Ask(Ask),
+    Draw { region: RegionId, view: View },
+    Monitor(MonitorSpec),
+}
+
+/// The verbs other modules own: hand-offs, starts, asks, draws and monitors. The runtime hands each
+/// on with its caller as owner state has it (KI-4).
+pub trait Verbs: Send + Sync {
+    fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer>;
 }

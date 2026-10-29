@@ -13,7 +13,8 @@ use tokio::sync::watch;
 
 use super::lock;
 use crate::{
-    Admit, Admitted, BoxFuture, Call, Caller, Checker, GatedCall, Judge, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId, ToolListing, Verdict,
+    Admit, Admitted, BoxFuture, Call, Caller, Checker, GatedCall, Judge, McpTools, Roster, RosterEntry, SessionLookup, SessionRef, ToolId, ToolListing, Verb,
+    Verbs, Verdict,
 };
 
 /// The roster a test writes: every watcher sees each change.
@@ -289,5 +290,28 @@ impl McpTools for FakeMcpTools {
             }
         };
         ready(answer).boxed()
+    }
+}
+
+/// Answers every verb with one answer, keeping each verb with the caller it was for.
+pub struct FakeVerbs {
+    answer: Answer,
+    asked: Mutex<Vec<(Caller, Verb)>>,
+}
+
+impl FakeVerbs {
+    pub fn answering(answer: Answer) -> FakeVerbs {
+        FakeVerbs { answer, asked: Mutex::default() }
+    }
+
+    pub fn asked(&self) -> Vec<(Caller, Verb)> {
+        lock(&self.asked).clone()
+    }
+}
+
+impl Verbs for FakeVerbs {
+    fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer> {
+        lock(&self.asked).push((caller.clone(), verb));
+        ready(self.answer.clone()).boxed()
     }
 }

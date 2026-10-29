@@ -177,14 +177,6 @@ fn nearest<'a>(name: &str, names: impl Iterator<Item = &'a str>) -> Vec<String> 
     ranked.into_iter().take(3).map(str::to_owned).collect()
 }
 
-/// Whether `text` names the tool `id`: in code style (`` `push` ``) or, for an id that is more than
-/// one plain lowercase word (`hours.now`, `closeTunnel`), as any whole word.
-fn names(text: &str, id: &str) -> bool {
-    let is_plain_word = id.bytes().all(|b| b.is_ascii_lowercase());
-    let mut words = text.split(|c: char| !(c.is_ascii_alphanumeric() || ".:_-".contains(c))).map(|word| word.trim_end_matches(['.', ':', '_', '-']));
-    text.contains(&format!("`{id}`")) || (!is_plain_word && words.any(|word| word == id))
-}
-
 impl Grounds {
     fn mint<T: FromStr<Err = IdError>>(&self, kind: &str) -> T {
         id(&format!("{kind}-{}", self.minted.fetch_add(1, Ordering::Relaxed) + 1))
@@ -203,8 +195,7 @@ impl Grounds {
     fn brief(&self, to: &ScarfId, brief: &Brief) -> Result<(), Refusal> {
         lock(&self.state).record.briefs.push(Rendered { to: to.clone(), text: brief.text.clone() });
         let picks = self.scarves.get(to).map(|scarf| scarf.tools.as_slice()).unwrap_or_default();
-        let foreign: Vec<String> =
-            self.tools.keys().filter(|tool| names(&brief.text, tool.as_str()) && !picks.contains(tool)).map(|tool| format!("`{tool}`")).collect();
+        let foreign: Vec<String> = self.tools.keys().filter(|tool| brief.names(tool) && !picks.contains(tool)).map(|tool| format!("`{tool}`")).collect();
         match foreign.is_empty() {
             true => Ok(()),
             false => Err(invalid(format!("the brief names {}, which {to} does not pick", foreign.join(", ")))),

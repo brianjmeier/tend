@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeWorld, McpCall, fixture};
+use tend_sdk::testing::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, FakeWorld, McpCall, fixture};
 use tend_sdk::{
-    Address, Admit, Answer, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState, Refusal,
-    RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verdict, When, WorkState,
+    Address, Admit, Answer, Brief, Call, Caller, Checker, Done, Gated, GatedCall, Hand, Held, Judge, Listed, MachineId, McpTools, MonitorSpec, OwnerState,
+    Refusal, RefusalKind, RosterEntry, ScarfBook, Schema, SessionId, SessionLookup, SessionRef, Then, ToolListing, Verb, Verbs, Verdict, When, Work, WorkState,
 };
 
 fn session(id: &str) -> SessionId {
@@ -239,6 +239,20 @@ async fn mcp_tools_refuse_a_tool_they_do_not_list_with_the_listed_names() {
     let answer = tools.call(&session("s-1"), &"hours.nwo".parse().unwrap(), json!({})).await;
 
     assert!(matches!(answer, Answer::Refused(Refusal { kind: RefusalKind::Unknown { closest }, .. }) if closest == ["hours.now"]));
+}
+
+#[tokio::test]
+async fn the_verbs_answer_every_verb_as_told_and_keep_each_with_the_caller_it_was_for() {
+    let done = Answer::Done(Done::new("handedTo", "reviewer"));
+    let verbs = FakeVerbs::answering(done.clone());
+    let hand_off = Verb::HandOff { to: "reviewer".parse().unwrap(), work: Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes.") } };
+    let monitor =
+        Verb::Monitor(MonitorSpec { when: When::Every(Duration::from_secs(60)), then: Then::Wake { to: Address::Person, body: "Look again.".to_owned() } });
+
+    let answered = [verbs.act(&caller("s-1"), hand_off.clone()).await, verbs.act(&caller("s-2"), monitor.clone()).await];
+
+    assert_eq!(answered, [done.clone(), done]);
+    assert_eq!(verbs.asked(), vec![(caller("s-1"), hand_off), (caller("s-2"), monitor)]);
 }
 
 #[test]
