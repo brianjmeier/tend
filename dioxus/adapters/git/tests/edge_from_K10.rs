@@ -1,0 +1,263 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+//! K10's edge into P6: D3's `Cx::push` sends the pusher's worktree, as the roster names it, through
+//! `Repo::push`, and maps each `RepoFault` to the answer the rule or agent reads (Missing → Gone,
+//! Rejected → Denied, Unreachable → Unreachable). These tests hold what D3 needs of a push on git:
+//! the worktree's own head reaches the named ref, a refusal names that ref, and a worktree that is
+//! gone is `Missing`, never a remote fault.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use tend_git::{Git, repo};
+use tend_repo::{Branch, CommitId, Push, RefName, Remote, Repo, RepoDir, RepoFault, World};
+
+const GIT: &str = "/usr/bin/git";
+
+const PERSON: [(&str, &str); 6] = [
+    ("GIT_AUTHOR_NAME", "Someone"),
+    ("GIT_AUTHOR_EMAIL", "someone@example.com"),
+    ("GIT_COMMITTER_NAME", "Someone"),
+    ("GIT_COMMITTER_EMAIL", "someone@example.com"),
+    ("GIT_CONFIG_NOSYSTEM", "1"),
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+];
+
+struct Desk {
+    _tmp: tempfile::TempDir,
+    base: PathBuf,
+    remote: PathBuf,
+}
+
+impl Desk {
+    /// A bare remote whose `main` holds one commit, and an empty folder beside it.
+    fn new() -> Desk {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path().to_path_buf();
+        let seed = base.join("seed");
+        let remote = base.join("remote.git");
+        git(&base, &["init", "-q", "-b", "main", seed.to_str().unwrap()]);
+        std::fs::write(seed.join("README"), "seed\n").unwrap();
+        git(&seed, &["add", "-A"]);
+        git(&seed, &["commit", "-q", "-m", "seed"]);
+        git(&base, &["clone", "-q", "--bare", seed.to_str().unwrap(), remote.to_str().unwrap()]);
+        Desk { _tmp: tmp, base, remote }
+    }
+
+    fn repo(&self) -> impl Repo {
+        let mut env: Vec<(String, String)> = PERSON.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        env.push(("HOME".to_owned(), self.base.display().to_string()));
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env })
+    }
+
+    fn remote_name(&self) -> Remote {
+        Remote::parse(self.remote.to_str().unwrap()).unwrap()
+    }
+
+    /// What the remote's `to` holds, or `None` when it has no such ref.
+    fn remote_holds(&self, to: &str) -> Option<String> {
+        let out = Command::new(GIT).arg("--git-dir").arg(&self.remote).args(["rev-parse", "--verify", "-q", to]).envs(PERSON).output().unwrap();
+        out.status.success().then(|| String::from_utf8(out.stdout).unwrap().trim().to_owned())
+    }
+
+    /// The remote declines every push with `why`, as branch protection does.
+    fn decline_pushes(&self, why: &str) {
+        let hook = self.remote.join("hooks").join("pre-receive");
+        std::fs::write(&hook, format!("#!/bin/sh\necho '{why}' >&2\nexit 1\n")).unwrap();
+        let mut perms = std::fs::metadata(&hook).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+        std::fs::set_permissions(&hook, perms).unwrap();
+    }
+}
+
+fn git(at: &Path, args: &[&str]) -> String {
+    let out = Command::new(GIT).current_dir(at).args(args).envs(PERSON).output().unwrap();
+    assert!(out.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+/// Commits a new file in the worktree at `at`, as an agent would, and answers the commit.
+fn commit(at: &Path, what: &str) -> String {
+    std::fs::write(at.join(what), format!("{what}\n")).unwrap();
+    git(at, &["add", "-A"]);
+    git(at, &["commit", "-q", "-m", what]);
+    git(at, &["rev-parse", "HEAD"])
+}
+
+fn branch(name: &str) -> Branch {
+    Branch::parse(name).unwrap()
+}
+
+fn to(r: &str) -> RefName {
+    RefName::parse(r).unwrap()
+}
+
+async fn worktree(r: &impl Repo, desk: &Desk, name: &str) -> (RepoDir, PathBuf) {
+    let dir = r.ensure(&desk.remote_name()).await.unwrap();
+    let at = desk.base.join("tendies").join(name);
+    r.add_worktree(&dir, &branch(name), &at).await.unwrap();
+    (dir, at)
+}
+
+#[tokio::test]
+async fn a_push_from_a_worktree_makes_the_branch_the_remote_lacks() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await.unwrap();
+
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+}
+
+#[tokio::test]
+async fn a_push_sends_the_head_to_the_named_ref_whatever_branch_is_checked_out() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "local-name").await;
+    let head = commit(&at, "change");
+
+    r.push(&at, &Push { to: to("refs/heads/published-name"), lease: None }).await.unwrap();
+
+    assert_eq!(desk.remote_holds("refs/heads/published-name"), Some(head));
+    assert_eq!(desk.remote_holds("refs/heads/local-name"), None);
+}
+
+#[tokio::test]
+async fn two_worktrees_of_one_clone_each_push_their_own_head() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, first) = worktree(&r, &desk, "first").await;
+    let (_, second) = worktree(&r, &desk, "second").await;
+    let first_head = commit(&first, "one");
+    let second_head = commit(&second, "two");
+
+    r.push(&second, &Push { to: to("refs/heads/second"), lease: None }).await.unwrap();
+    r.push(&first, &Push { to: to("refs/heads/first"), lease: None }).await.unwrap();
+
+    assert_eq!(desk.remote_holds("refs/heads/first"), Some(first_head));
+    assert_eq!(desk.remote_holds("refs/heads/second"), Some(second_head));
+}
+
+#[tokio::test]
+async fn a_pushed_branch_leaves_nothing_unpushed() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "change");
+
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await.unwrap();
+
+    assert_eq!(r.unpushed(&at).await, Ok(Vec::new()));
+}
+
+#[tokio::test]
+async fn a_push_repeated_after_it_landed_answers_done() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let p = Push { to: to("refs/heads/feature"), lease: None };
+    r.push(&at, &p).await.unwrap();
+
+    let again = r.push(&at, &p).await;
+
+    assert_eq!(again, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+}
+
+#[tokio::test]
+async fn a_push_behind_the_remote_is_rejected_naming_the_ref_it_was_sent_to() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "main").await;
+    let before = desk.remote_holds("refs/heads/main");
+    let other = desk.base.join("other");
+    git(&desk.base, &["clone", "-q", desk.remote.to_str().unwrap(), other.to_str().unwrap()]);
+    commit(&other, "theirs");
+    git(&other, &["push", "-q", "origin", "HEAD:main"]);
+    let theirs = desk.remote_holds("refs/heads/main");
+    assert_ne!(theirs, before);
+    commit(&at, "ours");
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/main"), lease: None }).await;
+
+    match pushed {
+        Err(RepoFault::Rejected { to: refused, why }) => {
+            assert_eq!(refused, to("refs/heads/main"));
+            assert!(!why.trim().is_empty(), "a rejection gave D3 no reason to pass on");
+        }
+        other => panic!("a push behind the remote answered {other:?}, not Rejected"),
+    }
+    assert_eq!(desk.remote_holds("refs/heads/main"), theirs);
+}
+
+#[tokio::test]
+async fn a_push_the_remote_declines_is_rejected_not_unreachable() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "change");
+    desk.decline_pushes("changes must go through a pull request");
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(
+        matches!(&pushed, Err(RepoFault::Rejected { to: refused, .. }) if *refused == to("refs/heads/feature")),
+        "a push the remote declined answered {pushed:?}, not Rejected naming the ref"
+    );
+    assert_eq!(desk.remote_holds("refs/heads/feature"), None);
+}
+
+#[tokio::test]
+async fn a_push_with_uncommitted_changes_sends_the_committed_head_and_keeps_the_changes() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    std::fs::write(at.join("mid-edit"), "not yet committed\n").unwrap();
+
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await.unwrap();
+
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert_eq!(std::fs::read_to_string(at.join("mid-edit")).unwrap(), "not yet committed\n");
+}
+
+#[tokio::test]
+async fn a_push_under_a_lease_replaces_what_the_ref_held() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "first");
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await.unwrap();
+    let held = CommitId::parse(&desk.remote_holds("refs/heads/feature").unwrap()).unwrap();
+    git(&at, &["commit", "-q", "--amend", "-m", "first, rewritten"]);
+    let rewritten = git(&at, &["rev-parse", "HEAD"]);
+
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: Some(held) }).await.unwrap();
+
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(rewritten));
+}
+
+#[tokio::test]
+async fn a_push_from_a_worktree_that_is_gone_is_missing_that_path() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    r.remove_worktree(&at).await.unwrap();
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(pushed, Err(RepoFault::Missing(at)));
+}
+
+#[tokio::test]
+async fn a_push_from_a_folder_that_never_was_a_worktree_is_missing_that_path() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let nowhere = desk.base.join("tendies").join("never-made");
+
+    let pushed = r.push(&nowhere, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(pushed, Err(RepoFault::Missing(nowhere)));
+}
