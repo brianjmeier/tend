@@ -23,7 +23,7 @@ describe("the Lead Worker", () => {
 		const lead = workersLead("workers", WATCH, NO_MONITORS);
 		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
 		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.workers.${action}`), "actions.backlog.collaborate"]));
-		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "removeMonitor", "retry", "setMonitor", "stopTree", "to-prs"]);
+		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "endWorkflow", "removeMonitor", "retry", "setMonitor", "stopTree", "to-prs"]);
 		expect([...STARTS].sort()).toEqual(["delegate", "resolveRevision"]);
 		expect([...ORGANIZING].sort()).toEqual(["fileWorker", "fileWorkers", "folders", "groupWorkers", "newFolder", "newFolders", "orderFolders", "removeFolder", "rename", "renameFolder", "sortFolder", "switchProgram"]);
 		expect(LEAD_ACTIONS).toContain("delegate");

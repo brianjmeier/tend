@@ -84,11 +84,17 @@ export const workflowStays = <Region, Card>({ home, records, roster, now, drawin
 		return true;
 	};
 
-	const removed = async (tend: Handle, session: string): Promise<void> => {
-		const own = await records.read(session);
+	const ended = async (tend: Handle, owner: string): Promise<string[]> => {
+		const own = await records.read(owner);
+		const stations = (own?.nodes ?? []).map((node) => nodeStationId(owner, node.id));
 		for (const occupant of own?.nodes.flatMap(occupantsOf) ?? []) await quietly(comeHome(tend, occupant));
-		for (const node of own?.nodes ?? []) await quietly(tend.stations.release({ stationId: nodeStationId(session, node.id) }));
-		await records.remove(session);
+		for (const stationId of stations) await quietly(tend.stations.release({ stationId }));
+		await records.remove(owner);
+		return stations;
+	};
+
+	const removed = async (tend: Handle, session: string): Promise<void> => {
+		await ended(tend, session);
 		const isOf = await workerIs(session);
 		const standing = await standingAnywhere(session);
 		const standsIn = (record: WorkflowRecord): string | null => (standing !== null && standing.record.owner === record.owner ? standing.node.id : null);
@@ -96,7 +102,7 @@ export const workflowStays = <Region, Card>({ home, records, roster, now, drawin
 		for (const record of touched) await depart(tend, record.owner, standsIn(record), session, "archived", failedBy(isOf, "archived"));
 	};
 
-	return { liveEntry, standingAnywhere, brief, moveIn, enterIn, depart, comeHome, removed };
+	return { liveEntry, standingAnywhere, brief, moveIn, enterIn, depart, comeHome, ended, removed };
 };
 
 export type WorkflowStays<Region, Card> = ReturnType<typeof workflowStays<Region, Card>>;

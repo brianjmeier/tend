@@ -109,6 +109,7 @@ import { workersFiled, workerWornTicketOf } from "./worker-filing";
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
 	delete: "deletes",
+	endWorkflow: "deletes",
 	removeFolder: "deletes",
 };
 
@@ -133,6 +134,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	stopTree: "Stop a Worker tree's work",
 	archive: "Archive a Worker",
 	delete: "Delete an archived Worker",
+	endWorkflow: "End a workflow",
 	newWorker: "Open a New worker draft",
 	prestart: "Start a New worker draft",
 	holdDraftWords: "Keep a draft's typed words",
@@ -687,7 +689,7 @@ export const createWorkersStation = (
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): readonly string[] => [String(input[name] ?? "")];
 	const PRESS_KEYS: Record<Exclude<(typeof PRESSES)[number], "archive">, (input: Input) => readonly string[] | Promise<readonly string[]>> = {
-		answer: field("sessionId"), closeDone: field("sessionId"), delete: field("workerId"),
+		answer: field("sessionId"), closeDone: field("sessionId"), delete: field("workerId"), endWorkflow: async (input) => [await workflows.ownerOf(String(input.workflow ?? ""))],
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSubjectsOf(String(input.monitorId)), removeMonitor: (input) => monitorSubjectsOf(String(input.monitorId)),
 	};
@@ -1030,6 +1032,7 @@ export const createWorkersStation = (
 			landReplacement: replacement.landReplacement,
 
 			defineWorkflow: workflows.defineWorkflow,
+			endWorkflow: workflows.endWorkflow,
 			enter: workflows.enter,
 			next: workflows.next,
 			leave: workflows.leave,

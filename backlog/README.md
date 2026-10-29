@@ -419,6 +419,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-264 — Retiring finished fixers never stops a PRs pass: each archive gets the subject limit and a pass archives at most eight](upkeep/issues/264-retiring-finished-fixers-never-stops-a-prs-pass.md) | bug | done |
 | [UPK-265 — A released PR lease stays released until its old holder asks or pushes](upkeep/issues/265-a-released-pr-lease-stays-released.md) | bug | done |
 | [UPK-266 — The report mailbox and Backlog's lane state are never written in place, and a torn mailbox no longer stops every settle](upkeep/issues/266-report-mailbox-and-lane-state-are-never-written-in-place.md) | bug | done |
+| [UPK-267 — A workflow ends with its orchestrator, however the orchestrator went, and the Lead can end one on Brian's word](upkeep/issues/267-workflow-stations-end-with-their-orchestrator.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

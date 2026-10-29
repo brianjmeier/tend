@@ -79,7 +79,7 @@ const fixture = (shapes: BoardShape[] = []) => {
 	const newId = () => `handoff-${++identities}`;
 	const launches: SpawnLaunch[] = [];
 	const launching = { failsAfterAccepting: false, refuses: "" };
-	const live: StationProps["sessions"] = [];
+	const live: StationProps["sessions"] = [conversing(OWNER, "idle")];
 	const checkouts = new Map<string, { branch: string | null; pushed: boolean }>();
 	const launch = async (_tend: unknown, _ctx: StationProps, spawn: SpawnLaunch) => {
 		if (launching.refuses !== "") throw new Error(launching.refuses);
@@ -513,6 +513,61 @@ test("an orchestrator removed by any path — an app-side archive, a delete, an 
 	expect(await f.records.read(OWNER)).toBeNull();
 });
 
+const ownerGone = (f: ReturnType<typeof fixture>) => f.live.splice(0, f.live.length, ...f.live.filter((each) => each.id !== OWNER));
+
+test("a workflow whose orchestrator was archived without its removal running ends on the next pass: its Workers come home, its node stations go and its record is forgotten", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-v", "sess-v", "review");
+	f.entries.push(worker("slot-owner", OWNER, { role: "frontline", archived: true }));
+	ownerGone(f);
+	await settle(f);
+	expect(f.moves.at(-1)).toEqual({ id: "sess-v", to: "workers" });
+	expect(f.released.sort()).toEqual(["research", "build", "review"].map((node) => nodeStationId(OWNER, node)).sort());
+	expect(await f.records.read(OWNER)).toBeNull();
+});
+
+test("a workflow whose orchestrator is on the board nowhere ends on the next pass; one whose orchestrator stands stays", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await settle(f);
+	expect(f.released).toEqual([]);
+	expect(await f.records.read(OWNER)).not.toBeNull();
+	ownerGone(f);
+	await settle(f);
+	expect(f.released.sort()).toEqual(["research", "build", "review"].map((node) => nodeStationId(OWNER, node)).sort());
+	expect(await f.records.read(OWNER)).toBeNull();
+});
+
+test("a pass ends an orchestrator's workflow exactly as its removal does", async () => {
+	const ending = async (end: (f: ReturnType<typeof fixture>) => Promise<unknown>) => {
+		const f = fixture();
+		await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+		await land(f, "slot-v", "sess-v", "review");
+		await end(f);
+		return { moves: f.moves, released: f.released, mail: f.mail, record: await f.records.read(OWNER) };
+	};
+	const byPass = await ending(async (f) => { ownerGone(f); await settle(f); });
+	const byRemoval = await ending((f) => f.actions.removed(f.tend, OWNER));
+	expect(byPass).toEqual(byRemoval);
+});
+
+test("endWorkflow refuses without confirmed, and with it ends a live workflow named by its orchestrator or one of its stations", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-v", "sess-v", "review");
+	await expect(f.actions.endWorkflow.run(f.tend, { workflow: OWNER, confirmed: false } as never, props(null))).rejects.toThrow("Confirm");
+	expect(await f.records.read(OWNER)).not.toBeNull();
+	await expect(f.actions.endWorkflow.run(f.tend, { workflow: "wf-00000000-review", confirmed: true } as never, props(null))).rejects.toThrow("No workflow");
+	expect(await f.actions.endWorkflow.run(f.tend, { workflow: nodeStationId(OWNER, "review"), confirmed: true } as never, props(null))).toEqual({ workflow: "wheel fix", owner: OWNER, released: ["research", "build", "review"].map((node) => nodeStationId(OWNER, node)) });
+	expect(f.moves.at(-1)).toEqual({ id: "sess-v", to: "workers" });
+	expect(await f.records.read(OWNER)).toBeNull();
+	const again = fixture();
+	await again.actions.defineWorkflow.run(again.tend, stages as never, props(OWNER));
+	await again.actions.endWorkflow.run(again.tend, { workflow: OWNER, confirmed: true } as never, props(null));
+	expect(await again.records.read(OWNER)).toBeNull();
+});
+
 test("a next whose move is refused stores no handoff that nobody received", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
@@ -864,7 +919,7 @@ test("an archived upstream Worker counts as failed, and a move onto a Worker gon
 	await plan(gone, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "move" }]);
 	await landTask(gone, "parse", "sess-p");
 	await leaves(gone, "sess-p", "named");
-	gone.live.splice(0);
+	gone.live.splice(1);
 	await settle(gone);
 	expect(await statusOf(gone, "wire")).toEqual({ state: "held", reason: "upstream Worker is gone" });
 	expect(heldMail(gone)).toHaveLength(1);

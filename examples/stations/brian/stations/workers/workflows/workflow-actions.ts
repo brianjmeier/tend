@@ -114,6 +114,11 @@ const taskIdInput = {
 	id: { type: "string" as const, description: "The task's id." },
 } as const;
 
+const endWorkflowInput = {
+	workflow: { type: "string" as const, description: "The workflow to end: its orchestrator's session id, or the id of one of its stations (wf-…)." },
+	confirmed: { type: "boolean" as const, description: "True once the person said to end it: its Workers come home and its stations go." },
+} as const;
+
 const leaveInput = {
 	outcome: { type: "string" as const, description: "One line on what this stage came to; starting with “failed” marks it failed. Your orchestrator reads it." },
 } as const;
@@ -324,7 +329,38 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		},
 	};
 
+	const namedWorkflow = async (named: string): Promise<WorkflowRecord | undefined> => {
+		const names = (record: WorkflowRecord): string[] => [record.owner, ...record.nodes.map((node) => nodeStationId(record.owner, node.id))];
+		return (await records.all()).find((candidate) => names(candidate).includes(named));
+	};
+
+	const workflowOf = async (named: string): Promise<WorkflowRecord> => {
+		const record = await namedWorkflow(named);
+		if (record === undefined) throw new Error(`No workflow here answers to "${named}": name its orchestrator's session or one of its wf-… stations.`);
+		return record;
+	};
+
+	const endWorkflow: ActionSection<Region, Card> = {
+		description: "End a workflow on the person's word: every Worker standing in it comes home, its stations go and its record is forgotten. Name it by its orchestrator's session or one of its wf-… stations. Requires confirmed: true.",
+		access: "user",
+		delegable: true,
+		confirm: "confirmed",
+		input: endWorkflowInput,
+		run: async (tend, input: { workflow: string; confirmed: boolean }) => {
+			if (input.confirmed !== true) throw new Error("Confirm ending the workflow: its Workers come home and its stations go.");
+			const record = await workflowOf(input.workflow);
+			return { workflow: workflowName(record), owner: record.owner, released: await stays.ended(tend, record.owner) };
+		},
+	};
+
+	const endedWithoutOwner = async (tend: Handle, ctx: StationProps): Promise<void> => {
+		const entries = await io.roster.entries();
+		const isLive = (owner: string): boolean => ctx.sessions.some((session) => session.id === owner) || entries.some((entry) => entry.sessionId === owner && entry.archived !== true);
+		for (const record of await records.all()) if (!isLive(record.owner)) await quietly(stays.removed(tend, record.owner));
+	};
+
 	const settle = async (tend: Handle, ctx: StationProps): Promise<void> => {
+		await endedWithoutOwner(tend, ctx);
 		const snapshot = await records.all();
 		const isSettled = await launching.settleSlots(tend, snapshot);
 		const current = isSettled ? await records.all() : snapshot;
@@ -332,5 +368,5 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		await Promise.allSettled(current.filter((record) => record.drawing.place.kind === "unplaced").map((record) => drawn(tend, record)));
 	};
 
-	return { defineWorkflow, enter, next, leave, planTasks, startTask, cancelTask, delegate: launching.delegate, landed: launching.landed, settle, comeHome: stays.comeHome, removed: stays.removed, slotRetired: launching.slotRetired };
+	return { defineWorkflow, endWorkflow, ownerOf: async (named: string): Promise<string> => (await namedWorkflow(named))?.owner ?? named, enter, next, leave, planTasks, startTask, cancelTask, delegate: launching.delegate, landed: launching.landed, settle, comeHome: stays.comeHome, removed: stays.removed, slotRetired: launching.slotRetired };
 };

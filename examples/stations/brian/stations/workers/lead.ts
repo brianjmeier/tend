@@ -17,7 +17,7 @@ export const LEAD_OWN_MONITORS = ["addMonitor"] as const;
 export const READS = [
 	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
 ] as const;
-export const PRESSES = ["answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
+export const PRESSES = ["answer", "closeDone", "archive", "delete", "endWorkflow", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const STARTS = ["delegate", "resolveRevision"] as const;
 export const ORGANIZING = ["rename", "switchProgram", "folders", "groupWorkers", "fileWorker", "fileWorkers", "newFolder", "newFolders", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
 export const LEAD_ACTIONS = [...READS, ...PRESSES, ...STARTS, ...ORGANIZING] as const;
@@ -78,7 +78,7 @@ export const leadSkill = (station: string): LeadSkill => ({
 		`Resolve a Pull Requests request that mails you for a PR no Worker works: \`actions.${station}.resolveRevision\` with \`{requestId}\` and, when a Worker already works it, its \`sessionId\` (omit it to start one).`,
 		`A question a Worker put to Brian on its board: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\`, its \`boardQuestions\` id as \`requestId\`; its program's own dialogs (a permission, a secret, a choice) are Brian's alone and you never answer them. The answer is one option's label or Brian's words, or \`{kind: "answers"}\` naming each question's number.`,
 		`Archive one Worker or many in one call: \`actions.${station}.archive\` \`{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}\`. \`reach: "worker"\` takes that row and the sub-Workers it delegated; \`reach: "tree"\` takes every Worker under it, frontline Workers included — so a parent Brian wants retired goes in one call rather than its children one by one. When he names a folder, archive it whole with \`{by: "folder", id, reach: "worker"}\`, its id from \`actions.${station}.folders\`. In a tree or a folder you archive, running ones are skipped and listed under \`skipped\`: tell him which. Naming a folder or a root covers archiving and filing the Workers in it, never answering or replying to them.`,
-		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
+		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.endWorkflow\` \`{workflow, confirmed: true}\` once he said to end a Worker's workflow (its session or a wf-… station: its Workers come home and its stations go), \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,
 	],
 	monitors: [
