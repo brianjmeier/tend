@@ -235,7 +235,7 @@ fn aside(path: &Path, at: At) -> PathBuf {
 
 /// The state folder of `install`.
 pub fn folder(install: &Install) -> PathBuf {
-    install.data_dir.join("state")
+    install.state_dir()
 }
 
 /// Puts kept generation `generation` of `install`'s state back as the current document, as the next
