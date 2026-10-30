@@ -56,17 +56,21 @@ struct Held {
 }
 
 /// Where a git command runs. `Remote(clone)` is Tend's own repository of the clone's remote, which
-/// sees the clone's objects and alone reads the person's own config, for their credentials;
-/// everything else runs on the repository's config alone.
+/// stores every object its own refs hold; `Borrowing(clone)` is that repository seeing the clone's
+/// objects too, to compare and push what the clone made. Those two alone read the person's own
+/// config, for their credentials; everything else runs on the repository's config alone.
 #[derive(Clone, Copy)]
 enum At<'a> {
     Clone(&'a Path),
     Remote(&'a Path),
+    Borrowing(&'a Path),
     Worktree(&'a Held),
 }
 
 /// Hooks, fsmonitor, the repository's ssh command, signing, the pager and automatic gc (which in
 /// Tend's own repository would drop what a clone borrows), off for every command.
+// shortcut: Tend's own repository is never gc'd, so it grows for the life of its clone; upgrade to
+// a gc that keeps whatever a clone still borrows once one grows too large.
 const SWITCHES: [&str; 15] = [
     "--no-pager",
     "-c",
@@ -127,7 +131,8 @@ impl GitRepo {
         command = command.env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C").env("GIT_ALLOW_PROTOCOL", "file:git:http:https:ssh");
         let dir = match at {
             At::Clone(dir) => dir.to_path_buf(),
-            At::Remote(clone) => {
+            At::Remote(clone) => remote_of(clone),
+            At::Borrowing(clone) => {
                 command = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", arg(&clone.join("objects")));
                 remote_of(clone)
             }
@@ -138,7 +143,7 @@ impl GitRepo {
             }
         };
         command = command.env("GIT_DIR", arg(&dir));
-        if !matches!(at, At::Remote(_)) {
+        if !matches!(at, At::Remote(_) | At::Borrowing(_)) {
             command = command.env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null");
         }
         let output = self.w.processes.run(command).await;
@@ -319,7 +324,7 @@ impl GitRepo {
         let (clone, origin, held) = self.find(at).await?;
         let head = self.done(At::Worktree(&held), &["rev-parse", "--verify", "HEAD^{commit}"]).await?;
         self.fetch(&clone, &origin).await?;
-        let listed = self.done(At::Remote(&clone), &["rev-list", &head, "--not", "--remotes=origin", "--remotes=origin-tend"]).await?;
+        let listed = self.done(At::Borrowing(&clone), &["rev-list", &head, "--not", "--remotes=origin", "--remotes=origin-tend"]).await?;
         listed.lines().map(|line| CommitId::parse(line).map_err(refused)).collect()
     }
 
@@ -330,7 +335,7 @@ impl GitRepo {
         let mut args = vec!["push", "--porcelain"];
         args.extend(lease.as_deref());
         args.extend([origin.as_str(), onto.as_str()]);
-        let ran = self.run(At::Remote(&clone), &args).await?;
+        let ran = self.run(At::Borrowing(&clone), &args).await?;
         // `--porcelain` marks a ref the remote refused with `!`, its reason in the last field (the
         // remote's own words come on stderr as `remote:` lines); one that already held what was sent
         // is `=` and done, as git checks no lease there.
@@ -358,7 +363,7 @@ impl GitRepo {
             return Err(RepoFault::Refused(format!("the worktree at {} is on no branch", at.display())));
         }
         let head = self.done(wt, &["rev-parse", "--verify", "HEAD^{commit}"]).await?;
-        let fork = self.run(At::Remote(&clone), &["merge-base", &head, &format!("refs/remotes/origin/{base}")]).await?;
+        let fork = self.run(At::Borrowing(&clone), &["merge-base", &head, &format!("refs/remotes/origin/{base}")]).await?;
         if !fork.ok {
             let why = if fork.stderr.is_empty() { format!("{} shares no commit with {base}", branch.stdout) } else { fork.stderr };
             return Err(RepoFault::Refused(why));
