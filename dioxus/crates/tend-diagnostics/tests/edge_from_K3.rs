@@ -169,3 +169,44 @@ async fn a_late_beat_shows_as_a_stall_row_naming_the_call_in_flight() {
     let stall = d.groups().into_iter().find(|g| g.kind == LogKind::Stall).expect("a stall row");
     assert!(stall.words.contains("sessions.prompt"), "{}", stall.words);
 }
+
+struct HeldCpu(std::sync::Mutex<Duration>);
+
+impl Cpu for HeldCpu {
+    fn used(&self) -> Duration {
+        *self.0.lock().unwrap()
+    }
+}
+
+fn busy_rows(d: &Diagnostics) -> Vec<LogGroup> {
+    d.groups().into_iter().filter(|g| g.kind == LogKind::Busy).collect()
+}
+
+#[tokio::test]
+async fn a_busy_minute_shows_as_one_executor_row_naming_the_work_and_a_quiet_minute_adds_none() {
+    let f = World::fake();
+    let cpu = Arc::new(HeldCpu(std::sync::Mutex::new(Duration::ZERO)));
+    let d = Diagnostics::open(dir(), f.world.clone(), cpu.clone(), BuildInfo::new(commit(1), [commit(2)])).await.unwrap();
+    tokio::spawn(d.clone().watch());
+    settle().await;
+
+    for _ in 0..60 {
+        drop(d.begin(Work::call("sessions.prompt", "s-quiet-heron")));
+        *cpu.0.lock().unwrap() += Duration::from_millis(900);
+        f.clock.advance(Duration::from_secs(1));
+        settle().await;
+    }
+    let busy = busy_rows(&d);
+    assert_eq!(busy.len(), 1, "{busy:?}");
+    assert_eq!(busy[0].subject, "executor");
+    assert_eq!(busy[0].count, 1);
+    assert!(busy[0].words.contains("sessions.prompt"), "{}", busy[0].words);
+
+    for _ in 0..60 {
+        f.clock.advance(Duration::from_secs(1));
+        settle().await;
+    }
+    let after = busy_rows(&d);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].count, 1);
+}
