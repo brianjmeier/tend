@@ -170,13 +170,12 @@ async fn git_passes_the_repo_contract() {
 #[tokio::test]
 async fn a_clone_holds_the_remotes_whole_history() {
     let bench = GitBench::new().await;
-    bench.advance(&Branch::parse("main").unwrap()).await;
+    let head = bench.advance(&Branch::parse("main").unwrap()).await;
     let repo = bench.adapter();
 
     let clone = repo.ensure(&bench.remote()).await.unwrap();
 
-    assert_eq!(bench.git(&clone.0, &["rev-parse", "--is-shallow-repository"]).await, "false");
-    assert_eq!(bench.git(&clone.0, &["rev-list", "--count", "--remotes"]).await, "2");
+    assert_eq!(bench.git(&clone.0, &["rev-list", "--count", head.as_str()]).await, "2");
 }
 
 #[tokio::test]
@@ -444,6 +443,22 @@ async fn a_commit_only_a_ref_planted_in_the_clone_holds_is_still_unpushed() {
     let made = bench.commit(&at).await;
     bench.git(&at, &["update-ref", "refs/remotes/origin/planted", "HEAD"]).await;
     bench.git(&at, &["update-ref", "refs/remotes/mirror/main", "HEAD"]).await;
+
+    let unpushed = repo.unpushed(&at).await.unwrap();
+
+    assert_eq!(unpushed, vec![made]);
+}
+
+// traces: P6 keep "unpushed compares only against the remote-tracking refs of the remotes Tend recorded, after a fetch"
+#[tokio::test]
+async fn unpushed_fetches_the_recorded_repository_whatever_url_rewrite_the_checkouts_config_holds() {
+    let bench = GitBench::new().await;
+    let decoy = bench.bare("decoy.git").await;
+    let repo = bench.adapter();
+    let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let made = bench.commit(&at).await;
+    bench.git(&at, &["push", "--quiet", &decoy.display().to_string(), "HEAD:refs/heads/feature"]).await;
+    bench.git(&at, &["config", &format!("url.{}.insteadOf", decoy.display()), &bench.served().display().to_string()]).await;
 
     let unpushed = repo.unpushed(&at).await.unwrap();
 

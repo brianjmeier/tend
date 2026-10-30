@@ -186,7 +186,7 @@ async fn release_of_a_worktree_already_gone_answers_removed() {
 
 // traces: D15 not "a holdings table of its own"
 #[tokio::test]
-async fn after_a_restart_held_lists_every_worktree_with_its_owner_from_the_repositories_alone() {
+async fn after_a_restart_held_lists_every_worktree_with_its_owner_through_the_repo_port() {
     let (repo, worktrees) = served();
     let one = worktrees.checkout(&session("s-1"), spec("one")).await.unwrap();
     let two = worktrees.checkout(&session("s-2"), spec("two")).await.unwrap();

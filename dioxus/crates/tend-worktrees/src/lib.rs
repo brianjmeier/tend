@@ -103,7 +103,7 @@ impl Worktrees {
         Ok(to)
     }
 
-    /// Every worktree under the root with its owner, read from the repositories alone.
+    /// Every worktree under the root with its owner, read through the Repo port.
     pub async fn held(&self) -> Result<Vec<Worktree>, RepoFault> {
         let mut held = Vec::new();
         for (remote, clone) in self.repo.clones().await? {
