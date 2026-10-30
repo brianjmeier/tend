@@ -429,7 +429,7 @@ flowchart LR
 | D7 | `diagnostics` | Core | M | 1 | C2, C3 |
 | D8 | `helper` | Core | M | 1 | C1, C3 |
 | D10 | `link` | Core | M | 1 | C2, C3, C7 |
-| D11 | `sessions` | Core | L | 2 | D1, D15, D6, C2, C3 |
+| D11 | `sessions` | Core | L | 2 | D1, D15, D6, C2, C3, C6 |
 | D13 | `settings` | Core | M | 2 | D1, D4 |
 | D14 | `templates` | Core | S | 2 | D1, C8 |
 | D15 | `worktrees` | Core | M | 1 | C3, C7 |
@@ -1514,19 +1514,19 @@ pub async fn serve(ends: FarEnds, served: Arc<dyn Served>);   // the far end of 
 
 #### D11 `sessions` · core · L · wave 2
 
-Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden, which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session's record owns its worktree, process group, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, fills and files dropped). Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in; the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`; at each turn end it asks `decide` and hands a move back through `TurnEvents::switch`. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup`.
+Every session from spawn to gone: records, callsigns, rename, the scarf worn and the garden, which machine hosts it, states (working, resting, stalled, handed off, stopped by the daemon), peers by ref. A session's record owns its worktree, process group, terminal pane, board fills and given files; `end` frees all of them in one pass (unpushed commits to `refs/tend/archive/…`, worktree removed, group killed, pane closed, fills and files dropped). Done work archives at once; archives go after the garden's window (Home default 7 days), which R2 resolves from settings and hands in; the storage line per machine. Working, resting and stalled come from C6's `TurnEvents` (D5 fills it; this crate never depends on D5). At spawn it resolves the route with D6's `resolve_spawn`; at each turn end it asks `decide` and hands a move back through `TurnEvents::switch`. Fills C5's `Roster` (an entry's `worktree` is its record's worktree holding), `OwnerState` and `SessionLookup`.
 
 ```rust
 pub struct Sessions; impl Sessions { pub fn spawn(&self, s: SpawnSpec) -> Result<SessionId, SpawnRefusal>; pub fn get(&self, id: &SessionRef) -> Option<SessionView>; pub fn host_of(&self, id: &SessionRef) -> Option<MachineId>;
                                      pub fn set_state(&self, id: &SessionId, s: SessionState); pub fn watch(&self) -> watch::Receiver<Arc<Roster>>;
                                      pub fn hold(&self, id: &SessionId, h: Holding) -> Result<(), AlreadyEnded>; pub async fn end(&self, id: &SessionId, why: EndReason) -> Ended;
                                      pub async fn sweep(&self, now: At, windows: &ArchiveWindows) -> Swept; pub fn storage(&self) -> StorageLine; }
-pub enum Holding { Worktree(Worktree), Group(GroupId), Fill(RegionId, Fill), File(GivenFile) }
+pub enum Holding { Worktree(Worktree), Group(GroupId), Pane(PaneId), Fill(RegionId, Fill), File(GivenFile) }   // Pane: the terminal pane the session's program runs in, under the host's server and outside any group it holds; end closes it through C6's Terminal, and keeps holding it while the host cannot be reached (CS-08)
 ```
 
-- `crates/tend-sessions` · depends on D1, D15, D6, C2, C3
+- `crates/tend-sessions` · depends on D1, D15, D6, C2, C3, C6
 - Owner: K7 · reviewed by K3, K5, K6, K8, K10, K11, K12, K13
-- Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; `FakeTurnEvents` from C6; D6 with fake probes; fake processes; manual clock.
+- Adapters and fakes: D1 on temp dirs; D15 on `FakeRepo`; `FakeTurnEvents` and `FakeTerminal` from C6; D6 with fake probes; fake processes; manual clock.
 - Ports: `D/sessions/session-host.ts` (incl. :3445), `D/state/callsign.ts:41`, `D/sessions/session-peers.ts`, `C:368,410,613,631,653`, `lib/finished-pr-archive.ts`, `lib/worker-retirement.ts`, `stations/upkeep/clones.ts`, Backlog `io.ts` · rows port-callsigns, port-rename, port-peers, port-session-verbs, dec-handed-off, rebuild-lifecycle, rebuild-archive-page
 - Must keep: The run records `home`, `left_from` and `pinned {ladder, by, at}` (80559029c, 30f8dc18c, UPK-203, UPK-218).
 - Must keep: Session states move only through one transition table (which event may move a session from which state, and what is refused while archived). It is applied with a compare-and-swap on the state read, and a refusal is a typed no-op: illegal transition, superseded, or conflict.
