@@ -14,10 +14,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tend_sdk::wire::{Condition, Control, Done, IdError};
+use tend_sdk::wire::{Condition, Control, Done};
 use tend_sdk::{
-    Answer, At, BoxFuture, Cx, Hand, MonitorSpec, Refusal, RefusalKind, RosterEntry, Schema, SessionId, SessionLookup, SessionRef, SettingDecl, SettingId,
-    Then, Tool, ToolId, Toolset, When, WorkState,
+    Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SessionRef, SettingDecl, SettingId, Tool, ToolId, Toolset, WorkState,
 };
 
 pub use pass::pass;
@@ -99,16 +98,11 @@ pub struct Stack {
     pub extra: Vec<String>,
 }
 
-pub(crate) const ROOT: &str = "databases.root";
-pub(crate) const CLI: &str = "databases.cli";
-pub(crate) const MAX_RUNNING: &str = "databases.maxRunning";
-pub(crate) const SEED: &str = "databases.seed";
+pub(crate) const ROOT: SettingId = SettingId::from_static("databases.root");
+pub(crate) const CLI: SettingId = SettingId::from_static("databases.cli");
+pub(crate) const MAX_RUNNING: SettingId = SettingId::from_static("databases.maxRunning");
+pub(crate) const SEED: SettingId = SettingId::from_static("databases.seed");
 const MOST_NAMES: usize = 3;
-
-/// An id from a literal this crate spells; its tests parse every one.
-pub(crate) fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
 
 pub(crate) fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
@@ -119,7 +113,7 @@ pub(crate) fn broken(why: impl std::fmt::Display) -> Refusal {
 }
 
 pub(crate) fn root(cx: &Cx) -> Result<PathBuf, Refusal> {
-    cx.setting::<Option<String>>(&id(ROOT))
+    cx.setting::<Option<String>>(&ROOT)
         .filter(|root| Path::new(root).is_absolute())
         .map(PathBuf::from)
         .ok_or_else(|| refusal(RefusalKind::Invalid, format!("Pantry has no folder of its own: set {ROOT} in Home's settings to an absolute path")))
@@ -133,8 +127,8 @@ pub(crate) fn holder_of(cx: &Cx) -> Result<SessionId, Refusal> {
 }
 
 /// How a holder reads on a refusal or a place in line.
-pub(crate) fn named(sessions: &dyn SessionLookup, holder: &SessionId) -> String {
-    match sessions.find(&SessionRef::from(holder)) {
+pub(crate) fn named(roster: &Roster, holder: &SessionId) -> String {
+    match roster.find(&SessionRef::from(holder)) {
         Some(entry) => {
             let state = match entry.state {
                 WorkState::Done { .. } | WorkState::Idle => "paused",
@@ -144,11 +138,6 @@ pub(crate) fn named(sessions: &dyn SessionLookup, holder: &SessionId) -> String 
         }
         None => format!("off the board · {holder} (gone"),
     }
-}
-
-/// Mails `body` to `to` now, waking it if it rests.
-pub(crate) async fn tell(cx: &Cx, to: &SessionId, body: String) -> Answer {
-    cx.monitor(MonitorSpec { when: When::At(cx.world().clock.wall()), then: Then::Wake { to: to.clone(), body } }).await
 }
 
 /// Writes `url` to `env`, in a `.pantry` folder that ignores itself.
@@ -170,8 +159,8 @@ pub(crate) async fn write_env(cx: &Cx, env: &Path, url: &str) -> Result<(), Refu
 /// pool's record cannot be read or written.
 pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
     let holder = holder_of(cx)?;
-    let cli: String = cx.setting(&id(CLI));
-    let most: usize = cx.setting(&id(MAX_RUNNING));
+    let cli: String = cx.setting(&CLI);
+    let most: usize = cx.setting(&MAX_RUNNING);
     let mut held = Held::open(cx, &root(cx)?).await?;
     let now = cx.world().clock.wall();
     let rec = &mut held.record;
@@ -349,18 +338,19 @@ fn ordinal(n: usize) -> String {
 }
 
 /// The `database` tool: a lease from the pool for the caller's checkout, answered at once.
-pub async fn database(cx: &Cx, sessions: &dyn SessionLookup, req: DbRequest) -> Answer {
-    match database_now(cx, sessions, req).await {
+pub async fn database(cx: &Cx, req: DbRequest) -> Answer {
+    match database_now(cx, req).await {
         Ok(answer) => answer,
         Err(refused) => Answer::Refused(refused),
     }
 }
 
-async fn database_now(cx: &Cx, sessions: &dyn SessionLookup, req: DbRequest) -> Result<Answer, Refusal> {
+async fn database_now(cx: &Cx, req: DbRequest) -> Result<Answer, Refusal> {
     let holder = holder_of(cx)?;
-    let entry: RosterEntry =
-        sessions.find(&SessionRef::from(&holder)).ok_or_else(|| refusal(RefusalKind::Gone, format!("the roster has no session {holder}")))?;
-    let worktree = entry.worktree.ok_or_else(|| refusal(RefusalKind::Invalid, "you hold no worktree, so there is no checkout to give a database to"))?;
+    let roster = cx.roster();
+    let entry = roster.find(&SessionRef::from(&holder)).ok_or_else(|| refusal(RefusalKind::Gone, format!("the roster has no session {holder}")))?;
+    let worktree =
+        entry.worktree.clone().ok_or_else(|| refusal(RefusalKind::Invalid, "you hold no worktree, so there is no checkout to give a database to"))?;
     let (schema, migrations) = checkout(cx, &worktree).await?;
     let stack = lease(cx, StackSpec { name: req.name.clone(), needs: req.needs, fresh: req.fresh, worktree, schema, migrations }).await?;
     Ok(match stack.state {
@@ -383,7 +373,7 @@ async fn database_now(cx: &Cx, sessions: &dyn SessionLookup, req: DbRequest) -> 
             Answer::Queued(Condition { waits_for: format!("seeding {}: Pantry is starting and seeding it; ready arrives by mail", req.name) })
         }
         StackState::InLine { place, running } => {
-            let holders: Vec<String> = running.iter().map(|h| format!("{} since {})", named(sessions, &h.holder), h.since)).collect();
+            let holders: Vec<String> = running.iter().map(|h| format!("{} since {})", named(&roster, &h.holder), h.since)).collect();
             Answer::Queued(Condition { waits_for: format!("another database to stop, {} in line; running for {}", ordinal(place), holders.join(", ")) })
         }
     })
@@ -399,26 +389,24 @@ fn may_release(by: &Hand, holder: &SessionId, supervisor: Option<&SessionId>) ->
 }
 
 /// The `releaseDatabase` tool: gives a lease back for its holder, the holder's supervisor or the person.
-pub async fn release(cx: &Cx, sessions: &dyn SessionLookup, lease: &LeaseId) -> Answer {
-    match release_now(cx, sessions, lease).await {
+pub async fn release(cx: &Cx, lease: &LeaseId) -> Answer {
+    match release_now(cx, lease).await {
         Ok(done) => Answer::Done(done),
         Err(refused) => Answer::Refused(refused),
     }
 }
 
-async fn release_now(cx: &Cx, sessions: &dyn SessionLookup, lease: &LeaseId) -> Result<Done, Refusal> {
+async fn release_now(cx: &Cx, lease: &LeaseId) -> Result<Done, Refusal> {
+    let roster = cx.roster();
     let mut held = Held::open(cx, &root(cx)?).await?;
     let Some(found) = held.record.leases.iter().find(|l| l.id == lease.0).cloned() else {
         let closest = held.record.leases.iter().filter(|l| l.id.starts_with("lease-")).take(3).map(|l| l.id.clone()).collect();
         return Err(refusal(RefusalKind::Unknown { closest }, format!("the pool holds no lease {}", lease.0)));
     };
-    let supervisor = sessions.find(&SessionRef::from(&found.holder)).and_then(|entry| entry.parent);
+    let supervisor = roster.find(&SessionRef::from(&found.holder)).and_then(|entry| entry.parent.clone());
     if !may_release(&cx.caller().who, &found.holder, supervisor.as_ref()) {
-        let by = supervisor.as_ref().map_or_else(|| "its supervisor".to_owned(), |s| format!("its supervisor {}", named(sessions, s) + ")"));
-        return Err(refusal(
-            RefusalKind::Denied,
-            format!("only its holder {}), {by} or the person may give back {}", named(sessions, &found.holder), found.id),
-        ));
+        let by = supervisor.as_ref().map_or_else(|| "its supervisor".to_owned(), |s| format!("its supervisor {}", named(&roster, s) + ")"));
+        return Err(refusal(RefusalKind::Denied, format!("only its holder {}), {by} or the person may give back {}", named(&roster, &found.holder), found.id)));
     }
     pass::drop_lease(cx, &mut held.record, &found).await;
     held.save(cx).await?;
@@ -443,10 +431,7 @@ enum Which {
     Release,
 }
 
-struct PoolTool {
-    which: Which,
-    sessions: Arc<dyn SessionLookup>,
-}
+struct PoolTool(Which);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -456,7 +441,7 @@ struct ReleaseInput {
 
 impl Tool for PoolTool {
     fn id(&self) -> ToolId {
-        id(match self.which {
+        ToolId::from_static(match self.0 {
             Which::Status => "pool.status",
             Which::Reclaim => "pool.reclaim",
             Which::Database => "database",
@@ -465,7 +450,7 @@ impl Tool for PoolTool {
     }
 
     fn input(&self) -> Schema {
-        Schema(match self.which {
+        Schema(match self.0 {
             Which::Status => {
                 json!({ "type": "object", "additionalProperties": false, "description": "Every database Pantry runs, who leases each, and the Supabase stacks it did not start." })
             }
@@ -495,18 +480,18 @@ impl Tool for PoolTool {
 
     fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer> {
         Box::pin(async move {
-            match self.which {
+            match self.0 {
                 Which::Status => match status(cx).await {
                     Ok(pool) => Answer::Done(Done::new("pool", pool)),
                     Err(refused) => Answer::Refused(refused),
                 },
-                Which::Reclaim => pass(cx, self.sessions.as_ref()).await,
+                Which::Reclaim => pass(cx).await,
                 Which::Database => match decoded::<DbRequest>(input) {
-                    Ok(req) => database(cx, self.sessions.as_ref(), req).await,
+                    Ok(req) => database(cx, req).await,
                     Err(refused) => refused,
                 },
                 Which::Release => match decoded::<ReleaseInput>(input) {
-                    Ok(req) => release(cx, self.sessions.as_ref(), &LeaseId(req.lease)).await,
+                    Ok(req) => release(cx, &LeaseId(req.lease)).await,
                     Err(refused) => refused,
                 },
             }
@@ -514,10 +499,10 @@ impl Tool for PoolTool {
     }
 }
 
-/// The pool's tools over the roster that names each holder, its worktree and its supervisor.
-pub fn toolset(sessions: Arc<dyn SessionLookup>) -> Toolset {
-    let tool = |which| Arc::new(PoolTool { which, sessions: sessions.clone() }) as Arc<dyn Tool>;
-    let setting = |key: &str, label: &str, default: Value| SettingDecl { id: id::<SettingId>(key), label: label.to_owned(), default, control: Control::Text };
+/// The pool's tools; the roster names each holder, its worktree and its supervisor.
+pub fn toolset() -> Toolset {
+    let tool = |which| Arc::new(PoolTool(which)) as Arc<dyn Tool>;
+    let setting = |id: SettingId, label: &str, default: Value| SettingDecl { id, label: label.to_owned(), default, control: Control::Text };
     Toolset {
         tools: vec![tool(Which::Status), tool(Which::Reclaim), tool(Which::Database), tool(Which::Release)],
         settings: vec![
@@ -532,16 +517,11 @@ pub fn toolset(sessions: Arc<dyn SessionLookup>) -> Toolset {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::ordinal;
 
-    // traces: T8 keep "or the person; anyone else is refused, naming who may"
     #[test]
-    fn the_person_may_give_back_any_lease_and_a_code_tendy_may_not() {
-        let (holder, other): (SessionId, SessionId) = (id("holder"), id("other"));
-        assert!(may_release(&Hand::Person, &holder, None));
-        assert!(may_release(&Hand::Session(holder.clone()), &holder, None));
-        assert!(may_release(&Hand::Session(other.clone()), &holder, Some(&other)));
-        assert!(!may_release(&Hand::Session(other), &holder, None));
-        assert!(!may_release(&Hand::Tend, &holder, None));
+    fn a_place_in_line_reads_as_english_ordinals_do() {
+        let read: Vec<String> = [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 111, 112].into_iter().map(ordinal).collect();
+        assert_eq!(read, ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "111th", "112th"]);
     }
 }

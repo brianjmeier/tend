@@ -3,14 +3,13 @@
 //! one a test writes.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use futures::executor::block_on;
 use serde_json::{Value, json};
-use tend_sdk::testing::{FakeLookup, FakeRoster, Garden, fixture};
+use tend_sdk::testing::{FakeRoster, Garden, fixture};
 use tend_sdk::world::{Bytes, Exit, Output, Script};
-use tend_sdk::{Answer, Cx, Hand, MachineId, RefusalKind, RosterEntry, SessionId, SessionLookup, Then, ToolId, WorkState};
+use tend_sdk::{Answer, Cx, Hand, MachineId, RefusalKind, RosterEntry, SessionId, SessionRef, ToolId, WorkState};
 
 const PLENTY: u64 = 100_000_000;
 const LOW: u64 = 10_000_000;
@@ -33,7 +32,6 @@ fn df(free_kib: u64) -> Script {
 struct Pantry {
     garden: Garden,
     roster: FakeRoster,
-    lookup: Arc<FakeLookup>,
 }
 
 struct Worker {
@@ -44,17 +42,16 @@ struct Worker {
 
 impl Pantry {
     fn new() -> Pantry {
-        let roster = FakeRoster::new(Vec::new());
-        let lookup = Arc::new(FakeLookup::new(roster.clone()));
         let scarf = fixture::scarf("worker", &["database", "releaseDatabase", "pool.status", "pool.reclaim"], Vec::new());
-        let garden = Garden::new(vec![tool_databases::toolset(lookup.clone())], vec![scarf]);
+        let garden = Garden::new(vec![tool_databases::toolset()], vec![scarf]);
+        let roster = garden.roster().clone();
         garden.choose(id("databases.root"), json!("/pool"));
         let processes = &garden.world().processes;
         processes.script("supabase", ends(0, "Started supabase local development setup.", ""));
         processes.script("docker", ends(0, "", ""));
         processes.script("seed", ends(0, "seeded", ""));
         processes.script("df", df(PLENTY));
-        Pantry { garden, roster, lookup }
+        Pantry { garden, roster }
     }
 
     fn script(&self, program: &str, script: Script) {
@@ -96,7 +93,7 @@ impl Pantry {
     }
 
     fn pass(&self, cx: &Cx) -> Answer {
-        block_on(tool_databases::pass(cx, self.lookup.as_ref()))
+        block_on(tool_databases::pass(cx))
     }
 
     fn status(&self, cx: &Cx) -> Value {
@@ -105,14 +102,7 @@ impl Pantry {
 
     /// Every mail the pool sent, to whom.
     fn mails(&self) -> Vec<(SessionId, String)> {
-        self.garden
-            .record()
-            .monitors
-            .into_iter()
-            .map(|(_, spec)| match spec.then {
-                Then::Wake { to, body } => (to, body),
-            })
-            .collect()
+        self.garden.record().mails.into_iter().map(|mail| (mail.to, mail.body)).collect()
     }
 
     fn database_of(&self, w: &Worker) -> String {
@@ -172,10 +162,13 @@ fn the_database_tool_leases_straight_from_the_pool_in_one_call() {
     assert!(first.contains("seeding main"), "{first}");
     assert_eq!(p.status(&alpha.cx)["leases"][0]["holder"], alpha.id.as_str());
 
-    p.pass(&alpha.cx);
+    let passed = done(p.pass(&alpha.cx))["pass"].as_str().unwrap_or_default().to_owned();
+    assert!(passed.starts_with("started db-") && passed.ends_with(" ready"), "{passed}");
     let env = alpha.worktree.join(".pantry/main.env");
     assert_eq!(p.read(&env).as_deref(), Some("DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55022/postgres\n"));
-    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("main is ready")), "{:?}", p.mails());
+    assert_eq!(done(p.pass(&alpha.cx))["pass"], "nothing to do");
+    let told: Vec<_> = p.mails().into_iter().filter(|(to, body)| to == &alpha.id && body.contains("main is ready")).collect();
+    assert_eq!(told.len(), 1, "ready is mailed once: {:?}", p.mails());
 
     let again = done(ask(&alpha, json!({ "needs": "db" })));
     assert_eq!(again["address"], "127.0.0.1:55022");
@@ -218,6 +211,22 @@ fn the_holders_supervisor_may_give_the_lease_back() {
     assert_eq!(p.status(&boss.cx)["leases"], json!([]));
 }
 
+// traces: T8 keep "or the person; anyone else is refused, naming who may"
+#[test]
+fn the_person_may_give_back_any_lease_and_tend_may_not() {
+    let p = Pantry::new();
+    let holder = p.worker("holder");
+    let lease = ready(&p, &holder);
+    let as_hand = |who: Hand| p.garden.wear_as(&id("worker"), who).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let by = |who: Hand| block_on(as_hand(who).call(&id::<ToolId>("releaseDatabase"), json!({ "lease": lease })));
+
+    let refusal = refused(by(Hand::Tend));
+    assert_eq!(refusal.kind, RefusalKind::Denied);
+    assert!(refusal.why.contains("the person"), "{}", refusal.why);
+    assert_eq!(done(by(Hand::Person))["released"], lease.as_str());
+    assert_eq!(p.status(&holder.cx)["leases"], json!([]));
+}
+
 #[test]
 fn the_holder_may_give_its_own_lease_back() {
     let p = Pantry::new();
@@ -248,7 +257,7 @@ fn a_paused_holder_reads_paused_in_the_line() {
     p.garden.choose(id("databases.maxRunning"), json!(1));
     let alpha = p.worker("alpha");
     ready(&p, &alpha);
-    let mut resting = p.lookup.find(&tend_sdk::SessionRef::from(&alpha.id)).unwrap_or_else(|| panic!("alpha is on the roster"));
+    let mut resting = p.roster.roster().find(&SessionRef::from(&alpha.id)).cloned().unwrap_or_else(|| panic!("alpha is on the roster"));
     resting.state = WorkState::Idle;
     p.roster.put(resting);
     let beta = p.worker("beta");
@@ -302,6 +311,22 @@ fn a_release_removes_the_env_file() {
     assert!(p.read(&env).is_some());
     done(release(&alpha, &lease));
     assert_eq!(p.read(&env), None);
+}
+
+#[test]
+fn a_release_removes_its_env_file_whatever_other_leases_of_that_name_or_holder_are_ready() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let beta = p.worker("beta");
+    let main = ready(&p, &alpha);
+    ready(&p, &beta);
+    let scratch = done(ask(&alpha, json!({ "needs": "db", "name": "scratch" })))["lease"].as_str().unwrap_or_default().to_owned();
+    let env = |name: &str| p.read(&alpha.worktree.join(format!(".pantry/{name}.env")));
+    done(release(&alpha, &scratch));
+    assert_eq!(env("scratch"), None, "alpha's main is ready under another name");
+    waits_for(ask(&alpha, json!({ "needs": "db", "fresh": true })));
+    done(release(&alpha, &main));
+    assert_eq!(env("main"), None, "beta's main is ready, and alpha's new main is not");
 }
 
 // traces: T8 keep "The disk wait frees, after stopped databases, a running database nobody leases, longest idle first"
@@ -474,4 +499,268 @@ fn a_pool_with_no_folder_set_refuses_naming_the_setting() {
     let alpha = p.worker("alpha");
     let refusal = refused(ask(&alpha, json!({ "needs": "db" })));
     assert!(refusal.why.contains("databases.root"), "{}", refusal.why);
+}
+
+/// Every lease the pool holds, as (holder, name, database).
+fn leases(p: &Pantry, cx: &Cx) -> Vec<(String, String, String)> {
+    let all = p.status(cx)["leases"].as_array().cloned().unwrap_or_default();
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    all.iter().map(|lease| (text(&lease["holder"]), text(&lease["name"]), text(&lease["database"]))).collect()
+}
+
+#[test]
+fn each_holder_and_name_is_its_own_lease() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let main = ready(&p, &alpha);
+    let scratch = done(ask(&alpha, json!({ "needs": "db", "name": "scratch" })));
+    assert_ne!(scratch["lease"], main.as_str());
+    let beta = p.worker("beta");
+    let shared = done(ask(&beta, json!({ "needs": "db" })));
+    assert_ne!(shared["lease"], main.as_str());
+    let db = p.database_of(&alpha);
+    let mine = |w: &Worker, name: &str| (w.id.as_str().to_owned(), name.to_owned(), db.clone());
+    assert_eq!(leases(&p, &alpha.cx), vec![mine(&alpha, "main"), mine(&alpha, "scratch"), mine(&beta, "main")]);
+}
+
+#[test]
+fn a_session_holds_three_names_at_most_and_may_ask_again_for_one_it_holds() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    for name in ["main", "a", "b"] {
+        ask(&alpha, json!({ "needs": "db", "name": name }));
+    }
+    let refusal = refused(ask(&alpha, json!({ "needs": "db", "name": "c" })));
+    assert!(refusal.kind == RefusalKind::Invalid && refusal.why.contains("at most 3"), "{refusal:?}");
+    waits_for(ask(&alpha, json!({ "needs": "auth", "name": "b" })));
+    let beta = p.worker("beta");
+    waits_for(ask(&beta, json!({ "needs": "db", "name": "c" })));
+}
+
+#[test]
+fn a_changed_ask_before_the_start_replaces_only_the_callers_waiting_lease() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let beta = p.worker_with("beta", None, &["20260101000000_beta.sql"]);
+    ask(&beta, json!({ "needs": "db" }));
+    ask(&alpha, json!({ "needs": "db" }));
+    ask(&alpha, json!({ "needs": "auth" }));
+    let held: Vec<(String, String)> = leases(&p, &alpha.cx).into_iter().map(|(holder, name, _)| (holder, name)).collect();
+    assert_eq!(held, vec![(beta.id.as_str().to_owned(), "main".to_owned()), (alpha.id.as_str().to_owned(), "main".to_owned())]);
+}
+
+#[test]
+fn a_fresh_ask_replaces_a_ready_lease_once_the_new_database_is_ready_and_rewrites_the_env_file() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let old = ready(&p, &alpha);
+    let env = alpha.worktree.join(".pantry/main.env");
+    let before = p.read(&env);
+    assert!(waits_for(ask(&alpha, json!({ "needs": "db", "fresh": true }))).contains("seeding main"));
+    assert_eq!(p.read(&env), before);
+    p.pass(&alpha.cx);
+    assert_eq!(p.read(&env).as_deref(), Some("DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55122/postgres\n"));
+    let held = p.status(&alpha.cx)["leases"].as_array().cloned().unwrap_or_default();
+    assert_eq!(held.len(), 1);
+    assert_ne!(held[0]["id"], old.as_str());
+    assert_eq!(held[0]["replaces"], Value::Null, "the new lease replaces nothing once the old is gone");
+}
+
+#[test]
+fn a_checkout_ahead_of_its_shared_database_or_asking_more_of_it_gets_another() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    ready(&p, &alpha);
+    p.write(&alpha.worktree.join("supabase/migrations/20260102000000_users.sql"), "-- users");
+    assert!(waits_for(ask(&alpha, json!({ "needs": "db" }))).contains("seeding main"), "a checkout ahead keeps no older database");
+
+    let beta = p.worker_with("beta", None, &["20260101000000_init.sql", "20260102000000_users.sql"]);
+    ready(&p, &beta);
+    block_on(p.garden.world().world.files.remove(&beta.worktree.join("supabase/migrations/20260102000000_users.sql"))).unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(ask(&beta, json!({ "needs": "auth" })), Answer::Queued(_)), "a stronger need is not served by the database it holds");
+    p.garden.choose(id("databases.cli"), json!("supabase2"));
+    assert!(matches!(ask(&beta, json!({ "needs": "db" })), Answer::Queued(_)), "another CLI is not served by the database it holds");
+}
+
+#[test]
+fn a_shared_ask_takes_a_running_database_of_its_schema_over_a_stopped_one() {
+    let p = Pantry::new();
+    let clock = &p.garden.world().clock;
+    let alpha = p.worker("alpha");
+    let lease = ready(&p, &alpha);
+    done(release(&alpha, &lease));
+    clock.advance(Duration::from_secs(30 * 60));
+    p.pass(&alpha.cx);
+    assert_eq!(p.status(&alpha.cx)["databases"][0]["state"]["state"], "stopped");
+    let beta = p.worker("beta");
+    ask(&beta, json!({ "needs": "auth" }));
+    p.pass(&beta.cx);
+    let gamma = p.worker("gamma");
+    assert_eq!(done(ask(&gamma, json!({ "needs": "db" })))["address"], "127.0.0.1:55122");
+}
+
+#[test]
+fn an_ask_a_running_database_serves_at_once_lets_the_old_one_idle_until_it_stops() {
+    let p = Pantry::new();
+    let clock = &p.garden.world().clock;
+    let alpha = p.worker("alpha");
+    ready(&p, &alpha);
+    let old_db = p.database_of(&alpha);
+    let beta = p.worker("beta");
+    ask(&beta, json!({ "needs": "auth" }));
+    p.pass(&beta.cx);
+    let moved = done(ask(&alpha, json!({ "needs": "auth" })));
+    assert_eq!(moved["address"], "127.0.0.1:55122");
+    let new_db = p.database_of(&alpha);
+    assert_eq!(
+        leases(&p, &alpha.cx),
+        vec![(beta.id.as_str().to_owned(), "main".to_owned(), new_db.clone()), (alpha.id.as_str().to_owned(), "main".to_owned(), new_db)]
+    );
+    clock.advance(Duration::from_secs(30 * 60));
+    p.pass(&alpha.cx);
+    let dbs = p.status(&alpha.cx)["databases"].as_array().cloned().unwrap_or_default();
+    let old = dbs.iter().find(|db| db["id"] == old_db.as_str()).unwrap_or_else(|| panic!("{old_db} is gone"));
+    assert_eq!(old["state"]["state"], "stopped");
+}
+
+#[test]
+fn a_place_in_line_counts_only_databases_waiting_to_start() {
+    let p = Pantry::new();
+    p.garden.choose(id("databases.maxRunning"), json!(1));
+    let alpha = p.worker("alpha");
+    ready(&p, &alpha);
+    let beta = p.worker("beta");
+    assert!(waits_for(ask(&beta, json!({ "needs": "db", "fresh": true }))).contains("1st in line"));
+    let gamma = p.worker("gamma");
+    let line = waits_for(ask(&gamma, json!({ "needs": "db", "fresh": true })));
+    assert!(line.contains("2nd in line"), "{line}");
+}
+
+#[test]
+fn each_database_runs_on_its_own_project_and_port_block_copied_from_the_checkout() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    ready(&p, &alpha);
+    let beta = p.worker_with("beta", None, &["20260101000000_beta.sql"]);
+    ask(&beta, json!({ "needs": "db" }));
+    p.pass(&beta.cx);
+    assert_eq!(done(ask(&beta, json!({ "needs": "db" })))["address"], "127.0.0.1:55122");
+    let instance = |w: &Worker| PathBuf::from("/pool/instances").join(p.database_of(w)).join("supabase");
+    let config = |w: &Worker| p.read(&instance(w).join("config.toml")).unwrap_or_default();
+    assert_eq!(config(&alpha), format!("project_id = \"pantry-{}\"\n[db]\nport = 55022\n", p.database_of(&alpha)));
+    assert_eq!(config(&beta), format!("project_id = \"pantry-{}\"\n[db]\nport = 55122\n", p.database_of(&beta)));
+    assert_eq!(p.read(&instance(&beta).join("migrations/20260101000000_beta.sql")).as_deref(), Some("-- 20260101000000_beta.sql"));
+}
+
+#[test]
+fn a_private_database_nobody_leases_is_put_away_and_its_port_block_taken_again() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db", "name": "scratch", "fresh": true }));
+    let beta = p.worker_with("beta", None, &["20260101000000_beta.sql"]);
+    ask(&beta, json!({ "needs": "db" }));
+    p.pass(&alpha.cx);
+    let scratch = p.status(&alpha.cx)["leases"][0].clone();
+    assert_eq!(scratch["name"], "scratch");
+    let url = |w: &Worker, name: &str| p.read(&w.worktree.join(format!(".pantry/{name}.env"))).unwrap_or_default();
+    assert!(url(&alpha, "scratch").contains(":55022/"), "{}", url(&alpha, "scratch"));
+    let folder = PathBuf::from("/pool/instances").join(scratch["database"].as_str().unwrap_or_default());
+    done(release(&alpha, scratch["id"].as_str().unwrap_or_default()));
+    p.pass(&alpha.cx);
+    assert_eq!(p.read(&folder.join("supabase/config.toml")), None);
+    assert_eq!(p.databases(&alpha.cx).len(), 1);
+
+    let gamma = p.worker_with("gamma", None, &["20260101000000_gamma.sql"]);
+    ask(&gamma, json!({ "needs": "db" }));
+    p.pass(&gamma.cx);
+    assert_eq!(done(ask(&gamma, json!({ "needs": "db" })))["address"], "127.0.0.1:55022");
+}
+
+/// What a new database takes (2 GiB) above the 15 GB that must stay free, in KiB.
+const ROOM_KIB: u64 = 2 * 1024 * 1024 + 15_000_000_000 / 1024;
+
+#[test]
+fn a_start_needs_room_for_the_database_above_the_disk_floor() {
+    let p = Pantry::new();
+    p.script("df", df(ROOM_KIB - 1));
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db" }));
+    let passed = done(p.pass(&alpha.cx));
+    assert!(passed["pass"].as_str().is_some_and(|did| did.contains("waits for disk")), "{passed:?}");
+    p.script("df", df(ROOM_KIB));
+    p.pass(&alpha.cx);
+    done(ask(&alpha, json!({ "needs": "db" })));
+}
+
+#[test]
+fn a_shared_database_nobody_leases_stops_after_thirty_idle_minutes_keeping_its_data() {
+    let p = Pantry::new();
+    let clock = &p.garden.world().clock;
+    let alpha = p.worker("alpha");
+    let lease = ready(&p, &alpha);
+    done(release(&alpha, &lease));
+    let state = || p.status(&alpha.cx)["databases"][0]["state"]["state"].clone();
+    clock.advance(Duration::from_secs(30 * 60 - 1));
+    p.pass(&alpha.cx);
+    assert_eq!(state(), "running");
+    clock.advance(Duration::from_secs(1));
+    p.pass(&alpha.cx);
+    assert_eq!(state(), "stopped");
+    clock.advance(Duration::from_secs(60));
+    assert_eq!(done(p.pass(&alpha.cx))["pass"], "nothing to do", "a stopped database is not stopped again");
+    let stops = p.garden.world().processes.ran().into_iter().filter(|cmd| cmd.args.first().map(String::as_str) == Some("stop")).count();
+    assert_eq!(stops, 1);
+}
+
+#[test]
+fn a_database_given_back_before_it_starts_idles_from_its_start() {
+    let p = Pantry::new();
+    let clock = &p.garden.world().clock;
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db" }));
+    let lease = p.status(&alpha.cx)["leases"][0]["id"].as_str().unwrap_or_default().to_owned();
+    done(release(&alpha, &lease));
+    clock.advance(Duration::from_secs(60));
+    p.pass(&alpha.cx);
+    clock.advance(Duration::from_secs(30 * 60));
+    p.pass(&alpha.cx);
+    assert_eq!(p.status(&alpha.cx)["databases"][0]["state"]["state"], "stopped");
+}
+
+#[test]
+fn a_start_readies_only_the_leases_of_the_database_it_started() {
+    let p = Pantry::new();
+    p.garden.choose(id("databases.maxRunning"), json!(1));
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db" }));
+    let beta = p.worker_with("beta", None, &["20260101000000_beta.sql"]);
+    ask(&beta, json!({ "needs": "db" }));
+    p.pass(&alpha.cx);
+    assert!(waits_for(ask(&beta, json!({ "needs": "db" }))).contains("1st in line"));
+    assert_eq!(p.read(&beta.worktree.join(".pantry/main.env")), None);
+}
+
+#[test]
+fn giving_back_a_database_puts_away_only_one_nobody_leases() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    let lease = ready(&p, &alpha);
+    let db = p.database_of(&alpha);
+    let give_back = |which: &str| block_on(tool_databases::give_back(&alpha.cx, &tool_databases::StackId(which.to_owned())));
+    assert!(matches!(refused(give_back("db-9")).kind, RefusalKind::Unknown { .. }));
+    assert_eq!(refused(give_back(&db)).kind, RefusalKind::Denied);
+    done(release(&alpha, &lease));
+    assert_eq!(done(give_back(&db))["putAway"], db.as_str());
+    assert_eq!(p.databases(&alpha.cx), Vec::<String>::new());
+    assert_eq!(p.read(&PathBuf::from("/pool/instances").join(&db).join("supabase/config.toml")), None);
+}
+
+#[test]
+fn a_record_that_cannot_be_read_is_refused_naming_it() {
+    let p = Pantry::new();
+    p.write(Path::new("/pool/pool.json/inside"), "");
+    let alpha = p.worker("alpha");
+    let refusal = refused(ask(&alpha, json!({ "needs": "db" })));
+    assert_eq!(refusal.kind, RefusalKind::Unreachable);
+    assert!(refusal.why.starts_with("Pantry cannot read its record /pool/pool.json"), "{}", refusal.why);
 }

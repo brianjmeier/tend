@@ -9,10 +9,10 @@ use std::time::Duration;
 
 use tend_sdk::wire::Done;
 use tend_sdk::world::Command;
-use tend_sdk::{Answer, Cx, Refusal, SessionLookup, SessionRef};
+use tend_sdk::{Answer, Cx, Refusal, Roster, SessionRef};
 
 use crate::record::{Database, DbState, Held, Lease, LeaseState, Needs, Record};
-use crate::{CLI, MAX_RUNNING, SEED, id, named, root, tell, write_env};
+use crate::{CLI, MAX_RUNNING, SEED, named, root, write_env};
 
 /// An unleased shared database stops, keeping its data, after this long.
 const IDLE_STOP: Duration = Duration::from_secs(30 * 60);
@@ -62,7 +62,7 @@ async fn run(cx: &Cx, program: &str, args: &[&str], cwd: &Path, env: &[(&str, &s
 }
 
 fn cli(cx: &Cx) -> String {
-    cx.setting(&id(CLI))
+    cx.setting(&CLI)
 }
 
 /// Stops a database and removes its data and folder.
@@ -96,10 +96,10 @@ fn gb(kib: u64) -> String {
     format!("{:.1} GB", kib as f64 * 1024.0 / 1e9)
 }
 
-/// What the disk wait may free next: a stopped shared database nobody leases (stopped longest
-/// first), else a running one nobody leases (idle longest first).
-fn freeable(rec: &Record, keep: &str) -> Option<Database> {
-    let unleased = || rec.databases.iter().filter(|db| db.shared && db.id != keep && !rec.leased(&db.id));
+/// What the disk wait may free next: a stopped database nobody leases (stopped longest first),
+/// else a running one nobody leases (idle longest first).
+fn freeable(rec: &Record) -> Option<Database> {
+    let unleased = || rec.databases.iter().filter(|db| !rec.leased(&db.id));
     let stopped = unleased().filter_map(|db| match db.state {
         DbState::Stopped { since } => Some((since, db)),
         _ => None,
@@ -109,12 +109,12 @@ fn freeable(rec: &Record, keep: &str) -> Option<Database> {
 }
 
 /// The pool as a failed start's refusal names it.
-fn pool_said(rec: &Record, sessions: &dyn SessionLookup, free: Option<u64>) -> String {
+fn pool_said(rec: &Record, roster: &Roster, free: Option<u64>) -> String {
     let leased: Vec<String> = rec
         .leases
         .iter()
         .filter(|lease| rec.database(&lease.database).is_some_and(|db| db.state == DbState::Running))
-        .map(|lease| format!("{})", named(sessions, &lease.holder)))
+        .map(|lease| format!("{})", named(roster, &lease.holder)))
         .collect();
     let leased = if leased.is_empty() { "none leased".to_owned() } else { format!("leased to {}", leased.join(", ")) };
     let free = free.map_or_else(|| "free disk unknown".to_owned(), |kib| format!("{} of disk free", gb(kib)));
@@ -150,23 +150,24 @@ async fn prepare(cx: &Cx, root: &Path, db: &Database) -> Result<(), String> {
 }
 
 /// Runs one pass of the pool and answers what it did.
-pub async fn pass(cx: &Cx, sessions: &dyn SessionLookup) -> Answer {
-    match pass_now(cx, sessions).await {
+pub async fn pass(cx: &Cx) -> Answer {
+    match pass_now(cx).await {
         Ok(did) if did.is_empty() => Answer::Done(Done::new("pass", "nothing to do")),
         Ok(did) => Answer::Done(Done::new("pass", did.join("; "))),
         Err(refused) => Answer::Refused(refused),
     }
 }
 
-async fn pass_now(cx: &Cx, sessions: &dyn SessionLookup) -> Result<Vec<String>, Refusal> {
+async fn pass_now(cx: &Cx) -> Result<Vec<String>, Refusal> {
     let root = root(cx)?;
-    let (cli, most, seed): (String, usize, Vec<String>) = (cli(cx), cx.setting(&id(MAX_RUNNING)), cx.setting(&id(SEED)));
+    let (cli, most, seed): (String, usize, Vec<String>) = (cli(cx), cx.setting(&MAX_RUNNING), cx.setting(&SEED));
+    let roster = cx.roster();
     let mut held = Held::open(cx, &root).await?;
     let rec = &mut held.record;
     let now = cx.world().clock.wall();
     let mut did = Vec::new();
 
-    for lease in rec.leases.clone().iter().filter(|lease| sessions.find(&SessionRef::from(&lease.holder)).is_none()) {
+    for lease in rec.leases.clone().iter().filter(|lease| roster.find(&SessionRef::from(&lease.holder)).is_none()) {
         drop_lease(cx, rec, lease).await;
         did.push(format!("released {}: its holder {} is gone", lease.id, lease.holder));
     }
@@ -207,7 +208,7 @@ async fn pass_now(cx: &Cx, sessions: &dyn SessionLookup) -> Result<Vec<String>, 
         }
         let free = free_disk(cx, &root).await;
         if free.is_some_and(|free| free < NEED_KIB + FLOOR_KIB) {
-            match freeable(rec, &db.id) {
+            match freeable(rec) {
                 Some(victim) => match put_away(cx, &root, &victim).await {
                     Ok(()) => {
                         rec.databases.retain(|other| other.id != victim.id);
@@ -240,11 +241,11 @@ async fn pass_now(cx: &Cx, sessions: &dyn SessionLookup) -> Result<Vec<String>, 
             Err(why) => {
                 let said = format!(
                     "The database failed to start: {why}. This is Pantry's trouble, not your source's: ask again, and report it if it repeats. {}.",
-                    pool_said(rec, sessions, free)
+                    pool_said(rec, &roster, free)
                 );
                 for lease in rec.leases.clone().iter().filter(|lease| lease.database == db.id) {
                     rec.leases.retain(|other| other.id != lease.id);
-                    let _ = tell(cx, &lease.holder, format!("Your database {} was not started. {said}", lease.name)).await;
+                    let _ = cx.mail(lease.holder.clone(), format!("Your database {} was not started. {said}", lease.name)).await;
                 }
                 let _ = put_away(cx, &root, &db).await;
                 rec.databases.retain(|other| other.id != db.id);
@@ -285,8 +286,8 @@ async fn pass_now(cx: &Cx, sessions: &dyn SessionLookup) -> Result<Vec<String>, 
                 if lease.replaces.is_none() {
                     let _ = cx.world().files.remove(&lease.env()).await;
                 }
-                ready.retain(|id| id != &lease.id);
-                let _ = tell(cx, &lease.holder, format!("The seed failed twice on your database {}, so Pantry gave the lease back: {why}", lease.name)).await;
+                let _ =
+                    cx.mail(lease.holder.clone(), format!("The seed failed twice on your database {}, so Pantry gave the lease back: {why}", lease.name)).await;
                 did.push(format!("gave back {}: its seed failed twice", lease.id));
             }
         }
@@ -304,12 +305,12 @@ async fn pass_now(cx: &Cx, sessions: &dyn SessionLookup) -> Result<Vec<String>, 
         if let Some(lease) = rec.leases.iter_mut().find(|other| other.id == lease.id) {
             lease.replaces = None;
         }
-        let _ = tell(
-            cx,
-            &lease.holder,
-            format!("Your database {} is ready at 127.0.0.1:{}; its connection is in {}.", lease.name, db.port(), lease.env().display()),
-        )
-        .await;
+        let _ = cx
+            .mail(
+                lease.holder.clone(),
+                format!("Your database {} is ready at 127.0.0.1:{}; its connection is in {}.", lease.name, db.port(), lease.env().display()),
+            )
+            .await;
         did.push(format!("{} ready", lease.id));
     }
 
