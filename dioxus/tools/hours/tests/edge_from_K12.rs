@@ -81,3 +81,16 @@ fn edge_hours_now_tool_answers_what_now_answers() {
     assert_eq!(fields.get("working"), Some(&Value::Bool(hours.working)));
     assert_eq!(fields.get("said"), Some(&Value::String(hours.said())));
 }
+
+#[test]
+fn edge_hours_a_week_chosen_as_text_is_refused_naming_the_setting_never_read_as_the_default() {
+    let (garden, cx) = lander();
+    garden.choose(WEEK, json!("Mon-Fri 9-17 Europe/Berlin"));
+
+    let refusal = block_on(tool_hours::now(&cx)).expect_err("a week typed as text is no week");
+
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("hours.week"), "the Lander's failure names the setting: {}", refusal.why);
+    let answer = block_on(cx.call(&HOURS_NOW, json!({})));
+    assert!(matches!(&answer, Answer::Refused(r) if r.why.contains("hours.week")), "hours.now refuses too: {answer:?}");
+}

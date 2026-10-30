@@ -166,3 +166,63 @@ fn edge_databases_a_builder_told_seeding_can_give_its_lease_back_with_what_it_wa
 
     assert!(given_back, "the seeding answer names the lease releaseDatabase takes: {}", told.waits_for);
 }
+
+fn files(garden: &Garden, folder: &str) -> Vec<PathBuf> {
+    block_on(garden.world().files.list(std::path::Path::new(folder))).unwrap_or_default()
+}
+
+#[test]
+fn edge_databases_a_name_that_is_no_short_identifier_is_refused_and_nothing_is_written() {
+    let garden = garden();
+    let cx = as_session(&garden, "holder");
+    let before = files(&garden, "/work/holder");
+
+    for name in ["../escape", "a/b", "has space", "", &"n".repeat(33)] {
+        let answer = block_on(cx.call(&DATABASE, json!({ "needs": "db", "name": name })));
+        assert!(matches!(&answer, Answer::Refused(r) if r.kind == RefusalKind::Invalid), "{name:?} is refused as invalid: {answer:?}");
+    }
+
+    assert_eq!(files(&garden, "/work/holder"), before, "nothing is written in the builder's worktree");
+    assert!(files(&garden, "/work/holder/.pantry").is_empty(), "no env file is written");
+    let ok = block_on(cx.call(&DATABASE, json!({ "needs": "db", "name": format!("feat-2_{}", "x".repeat(25)) })));
+    assert!(matches!(ok, Answer::Queued(_) | Answer::Done(_)), "a 32-character identifier is a name: {ok:?}");
+}
+
+#[test]
+fn edge_databases_a_lease_named_out_of_pantry_is_refused_by_the_function_too() {
+    let garden = garden();
+    let cx = as_session(&garden, "holder");
+
+    let refused = block_on(tool_databases::lease(&cx, StackSpec { name: "../../escape".to_owned(), ..spec() })).expect_err("no lease outside .pantry");
+
+    assert_eq!(refused.kind, RefusalKind::Invalid);
+    assert!(files(&garden, "/work").iter().all(|path| !path.ends_with("escape.env")), "no env file escapes .pantry");
+}
+
+#[test]
+fn edge_databases_a_pantry_folder_that_is_a_symlink_is_refused_naming_it_and_nothing_is_written_through_it() {
+    let garden = garden();
+    garden.world().files.symlink("/elsewhere", "/work/holder/.pantry").unwrap_or_else(|error| panic!("{error}"));
+    let cx = as_session(&garden, "holder");
+
+    let answer = block_on(cx.call(&DATABASE, json!({ "needs": "db" })));
+
+    let Answer::Refused(refusal) = answer else { panic!("a .pantry symlink is refused: {answer:?}") };
+    assert!(refusal.why.contains(".pantry"), "the refusal names the folder: {}", refusal.why);
+    assert!(files(&garden, "/elsewhere").is_empty(), "nothing is written through the link");
+    let second = as_session(&garden, "second");
+    let Answer::Queued(told) = block_on(second.call(&DATABASE, json!({ "needs": "db" }))) else { panic!("the next builder seeds") };
+    assert!(!told.waits_for.contains("in line"), "the refused ask holds no place in the pool: {}", told.waits_for);
+}
+
+#[test]
+fn edge_databases_a_callsign_that_reads_as_the_holders_id_does_not_give_back_its_lease() {
+    let garden = garden();
+    let holder = as_session(&garden, "holder");
+    let stack = block_on(tool_databases::lease(&holder, spec())).expect("a lease is granted");
+    garden.roster().put(RosterEntry { callsign: "holder".to_owned(), ..session("impostor", None, "/work/impostor") });
+
+    let answer = block_on(tool_databases::release(&as_session(&garden, "impostor"), &stack.lease));
+
+    assert!(matches!(&answer, Answer::Refused(r) if r.kind == RefusalKind::Denied), "only the holder's id gives the lease back: {answer:?}");
+}
