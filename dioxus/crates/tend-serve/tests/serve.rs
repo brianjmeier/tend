@@ -222,7 +222,7 @@ async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
 async fn a_refusal_of_a_call_forwarded_to_another_machine_reaches_the_caller_with_that_machines_fault() {
     let fault =
         MachineFault { id: "devbox".to_owned(), procedure: "host.release".to_owned(), reason: MachineReason::Unreachable, waited: Duration::from_millis(1200) };
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     let answered = fault.clone();
     server.handle::<host::Release>(move |_: HostReleaseInput| {
         let fault = answered.clone();
