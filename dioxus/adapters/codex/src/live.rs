@@ -335,7 +335,13 @@ impl Running for Live {
             match (d.mode, running, self.shared.turn()) {
                 (Mode::Steer, true, Some(turn)) => {
                     let steer = json!({ "threadId": self.thread, "input": Live::input_of(d.text), "expectedTurnId": turn });
-                    self.request("turn/steer", steer).await.map(drop).map_err(|_| DeliveryFault::Busy)
+                    match self.request("turn/steer", steer).await {
+                        Ok(_) => Ok(()),
+                        Err(_) if self.shared.gone.load(Ordering::SeqCst) => Err(DeliveryFault::Gone),
+                        Err(why) if self.shared.turn().as_ref() == Some(&turn) => Err(DeliveryFault::Refused(why)),
+                        // The turn ended before Codex took the steer: the words go as the next prompt.
+                        Err(_) => Err(DeliveryFault::Busy),
+                    }
                 }
                 (_, true, _) => Err(DeliveryFault::Busy),
                 (_, false, _) => {
@@ -350,9 +356,9 @@ impl Running for Live {
                             Ok(())
                         }
                         Err(_) if self.shared.gone.load(Ordering::SeqCst) => Err(DeliveryFault::Gone),
-                        Err(_) => {
+                        Err(why) => {
                             self.shared.set_turn(None);
-                            Err(DeliveryFault::Busy)
+                            Err(DeliveryFault::Refused(why))
                         }
                     }
                 }

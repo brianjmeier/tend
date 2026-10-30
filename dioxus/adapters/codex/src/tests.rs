@@ -401,6 +401,24 @@ async fn a_prompt_starts_a_turn_on_the_thread_a_second_is_busy_a_steer_joins_it_
     assert_eq!(next["method"], "turn/start");
 }
 
+/// Codex refusing the next request it is sent with `message`.
+async fn refuse(sent: &mut Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>, says: &mut Box<dyn AsyncWrite + Send + Unpin>, message: &str) {
+    let asked = heard(sent).await;
+    say(says, json!({ "id": asked["id"], "error": { "code": -32600, "message": message } })).await;
+}
+
+#[tokio::test]
+async fn a_prompt_or_a_steer_codex_refuses_while_no_other_turn_runs_comes_back_in_its_words() {
+    let (mut p, _) = played().await;
+    let Played { running, sent, says, .. } = &mut p;
+    let (refused, ()) = futures::join!(running.deliver(Delivery::prompt("go")), refuse(sent, says, "model not found"));
+    assert_eq!(refused, Err(DeliveryFault::Refused("model not found".to_owned())));
+    let (delivered, _) = futures::join!(running.deliver(Delivery::prompt("go")), answer(sent, says, json!({ "turn": { "id": "turn-1" } })));
+    delivered.unwrap();
+    let (steered, ()) = futures::join!(running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }), refuse(sent, says, "input too long"));
+    assert_eq!(steered, Err(DeliveryFault::Refused("input too long".to_owned())));
+}
+
 #[tokio::test]
 async fn a_stop_polled_once_and_dropped_has_still_sent_its_interrupt() {
     let (mut p, _) = played().await;
