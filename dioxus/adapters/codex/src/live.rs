@@ -1,22 +1,40 @@
 //! A running Codex, spoken to as `app-server` JSON-RPC lines over its standard input and output:
-//! the requests that open its thread, then turns on that thread.
+//! the requests that open its thread, then turns on that thread, and the plan's hook answering each
+//! of its own asks.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use futures::channel::{mpsc, oneshot};
-use futures::future::BoxFuture;
+use futures::future::{BoxFuture, Either, select};
+use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tend_programs::{Delivery, DeliveryFault, Interrupt, LaunchPlan, LaunchRefusal, Mode, ProgramEvent, Running};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tend_programs::{Delivery, DeliveryFault, Hook, Interrupt, LaunchPlan, LaunchRefusal, Mode, ProgramEvent, Running, World};
+use tend_world::{Bytes, Command, Exit, Piped};
 
-use crate::launch;
+use crate::launch::{self, DOOR, INHERITED};
 use crate::translate::translate;
 
+/// How long an ask waits on the hook before it is declined; the helper's own patience (140 s)
+/// runs out first. Codex waits on an ask for ever.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(150);
+
 type Input = Arc<tokio::sync::Mutex<Box<dyn AsyncWrite + Send + Unpin>>>;
+
+/// The asks the gate answers: Codex's own commands and file changes.
+const COMMAND_ASK: &str = "item/commandExecution/requestApproval";
+const CHANGE_ASK: &str = "item/fileChange/requestApproval";
+
+/// `program` in `cwd`, on the daemon's environment with `own` over it.
+pub(crate) fn command(w: &World, program: impl Into<PathBuf>, args: Vec<String>, cwd: &Path, own: Vec<(String, String)>) -> Command {
+    let inherited = INHERITED.iter().filter_map(|key| w.env.var(key).map(|value| ((*key).to_owned(), value)));
+    Command { program: program.into(), args, cwd: cwd.to_owned(), env: inherited.chain(own).collect(), stdin: Bytes::new() }
+}
 
 /// What the reader and the caller share.
 #[derive(Default)]
@@ -28,6 +46,8 @@ struct Shared {
     turn: Mutex<Option<String>>,
     /// Requests waiting on their answer, by id; emptied when Codex's output ends.
     waiting: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
+    /// The paths each file change Codex opened touches, by its item's id, for the hook's question.
+    changes: Mutex<HashMap<String, Vec<Value>>>,
     next: AtomicU64,
 }
 
@@ -44,6 +64,10 @@ impl Shared {
     fn waiting(&self) -> std::sync::MutexGuard<'_, HashMap<u64, oneshot::Sender<Value>>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn changes(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<Value>>> {
+        self.changes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 pub(crate) struct Live {
@@ -52,7 +76,7 @@ pub(crate) struct Live {
     shared: Arc<Shared>,
     thread: String,
     turn_facts: Value,
-    /// Dropping it ends the reader, and with it the program.
+    /// Dropping it ends the reader, and with it the program's group.
     _alive: oneshot::Sender<()>,
 }
 
@@ -64,32 +88,43 @@ async fn write(input: &Input, frame: &Value) -> std::io::Result<()> {
     input.flush().await
 }
 
-/// Codex's own ask, answered: a command or a file change is declined, any other ask refused. No
-/// gate is reachable from here (contract request filed), and no answer is a refusal.
-pub(crate) fn refusal_of_ask(id: &Value, method: &str) -> Value {
-    if method == "item/commandExecution/requestApproval" || method == "item/fileChange/requestApproval" {
-        json!({ "id": id, "result": { "decision": "decline" } })
-    } else {
-        json!({ "id": id, "error": { "code": -32000, "message": "Tend cannot answer this ask, so it is refused" } })
-    }
+/// What the hook is asked about one of Codex's own asks, in Claude Code's input shape: a command
+/// as `shell`, a file change as `apply_patch` on the paths it touches. None for an ask the gate
+/// does not judge, which is refused.
+fn question(method: &str, params: &Value, shared: &Shared, cwd: &Path) -> Option<Value> {
+    let (tool, input) = match method {
+        COMMAND_ASK => ("shell", json!({ "command": params["command"].as_str()? })),
+        CHANGE_ASK => ("apply_patch", json!({ "paths": shared.changes().get(params["itemId"].as_str()?)?.clone() })),
+        _ => return None,
+    };
+    let cwd = params["cwd"].as_str().map_or_else(|| cwd.display().to_string(), str::to_owned);
+    Some(json!({ "tool_name": tool, "tool_input": input, "cwd": cwd }))
 }
 
-/// What one line of Codex's output does besides its events: answers a waiting request, has an ask
-/// answered, or names the running turn.
-async fn follow(line: &str, shared: &Shared, input: &Input) {
-    let Ok(frame) = serde_json::from_str::<Value>(line) else { return };
-    match (frame.get("id"), frame.get("method").and_then(Value::as_str)) {
-        (Some(id), Some(method)) => {
-            let _ = write(input, &refusal_of_ask(id, method)).await;
-        }
-        (Some(id), None) => {
-            if let Some(answer) = id.as_u64().and_then(|id| shared.waiting().remove(&id)) {
-                let _ = answer.send(frame);
-            }
-        }
-        (None, Some("turn/started")) => shared.set_turn(frame["params"]["turn"]["id"].as_str().map(str::to_owned)),
-        (None, Some("turn/completed")) => shared.set_turn(None),
-        _ => {}
+/// Whether the hook let the call run: it ended well and said nothing, or said allow. A refusal, a
+/// failure, an answer it cannot read or no answer within `PATIENCE` is a decline.
+async fn allowed(asks: &Asks, question: &Value) -> bool {
+    let Asks { world: w, hook, cwd } = asks;
+    let mut args = hook.args.clone();
+    args.push(DOOR.to_owned());
+    let own = hook.env.iter().map(|(key, value)| (key.clone(), value.clone())).collect();
+    let asked = Command { stdin: Bytes::from(question.to_string()), ..command(w, &hook.command, args, cwd, own) };
+    let late = w.timers.sleep_until(w.clock.now() + PATIENCE);
+    let Either::Left((said, _)) = select(w.processes.run(asked), late).await else { return false };
+    if said.exit != Exit::Code(0) {
+        return false;
+    }
+    let text = String::from_utf8_lossy(&said.stdout);
+    text.trim().is_empty() || serde_json::from_str::<Value>(&text).is_ok_and(|said| said["hookSpecificOutput"]["permissionDecision"] == "allow")
+}
+
+/// The answer to one of Codex's own asks: a command or a file change is accepted only when the
+/// hook allows it, and any other ask is refused.
+async fn answer_ask(asks: &Asks, id: Value, method: &str, params: &Value, shared: &Shared) -> Value {
+    match question(method, params, shared, &asks.cwd) {
+        Some(question) if allowed(asks, &question).await => json!({ "id": id, "result": { "decision": "accept" } }),
+        _ if method == COMMAND_ASK || method == CHANGE_ASK => json!({ "id": id, "result": { "decision": "decline" } }),
+        _ => json!({ "id": id, "error": { "code": -32000, "message": "Tend cannot answer this ask, so it is refused" } }),
     }
 }
 
@@ -101,30 +136,68 @@ pub(crate) struct Opening {
     pub(crate) plan: LaunchPlan,
 }
 
+/// What the reader needs to answer Codex's asks: the plan's hook, run in its working folder.
+struct Asks {
+    world: World,
+    hook: Hook,
+    cwd: PathBuf,
+}
+
+/// What one line of Codex's output does besides its events: answers a waiting request, has an ask
+/// answered without holding up the lines after it, names the running turn, or remembers a file
+/// change's paths.
+fn follow(line: &str, shared: &Arc<Shared>, input: &Input, asks: &Arc<Asks>) {
+    let Ok(frame) = serde_json::from_str::<Value>(line) else { return };
+    match (frame.get("id"), frame.get("method").and_then(Value::as_str)) {
+        (Some(id), Some(method)) => {
+            let (id, method, shared, input, asks) = (id.clone(), method.to_owned(), shared.clone(), input.clone(), asks.clone());
+            tokio::spawn(async move {
+                let reply = answer_ask(&asks, id, &method, &frame["params"], &shared).await;
+                let _ = write(&input, &reply).await;
+            });
+        }
+        (Some(id), None) => {
+            if let Some(answer) = id.as_u64().and_then(|id| shared.waiting().remove(&id)) {
+                let _ = answer.send(frame);
+            }
+        }
+        (None, Some("turn/started")) => shared.set_turn(frame["params"]["turn"]["id"].as_str().map(str::to_owned)),
+        (None, Some("turn/completed")) => shared.set_turn(None),
+        (None, Some("item/started")) if frame["params"]["item"]["type"] == "fileChange" => {
+            let item = &frame["params"]["item"];
+            let paths = item["changes"].as_array().map(|changes| changes.iter().map(|change| change["path"].clone()).collect()).unwrap_or_default();
+            if let Some(id) = item["id"].as_str() {
+                shared.changes().insert(id.to_owned(), paths);
+            }
+        }
+        _ => {}
+    }
+}
+
 impl Live {
     /// Opens Codex's thread: its events start with `launched`, then its output as it comes, then
-    /// `Exited` with what `ended` answers once its output ends.
-    pub(crate) async fn open(
-        opening: Opening,
-        input: impl AsyncWrite + Send + Unpin + 'static,
-        output: impl AsyncRead + Send + Unpin + 'static,
-        ended: BoxFuture<'static, Option<i32>>,
-    ) -> Result<Live, LaunchRefusal> {
+    /// `Exited` with its exit code once its output ends.
+    pub(crate) async fn open(opening: Opening, piped: Piped, world: World) -> Result<Live, LaunchRefusal> {
+        let Piped { mut group, input, output } = piped;
         let (events, heard) = mpsc::unbounded();
         let _ = events.unbounded_send(opening.launched);
         let (alive, mut dropped) = oneshot::channel::<()>();
         let shared = Arc::new(Shared::default());
-        let input: Input = Arc::new(tokio::sync::Mutex::new(Box::new(input)));
+        let input: Input = Arc::new(tokio::sync::Mutex::new(input));
+        let Some(hook) = opening.plan.hook.clone() else {
+            return Err(LaunchRefusal::Invalid("Codex is gated by its own asks, so every launch needs the hook that answers them".to_owned()));
+        };
+        let asks = Arc::new(Asks { world, hook, cwd: opening.plan.cwd.clone() });
         let (reading, answering) = (shared.clone(), input.clone());
         tokio::spawn(async move {
             let mut lines = BufReader::new(output).lines();
             loop {
                 let line = tokio::select! {
                     _ = &mut dropped => return,
-                    line = lines.next_line() => line,
+                    line = lines.next() => line,
                 };
-                let Ok(Some(line)) = line else { break };
-                follow(&line, &reading, &answering).await;
+                let Some(Ok(line)) = line else { break };
+                follow(&line, &reading, &answering, &asks);
                 for event in translate(&line) {
                     let _ = events.unbounded_send(event);
                 }
@@ -132,7 +205,10 @@ impl Live {
             reading.gone.store(true, Ordering::SeqCst);
             reading.set_turn(None);
             reading.waiting().clear();
-            let code = ended.await;
+            let code = match group.wait().await {
+                Exit::Code(code) => Some(code),
+                Exit::Signal(_) | Exit::NotStarted(_) => None,
+            };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
         let mut live = Live { input, events: heard, shared, thread: String::new(), turn_facts: launch::turn_facts(&opening.plan), _alive: alive };

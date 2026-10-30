@@ -1,7 +1,7 @@
 //! What a launch runs: Codex's arguments and environment for a plan, and the requests that open
 //! its thread.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use tend_programs::{Credential, LaunchPlan, LaunchRefusal, Resume};
@@ -11,14 +11,22 @@ use crate::translate::SERVER;
 /// Where Codex's MCP client puts Tend's tools.
 pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 
+/// The program as the helper's `hook` job knows it.
+pub(crate) const DOOR: &str = "codex";
+
+/// What Codex, and the hook that answers its asks, get of the daemon's own environment, beneath
+/// the launch's.
+// shortcut: C3's `Env` reads a variable only by name, so only these pass on; pass every one once it lists them (contract request).
+pub(crate) const INHERITED: [&str; 9] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CODEX_HOME"];
+
 /// Codex asks before every command it does not know to be safe, and runs in a read-only sandbox, as
 /// today's gated Codex does (spike 7).
 const GATED: [&str; 4] = ["-c", "approval_policy=\"untrusted\"", "-c", "sandbox_mode=\"read-only\""];
 
 /// Why the plan cannot launch Codex, before anything is written or run.
 pub(crate) fn refused(plan: &LaunchPlan) -> Option<LaunchRefusal> {
-    if plan.hook.is_some() {
-        return Some(LaunchRefusal::Invalid("Codex has no blocking hook; its own approval asks are where it is gated".to_owned()));
+    if plan.hook.is_none() {
+        return Some(LaunchRefusal::Invalid("Codex is gated by its own asks, so every launch needs the hook that answers them".to_owned()));
     }
     if let Some(Resume::Fork(_)) = &plan.resume {
         return Some(LaunchRefusal::Invalid("Codex does not fork a conversation here".to_owned()));
@@ -47,10 +55,9 @@ pub(crate) fn env(plan: &LaunchPlan) -> Vec<(String, String)> {
     plan.mcp.env.iter().map(|(key, value)| (key.clone(), value.clone())).collect()
 }
 
-/// Where a launch writes the skills.
-pub(crate) fn skills_folder(cwd: &Path) -> PathBuf {
-    // shortcut: the plan names no folder of the conversation's own, so the skills go under its working folder; a contract request asks C6 for one.
-    cwd.join(".tend").join("codex").join("skills")
+/// Where a launch writes the skills: in the conversation's own folder.
+pub(crate) fn skills_folder(plan: &LaunchPlan) -> PathBuf {
+    plan.folder.join("codex").join("skills")
 }
 
 /// The thread's start, or its resumption: Tend's guidance after what the person's own config

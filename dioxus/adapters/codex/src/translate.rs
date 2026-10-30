@@ -25,6 +25,9 @@ pub(crate) fn translate(line: &str) -> Vec<ProgramEvent> {
         Some("thread/started") => params.get("thread").and_then(resumable).into_iter().collect(),
         Some("turn/started") => vec![ProgramEvent::TurnStarted],
         Some("turn/completed") => turn_completed(&params),
+        Some("item/started") if params.get("item").and_then(|item| item.get("type")).and_then(Value::as_str) == Some("contextCompaction") => {
+            vec![ProgramEvent::Compacting]
+        }
         Some("item/started") => params.get("item").and_then(Value::as_object).and_then(opened).into_iter().collect(),
         Some("item/agentMessage/delta") => delta(&params).into_iter().collect(),
         Some("item/completed") => params.get("item").and_then(Value::as_object).and_then(closed).into_iter().collect(),

@@ -2,21 +2,20 @@
 //! output, launched from the person's own Codex setup, which it reads and never writes. Tend's
 //! guidance follows the person's own developer instructions on the thread it opens; the helper is
 //! its one MCP server (`tend`), named in `-c` overrides. Codex has no blocking hook: it is gated
-//! through its own approval asks (`approval_policy = "untrusted"`), and it never lists its tools
-//! again, so its caller relaunches it when they change (spike 7).
+//! through its own approval asks (`approval_policy = "untrusted"`), each answered by the plan's
+//! hook, and it never lists its tools again, so its caller relaunches it when they change
+//! (spike 7).
 
 mod launch;
 mod live;
 mod translate;
-
-use std::process::Stdio;
 
 use futures::FutureExt;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::Bytes;
 
 use crate::launch::TOOLS_AT;
-use crate::live::{Live, Opening};
+use crate::live::{Live, Opening, command};
 
 /// The program on the daemon's `PATH`, as the person installed it.
 const EXECUTABLE: &str = "codex";
@@ -25,7 +24,7 @@ pub struct Codex {
     world: World,
 }
 
-/// Codex, on `w`'s files.
+/// Codex, on `w`'s clock, environment, files and processes.
 pub fn program(w: World) -> Codex {
     Codex { world: w }
 }
@@ -36,7 +35,7 @@ impl Codex {
         if plan.skills.is_empty() {
             return Ok(None);
         }
-        let folder = launch::skills_folder(&plan.cwd);
+        let folder = launch::skills_folder(plan);
         for Skill { name, body } in &plan.skills {
             let path = folder.join(name).join("SKILL.md");
             let written = self.world.files.write_atomic(&path, Bytes::from(body.clone())).await;
@@ -63,23 +62,12 @@ impl Program for Codex {
                 return Err(refusal);
             }
             let skills = self.skills(&plan).await?;
-            let mut child = tokio::process::Command::new(EXECUTABLE)
-                .args(launch::args(&plan))
-                .current_dir(&plan.cwd)
-                .envs(launch::env(&plan))
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|error| LaunchRefusal::Missing(format!("Codex would not start: {error}")))?;
-            let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-                return Err(LaunchRefusal::Missing("Codex started without its pipes".to_owned()));
-            };
-            let launched = Launched { guidance: plan.guidance.render(TOOLS_AT), tools_at: TOOLS_AT.to_owned(), mcp: plan.mcp.clone(), hook: None };
+            let started = command(&self.world, EXECUTABLE, launch::args(&plan), &plan.cwd, launch::env(&plan));
+            let piped = self.world.processes.pipe(started).await;
+            let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("Codex would not start: {fault:?}")))?;
+            let launched = Launched { guidance: plan.guidance.render(TOOLS_AT), tools_at: TOOLS_AT.to_owned(), mcp: plan.mcp.clone(), hook: plan.hook.clone() };
             let opening = Opening { launched: ProgramEvent::Launched(launched), skills, plan };
-            let ended = async move { child.wait().await.ok().and_then(|status| status.code()) }.boxed();
-            Ok(Box::new(Live::open(opening, input, output, ended).await?) as Box<dyn Running>)
+            Ok(Box::new(Live::open(opening, piped, self.world.clone()).await?) as Box<dyn Running>)
         }
         .boxed()
     }
