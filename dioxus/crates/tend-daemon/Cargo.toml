@@ -11,6 +11,7 @@ workspace = true
 clap.workspace = true
 futures.workspace = true
 serde_json.workspace = true
+tend-git.workspace = true
 tend-programs.workspace = true
 tend-repo.workspace = true
 tend-runtime.workspace = true

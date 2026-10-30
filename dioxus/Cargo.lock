@@ -5448,6 +5448,7 @@ dependencies = [
  "futures",
  "serde_json",
  "tempfile",
+ "tend-git",
  "tend-programs",
  "tend-repo",
  "tend-runtime",

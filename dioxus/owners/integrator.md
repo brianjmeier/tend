@@ -35,3 +35,25 @@ replaces. Over the harness and the tracer scenario: 18, 6 caught, 11 unviable, 1
 in the reply wait: the reply is already written at the first look).
 
 **Open.** See the hand-back findings (wave 1 starts on them).
+
+## Step 1: K7's D15 and P6 landed (2026-10-30, on origin/main c4c8199cb)
+
+**Landed.** K7 at 40b9e8a28 rebased onto main with no conflicts. K10's edge tests and ledger
+(dbb3a8e51, 79c74bdf1) were already on K7's branch as 6e893dfff and b446d43fd. K12's edge tests and
+ledger (684c63c73, 087314a89) were cherry-picked.
+
+**Wired.** R2's line names git as the runtime's `Repo`. The binary now builds `tend_git::repo` on
+the real world. Git's program is the first `git` on the daemon's `PATH`, its clones live in
+`<data_dir>/clones`, and its environment is `HOME`, `PATH` and `SSH_AUTH_SOCK` as the daemon has them.
+`tend-git` joins `[workspace.dependencies]`, so D15's dev-dependency names it from there. D15 is not
+wired: R2's line reaches it only through D11, which composes it. C9 keeps `FakeRepo`, and `WIRED` is
+unchanged, because no scenario arms on P6 alone. `end_frees_everything` still waits on D11, D21 and
+D29.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (654 passed, 0 failed, 1 ignored =
+tend-client's manual lane), boundaries, leaks, scarf-diff origin/main, traceability (D15 and P6
+included, no orphans) and edge-tests. Mutants: no size-L crate changed (D15 M, P6 S).
+
+**Open.** P6's `repo(w, git: Git)` and D15's `new(repo, root: Root)` and `held() -> Result<..>` differ
+from their cards. K7 handed these back in K7.md, and the cards should be folded. D15's `Root` has no
+builder in R2 until D11 lands.

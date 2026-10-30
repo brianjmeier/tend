@@ -66,6 +66,7 @@ web-sys = "0.3"
 acceptance = { path = "tests/acceptance" }
 tend-client = { path = "crates/tend-client" }
 tend-daemon = { path = "crates/tend-daemon" }
+tend-git = { path = "adapters/git" }
 tend-helper = { path = "crates/tend-helper" }
 tend-link = { path = "crates/tend-link" }
 tend-programs = { path = "crates/tend-programs" }

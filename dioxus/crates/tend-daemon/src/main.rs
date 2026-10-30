@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use clap::Parser;
 use tend_daemon::{Parts, compose, tracer};
+use tend_git::Git;
 use tend_programs::{Capabilities, FakeProgram};
-use tend_repo::FakeRepo;
 use tend_world::{Install, MachineId, World};
 
 /// The Rust daemon.
@@ -34,9 +34,9 @@ fn main() -> ExitCode {
 fn run(args: &Args) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
     let world = World::real();
-    let parts = parts(&world)?;
     std::fs::create_dir_all(&args.under).map_err(|error| format!("{}: {error}", args.under.display()))?;
     let install = Install::under(&args.under);
+    let parts = parts(&world, &install)?;
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");
@@ -58,12 +58,22 @@ async fn stopped() {
     }
 }
 
-/// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands, and no repository
-/// until P6 (git).
-fn parts(world: &World) -> Result<Parts, String> {
+/// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands.
+fn parts(world: &World, install: &Install) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
     let program = FakeProgram::new("claude-code".parse().map_err(|error| format!("{error}"))?, Capabilities::default(), world.clone());
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
-    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(FakeRepo::default())).map_err(|error| error.to_string())
+    let repo = tend_git::repo(world.clone(), git(world, install)?);
+    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(repo)).map_err(|error| error.to_string())
+}
+
+/// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's
+/// data folder, and the variables git and the ssh it runs read for config, keys and the agent.
+fn git(world: &World, install: &Install) -> Result<Git, String> {
+    let path = world.env.var("PATH").ok_or("the daemon has no PATH to find git on")?;
+    let program =
+        std::env::split_paths(&path).map(|dir| dir.join("git")).find(|candidate| candidate.is_file()).ok_or_else(|| format!("no git on PATH {path}"))?;
+    let env = ["HOME", "PATH", "SSH_AUTH_SOCK"].into_iter().filter_map(|name| world.env.var(name).map(|value| (name.to_owned(), value))).collect();
+    Ok(Git { program, clones: install.data_dir.join("clones"), env })
 }

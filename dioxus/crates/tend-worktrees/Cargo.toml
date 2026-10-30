@@ -13,6 +13,6 @@ tend-wire.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tend-git = { path = "../../adapters/git" }
+tend-git.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 tokio.workspace = true
