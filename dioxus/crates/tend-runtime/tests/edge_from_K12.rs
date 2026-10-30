@@ -315,7 +315,9 @@ fn a_tool_that_panics_is_refused_unreachable_and_the_next_call_still_runs() {
 #[test]
 fn a_tool_reads_the_default_its_toolset_declares() {
     let edge = Edge::allowing();
-    let owes = fixture::tool("change.owes", |cx, _| async move { done("rulings", cx.setting::<Value>(&id("change.rulings"))) }.boxed());
+    let owes = fixture::tool("change.owes", |cx, _| {
+        async move { done("rulings", cx.setting::<Value>(&id("change.rulings")).expect("the declared default reads")) }.boxed()
+    });
     let mut set = fixture::toolset(vec![owes]);
     set.settings.push(SettingDecl {
         id: id("change.rulings"),

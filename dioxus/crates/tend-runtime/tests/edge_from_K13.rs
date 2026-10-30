@@ -20,7 +20,7 @@ use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs,
 use tend_sdk::wire::Control;
 use tend_sdk::{
     Answer, Caller, CheckId, Done, EventKind, Gated, GatedCall, Hand, Judgment, MachineId, Outcome, Refusal, RefusalKind, RosterEntry, Scarf, SettingDecl,
-    TOOL_DEADLINE, Tool, Toolset, Verdict, WorkState, World,
+    Settle, TOOL_DEADLINE, Tool, Toolset, Verdict, WorkState, World,
 };
 
 fn id<T: FromStr>(text: &str) -> T
@@ -287,7 +287,7 @@ fn the_tools_of_one_toolset_share_a_store_no_other_toolset_reaches() {
 #[test]
 fn a_tool_reads_its_toolsets_declared_setting_and_the_runtimes_clock() {
     let now = fixture::tool("hours.now", |cx, _| {
-        let week: String = cx.setting(&id("hours.week"));
+        let week: String = cx.setting(&id("hours.week")).expect("the declared default reads");
         let at = cx.world().clock.wall().to_string();
         async move { Answer::Done(Done::new("week", week).with("at", at)) }.boxed()
     });
@@ -347,8 +347,8 @@ fn verdict_tool() -> Arc<dyn Tool> {
         async move {
             let check: CheckId = id(input["check"].as_str().unwrap_or("none"));
             let verdict = match input["allow"].as_bool() {
-                Some(true) => Verdict::Allow { reason: input["reason"].as_str().unwrap_or("").to_owned(), by: Hand::Tend },
-                _ => Verdict::Refuse { reason: input["reason"].as_str().unwrap_or("").to_owned(), by: Hand::Tend },
+                Some(true) => Settle::Allow { reason: input["reason"].as_str().unwrap_or("").to_owned() },
+                _ => Settle::Refuse { reason: input["reason"].as_str().unwrap_or("").to_owned() },
             };
             cx.verdict(&check, verdict).await
         }
@@ -357,7 +357,7 @@ fn verdict_tool() -> Arc<dyn Tool> {
 }
 
 // S17 hands a check to its reviewer; T12's `safety.verdict`, called by that reviewer, settles it
-// in the reviewer's hand, whatever hand the verdict carries.
+// in the reviewer's hand, since a settle names no hand.
 #[test]
 fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_reviewers_hand() {
     let heard = Heard::default();
@@ -405,7 +405,7 @@ fn the_judging_rules_own_verdict_answers_the_check() {
     let check = fixture::rule("check", &[EventKind::Judge], |cx, event| {
         async move {
             let tend_sdk::Event::Judge(call) = event else { return Outcome::Settled };
-            cx.verdict(&call.check, Verdict::Refuse { reason: "denyAbsolute: git reset --hard".to_owned(), by: Hand::Tend }).await.into()
+            cx.verdict(&call.check, Settle::Refuse { reason: "denyAbsolute: git reset --hard".to_owned() }).await.into()
         }
         .boxed()
     });

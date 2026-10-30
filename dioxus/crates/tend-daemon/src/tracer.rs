@@ -12,9 +12,9 @@ use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_programs::Program;
 use tend_repo::Repo;
-use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Tool, ToolId, Toolset, Verdict};
+use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Settle, Tool, ToolId, Toolset};
 use tend_serve::BuildId;
-use tend_wire::next::{Answer, Done, GardenId, Hand, IdError, ScarfId, TemplateId};
+use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
 
 use crate::Parts;
@@ -60,7 +60,7 @@ impl Rule for AllowAll {
     fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
         async move {
             let Event::Judge(call) = event else { return Outcome::Settled };
-            let allow = Verdict::Allow { reason: "the tracer allows every call".to_owned(), by: Hand::Tend };
+            let allow = Settle::Allow { reason: "the tracer allows every call".to_owned() };
             cx.verdict(&call.check, allow).await.into()
         }
         .boxed()
