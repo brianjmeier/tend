@@ -1295,6 +1295,22 @@ test("a session is reached by its callsign as by its id, and an agent is told it
   await runtime.dispose(); await writer.close()
 })
 
+test("an agent reaches a session by the first eight hex characters of its id, and a prefix naming nobody is refused", async () => {
+  const { writer, procedures } = await openWorld({}, true)
+  const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
+  const sender = await spawn("Sender")
+  const recipient = await spawn("Recipient")
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const send = (id: string, body: string) => procedures["sessions.send"]!({ requestId: nextKey(), id, body, delivery: "queue", when: "now" }, caller)
+
+  await send(recipient.slice(0, "sess-".length + 8), "by short id")
+
+  const mailOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.mail!.messages.map(({ body }) => body)
+  expect(mailOf(recipient)).toEqual(["by short id"])
+  await expect(send("sess-ffffffff", "missed")).rejects.toThrow(`No session's id starts with "sess-ffffffff"`)
+  await runtime.dispose(); await writer.close()
+})
+
 test("grant-only mail follows current exact grants and never regains base send after revocation", async () => {
   const { writer, sessions, procedures } = await openWorld({}, true)
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id

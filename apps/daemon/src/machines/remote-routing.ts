@@ -37,13 +37,14 @@ import { INSTALLATION_PROCEDURE_TARGETS, INSTALLATION_READS_WHILE_UPDATING, crea
 import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
 import type { AdmitInstallationRead, AdmitRemoteAgentMail } from "../transport/procedures"
 import { isForwardedAgentProcedure } from "../transport/daemon-forwarded-agent"
+import { ambiguousReferenceWords, resolveSessionReference } from "../state/session-reference"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
 import { agentToolSourcesOf } from "../sessions/agent-tool-inputs"
 import { countLoad } from "../runtime/main-thread-watch"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
-import { messageOf } from "../../../../packages/protocol/src/errors"
+import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import type { Clock } from "../../../../packages/protocol/src/clock"
 import { decodeCredentialListing } from "../../../../packages/protocol/src/credentials-wire"
 import {
@@ -480,10 +481,12 @@ export const createRemoteProcedureRouter = (options: {
     }
 
   const remoteSessionIdOf = (reference: string): string => {
-    const sessions = options.view.current().stations.flatMap((station) => station.sessions)
-    if (sessions.some((session) => session.id === reference)) return reference
-    const called = sessions.filter((session) => session.callsign === reference)
-    return called.length === 1 ? called[0]!.id : reference
+    const resolved = resolveSessionReference(
+      options.view.current().stations.flatMap((station) => station.sessions.map(({ id, callsign }) => ({ id, callsign, archived: false }))),
+      reference,
+    )
+    if (resolved.kind === "ambiguous") speakably(ambiguousReferenceWords(reference, resolved.matches))
+    return resolved.kind === "session" ? resolved.id : reference
   }
 
   const forwardAgentMail = async (

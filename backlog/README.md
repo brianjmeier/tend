@@ -462,6 +462,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-307 — A PR lease whose holder is archived goes free on the next reconcile, wherever and however the holder was archived](upkeep/issues/307-an-archived-holder-frees-its-pr-lease-wherever-it-was-archived.md) | bug | done |
 | [UPK-308 — The 'unpushed work' lease notice counts against the PR's real head, so a checkout that is only behind is never reported as holding work](upkeep/issues/308-lease-notice-counts-unpushed-against-the-prs-real-head.md) | bug | done |
 | [UPK-309 — A PR lease Brian reassigns to Pull Requests stays with Pull Requests until its lead or Brian hands it on](upkeep/issues/309-a-lease-brian-gives-to-pull-requests-holds-for-its-lead.md) | bug | done |
+| [UPK-310 — sessions.send and every session-id input take a unique id prefix, and a miss names the closest sessions](upkeep/issues/310-a-session-id-prefix-reaches-its-session.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

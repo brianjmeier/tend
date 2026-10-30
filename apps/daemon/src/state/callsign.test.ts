@@ -32,3 +32,15 @@ describe("sessionIdOfReference", () => {
     expect(sessionIdOfReference(document, "brisk-heron")).toBe("brisk-heron")
   })
 })
+
+describe("sessionIdOfReference by id prefix", () => {
+  const document = {
+    stations: [{ sessions: [{ id: "sess-b05600b5-7d21", callsign: "sage-yak" }] }],
+    archived: [{ session: { id: "sess-9ec59e8b-7292", callsign: "humble-heron" } }],
+  }
+
+  test("a prefix of sess- and eight hex characters names the live or archived session it starts", () => {
+    expect(sessionIdOfReference(document, "sess-b05600b5")).toBe("sess-b05600b5-7d21")
+    expect(sessionIdOfReference(document, "sess-9ec59e8b")).toBe("sess-9ec59e8b-7292")
+  })
+})

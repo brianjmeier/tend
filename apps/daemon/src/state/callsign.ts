@@ -1,3 +1,5 @@
+import { sessionIdOfReference as resolvedIdOf, type ReferableSession } from "./session-reference"
+
 const ADJECTIVES = [
   "amber", "ashen", "autumn", "bold", "brave", "brisk", "bronze", "calm", "cedar", "clever",
   "coral", "cosmic", "crisp", "dapper", "dawn", "deft", "dusky", "eager", "early", "elder",
@@ -60,22 +62,15 @@ export const takenCallsigns = (document: {
     ...document.archived.map((entry) => entry.session.callsign),
   ])
 
-/** The session id a reference names: an id stays itself, a callsign becomes
- *  the id of the session called by it. */
+/** Every session a document holds, as a reference may name it. */
+export const referableSessions = (document: Parameters<typeof takenCallsigns>[0]): ReferableSession[] => [
+  ...document.stations.flatMap((station) => station.sessions.map(({ id, callsign }) => ({ id, callsign, archived: false }))),
+  ...document.archived.map(({ session: { id, callsign } }) => ({ id, callsign, archived: true })),
+]
+
+/** The session id a reference names: an id, a callsign or an id prefix
+ *  becomes the id of the session it names; anything else stays as it was. */
 export const sessionIdOfReference = (
   document: Parameters<typeof takenCallsigns>[0],
   reference: string,
-): string =>
-  [
-    ...document.stations.flatMap((station) => station.sessions),
-    ...document.archived.map((entry) => entry.session),
-  ].find((session) => session.callsign === reference)?.id ?? reference
-
-export const holdsSession = (
-  document: Parameters<typeof takenCallsigns>[0],
-  reference: string,
-): boolean =>
-  [
-    ...document.stations.flatMap((station) => station.sessions),
-    ...document.archived.map((entry) => entry.session),
-  ].some((session) => session.id === reference || session.callsign === reference)
+): string => resolvedIdOf(referableSessions(document), reference, "on this machine")

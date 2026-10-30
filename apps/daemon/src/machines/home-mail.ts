@@ -11,6 +11,7 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { Procedure, ProcedureExecutionContext } from "../transport/daemon-server"
 import type { ForwardedAgent } from "../transport/daemon-forwarded-agent"
 import type { AdmitRemoteAgentMail } from "../transport/procedures"
+import { ambiguousReferenceWords, missedReferenceWords, resolveSessionReference, type ReferableSession } from "../state/session-reference"
 
 export const HOME_MAIL_NEXT = "machines.homeMail.next"
 export const HOME_MAIL_ANSWER = "machines.homeMail.answer"
@@ -20,7 +21,6 @@ export const HOME_MAIL_ANSWER_MS = 60_000
 const HOME_LINK_GRACE_MS = 5_000
 const HOME_MAIL_RETRY_MS = 5_000
 const HOME_MAIL_MARGIN_MS = 10_000
-const NAMED_PEERS = 8
 
 type Sender = Omit<ForwardedAgent, "credentialEpoch">
 
@@ -143,13 +143,14 @@ export const createHomeMailOutbox = (options: { readonly machine: string; readon
  *  any other name is admitted under this machine's mail rules and handed up. */
 export const routeMailHome = (options: {
   readonly local: Procedure
-  readonly holds: (reference: string) => boolean
+  readonly sessions: () => readonly ReferableSession[]
   readonly admitAgentMail: AdmitRemoteAgentMail
   readonly outbox: { hand(sender: Sender, input: Record<string, unknown>): Promise<unknown> }
 }): Procedure => async (input, execution) => {
   const caller = execution?.caller
   const reference = referenceOf(input)
-  if (caller?.kind !== "agent" || "forwarded" in caller || reference === undefined || options.holds(reference)) {
+  if (caller?.kind !== "agent" || "forwarded" in caller || reference === undefined ||
+    resolveSessionReference(options.sessions(), reference).kind !== "unknown") {
     return options.local(input, execution)
   }
   const sender = { sessionId: caller.sessionId, stationId: caller.stationId, callsign: caller.callsign }
@@ -162,8 +163,8 @@ export const routeMailHome = (options: {
 
 type Roster = { readonly stations: readonly { readonly sessions: readonly { readonly id: string; readonly callsign: string }[] }[] }
 
-export const rosterHolds = (roster: Roster, reference: string): boolean =>
-  roster.stations.some((station) => station.sessions.some((session) => session.id === reference || session.callsign === reference))
+export const rosterSessions = (roster: Roster): ReferableSession[] =>
+  roster.stations.flatMap((station) => station.sessions.map(({ id, callsign }) => ({ id, callsign, archived: false })))
 
 type OwnedRoster = {
   current(): Roster & { readonly stations: readonly { readonly id: string }[] }
@@ -180,27 +181,11 @@ export const rosterSender = (view: OwnedRoster, sessionId: string, machineId: st
   return undefined
 }
 
-export const rosterCallsigns = (roster: Roster): string[] =>
-  roster.stations.flatMap((station) => station.sessions.map((session) => session.callsign))
-
-const wordsOf = (callsign: string): Set<string> => new Set(callsign.split("-"))
-
-const nearest = (reference: string, callsigns: readonly string[]): string[] => {
-  const asked = wordsOf(reference)
-  const shared = (callsign: string) => [...wordsOf(callsign)].filter((word) => asked.has(word)).length
-  return [...new Set(callsigns)]
-    .map((callsign) => ({ callsign, shared: shared(callsign) }))
-    .sort((left, right) => right.shared - left.shared || left.callsign.localeCompare(right.callsign))
-    .slice(0, NAMED_PEERS)
-    .map(({ callsign }) => callsign)
-}
-
 /** The Mac's side: a letter from a remote machine is delivered as its sender,
- *  when that machine holds the sender, or refused naming the live sessions the
- *  sender may have meant. */
+ *  when that machine holds the sender, to the one session its reference names,
+ *  or refused naming the sessions the sender may have meant. */
 export const homeMailDelivery = (options: {
-  readonly holds: (reference: string) => boolean
-  readonly livePeers: () => readonly string[]
+  readonly sessions: () => readonly ReferableSession[]
   readonly senderOf: (sessionId: string, machineId: string) => Sender | undefined
   readonly send: Procedure
 }) => async (machineId: string, letter: HomeLetter): Promise<unknown> => {
@@ -209,12 +194,11 @@ export const homeMailDelivery = (options: {
     return speakably(`${machineId} handed up mail from "${letter.sender.callsign}", which is not one of its sessions.`)
   }
   const reference = referenceOf(letter.input) ?? ""
-  if (!options.holds(reference)) {
-    const peers = nearest(reference, options.livePeers().filter((callsign) => callsign !== sender.callsign))
-    const named = peers.length === 0 ? "No other session is live." : `Live peers: ${peers.join(", ")}.`
-    speakably(`No session called "${reference}" on this Mac or ${machineId}. ${named}`)
-  }
-  return options.send(letter.input, { caller: { kind: "agent", forwarded: true, ...sender } })
+  const sessions = options.sessions().filter((session) => session.id !== sender.sessionId)
+  const resolved = resolveSessionReference(sessions, reference)
+  if (resolved.kind === "ambiguous") speakably(ambiguousReferenceWords(reference, resolved.matches))
+  if (resolved.kind === "unknown") speakably(missedReferenceWords(sessions, reference, `on this Mac or ${machineId}`))
+  return options.send({ ...letter.input, id: resolved.id }, { caller: { kind: "agent", forwarded: true, ...sender } })
 }
 
 const decodeLetter = (value: unknown): HomeLetter | null => {

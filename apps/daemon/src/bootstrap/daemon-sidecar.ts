@@ -123,8 +123,8 @@ import { createMachineMemory } from "../machines/machine-memory"
 import { realMemoryProbe, realResidentReader } from "../machines/memory-probe"
 import { bindAccounts } from "./account-bindings"
 import { report as daemonReport } from "../runtime/report"
-import { createHomeMailOutbox, homeMailDelivery, rosterCallsigns, rosterHolds, rosterSender, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
-import { holdsSession } from "../state/callsign"
+import { createHomeMailOutbox, homeMailDelivery, rosterSender, rosterSessions, routeMailHome, startHomeMailCourier } from "../machines/home-mail"
+import { referableSessions } from "../state/callsign"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
@@ -933,7 +933,7 @@ const boot = bootDaemonWithRollback({
       ...homeMail.procedures,
       "sessions.send": routeMailHome({
         local: localProcedures["sessions.send"]!,
-        holds: (reference) => holdsSession(writer.current(), reference),
+        sessions: () => referableSessions(writer.current()),
         admitAgentMail: remoteAgentMailAdmission(sessions),
         outbox: homeMail,
       }),
@@ -944,8 +944,7 @@ const boot = bootDaemonWithRollback({
         timers: realTimers,
         machines: remoteStations,
         deliver: homeMailDelivery({
-          holds: (reference) => holdsSession(writer.current(), reference) || rosterHolds(mergedSnapshots.current(), reference),
-          livePeers: () => rosterCallsigns(mergedSnapshots.current()),
+          sessions: () => [...rosterSessions(mergedSnapshots.current()), ...referableSessions(writer.current())],
           senderOf: (sessionId, machineId) => rosterSender(mergedSnapshots, sessionId, machineId),
           send: routedProcedures.procedures["sessions.send"]!,
         }),

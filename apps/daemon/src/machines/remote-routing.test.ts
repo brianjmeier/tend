@@ -118,6 +118,7 @@ const world = (options?: {
   readonly clock?: Clock
   readonly report?: Parameters<typeof createRemoteProcedureRouter>[0]["report"]
   readonly stream?: boolean
+  readonly remoteSessionId?: string
 }) => {
   const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
@@ -134,7 +135,7 @@ const world = (options?: {
         view: null,
         sessions: [
           {
-            id: "session-remote",
+            id: options?.remoteSessionId ?? "session-remote",
             callsign: "called-session-remote",
             identityRevision: 0,
             displayName: "Remote",
@@ -2310,6 +2311,19 @@ test("an agent's mail addressed by a remote session's callsign crosses to that s
   expect(forwarded.filter((call) => (call as { name: string }).name === "sessions.send")).toEqual([{
     name: "sessions.send",
     input: { id: "session-remote", body: "correction" },
+    forwardedAgent: { sessionId: "session-local", stationId: "upkeep", callsign: "steady-whale" },
+  }])
+  expect(localCalls.filter(({ name }) => name === "sessions.send")).toEqual([])
+})
+
+test("an agent's mail addressed by a remote session's id prefix crosses to that session's machine under its full id", async () => {
+  const { forwarded, localCalls, routed } = mailWorld({ remoteSessionId: "sess-b05600b5-7d21" })
+
+  await routed.procedures["sessions.send"]!({ id: "sess-b05600b5", body: "correction" }, MAC_KEEPER)
+
+  expect(forwarded.filter((call) => (call as { name: string }).name === "sessions.send")).toEqual([{
+    name: "sessions.send",
+    input: { id: "sess-b05600b5-7d21", body: "correction" },
     forwardedAgent: { sessionId: "session-local", stationId: "upkeep", callsign: "steady-whale" },
   }])
   expect(localCalls.filter(({ name }) => name === "sessions.send")).toEqual([])

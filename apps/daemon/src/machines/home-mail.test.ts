@@ -12,6 +12,7 @@ import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
+import type { ReferableSession } from "../state/session-reference"
 import {
   createHomeMailOutbox,
   HOME_MAIL_NEXT,
@@ -34,7 +35,14 @@ const SEND = { body: "the reply", requestId: "r-1", delivery: "steer", when: "no
 
 type Delivered = { readonly input: unknown; readonly caller: unknown }
 
-const twoMachines = async (options: { readonly macLive: readonly string[]; readonly devboxHolds: readonly string[] }) => {
+const live = (id: string, callsign: string): ReferableSession => ({ id, callsign, archived: false })
+const STEADY_WHALE = live("sess-5e1a0b2c-3d4e", "steady-whale")
+const SAGE_YAK = live("sess-b05600b5-7d21", "sage-yak")
+const HUMBLE_HERON = live("sess-9ec59e8b-7292", "humble-heron")
+const CALM_OTTER = live("sess-c0ffee00-1111", "calm-otter")
+const TIDY = live(TIDY_GECKO.sessionId, TIDY_GECKO.callsign)
+
+const twoMachines = async (options: { readonly mac: readonly ReferableSession[]; readonly devbox: readonly ReferableSession[] }) => {
   const root = await temporary.create("tend-home-mail-")
   const socket = join(root, "devbox.sock")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "devbox") })
@@ -52,7 +60,7 @@ const twoMachines = async (options: { readonly macLive: readonly string[]; reado
         collected()
         return collecting
       },
-      "sessions.send": routeMailHome({ local, holds: (reference: string) => options.devboxHolds.includes(reference), admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox }),
+      "sessions.send": routeMailHome({ local, sessions: () => options.devbox, admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox }),
     },
     resolveAgent: (candidate) => candidate === TOKEN ? TIDY_GECKO : undefined })
   const client = createDaemonChannelClient({ now: Date.now, timers: realTimers, socketPath: socket, machineId: DEVBOX })
@@ -66,7 +74,7 @@ const twoMachines = async (options: { readonly macLive: readonly string[]; reado
     scope: courier,
     timers: realTimers,
     machines: { machineIds: () => [DEVBOX], clientForMachine: () => client },
-    deliver: homeMailDelivery({ holds: (reference: string) => options.macLive.includes(reference), livePeers: () => options.macLive, senderOf: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId ? TIDY_GECKO : undefined, send }),
+    deliver: homeMailDelivery({ sessions: () => [...options.mac, ...options.devbox], senderOf: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId ? TIDY_GECKO : undefined, send }),
     report: () => {},
   })
   const unixFetch = fetch as typeof fetch & { (url: string, init: RequestInit & { readonly unix: string }): Promise<Response> }
@@ -80,13 +88,13 @@ const twoMachines = async (options: { readonly macLive: readonly string[]; reado
 }
 
 test("an agent on the devbox mails a Mac session by callsign, and the Mac delivers it as that agent", async () => {
-  const machines = await twoMachines({ macLive: ["steady-whale"], devboxHolds: ["tidy-gecko"] })
+  const machines = await twoMachines({ mac: [STEADY_WHALE], devbox: [TIDY] })
   try {
     const sent = await machines.agentSends("steady-whale")
 
     expect(sent).toEqual({ status: 200, body: { delivery: "steer" } })
     expect(machines.delivered).toEqual([{
-      input: { id: "steady-whale", ...SEND },
+      input: { id: STEADY_WHALE.id, ...SEND },
       caller: { kind: "agent", forwarded: true, ...TIDY_GECKO },
     }])
     expect(machines.devboxLocal).toEqual([])
@@ -96,7 +104,7 @@ test("an agent on the devbox mails a Mac session by callsign, and the Mac delive
 })
 
 test("mail to a session the devbox holds stays on the devbox", async () => {
-  const machines = await twoMachines({ macLive: ["steady-whale"], devboxHolds: ["sage-yak"] })
+  const machines = await twoMachines({ mac: [STEADY_WHALE], devbox: [TIDY, SAGE_YAK] })
   try {
     expect(await machines.agentSends("sage-yak")).toEqual({ status: 200, body: { delivery: "steer" } })
     expect(machines.devboxLocal).toEqual([{ input: { id: "sage-yak", ...SEND } }])
@@ -106,14 +114,65 @@ test("mail to a session the devbox holds stays on the devbox", async () => {
   }
 })
 
-test("mail to a name no machine knows is refused plainly, naming the live peers the sender may mean", async () => {
-  const machines = await twoMachines({ macLive: ["calm-otter", "steady-whale", "tidy-gecko"], devboxHolds: ["tidy-gecko"] })
+test("mail to a name no machine knows is refused plainly, naming only the live peers the sender may mean", async () => {
+  const machines = await twoMachines({ mac: [CALM_OTTER, STEADY_WHALE], devbox: [TIDY] })
   try {
     const sent = await machines.agentSends("steady-walrus")
 
     expect(sent.status).not.toBe(200)
     expect(sent.body).toEqual({ error: { message:
-      `No session called "steady-walrus" on this Mac or ${DEVBOX}. Live peers: steady-whale, calm-otter.` } })
+      `No session called "steady-walrus" on this Mac or ${DEVBOX}. Live peers: steady-whale.` } })
+    expect(machines.delivered).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("an agent on the devbox mails a Mac session by the short id Tend showed it, and the Mac delivers it to that session", async () => {
+  const machines = await twoMachines({ mac: [STEADY_WHALE, SAGE_YAK, HUMBLE_HERON], devbox: [TIDY] })
+  try {
+    expect(await machines.agentSends("sess-b05600b5")).toEqual({ status: 200, body: { delivery: "steer" } })
+    expect(await machines.agentSends("sess-9ec59e8b-7292")).toEqual({ status: 200, body: { delivery: "steer" } })
+
+    expect(machines.delivered.map(({ input }) => input)).toEqual([{ id: SAGE_YAK.id, ...SEND }, { id: HUMBLE_HERON.id, ...SEND }])
+    expect(machines.devboxLocal).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("mail to an id prefix the devbox holds stays on the devbox", async () => {
+  const machines = await twoMachines({ mac: [STEADY_WHALE], devbox: [TIDY, SAGE_YAK] })
+  try {
+    expect(await machines.agentSends("sess-b05600b5")).toEqual({ status: 200, body: { delivery: "steer" } })
+    expect(machines.devboxLocal).toEqual([{ input: { id: "sess-b05600b5", ...SEND } }])
+    expect(machines.delivered).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("an id prefix two sessions start is refused naming both, and delivered to neither", async () => {
+  const twin = live("sess-b05600b5-ffff", "brisk-crane")
+  const machines = await twoMachines({ mac: [SAGE_YAK, twin], devbox: [TIDY] })
+  try {
+    const sent = await machines.agentSends("sess-b05600b5")
+
+    expect(sent.body).toEqual({ error: { message:
+      `"sess-b05600b5" names 2 sessions: sage-yak (sess-b05600b5-7d21), brisk-crane (sess-b05600b5-ffff). Name one by its full id.` } })
+    expect(machines.delivered).toEqual([])
+  } finally {
+    await machines.stop()
+  }
+})
+
+test("a missed id names the sessions whose ids share the longest prefix with it, not the first callsigns", async () => {
+  const machines = await twoMachines({ mac: [CALM_OTTER, STEADY_WHALE, SAGE_YAK, HUMBLE_HERON], devbox: [TIDY] })
+  try {
+    const sent = await machines.agentSends("sess-b05600b6")
+
+    expect(sent.body).toEqual({ error: { message:
+      `No session's id starts with "sess-b05600b6" on this Mac or ${DEVBOX}. Closest: sage-yak (sess-b05600b5-7d21).` } })
     expect(machines.delivered).toEqual([])
   } finally {
     await machines.stop()
@@ -122,7 +181,7 @@ test("mail to a name no machine knows is refused plainly, naming the live peers 
 
 test("with the Mac out of reach, the refusal says the Mac is unreachable instead of that the session does not exist", async () => {
   const outbox = createHomeMailOutbox({ machine: DEVBOX, timers: realTimers, randomId: testIds(0) })
-  const send = routeMailHome({ local: async () => ({}), holds: () => false, admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox })
+  const send = routeMailHome({ local: async () => ({}), sessions: () => [], admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox })
 
   const refused = send({ id: "steady-whale", ...SEND }, { caller: { kind: "agent", ...TIDY_GECKO, token: TOKEN } })
 
@@ -140,7 +199,7 @@ test("mail handed up while the Mac was linked, but never collected, is refused a
   await clock.advance(0)
   expect(await polled).toEqual({ letter: null })
 
-  const handed = routeMailHome({ local: async () => ({}), holds: () => false, admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox })(
+  const handed = routeMailHome({ local: async () => ({}), sessions: () => [], admitAgentMail: (_call: unknown, forward: () => Promise<unknown>) => forward(), outbox })(
     { id: "steady-whale", ...SEND }, { caller: { kind: "agent", ...TIDY_GECKO, token: TOKEN } })
   const settled = handed.then(() => "delivered", (error: Error) => error.message)
   await clock.advance(HOME_MAIL_PICKUP_MS)
@@ -158,8 +217,7 @@ test("only the Mac's own link collects mail handed up", async () => {
 test("the Mac refuses a letter whose sender is not a session the handing machine holds", async () => {
   const delivered: unknown[] = []
   const deliver = homeMailDelivery({
-    holds: () => true,
-    livePeers: () => [],
+    sessions: () => [live("sess-ca1f0000-0000", "calm-otter")],
     senderOf: (sessionId, machineId) => machineId === DEVBOX && sessionId === TIDY_GECKO.sessionId ? TIDY_GECKO : undefined,
     send: async (input, execution) => { delivered.push({ input, caller: execution?.caller }); return {} },
   })
@@ -169,7 +227,7 @@ test("the Mac refuses a letter whose sender is not a session the handing machine
   expect(delivered).toEqual([])
 
   await deliver(DEVBOX, { ...forged, sender: { ...TIDY_GECKO, stationId: "upkeep", callsign: "steady-whale" } })
-  expect(delivered).toEqual([{ input: forged.input, caller: { kind: "agent", forwarded: true, ...TIDY_GECKO } }])
+  expect(delivered).toEqual([{ input: { ...forged.input, id: "sess-ca1f0000-0000" }, caller: { kind: "agent", forwarded: true, ...TIDY_GECKO } }])
 })
 
 const sessionOn = (id: string, callsign: string, machine: string) => ({
