@@ -304,3 +304,166 @@ async fn ensure_again_after_the_daemon_died_starts_it_and_is_ready_again() {
     assert!(seen.contains(&Health::Starting), "A6 shows the daemon starting again; saw {seen:?}");
     assert_eq!(*health.borrow(), Health::Ready);
 }
+
+// Step 1, third round: launchd as it answers. The scripted launchctl above answers every command
+// with success; real launchd refuses to boot out or kickstart a job it does not hold, refuses to
+// bootstrap one it already holds or one still draining after a boot-out, and a kickstart runs the
+// program named by the definition it loaded, not the one the app now hands N1. The model below
+// plays those answers, as the TS shell's `LaunchdModel` (`desktop/launch_agent.rs`) does, so A6's
+// three launch paths meet them: a first launch, a re-ensure after the daemon died, and a launch of
+// a copy of the app whose daemon program is not the one launchd still holds.
+
+/// The program `setup()`'s `Daemon` names.
+const THIS_PROGRAM: &str = "/Applications/Tend.app/Contents/MacOS/tend-daemon";
+const OLD_PROGRAM: &str = "/Users/someone/Downloads/Tend.app/Contents/MacOS/tend-daemon";
+const NOT_HELD: &str = "Could not find service in domain for user gui: 501";
+const EIO: &str = "Bootstrap failed: 5: Input/output error";
+
+/// launchd for the install's one label: the definition it holds, how many bootstraps it refuses
+/// while a booted-out job drains, and the daemon it runs (a health answerer of the build the held
+/// definition's program is).
+struct Launchd {
+    held: Option<String>,
+    draining: usize,
+    running: Option<tokio::task::JoinHandle<()>>,
+}
+
+fn answered(code: i32, stderr: &str) -> Output {
+    Output { exit: Exit::Code(code), stdout: Bytes::new(), stderr: Bytes::from(stderr.to_owned()) }
+}
+
+async fn stop_daemon(launchd: &mut Launchd) {
+    if let Some(running) = launchd.running.take() {
+        running.abort();
+        let _ = running.await;
+    }
+}
+
+async fn start_daemon(launchd: &mut Launchd, socket: &Path) {
+    stop_daemon(launchd).await;
+    let _ = std::fs::remove_file(socket);
+    let build = if launchd.held.as_deref().is_some_and(|held| held.contains(THIS_PROGRAM)) { BUILD } else { OTHER };
+    launchd.running = Some(serve(socket, move || tend_health(build)));
+}
+
+async fn launchd_answers(launchd: &mut Launchd, cmd: &Command, s: &Setup) -> Output {
+    let holds = launchd.held.is_some();
+    match cmd.args.first().map(String::as_str) {
+        Some("print" | "kickstart") if !holds => answered(113, NOT_HELD),
+        Some("bootout") if holds => {
+            launchd.held = None;
+            launchd.draining = 2;
+            stop_daemon(launchd).await;
+            answered(0, "")
+        }
+        Some("bootout") => answered(3, "Boot-out failed: 3: No such process"),
+        Some("bootstrap") if holds || launchd.draining > 0 => {
+            launchd.draining = launchd.draining.saturating_sub(1);
+            answered(5, EIO)
+        }
+        Some("bootstrap") => {
+            let Some(path) = cmd.args.get(2) else { return answered(64, "Usage: launchctl bootstrap <domain-target> <path>") };
+            let Ok(definition) = s.fw.world.files.read(Path::new(path)).await else { return answered(2, "Bootstrap failed: 2: No such file or directory") };
+            launchd.held = Some(String::from_utf8_lossy(&definition).into_owned());
+            start_daemon(launchd, &s.install.socket).await;
+            answered(0, "")
+        }
+        Some("kickstart") => {
+            if cmd.args.iter().any(|arg| arg == "-k") || launchd.running.is_none() {
+                start_daemon(launchd, &s.install.socket).await;
+            }
+            answered(0, "")
+        }
+        _ => answered(0, ""),
+    }
+}
+
+fn launchctl_args(s: &Setup) -> Vec<Vec<String>> {
+    launchctl_runs(&s.fw.processes).into_iter().map(|cmd| cmd.args).collect()
+}
+
+/// As `drive`, but every launchctl run is held until the model answers it, and the clock moves
+/// only while no run waits on launchd.
+async fn drive_launchd<T>(s: &Setup, launchd: &mut Launchd, fut: impl Future<Output = T>) -> T {
+    s.fw.processes.script(LAUNCHCTL, Script::Runs);
+    let mut answered_runs = launchctl_runs(&s.fw.processes).len();
+    let mut fut = pin!(fut);
+    let ticks = 2 * STARTUP.as_millis() / POLL.as_millis();
+    let mut moved = 0;
+    while moved < ticks {
+        for _ in 0..64 {
+            if let Poll::Ready(value) = futures::poll!(fut.as_mut()) {
+                return value;
+            }
+            tokio::task::yield_now().await;
+        }
+        if let Some(cmd) = launchctl_runs(&s.fw.processes).get(answered_runs) {
+            let output = launchd_answers(launchd, cmd, s).await;
+            s.fw.processes.script(LAUNCHCTL, Script::Ends(output));
+            s.fw.processes.script(LAUNCHCTL, Script::Runs);
+            answered_runs += 1;
+        } else {
+            s.fw.clock.advance(POLL);
+            moved += 1;
+        }
+    }
+    panic!("ensure was still waiting at twice STARTUP; launchctl ran {:?}", launchctl_args(s));
+}
+
+#[tokio::test]
+async fn a_first_launch_starts_the_daemon_though_launchd_holds_no_job_to_boot_out_or_kickstart() {
+    // The app's first launch on this Mac: launchd holds nothing under the label, so it refuses a
+    // boot-out or a kickstart that comes before the bootstrap.
+    let s = setup();
+    let mut launchd = Launchd { held: None, draining: 0, running: None };
+    let sup = supervisor(&s);
+    let health = sup.health();
+
+    let socket = drive_launchd(&s, &mut launchd, sup.ensure()).await;
+
+    assert_eq!(socket, Ok(s.install.socket.clone()), "launchctl ran {:?}", launchctl_args(&s));
+    assert_eq!(*health.borrow(), Health::Ready);
+}
+
+#[tokio::test]
+async fn ensure_again_after_the_daemon_died_restarts_the_job_launchd_still_holds() {
+    // A6 calls `ensure` again when its stream ends. The daemon died and launchd has not restarted
+    // it (it throttles a crash loop); the job and its unchanged definition are still loaded, so
+    // launchd refuses a second bootstrap of it.
+    let s = setup();
+    let mut launchd = Launchd { held: None, draining: 0, running: None };
+    let sup = supervisor(&s);
+    let health = sup.health();
+    drive_launchd(&s, &mut launchd, sup.ensure()).await.unwrap();
+    stop_daemon(&mut launchd).await;
+
+    let socket = drive_launchd(&s, &mut launchd, sup.ensure()).await;
+
+    assert_eq!(socket, Ok(s.install.socket.clone()), "launchctl ran {:?}", launchctl_args(&s));
+    assert_eq!(*health.borrow(), Health::Ready);
+}
+
+#[tokio::test]
+async fn a_copy_of_the_app_elsewhere_replaces_the_daemon_launchd_runs_from_the_old_copy() {
+    // Tend ran from Downloads, then a newer copy went to /Applications. launchd still holds the
+    // old copy's definition and runs its daemon (another build); a kickstart alone restarts that
+    // same old program. `ensure` must hand A6 this copy's daemon, from this copy's definition.
+    let s = setup();
+    let plist = s.daemon.agents.join(format!("{}.plist", s.install.launchd_label));
+    let old = format!(
+        "<plist><dict><key>Label</key><string>{}</string><key>ProgramArguments</key><array><string>{OLD_PROGRAM}</string></array></dict></plist>",
+        s.install.launchd_label
+    );
+    s.fw.world.files.write_atomic(&plist, Bytes::from(old.clone())).await.unwrap();
+    let running = serve(&s.install.socket, || tend_health(OTHER));
+    let mut launchd = Launchd { held: Some(old), draining: 0, running: Some(running) };
+    let sup = supervisor(&s);
+    let health = sup.health();
+
+    let socket = drive_launchd(&s, &mut launchd, sup.ensure()).await;
+
+    assert_eq!(socket, Ok(s.install.socket.clone()), "launchctl ran {:?}", launchctl_args(&s));
+    assert_eq!(*health.borrow(), Health::Ready);
+    let held = launchd.held.unwrap_or_default();
+    assert!(held.contains(THIS_PROGRAM) && !held.contains(OLD_PROGRAM), "launchd holds {held}");
+}
