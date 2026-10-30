@@ -958,8 +958,10 @@ Every write goes through Safety as the caller's own tool call.
   PR ("Request review from X, Y on #4107, #4101 and #4106?"). His answer
   counts for exactly the logins it names: a Yes for all asked, a name he adds
   ("and Alan too") when it is one person's login, display name or first name
-  among the asked logins and the PRs' recent reviewers, less any after "not";
-  a No for none. The station messages each requesting session once ("Brian
+  among the asked logins and the PRs' recent reviewers (a first name only
+  when capitalized), less any after "not"; PRs he names narrow it to them,
+  less any after "not". A No, or a refusal anywhere ("don't", "never", "not
+  now", "later"), chooses none. The station messages each requesting session once ("Brian
   said yes to X on #N: call actions.prs.requestReview again", or what he said
   instead, with any name that matched no one or several), and the retry goes
   through. Every answer, and every request the

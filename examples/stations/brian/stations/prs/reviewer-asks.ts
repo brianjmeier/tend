@@ -7,7 +7,7 @@ export type { Person } from "./reviewer-answers";
 /** The session whose reviewer request Pull Requests put to Brian. */
 export type Requester = { sessionId: string; callsign: string };
 /** One question to Brian for one set of reviewers on one or more PRs, the sessions that asked for it, his answer once he gave it, and the logins it chose. */
-export type ReviewerAsk = { repo: string; prs: readonly number[]; logins: readonly string[]; ask: string; raisedAt: number; requesters: readonly Requester[]; answer: string | null; chosen: readonly string[] | null; told: boolean };
+export type ReviewerAsk = { repo: string; prs: readonly number[]; logins: readonly string[]; ask: string; raisedAt: number; requesters: readonly Requester[]; answer: string | null; chosen: readonly string[] | null; chosenPrs: readonly number[] | null; told: boolean };
 export type ReviewerAsker = { ask: (request: SessionAskRequest) => Promise<{ id: string } | null>; answerOf: (ask: string) => string | null; withdraw: ((ask: string, why: string) => Promise<void>) | null };
 export type ReviewerRequest = { repo: string; pr: number; logins: readonly string[]; requester: Requester };
 export type Tell = (sessionId: string, body: string, requestId: string) => Promise<void>;
@@ -17,7 +17,7 @@ export type PeopleOf = (repo: string, asked: readonly string[]) => Promise<reado
 export const BATCH_WINDOW_MS = 10 * 60_000;
 
 export const reviewerAsksPath = (statePath: string): string => `${statePath}.reviewer-asks.json`;
-export const reviewerAsksText = (asks: readonly ReviewerAsk[]): string => JSON.stringify({ version: 2, asks });
+export const reviewerAsksText = (asks: readonly ReviewerAsk[]): string => JSON.stringify({ version: 3, asks });
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
@@ -25,16 +25,24 @@ const isRequester = (value: unknown): value is Requester => isRecord(value) && t
 const isShared = (value: Record<string, unknown>): boolean =>
 	typeof value.repo === "string" && isStrings(value.logins) && typeof value.ask === "string"
 	&& Array.isArray(value.requesters) && value.requesters.every(isRequester) && (value.answer === null || typeof value.answer === "string") && typeof value.told === "boolean";
-const isAsk = (value: unknown): value is ReviewerAsk =>
-	isRecord(value) && isShared(value) && Array.isArray(value.prs) && value.prs.every((pr) => typeof pr === "number") && typeof value.raisedAt === "number" && (value.chosen === null || isStrings(value.chosen));
-type FirstAsk = Omit<ReviewerAsk, "prs" | "raisedAt" | "chosen"> & { pr: number };
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
+type BatchedAsk = Omit<ReviewerAsk, "chosenPrs">;
+const isBatchedAsk = (value: unknown): value is BatchedAsk =>
+	isRecord(value) && isShared(value) && isNumbers(value.prs) && typeof value.raisedAt === "number" && (value.chosen === null || isStrings(value.chosen));
+const isAsk = (value: unknown): value is ReviewerAsk => isRecord(value) && (value.chosenPrs === null || isNumbers(value.chosenPrs)) && isBatchedAsk(value);
+const fromBatched = (each: BatchedAsk): ReviewerAsk => ({ ...each, chosenPrs: each.answer === null ? null : readReviewerAnswer(each.answer, each.logins, each.prs, []).prs });
+type FirstAsk = Omit<ReviewerAsk, "prs" | "raisedAt" | "chosen" | "chosenPrs"> & { pr: number };
 const isFirstAsk = (value: unknown): value is FirstAsk => isRecord(value) && isShared(value) && typeof value.pr === "number";
-const fromFirst = ({ pr, ...rest }: FirstAsk): ReviewerAsk => ({ ...rest, prs: [pr], raisedAt: 0, chosen: rest.answer === null ? null : readReviewerAnswer(rest.answer, rest.logins, [pr], []).chosen });
+const fromFirst = ({ pr, ...rest }: FirstAsk): ReviewerAsk => {
+	const read = rest.answer === null ? null : readReviewerAnswer(rest.answer, rest.logins, [pr], []);
+	return { ...rest, prs: [pr], raisedAt: 0, chosen: read?.chosen ?? null, chosenPrs: read?.prs ?? null };
+};
 
 export const readReviewerAsks = (text: string | null): readonly ReviewerAsk[] => {
 	if (text === null) return [];
 	const value: unknown = JSON.parse(text);
-	if (isRecord(value) && value.version === 2 && Array.isArray(value.asks) && value.asks.every(isAsk)) return value.asks;
+	if (isRecord(value) && value.version === 3 && Array.isArray(value.asks) && value.asks.every(isAsk)) return value.asks;
+	if (isRecord(value) && value.version === 2 && Array.isArray(value.asks) && value.asks.every(isBatchedAsk)) return value.asks.map(fromBatched);
 	if (isRecord(value) && value.version === 1 && Array.isArray(value.asks) && value.asks.every(isFirstAsk)) return value.asks.map(fromFirst);
 	throw new Error("Invalid PR reviewer asks file.");
 };
@@ -97,7 +105,7 @@ export const reviewerAsks = (saved: readonly ReviewerAsk[], save: (asks: readonl
 		}
 		const asked = await asking(asker, requestOf(request.repo, [request.pr], request.logins, [request.requester]));
 		if (typeof asked === "string") return asked;
-		await store([...asks, { repo: request.repo, prs: [request.pr], logins: request.logins, ask: asked.id, raisedAt: now(), requesters: [request.requester], answer: null, chosen: null, told: false }]);
+		await store([...asks, { repo: request.repo, prs: [request.pr], logins: request.logins, ask: asked.id, raisedAt: now(), requesters: [request.requester], answer: null, chosen: null, chosenPrs: null, told: false }]);
 		return askBrianForReviewers(request.logins, request.pr);
 	};
 
@@ -119,19 +127,19 @@ export const reviewerAsks = (saved: readonly ReviewerAsk[], save: (asks: readonl
 				continue;
 			}
 			const read = readReviewerAnswer(answer, each.logins, each.prs, await peopleFor(each, answer, peopleOf));
-			const said = coversAll(read.chosen, each.logins) ? brianChoseReviewers(read.chosen, each.prs) : brianDeclinedReviewers(each.logins, each.prs, answer);
+			const said = coversAll(read.chosen, each.logins) && read.prs.length > 0 ? brianChoseReviewers(read.chosen, read.prs) : brianDeclinedReviewers(each.logins, each.prs, answer);
 			const body = [said, ...read.unclear].join(" ");
 			for (const requester of each.requesters) {
 				try { await tell(requester.sessionId, body, `reviewer-ask:${each.ask}:${requester.sessionId}`); }
 				catch (error) { warn(`[prs] ${requester.callsign} was not told Brian's answer on ${prsWords(each.prs)}: ${messageOf(error)}`); }
 			}
-			answered.push({ ...each, answer, chosen: read.chosen, told: true });
+			answered.push({ ...each, answer, chosen: read.chosen, chosenPrs: read.prs, told: true });
 		}
 		if (answered.some((each, index) => each !== asks[index])) await store(answered);
 	};
 
 	const sourcesOf = (repo: string, pr: number): readonly ReviewerSource[] =>
-		asks.filter((each) => each.repo === repo && each.prs.includes(pr) && each.answer !== null && each.chosen !== null && each.chosen.length > 0)
+		asks.filter((each) => each.repo === repo && each.answer !== null && each.chosen !== null && each.chosen.length > 0 && each.chosenPrs !== null && each.chosenPrs.includes(pr))
 			.map((each) => ({ kind: "answer", answer: each.answer!, logins: each.chosen! }));
 
 	return { raise, take, sourcesOf };

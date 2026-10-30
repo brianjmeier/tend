@@ -622,3 +622,14 @@ test("resolveCodeRabbit that timed out but landed is not posted again", async ()
 	expect(gh.posts(calls)).toHaveLength(1);
 	expect(answer.posted).toBe("u1");
 });
+
+test("a Yes naming one PR of a batched question lets only that PR's retry through", async () => {
+	const brian = askedWorld();
+	const { writes } = world(() => undefined, { brian });
+	for (const pr of BATCH) await refusal(writes.requestReview({ pr, reviewers: TARUN_AND_ALAN }, AGENT, null));
+	brian.answers.set(brian.raised.at(-1)!.id, "Yes for #4107");
+	await brian.take();
+	expect(brian.told.map((each) => each.body)).toEqual(["Brian said yes to REDDITARUN, alanpog on #4107: call actions.prs.requestReview again."]);
+	expect((await writes.requestReview({ pr: 4107, reviewers: TARUN_AND_ALAN }, AGENT, null)).source).toBe("Brian's answer “Yes for #4107”");
+	expect(brian.asks.sourcesOf("acme/widgets", 4101)).toEqual([]);
+});

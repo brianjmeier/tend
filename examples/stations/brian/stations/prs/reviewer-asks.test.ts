@@ -21,7 +21,16 @@ test("a reviewer asks file saved before questions covered several PRs still read
 	expect(reloaded.sourcesOf("acme/widgets", 4060)).toEqual([{ kind: "answer", answer: "Yes", logins: ["alanpog"] }]);
 });
 
+test("a batched asks file saved before answers named their PRs reads, and a Yes naming one PR counts only for it", () => {
+	const ask = { repo: "acme/widgets", prs: [4107, 4101], logins: ["alanpog"], ask: "ask-1", raisedAt: 0, requesters: [], told: true };
+	const saved = JSON.stringify({ version: 2, asks: [{ ...ask, answer: "Yes for #4107", chosen: ["alanpog"] }] });
+	const reloaded = reviewerAsks(readReviewerAsks(saved), async () => {}, () => {}, () => 0);
+	expect(reloaded.sourcesOf("acme/widgets", 4107)).toEqual([{ kind: "answer", answer: "Yes for #4107", logins: ["alanpog"] }]);
+	expect(reloaded.sourcesOf("acme/widgets", 4101)).toEqual([]);
+});
+
 test("a reviewer asks file that is not this shape is refused rather than read as no answers", () => {
 	expect(() => readReviewerAsks(JSON.stringify({ version: 1, asks: [{ pr: "4060" }] }))).toThrow("Invalid PR reviewer asks file.");
 	expect(() => readReviewerAsks(JSON.stringify({ version: 2, asks: [{ prs: [4060] }] }))).toThrow("Invalid PR reviewer asks file.");
+	expect(() => readReviewerAsks(JSON.stringify({ version: 3, asks: [{ prs: [4060] }] }))).toThrow("Invalid PR reviewer asks file.");
 });

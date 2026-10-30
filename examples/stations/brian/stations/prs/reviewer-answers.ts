@@ -1,10 +1,11 @@
 /** Someone Brian may name as a reviewer: a GitHub login and its display name when GitHub has one. */
 export type Person = { login: string; name: string | null };
-/** The logins Brian's answer chooses, and a line for each name in it that matched no one or more than one. */
-export type ReadAnswer = { chosen: readonly string[]; unclear: readonly string[] };
+/** The logins Brian's answer chooses, the PRs it chooses them for, and a line for each name in it that matched no one or more than one. */
+export type ReadAnswer = { chosen: readonly string[]; prs: readonly number[]; unclear: readonly string[] };
 
 const WORD = /@?[A-Za-z0-9][A-Za-z0-9-]*/g;
 const NEGATED = /\b(?:not|except|without|minus)\s+$/i;
+const REFUSES = /\b(?:nope|nah|don'?t|do not|never|skip|wait|hold off|later|not now|not yet)\b/i;
 const QUIET = new Set(["i", "yes", "no", "not", "ok", "okay", "pr", "and", "also", "too", "please", "thanks", "but", "only", "both", "all"]);
 
 const keyOf = (login: string): string => login.trim().replace(/^@/, "").toLowerCase();
@@ -17,13 +18,17 @@ const isNameLike = (word: string, before: string): boolean =>
 const loginsNamed = (said: string, pool: readonly Person[]): readonly string[] => {
 	const exact = pool.find((person) => keyOf(person.login) === keyOf(said));
 	if (exact !== undefined) return [exact.login];
+	if (!/^[A-Z]/.test(said) || QUIET.has(said.toLowerCase())) return [];
 	const word = said.toLowerCase();
 	return pool.filter((person) => person.name !== null && person.name.trim().split(/\s+/)[0]!.toLowerCase() === word).map((person) => person.login);
 };
 
-/** What Brian's answer to a reviewer question chooses: a No or another PR chooses nobody; otherwise the asked logins he named (all of them on a Yes or a "not X"), plus anyone he added, less anyone after "not". A name counts only when it is one person's login, display name or first name. */
+/** What Brian's answer to a reviewer question chooses: a No, a refusal anywhere or another PR chooses nobody; PRs he names narrow it to them, less any after "not"; otherwise the asked logins he named (all of them on a Yes or a "not X"), plus anyone he added, less anyone after "not". A name counts only when it is one person's login, display name or first name. */
 export const readReviewerAnswer = (answer: string, asked: readonly string[], prs: readonly number[], people: readonly Person[]): ReadAnswer => {
-	if (/^\s*no\b/i.test(answer) || [...answer.matchAll(/#(\d+)/g)].some((match) => !prs.includes(Number(match[1])))) return { chosen: [], unclear: [] };
+	const named = [...answer.matchAll(/#(\d+)/g)].map((match) => ({ pr: Number(match[1]), negated: NEGATED.test(answer.slice(0, match.index)) }));
+	if (/^\s*no\b/i.test(answer) || REFUSES.test(answer) || named.some((each) => !prs.includes(each.pr))) return { chosen: [], prs: [], unclear: [] };
+	const kept = named.filter((each) => !each.negated).map((each) => each.pr);
+	const chosenPrs = (kept.length > 0 ? prs.filter((pr) => kept.includes(pr)) : prs).filter((pr) => !named.some((each) => each.negated && each.pr === pr));
 	const pool = [...asked.map((login) => people.find((person) => keyOf(person.login) === keyOf(login)) ?? { login, name: null }), ...people.filter((person) => !asked.some((login) => keyOf(login) === keyOf(person.login)))];
 	const positive: string[] = [];
 	const negative: string[] = [];
@@ -50,5 +55,5 @@ export const readReviewerAnswer = (answer: string, asked: readonly string[], prs
 	const affirmed = asked.filter((login) => has(positive, login));
 	const base = affirmed.length > 0 ? affirmed : /^\s*yes\b/i.test(answer) || negative.length > 0 ? asked : [];
 	const added = [...new Set(positive.filter((login) => !has(asked, login)))];
-	return { chosen: [...base, ...added].filter((login) => !has(negative, login)), unclear: [...new Set(unclear)] };
+	return { chosen: [...base, ...added].filter((login) => !has(negative, login)), prs: chosenPrs, unclear: [...new Set(unclear)] };
 };

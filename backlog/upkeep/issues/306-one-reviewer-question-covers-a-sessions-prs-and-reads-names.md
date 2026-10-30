@@ -20,3 +20,4 @@ R-425. UPK-303 (R-419) made Pull Requests ask Brian "Request review from X on #N
 ## Comments
 
 - Landed in the commit that carries this ticket (trailer `R-425 · UPK-306`). Tests: `stations/prs/writes.test.ts` (batched Yes, window and login set, "and Alan too", ambiguous Alan, "Not Tarun"; R-419's stay green), `stations/prs/reviewer-asks.test.ts`.
+- Follow-up after a security review of 6b20d29, failing closed: a first or display name adds someone only when written capitalized (an exact login always counts), so "will do" never adds a Will; a refusal anywhere ("don't", "never", "not now", "later", "nope") chooses nobody; PRs named in the answer narrow it to those PRs, and "not #N" leaves N out, recorded per PR (`chosenPrs`, asks file version 3; version 2 files reread their PR scope). Tests: `stations/prs/reviewer-answers.test.ts`, the batch-subset case in `writes.test.ts`, the v2 read in `reviewer-asks.test.ts`.
