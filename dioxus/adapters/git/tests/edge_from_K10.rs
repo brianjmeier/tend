@@ -60,8 +60,7 @@ impl Desk {
 
     /// What the remote's `to` holds, or `None` when it has no such ref.
     fn remote_holds(&self, to: &str) -> Option<String> {
-        let out = Command::new(GIT).arg("--git-dir").arg(&self.remote).args(["rev-parse", "--verify", "-q", to]).envs(PERSON).output().unwrap();
-        out.status.success().then(|| String::from_utf8(out.stdout).unwrap().trim().to_owned())
+        holds(&self.remote, to)
     }
 
     /// The remote declines every push with `why`, as branch protection does.
@@ -320,4 +319,240 @@ async fn a_push_from_a_worktree_that_is_gone_is_missing_whatever_language_git_sp
     let pushed = r.push(&gone, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert_eq!(pushed, Err(RepoFault::Missing(gone)));
+}
+
+// What D3 needs of P6's hardening: whatever an agent writes into its checkout's git config or its
+// worktree's `.git`, `Cx::push` sends that worktree's commit to the remote Tend recorded and runs
+// none of the agent's programs, and `Cx::squash` writes the head's author and runs none either.
+
+/// Writes an executable shell script at `path` that leaves `marker` behind, then runs `then`.
+fn trap(path: &Path, marker: &Path, then: &str) -> PathBuf {
+    std::fs::write(path, format!("#!/bin/sh\ntouch '{}'\n{then}\n", marker.display())).unwrap();
+    let mut perms = std::fs::metadata(path).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+    std::fs::set_permissions(path, perms).unwrap();
+    path.to_path_buf()
+}
+
+impl Desk {
+    /// A second bare repository holding what the remote holds: where a rewritten config would send a push.
+    fn decoy(&self) -> PathBuf {
+        let decoy = self.base.join("decoy.git");
+        git(&self.base, &["clone", "-q", "--bare", self.remote.to_str().unwrap(), decoy.to_str().unwrap()]);
+        decoy
+    }
+
+    /// The adapter with no identity in git's environment, so only what it passes names a commit's author.
+    fn repo_without_identity(&self) -> impl Repo {
+        let env = vec![
+            ("GIT_CONFIG_NOSYSTEM".to_owned(), "1".to_owned()),
+            ("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned()),
+            ("HOME".to_owned(), self.base.display().to_string()),
+        ];
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env })
+    }
+}
+
+/// What a bare repository's `to` holds, or `None` when it has no such ref.
+fn holds(bare: &Path, to: &str) -> Option<String> {
+    let out = Command::new(GIT).arg("--git-dir").arg(bare).args(["rev-parse", "--verify", "-q", to]).envs(PERSON).output().unwrap();
+    out.status.success().then(|| String::from_utf8(out.stdout).unwrap().trim().to_owned())
+}
+
+#[tokio::test]
+async fn a_push_lands_on_the_recorded_remote_whatever_origin_the_checkout_config_names() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let decoy = desk.decoy();
+    git(&at, &["config", "remote.origin.url", decoy.to_str().unwrap()]);
+    git(&at, &["config", "remote.origin.pushurl", decoy.to_str().unwrap()]);
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push went where the checkout's config said");
+}
+
+#[tokio::test]
+async fn a_push_lands_on_the_recorded_remote_whatever_url_rewrite_the_checkout_config_holds() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let decoy = desk.decoy();
+    let remote = desk.remote.to_str().unwrap();
+    git(&at, &["config", &format!("url.{}.insteadOf", decoy.display()), remote]);
+    git(&at, &["config", &format!("url.{}.pushInsteadOf", decoy.display()), remote]);
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push followed the checkout's url rewrite");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+}
+
+#[tokio::test]
+async fn a_push_runs_no_hook_the_checkout_holds() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let marker = desk.base.join("hook-ran");
+    let common = PathBuf::from(git(&at, &["rev-parse", "--path-format=absolute", "--git-common-dir"]));
+    std::fs::create_dir_all(common.join("hooks")).unwrap();
+    trap(&common.join("hooks").join("pre-push"), &marker, "exit 0");
+    let agents_hooks = desk.base.join("agents-hooks");
+    std::fs::create_dir_all(&agents_hooks).unwrap();
+    trap(&agents_hooks.join("pre-push"), &marker, "exit 0");
+    trap(&agents_hooks.join("reference-transaction"), &marker, "exit 0");
+    git(&at, &["config", "core.hooksPath", agents_hooks.to_str().unwrap()]);
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(!marker.exists(), "a hook the checkout holds ran with the person's credentials");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+}
+
+#[tokio::test]
+async fn a_push_runs_no_receive_pack_the_checkout_config_names() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    let head = commit(&at, "change");
+    let marker = desk.base.join("receive-pack-ran");
+    let pack = trap(&desk.base.join("receive-pack"), &marker, "exec git-receive-pack \"$@\"");
+    let remote = desk.remote.to_str().unwrap();
+    git(&at, &["config", "remote.origin.receivepack", pack.to_str().unwrap()]);
+    git(&at, &["config", &format!("remote.{remote}.receivepack"), pack.to_str().unwrap()]);
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(!marker.exists(), "a receive-pack the checkout's config names ran");
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+}
+
+#[tokio::test]
+async fn a_push_reaches_no_protocol_tend_does_not_know() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "change");
+    let marker = desk.base.join("ext-ran");
+    let command = trap(&desk.base.join("ext-command"), &marker, "exit 1");
+    git(&at, &["config", "protocol.ext.allow", "always"]);
+    git(&at, &["config", &format!("url.ext::{} %S.pushInsteadOf", command.display()), desk.remote.to_str().unwrap()]);
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert!(!marker.exists(), "an ext:: command the checkout's config names ran; the push answered {pushed:?}");
+}
+
+#[tokio::test]
+async fn a_push_from_a_worktree_whose_git_file_names_another_repository_sends_nothing() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "ours");
+    let other = desk.base.join("other");
+    git(&desk.base, &["clone", "-q", desk.remote.to_str().unwrap(), other.to_str().unwrap()]);
+    let theirs = commit(&other, "someone-elses-work");
+    std::fs::write(at.join(".git"), format!("gitdir: {}\n", other.join(".git").display())).unwrap();
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+
+    assert_eq!(desk.remote_holds("refs/heads/feature"), None, "the push sent the repository the .git file names, {theirs}");
+    assert!(
+        matches!(&pushed, Err(RepoFault::Refused(_) | RepoFault::Missing(_))),
+        "a worktree whose .git names another repository answered {pushed:?}, not Refused or Missing"
+    );
+}
+
+#[tokio::test]
+async fn a_squash_from_a_worktree_whose_git_file_names_another_repository_changes_nothing() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "ours");
+    let other = desk.base.join("other");
+    git(&desk.base, &["clone", "-q", desk.remote.to_str().unwrap(), other.to_str().unwrap()]);
+    commit(&other, "one");
+    let theirs = commit(&other, "two");
+    std::fs::write(at.join(".git"), format!("gitdir: {}\n", other.join(".git").display())).unwrap();
+
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await;
+
+    assert_eq!(git(&other, &["rev-parse", "HEAD"]), theirs, "the squash rewrote the repository the .git file names");
+    assert!(
+        matches!(&squashed, Err(RepoFault::Refused(_) | RepoFault::Missing(_))),
+        "a worktree whose .git names another repository answered {squashed:?}, not Refused or Missing"
+    );
+}
+
+#[tokio::test]
+async fn a_squash_runs_no_program_the_checkout_config_names() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "one");
+    commit(&at, "two");
+    let marker = desk.base.join("program-ran");
+    let agents_hooks = desk.base.join("agents-hooks");
+    std::fs::create_dir_all(&agents_hooks).unwrap();
+    for hook in ["reference-transaction", "post-commit", "pre-commit"] {
+        trap(&agents_hooks.join(hook), &marker, "exit 0");
+    }
+    let signer = trap(&desk.base.join("signer"), &marker, "exit 1");
+    let monitor = trap(&desk.base.join("monitor"), &marker, "exit 1");
+    git(&at, &["config", "core.hooksPath", agents_hooks.to_str().unwrap()]);
+    git(&at, &["config", "commit.gpgSign", "true"]);
+    git(&at, &["config", "gpg.program", signer.to_str().unwrap()]);
+    git(&at, &["config", "core.fsmonitor", monitor.to_str().unwrap()]);
+
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await;
+
+    assert!(!marker.exists(), "a program the checkout's config names ran during the squash");
+    assert!(squashed.is_ok(), "the squash answered {squashed:?}");
+}
+
+#[tokio::test]
+async fn a_squash_is_authored_and_committed_as_its_heads_author_whatever_identity_the_checkout_config_names() {
+    let desk = Desk::new();
+    let r = desk.repo_without_identity();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    std::fs::write(at.join("work"), "work\n").unwrap();
+    git(&at, &["add", "-A"]);
+    git(&at, &["commit", "-q", "--author", "Head Author <head@example.com>", "-m", "work"]);
+    for (key, value) in [("user.name", "Mallory"), ("user.email", "mallory@example.com"), ("author.name", "Mallory"), ("committer.name", "Mallory")] {
+        git(&at, &["config", key, value]);
+    }
+
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await.unwrap();
+
+    let written = git(&at, &["cat-file", "commit", squashed.as_str()]);
+    let author = written.lines().find(|l| l.starts_with("author ")).unwrap();
+    let committer = written.lines().find(|l| l.starts_with("committer ")).unwrap();
+    assert!(author.starts_with("author Head Author <head@example.com> "), "the squash was authored as {author}");
+    assert!(committer.starts_with("committer Head Author <head@example.com> "), "the squash was committed as {committer}");
+}
+
+#[tokio::test]
+async fn a_squash_pushed_under_the_lease_of_what_the_remote_held_replaces_the_branch() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "one");
+    commit(&at, "two");
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await.unwrap();
+    let held = CommitId::parse(&desk.remote_holds("refs/heads/feature").unwrap()).unwrap();
+
+    let squashed = r.squash(&at, &branch("main"), "Squashed").await.unwrap();
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: Some(held) }).await.unwrap();
+
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(squashed.as_str().to_owned()));
+    assert_eq!(r.unpushed(&at).await, Ok(Vec::new()));
 }
