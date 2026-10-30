@@ -240,7 +240,11 @@ entries are generic, so no garden or ticket concept enters Tend's catalog:
 with comrak) · `List` · `Chip { state }` · `Face { session }` (the renderer
 reads the agent's state, scarf and callsign from the data it holds and resolves
 `WorkState` to dot, pose and word, so a draw cannot pick its own state or colour) ·
-`Grid { columns, rows: [{ header, cells }] }` (the plan grid) · `Ask { session,
+`Grid { columns: [{ label, beside }], rows: [{ header, beside, cells, press,
+menu }] }` (the plan grid: beside a column's label its drawer puts what it
+likes, a switch or a name; beside a row's header, its chips, tags and author,
+each dropped whole before the header truncates; the row's press and its ⋯
+menu) · `Ask { session,
 ask }` (embeds the live ask) · `Note { by, at, text }` (stepped in, refused) ·
 `Progress` · `Board { session, board }` (a drawn board fitted to its region) ·
 `Conversation { session }` (chat and composer) · `Terminal { session }` (Take

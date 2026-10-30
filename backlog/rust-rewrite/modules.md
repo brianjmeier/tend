@@ -510,6 +510,8 @@ The new shapes the Gardens model adds to the wire, before any daemon serves them
 pub struct Template { pub id: TemplateId, pub locked: bool, pub regions: Vec<Region> }
 pub enum View { Stack(..), Card(..), Prose(..), Grid(..), Ask(..), Face(..), Press(..), Page(..), Conversation(..), /* §5 */ Unknown(Value) }
 pub struct Face { pub session: SessionId }   // the state, scarf and callsign are read from the app's data when the face renders, never drawn
+pub struct Grid { pub columns: Vec<GridColumn>, pub rows: Vec<GridRow> }   pub struct GridColumn { pub label: String, pub beside: Vec<View> }   // a label never wraps; beside it, what its drawer puts there (a switch, a scarf's name), so the app reads no setting of the drawer's
+pub struct GridRow { pub header: String, pub beside: Vec<View>, pub cells: Vec<View>, pub press: Option<Press>, pub menu: Vec<Press> }   // the header keeps its place and truncates last; what is beside it (chips, tags, an author) drops whole first; `press` is the row's own, `menu` its ⋯, none when empty
 pub struct Prose { pub markdown: String }    // never HTML: the app renders it (A3), so no draw puts its own markup on a board
 pub struct Setting { pub id: SettingId, pub label: String, pub value: Value, pub control: Control }   pub enum Control { Select { options: Vec<String> }, Toggle, Text, Secret, Json }
 impl Control { pub fn can_write(&self, value: &Value) -> bool; }   // the field Home's settings edit a setting with: a select writes one of its options, a toggle a boolean, a text or secret field a string, a JSON field any value (a number, a list, an object); D13 refuses a write its field cannot make, as C5's Garden::choose does
@@ -1005,7 +1007,7 @@ The workflow region: the phases as columns, each node a Tendy face in its scarf'
 
 #### A15 `plan-grid` · core · M · wave 2
 
-`Grid`, `Note` and `Press` entries: a `role=grid` with roving tabindex, a sticky first column, the per-column Auto switch, and the stacked `StepTrack` under 640 px.
+`Grid`, `Note` and `Press` entries: a `role=grid` with roving tabindex, a sticky first column, what is drawn beside each column's label (the per-column Auto switch and scarf a plan draws there) and beside each row's header, the row press and ⋯ menu, and the stacked `StepTrack` under 640 px. It renders only what the grid carries and reads no plan setting.
 
 ```rust
 #[component] pub fn Grid(grid: GridView) -> Element;
@@ -1913,7 +1915,7 @@ pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Ans
 
 #### T6 `plan` · tool · M · wave 1
 
-Plan board tools: `plan.start`, `plan.rail` (the per-column Auto switch), one holder per ticket × step released in the same transition as settle, the `Grid` draw.
+Plan board tools: `plan.start`, `plan.rail` (the per-column Auto switch), one holder per ticket × step released in the same transition as settle, the `Grid` draw: each column's Auto switch and scarf beside its label, from the per-column setting, and each ticket's title as its row's header with its marks beside it, from T7's rows, so the app reads no plan setting.
 
 ```rust
 pub fn toolset() -> Toolset;   // tools plan.start plan.rail plan.claim plan.settle; setting: Auto per column

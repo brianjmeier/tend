@@ -23,8 +23,8 @@ pub use landing::{Landing, LandingReason, ModelChoice, Until};
 pub use state::{LinkState, WorkState};
 pub use template::{Area, AskScope, Region, SettingsSection, Source, Template};
 pub use view::{
-    AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Grid, GridRow, Heading, List, Note, Opens, Page, Press, Progress, Prose, Row, Setting,
-    Stack, Subject, Terminal, TimeLeft, View,
+    AskEntry, Board, Card, Chip, Control, Conversation, Desk, Face, Grid, GridColumn, GridRow, Heading, List, Note, Opens, Page, Press, Progress, Prose, Row,
+    Setting, Stack, Subject, Terminal, TimeLeft, View,
 };
 
 /// A wall-clock moment on the wire: RFC 3339 in UTC.

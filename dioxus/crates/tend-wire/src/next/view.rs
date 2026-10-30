@@ -90,18 +90,33 @@ pub struct Face {
     pub session: SessionId,
 }
 
+/// Rows of cells under labelled columns, each row's cells in its columns' order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Grid {
-    pub columns: Vec<String>,
+    pub columns: Vec<GridColumn>,
     pub rows: Vec<GridRow>,
 }
 
+/// A column's label, which never wraps, and what its drawer puts beside it (a switch, a name).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GridColumn {
+    pub label: String,
+    pub beside: Vec<View>,
+}
+
+/// A row: its header, which keeps its place and truncates last; what is drawn beside the header
+/// (chips, tags, an author), each dropped whole before the header truncates; its cells; the press
+/// the row runs, if any; and what its ⋯ menu offers, none when empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GridRow {
     pub header: String,
+    pub beside: Vec<View>,
     pub cells: Vec<View>,
+    pub press: Option<Press>,
+    pub menu: Vec<Press>,
 }
 
 /// Embeds a live ask.

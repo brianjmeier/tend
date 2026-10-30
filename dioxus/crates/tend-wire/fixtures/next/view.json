@@ -6,16 +6,30 @@
   { "kind": "face", "session": "s-quiet-heron" },
   {
     "kind": "grid",
-    "columns": ["Spec", "Build", "Review"],
+    "columns": [
+      { "label": "Spec", "beside": [] },
+      {
+        "label": "Build",
+        "beside": [
+          { "kind": "setting", "id": "plan.auto.build", "label": "Auto", "value": true, "control": "toggle" },
+          { "kind": "prose", "markdown": "builder" }
+        ]
+      },
+      { "label": "Review", "beside": [] }
+    ],
     "rows": [
       {
         "header": "Refund webhook",
+        "beside": [{ "kind": "prose", "markdown": "In Progress" }, { "kind": "prose", "markdown": "payments" }, { "kind": "prose", "markdown": "Ana" }],
         "cells": [
           { "kind": "chip", "state": { "state": "done", "handedTo": "builder" } },
           { "kind": "face", "session": "s-bold-finch" },
           { "kind": "chip", "state": { "state": "waits", "forStep": "build" } }
-        ]
-      }
+        ],
+        "press": { "label": "Open", "action": "open", "input": { "item": "PAY-12" } },
+        "menu": [{ "label": "Give back", "action": "give-back", "input": { "item": "PAY-12" } }]
+      },
+      { "header": "Card retries", "beside": [], "cells": [{ "kind": "chip", "state": { "state": "idle" } }], "press": null, "menu": [] }
     ]
   },
   { "kind": "ask", "session": "s-calm-otter", "ask": "ask-7" },
