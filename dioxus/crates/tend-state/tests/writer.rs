@@ -167,8 +167,9 @@ async fn an_unreadable_document_is_set_aside_and_the_kept_one_boots() {
 async fn with_no_readable_generation_it_starts_empty_with_each_set_aside() {
     let d = disk();
     let (writer, _) = Writer::open(&d.dir, &d.world).await.unwrap();
+    let mut served = Revision::default();
     for n in 0..4 {
-        put(&writer, "notes/a", json!(n)).await;
+        served = put(&writer, "notes/a", json!(n)).await;
     }
     drop(writer);
     std::fs::remove_dir_all(d.dir.join("parts")).unwrap();
@@ -176,8 +177,10 @@ async fn with_no_readable_generation_it_starts_empty_with_each_set_aside() {
     let (writer, doc) = Writer::open(&d.dir, &d.world).await.unwrap();
 
     assert!(doc.is_empty());
+    assert!(doc.revision() > served, "a client served {served} is never told the empty document is unchanged");
     assert_eq!(writer.opened().set_aside.len(), 4);
-    assert!(names_in(&d.dir).iter().all(|n| !n.starts_with("state.json") || n.contains(".rejected-")));
+    let kept: Vec<String> = names_in(&d.dir).into_iter().filter(|n| n.starts_with("state.json") && !n.contains(".rejected-")).collect();
+    assert_eq!(kept, ["state.json"]);
 }
 
 #[tokio::test]
@@ -339,8 +342,7 @@ async fn a_commit_that_cannot_keep_the_document_before_it_fails_and_keeps_the_re
     let d = disk();
     let (writer, _) = Writer::open(&d.dir, &d.world).await.unwrap();
     let before = put(&writer, "notes/a", json!(1)).await;
-    std::fs::write(d.dir.join("state.json.2"), b"a kept document").unwrap();
-    std::fs::create_dir_all(d.dir.join("state.json.3").join("in the way")).unwrap();
+    std::fs::create_dir_all(d.dir.join("state.json.1").join("in the way")).unwrap();
 
     let failed = writer
         .commit(|doc| {
@@ -417,5 +419,5 @@ async fn a_tree_node_of_the_wrong_width_sets_its_document_aside() {
     let (writer, doc) = Writer::open(&d.dir, &d.world).await.unwrap();
 
     assert_eq!(writer.opened().set_aside.len(), 1);
-    assert_eq!(doc.revision(), Revision::default());
+    assert!(doc.is_empty());
 }

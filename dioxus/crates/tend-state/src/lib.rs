@@ -272,7 +272,9 @@ pub async fn restore(install: &Install, generation: usize, w: &World) -> Result<
 
 impl Writer {
     /// Takes the state folder `dir` and reads its document: the newest kept one that reads back
-    /// whole, with any newer that does not set aside, or an empty one when none is left.
+    /// whole, with any newer that does not set aside, or an empty one when none is left. When a set
+    /// aside document names its revision, the booted one is written at once past it, so no revision
+    /// a client was served is handed out again for other content (KI-32).
     pub async fn open(dir: &Path, w: &World) -> Result<(Writer, Doc), OpenRefusal> {
         Writer::open_on(dir, w, LADDER).await
     }
@@ -283,6 +285,7 @@ impl Writer {
         let ours = schema_of(ladder);
         let mut slots = Slots::default();
         let mut set_aside = Vec::new();
+        let mut served: Option<Revision> = None;
         let mut booted: Option<(usize, Loaded)> = None;
         for (generation, slot) in slots.iter_mut().enumerate() {
             let path = document(dir, generation);
@@ -302,6 +305,7 @@ impl Writer {
                 Err(Unread::Newer(found)) => return Err(OpenRefusal::Newer { found, ours }),
                 Err(Unread::Io(e)) => return Err(e.into()),
                 Err(Unread::Broken(why)) => {
+                    served = served.max(spine_of(&bytes).ok().map(|spine| Revision(spine.revision)));
                     let to = aside(&path, w.clock.wall());
                     w.files.rename(&path, &to).await?;
                     tracing::warn!(document = %path.display(), set_aside = %to.display(), %why, "a state document that cannot be read was set aside");
@@ -324,9 +328,10 @@ impl Writer {
             _lock: lock,
         };
         let climbing = &ladder[(loaded.schema as usize).saturating_sub(1)..];
-        if !climbing.is_empty() {
+        if !climbing.is_empty() || served.is_some() {
             let mut held = writer.held.lock().await;
             let mut next = (*held.doc).clone();
+            next.revision = next.revision.max(served.unwrap_or_default());
             climbing.iter().for_each(|rung| rung(&mut next));
             writer.write(&mut held, next).await.map_err(|e| OpenRefusal::Io(e.to_string()))?;
         }
@@ -369,7 +374,8 @@ impl Writer {
         self.shelf.keep(fresh).await?;
 
         let mut dropped = Vec::new();
-        for generation in (1..=KEPT).rev() {
+        let gap = held.slots[..KEPT].iter().position(Option::is_none).unwrap_or(KEPT);
+        for generation in (1..=gap).rev() {
             match self.files.rename(&document(&self.dir, generation - 1), &document(&self.dir, generation)).await {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e.into()),
