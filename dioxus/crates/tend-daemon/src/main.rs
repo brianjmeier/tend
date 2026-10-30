@@ -1,12 +1,13 @@
 //! The daemon binary: binds the real machine and composes R2 on it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use clap::Parser;
-use tend_daemon::{Parts, compose, tracer};
+use clap::{Parser, Subcommand, ValueEnum};
+use tend_daemon::{Parts, TakeLanes, compose, link_socket, tracer};
 use tend_git::Git;
+use tend_link::{FarEnds, Lane};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_world::{Install, MachineId, World};
 
@@ -17,6 +18,33 @@ struct Args {
     /// shortcut: required until D32's boot takes the Rust app's `Install` for this home or checkout.
     #[arg(long)]
     under: PathBuf,
+    #[command(subcommand)]
+    job: Option<Job>,
+}
+
+#[derive(Subcommand)]
+enum Job {
+    /// The far command another machine's link runs over ssh: hands this lane's connection to the
+    /// daemon serving here, after the ready line the link waits for.
+    Link { lane: LaneName },
+}
+
+/// A lane as the link's ssh command names it.
+#[derive(Clone, Copy, ValueEnum)]
+enum LaneName {
+    Control,
+    Streams,
+    Bulk,
+}
+
+impl From<LaneName> for Lane {
+    fn from(name: LaneName) -> Lane {
+        match name {
+            LaneName::Control => Lane::Control,
+            LaneName::Streams => Lane::Streams,
+            LaneName::Bulk => Lane::Bulk,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -33,10 +61,14 @@ fn main() -> ExitCode {
 
 fn run(args: &Args) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|error| error.to_string())?;
+    let install = Install::under(&args.under);
+    if let Some(Job::Link { lane }) = args.job {
+        return runtime.block_on(hand_over(&install, lane.into()));
+    }
     let world = World::real();
     std::fs::create_dir_all(&args.under).map_err(|error| format!("{}: {error}", args.under.display()))?;
-    let install = Install::under(&args.under);
-    let parts = parts(&world, &install)?;
+    let at = link_socket(&install);
+    let parts = parts(&world, &install, Box::new(move || far_ends(&at)))?;
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");
@@ -58,14 +90,34 @@ async fn stopped() {
     }
 }
 
+/// The link's far command: says it is Tend, then carries this lane between ssh and the daemon.
+async fn hand_over(install: &Install, lane: Lane) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let mut to = tokio::io::stdout();
+    to.write_all(tend_ssh_iap::READY).await.map_err(|error| error.to_string())?;
+    to.flush().await.map_err(|error| error.to_string())?;
+    let at = link_socket(install);
+    tend_ssh_iap::hand_over(&at, lane, tokio::io::stdin(), to).await.map_err(|error| format!("{}: {error}", at.display()))
+}
+
+/// Every lane other machines' links open to this one, taken at `at` in a folder only the person
+/// can open. Run inside the runtime: the listener is the runtime's.
+fn far_ends(at: &Path) -> std::io::Result<FarEnds> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    let folder = at.parent().ok_or_else(|| std::io::Error::other(format!("{} has no folder", at.display())))?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
+    tend_ssh_iap::ends(at)
+}
+
 /// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands.
-fn parts(world: &World, install: &Install) -> Result<Parts, String> {
+fn parts(world: &World, install: &Install, far: TakeLanes) -> Result<Parts, String> {
     let helper = std::env::current_exe().map_err(|error| error.to_string())?.with_file_name("tend-helper");
     let program = FakeProgram::new("claude-code".parse().map_err(|error| format!("{error}"))?, Capabilities::default(), world.clone());
     let machine = MachineId::parse("local").map_err(|error| error.to_string())?;
     let build = concat!("tend-daemon-", env!("CARGO_PKG_VERSION"));
     let repo = tend_git::repo(world.clone(), git(world, install)?);
-    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(repo)).map_err(|error| error.to_string())
+    tracer::parts(build, machine, Arc::new(program), helper, Arc::new(repo), far).map_err(|error| error.to_string())
 }
 
 /// How this machine runs git: the `git` first on the daemon's `PATH`, the clones in the install's

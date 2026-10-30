@@ -17,7 +17,7 @@ use tend_serve::BuildId;
 use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
 
-use crate::Parts;
+use crate::{Parts, TakeLanes};
 
 /// The echo tool's id; its MCP name is `tracer_echo`.
 pub const ECHO: &str = "tracer.echo";
@@ -72,11 +72,11 @@ fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Ru
 }
 
 /// A daemon of `build` on `machine`, whose sessions run `program` with `helper` as their MCP server
-/// and hook, and push through `repo`.
+/// and hook, push through `repo`, and take the lanes other machines open with `far`.
 ///
 /// # Errors
 /// When `build` is not a build id; the tracer's own ids pass the id grammar.
-pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper: PathBuf, repo: Arc<dyn Repo>) -> Result<Parts, IdError> {
+pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper: PathBuf, repo: Arc<dyn Repo>, far: TakeLanes) -> Result<Parts, IdError> {
     let echo = ToolId::parse(ECHO)?;
     let tracer = ScarfId::parse("tracer")?;
     let gate = ScarfId::parse(GATE)?;
@@ -95,5 +95,6 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
         toolsets: vec![Toolset { tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }],
         scarves,
         judging: Some(gate),
+        far,
     })
 }

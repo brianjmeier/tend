@@ -11,8 +11,18 @@ use tend_world::{Install, World};
 
 use crate::{DaemonHandle, Fakes, Harness, ModuleId};
 
-pub const WIRED: &[ModuleId] =
-    &[ModuleId("D1"), ModuleId("D2"), ModuleId("D3"), ModuleId("D4"), ModuleId("D5"), ModuleId("D8"), ModuleId("D19"), ModuleId("D28"), ModuleId("R2")];
+pub const WIRED: &[ModuleId] = &[
+    ModuleId("D1"),
+    ModuleId("D2"),
+    ModuleId("D3"),
+    ModuleId("D4"),
+    ModuleId("D5"),
+    ModuleId("D8"),
+    ModuleId("D10"),
+    ModuleId("D19"),
+    ModuleId("D28"),
+    ModuleId("R2"),
+];
 
 /// Where every launch finds the helper, as the app bundle ships it. A scenario speaks for a session
 /// over the wire the helper relays to, so none runs it.
@@ -27,7 +37,9 @@ struct R2;
 impl Harness for R2 {
     fn compose(&self, w: World, install: Install, fakes: Fakes) -> BoxFuture<'_, DaemonHandle> {
         async move {
-            let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), Arc::new(fakes.repo))
+            let (pipe, machine) = (fakes.pipe, fakes.machine.clone());
+            let far: tend_daemon::TakeLanes = Box::new(move || Ok(pipe.serve(&machine)));
+            let parts = tracer::parts("acceptance", fakes.machine, fakes.program, PathBuf::from(HELPER), Arc::new(fakes.repo), far)
                 .unwrap_or_else(|error| panic!("the tracer's parts: {error}"));
             let credential = tend_daemon::app_credential(&install);
             let daemon = tend_daemon::compose(w.clone(), install, parts).await.unwrap_or_else(|error| panic!("R2 composes: {error}"));

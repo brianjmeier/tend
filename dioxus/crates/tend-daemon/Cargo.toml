@@ -14,18 +14,20 @@ serde_json.workspace = true
 tend-admission.workspace = true
 tend-gate.workspace = true
 tend-git.workspace = true
+tend-link.workspace = true
 tend-programs.workspace = true
 tend-registry.workspace = true
 tend-repo.workspace = true
 tend-runtime.workspace = true
 tend-sdk.workspace = true
 tend-serve.workspace = true
+tend-ssh-iap.workspace = true
 tend-state.workspace = true
 tend-turns.workspace = true
 tend-wire.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal", "io-std"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

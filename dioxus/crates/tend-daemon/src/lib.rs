@@ -4,9 +4,11 @@
 //!
 //! Wired so far: D1 is the state writer the daemon holds while it runs, D2 serves the wire and the
 //! MCP endpoint, D3 runs every tool call, admitted by D19 and judged by D28 (which asks D3's
-//! checker), D4 is the scarf book D19 lists and admits from, D5 holds each conversation, and the
-//! helper (D8) is handed to every launch by absolute path.
+//! checker), D4 is the scarf book D19 lists and admits from, D5 holds each conversation, the
+//! helper (D8) is handed to every launch by absolute path, and D10's far end serves the links other
+//! machines open to this one.
 
+mod far;
 mod sessions;
 pub mod tracer;
 
@@ -18,6 +20,7 @@ use futures::future::BoxFuture;
 use serde_json::Value;
 use tend_admission::Admission;
 use tend_gate::Gate;
+use tend_link::FarEnds;
 use tend_programs::Program;
 use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
@@ -52,7 +55,14 @@ pub struct Parts {
     pub scarves: Vec<Scarf>,
     /// The scarf whose rules answer the gate's judge events; none while no scarf judges.
     pub judging: Option<ScarfId>,
+    /// Takes every lane another machine's link opens to this one (P7's `ends`, or C7's
+    /// `FakePipe::serve`). Run once the daemon holds the install and serves, so a daemon refused
+    /// the install never takes the running one's lanes.
+    pub far: TakeLanes,
 }
+
+/// What takes the lanes other machines open to this one.
+pub type TakeLanes = Box<dyn FnOnce() -> std::io::Result<FarEnds> + Send>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ComposeFault {
@@ -68,6 +78,8 @@ pub enum ComposeFault {
     Credential(std::io::Error),
     #[error("the state document: {0}")]
     State(OpenRefusal),
+    #[error("the lanes other machines open: {0}")]
+    Lanes(std::io::Error),
 }
 
 /// Where the daemon on `install` keeps the credential the person's app sends: a file only the
@@ -79,10 +91,19 @@ pub fn app_credential(install: &Install) -> PathBuf {
     install.socket.with_file_name("credentials").join("app")
 }
 
+/// Where the daemon on `install` takes the lanes other machines' links open to it: a socket in a
+/// folder only the person can open (`0700`), which the binary makes before it listens. The far
+/// command (`tend-daemon link <lane>`) hands each lane's ssh connection over here.
+pub fn link_socket(install: &Install) -> PathBuf {
+    install.socket.with_file_name("link").join("lanes.sock")
+}
+
 /// A composed daemon, serving on its install's socket. Dropping it stops serving; stopping it
 /// through `run` also removes the app's credential.
 pub struct Daemon {
     serving: JoinHandle<Result<(), ServeFault>>,
+    /// D10's far end: every lane another machine opened, let go of when this ends.
+    far: JoinHandle<()>,
     files: Arc<dyn Files>,
     credential: PathBuf,
     /// The state document's one writer: its lock is the daemon's while it runs.
@@ -104,6 +125,7 @@ impl Daemon {
             () = stop => Ok(()),
         };
         self.serving.abort();
+        self.far.abort();
         let removed = self.files.remove(&self.credential).await.map_err(ComposeFault::Credential);
         served.and(removed)
     }
@@ -112,6 +134,7 @@ impl Daemon {
 impl Drop for Daemon {
     fn drop(&mut self) {
         self.serving.abort();
+        self.far.abort();
     }
 }
 
@@ -122,7 +145,7 @@ impl Drop for Daemon {
 /// Another daemon holds the install's state document or it cannot be read, the app's credential
 /// cannot be written, or the socket cannot be bound.
 pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon, ComposeFault> {
-    let (state, _doc) = Writer::open(&install.data_dir.join("state"), &w).await.map_err(ComposeFault::State)?;
+    let (state, _doc) = Writer::open(&install.state_dir(), &w).await.map_err(ComposeFault::State)?;
     let app = w.ids.mint().to_string();
     let credential = app_credential(&install);
     w.files.write_private(&credential, app.clone().into()).await.map_err(ComposeFault::Credential)?;
@@ -171,7 +194,9 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         Some(Ok(())) => return Err(ComposeFault::Stopped("the server ended as it started".to_owned())),
         None => {}
     }
-    Ok(Daemon { serving: tokio::spawn(serving), files, credential, _state: state })
+    let ends = (parts.far)().map_err(ComposeFault::Lanes)?;
+    let far = tokio::spawn(tend_link::serve(ends, Arc::new(far::Forwarded { sessions })));
+    Ok(Daemon { serving: tokio::spawn(serving), far, files, credential, _state: state })
 }
 
 fn unwired(what: &str) -> Refusal {
@@ -250,17 +275,21 @@ mod tests {
 
     use super::*;
 
+    fn parts(w: &World, far: TakeLanes) -> Parts {
+        let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), w.clone());
+        tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default()), far).unwrap()
+    }
+
+    fn no_lanes() -> TakeLanes {
+        Box::new(|| Ok(Box::pin(futures::stream::empty())))
+    }
+
     #[tokio::test]
     async fn each_start_writes_a_fresh_app_credential_and_a_stop_removes_it() {
         let dir = tempfile::tempdir().unwrap();
         let fake = World::fake();
         let install = Install::under(dir.path());
-        let compose_once = || {
-            let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
-            let parts =
-                tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default())).unwrap();
-            compose(fake.world.clone(), install.clone(), parts)
-        };
+        let compose_once = || compose(fake.world.clone(), install.clone(), parts(&fake.world, no_lanes()));
         let credential = app_credential(&install);
 
         let first = compose_once().await.unwrap();
@@ -279,23 +308,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = World::fake();
         let install = Install::under(dir.path());
-        let compose_once = || {
-            let program = FakeProgram::new("claude-code".parse().unwrap(), Capabilities::default(), fake.world.clone());
-            let parts =
-                tracer::parts("test", MachineId::parse("mac").unwrap(), Arc::new(program), PathBuf::from("/helper"), Arc::new(FakeRepo::default())).unwrap();
-            compose(fake.world.clone(), install.clone(), parts)
-        };
+        let compose_once = |far: TakeLanes| compose(fake.world.clone(), install.clone(), parts(&fake.world, far));
         let credential = app_credential(&install);
 
-        let first = compose_once().await.unwrap();
+        let first = compose_once(no_lanes()).await.unwrap();
         let minted = fake.world.files.read(&credential).await.unwrap();
-        let refused = compose_once().await.err().expect("a second daemon composed on a running install");
+        let took: TakeLanes = Box::new(|| panic!("a daemon refused the install took the running one's lanes"));
+        let refused = compose_once(took).await.err().expect("a second daemon composed on a running install");
         assert!(matches!(refused, ComposeFault::State(OpenRefusal::Held { .. })), "refused as {refused}, not as the state writer's holder");
         assert_eq!(fake.world.files.read(&credential).await.unwrap(), minted, "the refused daemon replaced the running one's credential");
 
         first.run(async {}).await.unwrap();
         std::fs::remove_file(&install.socket).unwrap();
-        let after = compose_once().await.expect("a stopped daemon still holds the state writer");
+        let after = compose_once(no_lanes()).await.expect("a stopped daemon still holds the state writer");
         drop(after);
     }
 }
