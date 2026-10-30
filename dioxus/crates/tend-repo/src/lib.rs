@@ -31,9 +31,10 @@ pub trait Repo: Send + Sync {
     /// ref held, while it still holds the lease.
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>;
     /// Rewrites the worktree's branch as one commit on where it left `base`, as the clone last
-    /// fetched it, holding what its head holds, under `message` and the name of its head's author,
-    /// and answers that commit; changes no commit holds stay as they were. A branch with no commits
-    /// since it left `base`, or a `base` the clone lacks, is `Refused`, and no fault changes anything.
+    /// fetched it, holding what its head holds, under `message`, authored and committed as its
+    /// head's author, and answers that commit; changes no commit holds stay as they were. A branch
+    /// with no commits since it left `base`, or a `base` the clone lacks, is `Refused`, and no fault
+    /// changes anything.
     fn squash(&self, at: &Path, base: &Branch, message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>>;
 }
 

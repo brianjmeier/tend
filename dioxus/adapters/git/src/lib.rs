@@ -206,8 +206,8 @@ impl GitRepo {
     }
 
     /// Plumbing alone, from one read of the head: its tree committed onto where the branch left
-    /// `base`, then the branch moved there only while it still holds that head, so the worktree's
-    /// files and index stay as they were.
+    /// `base`, authored and committed as the head's author, then the branch moved there only while
+    /// it still holds that head, so the worktree's files and index stay as they were.
     async fn squash(&self, at: &Path, base: &Branch, message: &str) -> Result<CommitId, RepoFault> {
         let branch = self.run(at, &["symbolic-ref", "--quiet", "HEAD"]).await?;
         if !branch.ok {
@@ -222,10 +222,14 @@ impl GitRepo {
         if fork.stdout == head {
             return Err(RepoFault::Refused(format!("{} has no commits since it left {base}", branch.stdout)));
         }
-        let author = self.done(at, &["log", "-1", "--format=%an%n%ae", &head]).await?;
-        let (name, email) = author.split_once('\n').unwrap_or((&author, ""));
-        let (name, email, tree) = (format!("user.name={name}"), format!("user.email={email}"), format!("{head}^{{tree}}"));
-        let squashed = self.done(at, &["-c", &name, "-c", &email, "commit-tree", &tree, "-p", &fork.stdout, "-m", message]).await?;
+        let commit = self.done(at, &["cat-file", "commit", &head]).await?;
+        let author = commit.lines().find_map(|line| line.strip_prefix("author ")).unwrap_or_default();
+        let (name, rest) = author.split_once(" <").unwrap_or_default();
+        let (email, _) = rest.split_once('>').unwrap_or_default();
+        let [an, ae, cn, ce] =
+            [("author.name", name), ("author.email", email), ("committer.name", name), ("committer.email", email)].map(|(key, value)| format!("{key}={value}"));
+        let tree = format!("{head}^{{tree}}");
+        let squashed = self.done(at, &["-c", &an, "-c", &ae, "-c", &cn, "-c", &ce, "commit-tree", &tree, "-p", &fork.stdout, "-m", message]).await?;
         let squashed = CommitId::parse(&squashed).map_err(|error| RepoFault::Refused(error.to_string()))?;
         self.done(at, &["update-ref", &branch.stdout, squashed.as_str(), &head]).await?;
         Ok(squashed)

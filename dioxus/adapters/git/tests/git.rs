@@ -2,6 +2,7 @@
 //! P6 against git on temporary repositories: a bare remote in a temp folder, cut off by moving it
 //! away. Commits and someone else's pushes are made with git directly, as an agent would.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -143,7 +144,7 @@ async fn a_worktree_added_through_a_symlinked_folder_is_named_as_it_was_added() 
 }
 
 #[tokio::test]
-async fn a_squash_holds_what_the_branch_held_under_its_message_and_its_authors_name() {
+async fn a_squash_holds_what_the_branch_held_under_its_message() {
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let clone = repo.ensure(&bench.remote()).await.unwrap();
@@ -156,8 +157,52 @@ async fn a_squash_holds_what_the_branch_held_under_its_message_and_its_authors_n
 
     let squashed = repo.squash(&at, &Branch::parse("main").unwrap(), "Hours and notes").await.unwrap();
 
-    let head = bench.git(&at, &["log", "-1", "--format=%H%n%s%n%an <%ae>"]).await;
-    assert_eq!(head, format!("{squashed}\nHours and notes\nbench@example.test <bench@example.test>"));
+    assert_eq!(bench.git(&at, &["log", "-1", "--format=%H%n%s"]).await, format!("{squashed}\nHours and notes"));
     assert_eq!(bench.git(&at, &["ls-tree", "--name-only", "HEAD"]).await, "hours.md\nnotes.md");
     assert_eq!(bench.git(&at, &["status", "--porcelain"]).await, "", "the squash left the worktree differing from its head");
+}
+
+#[tokio::test]
+async fn a_squash_is_authored_and_committed_as_its_heads_author_whatever_identity_the_clones_config_names() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let clone = repo.ensure(&bench.remote()).await.unwrap();
+    let at = bench.dir.path().join("s-1");
+    repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
+    bench.commit(&at).await;
+    for (key, value) in
+        [("author.name", "Someone Else"), ("author.email", "else@example.test"), ("committer.name", "Someone Else"), ("committer.email", "else@example.test")]
+    {
+        bench.git(&at, &["config", key, value]).await;
+    }
+
+    let squashed = repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.unwrap();
+
+    let identity = bench.git(&at, &["log", "-1", "--format=%an <%ae>%n%cn <%ce>", squashed.as_str()]).await;
+    assert_eq!(identity, "bench@example.test <bench@example.test>\nbench@example.test <bench@example.test>");
+}
+
+#[tokio::test]
+async fn a_squash_runs_no_program_the_clones_config_names_to_check_its_heads_signature() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let clone = repo.ensure(&bench.remote()).await.unwrap();
+    let at = bench.dir.path().join("s-1");
+    repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
+    bench.commit(&at).await;
+    let raw = bench.git(&at, &["cat-file", "commit", "HEAD"]).await;
+    let (header, message) = raw.split_once("\n\n").unwrap();
+    let text = bench.dir.path().join("signed-commit");
+    std::fs::write(&text, format!("{header}\ngpgsig -----BEGIN PGP SIGNATURE-----\n -----END PGP SIGNATURE-----\n\n{message}\n")).unwrap();
+    let signed = bench.git(&at, &["hash-object", "-t", "commit", "-w", &text.display().to_string()]).await;
+    bench.git(&at, &["update-ref", "HEAD", &signed]).await;
+    let (gpg, ran) = (bench.dir.path().join("gpg"), bench.dir.path().join("gpg.ran"));
+    std::fs::write(&gpg, format!("#!/bin/sh\ntouch '{}'\n", ran.display())).unwrap();
+    std::fs::set_permissions(&gpg, std::fs::Permissions::from_mode(0o755)).unwrap();
+    bench.git(&at, &["config", "log.showSignature", "true"]).await;
+    bench.git(&at, &["config", "gpg.program", &gpg.display().to_string()]).await;
+
+    repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.unwrap();
+
+    assert!(!ran.exists(), "the squash ran the program the clone's config names to check a signature");
 }
