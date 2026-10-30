@@ -13,7 +13,7 @@ impl Procedure for CommentsDelete {
     type Output = types::Empty;
 }
 
-/// The person's hand only: start a draft comment — {session|station, board, id, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. `element` picks one element inside an HTML shape by a selector and the words it showed; `at` is the board point pressed, and `box` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most 200 comments on a board; body at most 4000 characters. A new draft's `id` is required and the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most 64 characters, unique on the board. An answer to an open question on the board drafts the same way: {session, board, answer: {ask, values}} — one value per question; drafting the same ask again rewrites it, a sign-in question is sent at once and never drafted. ANSWERS {comment}: the draft's id.
+/// The person's hand only: start a draft comment — {session|station, board, id, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. `element` picks one element inside an HTML shape by a selector and the words it showed; `at` is the board point pressed, and `box` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most 200 comments on a board; body at most 4000 characters. A new draft's `id` is required and the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most 64 characters, unique on the board. ANSWERS {comment}: the draft's id.
 pub struct CommentsDraft;
 
 impl crate::sealed::Sealed for CommentsDraft {}
@@ -53,7 +53,7 @@ impl Procedure for CommentsResolve {
     type Output = types::Empty;
 }
 
-/// The person's hand only: send drafts and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|station, board, to?, comments?}. Comments go to `to`, a session that may draw on the board: its owner, a session linked on it, or — for a station's board — a session hosted in that station. Answers go to the session that asked and are recorded on its questions. Each recipient gets ONE message, its answers first. A message is at most 16 KiB; a recipient that cannot be reached keeps its drafts as drafts, named in `kept`, and the others are still sent. ANSWERS {sent: [ids], kept: [{to, comments, detail}]}.
+/// The person's hand only: send drafts and mark them sent in the same commit — every draft on the board, or the ids in `comments`: {session|station, board, to, comments?}. They go to `to`, a session that may draw on the board: its owner, a session linked on it, or — for a station's board — a session hosted in that station. The recipient gets ONE message of at most 16 KiB; when it cannot be reached the drafts stay drafts, named in `kept`. ANSWERS {sent: [ids], kept: [{to, comments, detail}]}.
 pub struct CommentsSend;
 
 impl crate::sealed::Sealed for CommentsSend {}

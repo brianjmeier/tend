@@ -161,8 +161,8 @@ fn a_send_answer_names_the_drafts_a_failing_recipient_kept() {
 
 #[test]
 fn a_send_input_refuses_a_field_it_does_not_name() {
-    let input = json!({"session": "s-1", "board": "b-1"});
+    let input = json!({"session": "s-1", "board": "b-1", "to": "s-2"});
     assert!(serde_json::from_value::<<board::CommentsSend as Procedure>::Input>(input).is_ok());
-    let stray = json!({"session": "s-1", "board": "b-1", "everyone": true});
+    let stray = json!({"session": "s-1", "board": "b-1", "to": "s-2", "everyone": true});
     assert!(serde_json::from_value::<<board::CommentsSend as Procedure>::Input>(stray).is_err());
 }

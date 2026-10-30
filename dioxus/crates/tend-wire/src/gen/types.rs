@@ -545,20 +545,11 @@ pub struct BoardCommentsDraftInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answer: Option<BoardCommentsDraftInputAnswer>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<BoardCommentsDraftInputTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BoardCommentsDraftInputAnswer {
-    pub ask: String,
-    pub values: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -668,8 +659,6 @@ pub enum BoardComment {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replies: Option<Vec<BoardCommentReply>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        answer: Option<BoardDraftAnswer>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         edited: Option<BoardCommentDraftEdited>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         marked: Option<BoardCommentDraftMarked>,
@@ -694,8 +683,6 @@ pub enum BoardComment {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replies: Option<Vec<BoardCommentReply>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        answer: Option<BoardDraftAnswer>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         edited: Option<BoardCommentDraftEdited>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         marked: Option<BoardCommentDraftMarked>,
@@ -719,8 +706,6 @@ pub enum BoardComment {
         resolved_by: Option<BoardSelector>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replies: Option<Vec<BoardCommentReply>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        answer: Option<BoardDraftAnswer>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         edited: Option<BoardCommentDraftEdited>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -789,12 +774,6 @@ pub struct BoardCommentReply {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BoardDraftAnswer {
-    pub ask: String,
-    pub values: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoardCommentDraftEdited {
     pub selector: String,
     pub before: String,
@@ -841,8 +820,7 @@ pub struct BoardCommentsSendInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub station: Option<String>,
     pub board: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
+    pub to: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comments: Option<Vec<String>>,
 }
@@ -3304,7 +3282,6 @@ pub struct OpenAskSession {
     #[serde(rename = "stationTitle")]
     pub station_title: String,
     pub asks: Vec<SessionAsk>,
-    pub board: Option<OpenAskBoard>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3439,13 +3416,6 @@ pub struct TendUploadedFile {
     pub mime_type: String,
     #[serde(rename = "sizeBytes")]
     pub size_bytes: serde_json::Number,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OpenAskBoard {
-    pub id: String,
-    pub name: String,
-    pub drafted: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
