@@ -9,18 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{CheckId, Condition, Done, IdError};
-use tend_sdk::{
-    Answer, BoxFuture, Brief, Cx, Hand, MonitorSpec, Refusal, RefusalKind, RoleName, Schema, SessionId, Then, Tool, ToolId, Toolset, Verdict, When, Work,
-};
+use tend_sdk::{Answer, BoxFuture, Brief, Cx, Hand, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Tool, ToolId, Toolset, Verdict, Work};
 
-const REVIEWERS: &str = "safety-reviewer";
+const REVIEWERS: RoleName = RoleName::from_static("safety-reviewer");
 const ASK_BRIAN: &str = "Ask Brian in this session.";
 const MIN_QUOTE_WORDS: usize = 2;
-
-/// An id from a literal this crate spells; its tests parse every one.
-fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
@@ -50,14 +43,18 @@ pub struct VerdictBody {
     pub brian: Option<Heard>,
 }
 
-/// Settles `check` with the caller's hand as `by`. An allow resting on Brian's word that was not
-/// heard is a refusal; a refusal after asking names the session asked, by id.
+/// Settles `check` with the caller's hand as `by`. An allow on Brian's word cites it by session id;
+/// an allow resting on Brian's word that was not heard is a refusal; a refusal after asking names
+/// the session asked, by id.
 pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer {
     let by = cx.caller().who.clone();
     let reason = v.reason.trim().to_owned();
     let settled = match (v.allow, &v.brian) {
-        (false, _) if reason.is_empty() => return Answer::Refused(refusal(RefusalKind::Invalid, "a refusal says why: give a reason")),
-        (true, None | Some(Heard::Said { .. })) => Verdict::Allow { by: by.clone() },
+        _ if reason.is_empty() => return Answer::Refused(refusal(RefusalKind::Invalid, "a verdict says why: give a reason")),
+        (true, None) => Verdict::Allow { reason, by: by.clone() },
+        (true, Some(Heard::Said { session, quote })) => {
+            Verdict::Allow { reason: format!("{reason}. Brian, in words to {session}: “{quote}”"), by: by.clone() }
+        }
         (true, Some(Heard::NotSaid { session })) => {
             Verdict::Refuse { reason: format!("Asked the Safety reviewer of {session}: Brian did not say so there. {ASK_BRIAN}"), by: by.clone() }
         }
@@ -164,6 +161,9 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
     if about == asker {
         return Err(refusal(RefusalKind::Invalid, "ask about another session: this one is your own"));
     }
+    let Some(garden) = cx.roster().find(&SessionRef::from(&about)).map(|entry| entry.garden.clone()) else {
+        return Err(refusal(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {about} is on the roster")));
+    };
     let question = format!("q-{}", cx.world().ids.mint());
     {
         let mut board = lock(board);
@@ -177,7 +177,7 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
         "Question {question}: a call in another session claims Brian said this in {about}: \"{}\". Read only Brian's own words in {about}, then answer with `safety.brianSaid` {{\"question\": \"{question}\", \"said\": true or false, \"quote\": his exact words}}.",
         asked.claim.trim()
     ));
-    match cx.hand_off(id::<RoleName>(REVIEWERS), Work { title: format!("Did Brian say so in {about}?"), brief }).await {
+    match cx.hand_off(garden, REVIEWERS, Work { title: format!("Did Brian say so in {about}?"), brief }).await {
         Answer::Refused(refused) => {
             let mut board = lock(board);
             board.heard.remove(&check);
@@ -221,8 +221,7 @@ async fn answer(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal
         board.questions.remove(&answered.question);
         board.heard.insert(check, heard);
     }
-    let mailed = cx.monitor(MonitorSpec { when: When::At(cx.world().clock.wall()), then: Then::Wake { to: asker, body } }).await;
-    Ok(match mailed {
+    Ok(match cx.mail(asker, body).await {
         Answer::Refused(refused) => Answer::Refused(refused),
         _ => Answer::Done(Done::new("answered", answered.question)),
     })
@@ -242,7 +241,7 @@ struct VerdictTool {
 
 impl Tool for VerdictTool {
     fn id(&self) -> ToolId {
-        id(match self.which {
+        ToolId::from_static(match self.which {
             Which::Verdict => "safety.verdict",
             Which::Ask => "safety.askBrianSaid",
             Which::Answer => "safety.brianSaid",

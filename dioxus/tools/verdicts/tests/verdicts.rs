@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use futures::executor::block_on;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
-use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, RefusalKind, SessionId, Then, ToolId, Verdict};
+use tend_sdk::{Answer, Cx, Event, Gated, GatedCall, Hand, MachineId, RefusalKind, RosterEntry, SessionId, ToolId, Verdict, WorkState};
 
 fn id<T: std::str::FromStr>(text: &str) -> T
 where
@@ -38,9 +38,23 @@ impl Safety {
             vec![tool_verdicts::toolset()],
             vec![fixture::scarf("safety-reviewer", &TOOLS, Vec::new()), fixture::scarf("builder", &[], Vec::new())],
         );
-        garden.bind(id("safety-reviewer"), id("safety-reviewer"));
-        let wear = |scarf: &str| garden.wear(&id(scarf)).unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        let (mine, theirs, worker) = (wear("safety-reviewer"), wear("safety-reviewer"), wear("builder"));
+        garden.bind(id("garden"), id("safety-reviewer"), id("safety-reviewer"));
+        garden.bind(id("elsewhere"), id("safety-reviewer"), id("safety-reviewer"));
+        let wear = |scarf: &str, session: &str, garden_of: &str| {
+            garden.roster().put(RosterEntry {
+                id: id(session),
+                callsign: format!("{session} callsign"),
+                scarf: id(scarf),
+                garden: id(garden_of),
+                host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
+                worktree: None,
+                state: WorkState::Working { verb: "reviewing".to_owned() },
+                parent: None,
+            });
+            garden.wear_as(&id(scarf), Hand::Session(id(session))).unwrap_or_else(|refusal| panic!("{refusal:?}"))
+        };
+        let (mine, theirs, worker) =
+            (wear("safety-reviewer", "session-1", "garden"), wear("safety-reviewer", "session-2", "elsewhere"), wear("builder", "session-3", "garden"));
         Safety { garden, mine, theirs, worker }
     }
 
@@ -60,14 +74,7 @@ impl Safety {
     }
 
     fn mails(&self) -> Vec<(SessionId, String)> {
-        self.garden
-            .record()
-            .monitors
-            .into_iter()
-            .map(|(_, spec)| match spec.then {
-                Then::Wake { to, body } => (to, body),
-            })
-            .collect()
+        self.garden.record().mails.into_iter().map(|mail| (mail.to, mail.body)).collect()
     }
 }
 
@@ -94,7 +101,7 @@ fn an_allow_settles_the_check_by_the_reviewers_hand() {
         panic!("the verdict did not settle")
     };
     assert_eq!(done.fields()["allow"], json!(true));
-    assert_eq!(safety.verdicts(), vec![Verdict::Allow { by: by(&safety.mine) }]);
+    assert_eq!(safety.verdicts(), vec![Verdict::Allow { reason: "a merge the brief asks for".to_owned(), by: by(&safety.mine) }]);
 }
 
 #[test]
@@ -104,6 +111,14 @@ fn a_refusal_carries_its_reason_and_the_reviewers_hand_and_one_without_a_reason_
     assert_eq!(refused(call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": false, "reason": " " }))).kind, RefusalKind::Invalid);
     call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": false, "reason": "merges are Brian's" }));
     assert_eq!(safety.verdicts(), vec![Verdict::Refuse { reason: "merges are Brian's".to_owned(), by: by(&safety.mine) }]);
+}
+
+#[test]
+fn an_allow_without_a_reason_is_refused_and_settles_nothing() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    assert_eq!(refused(call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "  " }))).kind, RefusalKind::Invalid);
+    assert!(safety.verdicts().is_empty());
 }
 
 #[test]
@@ -124,8 +139,17 @@ fn asking_hands_the_question_to_the_safety_reviewers_naming_the_session_by_id() 
     assert!(matches!(&answer, Answer::Queued(waits) if waits.waits_for.contains(about.as_str())), "{answer:?}");
     let handed = safety.garden.record().hand_offs;
     assert_eq!(handed.len(), 1);
-    assert_eq!(handed[0].to, id("safety-reviewer"));
+    assert_eq!((handed[0].garden.as_str(), handed[0].to.as_str()), ("elsewhere", "safety-reviewer"), "the reviewer of the session asked about, in its garden");
     assert!(handed[0].work.title.contains(about.as_str()) && handed[0].work.brief.text.contains("merge PR 42"), "{:?}", handed[0].work);
+}
+
+#[test]
+fn asking_about_a_session_the_roster_lacks_is_unknown_and_hands_nothing_off() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let refusal = refused(call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": "session-9", "claim": "merge PR 42" })));
+    assert!(matches!(refusal.kind, RefusalKind::Unknown { .. }) && refusal.why.contains("session-9"), "{refusal:?}");
+    assert!(safety.garden.record().hand_offs.is_empty());
 }
 
 #[test]
@@ -177,7 +201,11 @@ fn brians_word_heard_is_mailed_to_the_asker_and_the_allow_stands() {
         )]
     );
     call(&safety.mine, "safety.verdict", json!({ "check": "check-1", "allow": true, "reason": "Brian asked" }));
-    assert_eq!(safety.verdicts(), vec![Verdict::Allow { by: by(&safety.mine) }]);
+    assert_eq!(
+        safety.verdicts(),
+        vec![Verdict::Allow { reason: format!("Brian asked. Brian, in words to {about}: “merge 42 when green”"), by: by(&safety.mine) }],
+        "the allow cites Brian's words by the session's id"
+    );
 }
 
 #[test]
