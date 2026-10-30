@@ -5,6 +5,8 @@
 //! lane's connection from `hand_over`, the far end's command, as C7's `FarEnds`.
 
 use std::collections::BTreeMap;
+use std::io;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -12,15 +14,21 @@ use std::time::Duration;
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use tend_link::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Pipe, World};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tend_world::Instant;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{Child, Command};
+use tokio::sync::mpsc;
 
 /// How long an open waits for the far end's ready line.
 pub const CONNECT: Duration = Duration::from_secs(60);
 /// The line the far end sends before anything else.
 pub const READY: &[u8] = b"tend-ready\n";
 const STDERR_KEPT: u64 = 16 * 1024;
+/// How long a connection at `ends` has to name its lane.
+pub const NAME_WAIT: Duration = Duration::from_secs(5);
+/// The longest lane name and its newline.
+const NAME_MOST: usize = "control\n".len();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SshConfig {
@@ -175,31 +183,66 @@ impl<W: AsyncWrite + Send + Unpin> Outgoing for Writes<W> {
 }
 
 /// The daemon's side on the machine reached: every connection `hand_over` makes at `at` arrives as
-/// a channel with its lane. A connection that does not open with a lane's name is dropped. A socket
-/// left at `at` by an earlier daemon is replaced; any other file there is not.
+/// a channel with its lane. The socket is the owner's alone, in a folder that is the daemon's user's
+/// alone; a connection from another user, or one that does not name a lane within `NAME_WAIT`, is
+/// dropped. A socket left at `at` by an earlier daemon is replaced; any other file there is not.
 ///
 /// # Errors
-/// When nothing can listen at `at`.
-pub fn ends(at: &Path) -> std::io::Result<FarEnds> {
+/// When `at`'s folder is not this user's alone, or nothing can listen at `at`.
+pub fn ends(w: World, at: &Path) -> io::Result<FarEnds> {
     use std::os::unix::fs::FileTypeExt;
+    let own = std::fs::metadata(at.parent().unwrap_or(Path::new(".")))
+        .ok()
+        .filter(|folder| folder.mode() & 0o077 == 0)
+        .map(|folder| folder.uid())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, format!("{} is not in a folder only its owner reaches", at.display())))?;
     if std::fs::symlink_metadata(at).is_ok_and(|meta| meta.file_type().is_socket()) {
         std::fs::remove_file(at)?;
     }
     let listener = UnixListener::bind(at)?;
-    let accepted = futures::stream::unfold(listener, |listener| async move {
-        let accepted = listener.accept().await.ok().map(|(stream, _)| stream);
-        Some((accepted, listener))
+    std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o600))?;
+    let (named_ends, arrived) = mpsc::channel(16);
+    tokio::spawn(async move {
+        loop {
+            let stream = tokio::select! {
+                accepted = listener.accept() => accepted.map(|(stream, _)| stream),
+                () = named_ends.closed() => break,
+            };
+            // A failed accept is that one connection's; the next is still taken.
+            let Ok(stream) = stream else { continue };
+            let deadline = w.clock.now() + NAME_WAIT;
+            let (w, named_ends) = (w.clone(), named_ends.clone());
+            tokio::spawn(async move {
+                if let Some(end) = named(&w, stream, own, deadline).await {
+                    // Nobody takes it once `FarEnds` is dropped; the connection goes with it.
+                    let _ = named_ends.send(end).await;
+                }
+            });
+        }
     });
-    // Each connection names its lane on its own, so one that never does holds up no other.
-    Ok(accepted.map(named).buffer_unordered(usize::MAX).filter_map(futures::future::ready).boxed())
+    Ok(futures::stream::unfold(arrived, |mut arrived| async move { Some((arrived.recv().await?, arrived)) }).boxed())
 }
 
-async fn named(stream: Option<UnixStream>) -> Option<(Lane, Channel)> {
-    let (read, write) = stream?.into_split();
-    let mut read = BufReader::new(read);
-    let mut name = String::new();
-    read.read_line(&mut name).await.ok()?;
-    let lane = lane_named(name.strip_suffix('\n')?)?;
+/// The lane `stream` names, when its peer is `own` user and it names one by `deadline`.
+async fn named(w: &World, stream: UnixStream, own: u32, deadline: Instant) -> Option<(Lane, Channel)> {
+    if stream.peer_cred().ok()?.uid() != own {
+        return None;
+    }
+    let (mut read, write) = stream.into_split();
+    let mut name = Vec::with_capacity(NAME_MOST);
+    let reading = async {
+        let mut byte = [0u8; 1];
+        while !name.ends_with(b"\n") && name.len() < NAME_MOST {
+            (read.read(&mut byte).await.ok()? == 1).then_some(())?;
+            name.push(byte[0]);
+        }
+        Some(())
+    };
+    tokio::select! {
+        read = reading => read?,
+        () = w.timers.sleep_until(deadline) => return None,
+    }
+    let lane = lane_named(std::str::from_utf8(name.strip_suffix(b"\n")?).ok()?)?;
     Some((lane, Channel { incoming: chunks(read, ()), outgoing: Box::new(Writes(write)) }))
 }
 
@@ -227,5 +270,26 @@ pub async fn hand_over(at: &Path, lane: Lane, mut from: impl AsyncRead + Unpin, 
             down.await
         }
         heard = &mut down => heard,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // traces: P7 keep "every accepted connection whose peer is not the daemon's own user is dropped"
+    #[tokio::test]
+    async fn a_connection_whose_peer_is_another_user_is_dropped() {
+        let w = tend_world::FakeWorld::new();
+        let (ours, mut client) = UnixStream::pair().unwrap();
+        let theirs = ours.peer_cred().unwrap().uid() + 1;
+        client.write_all(b"control\n").await.unwrap();
+
+        let (stranger, mut other) = UnixStream::pair().unwrap();
+        other.write_all(b"control\n").await.unwrap();
+        let own = stranger.peer_cred().unwrap().uid();
+
+        assert!(named(&w.world, ours, theirs, w.world.clock.now() + NAME_WAIT).await.is_none());
+        assert!(named(&w.world, stranger, own, w.world.clock.now() + NAME_WAIT).await.is_some());
     }
 }

@@ -177,8 +177,9 @@ fn hand(at: &Path, lane: Lane) -> FarEnd {
 #[tokio::test(flavor = "multi_thread")]
 async fn each_lane_handed_over_reaches_the_daemon_as_a_far_end_with_its_lane_both_ways() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far_ends = ends(&at).unwrap();
+    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
 
     for lane in [Lane::Control, Lane::Streams, Lane::Bulk] {
         let mut far = hand(&at, lane);
@@ -200,8 +201,9 @@ async fn each_lane_handed_over_reaches_the_daemon_as_a_far_end_with_its_lane_bot
 #[tokio::test(flavor = "multi_thread")]
 async fn a_connection_that_names_no_lane_never_reaches_the_daemon() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far_ends = ends(&at).unwrap();
+    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
 
     let mut stranger = tokio::net::UnixStream::connect(&at).await.unwrap();
     stranger.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
@@ -213,16 +215,78 @@ async fn a_connection_that_names_no_lane_never_reaches_the_daemon() {
 #[tokio::test(flavor = "multi_thread")]
 async fn ends_replaces_an_earlier_daemons_socket_but_never_another_file() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    drop(ends(&at).unwrap());
-    let mut far_ends = ends(&at).unwrap();
+    drop(ends(FakeWorld::new().world, &at).unwrap());
+    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
     let _far = hand(&at, Lane::Control);
     assert_eq!(far_ends.next().await.unwrap().0, Lane::Control);
 
     let file = dir.path().join("notes.txt");
     std::fs::write(&file, "kept").unwrap();
-    assert!(ends(&file).is_err());
+    assert!(ends(FakeWorld::new().world, &file).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "kept");
+}
+
+// traces: P7 keep "The lane socket is created owner-only inside Tend's own owner-only folder"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lane_socket_is_owner_only_and_only_inside_an_owner_only_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let own = dir.path().join("own");
+    let shared = dir.path().join("shared");
+    for (folder, mode) in [(&own, 0o700), (&shared, 0o755)] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    let _far_ends = ends(FakeWorld::new().world, &own.join("link.sock")).unwrap();
+    let refused = ends(FakeWorld::new().world, &shared.join("link.sock")).err().unwrap();
+
+    assert_eq!(std::fs::metadata(own.join("link.sock")).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(!shared.join("link.sock").exists(), "nothing listens in a folder others can reach");
+}
+
+/// Whether the daemon let `client` go: its read ends rather than waits.
+async fn dropped(client: &mut tokio::net::UnixStream) -> bool {
+    let mut byte = [0u8; 1];
+    matches!(client.read(&mut byte).await, Ok(0) | Err(_))
+}
+
+// traces: P7 keep "Each connection's lane name is read in its own task, at most the longest lane name plus one byte and within a short deadline; a slow or silent client is dropped and never holds up the next accept."
+#[tokio::test(flavor = "multi_thread")]
+async fn a_silent_client_holds_up_no_later_lane_and_is_dropped_once_the_name_wait_has_passed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let at = dir.path().join("link.sock");
+    let w = FakeWorld::new();
+    let mut far_ends = ends(w.world.clone(), &at).unwrap();
+    let mut silent = tokio::net::UnixStream::connect(&at).await.unwrap();
+    let mut slow = tokio::net::UnixStream::connect(&at).await.unwrap();
+    slow.write_all(b"con").await.unwrap();
+
+    let _far = hand(&at, Lane::Streams);
+    let first = far_ends.next().await.unwrap().0;
+    w.clock.advance(tend_ssh_iap::NAME_WAIT);
+
+    assert_eq!(first, Lane::Streams);
+    assert!(dropped(&mut silent).await);
+    assert!(dropped(&mut slow).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_longer_than_any_lane_is_dropped_at_its_bound_without_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let at = dir.path().join("link.sock");
+    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
+    let mut flood = tokio::net::UnixStream::connect(&at).await.unwrap();
+    flood.write_all(&[b'c'; 64]).await.unwrap();
+
+    let _far = hand(&at, Lane::Control);
+
+    assert_eq!(far_ends.next().await.unwrap().0, Lane::Control);
+    assert!(dropped(&mut flood).await);
 }
 
 #[tokio::test(flavor = "multi_thread")]

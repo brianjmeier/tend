@@ -52,8 +52,9 @@ async fn read_exactly(channel: &mut Channel, len: usize) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lane_the_pipe_opens_arrives_at_the_far_ends_as_that_lane_and_carries_bytes_both_ways() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(&at).unwrap();
+    let mut far = ends(World::real(), &at).unwrap();
     let ssh = script(dir.path(), "ssh", LOCAL_SSH);
     // The far end's command names its lane on the socket `ends` listens on, as R2's
     // `tend-daemon link <lane>` does through `hand_over`; the pipe appends the lane's name.
@@ -77,8 +78,9 @@ async fn a_lane_the_pipe_opens_arrives_at_the_far_ends_as_that_lane_and_carries_
 #[tokio::test]
 async fn a_far_end_whose_connection_drops_ends_its_incoming_for_d10s_serve() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(&at).unwrap();
+    let mut far = ends(World::real(), &at).unwrap();
     let (mut ssh_in, from) = tokio::io::duplex(64);
     let (to, _ssh_out) = tokio::io::duplex(64);
     let handing = tokio::spawn({
@@ -102,8 +104,9 @@ async fn a_far_end_whose_connection_drops_ends_its_incoming_for_d10s_serve() {
 #[tokio::test]
 async fn a_far_end_d10_lets_go_of_ends_the_command_that_handed_it_over() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(&at).unwrap();
+    let mut far = ends(World::real(), &at).unwrap();
     let (_ssh_in, from) = tokio::io::duplex(64);
     let (to, mut ssh_out) = tokio::io::duplex(64);
     let handing = tokio::spawn({
@@ -153,8 +156,9 @@ async fn a_machine_with_no_host_is_refused_without_reaching_anything() {
 #[tokio::test]
 async fn a_silent_stranger_on_the_socket_does_not_hold_up_the_lanes_that_connect_after_it() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(&at).unwrap();
+    let mut far = ends(World::real(), &at).unwrap();
     let _stranger = tokio::net::UnixStream::connect(&at).await.unwrap();
     let (_ssh_in, from) = tokio::io::duplex(64);
     let (to, _ssh_out) = tokio::io::duplex(64);
