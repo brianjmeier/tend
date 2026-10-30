@@ -132,9 +132,12 @@ pub enum Script {
     /// Ends at once with this output.
     Ends(Output),
     /// Runs until it is killed or a test ends it: a group by `FakeProcesses::end`, a `run` once its
-    /// program is scripted to `Ends`.
+    /// program and the arguments its script starts with are scripted to `Ends`.
     Runs,
 }
+
+/// A program, and the start of the arguments its script answers for; empty for the program's own.
+type Key = (PathBuf, Vec<String>);
 
 /// Programs that do only what a test scripted, recording each command they were given.
 #[derive(Default)]
@@ -144,10 +147,10 @@ pub struct FakeProcesses {
 
 #[derive(Default)]
 struct ProcessState {
-    scripts: HashMap<PathBuf, Script>,
+    scripts: HashMap<Key, Script>,
     ran: Vec<Command>,
-    /// The runs each program's `Runs` script holds, until it is scripted to end.
-    held: HashMap<PathBuf, Vec<oneshot::Sender<Output>>>,
+    /// The runs each `Runs` script holds, until the same program and arguments are scripted to end.
+    held: HashMap<Key, Vec<oneshot::Sender<Output>>>,
     groups: BTreeMap<GroupId, GroupState>,
     next_group: u32,
     boot: i64,
@@ -162,17 +165,23 @@ struct GroupState {
 const KILLED: i32 = 9;
 
 impl FakeProcesses {
-    /// What `program` does from now on; scripted to `Ends`, every run of it still held ends with
-    /// that output.
+    /// What `program` does from now on, for every run no script of its arguments answers.
     pub fn script(&self, program: impl Into<PathBuf>, script: Script) {
-        let program = program.into();
+        self.script_args(program, Vec::<String>::new(), script);
+    }
+
+    /// What `program` does from now on when its arguments start with `args`; a run follows the
+    /// script for the longest start of its arguments. Scripted to `Ends`, every run the same
+    /// program and arguments still hold ends with that output.
+    pub fn script_args<I: IntoIterator<Item = S>, S: Into<String>>(&self, program: impl Into<PathBuf>, args: I, script: Script) {
+        let key = (program.into(), args.into_iter().map(Into::into).collect());
         let mut state = lock(&self.state);
         if let Script::Ends(output) = &script {
-            for run in state.held.remove(&program).unwrap_or_default() {
+            for run in state.held.remove(&key).unwrap_or_default() {
                 let _ = run.send(output.clone());
             }
         }
-        state.scripts.insert(program, script);
+        state.scripts.insert(key, script);
     }
 
     /// Every command run or started, in order.
@@ -203,9 +212,20 @@ impl FakeProcesses {
 
     fn started(&self, cmd: Command) -> Option<Script> {
         let mut state = lock(&self.state);
-        let script = state.scripts.get(&cmd.program).cloned();
+        let script = state.script_for(&cmd).map(|(_, script)| script);
         state.ran.push(cmd);
         script
+    }
+}
+
+impl ProcessState {
+    /// The script `cmd` follows, with its key: the one for the longest start of its arguments.
+    fn script_for(&self, cmd: &Command) -> Option<(Key, Script)> {
+        self.scripts
+            .iter()
+            .filter(|((program, args), _)| *program == cmd.program && cmd.args.starts_with(args))
+            .max_by_key(|((_, args), _)| args.len())
+            .map(|(key, script)| (key.clone(), script.clone()))
     }
 }
 
@@ -261,13 +281,13 @@ impl Processes for FakeProcesses {
     fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
         let program = cmd.program.clone();
         let mut state = lock(&self.state);
-        let script = state.scripts.get(&program).cloned();
+        let script = state.script_for(&cmd);
         state.ran.push(cmd);
         match script {
-            Some(Script::Ends(output)) => futures::future::ready(output).boxed(),
-            Some(Script::Runs) => {
+            Some((_, Script::Ends(output))) => futures::future::ready(output).boxed(),
+            Some((key, Script::Runs)) => {
                 let (end, ended) = oneshot::channel();
-                state.held.entry(program).or_default().push(end);
+                state.held.entry(key).or_default().push(end);
                 ended.map(|ended| ended.unwrap_or_else(|_| Output { exit: Exit::Signal(KILLED), stdout: Bytes::new(), stderr: Bytes::new() })).boxed()
             }
             None => futures::future::ready(Output {

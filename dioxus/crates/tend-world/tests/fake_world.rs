@@ -109,6 +109,41 @@ fn a_held_run_ends_with_the_output_its_program_is_scripted_to_end_with_next() {
     assert_eq!(held.now_or_never(), Some(allowed));
 }
 
+fn said(text: &'static str) -> Output {
+    Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() }
+}
+
+fn db(args: &[&str]) -> Command {
+    Command::new("/bin/db", "/work").args(args.iter().copied())
+}
+
+#[test]
+fn a_run_follows_the_script_for_the_longest_start_of_its_arguments_and_its_programs_own_otherwise() {
+    let fake = World::fake();
+    fake.processes.script("/bin/db", Script::Ends(said("other")));
+    fake.processes.script_args("/bin/db", ["status"], Script::Ends(said("status")));
+    fake.processes.script_args("/bin/db", ["status", "-o", "json"], Script::Ends(said("json")));
+
+    let ran = [&["status", "--workdir", "/work/1"][..], &["status", "-o", "json", "--workdir", "/work/1"], &["start", "--workdir", "/work/1"], &[]]
+        .map(|args| fake.world.processes.run(db(args)).now_or_never().map(|output| output.stdout));
+
+    assert_eq!(ran, ["status", "json", "other", "other"].map(|text| Some(Bytes::from_static(text.as_bytes()))));
+}
+
+#[test]
+fn a_held_run_ends_only_once_its_own_arguments_are_scripted_to_end() {
+    let fake = World::fake();
+    fake.processes.script_args("/bin/db", ["start"], Script::Runs);
+    let mut start = fake.world.processes.run(db(&["start", "--workdir", "/work/1"]));
+
+    fake.processes.script_args("/bin/db", ["status"], Script::Ends(said("status")));
+    fake.processes.script("/bin/db", Script::Ends(said("other")));
+    assert!((&mut start).now_or_never().is_none(), "another script ended a held run");
+    fake.processes.script_args("/bin/db", ["start"], Script::Ends(said("started")));
+
+    assert_eq!(start.now_or_never(), Some(said("started")));
+}
+
 #[tokio::test]
 async fn scripted_http_answers_each_script_once_in_order() {
     let fake = World::fake();
