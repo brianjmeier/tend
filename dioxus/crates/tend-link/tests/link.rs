@@ -9,10 +9,11 @@ use futures::future::{BoxFuture, join_all};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tend_link::{DEADLINE, FakePipe, Frame, Lane, Link, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
+use tend_link::{Channel, DEADLINE, FakePipe, Frame, Lane, Link, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
 use tend_wire::next::{LinkState, MachineFault, MachineReason};
 use tend_world::FakeWorld;
 use tokio::sync::{Notify, watch};
+use tokio::task::JoinHandle;
 
 fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
@@ -81,6 +82,7 @@ struct Bench {
     pipe: FakePipe,
     remote: Remote,
     link: Link,
+    serving: JoinHandle<()>,
 }
 
 impl Bench {
@@ -88,9 +90,9 @@ impl Bench {
         let w = FakeWorld::new();
         let pipe = FakePipe::default();
         let remote = Remote::new();
-        tokio::spawn(serve(pipe.serve(&devbox()), Arc::new(remote.clone())));
+        let serving = tokio::spawn(serve(pipe.serve(&devbox()), Arc::new(remote.clone())));
         let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
-        let bench = Bench { w, pipe, remote, link };
+        let bench = Bench { w, pipe, remote, link, serving };
         bench.until(|b| *b.link.state().borrow() == LinkState::Connected).await;
         bench
     }
@@ -209,14 +211,16 @@ async fn an_unanswered_probe_redials_once() {
 
 /// A machine that reads each control line itself and counts the probes, answering none of them:
 /// the link-to-link messages are a contract between two builds, so the probe's shape is pinned here.
+/// It holds each channel's outgoing while it reads: dropping it would be letting go (C7).
 fn counting_probes(pipe: &FakePipe) -> Arc<Mutex<u32>> {
     let probes = Arc::new(Mutex::new(0));
     let mut ends = pipe.serve(&devbox());
     let counted = probes.clone();
     tokio::spawn(async move {
-        while let Some((_, channel)) = ends.next().await {
+        while let Some((_, Channel { incoming, outgoing })) = ends.next().await {
             let counted = counted.clone();
-            tokio::spawn(channel.incoming.for_each(move |bytes| {
+            tokio::spawn(incoming.for_each(move |bytes| {
+                let _held = &outgoing;
                 for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
                     let message: Value = serde_json::from_slice(line).unwrap();
                     if message["kind"] == "ping" {
@@ -338,4 +342,40 @@ async fn a_stream_resumes_from_its_last_revision_after_the_connection_drops() {
     assert_eq!(next.revision, Revision(3));
     assert_eq!(next.body, json!({ "board": 3 }));
     assert_eq!(*b.remote.asked_from.lock().unwrap(), [Revision(0), Revision(2)]);
+}
+
+#[tokio::test]
+async fn the_far_end_lets_go_of_a_stream_its_reader_drops() {
+    let b = Bench::up().await;
+    b.remote.show(1);
+    let mut frames = b.link.stream(Revision(0));
+    frames.next().await.unwrap();
+    b.settle().await;
+    assert_eq!(b.remote.board.receiver_count(), 1, "the far end follows the board while the stream is read");
+
+    drop(frames);
+    b.settle().await;
+
+    assert_eq!(b.remote.board.receiver_count(), 0);
+}
+
+#[tokio::test]
+async fn stopping_the_far_end_lets_go_of_its_streams_and_answers_no_call_in_flight() {
+    let b = Bench::up().await;
+    b.remote.show(1);
+    let mut frames = b.link.stream(Revision(0));
+    frames.next().await.unwrap();
+    let call = b.link.request(ask("once", json!({})));
+    let stop = async {
+        b.until(|b| *b.remote.runs.lock().unwrap() == 1).await;
+        b.serving.abort();
+        b.settle().await;
+        b.remote.go.notify_one();
+        b.pass(DEADLINE).await;
+    };
+
+    let (answered, ()) = futures::join!(call, stop);
+
+    assert_eq!(b.remote.board.receiver_count(), 0, "a stopped far end follows no board");
+    assert!(answered.is_err(), "a stopped far end answers nothing: {answered:?}");
 }

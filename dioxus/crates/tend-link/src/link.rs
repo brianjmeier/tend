@@ -8,12 +8,13 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
+use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::channel::{mpsc, oneshot};
 use futures::future::{BoxFuture, Either, pending, select};
-use futures::stream::BoxStream;
+use futures::stream::{self, BoxStream, FuturesUnordered};
 use futures::{FutureExt, StreamExt};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -185,7 +186,7 @@ impl Link {
                     Ok(mut channel) => channel.outgoing.send(line(&ToFar::From { revision: at })).await.map(|()| channel),
                     Err(fault) => Err(fault),
                 };
-                let Ok(Channel { mut incoming, .. }) = opened else {
+                let Ok(Channel { mut incoming, outgoing: _held }) = opened else {
                     self.w.timers.sleep_until(self.w.clock.now() + redial_after(tries)).await;
                     tries += 1;
                     continue;
@@ -386,47 +387,49 @@ struct Calls {
 
 /// The far end of every link to this machine: `ends` are the channels opened to it, each with its
 /// lane. A call sent again under an id it has seen is answered from the run already under way or
-/// done, never run twice.
-pub async fn serve(mut ends: FarEnds, served: Arc<dyn Served>) {
+/// done, never run twice. Every lane runs inside this future: dropping it lets go of them all.
+pub async fn serve(ends: FarEnds, served: Arc<dyn Served>) {
     let calls = Arc::new(Mutex::new(Calls::default()));
-    while let Some((lane, channel)) = ends.next().await {
-        match lane {
-            Lane::Control => drop(tokio::spawn(control(channel, served.clone(), calls.clone()))),
-            Lane::Streams => drop(tokio::spawn(frames(channel, served.clone()))),
-            Lane::Bulk => {}
+    ends.for_each_concurrent(None, |(lane, channel)| {
+        let (served, calls) = (served.clone(), calls.clone());
+        async move {
+            match lane {
+                Lane::Control => control(channel, served, calls).await,
+                Lane::Streams => frames(channel, served).await,
+                Lane::Bulk => {}
+            }
         }
-    }
+    })
+    .await;
 }
 
-async fn control(Channel { mut incoming, mut outgoing }: Channel, served: Arc<dyn Served>, calls: Arc<Mutex<Calls>>) {
-    let (to_near, mut sending) = mpsc::unbounded::<Bytes>();
-    tokio::spawn(async move {
-        while let Some(bytes) = sending.next().await {
-            if outgoing.send(bytes).await.is_err() {
-                return;
-            }
-        }
-    });
+/// Answers one control lane until the near end lets go and the calls it began have run: a call's
+/// answer goes to every lane that asked for it, so one begun here outlives this lane's near end.
+async fn control(Channel { incoming, mut outgoing }: Channel, served: Arc<dyn Served>, calls: Arc<Mutex<Calls>>) {
+    let (to_near, mut answers) = mpsc::unbounded::<Bytes>();
+    let mut runs = FuturesUnordered::new();
     let mut lines = Lines::default();
-    while let Some(bytes) = incoming.next().await {
-        for message in lines.push(&bytes) {
-            match message {
-                ToFar::Ping => drop(to_near.unbounded_send(line(&FromFar::Pong))),
-                ToFar::Call { id, procedure, input } => {
-                    let mut held = lock(&calls);
-                    match held.by_id.entry(id.clone()) {
-                        Entry::Occupied(mut kept) => match kept.get_mut() {
-                            Kept::Done(answer) => drop(to_near.unbounded_send(answer.clone())),
-                            Kept::Running(waiting) => waiting.push(to_near.clone()),
-                        },
-                        Entry::Vacant(slot) => {
-                            slot.insert(Kept::Running(vec![to_near.clone()]));
-                            tokio::spawn(run(id, Request { procedure, input }, served.clone(), calls.clone()));
-                        }
+    let mut heard = incoming.flat_map(|bytes| stream::iter(lines.push::<ToFar>(&bytes)));
+    let mut listening = true;
+    while listening || !runs.is_empty() {
+        tokio::select! {
+            message = heard.next(), if listening => match message {
+                None => listening = false,
+                Some(ToFar::Ping) => drop(to_near.unbounded_send(line(&FromFar::Pong))),
+                Some(ToFar::Call { id, procedure, input }) => match lock(&calls).by_id.entry(id.clone()) {
+                    Entry::Occupied(mut kept) => match kept.get_mut() {
+                        Kept::Done(answer) => drop(to_near.unbounded_send(answer.clone())),
+                        Kept::Running(waiting) => waiting.push(to_near.clone()),
+                    },
+                    Entry::Vacant(slot) => {
+                        slot.insert(Kept::Running(vec![to_near.clone()]));
+                        runs.push(run(id, Request { procedure, input }, served.clone(), calls.clone()));
                     }
-                }
-                ToFar::From { .. } => {}
-            }
+                },
+                Some(ToFar::From { .. }) => {}
+            },
+            Some(bytes) = answers.next() => drop(outgoing.send(bytes).await),
+            Some(()) = runs.next() => {}
         }
     }
 }
@@ -455,6 +458,7 @@ async fn run(id: String, r: Request, served: Arc<dyn Served>, calls: Arc<Mutex<C
     }
 }
 
+/// Streams frames past the revision the near end asks from, until it lets go.
 async fn frames(Channel { mut incoming, mut outgoing }: Channel, served: Arc<dyn Served>) {
     let mut lines = Lines::default();
     let from = loop {
@@ -463,7 +467,8 @@ async fn frames(Channel { mut incoming, mut outgoing }: Channel, served: Arc<dyn
             break revision;
         }
     };
-    let mut frames = served.frames(from);
+    let let_go = async move { while incoming.next().await.is_some() {} };
+    let mut frames = pin!(served.frames(from).take_until(let_go));
     while let Some(Frame { revision, body }) = frames.next().await {
         if outgoing.send(line(&FromFar::Frame { revision, body })).await.is_err() {
             return;
