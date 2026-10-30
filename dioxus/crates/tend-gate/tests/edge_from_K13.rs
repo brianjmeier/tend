@@ -230,3 +230,111 @@ fn an_unavailable_checker_fails_closed_and_never_counts_toward_a_stop() {
     assert_eq!(b.checker.asked().len(), STOP_AFTER + 1, "an outage is never repeated as a refusal");
     assert!(b.stops().is_empty());
 }
+
+/// Lets the other futures in a join run until `ready` holds; panics past a bound, so a gate that
+/// never gets there fails the test instead of hanging it.
+async fn until(ready: impl Fn() -> bool) {
+    for _ in 0..10_000 {
+        if ready() {
+            return;
+        }
+        YieldNow(false).await;
+    }
+    panic!("the gate never got there");
+}
+
+/// Judges `c` while the clock passes `CHECK_WAIT`, so a held check answers pending.
+fn pending_past_the_wait(b: &Bench, c: GatedCall) -> Judgment {
+    block_on(async {
+        let clock = async {
+            until(|| b.w.clock.sleeping() > 0).await;
+            b.w.clock.advance(CHECK_WAIT);
+        };
+        futures::join!(b.gate.judge(c), clock).0
+    })
+}
+
+fn allow_by_reviewer() -> Verdict {
+    Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) }
+}
+
+/// Judges `c` while S17's reviewer, once the gate has asked about `c`, settles it with `v`.
+fn judged_by_reviewer(b: &Bench, c: GatedCall, v: Verdict) -> Judgment {
+    let check = c.check.clone();
+    block_on(async {
+        let reviewer = async {
+            until(|| b.checker.asked().iter().any(|asked| asked.check == check)).await;
+            assert!(b.checker.answer(&check, v));
+        };
+        futures::join!(b.gate.judge(c), reviewer).0
+    })
+}
+
+// D28 Must keep (stretch): S17's reviewer allows a call it was asked about before the person
+// spoke, and the allow lands after the person's words: it lets nothing run in the new stretch,
+// and the reviewer is asked again.
+#[test]
+fn a_late_allow_that_lands_after_the_person_spoke_lets_nothing_run_and_the_reviewer_is_asked_again() {
+    let b = bench(FakeChecker::held());
+    let judged = pending_past_the_wait(&b, call("s1", "chk-1", "rm -r build"));
+    assert!(matches!(judged, Judgment::Pending { .. }), "{judged:?}");
+
+    b.turns.send(id("s1"), TurnEvent::PersonSaid);
+    assert!(b.checker.answer(&id("chk-1"), allow_by_reviewer()));
+    let retried = judged_by_reviewer(&b, call("s1", "chk-2", "rm -r build"), refuse("the person asked to keep build"));
+
+    assert!(matches!(retried, Judgment::Verdict(Verdict::Refuse { .. })), "{retried:?}");
+}
+
+// D28 Must keep (stretch): a late allow already held as a pass when the person speaks is dropped.
+#[test]
+fn a_late_allow_held_when_the_person_speaks_is_dropped_and_the_reviewer_is_asked_again() {
+    let b = bench(FakeChecker::held());
+    let judged = pending_past_the_wait(&b, call("s1", "chk-1", "rm -r build"));
+    assert!(matches!(judged, Judgment::Pending { .. }), "{judged:?}");
+    assert!(b.checker.answer(&id("chk-1"), allow_by_reviewer()));
+    // The person reads the journal before they speak, so the gate has heard the allow by then.
+    let _ = b.gate.journal();
+
+    b.turns.send(id("s1"), TurnEvent::PersonSaid);
+    let retried = judged_by_reviewer(&b, call("s1", "chk-2", "rm -r build"), refuse("the person asked to keep build"));
+
+    assert!(matches!(retried, Judgment::Verdict(Verdict::Refuse { .. })), "{retried:?}");
+}
+
+// D28 Must keep (stretch): the person's allow once, unused when they speak again, is dropped; S17
+// judges the call afresh.
+#[test]
+fn an_allow_once_unused_when_the_person_speaks_is_dropped_and_the_checker_judges_again() {
+    let b = bench(FakeChecker::answering(refuse("deletes the database")));
+    let refused = block_on(b.gate.judge(call("s1", "chk-1", "dropdb app")));
+    assert!(matches!(refused, Judgment::Verdict(Verdict::Refuse { .. })), "{refused:?}");
+    assert!(matches!(b.gate.allow_once(&id("chk-1"), Hand::Person), Answer::Done(_)));
+
+    b.turns.send(id("s1"), TurnEvent::PersonSaid);
+    let next = block_on(b.gate.judge(call("s1", "chk-2", "dropdb app")));
+
+    assert!(matches!(next, Judgment::Verdict(Verdict::Refuse { by: Hand::Session(_), .. })), "{next:?}");
+    assert_eq!(b.checker.asked().len(), 2, "the checker judged the call again");
+}
+
+// D28 Must keep (stretch): the same call made again after the person spoke does not join the check
+// S17 began before; that check's late refusal does not decide it.
+#[test]
+fn a_call_after_the_person_spoke_is_its_own_check_and_the_earlier_late_refusal_does_not_decide_it() {
+    let b = bench(FakeChecker::held());
+    let judged = pending_past_the_wait(&b, call("s1", "chk-1", "rm -r build"));
+    assert!(matches!(judged, Judgment::Pending { .. }), "{judged:?}");
+
+    b.turns.send(id("s1"), TurnEvent::PersonSaid);
+    let retried = block_on(async {
+        let reviewer = async {
+            assert!(b.checker.answer(&id("chk-1"), refuse("discards the build")));
+            until(|| b.checker.asked().iter().any(|asked| asked.check == id("chk-2"))).await;
+            assert!(b.checker.answer(&id("chk-2"), allow_by_reviewer()));
+        };
+        futures::join!(b.gate.judge(call("s1", "chk-2", "rm -r build")), reviewer).0
+    });
+
+    assert_eq!(retried, Judgment::Verdict(allow_by_reviewer()));
+}

@@ -20,7 +20,7 @@ use tend_sdk::testing::{FakeAdmit, FakeJudge, FakeLookup, FakeRoster, FakeVerbs,
 use tend_sdk::wire::Control;
 use tend_sdk::{
     Answer, Caller, CheckId, Done, EventKind, Gated, GatedCall, Hand, Judgment, MachineId, Outcome, Refusal, RefusalKind, RosterEntry, Scarf, SettingDecl,
-    Settle, TOOL_DEADLINE, Tool, Toolset, Verdict, WorkState, World,
+    Settle, TOOL_DEADLINE, Tool, Toolset, Verb, Verdict, WorkState, World,
 };
 
 fn id<T: FromStr>(text: &str) -> T
@@ -60,6 +60,7 @@ struct Bench {
     admit: Arc<FakeAdmit>,
     judge: Arc<FakeJudge>,
     roster: FakeRoster,
+    verbs: Arc<FakeVerbs>,
     rt: Runtime,
 }
 
@@ -68,16 +69,17 @@ fn bench(toolsets: Vec<Toolset>, scarves: Vec<Scarf>, judging: Option<&str>, jud
     let admit = Arc::new(FakeAdmit::default());
     let judge = Arc::new(judge);
     let roster = FakeRoster::new(roster);
+    let verbs = Arc::new(FakeVerbs::answering(done("handed", "on")));
     let rules = RuleTable::new(scarves, judging.map(id)).expect("the table K13's scarves make");
     let ports = Ports {
         admit: admit.clone(),
         judge: judge.clone(),
         sessions: Arc::new(FakeLookup::new(roster.clone())),
         repo: Arc::new(FakeRepo::default()),
-        verbs: Arc::new(FakeVerbs::answering(done("handed", "on"))),
+        verbs: verbs.clone(),
     };
     let rt = Runtime::new(w.world.clone(), ToolTable::new(toolsets), rules, ports);
-    Bench { w, admit, judge, roster, rt }
+    Bench { w, admit, judge, roster, verbs, rt }
 }
 
 /// A tool that counts its runs and answers `answer`.
@@ -315,6 +317,20 @@ fn a_tools_roster_is_every_gardens_sessions_as_they_stand_on_each_call() {
     assert_eq!(block_on(b.rt.call(caller.clone(), &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s3<"])));
     b.roster.put(entry("s4", "pantry", "g1", Some("s2")));
     assert_eq!(block_on(b.rt.call(caller, &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s3<", "s4<s2"])));
+}
+
+// T8 mails a lease's holder and T14 the sessions it oversees through `Cx::mail`: D3 hands the mail
+// to D26 with the caller as admission found it on this call (KI-4), and the tool gets D26's answer.
+#[test]
+fn a_tools_mail_goes_on_with_the_caller_admission_found_and_answers_as_the_mail_owner_does() {
+    let tool = fixture::tool("releaseDatabase", |cx, _| async move { cx.mail(id("s2"), "lease l1 is released".to_owned()).await }.boxed());
+    let b = bench(vec![fixture::toolset(vec![tool])], Vec::new(), None, allow(), Vec::new());
+    b.admit.wears(session("s1", "pantry", "g1"));
+
+    let answer = block_on(b.rt.call(session("s1", "builder", "g1"), &id("releaseDatabase"), json!({})));
+
+    assert_eq!(answer, done("handed", "on"));
+    assert_eq!(b.verbs.asked(), vec![(session("s1", "pantry", "g1"), Verb::Mail { to: id("s2"), body: "lease l1 is released".to_owned() })]);
 }
 
 fn gated(check: &str) -> GatedCall {
