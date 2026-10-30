@@ -262,6 +262,10 @@ pub trait Files: Send + Sync {
     /// a symlinked folder lands where it points, so a caller that must keep its writes inside a folder
     /// asks this first.
     fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>>;
+    /// `p` as the system resolves it: each symlink in it followed, and each `..` taken from the
+    /// folder the path has reached by then, after the symlinks before it. A path that is not there,
+    /// or that runs through a loop of symlinks, is an error.
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>>;
     /// Takes the file for `holder`, creating it and its folders, and names the holder in it. While
     /// the `Lock` lives, in this process or another, a second holder is refused `Held`; the system
     /// lets the file go when the holder's process ends.

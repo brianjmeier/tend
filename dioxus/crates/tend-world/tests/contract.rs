@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::AsyncWriteExt;
@@ -141,14 +141,20 @@ fn the_contract_fails_an_environment_whose_whole_holds_a_variable_that_is_not_se
     contract::env(&Whole(&[("TEND_ONLY", "this"), ("TEND_NEVER_SET", "this")]), ("TEND_ONLY", "this"), "TEND_NEVER_SET");
 }
 
-/// Files that take each lock on a file of its own, so a held file is taken again.
-#[derive(Default)]
-struct Unguarded {
+/// In-memory files that break one promise of the port.
+struct Bent {
     files: MemFiles,
-    locks: AtomicUsize,
+    bend: Bend,
 }
 
-impl Files for Unguarded {
+enum Bend {
+    /// Each lock takes a file of its own, counted here, so a held file is taken again.
+    SecondHolder(AtomicUsize),
+    /// A path resolves with each `..` taken before the symlinks in it are followed.
+    DotDotFirst,
+}
+
+impl Files for Bent {
     fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
         self.files.read(p)
     }
@@ -170,17 +176,41 @@ impl Files for Unguarded {
     fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
         self.files.is_symlink(p)
     }
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        let Bend::DotDotFirst = self.bend else { return self.files.canonicalize(p) };
+        let taken = p.components().fold(PathBuf::new(), |mut at, part| {
+            match part {
+                Component::ParentDir => {
+                    at.pop();
+                }
+                part => at.push(part),
+            }
+            at
+        });
+        self.files.canonicalize(&taken)
+    }
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
-        let own = self.locks.fetch_add(1, Ordering::Relaxed);
+        let Bend::SecondHolder(locks) = &self.bend else { return self.files.lock(p, holder) };
+        let own = locks.fetch_add(1, Ordering::Relaxed);
         self.files.lock(&p.with_extension(own.to_string()), holder)
     }
+}
+
+async fn files_bent(bend: Bend) {
+    let bent = Bent { files: MemFiles::default(), bend };
+    contract::files(&bent, Path::new("/root"), |original, link| bent.files.symlink(original, link)).await;
 }
 
 #[tokio::test]
 #[should_panic(expected = "a held file was not refused as held")]
 async fn the_contract_fails_files_whose_lock_lets_a_second_holder_in() {
-    let unguarded = Unguarded::default();
-    contract::files(&unguarded, Path::new("/root"), |original, link| unguarded.files.symlink(original, link)).await;
+    files_bent(Bend::SecondHolder(AtomicUsize::new(0))).await;
+}
+
+#[tokio::test]
+#[should_panic(expected = "a `..` after a symlink was not taken from where it points")]
+async fn the_contract_fails_files_that_take_a_dot_dot_before_the_symlink_before_it() {
+    files_bent(Bend::DotDotFirst).await;
 }
 
 /// A loopback server: `GET /ping` answers `pong`, anything else echoes its body.

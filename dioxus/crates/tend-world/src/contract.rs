@@ -160,6 +160,19 @@ pub async fn files(files: &dyn Files, root: &Path, symlink: impl Fn(&Path, &Path
     let looped = root.join("loop");
     symlink(Path::new("loop"), &looped).expect("make a symlink");
     assert!(files.is_symlink(&looped.join("below")).await.is_err(), "a probe through a loop of symlinks answered none");
+
+    // `up` points into `deep/in`, so `..` after it is `deep`, where taking it first would be `root`.
+    // Answers compare as text: a path equals itself with a `.` in it, which no answer of the system's holds.
+    let resolved = files.canonicalize(root).await.expect("resolve the folder the suite fills");
+    files.write_atomic(&root.join("deep/in/note.txt"), Bytes::from_static(b"deep")).await.unwrap();
+    symlink(Path::new("./deep/in"), &root.join("up")).expect("make a symlink");
+    let text = async |p: &str| files.canonicalize(&root.join(p)).await.unwrap_or_default().into_os_string();
+    assert_eq!(text("up/note.txt").await, resolved.join("deep/in/note.txt").into_os_string(), "a path through a symlink did not resolve as the system's does");
+    assert_eq!(text("up/..").await, resolved.join("deep").into_os_string(), "a `..` after a symlink was not taken from where it points");
+    for missing in [root.join("nothing"), root.join("nothing/.."), root.join("up/nothing")] {
+        assert_eq!(files.canonicalize(&missing).await.map_err(|e| e.kind()), Err(io::ErrorKind::NotFound), "{} resolved", missing.display());
+    }
+    assert!(files.canonicalize(&looped).await.is_err(), "a path through a loop of symlinks resolved");
 }
 
 /// The name a second holder of `p` is refused with.

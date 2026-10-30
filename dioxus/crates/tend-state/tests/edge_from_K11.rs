@@ -132,6 +132,10 @@ impl Files for Disk {
         self.inner.is_symlink(p)
     }
 
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        self.inner.canonicalize(p)
+    }
+
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         self.inner.lock(p, holder)
     }

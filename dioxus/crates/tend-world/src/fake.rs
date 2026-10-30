@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -461,22 +461,31 @@ fn other(p: &Path, why: &str) -> io::Error {
 const MOST_LINKS: usize = 40;
 
 /// Where `p` is once each symlink among the folders above it is followed, and `p` itself too when
-/// `whole`.
+/// `whole`, each `..` taken from the folder reached before it. A `..` after anything but a folder
+/// stays in the path, as the system finds nothing there.
 fn reach(entries: &BTreeMap<PathBuf, Entry>, p: &Path, whole: bool) -> io::Result<PathBuf> {
     let mut left: Vec<_> = p.components().rev().collect();
     let mut at = PathBuf::new();
     let mut links = 0;
     while let Some(part) = left.pop() {
-        at.push(part);
-        if let Some(Entry::Link(to)) = entries.get(&at)
-            && (whole || !left.is_empty())
-        {
-            links += 1;
-            if links > MOST_LINKS {
-                return Err(other(p, "passes through too many symlinks"));
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if matches!(entries.get(&at), Some(Entry::Folder)) => {
+                at.pop();
             }
-            at.pop();
-            left.extend(to.components().rev());
+            part => {
+                at.push(part);
+                if let Some(Entry::Link(to)) = entries.get(&at)
+                    && (whole || !left.is_empty())
+                {
+                    links += 1;
+                    if links > MOST_LINKS {
+                        return Err(other(p, "passes through too many symlinks"));
+                    }
+                    at.pop();
+                    left.extend(to.components().rev());
+                }
+            }
         }
     }
     Ok(at)
@@ -490,6 +499,9 @@ impl MemFiles {
     }
 
     /// Puts `entry` at `p` in place of a file or symlink there, creating the folders above it.
+    // shortcut: a `..` after a folder that is not there yet stays in the path, so the entry lands in
+    // a folder named `..` inside that one, where the system's lands beside it; upgrade when a caller
+    // writes through a `..`.
     fn put(&self, p: &Path, entry: Entry) -> io::Result<()> {
         let mut entries = lock(&self.entries);
         let at = reach(&entries, p, false)?;
@@ -587,6 +599,12 @@ impl Files for MemFiles {
         let entries = lock(&self.entries);
         let link = reach(&entries, p, false).map(|at| matches!(entries.get(&at), Some(Entry::Link(_))));
         futures::future::ready(link).boxed()
+    }
+
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        let entries = lock(&self.entries);
+        let resolved = reach(&entries, p, true).and_then(|at| Some(at).filter(|at| entries.contains_key(at)).ok_or_else(|| not_found(p)));
+        futures::future::ready(resolved).boxed()
     }
 
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {

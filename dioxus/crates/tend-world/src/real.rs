@@ -377,6 +377,10 @@ impl Files for RealFiles {
         .boxed()
     }
 
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        tokio::fs::canonicalize(p.to_path_buf()).boxed()
+    }
+
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         let (p, holder) = (p.to_path_buf(), holder.to_owned());
         async move { tokio::task::spawn_blocking(move || take(&p, &holder)).await.unwrap_or_else(|error| Err(io::Error::other(error).into())) }.boxed()

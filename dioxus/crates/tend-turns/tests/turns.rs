@@ -827,6 +827,9 @@ impl Files for Counting {
     fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
         self.files.is_symlink(p)
     }
+    fn canonicalize(&self, p: &Path) -> BoxFuture<'_, io::Result<PathBuf>> {
+        self.files.canonicalize(p)
+    }
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         self.files.lock(p, holder)
     }
