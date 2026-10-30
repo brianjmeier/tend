@@ -99,10 +99,29 @@ async fn a_closed_pane_has_its_session_killed_and_deleted_and_its_environment_re
     says(&fake, 0, "", "");
     let zellij = zellij_on(&fake);
     let pane = zellij.open(spec()).await.unwrap();
-    zellij.close(&pane).await;
-    let actions: Vec<(String, String)> = fake.processes.ran().iter().skip(1).map(|ran| (ran.args[0].clone(), ran.args[1].clone())).collect();
+    zellij.close(&pane).await.unwrap();
+    let actions: Vec<(String, String)> = fake.processes.ran().iter().skip(1).take(2).map(|ran| (ran.args[0].clone(), ran.args[1].clone())).collect();
     assert_eq!(actions, [("kill-session".to_owned(), pane.as_str().to_owned()), ("delete-session".to_owned(), pane.as_str().to_owned())]);
     assert!(fake.world.files.read(Path::new(&format!("/tmp/tend-zellij-env-501/{}.sh", pane.as_str()))).await.is_err());
+}
+
+#[tokio::test]
+async fn closing_a_pane_already_gone_answers_ok_whatever_kill_and_delete_said() {
+    let fake = World::fake();
+    let zellij = zellij_on(&fake);
+    says(&fake, 1, "", "No active zellij sessions found.");
+    assert_eq!(zellij.close(&PaneId::parse("never-opened").unwrap()).await, Ok(()));
+}
+
+#[tokio::test]
+async fn closing_a_pane_zellij_cannot_be_reached_for_or_still_runs_is_unavailable() {
+    let fake = World::fake();
+    let zellij = zellij_on(&fake);
+    let pane = PaneId::parse("id-1").unwrap();
+    let unreachable = zellij.close(&pane).await;
+    assert!(matches!(&unreachable, Err(PaneFault::Unavailable(words)) if words.contains("no program at")), "{unreachable:?}");
+    says(&fake, 0, "id-1 [Created 2h ago]\n", "");
+    assert!(matches!(zellij.close(&pane).await, Err(PaneFault::Unavailable(_))));
 }
 
 #[test]

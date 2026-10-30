@@ -9,6 +9,7 @@ mod pty;
 use std::path::{Path, PathBuf};
 
 use tend_terminal::{Attach, BoxFuture, Bytes, Command, PaneFault, PaneId, PaneSpec, Terminal, World};
+use tend_world::{Exit, Output};
 
 /// The program on the daemon's `PATH`, as the person installed it (0.44.1 or newer: `--layout-string`).
 pub(crate) const EXECUTABLE: &str = "zellij";
@@ -30,6 +31,14 @@ pub fn terminal(w: World) -> Zellij {
     let mut env: Vec<(String, String)> = inherited.collect();
     env.push(("ZELLIJ_SOCKET_DIR".to_owned(), format!("/tmp/tend-zellij-{uid}")));
     Zellij::on(w, env, PathBuf::from(format!("/tmp/tend-zellij-env-{uid}")))
+}
+
+/// Why zellij failed, in its words: its stderr, or why it never started.
+fn why(output: &Output) -> String {
+    match &output.exit {
+        Exit::NotStarted(why) => why.clone(),
+        _ => String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+    }
 }
 
 /// A string as KDL writes one.
@@ -85,7 +94,7 @@ impl Zellij {
             return Ok(Vec::new());
         }
         if !listed.succeeded() {
-            return Err(PaneFault::Unavailable(format!("zellij could not list its sessions: {}", String::from_utf8_lossy(&listed.stderr).trim())));
+            return Err(PaneFault::Unavailable(format!("zellij could not list its sessions: {}", why(&listed))));
         }
         let alive = said.lines().map(str::trim).filter(|line| !line.is_empty() && !line.contains("(EXITED"));
         Ok(alive.filter_map(|line| line.split_whitespace().next()).map(str::to_owned).collect())
@@ -119,7 +128,7 @@ impl Terminal for Zellij {
             let created = self.world.processes.run(self.zellij(&["--layout-string", &layout, "attach", "--create-background", pane.as_str()])).await;
             if !created.succeeded() {
                 self.forget(&pane).await;
-                return Err(PaneFault::Unavailable(format!("zellij could not open the pane: {}", String::from_utf8_lossy(&created.stderr).trim())));
+                return Err(PaneFault::Unavailable(format!("zellij could not open the pane: {}", why(&created))));
             }
             Ok(pane)
         })
@@ -135,9 +144,15 @@ impl Terminal for Zellij {
         })
     }
 
-    fn close(&self, pane: &PaneId) -> BoxFuture<'_, ()> {
+    fn close(&self, pane: &PaneId) -> BoxFuture<'_, Result<(), PaneFault>> {
         let pane = pane.clone();
-        Box::pin(async move { self.forget(&pane).await })
+        Box::pin(async move {
+            self.forget(&pane).await;
+            match self.running().await?.iter().any(|name| name == pane.as_str()) {
+                true => Err(PaneFault::Unavailable(format!("zellij still runs the pane {pane}"))),
+                false => Ok(()),
+            }
+        })
     }
 }
 

@@ -90,7 +90,7 @@ async fn a_pane_opened_before_a_restart_is_closed_by_the_next_daemon_and_leaves_
     assert!(!holding(w.files.as_ref(), Path::new("/"), SECRET).await.is_empty(), "an open pane's program must be given its environment somewhere");
 
     let restarted = tend_zellij::terminal(w.world.clone());
-    restarted.close(&pane).await;
+    restarted.close(&pane).await.unwrap();
 
     let after_close = &w.processes.ran()[ran_before_close..];
     assert!(after_close.iter().any(|cmd| cmd.args.iter().any(|arg| arg == pane.as_str())), "closing never named the pane to zellij: {after_close:?}");
@@ -116,8 +116,8 @@ async fn a_closed_pane_is_gone_and_closing_it_again_still_resolves() {
     let t = tend_zellij::terminal(w.world.clone());
     let pane = t.open(spec()).await.unwrap();
 
-    t.close(&pane).await;
-    t.close(&pane).await;
+    t.close(&pane).await.unwrap();
+    t.close(&pane).await.unwrap();
 
     assert!(matches!(t.attach(&pane).await, Err(PaneFault::Gone(_))));
 }
