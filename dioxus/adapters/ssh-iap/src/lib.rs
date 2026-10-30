@@ -27,6 +27,8 @@ pub const READY: &[u8] = b"tend-ready\n";
 const STDERR_KEPT: u64 = 16 * 1024;
 /// How long a connection at `ends` has to name its lane.
 pub const NAME_WAIT: Duration = Duration::from_secs(5);
+/// How long `ends` waits after a failed accept before the next.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// The longest lane name and its newline.
 const NAME_MOST: usize = "control\n".len();
 
@@ -208,8 +210,12 @@ pub fn ends(w: World, at: &Path) -> io::Result<FarEnds> {
                 accepted = listener.accept() => accepted.map(|(stream, _)| stream),
                 () = named_ends.closed() => break,
             };
-            // A failed accept is that one connection's; the next is still taken.
-            let Ok(stream) = stream else { continue };
+            // A failed accept is that one connection's; the next is still taken, after a pause so a
+            // lasting failure (out of descriptors) does not spin.
+            let Ok(stream) = stream else {
+                w.timers.sleep_until(w.clock.now() + ACCEPT_PAUSE).await;
+                continue;
+            };
             let deadline = w.clock.now() + NAME_WAIT;
             let (w, named_ends) = (w.clone(), named_ends.clone());
             tokio::spawn(async move {

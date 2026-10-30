@@ -95,7 +95,7 @@ pub struct LineConfig {
 }
 
 /// Close codes the home and relay end a line with. A close's code and words are the relay's to forge, so
-/// none signs the phone out: only the home's sealed `{"t":"refused","reason":…}` does.
+/// none signs the phone out and its words are never shown: only the home's sealed `{"t":"refused","reason":…}` does.
 pub const SEAL_BROKEN: u16 = 4400;
 pub const SEAL_REFUSED: u16 = 4403;
 pub const SILENT: u16 = 4408;
@@ -449,7 +449,7 @@ async fn reader(shared: Arc<Shared>, mut opener: Opener, mut recv: futures::stre
                 shared.status.set(LinkState::Connected);
             }
             Some(Frame::Text(_) | Frame::Ping) => {}
-            Some(Frame::Close(code, reason)) => break LineFault::Closed { code, reason },
+            Some(Frame::Close(code, _)) => break LineFault::Closed { code, reason: "the line dropped".into() },
             None => break LineFault::Closed { code: 1006, reason: "the line ended".into() },
         }
     };
@@ -465,7 +465,7 @@ async fn handshake(cfg: &LineConfig, w: &World, url: &str) -> Result<(Socket, Se
         loop {
             match socket.recv.next().await {
                 Some(Frame::Binary(welcome)) => return Ok((socket, welcome)),
-                Some(Frame::Close(code, reason)) => return Err(LineFault::Closed { code, reason }),
+                Some(Frame::Close(code, _)) => return Err(LineFault::Closed { code, reason: "the line dropped".into() }),
                 Some(Frame::Text(_)) => return Err(LineFault::Dial("a text frame is not a welcome".into())),
                 Some(Frame::Ping | Frame::Pong) => {}
                 None => return Err(LineFault::Closed { code: 1006, reason: "the door closed".into() }),
