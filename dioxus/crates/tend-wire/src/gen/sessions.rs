@@ -428,7 +428,7 @@ impl Procedure for Withdraw {
     type Output = types::ConversationWithdrawAnswer;
 }
 
-/// Withdraw an open question you asked the person with sessions.ask, once it no longer needs an answer: it leaves their Questions, and why stays in its history. Only the one who asked withdraws it.
+/// Close an open question that no longer needs the person: yours, or another session's that was answered another way or went stale. It leaves their Questions, and who closed it and why stay in its history. Pass answeredElsewhere when the person already answered in chat or elsewhere: the asker receives it as the answer.
 pub struct WithdrawAsk;
 
 impl crate::sealed::Sealed for WithdrawAsk {}

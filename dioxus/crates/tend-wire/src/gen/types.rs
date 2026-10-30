@@ -3394,6 +3394,13 @@ pub struct AskAnswer {
 pub enum AskAnswerer {
     #[serde(rename = "asker")]
     Asker {},
+    #[serde(rename = "closed")]
+    Closed {
+        #[serde(rename = "closedBy")]
+        closed_by: Option<AskCloser>,
+        why: String,
+        elsewhere: bool,
+    },
     #[serde(rename = "person")]
     Person {},
     #[serde(rename = "session")]
@@ -3402,6 +3409,13 @@ pub enum AskAnswerer {
         session_id: String,
         name: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskCloser {
+    #[serde(rename = "sessionId")]
+    pub session_id: String,
+    pub callsign: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -4539,6 +4553,8 @@ pub struct SessionsWithdrawAskInput {
     pub id: String,
     pub ask: String,
     pub why: String,
+    #[serde(rename = "answeredElsewhere", default, skip_serializing_if = "Option::is_none")]
+    pub answered_elsewhere: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
