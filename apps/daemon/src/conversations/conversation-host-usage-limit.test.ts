@@ -128,15 +128,8 @@ describe("a usage limit", () => {
     await writer.write(document => ({ ...document, agents: { ladders: { default: { rungs: fallback, rules: STAYING, stations: ["workers"] } }, ...(handoff === undefined ? {} : { handoff }) } }))
   }
 
-  const settledAfterMove = async (host: ConversationHost, writer: StateWriter, id: string, message: string): Promise<void> => {
-    const deadline = Date.now() + 8_000
-    for (;;) {
-      const refusal = await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message }, PERSON), `You said: ${message}`).then(() => undefined, (error: Error) => error)
-      if (refusal === undefined) return
-      if (!refusal.message.includes("moving to another agent") || Date.now() > deadline) throw refusal
-      await new Promise(resolve => setTimeout(resolve, 25))
-    }
-  }
+  const settledAfterMove = (host: ConversationHost, writer: StateWriter, id: string, message: string): Promise<void> =>
+    settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message }, PERSON), `You said: ${message}`)
 
   const sessionLinesOf = (writer: StateWriter, id: string, program: string, count: number) =>
     until(() => {
@@ -159,11 +152,6 @@ describe("a usage limit", () => {
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b", model: { modelId: "fake-1" } }, { program: "fake-c", model: { modelId: "fake-2" } }])
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Limited", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
-    let refusal = ""
-    await until(() => {
-      host.steer(id, "held during the move").catch((error: Error) => { if (error.message.includes("moving to another agent")) refusal = error.message })
-      return refusal === "" ? undefined : refusal
-    }, "a steer refused during the move")
     await sessionLinesOf(writer, id, "fake-c", 5)
     expect(runOf(writer, id)).toMatchObject({ program: "fake-c", configured: { model: { modelId: "fake-2" } } })
   })
@@ -176,11 +164,6 @@ describe("a usage limit", () => {
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Limited", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
-    let refusal = ""
-    await until(() => {
-      host.steer(id, "held during the move").catch((error: Error) => { if (error.message.includes("moving to another agent")) refusal = error.message })
-      return refusal === "" ? undefined : refusal
-    }, "a steer refused during the move")
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
@@ -549,6 +532,96 @@ describe("a usage limit", () => {
     await settledTurn(host, writer, id, async () => { released.resolve(); await handed.spoken }, "You said: mail during the move")
     await host.rest(id, "person")
   })
+
+  describe("sent while the move is under way", () => {
+    const heldOpen = (outcome: "moved" | "stayed" | "failed") => {
+      const released = Promise.withResolvers<void>()
+      let isRunning = false
+      const strategy: HandoffStrategy = {
+        id: "held-open",
+        handOff: async (_input, operations) => {
+          isRunning = true
+          await released.promise
+          if (outcome === "failed") throw new Error("the target never answered")
+          if (outcome === "moved") await operations.handOverToTarget({ message: "Carry on." })
+          return outcome
+        },
+      }
+      return { strategy, release: () => { released.resolve() }, isRunning: () => isRunning }
+    }
+
+    const underWay = async (outcome: "moved" | "stayed" | "failed") => {
+      const move = heldOpen(outcome)
+      const { policy } = policyOf([limitedAgent("fake-a", WARNED), plainAgent("fake-b")], [move.strategy])
+      const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }], "held-open")
+      const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Moving", program: limitedAgent("fake-a", WARNED) }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
+      await until(() => move.isRunning() && host.transcript(id)?.status === "idle" ? true : undefined, "the move under way")
+      return { host, writer, id, release: move.release }
+    }
+
+    const countOf = (text: string, words: string): number => text.split(words).length - 1
+
+    test("a person's prompt is answered held, shows in the queue, and reaches the agent the conversation moved to once", async () => {
+      const { host, writer, id, release } = await underWay("moved")
+      expect(await host.prompt(id, { delivery: "queue", recall: null, message: "sent during the move" }, PERSON)).toEqual({ turn: "held" })
+      expect(host.transcript(id)?.queue.map(entry => entry.message)).toEqual(["sent during the move"])
+      release()
+      await until(() => said(host, id).includes("You said: sent during the move") && host.transcript(id)?.status === "idle" ? true : undefined, "the held prompt answered")
+      expect(countOf(userTexts(host, id).join("\n"), "sent during the move")).toBe(1)
+      expect(runOf(writer, id).program).toBe("fake-b")
+      expect(host.transcript(id)?.queue).toEqual([])
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a station's mail and a steer of a held prompt are delivered after the move, in order, each once", async () => {
+      const { host, id, release } = await underWay("stayed")
+      await host.prompt(id, { delivery: "queue", recall: null, message: "the person first" }, PERSON)
+      const handed = await host.deliverMail(id, "then the station's mail", "queue", "now")
+      await host.steer(id, "the person first")
+      expect(host.transcript(id)?.queue.map(entry => entry.message)).toEqual(["the person first", "then the station's mail"])
+      release()
+      await handed.spoken
+      await until(() => host.transcript(id)?.status === "idle" && host.transcript(id)?.queue.length === 0 ? true : undefined, "the held turn settled")
+      const spoken = userTexts(host, id).join("\n")
+      expect(spoken.indexOf("the person first")).toBeLessThan(spoken.indexOf("then the station's mail"))
+      expect(countOf(spoken, "the person first")).toBe(1)
+      expect(countOf(spoken, "then the station's mail")).toBe(1)
+      await host.rest(id, "person")
+    }, 20_000)
+
+    test("a move that fails delivers what was held to the agent the conversation stays on", async () => {
+      const { host, writer, id, release } = await underWay("failed")
+      expect(await host.prompt(id, { delivery: "queue", recall: null, message: "held through a failed move" }, PERSON)).toEqual({ turn: "held" })
+      release()
+      await until(() => said(host, id).includes("held through a failed move") && host.transcript(id)?.status === "idle" ? true : undefined, "the held prompt answered")
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(countOf(userTexts(host, id).join("\n"), "held through a failed move")).toBe(1)
+      await host.rest(id, "person")
+    }, 20_000)
+  })
+
+  test("a prompt sent while the retained history is being handed over waits for it and is delivered once the handoff is confirmed", async () => {
+    const { host, writer } = await world()
+    const b = plainAgent("fake-b")
+    const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Handing", program: plainAgent("fake-a") }, "first attempt")
+    await host.switchProgram(id, b)
+    let followUp: Promise<unknown> | undefined
+    const unsubscribe = writer.subscribe((document) => {
+      const session = document.stations.flatMap(station => station.sessions).find(each => each.id === id)
+      if (followUp !== undefined || session?.run?.kind !== "conversation" || session.run.handoff?.lifecycle !== "sending") return
+      followUp = new Promise(resolve => setTimeout(resolve, 0)).then(() => host.prompt(id, { delivery: "queue", recall: null, message: "during the handing" }, PERSON))
+    })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "carries the history" }, PERSON)
+    await until(() => followUp, "a prompt during the handing")
+    unsubscribe()
+    await followUp
+    await until(() => said(host, id).includes("You said: during the handing") && host.transcript(id)?.status === "idle" ? true : undefined, "the prompt after the handing")
+    expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
+    expect(userTexts(host, id).filter(text => text.includes("during the handing"))).toHaveLength(1)
+    await host.rest(id, "person")
+  }, 20_000)
 
   test("mail that may reach only a running turn is refused, never held, while a usage limit's strategy governs the conversation", async () => {
     let isGoverning = false

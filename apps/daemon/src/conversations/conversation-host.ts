@@ -278,8 +278,7 @@ const accountNamed = (account: string | undefined): string | undefined =>
 
 const CARRIED_FILE = "tend-carried.md"
 
-const HANDOFF_UNCONFIRMED = "The conversation's retained history was handed to its program but the handoff was not confirmed; switch the program again before sending another message."
-const HANDOFF_UNDER_WAY = "The conversation is moving to another agent after a usage limit; wait for the move to finish."
+const HANDOFF_UNCONFIRMED = "The conversation's retained history was handed to its program but the program never confirmed it took it, so Tend cannot tell whether a message now would carry that history twice or not at all; switch the program again before sending another message."
 
 const graverLimit = (held: UsageLimit | undefined, heard: UsageLimit): UsageLimit =>
   held?.exhausted === true && !heard.exhausted ? held : heard
@@ -3277,8 +3276,12 @@ export const createConversationHost = (options: {
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
     }
-    if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
-    if (entry?.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+    if (entry !== undefined && isUnconfirmed(entry)) speakably(HANDOFF_UNCONFIRMED)
+    if (entry !== undefined && governing.has(id)) {
+      if (input.recall !== null) await keepTurn(entry, { ...input, recall: input.recall })
+      hold(entry, { from: voice, message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true, told: UNTOLD })
+      return { turn: "held" }
+    }
     const home = voice.kind === "person" && entry !== undefined && policy !== undefined ? refusalHomeOf(entry) : undefined
     if (home !== undefined && entry !== undefined && policy !== undefined) {
       returnAfterRefusal(policy, entry, home, { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) })
@@ -3310,6 +3313,8 @@ export const createConversationHost = (options: {
   const acting = new Map<string, number>()
 
   const turnRuns = (entry: Running): boolean => entry.state.status === "running"
+
+  const isUnconfirmed = (entry: Running): boolean => entry.handoff?.lifecycle === "sending" && entry.delivering === 0
 
   const planOf = (entry: Running, asked: MessageDelivery): DeliveryPlan => {
     if (entry.isStopLatched) return { kind: "hold" }
@@ -3535,11 +3540,11 @@ export const createConversationHost = (options: {
   const steerHeld = (id: string, message: string): Promise<void> =>
     withGate(id, async () => {
       const entry = requireRunning(id)
-      if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
-      if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+      if (isUnconfirmed(entry)) speakably(HANDOFF_UNCONFIRMED)
       const standing = held.get(id) ?? []
       const at = standing.findIndex(prompt => prompt.message === message)
       if (at === -1) speakably("That message is no longer waiting; it may have been sent already.")
+      if (governing.has(id)) return
       if (!turnRuns(entry)) speakably("No turn is running; it goes as the next turn.")
       if (!entry.transport.deliveries.includes("steer")) speakably("This program cannot take a message mid-turn; it goes when the turn ends.")
       if (entry.state.busy !== null) speakably(`Wait for the program to finish ${entry.state.busy} before steering.`)
@@ -3891,7 +3896,7 @@ export const createConversationHost = (options: {
   const speakInto = async (id: string, message: string, delivery: MessageDelivery, when: SendWhen, voice: Voice): Promise<HandedMail> => {
     const admitted = (): Running => {
       const entry = requireRunning(id)
-      if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+      if (isUnconfirmed(entry)) speakably(HANDOFF_UNCONFIRMED)
       if (switching.has(id)) {
         throw new ProgramBusy(id, "switching-program", "The conversation's program is being switched; wait for it to settle before sending mail.")
       }

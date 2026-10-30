@@ -937,7 +937,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
-    await expect(rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON)).rejects.toThrow(/not confirmed/)
+    await expect(rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON)).rejects.toThrow(/never confirmed it took it/)
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
     expect(existsSync(fakeSessionFileOf(runOf(rebooted.writer, id).stateDir!))).toBe(false)
     await rebooted.host.rest(id, "person")
