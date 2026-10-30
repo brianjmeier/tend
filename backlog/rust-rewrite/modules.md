@@ -607,7 +607,7 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
           pub async fn mail(&self, to: SessionId, body: String) -> Answer;   // to a session in any garden, waking it if it rests (D26 delivers); mail names only a session (KI-A)
           pub fn setting<T: DeserializeOwned>(&self, id: &SettingId) -> Result<T, Refusal>;   // the person's choice, else the declared default; a choice that does not decode as T is refused `Invalid`; an undeclared id or a default of another type panics (a bug its Garden tests meet)
           pub fn store(&self) -> &dyn Store; pub async fn monitor(&self, m: MonitorSpec) -> Answer; pub fn world(&self) -> &World;
-          pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes
+          pub async fn push(&self, p: Push) -> Answer;   // the caller's worktree, through the Repo port; the only way a tool pushes; `to` is the branch that worktree holds, and D3 refuses any other ref `Denied` (`refs/tend/*`, another session's branch, a tag)
           pub async fn squash(&self, base: Branch, message: String) -> Answer;   // the caller's worktree's branch as one commit on where it left `base`, through the Repo port, answering that commit; the only way a tool squashes
           pub fn roster(&self) -> Arc<Roster>;   // every session as the roster has it now (KI-4), whatever its garden, since Home's code Tendies serve them all: a tool finds its caller's worktree, or whether a session it started still runs, in it
           pub async fn verdict(&self, check: &CheckId, s: Settle) -> Answer;   // a reviewer settles the check the gate waits on, by its own hand (D3 routes it to the waiting `Checker`); a check nothing waits on is refused `Unknown`, one settled or given up `Gone`
@@ -1383,6 +1383,7 @@ pub struct Runtime; impl Runtime { pub fn new(w: World, tools: ToolTable, rules:
 - Must keep: A rule or tool that panics (an undeclared setting, a wrong setting type) ends its run (a rule `Failed`, a tool call `Refused` `Unreachable`) with the panic's message logged once; the daemon and every other run keep going.
 - Must keep: A settled verdict's `by` is the settling caller's hand, never a value the verdict carries.
 - Must keep: The scarf that answers judge events is named by R2; a table whose scarves waking on `Judge` are not exactly the one R2 names is refused when it is built, never resolved by iteration order.
+- Must keep: A push names only the branch its caller's worktree holds, as the repository port lists it (`Repo::worktrees`, from Tend's own record as P6 keeps it, never what the worktree has checked out since); any other ref (`refs/tend/*`, another session's branch, a tag) is refused `Denied`, naming the branch it may push, and never reaches the port. This is the one place a push's ref is judged: no tool (T13 among them) checks it.
 - Test: The cancel table includes a call forwarded from another machine: the cancel crosses the link and the remote call's scope ends within the grace, as a local call's does (reports 182, 183).
 - Must not migrate: KI-7 and KI-D: opt-in cancellation; KI-11: calls past the tool timeout; KI-3: empty success; a call path that skips admission or the gate; work a shutdown or blue-green handover cuts off logged as an error; each let-go is one warning that log groups never group or file (c1e708ec3, UPK-215)
 
@@ -2023,7 +2024,7 @@ pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer;
 
 #### T13 `push` · tool · S · wave 1
 
-Push and squash from an agent's worktree. Squash rewrites the branch in the worktree; the push goes through `Cx::push` to the Repo port (P6), the one push path.
+Push and squash from an agent's worktree. Squash rewrites the branch in the worktree; the push goes through `Cx::push` to the Repo port (P6), the one push path, where D3 refuses any ref but the branch the worktree holds.
 
 ```rust
 pub fn toolset() -> Toolset;   // tools push, squash

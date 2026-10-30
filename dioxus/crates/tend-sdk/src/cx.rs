@@ -235,7 +235,8 @@ impl Cx {
         self.host.roster()
     }
 
-    /// Pushes the caller's worktree through the repository port: the only way a tool pushes.
+    /// Pushes the caller's worktree through the repository port: the only way a tool pushes. `p.to`
+    /// is the branch that worktree holds; the runtime refuses any other ref `Denied`.
     pub async fn push(&self, p: Push) -> Answer {
         self.act(|host| host.push(self, p)).await
     }
