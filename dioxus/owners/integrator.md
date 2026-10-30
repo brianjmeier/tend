@@ -237,3 +237,26 @@ over R2's `far.rs` anyway: 16, 1 caught, 3 timeouts (the board's revision compar
 - A forwarded refusal loses its kind (D10's open item): the near caller sees `Refused { why }`.
 - `link_socket` is R2's own, as `app_credential` is; if another process (D32's boot, N1) needs it,
   it belongs on C3's `Install`.
+
+## Step 1: K8's D1 restore landed (2026-10-30, on origin/main bba6eb55a)
+
+**Landed.** K8 at 35e65037f, rebased with no conflicts: D1's `restore(&Install, generation, &World)`
+and `folder(&Install)` as the card names them, a set-aside document's revision never served again, and
+a set-aside document kept in place until the booted one is written past it. K11's edges and ledger
+were already in K8's branch; K3's (11b9fe9be, 6d27942b3) are cherry-picked.
+
+**Follow-through.** K8 dropped `Writer::restore(dir, world, generation)`, which D8's `rollback` (on
+main since b385d7f00) still called; it now calls `tend_state::restore(install, generation, world)`,
+the card's call. No R1/R2 wiring: the card names D8's `rollback` as `restore`'s one caller.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1138 passed, 0 failed, 2 ignored, both
+named manual lanes), boundaries, leaks, scarf-diff origin/main, edge-tests origin/main. Traceability:
+D1 clean, no strays; the workspace lists 5 orphans of other owners (P6 x4 K7, D28 K10), none K8's.
+Acceptance (C9) on R2: 42 passed, `tracer` armed, the other ten wait on unwired modules. Mutants
+(`--in-diff`, tend-state and tend-helper): 19, 17 caught, 1 unviable, 1 missed.
+
+**Open.**
+- Missed mutant: `restore`'s `e.kind() == NotFound` guard replaced by `true` survives, so no test
+  shows a kept document that cannot be read for another reason is refused as `Open(Io)`, not `NotKept`.
+- `tend_state::folder(install)` restates C3's `Install::state_dir()` (`data_dir/state`), the spelling
+  b385d7f00 moved D8 onto; R2 opens the writer through `state_dir()`. One should call the other.
