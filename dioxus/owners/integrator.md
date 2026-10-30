@@ -157,3 +157,33 @@ on K4's modules. Mutants: no size-L crate changed (N1-N3 and P7 M, N4 S).
   `shortcut:` in `stage`). A16 cannot ship a working swap until C3 carries a mode.
 - N1 and N4 signatures differ from their cards (`Supervisor::new(install, daemon, w)`,
   `attach(socket, credential, session)`); K4.md says why. The cards should be folded.
+
+## Step 1: K8's D1 and D7 landed (2026-10-30, on origin/main c8a11e428)
+
+**Landed.** K8 at 2bad435d1 rebased onto main. Conflicts: Cargo.lock twice (tend-state beside
+tend-ssh-iap and tend-supervise, tend-diagnostics beside tend-gate; main's lock kept and cargo added
+the new crate) and K3.md (main's "K3 on K6" section and K8's "K3 on K8", both appended, both kept). K11's and K3's edge tests and ledgers (559e604b5, 49b182c48,
+dc2e94329, df412634d) were already on K8's branch from its fix round; nothing was cherry-picked.
+df412634d differs only by the K3.md resolution; each of its lines is on the branch.
+
+**Wired.** R2's line names "the state writer": `compose` opens D1's `Writer` on
+`<data_dir>/state` before it mints the app's credential, and `Daemon` holds it while it runs, so a
+second daemon on a running install is refused `ComposeFault::State(Held)` and leaves the first one's
+credential (`a_second_daemon_on_a_running_install_is_refused_and_leaves_the_first_ones_credential`).
+Nothing reads the document yet (shortcut until D11 and D13). C9's `WIRED` gains D1; no scenario arms
+on it alone. D7 is not wired: it is not on R2's line in modules.md.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1042 passed, 0 failed, 2 ignored, both
+named manual lanes: tend-client's isolated daemon and P7's devbox ssh), boundaries, leaks,
+scarf-diff origin/main, traceability (D1 and D7 included, no orphans) and edge-tests. Acceptance (C9)
+on R2: 42 passed, `tracer` armed; the other ten scenarios wait on modules not on main. Mutants on
+D1 (size L): 139, 107 caught, 31 unviable, 1 missed: `parts.rs:26` `&&` to `||` in
+`Hash::try_from`, the equivalent mutant K8.md records (a name that is not a real hash still fails
+its read-back check). R2's changed lines yield no mutants.
+
+**Open.**
+- D7: K8.md asks that R2's line gain D7 (R2 hands `ProcessCpu`, spawns `watch`, supplies the build's
+  commit set for `BuildInfo`). That is a modules.md edit for the main session; until then D7 has no
+  root.
+- D1's `commit -> Result<Revision, CommitFault>`, `opened()` and D7's async `open`/`file` and extra
+  reads differ from their cards (K8.md says why); the cards should be folded.
