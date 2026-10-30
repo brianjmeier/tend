@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use futures::{FutureExt, StreamExt};
+use futures::io::{BufReader, Lines};
+use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::Value;
 use tend_programs::{
-    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, ModelId,
-    ProgramEvent, Route, Running,
+    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program, ProgramEvent,
+    Route, Running, Skill, World,
 };
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tend_world::{Bytes, Exit, FakeWorld, GroupId, Output, PipedProgram, Script};
 
 use crate::launch::{self, GATED_FROM};
-use crate::live::Live;
 
 fn credential() -> BTreeMap<String, String> {
     BTreeMap::from([("TEND_SESSION_TOKEN".to_owned(), "a-session-credential".to_owned())])
@@ -19,6 +19,7 @@ fn credential() -> BTreeMap<String, String> {
 fn plan() -> LaunchPlan {
     LaunchPlan {
         cwd: PathBuf::from("/work"),
+        folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: Route {
@@ -109,14 +110,6 @@ fn tends_tools_reach_claude_code_only_as_the_helpers_stdio_server_whose_credenti
     assert!(launch::env(&plan()).contains(&("TEND_SESSION_TOKEN".to_owned(), "a-session-credential".to_owned())));
 }
 
-// traces: P2 not "any write into the program's own setup (scripts/link-carried-setup.sh)"
-#[test]
-fn skills_go_into_a_plugin_the_launch_names_never_into_the_persons_setup() {
-    let args = launch::args(&plan(), Some(&PathBuf::from("/work/.tend/claude-code"))).unwrap();
-    assert_eq!(args.iter().skip_while(|arg| *arg != "--plugin-dir").nth(1).map(String::as_str), Some("/work/.tend/claude-code"));
-    assert!(!args.iter().any(|arg| arg.contains(".claude/settings") || arg == "--setting-sources"));
-}
-
 #[test]
 fn a_launch_without_a_hook_or_on_another_credential_is_refused_before_anything_runs() {
     let ungated = LaunchPlan { hook: None, ..plan() };
@@ -126,49 +119,93 @@ fn a_launch_without_a_hook_or_on_another_credential_is_refused_before_anything_r
     assert!(matches!(launch::args(&tagged, None), Err(LaunchRefusal::Invalid(_))));
 }
 
-fn launched() -> Launched {
-    Launched { guidance: String::new(), tools_at: launch::TOOLS_AT.to_owned(), mcp: plan().mcp, hook: plan().hook }
+const VERSION: &str = "2.1.312 (Claude Code)\n";
+
+/// Claude Code launched on a fake world: its running half, the lines it was sent, where it says
+/// what it says, and its group.
+struct Played {
+    fake: FakeWorld,
+    running: Box<dyn Running>,
+    sent: Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>,
+    says: Box<dyn AsyncWrite + Send + Unpin>,
+    group: GroupId,
 }
 
-/// A running Claude Code over in-memory pipes: what it was sent, line by line, and where to write
-/// what it says.
-struct Piped {
-    live: Live,
-    sent: tokio::io::Lines<BufReader<tokio::io::DuplexStream>>,
-    says: tokio::io::DuplexStream,
+fn installed(version: &str) -> FakeWorld {
+    let fake = World::fake();
+    fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.processes.script("claude", Script::Runs);
+    let printed = Output { exit: Exit::Code(0), stdout: Bytes::from(version.to_owned()), stderr: Bytes::new() };
+    fake.processes.script_args("claude", ["--version"], Script::Ends(printed));
+    fake
 }
 
-fn piped(code: Option<i32>) -> Piped {
-    let (input, sent) = tokio::io::duplex(1 << 16);
-    let (says, output) = tokio::io::duplex(1 << 16);
-    let live = Live::start(launched(), input, output, async move { code }.boxed());
-    Piped { live, sent: BufReader::new(sent).lines(), says }
+async fn played(plan: LaunchPlan) -> Played {
+    let fake = installed(VERSION);
+    let taken = fake.processes.piped();
+    let running = crate::program(fake.world.clone()).launch(plan).await.unwrap();
+    let PipedProgram { group, sent, says } = taken.await;
+    Played { fake, running, sent: BufReader::new(sent).lines(), says, group }
+}
+
+async fn line(p: &mut Played) -> Value {
+    serde_json::from_str(&p.sent.next().await.unwrap().unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn a_launch_runs_claude_code_in_the_working_folder_on_the_daemons_path_with_the_credential_in_its_environment() {
+    let mut p = played(plan()).await;
+    let started = p.fake.processes.ran().pop().unwrap();
+    assert_eq!((started.program.to_str(), started.cwd.to_str()), (Some("claude"), Some("/work")));
+    assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
+    assert!(started.env.contains(&("TEND_SESSION_TOKEN".to_owned(), "a-session-credential".to_owned())));
+    assert!(matches!(p.running.events().next().await, Some(ProgramEvent::Launched(_))));
+}
+
+#[tokio::test]
+async fn an_old_claude_code_is_refused_before_it_is_started() {
+    let fake = installed("2.1.200 (Claude Code)\n");
+    let refused = crate::program(fake.world.clone()).launch(plan()).await.err();
+    assert!(matches!(&refused, Some(LaunchRefusal::Missing(words)) if words.contains("2.1.295")), "{refused:?}");
+    assert_eq!(fake.processes.ran().len(), 1, "only `claude --version` ran");
+}
+
+// traces: P2 not "any write into the program's own setup (scripts/link-carried-setup.sh)"
+#[tokio::test]
+async fn skills_go_into_a_plugin_in_the_conversations_folder_and_nothing_into_the_working_folder() {
+    let skill = Skill { name: "review".to_owned(), body: "---\nname: review\n---\n".to_owned() };
+    let p = played(LaunchPlan { skills: vec![skill], ..plan() }).await;
+    let read = p.fake.world.files.read(&PathBuf::from("/conversation/claude-code/skills/review/SKILL.md")).await.unwrap();
+    assert_eq!(read, Bytes::from("---\nname: review\n---\n"));
+    assert!(p.fake.world.files.list(&PathBuf::from("/work")).await.is_err(), "the launch wrote into the person's worktree");
+    let args = p.fake.processes.ran().pop().unwrap().args;
+    assert_eq!(args.iter().skip_while(|arg| *arg != "--plugin-dir").nth(1).map(String::as_str), Some("/conversation/claude-code"));
+    assert!(!args.iter().any(|arg| arg.contains(".claude/settings") || arg == "--setting-sources"));
 }
 
 #[tokio::test]
 async fn a_prompt_mid_turn_is_busy_and_a_queue_unsupported_while_a_steer_goes_into_the_turn() {
-    let mut p = piped(Some(0));
-    assert_eq!(p.live.events().next().await, Some(ProgramEvent::Launched(launched())));
-    assert_eq!(p.live.stop().await, Interrupt::NothingRunning);
-    p.live.deliver(Delivery::prompt("go")).await.unwrap();
-    assert_eq!(p.live.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
-    assert_eq!(p.live.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
-    assert_eq!(p.live.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }).await, Err(DeliveryFault::Unsupported(Mode::FollowUp)));
-    p.live.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }).await.unwrap();
-    let words: Vec<Value> = [p.sent.next_line().await, p.sent.next_line().await].map(|line| serde_json::from_str(&line.unwrap().unwrap()).unwrap()).into();
+    let mut p = played(plan()).await;
+    assert!(matches!(p.running.events().next().await, Some(ProgramEvent::Launched(_))));
+    assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
+    p.running.deliver(Delivery::prompt("go")).await.unwrap();
+    assert_eq!(p.running.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
+    assert_eq!(p.running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
+    assert_eq!(p.running.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }).await, Err(DeliveryFault::Unsupported(Mode::FollowUp)));
+    p.running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }).await.unwrap();
+    let words = [line(&mut p).await, line(&mut p).await];
     assert_eq!(words.iter().map(|said| said["message"]["content"][0]["text"].clone()).collect::<Vec<_>>(), ["go", "and this"]);
-    assert_eq!(p.live.stop().await, Interrupt::Accepted);
-    let interrupt: Value = serde_json::from_str(&p.sent.next_line().await.unwrap().unwrap()).unwrap();
-    assert_eq!(interrupt["request"]["subtype"], "interrupt");
+    assert_eq!(p.running.stop().await, Interrupt::Accepted);
+    assert_eq!(line(&mut p).await["request"]["subtype"], "interrupt");
 }
 
 #[tokio::test]
 async fn a_program_whose_output_ends_has_exited_and_takes_nothing_more() {
-    let mut p = piped(Some(3));
-    p.says.shutdown().await.unwrap();
-    drop(p.says);
-    let events: Vec<ProgramEvent> = p.live.events().take(2).collect().await;
+    let mut p = played(plan()).await;
+    p.says.close().await.unwrap();
+    p.fake.processes.end(p.group, Exit::Code(3));
+    let events: Vec<ProgramEvent> = p.running.events().take(2).collect().await;
     assert_eq!(events[1], ProgramEvent::Exited { code: Some(3) });
-    assert_eq!(p.live.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
-    assert_eq!(p.live.stop().await, Interrupt::NothingRunning);
+    assert_eq!(p.running.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
+    assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
 }

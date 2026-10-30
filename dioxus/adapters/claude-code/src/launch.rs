@@ -21,6 +21,10 @@ pub(crate) const DOOR: &str = "claude-code";
 /// Where Claude Code's MCP client puts Tend's tools.
 pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 
+/// What Claude Code gets of the daemon's own environment, beneath the launch's.
+// shortcut: C3's `Env` reads a variable only by name, so only these pass on; pass every one once it lists them (contract request).
+pub(crate) const INHERITED: [&str; 9] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CLAUDE_CONFIG_DIR"];
+
 /// The arguments of a launch, its plugin folder holding the plan's skills when it has any. Every
 /// secret in the plan's environments rides in `env`, never here: `ps` shows arguments to every user.
 pub(crate) fn args(plan: &LaunchPlan, plugins: Option<&Path>) -> Result<Vec<String>, LaunchRefusal> {

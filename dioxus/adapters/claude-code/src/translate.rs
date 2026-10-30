@@ -33,6 +33,7 @@ fn text<'a>(frame: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
 fn system(frame: &Map<String, Value>) -> Vec<ProgramEvent> {
     match text(frame, "subtype") {
         Some("init") => text(frame, "session_id").map(|id| ProgramEvent::Resumable(ResumeToken(id.to_owned()))).into_iter().collect(),
+        Some("status") if text(frame, "status") == Some("compacting") => vec![ProgramEvent::Compacting],
         Some("compact_boundary") => vec![ProgramEvent::SessionReset],
         _ => Vec::new(),
     }
@@ -55,7 +56,7 @@ fn tool_result(block: &Value) -> Option<ProgramEvent> {
     let item = ItemRef(block.get("tool_use_id")?.as_str()?.to_owned());
     let said = words(block.get("content"));
     let errored = block.get("is_error").and_then(Value::as_bool) == Some(true);
-    // shortcut: a hook's refusal is told apart by Claude Code's wording, until a recorded run shows its exact shape.
+    // A hook's refusal reads `PreToolUse:<tool> hook error: <why>` (recorded at 2.1.314).
     let blocked = errored && (said.contains("PreToolUse") || said.contains("onFailure"));
     let outcome = if blocked { ItemOutcome::Blocked { why: said } } else { ItemOutcome::Done };
     Some(ProgramEvent::ItemClosed { item, outcome })

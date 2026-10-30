@@ -5,11 +5,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::channel::{mpsc, oneshot};
 use futures::future::BoxFuture;
+use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{Delivery, DeliveryFault, Interrupt, Launched, Mode, ProgramEvent, Running};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tend_world::{Exit, Piped};
 
 use crate::translate::translate;
 
@@ -19,19 +20,15 @@ pub(crate) struct Live {
     turn: Arc<AtomicBool>,
     gone: Arc<AtomicBool>,
     requests: u64,
-    /// Dropping it ends the reader, and with it the program.
+    /// Dropping it ends the reader, and with it the program's group.
     _alive: oneshot::Sender<()>,
 }
 
 impl Live {
     /// The program's events start with `launched`, then its output as it comes, then `Exited` with
-    /// what `ended` answers once its output ends.
-    pub(crate) fn start(
-        launched: Launched,
-        input: impl AsyncWrite + Send + Unpin + 'static,
-        output: impl AsyncRead + Send + Unpin + 'static,
-        ended: BoxFuture<'static, Option<i32>>,
-    ) -> Live {
+    /// its exit code once its output ends.
+    pub(crate) fn start(launched: Launched, piped: Piped) -> Live {
+        let Piped { mut group, input, output } = piped;
         let (events, heard) = mpsc::unbounded();
         let _ = events.unbounded_send(ProgramEvent::Launched(launched));
         let (alive, mut dropped) = oneshot::channel::<()>();
@@ -43,9 +40,9 @@ impl Live {
             loop {
                 let line = tokio::select! {
                     _ = &mut dropped => return,
-                    line = lines.next_line() => line,
+                    line = lines.next() => line,
                 };
-                let Ok(Some(line)) = line else { break };
+                let Some(Ok(line)) = line else { break };
                 for event in translate(&line) {
                     if event == ProgramEvent::TurnEnded {
                         reading.store(false, Ordering::SeqCst);
@@ -55,10 +52,13 @@ impl Live {
             }
             ending.store(true, Ordering::SeqCst);
             reading.store(false, Ordering::SeqCst);
-            let code = ended.await;
+            let code = match group.wait().await {
+                Exit::Code(code) => Some(code),
+                Exit::Signal(_) | Exit::NotStarted(_) => None,
+            };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        Live { input: Box::new(input), events: heard, turn, gone, requests: 0, _alive: alive }
+        Live { input, events: heard, turn, gone, requests: 0, _alive: alive }
     }
 
     async fn send(&mut self, message: Value) -> std::io::Result<()> {
