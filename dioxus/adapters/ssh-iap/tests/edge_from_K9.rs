@@ -45,6 +45,14 @@ fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
 }
 
+/// The link's credential, the line the near end sends first on every lane, and D10's check of it.
+const CREDENTIAL: &str = "the-links-credential";
+const PROOF: &[u8] = b"the-links-credential\n";
+
+fn proves(said: &[u8]) -> bool {
+    said == CREDENTIAL.as_bytes()
+}
+
 async fn read_exactly(channel: &mut Channel, len: usize) -> Vec<u8> {
     let mut got = Vec::new();
     while got.len() < len {
@@ -59,12 +67,12 @@ async fn a_lane_the_pipe_opens_arrives_at_the_far_ends_as_that_lane_and_carries_
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(FakeWorld::new().world, &at).unwrap();
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
     let ssh = script(dir.path(), "ssh", LOCAL_SSH);
     // The far end's command names its lane on the socket `ends` listens on, as R2's
     // `tend-daemon link <lane>` does through `hand_over`; the pipe appends the lane's name.
     let remote = vec!["/bin/sh".to_owned(), "-c".to_owned(), format!("{{ printf '%s\\n' \"$0\"; exec cat; }} | exec nc -U {}", at.display())];
-    let p = pipe(World::real(), SshConfig { ssh, hosts: BTreeMap::from([(devbox(), "devbox.test".to_owned())]), remote });
+    let p = pipe(World::real(), SshConfig { ssh, hosts: BTreeMap::from([(devbox(), "devbox.test".to_owned())]), remote, credential: CREDENTIAL.to_owned() });
 
     for lane in [Lane::Control, Lane::Streams, Lane::Bulk] {
         let mut home = p.open(&devbox(), lane).await.unwrap();
@@ -85,8 +93,9 @@ async fn a_far_end_whose_connection_drops_ends_its_incoming_for_d10s_serve() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(FakeWorld::new().world, &at).unwrap();
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
     let (mut ssh_in, from) = tokio::io::duplex(64);
+    ssh_in.write_all(PROOF).await.unwrap();
     let (to, _ssh_out) = tokio::io::duplex(64);
     let handing = tokio::spawn({
         let at = at.clone();
@@ -111,8 +120,9 @@ async fn a_far_end_d10_lets_go_of_ends_the_command_that_handed_it_over() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(FakeWorld::new().world, &at).unwrap();
-    let (_ssh_in, from) = tokio::io::duplex(64);
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
+    let (mut ssh_in, from) = tokio::io::duplex(64);
+    ssh_in.write_all(PROOF).await.unwrap();
     let (to, mut ssh_out) = tokio::io::duplex(64);
     let handing = tokio::spawn({
         let at = at.clone();
@@ -151,7 +161,10 @@ fn every_way_gcloud_says_it_needs_a_sign_in_is_signed_out_for_d10() {
 async fn a_machine_with_no_host_is_refused_without_reaching_anything() {
     let dir = tempfile::tempdir().unwrap();
     let ssh = script(dir.path(), "ssh", "#!/bin/sh\nexit 255\n");
-    let p = pipe(World::real(), SshConfig { ssh, hosts: BTreeMap::new(), remote: vec!["tend-daemon".to_owned(), "link".to_owned()] });
+    let p = pipe(
+        World::real(),
+        SshConfig { ssh, hosts: BTreeMap::new(), remote: vec!["tend-daemon".to_owned(), "link".to_owned()], credential: CREDENTIAL.to_owned() },
+    );
 
     let opened = p.open(&devbox(), Lane::Control).await;
 
@@ -163,9 +176,10 @@ async fn a_silent_stranger_on_the_socket_does_not_hold_up_the_lanes_that_connect
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far = ends(FakeWorld::new().world, &at).unwrap();
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
     let _stranger = tokio::net::UnixStream::connect(&at).await.unwrap();
-    let (_ssh_in, from) = tokio::io::duplex(64);
+    let (mut ssh_in, from) = tokio::io::duplex(64);
+    ssh_in.write_all(PROOF).await.unwrap();
     let (to, _ssh_out) = tokio::io::duplex(64);
     let _handing = tokio::spawn({
         let at = at.clone();
@@ -204,7 +218,7 @@ async fn the_lane_socket_is_refused_in_a_folder_others_can_open_and_nothing_is_b
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
     let at = dir.path().join("link.sock");
 
-    let refused = ends(FakeWorld::new().world, &at);
+    let refused = ends(FakeWorld::new().world, &at, proves);
 
     assert!(refused.is_err(), "a lane socket was bound in a folder others can open");
     assert!(!at.exists(), "a refused lane socket was left on disk");
@@ -215,7 +229,7 @@ async fn the_lane_socket_others_cannot_open() {
     let dir = owner_only_folder();
     let at = dir.path().join("link.sock");
 
-    let _far = ends(FakeWorld::new().world, &at).unwrap();
+    let _far = ends(FakeWorld::new().world, &at, proves).unwrap();
     let mode = std::fs::metadata(&at).unwrap().permissions().mode();
 
     assert_eq!(mode & 0o077, 0, "the lane socket is open to others: {mode:o}");
@@ -226,7 +240,7 @@ async fn a_client_that_never_names_its_lane_is_dropped_at_the_name_deadline() {
     let w = FakeWorld::new();
     let dir = owner_only_folder();
     let at = dir.path().join("link.sock");
-    let _far = ends(w.world.clone(), &at).unwrap();
+    let _far = ends(w.world.clone(), &at, proves).unwrap();
     let silent = UnixStream::connect(&at).await.unwrap();
     let mut turns = 0;
     while w.clock.sleeping() == 0 {
@@ -246,7 +260,7 @@ async fn a_client_that_never_names_its_lane_is_dropped_at_the_name_deadline() {
 async fn a_client_that_sends_more_than_a_lane_name_is_dropped_without_waiting_for_the_deadline() {
     let dir = owner_only_folder();
     let at = dir.path().join("link.sock");
-    let _far = ends(FakeWorld::new().world, &at).unwrap();
+    let _far = ends(FakeWorld::new().world, &at, proves).unwrap();
     let mut stranger = UnixStream::connect(&at).await.unwrap();
 
     stranger.write_all(b"controlcontrolcontrolcontrol").await.unwrap();

@@ -20,14 +20,27 @@ fn ssh(dir: &Path, body: &str) -> SshConfig {
     let log = dir.join("ssh.log");
     std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n{body}\n", log.display())).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    SshConfig { ssh: program, hosts: BTreeMap::from([(devbox(), "devbox-iap".to_owned())]), remote: vec!["tend-daemon".into(), "link".into()] }
+    SshConfig {
+        ssh: program,
+        hosts: BTreeMap::from([(devbox(), "devbox-iap".to_owned())]),
+        remote: vec!["tend-daemon".into(), "link".into()],
+        credential: CREDENTIAL.into(),
+    }
+}
+
+/// The link's credential in these tests, and the check D10 makes against it.
+const CREDENTIAL: &str = "the-links-credential";
+
+fn proves(said: &[u8]) -> bool {
+    said == CREDENTIAL.as_bytes()
 }
 
 fn ran(dir: &Path) -> Vec<String> {
     std::fs::read_to_string(dir.join("ssh.log")).unwrap_or_default().lines().map(str::to_owned).collect()
 }
 
-const ECHO: &str = "printf 'tend-ready\\n'; exec cat";
+/// A far end that takes the credential line and echoes everything after it.
+const ECHO: &str = "printf 'tend-ready\\n'; read -r _; exec cat";
 const SIGNED_OUT: &str = "ERROR: (gcloud.compute.start-iap-tunnel) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution.";
 
 #[tokio::test(flavor = "multi_thread")]
@@ -153,7 +166,8 @@ async fn manual_lane_the_ssh_pipe_passes_the_contract_against_the_devbox() {
     let cfg = SshConfig {
         ssh: PathBuf::from("/usr/bin/ssh"),
         hosts: BTreeMap::from([(devbox(), host)]),
-        remote: vec!["/bin/sh".into(), "-c".into(), "exec cat".into(), "echo".into()],
+        remote: vec!["/bin/sh".into(), "-c".into(), "read -r _; exec cat".into(), "echo".into()],
+        credential: "manual-lane".into(),
     };
     let p = pipe(w.clone(), cfg);
 
@@ -166,8 +180,9 @@ struct FarEnd {
     stdout: tokio::io::DuplexStream,
 }
 
-fn hand(at: &Path, lane: Lane) -> FarEnd {
-    let (stdin, from) = tokio::io::duplex(1024);
+async fn hand(at: &Path, lane: Lane) -> FarEnd {
+    let (mut stdin, from) = tokio::io::duplex(1024);
+    stdin.write_all(format!("{CREDENTIAL}\n").as_bytes()).await.unwrap();
     let (to, stdout) = tokio::io::duplex(1024);
     let at = at.to_owned();
     tokio::spawn(async move { hand_over(&at, lane, from, to).await });
@@ -179,10 +194,10 @@ async fn each_lane_handed_over_reaches_the_daemon_as_a_far_end_with_its_lane_bot
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
+    let mut far_ends = ends(FakeWorld::new().world, &at, proves).unwrap();
 
     for lane in [Lane::Control, Lane::Streams, Lane::Bulk] {
-        let mut far = hand(&at, lane);
+        let mut far = hand(&at, lane).await;
         let (got, mut channel) = far_ends.next().await.unwrap();
         assert_eq!(got, lane);
 
@@ -203,11 +218,11 @@ async fn a_connection_that_names_no_lane_never_reaches_the_daemon() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
+    let mut far_ends = ends(FakeWorld::new().world, &at, proves).unwrap();
 
     let mut stranger = tokio::net::UnixStream::connect(&at).await.unwrap();
     stranger.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
-    let _far = hand(&at, Lane::Bulk);
+    let _far = hand(&at, Lane::Bulk).await;
 
     assert_eq!(far_ends.next().await.unwrap().0, Lane::Bulk);
 }
@@ -217,14 +232,14 @@ async fn ends_replaces_an_earlier_daemons_socket_but_never_another_file() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    drop(ends(FakeWorld::new().world, &at).unwrap());
-    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
-    let _far = hand(&at, Lane::Control);
+    drop(ends(FakeWorld::new().world, &at, proves).unwrap());
+    let mut far_ends = ends(FakeWorld::new().world, &at, proves).unwrap();
+    let _far = hand(&at, Lane::Control).await;
     assert_eq!(far_ends.next().await.unwrap().0, Lane::Control);
 
     let file = dir.path().join("notes.txt");
     std::fs::write(&file, "kept").unwrap();
-    assert!(ends(FakeWorld::new().world, &file).is_err());
+    assert!(ends(FakeWorld::new().world, &file, proves).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "kept");
 }
 
@@ -239,8 +254,8 @@ async fn the_lane_socket_is_owner_only_and_only_inside_an_owner_only_folder() {
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
     }
 
-    let _far_ends = ends(FakeWorld::new().world, &own.join("link.sock")).unwrap();
-    let refused = ends(FakeWorld::new().world, &shared.join("link.sock")).err().unwrap();
+    let _far_ends = ends(FakeWorld::new().world, &own.join("link.sock"), proves).unwrap();
+    let refused = ends(FakeWorld::new().world, &shared.join("link.sock"), proves).err().unwrap();
 
     assert_eq!(std::fs::metadata(own.join("link.sock")).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
@@ -260,12 +275,12 @@ async fn a_silent_client_holds_up_no_later_lane_and_is_dropped_once_the_name_wai
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
     let w = FakeWorld::new();
-    let mut far_ends = ends(w.world.clone(), &at).unwrap();
+    let mut far_ends = ends(w.world.clone(), &at, proves).unwrap();
     let mut silent = tokio::net::UnixStream::connect(&at).await.unwrap();
     let mut slow = tokio::net::UnixStream::connect(&at).await.unwrap();
     slow.write_all(b"con").await.unwrap();
 
-    let _far = hand(&at, Lane::Streams);
+    let _far = hand(&at, Lane::Streams).await;
     let first = far_ends.next().await.unwrap().0;
     w.clock.advance(tend_ssh_iap::NAME_WAIT);
 
@@ -279,14 +294,86 @@ async fn a_name_longer_than_any_lane_is_dropped_at_its_bound_without_waiting() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let at = dir.path().join("link.sock");
-    let mut far_ends = ends(FakeWorld::new().world, &at).unwrap();
+    let mut far_ends = ends(FakeWorld::new().world, &at, proves).unwrap();
     let mut flood = tokio::net::UnixStream::connect(&at).await.unwrap();
     flood.write_all(&[b'c'; 64]).await.unwrap();
 
-    let _far = hand(&at, Lane::Control);
+    let _far = hand(&at, Lane::Control).await;
 
     assert_eq!(far_ends.next().await.unwrap().0, Lane::Control);
     assert!(dropped(&mut flood).await);
+}
+
+// traces: P7 keep "`ends` hands out a far end only after the lane's credential check (D10) passes; the lane name alone opens nothing."
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lane_named_without_the_links_credential_opens_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let at = dir.path().join("link.sock");
+    let w = FakeWorld::new();
+    let mut far_ends = ends(w.world.clone(), &at, proves).unwrap();
+    let mut wrong = tokio::net::UnixStream::connect(&at).await.unwrap();
+    wrong.write_all(b"control\nnot-the-credential\n").await.unwrap();
+    let mut named_only = tokio::net::UnixStream::connect(&at).await.unwrap();
+    named_only.write_all(b"control\n").await.unwrap();
+
+    let _far = hand(&at, Lane::Bulk).await;
+    let first = far_ends.next().await.unwrap().0;
+    let wrong_dropped = dropped(&mut wrong).await;
+    w.clock.advance(tend_ssh_iap::NAME_WAIT);
+
+    assert_eq!(first, Lane::Bulk, "only the lane that proved the credential arrives");
+    assert!(wrong_dropped, "a wrong credential is dropped without waiting");
+    assert!(dropped(&mut named_only).await, "a lane name alone is dropped at the deadline");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_credential_longer_than_any_the_link_carries_is_dropped_at_its_bound_without_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let at = dir.path().join("link.sock");
+    let _far_ends = ends(FakeWorld::new().world, &at, |_: &[u8]| true).unwrap();
+    let mut flood = tokio::net::UnixStream::connect(&at).await.unwrap();
+    flood.write_all(b"control\n").await.unwrap();
+    flood.write_all(&vec![b'x'; tend_ssh_iap::CREDENTIAL_MOST + 1]).await.unwrap();
+
+    assert!(dropped(&mut flood).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pipe_sends_the_credential_on_the_lane_and_never_on_sshs_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = FakeWorld::new();
+    let heard = dir.path().join("heard");
+    let body = format!("printf 'tend-ready\\n'; read -r said; printf '%s' \"$said\" > '{}'; exec cat", heard.display());
+    let p = pipe(w.world.clone(), ssh(dir.path(), &body));
+
+    let mut control = p.open(&devbox(), Lane::Control).await.unwrap();
+    control.outgoing.send(Bytes::from_static(b"ping\n")).await.unwrap();
+
+    assert_eq!(&control.incoming.next().await.unwrap()[..], b"ping\n");
+    assert_eq!(std::fs::read_to_string(&heard).unwrap(), CREDENTIAL);
+    assert!(ran(dir.path()).iter().all(|args| !args.contains(CREDENTIAL)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_credential_that_is_not_one_short_line_is_refused_without_running_ssh() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = FakeWorld::new();
+    for credential in ["two\nlines".to_owned(), "x".repeat(tend_ssh_iap::CREDENTIAL_MOST + 1), String::new()] {
+        let mut cfg = ssh(dir.path(), ECHO);
+        cfg.credential = credential;
+        let p = pipe(w.world.clone(), cfg);
+
+        assert!(matches!(p.open(&devbox(), Lane::Control).await.err(), Some(LinkFault::Refused(_))));
+    }
+    assert!(ran(dir.path()).is_empty());
+}
+
+#[test]
+fn a_configs_debug_never_shows_the_credential() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!format!("{:?}", ssh(dir.path(), ECHO)).contains(CREDENTIAL));
 }
 
 #[tokio::test(flavor = "multi_thread")]

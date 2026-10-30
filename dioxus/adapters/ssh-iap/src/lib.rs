@@ -9,6 +9,7 @@ use std::io;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures::stream::BoxStream;
@@ -31,8 +32,12 @@ pub const NAME_WAIT: Duration = Duration::from_secs(5);
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 /// The longest lane name and its newline.
 const NAME_MOST: usize = "control\n".len();
+/// D10's check of the credential a lane sends.
+type Proves = dyn Fn(&[u8]) -> bool + Send + Sync;
+/// The longest link credential a lane carries.
+pub const CREDENTIAL_MOST: usize = 256;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SshConfig {
     /// The `ssh` program.
     pub ssh: PathBuf,
@@ -40,6 +45,15 @@ pub struct SshConfig {
     pub hosts: BTreeMap<MachineId, String>,
     /// The far end's command; the lane's name is its last argument.
     pub remote: Vec<String>,
+    /// The link's credential (D10's), sent as the first line on every lane once the far end is
+    /// ready; one line of at most `CREDENTIAL_MOST` bytes.
+    pub credential: String,
+}
+
+impl std::fmt::Debug for SshConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SshConfig").field("ssh", &self.ssh).field("hosts", &self.hosts).field("remote", &self.remote).finish_non_exhaustive()
+    }
 }
 
 pub fn pipe(w: World, cfg: SshConfig) -> impl Pipe {
@@ -113,6 +127,10 @@ impl SshPipe {
 
     async fn dial(&self, m: &MachineId, lane: Lane) -> Result<Channel, LinkFault> {
         let alias = self.cfg.hosts.get(m).filter(|alias| valid_alias(alias)).ok_or_else(|| LinkFault::Refused(format!("{m} has no ssh host")))?;
+        let credential = &self.cfg.credential;
+        if credential.is_empty() || credential.len() > CREDENTIAL_MOST || credential.contains('\n') {
+            return Err(LinkFault::Refused("the link's credential is not one line a lane carries".into()));
+        }
         let mut child = self.command(alias, lane).spawn().map_err(|error| LinkFault::Refused(format!("ssh could not start: {error}")))?;
         let (Some(mut stdout), Some(stdin), Some(mut stderr)) = (child.stdout.take(), child.stdin.take(), child.stderr.take()) else {
             return Err(LinkFault::Refused("ssh started without its pipes".into()));
@@ -138,7 +156,9 @@ impl SshPipe {
         }
         // ssh's own words after the start are nobody's; a full stderr pipe would stall it.
         tokio::spawn(async move { tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await });
-        Ok(Channel { incoming: chunks(stdout, child), outgoing: Box::new(Writes(stdin)) })
+        let mut outgoing = Writes(stdin);
+        outgoing.send(Bytes::from(format!("{credential}\n"))).await?;
+        Ok(Channel { incoming: chunks(stdout, child), outgoing: Box::new(outgoing) })
     }
 }
 
@@ -185,13 +205,16 @@ impl<W: AsyncWrite + Send + Unpin> Outgoing for Writes<W> {
 }
 
 /// The daemon's side on the machine reached: every connection `hand_over` makes at `at` arrives as
-/// a channel with its lane. The socket is the owner's alone, in a folder that is the daemon's user's
-/// alone; a connection from another user, or one that does not name a lane within `NAME_WAIT`, is
-/// dropped. A socket left at `at` by an earlier daemon is replaced; any other file there is not.
+/// a channel with its lane, once the link's credential it sends next is one `proves` (D10's check)
+/// accepts. The socket is the owner's alone, in a folder that is the daemon's user's alone; a
+/// connection from another user, or one that does not name a lane and prove the credential within
+/// `NAME_WAIT`, is dropped. A socket left at `at` by an earlier daemon is replaced; any other file
+/// there is not.
 ///
 /// # Errors
 /// When `at`'s folder is not this user's alone, or nothing can listen at `at`.
-pub fn ends(w: World, at: &Path) -> io::Result<FarEnds> {
+pub fn ends(w: World, at: &Path, proves: impl Fn(&[u8]) -> bool + Send + Sync + 'static) -> io::Result<FarEnds> {
+    let proves: Arc<Proves> = Arc::new(proves);
     use std::os::unix::fs::FileTypeExt;
     let own = std::fs::metadata(at.parent().unwrap_or(Path::new(".")))
         .ok()
@@ -217,9 +240,9 @@ pub fn ends(w: World, at: &Path) -> io::Result<FarEnds> {
                 continue;
             };
             let deadline = w.clock.now() + NAME_WAIT;
-            let (w, named_ends) = (w.clone(), named_ends.clone());
+            let (w, named_ends, proves) = (w.clone(), named_ends.clone(), proves.clone());
             tokio::spawn(async move {
-                if let Some(end) = named(&w, stream, own, deadline).await {
+                if let Some(end) = named(&w, stream, own, deadline, &*proves).await {
                     // Nobody takes it once `FarEnds` is dropped; the connection goes with it.
                     let _ = named_ends.send(end).await;
                 }
@@ -229,31 +252,41 @@ pub fn ends(w: World, at: &Path) -> io::Result<FarEnds> {
     Ok(futures::stream::unfold(arrived, |mut arrived| async move { Some((arrived.recv().await?, arrived)) }).boxed())
 }
 
-/// The lane `stream` names, when its peer is `own` user and it names one by `deadline`.
-async fn named(w: &World, stream: UnixStream, own: u32, deadline: Instant) -> Option<(Lane, Channel)> {
+/// The lane `stream` names, when its peer is `own` user and by `deadline` it names one and sends a
+/// credential `proves` accepts.
+async fn named(w: &World, stream: UnixStream, own: u32, deadline: Instant, proves: &Proves) -> Option<(Lane, Channel)> {
     if stream.peer_cred().ok()?.uid() != own {
         return None;
     }
     let (mut read, write) = stream.into_split();
-    let mut name = Vec::with_capacity(NAME_MOST);
     let reading = async {
-        let mut byte = [0u8; 1];
-        while !name.ends_with(b"\n") && name.len() < NAME_MOST {
-            (read.read(&mut byte).await.ok()? == 1).then_some(())?;
-            name.push(byte[0]);
-        }
-        Some(())
+        let lane = lane_named(std::str::from_utf8(&line(&mut read, NAME_MOST).await?).ok()?)?;
+        proves(&line(&mut read, CREDENTIAL_MOST + 1).await?).then_some(lane)
     };
-    tokio::select! {
-        read = reading => read?,
+    let lane = tokio::select! {
+        lane = reading => lane?,
         () = w.timers.sleep_until(deadline) => return None,
-    }
-    let lane = lane_named(std::str::from_utf8(name.strip_suffix(b"\n")?).ok()?)?;
+    };
     Some((lane, Channel { incoming: chunks(read, ()), outgoing: Box::new(Writes(write)) }))
 }
 
+/// The next line `from` sends, without its newline, when it ends within `most` bytes.
+async fn line(from: &mut (impl AsyncRead + Unpin), most: usize) -> Option<Vec<u8>> {
+    let mut said = Vec::with_capacity(most);
+    let mut byte = [0u8; 1];
+    while said.len() < most {
+        (from.read(&mut byte).await.ok()? == 1).then_some(())?;
+        if byte[0] == b'\n' {
+            return Some(said);
+        }
+        said.push(byte[0]);
+    }
+    None
+}
+
 /// The far end's command for one lane: connects to the daemon's `ends` at `at`, names `lane`, then
-/// carries `from` to the daemon and the daemon's bytes to `to`. It ends when the daemon lets go; `from`
+/// carries `from` (first the link's credential the near end sent, then the lane's bytes) to the
+/// daemon and the daemon's bytes to `to`. It ends when the daemon lets go; `from`
 /// ending first leaves the daemon's answers flowing until then.
 ///
 /// # Errors
@@ -289,13 +322,13 @@ mod tests {
         let w = tend_world::FakeWorld::new();
         let (ours, mut client) = UnixStream::pair().unwrap();
         let theirs = ours.peer_cred().unwrap().uid() + 1;
-        client.write_all(b"control\n").await.unwrap();
+        client.write_all(b"control\nproof\n").await.unwrap();
 
         let (stranger, mut other) = UnixStream::pair().unwrap();
-        other.write_all(b"control\n").await.unwrap();
+        other.write_all(b"control\nproof\n").await.unwrap();
         let own = stranger.peer_cred().unwrap().uid();
 
-        assert!(named(&w.world, ours, theirs, w.world.clock.now() + NAME_WAIT).await.is_none());
-        assert!(named(&w.world, stranger, own, w.world.clock.now() + NAME_WAIT).await.is_some());
+        assert!(named(&w.world, ours, theirs, w.world.clock.now() + NAME_WAIT, &|_: &[u8]| true).await.is_none());
+        assert!(named(&w.world, stranger, own, w.world.clock.now() + NAME_WAIT, &|_: &[u8]| true).await.is_some());
     }
 }

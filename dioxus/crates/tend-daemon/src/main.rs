@@ -108,7 +108,8 @@ fn far_ends(world: World, at: &Path) -> std::io::Result<FarEnds> {
     let folder = at.parent().ok_or_else(|| std::io::Error::other(format!("{} has no folder", at.display())))?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-    tend_ssh_iap::ends(world, at)
+    // shortcut: no lane proves itself until D10 gives R2 the link's credential to check against.
+    tend_ssh_iap::ends(world, at, |_: &[u8]| false)
 }
 
 /// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands.
