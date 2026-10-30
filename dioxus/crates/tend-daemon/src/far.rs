@@ -9,7 +9,7 @@ use std::sync::Arc;
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::Value;
-use tend_link::{BoxFuture, Frame, Request, Revision, Served};
+use tend_link::{BoxFuture, Frame, MachineId, Request, Revision, Served};
 use tend_serve::Snapshot;
 use tend_wire::Procedure;
 use tend_wire::r#gen::sessions as wire;
@@ -23,7 +23,9 @@ pub(crate) struct Forwarded {
 }
 
 impl Served for Forwarded {
-    fn call(&self, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    // shortcut: the verbs take no hand yet, so `_by` reaches none of them, until D11's verbs take
+    // the caller and a forwarded call runs as that machine's hand.
+    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let s = self.sessions.clone();
         async move {
             match r.procedure.as_str() {

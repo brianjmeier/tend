@@ -70,7 +70,7 @@ impl Desk {
 }
 
 impl Served for Desk {
-    fn call(&self, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let desk = self.clone();
         async move {
             desk.0.started.lock().unwrap().push(r.procedure.clone());
@@ -93,7 +93,7 @@ impl Served for Desk {
 
 /// A machine whose daemon answers through D10's far end.
 fn served(pipe: &FakePipe, m: &MachineId, desk: &Desk) {
-    tokio::spawn(serve(pipe.serve(m), Arc::new(desk.clone())));
+    tokio::spawn(serve(pipe.serve(m), machine("home"), Arc::new(desk.clone())));
 }
 
 /// Mail and asks each hold the link from their own tasks: a call must run from a spawned task.

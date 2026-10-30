@@ -20,6 +20,11 @@ fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
 }
 
+/// The machine whose link reaches the devbox.
+fn laptop() -> MachineId {
+    MachineId::parse("laptop").unwrap()
+}
+
 fn ask(procedure: &str) -> Request {
     Request { procedure: procedure.to_owned(), input: json!({ "n": 1 }) }
 }
@@ -35,7 +40,7 @@ struct Machine {
 }
 
 impl Served for Machine {
-    fn call(&self, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         self.runs.fetch_add(1, Ordering::SeqCst);
         let gate = self.gate.lock().unwrap().clone();
         async move {
@@ -91,7 +96,7 @@ fn wire(machine: Machine, ends: impl FnOnce(&FakePipe) -> FarEnds) -> Wired {
     let fw = World::fake();
     let pipe = FakePipe::default();
     let machine = Arc::new(machine);
-    tokio::spawn(serve(ends(&pipe), machine.clone()));
+    tokio::spawn(serve(ends(&pipe), laptop(), machine.clone()));
     let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
     Wired { fw, pipe, machine, link }
 }
@@ -238,7 +243,7 @@ impl Drop for Watched {
 struct Quiet(Arc<AtomicUsize>);
 
 impl Served for Quiet {
-    fn call(&self, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         async move { Ok(json!({ "ran": r.procedure })) }.boxed()
     }
 
@@ -258,7 +263,7 @@ async fn a_quiet_streams_lane_the_near_end_lets_go_of_is_let_go_on_the_far_end_t
     let fw = World::fake();
     let pipe = FakePipe::default();
     let dropped = Arc::new(AtomicUsize::new(0));
-    tokio::spawn(serve(pipe.serve(&devbox()), Arc::new(Quiet(dropped.clone()))));
+    tokio::spawn(serve(pipe.serve(&devbox()), laptop(), Arc::new(Quiet(dropped.clone()))));
     let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
     let mut frames = link.stream(Revision(0));
     assert!(frames.next().now_or_never().is_none());
@@ -275,7 +280,7 @@ async fn stopping_the_far_end_lets_go_of_every_connection_p7_handed_it() {
     let fw = World::fake();
     let pipe = FakePipe::default();
     let machine = Arc::new(Machine::default());
-    let serving = tokio::spawn(serve(pipe.serve(&devbox()), machine.clone()));
+    let serving = tokio::spawn(serve(pipe.serve(&devbox()), laptop(), machine.clone()));
     let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
     settle(&fw.clock, Duration::from_secs(5), link.request(ask("before"))).await.unwrap();
 

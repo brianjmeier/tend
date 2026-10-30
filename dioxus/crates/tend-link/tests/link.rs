@@ -2,6 +2,7 @@
 //! D10: one link per machine over `FakePipe`, with the far end served by `tend_link::serve` (or, to
 //! count probes, read line by line), on a manual clock.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use futures::future::{BoxFuture, join_all};
 use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
-use tend_link::{Channel, DEADLINE, FakePipe, Frame, Lane, Link, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
+use tend_link::{Bytes, Channel, DEADLINE, FakePipe, Frame, Lane, Link, LinkCredential, LinkFault, MachineId, PROBE_WAIT, Request, Revision, Served, serve};
 use tend_wire::next::{LinkState, MachineFault, MachineReason};
 use tend_world::FakeWorld;
 use tokio::sync::{Notify, watch};
@@ -19,8 +20,14 @@ fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
 }
 
+/// The machine whose links reach the devbox.
+fn laptop() -> MachineId {
+    MachineId::parse("laptop").unwrap()
+}
+
 /// The machine at the far end: `echo` answers its input, `slow` never answers, `once` runs when the
-/// test lets it and counts its runs, `refuse` refuses; frames are what `board` holds past `from`.
+/// test lets it and counts its runs, `count` counts its runs and answers how many, `whose` answers
+/// the machine whose hand the call is, `refuse` refuses; frames are what `board` holds past `from`.
 #[derive(Clone)]
 struct Remote {
     runs: Arc<Mutex<u32>>,
@@ -40,11 +47,18 @@ impl Remote {
 }
 
 impl Served for Remote {
-    fn call(&self, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let remote = self.clone();
+        let by = by.clone();
         async move {
             match r.procedure.as_str() {
                 "echo" => Ok(r.input),
+                "whose" => Ok(json!(by.as_str())),
+                "count" => {
+                    let mut runs = remote.runs.lock().unwrap();
+                    *runs += 1;
+                    Ok(json!(*runs))
+                }
                 "once" => {
                     *remote.runs.lock().unwrap() += 1;
                     remote.go.notified().await;
@@ -90,7 +104,7 @@ impl Bench {
         let w = FakeWorld::new();
         let pipe = FakePipe::default();
         let remote = Remote::new();
-        let serving = tokio::spawn(serve(pipe.serve(&devbox()), Arc::new(remote.clone())));
+        let serving = tokio::spawn(serve(pipe.serve(&devbox()), laptop(), Arc::new(remote.clone())));
         let link = Link::start(devbox(), Arc::new(pipe.clone()), w.world.clone());
         let bench = Bench { w, pipe, remote, link, serving };
         bench.until(|b| *b.link.state().borrow() == LinkState::Connected).await;
@@ -378,4 +392,74 @@ async fn stopping_the_far_end_lets_go_of_its_streams_and_answers_no_call_in_flig
 
     assert_eq!(b.remote.board.receiver_count(), 0, "a stopped far end follows no board");
     assert!(answered.is_err(), "a stopped far end answers nothing: {answered:?}");
+}
+
+// traces: D10 keep "A lane is served only after it proves the link's credential"
+// traces: D10 keep "compared in constant time before any channel is handed out"
+// traces: D10 keep "a peer of the same user that cannot prove it (a session's process) is dropped"
+#[test]
+fn a_lane_proves_the_link_only_with_that_links_whole_credential() {
+    let w = FakeWorld::new();
+    let (ours, theirs) = (LinkCredential::mint(&w.world), LinkCredential::mint(&w.world));
+    let line = ours.line();
+
+    assert!(ours.proves(line.as_bytes()));
+    assert!(!ours.proves(theirs.line().as_bytes()), "another link's credential proved this one");
+    assert!(!ours.proves(&line.as_bytes()[..line.len() - 1]), "a credential cut short proved the link");
+    assert!(!ours.proves(format!("{line}0").as_bytes()), "a credential with more after it proved the link");
+    assert!(!ours.proves(b""), "a lane that said nothing proved the link");
+    assert!(!ours.proves(line.to_uppercase().as_bytes()), "a credential spelled another way proved the link");
+}
+
+// traces: D10 keep "one per daemon start, kept in memory on both ends and carried over the ssh channel"
+#[test]
+fn each_start_draws_its_own_credential_and_its_line_is_one_line_a_lane_carries() {
+    let w = FakeWorld::new();
+    let (first, second) = (LinkCredential::mint(&w.world), LinkCredential::mint(&w.world));
+
+    assert_ne!(first.line(), second.line(), "two starts drew the same credential");
+    assert_eq!(first.line(), first.clone().line(), "both ends of one link hold the same credential");
+    assert!(first.line().len() <= 256 && first.line().bytes().all(|byte| byte.is_ascii_hexdigit()), "the line is not one ssh-iap carries: {}", first.line());
+}
+
+// traces: D10 keep "never written to a file a session can read"
+#[tokio::test]
+async fn the_links_credential_is_written_nowhere_a_session_can_read() {
+    let w = FakeWorld::new();
+    w.world.files.write_private(Path::new("/home/notes"), Bytes::from_static(b"kept")).await.unwrap();
+
+    let credential = LinkCredential::mint(&w.world);
+
+    assert_eq!(format!("{credential:?}"), "LinkCredential(..)", "a credential printed would reach a log a session reads");
+    assert_eq!(w.world.files.list(Path::new("/home")).await.unwrap(), vec![PathBuf::from("/home/notes")], "minting the credential wrote a file");
+}
+
+// traces: D10 keep "A call's id counts once per authenticated link, never across links"
+#[tokio::test]
+async fn a_calls_id_counts_once_per_authenticated_link_never_across_links() {
+    let pipe = FakePipe::default();
+    let remote = Remote::new();
+    let mut links = Vec::new();
+    for (at, from) in [(devbox(), laptop()), (MachineId::parse("devbox-two").unwrap(), MachineId::parse("phone").unwrap())] {
+        // Each link's own world mints the same request ids, so both calls go out as `id-1`.
+        let w = FakeWorld::new();
+        tokio::spawn(serve(pipe.serve(&at), from, Arc::new(remote.clone())));
+        links.push(Link::start(at, Arc::new(pipe.clone()), w.world.clone()));
+    }
+
+    let first = links[0].request(ask("count", json!({}))).await;
+    let second = links[1].request(ask("count", json!({}))).await;
+
+    assert_eq!((first, second), (Ok(json!(1)), Ok(json!(2))), "a call under the same id on another link was answered from the first link's run");
+}
+
+// traces: D10 keep "A forwarded call acts as the machine that sent it, never as the person"
+// traces: D10 keep "only what the person did on that machine, as that machine's daemon vouches over the authenticated link, counts as the person"
+#[tokio::test]
+async fn a_forwarded_call_reaches_the_verb_as_the_hand_of_the_machine_whose_link_it_came_over() {
+    let b = Bench::up().await;
+
+    let whose = b.link.request(ask("whose", json!({ "by": "person", "as": "app" }))).await;
+
+    assert_eq!(whose, Ok(json!("laptop")), "the call's own input chose whose hand it is");
 }

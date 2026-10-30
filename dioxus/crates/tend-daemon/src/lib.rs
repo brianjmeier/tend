@@ -196,7 +196,9 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
         None => {}
     }
     let ends = (parts.far)().map_err(ComposeFault::Lanes)?;
-    let far = tokio::spawn(tend_link::serve(ends, Arc::new(far::Forwarded { sessions })));
+    // shortcut: the lanes are the home machine's, until D16 names the machine that starts this daemon.
+    let home = MachineId::parse("home").map_err(|error| ComposeFault::Lanes(std::io::Error::other(error)))?;
+    let far = tokio::spawn(tend_link::serve(ends, home, Arc::new(far::Forwarded { sessions })));
     Ok(Daemon { serving: tokio::spawn(serving), far, files, credential, _state: state })
 }
 

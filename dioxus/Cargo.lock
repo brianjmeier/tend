@@ -6035,6 +6035,7 @@ dependencies = [
  "futures",
  "serde",
  "serde_json",
+ "subtle",
  "tend-wire",
  "tend-world",
  "tokio",

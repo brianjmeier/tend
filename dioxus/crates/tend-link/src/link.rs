@@ -4,10 +4,15 @@
 //! when a connection drops is sent again on the next one and the far end (`serve`) runs it once.
 //! Streams resume from the last revision they delivered. Request ids live here and nowhere else.
 //!
+//! The link's credential is D10's: the pipe carries its line on every lane and the machine reached
+//! checks it with `LinkCredential::proves` before it hands the lane to `serve` (P7's `ends`). `serve`
+//! answers one authenticated link, every call as the hand of the machine at its other end.
+//!
 //! Every message is one JSON line on a lane's channel; the shapes are a contract between two builds.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
+use std::fmt;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -19,6 +24,7 @@ use futures::{FutureExt, StreamExt};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use subtle::ConstantTimeEq;
 use tend_wire::next::{LinkState, MachineFault, MachineReason};
 use tend_world::{At, Instant};
 use tokio::sync::watch;
@@ -51,6 +57,37 @@ pub struct Request {
 pub struct Frame {
     pub revision: Revision,
     pub body: Value,
+}
+
+/// The link's credential: drawn once per daemon start and held in memory on both ends, never in a
+/// file or on a command line. The near end's pipe sends its `line` first on every lane, over the
+/// lane itself; the far end hands a lane on only once `proves` accepts what it sent.
+#[derive(Clone)]
+pub struct LinkCredential(String);
+
+impl LinkCredential {
+    /// 32 bytes from the world's randomness, as 64 lowercase hex digits.
+    pub fn mint(w: &World) -> LinkCredential {
+        let mut secret = [0u8; 32];
+        w.random.fill(&mut secret);
+        LinkCredential(secret.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    /// The line a lane carries, without its newline (P7's `SshConfig.credential`).
+    pub fn line(&self) -> &str {
+        &self.0
+    }
+
+    /// Whether `said` is this credential's line, compared in constant time.
+    pub fn proves(&self, said: &[u8]) -> bool {
+        self.0.as_bytes().ct_eq(said).into()
+    }
+}
+
+impl fmt::Debug for LinkCredential {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("LinkCredential(..)")
+    }
 }
 
 impl From<LinkFault> for MachineReason {
@@ -370,7 +407,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What a machine does for the links to it: runs calls (a refusal in its own words) and streams the
 /// frames past a revision.
 pub trait Served: Send + Sync + 'static {
-    fn call(&self, r: Request) -> BoxFuture<'static, Result<Value, String>>;
+    /// Runs `r` as the hand of the machine `by`, at the link's other end; a forwarded call never
+    /// acts as the person.
+    fn call(&self, by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>>;
     fn frames(&self, from: Revision) -> BoxStream<'static, Frame>;
 }
 
@@ -385,16 +424,18 @@ struct Calls {
     done: VecDeque<String>,
 }
 
-/// The far end of every link to this machine: `ends` are the channels opened to it, each with its
-/// lane. A call sent again under an id it has seen is answered from the run already under way or
-/// done, never run twice. Every lane runs inside this future: dropping it lets go of them all.
-pub async fn serve(ends: FarEnds, served: Arc<dyn Served>) {
+/// The far end of one authenticated link to this machine, from the machine `from`: `ends` are its
+/// channels, each with its lane, each proved before it was handed on. A call sent again on this link
+/// under an id it has seen is answered from the run already under way or done, never run twice; ids
+/// on another link are that link's own. Every lane runs inside this future: dropping it lets go of
+/// them all.
+pub async fn serve(ends: FarEnds, from: MachineId, served: Arc<dyn Served>) {
     let calls = Arc::new(Mutex::new(Calls::default()));
     ends.for_each_concurrent(None, |(lane, channel)| {
-        let (served, calls) = (served.clone(), calls.clone());
+        let (from, served, calls) = (from.clone(), served.clone(), calls.clone());
         async move {
             match lane {
-                Lane::Control => control(channel, served, calls).await,
+                Lane::Control => control(channel, from, served, calls).await,
                 Lane::Streams => frames(channel, served).await,
                 Lane::Bulk => {}
             }
@@ -405,7 +446,7 @@ pub async fn serve(ends: FarEnds, served: Arc<dyn Served>) {
 
 /// Answers one control lane until the near end lets go and the calls it began have run: a call's
 /// answer goes to every lane that asked for it, so one begun here outlives this lane's near end.
-async fn control(Channel { incoming, mut outgoing }: Channel, served: Arc<dyn Served>, calls: Arc<Mutex<Calls>>) {
+async fn control(Channel { incoming, mut outgoing }: Channel, from: MachineId, served: Arc<dyn Served>, calls: Arc<Mutex<Calls>>) {
     let (to_near, mut answers) = mpsc::unbounded::<Bytes>();
     let mut runs = FuturesUnordered::new();
     let mut lines = Lines::default();
@@ -423,7 +464,7 @@ async fn control(Channel { incoming, mut outgoing }: Channel, served: Arc<dyn Se
                     },
                     Entry::Vacant(slot) => {
                         slot.insert(Kept::Running(vec![to_near.clone()]));
-                        runs.push(run(id, Request { procedure, input }, served.clone(), calls.clone()));
+                        runs.push(run(id, served.call(&from, Request { procedure, input }), calls.clone()));
                     }
                 },
                 Some(ToFar::From { .. }) => {}
@@ -434,8 +475,8 @@ async fn control(Channel { incoming, mut outgoing }: Channel, served: Arc<dyn Se
     }
 }
 
-async fn run(id: String, r: Request, served: Arc<dyn Served>, calls: Arc<Mutex<Calls>>) {
-    let answer = match served.call(r).await {
+async fn run(id: String, call: BoxFuture<'static, Result<Value, String>>, calls: Arc<Mutex<Calls>>) {
+    let answer = match call.await {
         Ok(output) => line(&FromFar::Answer { id: id.clone(), output }),
         Err(why) => line(&FromFar::Refused { id: id.clone(), why }),
     };
