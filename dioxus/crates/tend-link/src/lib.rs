@@ -8,8 +8,12 @@ pub mod contract;
 mod fake;
 mod link;
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use futures::stream::BoxStream;
 pub use tend_world::{BoxFuture, Bytes, MachineId, World};
+use tokio::sync::watch;
 
 pub use fake::FakePipe;
 pub use link::{DEADLINE, Frame, Link, PROBE_WAIT, Request, Revision, Served, serve};
@@ -48,6 +52,11 @@ pub struct Channel {
 /// them on the machine it reaches (`FakePipe::serve`, ssh-iap's far end), and the link's far end
 /// answers them.
 pub type FarEnds = BoxStream<'static, (Lane, Channel)>;
+
+/// This daemon's link to each machine it reaches, as they are now: D16 starts a machine's `Link`
+/// when it adds the machine and drops it when it removes one, through the sender R2 hands it, and
+/// whoever reaches another machine (mail, asks, machine work, R2's forwarding) reads its link here.
+pub type Links = watch::Receiver<BTreeMap<MachineId, Arc<Link>>>;
 
 /// Dropping it, alone or with its channel, is letting go: the other end's incoming ends once it has
 /// everything sent before, and this end's incoming still hears the other end until it lets go too.

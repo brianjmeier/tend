@@ -720,6 +720,7 @@ pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
 pub struct Channel { pub incoming: BoxStream<'static, Bytes>, pub outgoing: Box<dyn Outgoing> }   // incoming ends only when its connection drops or the other end lets go, after everything that end sent
 pub type FarEnds = BoxStream<'static, (Lane, Channel)>;   // how a machine receives the channels opened to it: each adapter delivers them on the machine it reaches (FakePipe::serve, P7's ends), and D10's serve answers them
+pub type Links = watch::Receiver<BTreeMap<MachineId, Arc<Link>>>;   // this daemon's D10 link to each machine it reaches, as they are now: D16 starts a machine's `Link` when it adds the machine and drops it when it removes one, through the sender R2 hands it; D26, D27, D16 and R2's forwarding read the one they need, so none depends on D16
 pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>>; }   // whole, and after everything sent before; dropping it, alone or with its channel, is letting go: the other end's incoming ends, and this end's still hears the other until it lets go too
 pub struct Remote(String);       // parsed: no empty address, no whitespace or control characters, no leading `-`
 pub struct RepoDir(pub PathBuf); // where a remote's clone lives on this machine
@@ -1595,7 +1596,7 @@ pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World)
 
 #### D16 `machines` · core · M · wave 2
 
-One-shot machine work: provisioning, the remote user service under the Rust app's own name and data directory, install, update, downgrade, update holds, machine files, downloads, the memory floor, host reload, restart and sync.
+One-shot machine work: provisioning, the remote user service under the Rust app's own name and data directory, install, update, downgrade, update holds, machine files, downloads, the memory floor, host reload, restart and sync. It also keeps C7's `Links`: it starts a machine's D10 `Link` when it adds the machine and drops it when it removes one.
 
 ```rust
 pub struct Machines; impl Machines { pub async fn provision(&self, m: &MachineId) -> Answer; pub async fn update(&self, m: &MachineId, to: BuildId) -> Answer; pub async fn files(&self, m: &MachineId) -> MachineFiles; pub fn admit(&self, ask: MemoryAsk) -> Admission; }
@@ -1704,7 +1705,7 @@ pub struct Tendies; impl Tendies { pub fn start(&self, scarf: &ScarfId, on: &Mac
 
 #### D26 `mail` · core · M · wave 2
 
-Mail between Tendies, on one machine or across machines (home mail): the address parsed at the edge, readiness as one enum, idempotency keys, long text as an attachment, delivery through `Turns`; mail for a Tendy hosted elsewhere goes over that machine's link. Who a Tendy is and where it lives come from C5's `SessionLookup`, so it starts in wave 2 without D11. A tool's or a rule's `Cx::mail` reaches it as C5's `Verb::Mail`, which R2 hands to `send` with the caller's hand.
+Mail between Tendies, on one machine or across machines (home mail): the address parsed at the edge, readiness as one enum, idempotency keys, long text as an attachment, delivery through `Turns`; mail for a Tendy hosted elsewhere goes over that machine's link in C7's `Links`. Who a Tendy is and where it lives come from C5's `SessionLookup`, so it starts in wave 2 without D11. A tool's or a rule's `Cx::mail` reaches it as C5's `Verb::Mail`, which R2 hands to `send` with the caller's hand.
 
 ```rust
 pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links: Links, w: World) -> Self; pub async fn send(&self, from: Hand, to: SessionId, m: Message) -> Answer; }   pub enum Readiness { Ready, Wait(WaitReason), Gone(GoneReason) }
@@ -1719,7 +1720,7 @@ pub struct Mail; impl Mail { pub fn new(sessions: Arc<dyn SessionLookup>, links:
 
 #### D27 `asks` · core · M · wave 3
 
-Asks: raise, answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link.
+Asks: raise, answer by verb with the answered-by stamp, withdraw, undo, `answer_by` (informs only, raised once), long fields and sign-in links, secret answers, open asks across machines read over each machine's link in C7's `Links`.
 
 ```rust
 pub struct Asks; impl Asks { pub fn raise(&self, s: &SessionId, a: Ask) -> AskId; pub async fn answer(&self, id: &AskId, a: AnswerBody, by: Hand) -> Answer; pub fn withdraw(&self, id: &AskId) -> Answer; pub fn undo(&self, id: &AskId) -> Answer; pub async fn open(&self) -> Vec<OpenAsk>; }
