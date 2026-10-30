@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { pageOf } from "./page";
+import { PLATE } from "./view-presentation";
 import { cells, drawOf, page, rowsOf, seen, seenPr, stacks } from "./testing/board";
 import { headOf, ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
@@ -393,14 +394,14 @@ describe("a review Tend drafted", () => {
 });
 
 describe("the worker's word on landing", () => {
-	test("a fix held for Brian needs him with Push, the reason on the row; pushed, it stands under Landed with its reason and no press", () => {
+	test("a fix held for Brian needs him with Push, the reason on the row; pushed, it stands under Done for now with its reason and no press", () => {
 		const held = seenPr(world(mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } })), 3260);
 		expect(held).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push", landing: { land: false, why: "touches the deadline migration" } });
 		const pushed = seenPr(world(mine(3260, { ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } })), 3260);
-		expect(pushed).toMatchObject({ plate: "landed", headline: "Pushed · one-line version bump, tests green", tone: "ok", press: null });
+		expect(pushed).toMatchObject({ plate: "landed", headline: "Pushed, waiting on review · one-line version bump, tests green", tone: "ok", press: null });
 	});
 
-	test("a review posted at this head stands under Landed with its verdict and its reason — a landing from before verdicts were kept says the reason alone; an older head's landing says nothing", () => {
+	test("a review posted at this head stands under Done for now with its verdict and its reason — a landing from before verdicts were kept says the reason alone; an older head's landing says nothing", () => {
 		const reviewed = seenPr(world({ number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed", verdict: "APPROVE" } } }), 3462);
 		expect(reviewed).toMatchObject({ plate: "landed", headline: "Reviewed · Approved · one finding, already addressed", tone: "ok", press: null });
 		const asked = seenPr(world({ number: 3463, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "the migration drops a column", verdict: "REQUEST_CHANGES" } } }), 3463);
@@ -408,6 +409,27 @@ describe("the worker's word on landing", () => {
 		const older = seenPr(world({ number: 3464, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }), 3464);
 		expect(older).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed" });
 		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).idle).toEqual([3462]);
+	});
+
+	for (const by of ["fix", "self-review", "review"] as const) {
+		test(`an approved, clean PR of his whose ${by} landed at this head is Ready to merge with Merge, never Done for now`, () => {
+			const ready = seenPr(world(mine(4101, { isApproved: true, remembered: { landing: { by, land: true, why: "clean" } } })), 4101);
+			expect(ready).toMatchObject({ plate: "ready", press: "Merge" });
+		});
+	}
+
+	test("a pushed fix that cannot land yet is Done for now, and says it waits on review", () => {
+		const pushed = seenPr(world(mine(3260, { ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line bump" } } })), 3260);
+		expect(PLATE.landed.label).toBe("Done for now");
+		expect(pushed).toMatchObject({ plate: "landed", headline: "Pushed, waiting on review · one-line bump" });
+		const selfReviewed = seenPr(world(mine(3261, { remembered: { landing: { by: "self-review", land: true, why: "clean and small", verdict: "APPROVE" } } })), 3261);
+		expect(selfReviewed).toMatchObject({ plate: "landed", headline: "Self-reviewed, waiting on review · Approved · clean and small" });
+	});
+
+	test("no plate an open PR stands on is labelled Landed, and no headline says it", () => {
+		expect(Object.values(PLATE).map((plate) => plate.label).filter((label) => /landed/i.test(label))).toEqual([]);
+		const open = world(mine(3260, { ci: "running", remembered: { landing: { by: "fix", land: true, why: "x" } } }), mine(3261, { remembered: { landing: { by: "self-review", land: true, why: "y" } } }), { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "z" } } });
+		expect(seen(open).filter((row) => /landed/i.test(`${PLATE[row.plate].label} ${row.headline}`))).toEqual([]);
 	});
 
 	test("a held fix and a held review wait on Brian under Needs you", () => {

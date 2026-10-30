@@ -812,12 +812,12 @@ GitHub lacks, the PR's head included, stays, with one line on the PRs lead's
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
-| mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
 | mine, its self-review's findings with Workers | Working | — | `self-review · 2 findings open` |
-| mine, ready to land (approved, CI green, no conflict, not dropped from the queue, based on main) | Ready to merge (first on the page) | Merge | `ready — turn auto merge on` — it owes no fix for review feedback, open review-bot threads included, so no fixer starts or wakes, no Next asks him to answer them, and a give-up at its head no longer shows; a stacked PR is never ready and its Next reads `lands after #<base>` |
-| mine, its self-review landed at this head (marked ready; auto merge is the row's switch) | Landed | — | `Ready · Approved · clean and small` (until the head moves) |
+| mine, ready to land, whatever a station step landed at this head (approved, CI green, no conflict, not dropped from the queue, based on main) | Ready to merge (first on the page) | Merge | `ready — turn auto merge on` — it owes no fix for review feedback, open review-bot threads included, so no fixer starts or wakes, no Next asks him to answer them, and a give-up at its head no longer shows; a stacked PR is never ready and its Next reads `lands after #<base>` |
+| mine, the fixer pushed at this head, not ready to land | Done for now | — | `Pushed, waiting on review · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
+| mine, its self-review landed at this head, not ready to land | Done for now | — | `Self-reviewed, waiting on review · Approved · clean and small` (until the head moves) |
 | mine, otherwise | Yours | — | the Next |
-| theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
+| theirs, the reviewer posted at this head | Done for now | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
 | theirs, asked me, CI green, Reviewing off (or an ADR for manual review) | Needs you | Review | `asked you` |
 | theirs, I reviewed an older head, it is short of an approval, and CI is green with Reviewing off (or it is an ADR) | Needs you | Review | `re-review due · you approved at abc1234 · head moved` / `you commented at abc1234` where that review was a comment |
@@ -832,7 +832,7 @@ A row that says a review happened says its verdict too (Brian, 2026-09-18):
 a capitalized state word where it stands as a state (`Reviewed · Approved`,
 `Review ready · Changes requested`), lowercase inside a sentence (`you
 approved at abc1234`). Tend's own verdict rides on the landing
-(`landing.verdict`) so the Landed row says it after the draft is gone; a
+(`landing.verdict`) so the Done for now row says it after the draft is gone; a
 verdict of mine GitHub knows is read off the verdict review itself
 (`myLastVerdict`: its head and its state), outranking a comment past it —
 `you approved at abc1234` even where I commented at a later head,

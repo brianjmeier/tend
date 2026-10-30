@@ -189,7 +189,7 @@ describe("optimistic PR work", () => {
 	describe("the review on the desk", () => {
 		const review = { kind: "reviewed" as const, head: "a".repeat(40), summary: "Two findings", verdict: "REQUEST_CHANGES" as const, findings: [], land: false, heldFor: [], why: "two findings" };
 		const toPost = row({ ...placed("needsYou", "needs"), press: "post", headline: "Review ready · Changes requested", draft: review, reviewOnDesk: review });
-		const kept = row({ isMine: true, ...placed("landed", "resting"), press: null, headline: "Ready · Approved", reviewOnDesk: review, isReviewPublic: false });
+		const kept = row({ isMine: true, ...placed("landed", "resting"), press: null, headline: "Self-reviewed, waiting on review · Approved", reviewOnDesk: review, isReviewPublic: false });
 
 		test("Post takes the draft off the desk at once and says it is posting, past the receipt, until the drawn row has no draft on the desk", async () => {
 			const { intents, press } = pressing([toPost]);

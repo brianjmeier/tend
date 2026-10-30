@@ -665,7 +665,7 @@ describe("the Pull requests page", () => {
 		expect([...quiet.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["idle"]);
 	});
 
-	test("a fix held for Brian's eyes needs him: `Fix ready` in amber words, the dot haloed, Push as the lead; pushed, the row rests in Idle naming itself landed — `Pushed` green, a hollow dot, no lead (land or hold)", async () => {
+	test("a fix held for Brian's eyes needs him: `Fix ready` in amber words, the dot haloed, Push as the lead; pushed, the row rests in Idle as done for now — `Pushed, waiting on review` green, a hollow dot, no lead (land or hold)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const drawn = drawOf({ now: NOW, prs: [
 			mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }),
@@ -689,8 +689,8 @@ describe("the Pull requests page", () => {
 		await waitFor(() => expect(calls).toEqual([{ action: "push", input: { pr: 3260 } }]));
 		fireEvent.click(headerOf(view, "idle"));
 		const pushed = tierOf(view, "idle").querySelector('[data-pr="3190"]') as HTMLElement;
-		expect(factOf(pushed)).toBe("landed");
-		expect((pushed.querySelector("[data-status]") as HTMLElement).textContent).toBe("Pushed");
+		expect(factOf(pushed)).toBe("done for now");
+		expect((pushed.querySelector("[data-status]") as HTMLElement).textContent).toBe("Pushed, waiting on review");
 		expect((pushed.querySelector("[data-status]") as HTMLElement).className).toContain("text-green");
 		expect(pushed.querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
 		expect(pushed.querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
@@ -1028,20 +1028,20 @@ describe("the composer never drops Brian's words (Y1.1)", () => {
 const landingWorld = (over: Partial<WorldPull>): PrsDraw => drawOf({ now: NOW, repository: "acme/landing", prs: [mine(3260, over)] });
 
 describe("the desk speaks the worker's word on his own PR (land or hold)", () => {
-	test("a pushed fix rests on the desk: the fixer's card quiet with `Pushed` and the reason, no press; the header word is Pushed", () => {
+	test("a pushed fix rests on the desk: the fixer's card quiet with `Pushed, waiting on review` and the reason, no press; the header says the same", () => {
 		const view = deskOf(landingWorld({ ci: "running", remembered: { landing: { by: "fix", land: true, why: "one-line version bump, tests green" } } }), "3260");
 		const word = view.container.querySelector("[data-worker-word]") as HTMLElement;
-		expect(word.textContent).toBe("FixPushedone-line version bump, tests green");
+		expect(word.textContent).toBe("FixPushed, waiting on reviewone-line version bump, tests green");
 		expect(word.getAttribute("data-state")).toBe("resting");
 		expect(word.className).not.toContain("border-amber");
 		expect(word.querySelector("button")).toBeNull();
-		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Pushed");
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Pushed, waiting on review");
 		expect(deskOf(landingWorld({ ci: "failing" })).container.querySelector("[data-worker-word]")).toBeNull();
 	});
 
-	test("a self-review that landed and marked the PR ready is said once on the desk: the header reads Ready and the kept review card carries the verdict and body — no worker card repeats it above the Next", () => {
+	test("a self-review that landed on a PR that cannot land yet is said once on the desk: the header reads Self-reviewed, waiting on review, and the kept review card carries the verdict and body — no worker card repeats it above the Next", () => {
 		const view = deskOf(landingWorld({ remembered: { landing: { by: "self-review", land: true, why: "clean and small", verdict: "APPROVE" }, kept: { event: "APPROVE", summary: "Small and covered; nothing to change.", why: "clean and small" } } }), "3260");
-		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Ready");
+		expect((view.container.querySelector("[data-desk] > div") as HTMLElement).textContent).toContain("Self-reviewed, waiting on review");
 		const card = view.container.querySelector("[data-draft]") as HTMLElement;
 		expect(card.textContent).toContain("Self-review");
 		expect(card.textContent).toContain("approve");

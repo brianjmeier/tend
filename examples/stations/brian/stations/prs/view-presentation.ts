@@ -112,7 +112,7 @@ export const PLATE = {
   stuck: { label: "Stuck", sidebar: true, folded: false, leadsPage: false, order: 2 },
   working: { label: "Working", sidebar: true, folded: false, leadsPage: false, order: 3 },
   queued: { label: "Queued", sidebar: true, folded: false, leadsPage: false, order: 4 },
-  landed: { label: "Landed", sidebar: true, folded: false, leadsPage: false, order: 5 },
+  landed: { label: "Done for now", sidebar: true, folded: false, leadsPage: false, order: 5 },
   yours: { label: "Yours", sidebar: true, folded: false, leadsPage: false, order: 6 },
   yourDrafts: { label: "Your drafts", sidebar: true, folded: false, leadsPage: false, order: 7 },
   volunteers: { label: "Volunteers", sidebar: false, folded: false, leadsPage: false, order: 8 },

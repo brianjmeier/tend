@@ -222,3 +222,22 @@ test("a second-generation follow-up a PR filed says on its row that it waits for
   const pr = { ...bare!, filings: [filed(2, "accepted"), filed(1, "accepted"), { ...filed(3, "refused") }] }
   expect(render(pr, emptyLedger()).followupsForSpec).toEqual(["“Add X2” waits for Brian's spec: this PR was itself built from a follow-up, so its follow-ups are not built at once"])
 })
+
+for (const by of ["fix", "self-review", "review"] as const) {
+  test(`no row above Ready to land files an approved, clean PR of yours whose ${by} landed at this head`, () => {
+    const [pr] = pullsOf({ now: NOW, prs: [{ number: 4101, author: DEV, ci: "green", isApproved: true, remembered: { landing: { by, land: true, why: "clean" } } }] })
+    const original = SITUATIONS.rows
+    const ready = original.findIndex(row => row.name === "Ready to land")
+    try {
+      const shadowing = original.slice(0, ready).filter(row => {
+        SITUATIONS.rows = [row]
+        return explainRow(pr!, DEV, switches, emptyLedger(), Date.parse(NOW)).matched === row.name
+      }).map(row => row.name)
+      expect(shadowing).toEqual([])
+    } finally {
+      SITUATIONS.rows = original
+    }
+    expect(explainRow(pr!, DEV, switches, emptyLedger(), Date.parse(NOW)).matched).toBe("Ready to land")
+    expect(render(pr!, emptyLedger())).toMatchObject({ plate: "ready", press: "autoMerge" })
+  })
+}
