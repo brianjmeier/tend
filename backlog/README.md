@@ -463,6 +463,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-308 — The 'unpushed work' lease notice counts against the PR's real head, so a checkout that is only behind is never reported as holding work](upkeep/issues/308-lease-notice-counts-unpushed-against-the-prs-real-head.md) | bug | done |
 | [UPK-309 — A PR lease Brian reassigns to Pull Requests stays with Pull Requests until its lead or Brian hands it on](upkeep/issues/309-a-lease-brian-gives-to-pull-requests-holds-for-its-lead.md) | bug | done |
 | [UPK-310 — sessions.send and every session-id input take a unique id prefix, and a miss names the closest sessions](upkeep/issues/310-a-session-id-prefix-reaches-its-session.md) | bug | done |
+| [UPK-311 — Safety reads pushes wrapped in timeout or an env prefix, and a refusal quotes the part it couldn't read](upkeep/issues/311-safety-reads-wrapped-pushes-and-names-what-it-cannot-read.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -59,6 +59,7 @@ const world = () => {
 		checkerHooks: ["check", "gated"],
 		stationModelsKeys: [],
 		subscriptionProviders: [],
+		report: () => {},
 	});
 	const tend = {
 		draw: async () => {},

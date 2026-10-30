@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { classify, decodeRules, EMPTY_RULES, NO_TIERS, withRule, withoutRule, type Rules } from "./rules";
+import { classify, decodeRules, EMPTY_RULES, NO_TIERS, pushTargetsOf, withRule, withoutRule, type Rules } from "./rules";
 
 const HOME = "/Users/brian";
 
@@ -171,5 +171,38 @@ describe("editing the rules", () => {
 		const file = { bash: { allow: ["git *", "bun*"] }, tend: { edit: { deny: ["*/.env*"] } } };
 		expect(withoutRule(file, "shell", "allow", "bun*")).toEqual({ bash: { allow: ["git *"] }, tend: { edit: { deny: ["*/.env*"] } } });
 		expect(withoutRule(file, "edit", "deny", "*/.env*")).toEqual({ bash: { allow: ["git *", "bun*"] }, tend: { edit: { deny: [] } } });
+	});
+});
+
+describe("the branches a push goes to", () => {
+	test("a push wrapped in timeout, env or a variable assignment is read through the wrapper", () => {
+		expect(pushTargetsOf("timeout 90 git push --force-with-lease origin br")).toEqual(["br"]);
+		expect(pushTargetsOf("timeout -k 5 -s KILL 90s git push origin br")).toEqual(["br"]);
+		expect(pushTargetsOf("GIT_SSH_COMMAND=ssh git push origin br")).toEqual(["br"]);
+		expect(pushTargetsOf("env FOO=1 git push origin br")).toEqual(["br"]);
+		expect(pushTargetsOf("env -i FOO=1 nice -n 5 nohup time command stdbuf -oL git push origin br")).toEqual(["br"]);
+	});
+
+	test("a branch quoted without expansion, and quoting elsewhere in the command, still read", () => {
+		expect(pushTargetsOf('git push origin "br"')).toEqual(["br"]);
+		expect(pushTargetsOf("git push origin 'br'")).toEqual(["br"]);
+		expect(pushTargetsOf('git commit -m "msg" && git push origin br')).toEqual(["br"]);
+		expect(pushTargetsOf('GIT_SSH_COMMAND="ssh -i key" git push origin br')).toEqual(["br"]);
+	});
+
+	test("the written-out force-with-lease form gives its branch", () => {
+		expect(pushTargetsOf(`git push --force-with-lease=brian/x:${"8".repeat(40)} origin ${"1".repeat(40)}:refs/heads/brian/x`)).toEqual(["brian/x"]);
+	});
+
+	test("a push it cannot read names the token and why", () => {
+		expect(pushTargetsOf("git push origin $BRANCH")).toEqual({ token: "$BRANCH", why: "a variable" });
+		expect(pushTargetsOf('git push origin "$BRANCH"')).toEqual({ token: '"$BRANCH"', why: "a variable" });
+		expect(pushTargetsOf(`git push --force-with-lease=$B:${"8".repeat(40)} origin x:refs/heads/x`)).toEqual({ token: `--force-with-lease=$B:${"8".repeat(40)}`, why: "a variable" });
+		expect(pushTargetsOf("git push origin HEAD")).toEqual({ token: "HEAD", why: "HEAD, not a branch name" });
+		expect(pushTargetsOf("git push")).toEqual({ token: "git push", why: "no branch named" });
+		expect(pushTargetsOf("git push --all origin")).toEqual({ token: "--all", why: "every branch" });
+		expect(pushTargetsOf("git -c alias.p=push p origin br")).toEqual({ token: "alias.p=push", why: "an alias" });
+		expect(pushTargetsOf('sh -c "git push origin br"')).toEqual({ token: 'sh -c "git push origin br"', why: "a wrapper Safety does not see through" });
+		expect(pushTargetsOf("env -S 'git push' origin br")).toMatchObject({ why: "a wrapper Safety does not see through" });
 	});
 });

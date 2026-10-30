@@ -40,6 +40,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 	const drawn: unknown[] = [];
 	let ids = 0;
 	const checks: PermissionCheck[] = [];
+	const reported: string[] = [];
 	let now = 0;
 	let timerIds = 0;
 	const timers = new Map<number, { at: number; run: () => void }>();
@@ -56,6 +57,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		checkerHooks,
 		stationModelsKeys,
 		subscriptionProviders,
+		report: (line) => { reported.push(line); },
 	});
 	const tend = {
 		draw: async (draw: unknown) => { drawn.push(draw); },
@@ -76,7 +78,7 @@ const world = (files: Record<string, string>, held: HeldChecks = new Map(), chec
 		Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
 	const act = (name: string, input: object) => station.actions![name]!.run(tend, input as never, { ...ctx, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);
 	const answer = (check: string, allow: boolean, reason: string) => station.actions!.verdict!.run(tend, { check, allow, reason } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
-	return { station, judge, act, disk, prompts, spawned, allowed, checks, drawn, tend, ctx, advance, answer };
+	return { station, judge, act, disk, prompts, spawned, allowed, checks, drawn, tend, ctx, advance, answer, reported };
 };
 
 const PI_FILE = JSON.stringify({
@@ -279,9 +281,23 @@ describe("a PR's lease decides who pushes to its branch", () => {
 	test("a push that names no branch is refused while another holds a lease, wherever the checkout is", async () => {
 		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
 		for (const words of ["git push", "git push -u origin HEAD", "git push --force-with-lease", "git push origin @", "cd /work/puffin && git push origin HEAD"]) {
-			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("naming the branch") });
+			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("Write the branch name out") });
 		}
 		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: "git push -u origin brian/mine" }))).toMatchObject({ allow: true });
+	});
+
+	test("an unreadable push is refused naming the part Safety couldn't read, and its whole command goes in the station log", async () => {
+		const { judge, reported } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN) });
+		expect(await judge(callOf({ sessionId: "sess-mink", subject: "git push origin $BRANCH" }))).toEqual({ allow: false, reason: "Safety couldn't read `$BRANCH` (a variable) in this push, and other sessions hold PR leases (#4058 on brian/the-6234). Write the branch name out: git push [--force-with-lease=<branch>:<sha>] origin <sha-or-branch>:refs/heads/<branch>." });
+		expect((await judge(callOf({ sessionId: "sess-mink", subject: "git push origin HEAD" }))).reason).toContain("couldn't read `HEAD` (HEAD, not a branch name)");
+		expect(reported).toEqual(["Refused a push it couldn't read from sess-mink: git push origin $BRANCH", "Refused a push it couldn't read from sess-mink: git push origin HEAD"]);
+	});
+
+	test("a push wrapped in timeout or env is judged by the lease of the branch it names", async () => {
+		const { judge, disk } = world({ [RULES]: JSON.stringify({ bash: { allow: ["git *", "timeout *"] } }), [LEASES]: lease(PUFFIN) });
+		expect(await judge(callOf({ sessionId: "sess-puffin", subject: "timeout 90 git push --force-with-lease origin brian/the-6234" }))).toEqual({ allow: true, reason: "Matched timeout *" });
+		expect(JSON.parse(disk.get(PUSHES)!)).toEqual([expect.objectContaining({ branches: ["brian/the-6234"] })]);
+		expect(await judge(callOf({ sessionId: "sess-mink", subject: "env GIT_SSH_COMMAND=ssh git push origin brian/the-6234" }))).toEqual({ allow: false, reason: expect.stringContaining("windy-puffin holds #4058's lease") });
 	});
 
 	test("the holder pushes, and Safety logs the push so Pull Requests can say who moved the branch", async () => {
@@ -301,8 +317,8 @@ describe("a PR's lease decides who pushes to its branch", () => {
 
 	test("while others hold leases, a push Safety cannot read is refused; a commit that mentions pushing is not", async () => {
 		const { judge } = world({ [RULES]: GIT, [LEASES]: lease(PUFFIN), [`${CHECKOUT}/.git/HEAD`]: "ref: refs/heads/brian/mine\n" });
-		for (const words of ['git push origin "$BRANCH"', "env git push origin brian/the-6234", "git -c alias.p=push p origin brian/the-6234", "git submodule foreach git push origin brian/the-6234", "git send-pack origin brian/the-6234", "git push --all origin", "git push --mirror origin", "git push origin refs/heads/*:refs/heads/*", "git push origin HEAD:heads/brian/the-6234", "git push origin HEAD:refs/heads/heads/x", "git push origin main:", "git push origin x:brian/the-6234~1", "git push origin x:brian/..the-6234", "git -C /work/puffin push", "git -C /work/puffin push origin HEAD"]) {
-			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("cannot read which branch this push goes to") });
+		for (const words of ['git push origin "$BRANCH"', "git -c alias.p=push p origin brian/the-6234", "git submodule foreach git push origin brian/the-6234", "git send-pack origin brian/the-6234", "git push --all origin", "git push --mirror origin", "git push origin refs/heads/*:refs/heads/*", "git push origin HEAD:heads/brian/the-6234", "git push origin HEAD:refs/heads/heads/x", "git push origin main:", "git push origin x:brian/the-6234~1", "git push origin x:brian/..the-6234", "git -C /work/puffin push", "git -C /work/puffin push origin HEAD"]) {
+			expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: words }))).toEqual({ allow: false, reason: expect.stringContaining("Write the branch name out") });
 		}
 		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: 'git commit -m "push the fix"' }))).toMatchObject({ allow: true });
 		expect(await judge(callOf({ sessionId: "sess-mink", cwd: CHECKOUT, subject: "git -C /work/mink push origin brian/mine" }))).toMatchObject({ allow: true });
@@ -312,7 +328,7 @@ describe("a PR's lease decides who pushes to its branch", () => {
 	test("while others hold leases, a GitHub tool that writes a branch is refused like a push Safety cannot read", async () => {
 		const { judge } = world({ [RULES]: JSON.stringify({ tend: { mcp: { allow: ["mcp__*"] } } }), [LEASES]: lease(PUFFIN) });
 		const mcp = (tool: string) => callOf({ sessionId: "sess-mink", kind: "mcp", door: "mcp", tool, subject: `${tool} {}`, input: {} });
-		expect(await judge(mcp("mcp__github__push_files"))).toEqual({ allow: false, reason: expect.stringContaining("cannot read which branch") });
+		expect(await judge(mcp("mcp__github__push_files"))).toEqual({ allow: false, reason: expect.stringContaining("Safety couldn't read `mcp__github__push_files` (a GitHub tool that writes a branch)") });
 		expect(await judge(mcp("mcp__plugin_github_github__create_or_update_file"))).toMatchObject({ allow: false });
 		expect(await judge(mcp("mcp__github__get_pull_request"))).toMatchObject({ allow: true });
 	});

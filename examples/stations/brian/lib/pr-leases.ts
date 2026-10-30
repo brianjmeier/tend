@@ -342,10 +342,10 @@ export const leasePushRefusal = (book: LeaseBook, caller: { sessionId: string; s
 	return `${first.branch} is #${first.pr}'s branch, and ${holderName(first.holder!)} holds #${first.pr}'s lease: only the lease holder pushes to it. Ask for the lease with ${askLeaseCall(first.pr)}, or leave #${first.pr} to its holder.`;
 };
 
-export const unreadablePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }): string | null => {
+export const unreadablePushRefusal = (book: LeaseBook, caller: { sessionId: string; stationId: string }, unreadable: { token: string; why: string }): string | null => {
 	const theirs = book.leases.filter((lease) => lease.holder !== null && !isCaller(lease.holder, caller));
 	if (theirs.length === 0) return null;
-	return `Safety cannot read which branch this push goes to, and other sessions hold PR leases (${theirs.map((lease) => `#${lease.pr} on ${lease.branch}`).join(", ")}). Push with git push <remote> <branch>, naming the branch (not HEAD), with no quotes, variables or aliases.`;
+	return `Safety couldn't read \`${unreadable.token}\` (${unreadable.why}) in this push, and other sessions hold PR leases (${theirs.map((lease) => `#${lease.pr} on ${lease.branch}`).join(", ")}). Write the branch name out: git push [--force-with-lease=<branch>:<sha>] origin <sha-or-branch>:refs/heads/<branch>.`;
 };
 
 export type HeldElsewhere = { holder: Holder; verbs: readonly LeaseVerb[]; since: string };

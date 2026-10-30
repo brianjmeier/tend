@@ -228,7 +228,7 @@ export const withProject = (shared: RulesFile, project: RulesFile): ProjectRules
 const VALUE_FLAGS: readonly string[] = ["-o", "--push-option", "--receive-pack", "--exec", "--repo", "--signed"];
 const UNVERIFIABLE = "Push shape not statically verifiable: use an explicit `git push <remote> <branch>` or `HEAD:<branch>` form.";
 const PUSH_WORD = /\b(?:push|send-pack)\b/;
-const GIT_ANYWHERE = /(?:^|\s)(?:\S*\/)?git(?:\s|$)/;
+const GIT_ANYWHERE = /(?:^|[\s"'`(])(?:\S*\/)?git(?:\s|$)/;
 const ALIAS = /alias\./i;
 const GIT_COMMANDS: ReadonlySet<string> = new Set([
 	"add", "am", "annotate", "apply", "archive", "bisect", "blame", "branch", "bundle", "cat-file", "check-attr", "check-ignore", "check-mailmap",
@@ -240,40 +240,138 @@ const GIT_COMMANDS: ReadonlySet<string> = new Set([
 	"show", "show-branch", "show-ref", "sparse-checkout", "stash", "status", "stripspace", "submodule", "subtree", "switch", "symbolic-ref", "tag",
 	"update-index", "update-ref", "var", "verify-commit", "verify-tag", "version", "whatchanged", "worktree", "write-tree",
 ]);
+export type UnreadablePush = { token: string; why: string };
 
-type GitCall = { subcommand: string | null; rest: readonly string[]; aliased: boolean };
-
-const gitCallOf = (segment: string): GitCall | null => {
-	const tokens = segment.split(" ");
-	if (tokens[0] !== "git") return null;
-	let at = 1;
-	let aliased = false;
-	while (at < tokens.length && tokens[at]!.startsWith("-")) {
-		const option = tokens[at]!;
-		const value = option === "-C" || option === "-c" ? tokens[at + 1] ?? "" : option;
-		if (ALIAS.test(value)) aliased = true;
-		at += option === "-C" || option === "-c" ? 2 : 1;
-	}
-	return { subcommand: tokens[at] ?? null, rest: tokens.slice(at + 1), aliased };
+const WRAPPED = "a wrapper Safety does not see through";
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+type Wrapper = { flags: readonly string[]; valued: readonly string[]; long: readonly string[]; operands: number; assignments: boolean };
+const WRAPPERS: Readonly<Record<string, Wrapper>> = {
+	timeout: { flags: ["--preserve-status", "--foreground", "-v", "--verbose"], valued: ["-k", "-s"], long: ["--kill-after=", "--signal="], operands: 1, assignments: false },
+	env: { flags: ["-i", "--ignore-environment", "-"], valued: ["-u"], long: ["--unset="], operands: 0, assignments: true },
+	nice: { flags: [], valued: ["-n"], long: ["--adjustment="], operands: 0, assignments: false },
+	command: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false },
+	nohup: { flags: [], valued: [], long: [], operands: 0, assignments: false },
+	time: { flags: ["-p"], valued: [], long: [], operands: 0, assignments: false },
+	stdbuf: { flags: [], valued: ["-i", "-o", "-e"], long: ["--input=", "--output=", "--error="], operands: 0, assignments: false },
 };
 
-const pushDestinationsOf = (segment: string, rest: readonly string[]): readonly string[] | "unparseable" => {
-	if (/["'`$\\]/.test(segment) || rest.some((token) => VALUE_FLAGS.includes(token))) return "unparseable";
-	const [, ...refspecs] = rest.filter((token) => !token.startsWith("-"));
-	if (refspecs.length === 0) return "unparseable";
-	return refspecs.map((refspec) => {
-		const target = refspec.replace(/^\+/, "");
-		const colon = target.indexOf(":");
-		return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
-	});
+const wordsOf = (segment: string): readonly string[] => {
+	const words: string[] = [];
+	let word = "";
+	let quote: "'" | '"' | null = null;
+	for (let at = 0; at < segment.length; at += 1) {
+		const char = segment[at]!;
+		if (quote === null && char === " ") {
+			if (word !== "") words.push(word);
+			word = "";
+			continue;
+		}
+		if (char === "\\" && quote !== "'" && at + 1 < segment.length) {
+			word += segment.slice(at, at + 2);
+			at += 1;
+			continue;
+		}
+		if (quote === null && (char === "'" || char === '"')) quote = char;
+		else if (char === quote) quote = null;
+		word += char;
+	}
+	if (quote !== null) return segment.split(" ");
+	if (word !== "") words.push(word);
+	return words;
+};
+
+const afterWrapper = (words: readonly string[], at: number, wrapper: Wrapper): number | null => {
+	let next = at + 1;
+	while (next < words.length && words[next]!.startsWith("-") && words[next] !== "--") {
+		const option = words[next]!;
+		if (wrapper.flags.includes(option)) next += 1;
+		else if (wrapper.valued.includes(option)) next += 2;
+		else if (wrapper.valued.some((flag) => option.startsWith(flag)) || wrapper.long.some((flag) => option.startsWith(flag))) next += 1;
+		else return null;
+	}
+	if (words[next] === "--") next += 1;
+	while (wrapper.assignments && next < words.length && ASSIGNMENT.test(words[next]!)) next += 1;
+	return next + wrapper.operands;
+};
+
+const commandAt = (words: readonly string[]): { at: number; aliased: string | null } | null => {
+	let at = 0;
+	let aliased: string | null = null;
+	while (at < words.length) {
+		const word = words[at]!;
+		if (ASSIGNMENT.test(word)) {
+			if (ALIAS.test(word)) aliased = word;
+			at += 1;
+			continue;
+		}
+		const wrapper = Object.hasOwn(WRAPPERS, word) ? WRAPPERS[word]! : null;
+		if (wrapper === null) return { at, aliased };
+		const next = afterWrapper(words, at, wrapper);
+		if (next === null) return null;
+		for (const assigned of words.slice(at + 1, next)) if (ALIAS.test(assigned)) aliased = assigned;
+		at = next;
+	}
+	return { at, aliased };
+};
+
+type GitCall = { subcommand: string | null; rest: readonly string[]; aliased: string | null };
+
+const gitCallOf = (segment: string): GitCall | null => {
+	const words = wordsOf(segment);
+	const command = commandAt(words);
+	if (command === null || words[command.at] !== "git") return null;
+	let at = command.at + 1;
+	let aliased = command.aliased;
+	while (at < words.length && words[at]!.startsWith("-")) {
+		const option = words[at]!;
+		const value = option === "-C" || option === "-c" ? words[at + 1] ?? "" : option;
+		if (ALIAS.test(value)) aliased = value;
+		at += option === "-C" || option === "-c" ? 2 : 1;
+	}
+	return { subcommand: words[at] ?? null, rest: words.slice(at + 1), aliased };
+};
+
+const isUnreadable = (value: unknown): value is UnreadablePush => typeof value === "object" && value !== null && "why" in value;
+
+const plainOf = (word: string): string | UnreadablePush => {
+	if (/[$`]/.test(word)) return { token: word, why: "a variable" };
+	const plain = /^"([^"\\]*)"$/.exec(word)?.[1] ?? /^'([^']*)'$/.exec(word)?.[1] ?? word;
+	return /["'\\]/.test(plain) ? { token: word, why: "quoting Safety does not undo" } : plain;
+};
+
+const pushWordsOf = (rest: readonly string[]): { options: readonly string[]; refspecs: readonly string[] } | UnreadablePush => {
+	const options: string[] = [];
+	const positional: string[] = [];
+	for (const word of rest) {
+		const plain = plainOf(word);
+		const own = !word.startsWith("-") || word.startsWith("--force-with-lease=");
+		if (isUnreadable(plain) && own) return plain;
+		const read = isUnreadable(plain) ? word : plain;
+		if (VALUE_FLAGS.includes(read)) return { token: read, why: "an option Safety does not follow" };
+		if (read.startsWith("-")) options.push(read);
+		else positional.push(read);
+	}
+	return { options, refspecs: positional.slice(1) };
+};
+
+const destinationOf = (refspec: string): string => {
+	const target = refspec.replace(/^\+/, "");
+	const colon = target.indexOf(":");
+	return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
+};
+
+const pushDestinationsOf = (rest: readonly string[]): readonly string[] | "unparseable" => {
+	const words = pushWordsOf(rest);
+	if (isUnreadable(words) || words.refspecs.length === 0) return "unparseable";
+	return words.refspecs.map(destinationOf);
 };
 
 const destinationsOf = (segment: string): readonly string[] | "unparseable" | null => {
 	const git = gitCallOf(segment);
 	if (git === null) return GIT_ANYWHERE.test(segment) || PUSH_WORD.test(segment) ? "unparseable" : null;
-	if (git.aliased) return "unparseable";
+	if (git.aliased !== null) return "unparseable";
 	if (git.subcommand === null) return null;
-	if (git.subcommand === "push") return pushDestinationsOf(segment, git.rest);
+	if (git.subcommand === "push") return pushDestinationsOf(git.rest);
 	if (!GIT_COMMANDS.has(git.subcommand) || PUSH_WORD.test(segment)) return "unparseable";
 	return null;
 };
@@ -292,35 +390,40 @@ const EVERY_BRANCH: readonly string[] = ["--all", "--mirror", "--branches"];
 const IMPLICIT: readonly string[] = ["HEAD", "@"];
 const PLAIN_BRANCH = /^(?!.*(?:\.\.|@\{|\/\/))[A-Za-z0-9._][A-Za-z0-9._\/-]*$/;
 const NEVER_PUSHES: ReadonlySet<string> = new Set(["add", "blame", "branch", "checkout", "commit", "diff", "fetch", "grep", "log", "merge", "mv", "notes", "pull", "reset", "restore", "rm", "show", "stash", "status", "switch", "tag"]);
-const pushTargetsIn = (segment: string, rest: readonly string[]): readonly string[] | "unparseable" => {
-	if (/["'`$\\]/.test(segment) || rest.some((token) => VALUE_FLAGS.includes(token) || EVERY_BRANCH.includes(token))) return "unparseable";
-	const [, ...refspecs] = rest.filter((token) => !token.startsWith("-"));
-	const destinations = refspecs.map((refspec) => {
-		const target = refspec.replace(/^\+/, "");
-		const colon = target.indexOf(":");
-		return (colon >= 0 ? target.slice(colon + 1) : target).replace(/^refs\/heads\//, "");
-	});
-	if (destinations.length === 0 || destinations.some((destination) => IMPLICIT.includes(destination) || !PLAIN_BRANCH.test(destination) || /^(?:refs|heads)\//.test(destination))) return "unparseable";
+const pushTargetsIn = (segment: string, rest: readonly string[]): readonly string[] | UnreadablePush => {
+	const words = pushWordsOf(rest);
+	if (isUnreadable(words)) return words;
+	const every = words.options.find((option) => EVERY_BRANCH.includes(option));
+	if (every !== undefined) return { token: every, why: "every branch" };
+	if (words.refspecs.length === 0) return { token: segment, why: "no branch named" };
+	const destinations: string[] = [];
+	for (const refspec of words.refspecs) {
+		const destination = destinationOf(refspec);
+		if (IMPLICIT.includes(destination)) return { token: refspec, why: `${destination}, not a branch name` };
+		if (!PLAIN_BRANCH.test(destination) || /^(?:refs|heads)\//.test(destination)) return { token: refspec, why: "not a plain branch name" };
+		destinations.push(destination);
+	}
 	return destinations;
 };
 
-/** The branches a shell command pushes to by name; "unparseable" when it may push somewhere it does not name plainly. */
-export const pushTargetsOf = (subject: string): readonly string[] | "unparseable" => {
+/** The branches a shell command pushes to by name, or the part that keeps it from naming them plainly. */
+export const pushTargetsOf = (subject: string): readonly string[] | UnreadablePush => {
 	const targets: string[] = [];
 	for (const segment of segmentsOf(subject)) {
 		const git = gitCallOf(segment);
 		if (git === null) {
-			if (GIT_ANYWHERE.test(segment) && PUSH_WORD.test(segment)) return "unparseable";
+			if (GIT_ANYWHERE.test(segment) && PUSH_WORD.test(segment)) return { token: segment, why: WRAPPED };
 			continue;
 		}
-		if (git.aliased) return "unparseable";
+		if (git.aliased !== null) return { token: git.aliased, why: "an alias" };
 		if (git.subcommand === null) continue;
 		if (git.subcommand !== "push") {
-			if (!GIT_COMMANDS.has(git.subcommand) || (PUSH_WORD.test(segment) && !NEVER_PUSHES.has(git.subcommand))) return "unparseable";
+			if (!GIT_COMMANDS.has(git.subcommand)) return { token: git.subcommand, why: "an alias" };
+			if (PUSH_WORD.test(segment) && !NEVER_PUSHES.has(git.subcommand)) return { token: segment, why: "a git command that may push" };
 			continue;
 		}
 		const found = pushTargetsIn(segment, git.rest);
-		if (found === "unparseable") return found;
+		if (isUnreadable(found)) return found;
 		targets.push(...found);
 	}
 	return targets;

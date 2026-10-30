@@ -11,7 +11,7 @@ import { BRIAN_CHOOSES_REVIEWERS, requestsReviewerByShell, requestsReviewerByToo
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, STOPPED_VERDICT, type HeldChecks } from "./reviewer";
-import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
+import { classify, decodeRules, NO_TIERS, pushRefusal, pushTargetsOf, TIERS, type UnreadablePush, withoutRule, withProject, withRule, type ProjectRules, type RulesFile, type TierName } from "./rules";
 import { drawOf, type SafetyDraw } from "./view";
 import { createWorkingHours, type WorkingHoursConfig } from "./lib/working-hours";
 
@@ -43,7 +43,7 @@ const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive
 
 export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
-export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[] };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
 export const SAFETY_MODELS = {
 	maxInputPerMillion: 0.5,
@@ -190,7 +190,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		settleMs: SETTLE_MS,
 		outageAlertMs: settings.outageAlertMs,
 		onFresh: (caller) => { cursors.delete(caller); },
-		report: (line) => console.warn(`[${SAFETY_STATION}] ${line}`),
+		report: seams.report,
 	});
 	const brianSaid = createBrianSaid({ stationId: SAFETY_STATION, clock: seams.clock, newId: seams.newId, waitMs: BRIAN_SAID_WAIT_MS, maxPages: BRIAN_SAID_MAX_PAGES, transcripts: seams.transcripts, reviewer });
 
@@ -209,17 +209,20 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const merged = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? withProject(shared, parsed as RulesFile) : null;
 		return merged ?? { file: shared, project: NO_TIERS, pushAllowBranches: null };
 	};
-	const pushTargets = (call: GatedCall): { targets: readonly string[]; unreadable: boolean } => {
-		if (githubRefWrite(call)) return { targets: [], unreadable: true };
-		if (call.kind !== "shell") return { targets: [], unreadable: false };
+	const pushTargets = (call: GatedCall): { targets: readonly string[]; unreadable: UnreadablePush | null } => {
+		if (githubRefWrite(call)) return { targets: [], unreadable: { token: call.tool, why: "a GitHub tool that writes a branch" } };
+		if (call.kind !== "shell") return { targets: [], unreadable: null };
 		const targets = pushTargetsOf(call.subject);
-		return targets === "unparseable" ? { targets: [], unreadable: true } : { targets, unreadable: false };
+		return Array.isArray(targets) ? { targets, unreadable: null } : { targets: [], unreadable: targets as UnreadablePush };
 	};
-	const leaseRefusalOf = async (call: GatedCall, pushes: { targets: readonly string[]; unreadable: boolean }): Promise<string | null> => {
-		if (pushes.targets.length === 0 && !pushes.unreadable) return null;
+	const leaseRefusalOf = async (call: GatedCall, pushes: { targets: readonly string[]; unreadable: UnreadablePush | null }): Promise<string | null> => {
+		if (pushes.targets.length === 0 && pushes.unreadable === null) return null;
 		const book = decodeLeaseBook(await seams.files.read(settings.leaseBookPath));
 		const caller = { sessionId: call.sessionId, stationId: call.caller.stationId };
-		return pushes.unreadable ? unreadablePushRefusal(book, caller) : leasePushRefusal(book, caller, pushes.targets);
+		if (pushes.unreadable === null) return leasePushRefusal(book, caller, pushes.targets);
+		const refused = unreadablePushRefusal(book, caller, pushes.unreadable);
+		if (refused !== null) seams.report(`Refused a push it couldn't read from ${call.sessionId}: ${call.subject}`);
+		return refused;
 	};
 	let logging: Promise<void> = Promise.resolve();
 	const logPush = (sessionId: string, branches: readonly string[]): Promise<void> => {
@@ -227,7 +230,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 			const log = decodePushLog(await seams.files.read(settings.pushLogPath));
 			await seams.files.write(settings.pushLogPath, JSON.stringify(withPush(log, { at: new Date(seams.clock.now()).toISOString(), sessionId, branches: [...branches] })));
 		});
-		logging = logged.catch((error: unknown) => console.warn(`[${SAFETY_STATION}] could not log a push: ${String(error)}`));
+		logging = logged.catch((error: unknown) => seams.report(`could not log a push: ${String(error)}`));
 		return logging;
 	};
 	const loadPolicy = async (): Promise<void> => {
