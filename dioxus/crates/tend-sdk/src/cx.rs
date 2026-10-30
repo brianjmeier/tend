@@ -10,7 +10,7 @@ use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, RefusalKind, 
 use tend_world::{Push, World};
 
 use crate::tool::refused;
-use crate::{BoxFuture, Brief, MonitorSpec, Roster, ToolId, Verdict, Work};
+use crate::{BoxFuture, Brief, MonitorSpec, Roster, Settle, ToolId, Work};
 
 /// Who a call or a run is for: whose hand, wearing which scarf, in which garden.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +57,8 @@ pub trait Host: Send + Sync {
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer>;
-    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer>;
+    /// Settles `check` with `s`, by the hand `cx` acts as (`Settle::by`).
+    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer>;
     /// Runs `work` to its end as the step `name` of the run `cx` acts in.
     fn step<'a>(&'a self, cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()>;
     /// The setting as this caller sees it; `None` when nothing declares it.
@@ -219,10 +220,10 @@ impl Cx {
         self.act(|host| host.push(self, p)).await
     }
 
-    /// Settles the check the gate waits on with a reviewer's verdict. A check nothing waits on is
-    /// refused `Unknown`; one already settled, or given up on, `Gone`.
-    pub async fn verdict(&self, check: &CheckId, v: Verdict) -> Answer {
-        self.act(|host| host.verdict(self, check, v)).await
+    /// Settles the check the gate waits on with a reviewer's verdict, given by this caller's hand.
+    /// A check nothing waits on is refused `Unknown`; one already settled, or given up on, `Gone`.
+    pub async fn verdict(&self, check: &CheckId, s: Settle) -> Answer {
+        self.act(|host| host.verdict(self, check, s)).await
     }
 
     /// Awaits `work` as the step `name` of this run, so the host can say what the run waits on.

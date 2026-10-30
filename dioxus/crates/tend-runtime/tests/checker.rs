@@ -12,7 +12,7 @@ use futures::future::{join, ready};
 use serde_json::json;
 use tend_runtime::{RuleTable, Runtime};
 use tend_sdk::testing::{FakeJudge, fixture};
-use tend_sdk::{Answer, At, CheckId, Event, EventKind, Gated, GatedCall, Hand, Outcome, Refusal, RefusalKind, Rule, Verdict};
+use tend_sdk::{Answer, At, CheckId, Event, EventKind, Gated, GatedCall, Hand, Outcome, Refusal, RefusalKind, Rule, Settle, Verdict};
 
 fn gated(check: &str) -> GatedCall {
     GatedCall {
@@ -23,13 +23,17 @@ fn gated(check: &str) -> GatedCall {
     }
 }
 
-/// A rule that answers every judge event with `verdict`.
-fn judges(verdict: Verdict) -> Arc<dyn Rule> {
+fn reads() -> Settle {
+    Settle::Allow { reason: "it only reads".to_owned() }
+}
+
+/// A rule that settles every judge event with `settle`.
+fn judges(settle: Settle) -> Arc<dyn Rule> {
     fixture::rule("judge", &[EventKind::Judge], move |cx, event| {
-        let verdict = verdict.clone();
+        let settle = settle.clone();
         async move {
             let Event::Judge(call) = event else { return Outcome::Settled };
-            cx.verdict(&call.check, verdict).await.into()
+            cx.verdict(&call.check, settle).await.into()
         }
         .boxed()
     })
@@ -44,8 +48,8 @@ fn checker_over(rules: Vec<Arc<dyn Rule>>) -> Runtime {
 // traces: D3 keep "is refused when it is built, never resolved by iteration order"
 #[test]
 fn a_table_whose_judge_rules_are_not_exactly_the_named_scarfs_is_refused_when_built() {
-    let judging = || vec![scarf("auditor", &[], vec![judges(allow())]), scarf("gatekeeper", &[], vec![judges(allow())])];
-    let only_auditor = || vec![scarf("auditor", &[], vec![judges(allow())]), scarf("gatekeeper", &[], vec![])];
+    let judging = || vec![scarf("auditor", &[], vec![judges(reads())]), scarf("gatekeeper", &[], vec![judges(reads())])];
+    let only_auditor = || vec![scarf("auditor", &[], vec![judges(reads())]), scarf("gatekeeper", &[], vec![])];
 
     let two = RuleTable::new(judging(), Some(id("gatekeeper")));
     let unnamed = RuleTable::new(only_auditor(), None);
@@ -61,13 +65,12 @@ fn a_table_whose_judge_rules_are_not_exactly_the_named_scarfs_is_refused_when_bu
 // traces: D3 keep "The scarf that answers judge events is named by R2"
 // traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
 #[test]
-fn the_scarf_r2_names_answers_the_check_by_its_rules_hand_not_the_one_the_verdict_names() {
-    let refuse = |by| Verdict::Refuse { reason: "it deletes the build".to_owned(), by };
-    let runtime = checker_over(vec![judges(refuse(Hand::Person))]);
+fn the_scarf_r2_names_answers_the_check_by_its_rules_hand() {
+    let runtime = checker_over(vec![judges(Settle::Refuse { reason: "it deletes the build".to_owned() })]);
 
     let verdict = run(runtime.checker().check(gated("check-1")));
 
-    assert_eq!(verdict, refuse(Hand::Tend));
+    assert_eq!(verdict, Verdict::Refuse { reason: "it deletes the build".to_owned(), by: Hand::Tend });
 }
 
 // traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
@@ -79,7 +82,7 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_revi
 
     let later = async {
         yield_now().await;
-        run_verdict(&reviewer, "check-1", allow()).await
+        run_verdict(&reviewer, "check-1", reads()).await
     };
     let (verdict, settled) = run(join(runtime.checker().check(gated("check-1")), later));
 
@@ -87,18 +90,18 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_revi
     assert_eq!(settled, done("settled", json!("check-1")));
 }
 
-async fn run_verdict(cx: &tend_sdk::Cx, check: &str, verdict: Verdict) -> Answer {
-    cx.verdict(&id::<CheckId, _>(check), verdict).await
+async fn run_verdict(cx: &tend_sdk::Cx, check: &str, settle: Settle) -> Answer {
+    cx.verdict(&id::<CheckId, _>(check), settle).await
 }
 
 #[test]
 fn a_verdict_on_a_settled_check_is_gone_and_on_no_check_unknown() {
-    let runtime = checker_over(vec![judges(allow())]);
+    let runtime = checker_over(vec![judges(reads())]);
     run(runtime.checker().check(gated("check-1")));
     let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
 
-    let again = run(run_verdict(&reviewer, "check-1", allow()));
-    let never = run(run_verdict(&reviewer, "check-2", allow()));
+    let again = run(run_verdict(&reviewer, "check-1", reads()));
+    let never = run(run_verdict(&reviewer, "check-2", reads()));
 
     assert_eq!(kind(&again), &RefusalKind::Gone);
     assert_eq!(kind(&never), &RefusalKind::Unknown { closest: vec![] });
@@ -112,11 +115,11 @@ fn a_check_the_gate_gave_up_on_answers_a_late_verdict_gone_and_an_unknown_one_na
     let mut check = checker.check(gated("check-1"));
     assert!((&mut check).now_or_never().is_none());
     let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
-    assert_eq!(kind(&run(run_verdict(&reviewer, "check-2", allow()))), &RefusalKind::Unknown { closest: vec![] });
+    assert_eq!(kind(&run(run_verdict(&reviewer, "check-2", reads()))), &RefusalKind::Unknown { closest: vec![] });
 
     drop(check);
 
-    assert_eq!(kind(&run(run_verdict(&reviewer, "check-1", allow()))), &RefusalKind::Gone);
+    assert_eq!(kind(&run(run_verdict(&reviewer, "check-1", reads()))), &RefusalKind::Gone);
 }
 
 #[test]

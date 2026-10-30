@@ -18,8 +18,8 @@ use super::contract::Bench;
 use super::{FakeRoster, id, lock};
 use crate::tool::refused;
 use crate::{
-    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RuleId, Scarf, ScarfBook, Schema, SettingValue, Store, StoreFault,
-    Tool, ToolId, Toolset, Verdict, Work, run_tool,
+    BoxFuture, Brief, Caller, Cx, Event, Host, MonitorId, MonitorSpec, Outcome, Roster, RuleId, Scarf, ScarfBook, Schema, SettingValue, Settle, Store,
+    StoreFault, Tool, ToolId, Toolset, Verdict, Work, run_tool,
 };
 
 /// A brief as its receiver reads it, and the scarf it went to.
@@ -367,10 +367,10 @@ impl Host for Grounds {
         ready(Answer::Done(done)).boxed()
     }
 
-    fn verdict<'a>(&'a self, _cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer> {
+    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer> {
         let mut state = lock(&self.state);
         let answer = if state.waiting.remove(check) {
-            state.record.verdicts.push((check.clone(), v));
+            state.record.verdicts.push((check.clone(), s.by(cx.caller().who.clone())));
             Answer::Done(Done::new("settled", check.as_str()))
         } else if state.record.verdicts.iter().any(|(settled, _)| settled == check) {
             refused(RefusalKind::Gone, format!("check {check} is already settled"))

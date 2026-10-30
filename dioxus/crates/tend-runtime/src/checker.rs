@@ -61,18 +61,12 @@ impl Inner {
         }
     }
 
-    /// Hands `verdict` to the check waiting on it, as given `by` the settling caller whatever hand
-    /// it names. A check nothing waits on is refused `Unknown`, naming no other check; one already
-    /// settled or given up, `Gone`.
-    pub(crate) fn settle(&self, check: &CheckId, verdict: Verdict, by: &Hand) -> Answer {
+    /// Hands `verdict` to the check waiting on it. A check nothing waits on is refused `Unknown`,
+    /// naming no other check; one already settled or given up, `Gone`.
+    pub(crate) fn settle(&self, check: &CheckId, verdict: Verdict) -> Answer {
         let mut checks = lock(&self.checks);
         if let Some(tell) = checks.waiting.remove(check) {
             checks.ended.insert(check.clone());
-            let verdict = match verdict {
-                Verdict::Allow { reason, .. } => Verdict::Allow { reason, by: by.clone() },
-                Verdict::Refuse { reason, .. } => Verdict::Refuse { reason, by: by.clone() },
-                unavailable @ Verdict::Unavailable { .. } => unavailable,
-            };
             let _ = tell.send(verdict);
             return Answer::Done(Done::new("settled", check.as_str()));
         }

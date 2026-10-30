@@ -11,8 +11,8 @@ use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
-    Outcome, Push, Refusal, RefusalKind, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Then, Tool, ToolId, Toolset, Verdict, View, When,
-    Work, WorkState,
+    Outcome, Push, Refusal, RefusalKind, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Tool, ToolId, Toolset, Verdict, View,
+    When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -406,31 +406,32 @@ fn judged() -> (Garden, Cx, Cx, GatedCall) {
 }
 
 #[tokio::test]
-async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded() {
+async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded_by_the_reviewers_hand() {
     let (garden, gate, reviewer, call) = judged();
     garden.emit(&gate, Event::Judge(call.clone())).await;
-    let allow = Verdict::Allow { reason: "Brian named this reviewer".to_owned(), by: reviewer.caller().who.clone() };
 
-    let answer = reviewer.verdict(&call.check, allow.clone()).await;
+    let answer = reviewer.verdict(&call.check, Settle::Allow { reason: "Brian named this reviewer".to_owned() }).await;
 
     assert_eq!(answer, Answer::Done(Done::new("settled", "check-1")));
-    assert_eq!(garden.record().verdicts, vec![(call.check, allow)]);
+    let allowed = Verdict::Allow { reason: "Brian named this reviewer".to_owned(), by: reviewer.caller().who.clone() };
+    assert_eq!(garden.record().verdicts, vec![(call.check, allowed)]);
 }
 
 #[tokio::test]
 async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_check_is_gone() {
     let (garden, gate, reviewer, call) = judged();
-    let refuse = Verdict::Refuse { reason: "deploys to production".to_owned(), by: reviewer.caller().who.clone() };
+    let refuse = || Settle::Refuse { reason: "deploys to production".to_owned() };
     let other: CheckId = "check-2".parse().unwrap();
     garden.emit(&gate, Event::Judge(call.clone())).await;
 
-    let unknown = reviewer.verdict(&other, refuse.clone()).await;
-    reviewer.verdict(&call.check, refuse.clone()).await;
-    let again = reviewer.verdict(&call.check, Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person }).await;
+    let unknown = reviewer.verdict(&other, refuse()).await;
+    reviewer.verdict(&call.check, refuse()).await;
+    let again = reviewer.verdict(&call.check, Settle::Allow { reason: "it only reads".to_owned() }).await;
 
     assert_eq!(kind(&unknown), Some(&RefusalKind::Unknown { closest: vec!["check-1".to_owned()] }));
     assert_eq!(kind(&again), Some(&RefusalKind::Gone));
-    assert_eq!(garden.record().verdicts, vec![(call.check, refuse)]);
+    let refused = Verdict::Refuse { reason: "deploys to production".to_owned(), by: reviewer.caller().who.clone() };
+    assert_eq!(garden.record().verdicts, vec![(call.check, refused)]);
 }
 
 fn with_settings() -> Garden {

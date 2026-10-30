@@ -12,8 +12,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec,
-    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId,
-    Verb, Verdict, View, Work, run_tool,
+    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SessionRef, SettingId, SettingValue, Settle, Store, StoreFault,
+    ToolId, Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -215,8 +215,8 @@ impl Host for RunHost {
         self.stepped(format!("pushing to {}", p.to.as_str()), self.push_from_worktree(cx, p))
     }
 
-    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, v: Verdict) -> BoxFuture<'a, Answer> {
-        ready(self.inner.settle(check, v, &cx.caller().who)).boxed()
+    fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer> {
+        ready(self.inner.settle(check, s.by(cx.caller().who.clone()))).boxed()
     }
 
     fn step<'a>(&'a self, _cx: &'a Cx, name: &'a str, work: BoxFuture<'a, ()>) -> BoxFuture<'a, ()> {

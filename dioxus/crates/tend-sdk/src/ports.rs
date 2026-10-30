@@ -158,6 +158,24 @@ pub enum Verdict {
     Unavailable { why: String },
 }
 
+/// What a reviewer settles a check with, through `Cx::verdict`. It names no hand: the host stamps
+/// the settling caller's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Settle {
+    Allow { reason: String },
+    Refuse { reason: String },
+}
+
+impl Settle {
+    /// The verdict this settles a check with, given by `by`.
+    pub fn by(self, by: Hand) -> Verdict {
+        match self {
+            Settle::Allow { reason } => Verdict::Allow { reason, by },
+            Settle::Refuse { reason } => Verdict::Refuse { reason, by },
+        }
+    }
+}
+
 /// The gate's answer: a verdict, or, once its wait is over with none, that it is still deciding. A
 /// pending call did not run and is not refused; its verdict comes later. Only the gate answers
 /// pending: a checker answers, and a reviewer settles, a verdict.
