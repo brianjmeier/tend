@@ -323,11 +323,11 @@ fn a_silent_checker_never_answers() {
 
 #[test]
 fn an_answering_checker_answers_its_verdict_and_records_the_call() {
-    let fake = Arc::new(FakeChecker::answering(Verdict::Allow { by: Hand::Person }));
+    let fake = Arc::new(FakeChecker::answering(Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person }));
     let checker: Arc<dyn Checker> = fake.clone();
     let call = gated_call();
     let verdict = checker.check(call.clone()).now_or_never().expect("answers at once");
-    assert_eq!(verdict, Verdict::Allow { by: Hand::Person });
+    assert_eq!(verdict, Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person });
     assert_eq!(fake.asked(), vec![call]);
 }
 

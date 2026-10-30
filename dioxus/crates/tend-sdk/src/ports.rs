@@ -149,11 +149,11 @@ pub enum Gated {
     Tool { tool: ToolId, input: Value },
 }
 
-/// What a gated call may do. One that cannot be had is `Unavailable`, and the gate fails closed on
-/// it.
+/// What a gated call may do, and why, which the gate's journal and the hook's answer carry. One
+/// that cannot be had is `Unavailable`, and the gate fails closed on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    Allow { by: Hand },
+    Allow { reason: String, by: Hand },
     Refuse { reason: String, by: Hand },
     Unavailable { why: String },
 }

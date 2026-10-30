@@ -72,7 +72,7 @@ fn the_scarf_r2_names_answers_the_check_by_its_rules_hand_not_the_one_the_verdic
 
 // traces: D3 keep "is the settling caller's hand, never a value the verdict carries"
 #[test]
-fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_reviewers_hand() {
+fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_reviewers_hand_and_its_reason() {
     let parks = fixture::rule("ask", &[EventKind::Judge], |_, _| ready(Outcome::Parked(tend_sdk::Condition { waits_for: "a reviewer".to_owned() })).boxed());
     let runtime = checker_over(vec![parks]);
     let reviewer = runtime.cx(caller("s-9", "gatekeeper"));
@@ -83,7 +83,7 @@ fn a_check_waits_for_a_verdict_given_after_its_rule_has_ended_and_takes_the_revi
     };
     let (verdict, settled) = run(join(runtime.checker().check(gated("check-1")), later));
 
-    assert_eq!(verdict, Verdict::Allow { by: Hand::Session(id("s-9")) });
+    assert_eq!(verdict, Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Session(id("s-9")) });
     assert_eq!(settled, done("settled", json!("check-1")));
 }
 

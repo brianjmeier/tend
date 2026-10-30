@@ -610,6 +610,7 @@ pub struct Roster { /* every session: id, callsign, scarf worn, garden, host mac
 pub trait SessionLookup: Send + Sync { fn find(&self, r: &SessionRef) -> Option<RosterEntry>; fn watch(&self) -> watch::Receiver<Arc<Roster>>; }
 pub trait ScarfBook: Send + Sync { fn scarf(&self, s: &ScarfId) -> Option<&Scarf>; fn input(&self, tool: &ToolId) -> Option<Schema>; }   // D4 fills it from the scarves and toolsets it compiled; D19 lists each tool a scarf picks with its input
 pub trait Admit: Send + Sync { fn admit(&self, call: &Call) -> Result<Admitted, Refusal>; }   pub trait Judge: Send + Sync { fn judge(&self, call: GatedCall) -> BoxFuture<'_, Judgment>; }
+pub enum Verdict { Allow { reason: String, by: Hand }, Refuse { reason: String, by: Hand }, Unavailable { why: String } }   // each says why, which D28's journal and R2's hook answer carry; D3 puts the settling caller's hand in `by`
 pub enum Judgment { Verdict(Verdict), Pending { why: String } }   impl From<Verdict> for Judgment   // the gate's answer: a verdict, or, once its wait is over with none, still deciding (the call did not run and is not refused); a checker answers, and a reviewer settles, only a verdict
 pub struct Admitted { pub caller: Caller }   // the caller as owner state has it now, read on this call, never the call's own copy (KI-4); D3 builds the gated call and the tool's Cx from it
 pub trait Checker: Send + Sync { fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }   // the gate asks the scarf that answers its judge event

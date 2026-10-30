@@ -69,7 +69,7 @@ impl Inner {
         if let Some(tell) = checks.waiting.remove(check) {
             checks.ended.insert(check.clone());
             let verdict = match verdict {
-                Verdict::Allow { .. } => Verdict::Allow { by: by.clone() },
+                Verdict::Allow { reason, .. } => Verdict::Allow { reason, by: by.clone() },
                 Verdict::Refuse { reason, .. } => Verdict::Refuse { reason, by: by.clone() },
                 unavailable @ Verdict::Unavailable { .. } => unavailable,
             };

@@ -54,7 +54,7 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
         scarf: ScarfId::parse("tracer")?,
         garden: GardenId::parse("tracer")?,
         admit: Arc::new(FakeAdmit::default()),
-        judge: Arc::new(FakeJudge::answering(Verdict::Allow { by: Hand::Tend })),
+        judge: Arc::new(FakeJudge::answering(Verdict::Allow { reason: "the tracer allows every call".to_owned(), by: Hand::Tend })),
         repo,
         toolsets: vec![Toolset { tools: vec![Arc::new(Echo { id: ToolId::parse(ECHO)? })], settings: Vec::new(), secrets: Vec::new() }],
         scarves: Vec::new(),

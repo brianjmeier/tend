@@ -373,7 +373,7 @@ fn judged() -> (Garden, Cx, Cx, GatedCall) {
 async fn a_verdict_settles_the_check_the_gate_waits_on_and_is_recorded() {
     let (garden, gate, reviewer, call) = judged();
     garden.emit(&gate, Event::Judge(call.clone())).await;
-    let allow = Verdict::Allow { by: reviewer.caller().who.clone() };
+    let allow = Verdict::Allow { reason: "Brian named this reviewer".to_owned(), by: reviewer.caller().who.clone() };
 
     let answer = reviewer.verdict(&call.check, allow.clone()).await;
 
@@ -390,7 +390,7 @@ async fn a_verdict_on_a_check_nobody_waits_on_is_unknown_and_one_on_a_settled_ch
 
     let unknown = reviewer.verdict(&other, refuse.clone()).await;
     reviewer.verdict(&call.check, refuse.clone()).await;
-    let again = reviewer.verdict(&call.check, Verdict::Allow { by: Hand::Person }).await;
+    let again = reviewer.verdict(&call.check, Verdict::Allow { reason: "it only reads".to_owned(), by: Hand::Person }).await;
 
     assert_eq!(kind(&unknown), Some(&RefusalKind::Unknown { closest: vec!["check-1".to_owned()] }));
     assert_eq!(kind(&again), Some(&RefusalKind::Gone));
