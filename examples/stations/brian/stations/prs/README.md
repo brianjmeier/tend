@@ -544,7 +544,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   an ADR); skip a review bot past its budget (`@coderabbitai resolve`); start a
   fixer when one is owed, or with an instruction for CI past its budget, and
   Fixing is on; ask the session holding its lease, once per holder and lease
-  (a stable request id), when it lets go and how
+  (remembered across its pushes, with a stable request id), when it lets go and how
   (`actions.prs.releaseLease({ pr })`) — never the lead or Brian; the named
   rungs for a freed checkout (R-236) and a done stack rebase (R-231) pass
   over, since the station now settles those itself each tick; then, for a
@@ -558,12 +558,14 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   station raised on the lead's board (read from the board's `raisedBy`) that is
   still open and no PR's ladder stands on, as its question or one it
   replaced, and is not a reviewer question it keeps. A withdraw no session
-  can carry out keeps the question remembered, to try again. Brian's
+  can carry out keeps the question remembered while a board still holds it
+  open; once no board holds it unanswered, the ladder lets it go and asks
+  again if it still must. Brian's
   answer runs by itself on every listed PR, or on the ones it names (`#4094`);
   a PR it does not name is asked again: start a fixer (his own words become
   its instruction), mark ready, "Request review from alice, bob" (GitHub
   logins or org/team), close, mute, or park until the next working day.
-  What it tried, when it went quiet and stalled, its question and the park
+  What it tried, when it went quiet and stalled, its question, the lease holder it asked and the park
   live in `prs.json.ladder.json`, keyed by PR.
 - **reviewer-rule.ts** — Brian's reviewer rule, at most one, set with
   `setReviewerRule` ({logins, project?}: GitHub logins, a Linear project id

@@ -35,7 +35,7 @@ const stuckPr = (number: number): PullRequest => {
   return withMemory(pr, { failures: { ...pr.memory.failures, fix: { at: pr.gh.head, count: 4, why: "nothing changed", retryable: false, by: "worker", limitsKnown: true } } })
 }
 
-type Fake = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; withdrawn: { ask: string; why: string }[]; open: string[]; saved: (n?: number) => Ladder; tick: (ms: number) => void; answer: (value: string, ask?: string) => void }
+type Fake = { io: LadderIo; calls: string[]; asks: SessionAskRequest[]; withdrawn: { ask: string; why: string }[]; open: string[]; warned: string[]; saved: (n?: number) => Ladder; tick: (ms: number) => void; answer: (value: string, ask?: string) => void }
 const fakeIo = (): Fake => {
   let now = START
   const saved = new Map<number, Ladder>()
@@ -45,6 +45,7 @@ const fakeIo = (): Fake => {
   const asks: SessionAskRequest[] = []
   const withdrawn: { ask: string; why: string }[] = []
   const open: string[] = []
+  const warned: string[] = []
   const did = (what: string) => async (n: number | PullRequest) => { calls.push(`${what} #${typeof n === "number" ? n : n.gh.number}`) }
   const io: LadderIo = {
     now: () => now,
@@ -58,11 +59,15 @@ const fakeIo = (): Fake => {
     askHolder: did("ask the lease holder"),
     ask: async (request) => {
       asks.push(request)
+      open.push(`ask-${asks.length}`)
       return { id: `ask-${asks.length}` }
     },
     answerOf: (ask) => answers.get(ask) ?? answer,
+    isOpen: (ask) => open.includes(ask),
     withdraw: async (ask, why) => {
       withdrawn.push({ ask, why })
+      if (!open.includes(ask)) return false
+      open.splice(open.indexOf(ask), 1)
       return true
     },
     openAsks: () => open,
@@ -74,9 +79,9 @@ const fakeIo = (): Fake => {
       requestReview: async (n, reviewers) => { calls.push(`request review from ${reviewers.join(", ")} #${n}`) },
     },
     save: async (n, ladder) => { saved.set(n, ladder) },
-    warn: () => {},
+    warn: (line) => { warned.push(line) },
   }
-  return { io, calls, asks, withdrawn, open, saved: (n = 1) => saved.get(n) ?? NO_LADDER, tick: (ms) => { now += ms }, answer: (value, ask) => { if (ask === undefined) answer = value; else answers.set(ask, value) } }
+  return { io, calls, asks, withdrawn, open, warned, saved: (n = 1) => saved.get(n) ?? NO_LADDER, tick: (ms) => { now += ms }, answer: (value, ask) => { if (ask === undefined) answer = value; else answers.set(ask, value) } }
 }
 
 /** Runs the ladder over the same PR facts for `passes` passes, 30s apart, carrying what it remembered. */
@@ -136,6 +141,17 @@ describe("the unblock ladder", () => {
     const handedOn = { ...asked, heldElsewhere: { holder: { kind: "session" as const, id: "sess-next", name: "quiet-heron" }, verbs: [], since: new Date(START + 60 * MINUTE_MS).toISOString() } }
     await climbFor(handedOn, fake, 2)
     expect(fake.calls).toEqual(["ask the lease holder #1", "ask the lease holder #1"])
+  })
+
+  test("the holder's own pushes never make the ladder ask it again for the same lease", async () => {
+    const pr = { ...prOf({ ci: "green", reviewBot: "reviewedHead" }), heldElsewhere: { holder: { kind: "session" as const, id: "sess-other", name: "golden-stork" }, verbs: [], since: NOW } }
+    const fake = fakeIo()
+    const asked = await climbFor(pr, fake, 3)
+    expect(fake.calls).toEqual(["ask the lease holder #1"])
+    const pushed = { ...asked, gh: { ...asked.gh, head: "f00dfeed", reviewBotReviewedAt: "f00dfeed" } }
+    const after = await climbFor(pushed, fake, 4)
+    expect(fake.calls).toEqual(["ask the lease holder #1"])
+    expect(progressOf(after, DEV, START)).toMatchObject({ kind: "waiting", reason: "asked golden-stork for its lease" })
   })
 
   test("a lease held by a station no session speaks for shows on the PR and asks no one", async () => {
@@ -227,6 +243,7 @@ describe("a ready PR nobody approved and nobody was asked to review", () => {
     const fake = fakeIo()
     const pr = readyPr(1)
     const left: Ladder = { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:old", head: pr.gh.head, at: START, why: "no reviewer asked", answer: null, replaces: [] } }
+    fake.open.push("ask:old")
     await climbFor({ ...pr, climb: { ...pr.climb, ladder: left } }, fake, 1)
     expect(fake.withdrawn).toEqual([{ ask: "ask:old", why: `no longer needed: #1 is no longer stalled: ${WAITING_FOR_REVIEW}` }])
     expect(fake.saved().asked).toBeNull()
@@ -274,6 +291,7 @@ describe("open questions asked one PR at a time", () => {
       return { ...pr, climb: { ...pr.climb, ladder: { ...NO_LADDER, head: pr.gh.head, tried: [{ rung: "ask", at: START }], asked: { id, head: pr.gh.head, at: START, why: GAVE_UP, answer: null, replaces: [] } } } }
     }
     const prs = [askedAlone(4094, "old-4094"), askedAlone(4095, "old-4095")]
+    fake.open.push("old-4094", "old-4095")
     await climb(prs, DEV, fake.io)
     expect(fake.asks).toHaveLength(1)
     expect(fake.asks[0]?.context).toContain("#4094")
@@ -307,6 +325,54 @@ describe("questions of the ladder's that no PR stands on", () => {
     const moved = { ...asked, gh: { ...asked.gh, head: "f00dfeed" } }
     await climbOne(moved, DEV, { ...fake.io, withdraw: async () => false })
     expect(fake.saved().asked).toMatchObject({ id: "ask-1" })
+  })
+
+  test("a question withdrawn earlier in the same pass is not withdrawn again, though the board's list still shows it", async () => {
+    const fake = fakeIo()
+    const asked = await climbFor(stuckPr(1), fake, 2)
+    const moved = { ...asked, gh: { ...asked.gh, head: "f00dfeed" } }
+    await climb([moved], DEV, { ...fake.io, openAsks: () => ["ask-1"] })
+    expect(fake.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed: #1's head moved to f00dfee" }])
+  })
+})
+
+describe("a question no board holds any more", () => {
+  test("is let go when its lead session is gone, and the PR is asked again without a warning each pass", async () => {
+    const fake = fakeIo()
+    const asked = await climbFor(stuckPr(1), fake, 2)
+    expect(asked.climb.ladder.asked).toMatchObject({ id: "ask-1" })
+    fake.open.splice(0)
+    const again = await climbFor(asked, fake, 3)
+    expect(fake.asks).toHaveLength(2)
+    expect(again.climb.ladder.asked).toMatchObject({ id: "ask-2", answer: null })
+    expect(fake.warned).toEqual([])
+  })
+
+  test("a PR missing from one pass, whose question the sweep withdrew, is asked again when it comes back", async () => {
+    const fake = fakeIo()
+    const once = (prs: readonly PullRequest[]) => climb(prs, DEV, fake.io)
+    await once([stuckPr(1)])
+    await once([{ ...stuckPr(1), climb: { ...NO_CLIMB, ladder: fake.saved() } }])
+    expect(fake.saved().asked).toMatchObject({ id: "ask-1" })
+    await once([])
+    expect(fake.withdrawn).toEqual([{ ask: "ask-1", why: "no longer needed" }])
+    await once([{ ...stuckPr(1), climb: { ...NO_CLIMB, ladder: fake.saved() } }])
+    await once([{ ...stuckPr(1), climb: { ...NO_CLIMB, ladder: fake.saved() } }])
+    expect(fake.asks).toHaveLength(2)
+    expect(fake.saved().asked).toMatchObject({ id: "ask-2", answer: null })
+  })
+})
+
+describe("questions left open for fixer work", () => {
+  test("are never merged into a new question to Brian, even on a Tend that cannot withdraw them", async () => {
+    const fake = fakeIo()
+    const leftOpen = (n: number): PullRequest => {
+      const pr = withMemory({ ...prOf({ ci: "failing", reviewBot: "reviewedHead" }), gh: { ...prOf({}).gh, number: n, isCiFailing: true } }, { mode: "off" })
+      fake.open.push(`old-${n}`)
+      return { ...pr, climb: { ...pr.climb, ladder: { ...NO_LADDER, head: pr.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: `old-${n}`, head: pr.gh.head, at: START, why: "CI failing", answer: null, replaces: [] } } } }
+    }
+    await climb([leftOpen(4094), leftOpen(4095)], DEV, { ...fake.io, withdraw: null })
+    expect(fake.asks).toEqual([])
   })
 })
 
@@ -482,6 +548,7 @@ describe("Brian's reviewer rule", () => {
     const other = stuckPr(4107)
     const standing: Ladder = { ...NO_LADDER, head: other.gh.head, stalledSince: START, tried: [{ rung: "ask", at: START }], asked: { id: "ask:1baa57b0", head: other.gh.head, at: START, why: GAVE_UP, answer: null, replaces: [] } }
     const reviewed = { ...pr, gh: { ...pr.gh, requestedReviewers: ["alanpog"] }, climb: { ...pr.climb, ladder: asked } }
+    fake.open.push("ask:612274d4", "ask:65a216ba", "ask:1baa57b0")
     await climb([reviewed, { ...other, climb: { ...other.climb, ladder: standing } }], DEV, fake.io)
     expect(fake.withdrawn.map((each) => each.ask)).toEqual(["ask:612274d4", "ask:65a216ba"])
     expect(fake.saved(4101).asked).toBeNull()

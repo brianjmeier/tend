@@ -1027,7 +1027,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       clear: () => store.reviewers.clear(),
       sourcesOf: (pr: number) => store.reviewers.sourcesOf(pr),
     },
-    climb: (asker: Parameters<typeof store.climb>[0] = { ask: async () => null, answerOf: () => null, withdraw: null, raised: () => [] }) => store.climb(asker),
+    climb: (asker: Parameters<typeof store.climb>[0] = { ask: async () => null, answerOf: () => null, isOpen: () => false, withdraw: null, raised: () => [] }) => store.climb(asker),
     reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
     rebootRemembering: async (pr: number, change: (memory: StoredMemory) => StoredMemory) => {
       const saved = JSON.parse(files.get(statePath)!) as { memories: Record<string, StoredMemory> }

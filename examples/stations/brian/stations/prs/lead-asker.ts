@@ -7,7 +7,7 @@ export type BoardAsks = { readonly id: string; readonly refs?: readonly { kind: 
 
 type Withdraw = (id: string, input: { ask: string; why: string }) => Promise<void>
 
-/** The ladder asks from the PRs lead's board, reads Brian's answer there, lists the open questions this station raised there, and withdraws its own question once it is not needed: on a Tend without the verb, the question stays open. */
+/** The ladder asks from the PRs lead's board, reads Brian's answer there, tells whether a question still stands open on any board, lists the open questions this station raised there, and withdraws its own question once it is not needed: on a Tend without the verb, the question stays open. */
 export const askerOfLead = (isLead: (session: BoardAsks) => boolean, stationId: string) => (tend: Pick<Tend, "sessions">, sessions: readonly BoardAsks[]): Asker => {
   const verb: unknown = (tend.sessions as { withdrawAsk?: unknown }).withdrawAsk
   const withdrawAsk = typeof verb === "function" ? (verb as Withdraw).bind(tend.sessions) : null
@@ -21,6 +21,7 @@ export const askerOfLead = (isLead: (session: BoardAsks) => boolean, stationId: 
       const answer = sessions.flatMap((session) => session.asks ?? []).find((each) => each.id === ask)?.answer ?? null
       return answer === null || answer.by.kind === "asker" || answer.by.kind === "closed" ? null : answer.values[0] ?? null
     },
+    isOpen: (ask) => sessions.some((session) => session.asks?.some((each) => each.id === ask && each.answer === null) ?? false),
     raised: () => sessions.filter(isLead).flatMap((session) => session.asks ?? []).filter((each) => each.answer === null && each.raisedBy.kind === "station" && each.raisedBy.stationId === stationId).map((each) => each.id),
     withdraw: withdrawAsk === null ? null : async (ask, why) => {
       const holder = holderOf(ask)

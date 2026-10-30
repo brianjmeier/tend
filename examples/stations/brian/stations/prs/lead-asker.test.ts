@@ -43,6 +43,14 @@ test("the open questions it lists are the ones this station raised on the lead's
   expect(askerOfLead(isLead, "prs")(sessionsWith({}), [lead, worker]).raised()).toEqual(["ask:open"])
 })
 
+test("a question stands open while any board holds it unanswered, and not once it was withdrawn or its session is gone", () => {
+  const asker = askerOfLead(isLead, "prs")(sessionsWith({}), [lead, worker])
+  expect(asker.isOpen("ask:open")).toBe(true)
+  expect(asker.isOpen("ask:elsewhere")).toBe(true)
+  expect(asker.isOpen("ask:withdrawn")).toBe(false)
+  expect(asker.isOpen("ask:gone")).toBe(false)
+})
+
 test("on a Tend without sessions.withdrawAsk, the ladder has nothing to withdraw with", () => {
   expect(askerOfLead(isLead, "prs")(sessionsWith({}), [lead]).withdraw).toBeNull()
 })

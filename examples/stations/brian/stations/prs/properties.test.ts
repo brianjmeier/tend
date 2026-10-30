@@ -15,7 +15,7 @@ import { pullsOf } from "./testing/board"
 import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
 import { NO_FILING, rowOf } from "./view"
-import { isAskable, progressOf, type ProgressKind } from "./progress"
+import { progressOf, type ProgressKind } from "./progress"
 import { stepOf } from "./ladder"
 import { NO_LADDER } from "./memory"
 import { traceRule } from "./lib/rules-engine/trace"
@@ -58,7 +58,7 @@ const MOVES_OR_ASKS: Property<Mine, Seen> = {
     if (!PROGRESS_CLASSES.has(progress.kind)) return `in no class: ${progress.kind}`
     if (progress.kind !== "stalled") return null
     const stalled = { ...seen.pr, climb: { ...seen.pr.climb, ladder: { ...NO_LADDER, head: seen.pr.gh.head, quietSince: now, stalledSince: now } } }
-    if (stepOf(stalled, ME, now).rung === null && isAskable(stalled, now)) return `stalled (${progress.reason}) with no rung to take`
+    if (stepOf(stalled, ME, now).rung === null && progress.asks) return `stalled (${progress.reason}) with no rung to take`
     const shown = `${progress.reason}/${state.fixing}`
     if (ROWS_SHOWN.has(shown)) return null
     ROWS_SHOWN.add(shown)

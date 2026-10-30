@@ -77,6 +77,8 @@ const REVIEW_ROWS = [
   manualReview<ReviewFacts>("review"),
 ] as const satisfies readonly ObligationRow<ReviewFacts>[]
 
+/** The fixer's instruction for CI that ran past its budget: fixer work no obligation row owes, so the ladder starts the fixer with these words. */
+export const STUCK_CI_BRIEF = "CI has run past its budget at this head without finishing. Find what holds it (a hung, queued or missing check) and get it green."
 export const owesFix = (pr: PullRequest, me: string) => FIX_ROWS.some(row => row.events({ pr, me }).length > 0)
 export const owesRevision = (pr: PullRequest, me: string) => REVISE_ROWS.some(row => row.events({ pr, me }).length > 0)
 export const reviseObligations = obligations(REVISE_ROWS, [], () => [])

@@ -33,7 +33,7 @@ describe("a PR a Worker holds", () => {
 		const tend = await standing({ prs: [{ number: 4058, author: ME, ci: "green", reviewBot: "reviewedHead", branch: BRANCH, remembered: { selfReviewedAtHead: true } }] });
 		await tend.tick();
 		const asked: unknown[] = [];
-		const asker = { ask: async (request: unknown) => { asked.push(request); return { id: "ask-1" }; }, answerOf: () => null, withdraw: null, raised: () => [] };
+		const asker = { ask: async (request: unknown) => { asked.push(request); return { id: "ask-1" }; }, answerOf: () => null, isOpen: () => false, withdraw: null, raised: () => [] };
 		for (let pass = 0; pass < 4; pass += 1) await tend.climb(asker);
 		expect(asked).toEqual([]);
 		expect(tend.leases.told()).toEqual([{ to: PUFFIN, requestId: expect.any(String), body: "Pull Requests needs #4058 to move it on, and you hold its lease. When will you release it? Once you are done with #4058, let it go with actions.prs.releaseLease({ pr: 4058 })." }]);

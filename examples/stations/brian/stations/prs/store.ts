@@ -23,7 +23,7 @@ import { CannotRetry, makeLaneStore, NotOwed, Resting, seededRefusal, type Actin
 import { mergeWatch, waitingWordOf, type WaitsOn } from "./lib/lanes/parking"
 import { isUnresolvedEffect, without, manualEffectId, manualEffectKey, NO_URL, troubleOf, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { stationFailed, stuckToLead, wallToLead, type StationOfTrouble, type StuckSubject } from "./lib/lanes/station-trouble"
-import { currentSession, EMPTY_MEMORY, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type Ladder, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, isOptionPress, isReleasedAt, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type PrLease, type Report, type Review, type Session, type Departure, type Ladder, type HolderAsk, type SwitchName, NO_LADDER, type Climb, underMode, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { repeatsHeld, reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
@@ -43,7 +43,7 @@ const PROVIDER_WALL_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
 
 /** Who the ladder asks: the board's PRs lead, the answers on its board, and the open questions this station raised there. */
-export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"]; withdraw: LadderIo["withdraw"]; raised: () => readonly string[] }
+export type Asker = { ask: LadderIo["ask"]; answerOf: LadderIo["answerOf"]; isOpen: LadderIo["isOpen"]; withdraw: LadderIo["withdraw"]; raised: () => readonly string[] }
 const CHECKER_WALL_MS = 60 * 60_000
 
 const PUSH_DID_NOT_FINISH = "the push did not finish"
@@ -400,6 +400,7 @@ const ladderPath = (statePath: string) => `${statePath}.ladder.json`
 const ladderText = (ladders: ReadonlyMap<number, Ladder>) => JSON.stringify({ version: 1, ladders: Object.fromEntries(ladders) })
 const isLadder = (value: unknown): value is Ladder =>
   isRecord(value) && typeof value.head === "string" && Array.isArray(value.tried) && (value.quietSince === null || typeof value.quietSince === "number") && (value.stalledSince === null || typeof value.stalledSince === "number") && (value.parkedUntil === null || typeof value.parkedUntil === "number") && (value.asked === null || (isRecord(value.asked) && typeof value.asked.id === "string" && typeof value.asked.head === "string"))
+const isHolderAsk = (value: unknown): value is HolderAsk => isRecord(value) && typeof value.holder === "string" && typeof value.since === "string"
 const readLadders = (text: string | null): Map<number, Ladder> => {
   if (text === null) return new Map()
   const value: unknown = JSON.parse(text)
@@ -408,7 +409,8 @@ const readLadders = (text: string | null): Map<number, Ladder> => {
   for (const [key, ladder] of Object.entries(value.ladders)) {
     const pr = Number(key)
     if (!Number.isSafeInteger(pr) || pr <= 0 || !isLadder(ladder)) throw new Error("Invalid PR ladder file.")
-    ladders.set(pr, ladder.asked === null ? ladder : { ...ladder, asked: { ...ladder.asked, replaces: Array.isArray(ladder.asked.replaces) ? ladder.asked.replaces : [] } })
+    const holderAsked = isHolderAsk(ladder.holderAsked) ? ladder.holderAsked : null
+    ladders.set(pr, ladder.asked === null ? { ...ladder, holderAsked } : { ...ladder, holderAsked, asked: { ...ladder.asked, replaces: Array.isArray(ladder.asked.replaces) ? ladder.asked.replaces : [] } })
   }
   return ladders
 }
@@ -1940,6 +1942,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     askHolder: (n) => leaseActed.want(n),
     ask: asker.ask,
     answerOf: asker.answerOf,
+    isOpen: asker.isOpen,
     withdraw: asker.withdraw,
     openAsks: () => {
       const reviewerAsks = new Set(asked.held())

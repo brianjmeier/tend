@@ -54,9 +54,11 @@ export type Departure = { sessionId: string; by: "person" | "fixer" | "station";
 export type Rung = "retry" | "self-review" | "mark-ready" | "skip-bot" | "start-fixer" | "ask-holder" | "fresh-checkout" | "clear-promotion" | "request-review-by-rule" | "ask"
 /** The question the PR is on: one per stall reason, shared by every PR stalled for it, and the earlier questions it replaced, whose answers still count. */
 export type LadderAsk = { id: string; head: Head; at: number; why: string; answer: string | null; replaces: readonly string[] }
-/** What the unblock ladder remembers of a PR of Brian's: when it went quiet and stalled at this head, the rungs tried, the question it is on, and Brian's park. */
-export type Ladder = { head: Head; quietSince: number | null; stalledSince: number | null; tried: readonly { rung: Rung; at: number }[]; asked: LadderAsk | null; parkedUntil: number | null }
-export const NO_LADDER: Ladder = { head: "", quietSince: null, stalledSince: null, tried: [], asked: null, parkedUntil: null }
+/** The session holding the PR's lease that the ladder asked when it lets go, and since when it held the lease: one ask per holder and lease, whatever the head. */
+export type HolderAsk = { holder: string; since: string }
+/** What the unblock ladder remembers of a PR of Brian's: when it went quiet and stalled at this head, the rungs tried, the question it is on, the lease holder it asked, and Brian's park. */
+export type Ladder = { head: Head; quietSince: number | null; stalledSince: number | null; tried: readonly { rung: Rung; at: number }[]; asked: LadderAsk | null; holderAsked: HolderAsk | null; parkedUntil: number | null }
+export const NO_LADDER: Ladder = { head: "", quietSince: null, stalledSince: null, tried: [], asked: null, holderAsked: null, parkedUntil: null }
 /** The ladder's memory, the working hours since the head its deadlines are measured on, and who Brian's reviewer rule asks to review this PR. */
 export type Climb = { ladder: Ladder; reviewWaitedHours: number; reviewWindowHours: number; reviewersByRule: readonly string[] }
 export const REVIEW_WINDOW_HOURS = 24
