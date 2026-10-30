@@ -2,5 +2,6 @@
   "person",
   { "session": "quiet-heron" },
   { "tendy": "pool-keeper" },
-  "tend"
+  "tend",
+  { "machine": "devbox" }
 ]

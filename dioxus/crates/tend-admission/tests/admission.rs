@@ -219,6 +219,17 @@ fn a_call_tend_makes_for_a_rule_is_admitted_under_the_scarf_the_runtime_gave_it(
 }
 
 #[test]
+fn a_call_as_another_machines_hand_is_refused_whatever_scarf_it_names() {
+    let forwarded = Call {
+        caller: Caller { who: Hand::Machine("devbox".to_owned()), scarf: id("reviewer"), garden: id("home") },
+        tool: id("safety.verdict"),
+        input: Value::Null,
+    };
+
+    assert_eq!(kind(admit(&forwarded, &Roster::default(), &book())), RefusalKind::Denied);
+}
+
+#[test]
 fn a_supervisor_reaches_every_session_in_its_tree_whatever_each_wears_and_none_outside_it() {
     let roster = roster(vec![
         entry("top", "worker", "billing", "mac", None),

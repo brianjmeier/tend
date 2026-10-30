@@ -381,7 +381,7 @@ fn may_release(by: &Hand, holder: &SessionId, supervisor: Option<&SessionId>) ->
     match by {
         Hand::Person => true,
         Hand::Session(session) => session == holder || supervisor == Some(session),
-        Hand::Tendy(_) | Hand::Tend => false,
+        Hand::Tendy(_) | Hand::Tend | Hand::Machine(_) => false,
     }
 }
 

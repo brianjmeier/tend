@@ -35,6 +35,7 @@ fn who(hand: &Hand) -> String {
         Hand::Session(session) => session.as_str().to_owned(),
         Hand::Tendy(tendy) => tendy.as_str().to_owned(),
         Hand::Tend => "Tend".to_owned(),
+        Hand::Machine(machine) => machine.clone(),
     }
 }
 

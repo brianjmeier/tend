@@ -511,7 +511,7 @@ fn said_by(from: &Hand, words: &str) -> Option<Said> {
     let from = match from {
         Hand::Person => return None,
         Hand::Session(s) => LetterSender::Session { name: s.to_string() },
-        Hand::Tendy(_) | Hand::Tend => LetterSender::Tend {},
+        Hand::Tendy(_) | Hand::Tend | Hand::Machine(_) => LetterSender::Tend {},
     };
     Some(Said { letters: vec![Letter { from, mail: None, content: LetterContent::Words { body: words.to_owned() } }] })
 }

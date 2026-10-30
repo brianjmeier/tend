@@ -59,7 +59,8 @@ impl<'de> Deserialize<'de> for Done {
     }
 }
 
-/// Whose hand did something: the person, an agent's session, a code Tendy, or Tend itself.
+/// Whose hand did something: the person, an agent's session, a code Tendy, Tend itself, or another
+/// machine.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Hand {
@@ -67,6 +68,9 @@ pub enum Hand {
     Session(SessionId),
     Tendy(TendyId),
     Tend,
+    /// A call forwarded over another machine's authenticated link acts as that machine, named as
+    /// `tend_world::MachineId` spells it (as `MachineFault::id` is).
+    Machine(String),
 }
 
 /// What queued work waits for, in plain words.

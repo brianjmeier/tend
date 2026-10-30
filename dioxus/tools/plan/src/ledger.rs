@@ -98,6 +98,7 @@ pub(crate) fn whose(hand: &Hand) -> String {
         Hand::Session(session) => session.to_string(),
         Hand::Tendy(tendy) => tendy.to_string(),
         Hand::Tend => "Tend".to_owned(),
+        Hand::Machine(machine) => machine.clone(),
     }
 }
 

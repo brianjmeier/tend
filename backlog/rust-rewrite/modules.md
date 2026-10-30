@@ -520,6 +520,7 @@ impl Control { pub fn can_write(&self, value: &Value) -> bool; }   // the field 
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
 pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }   impl Answer { pub fn into_done(self) -> Result<Done, Answer>; }   // what a done answer says, else the answer whole, so a typed wrapper (C5) hands a queued call back as it came (KI-15)
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
+pub enum Hand { Person, Session(SessionId), Tendy(TendyId), Tend, Machine(String) }   // whose hand did something; a call forwarded over another machine's authenticated link acts as that machine (D10), named as C3's MachineId spells it, as MachineFault's `id` is
 pub enum RefusalKind { Unknown { closest: Vec<String> }, Unreachable, Gone, Denied, Invalid, Machine(MachineFault) }
 pub struct MachineFault { pub id: String, pub procedure: String, pub reason: MachineReason, pub waited: Duration }   // a call forwarded to another machine that got no answer; `id` is the machine's name as C3's MachineId spells it; Display is the one wording
 pub enum MachineReason { SignedOut, Unreachable, Refused { why: String }, Deadline }   // Deadline: sent, unanswered in time; it may have run
@@ -1511,8 +1512,10 @@ async fn mcp(socket: &Path) -> !   // stdio MCP <-> the daemon's MCP endpoint (D
 One connection actor per machine: liveness from bytes and pings, never from a slow request; lanes; named states; streams resumed from a revision; calls forwarded to another machine carry request ids, so a retry after a reconnect is safe. Request ids live here and nowhere else.
 
 ```rust
-pub struct Link; impl Link { pub fn start(m: MachineId, pipe: Arc<dyn Pipe>, w: World) -> Link; pub fn state(&self) -> watch::Receiver<LinkState>; pub async fn request(&self, r: Request) -> Result<Value, MachineFault>; pub fn stream(&self, from: Revision) -> BoxStream<'_, Frame>; }
-pub async fn serve(ends: FarEnds, served: Arc<dyn Served>);   // the far end of every link to this machine: a call sent again under its id is answered, never run twice
+pub struct Link; impl Link { pub fn start(m: MachineId, pipe: Arc<dyn Pipe>, w: World) -> Link; pub fn state(&self) -> watch::Receiver<LinkState>; pub async fn request(&self, by: &Hand, r: Request) -> Result<Value, MachineFault>; pub fn stream(&self, from: Revision) -> BoxStream<'_, Frame>; }   // `by`: whose hand asks, on this machine; the far end learns only whether it is the person's
+pub async fn serve(ends: FarEnds, from: MachineId, served: Arc<dyn Served>);   // the far end of one authenticated link, from the machine `from`, whose lanes P7's `ends` hands on only once `LinkCredential::proves` accepts them: a call sent again on it under its id is answered, never run twice; ids on another link are that link's own
+pub trait Served: Send + Sync { fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>>; fn frames(&self, from: Revision) -> BoxStream<'static, Frame>; }   // `by`: the person when the near end asked by the person's hand, else `Hand::Machine(from)`, never a hand the call's input names
+pub struct LinkCredential; impl LinkCredential { pub fn mint(w: &World) -> LinkCredential; pub fn line(&self) -> &str; pub fn proves(&self, said: &[u8]) -> bool; }   // one per daemon start, held in memory on both ends: the near pipe carries `line` on every lane (P7's `SshConfig.credential`), and `proves` compares what a lane said with it in constant time
 ```
 
 - `crates/tend-link (actor)` · depends on C2, C3, C7

@@ -24,15 +24,16 @@ fn worn<'b>(caller: &SessionId, roster: &Roster, scarves: &'b dyn ScarfBook) -> 
 }
 
 /// Admits `call` when the scarf its caller wears now picks its tool. A session's scarf and garden
-/// come from the roster; any other hand is one the runtime made for a rule, under the scarf it
-/// gave it.
+/// come from the roster; another machine's hand wears none here; any other hand is one the
+/// runtime made for a rule, under the scarf it gave it.
 ///
 /// # Errors
 /// `Gone` for a session the roster no longer holds, `Invalid` for a scarf no book holds, `Denied`
-/// for a tool the scarf does not pick.
+/// for another machine's hand or a tool the scarf does not pick.
 pub fn admit(call: &Call, roster: &Roster, scarves: &dyn ScarfBook) -> Result<Admitted, Refusal> {
     let (scarf, caller) = match &call.caller.who {
         Hand::Session(session) => worn(session, roster, scarves)?,
+        Hand::Machine(machine) => return Err(refusal(RefusalKind::Denied, format!("{machine} wears no scarf here"))),
         Hand::Person | Hand::Tendy(_) | Hand::Tend => {
             let scarf = scarves.scarf(&call.caller.scarf).ok_or_else(|| refusal(RefusalKind::Invalid, format!("no scarf is called {}", call.caller.scarf)))?;
             (scarf, call.caller.clone())

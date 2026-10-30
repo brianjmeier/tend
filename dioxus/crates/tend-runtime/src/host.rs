@@ -42,6 +42,7 @@ fn who(hand: &Hand) -> &str {
         Hand::Session(session) => session.as_str(),
         Hand::Tendy(tendy) => tendy.as_str(),
         Hand::Tend => "Tend",
+        Hand::Machine(machine) => machine,
     }
 }
 
