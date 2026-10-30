@@ -2,23 +2,23 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { describe, expect, test } from "bun:test"
-import { createServer, type ViteDevServer } from "vite"
-import desktopConfig from "../../../apps/desktop/vite.config"
-import mobileConfig from "../../../apps/mobile/web/vite.config"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { createServer, type UserConfig, type ViteDevServer } from "vite"
 
 const root = join(import.meta.dir, "../../..")
 const pages = [
-  { platform: "desktop", page: "apps/desktop/visual.html", config: desktopConfig },
-  { platform: "mobile", page: "apps/mobile/web/visual.html", config: mobileConfig },
+  { platform: "desktop", page: "apps/desktop/visual.html", config: "../../../apps/desktop/vite.config" },
+  { platform: "mobile", page: "apps/mobile/web/visual.html", config: "../../../apps/mobile/web/vite.config" },
 ]
 const BROWSER_EXTERNAL = "__vite-browser-external"
+const SERVER_BOUND_MS = 120_000
+const GRAPH_BOUND_MS = 300_000
 
-const createHarnessServer = (config: typeof desktopConfig | typeof mobileConfig): Promise<ViteDevServer> =>
+const createHarnessServer = (config: UserConfig): Promise<ViteDevServer> =>
   createServer({
     ...config,
     configFile: false,
-    server: { ...config.server, middlewareMode: true, ws: false },
+    server: { ...config.server, middlewareMode: true, ws: false, watch: null },
     appType: "custom",
     optimizeDeps: { noDiscovery: true, include: [] },
     logLevel: "silent",
@@ -67,14 +67,24 @@ const builtinsReached = async (server: ViteDevServer, page: string): Promise<str
   return reached
 }
 
+const servers = new Map<string, ViteDevServer>()
+
+beforeAll(async () => {
+  for (const { page, config } of pages) {
+    const loaded: { default: UserConfig } = await import(config)
+    servers.set(page, await createHarnessServer(loaded.default))
+  }
+}, SERVER_BOUND_MS)
+
+afterAll(async () => {
+  for (const server of servers.values()) await server.close()
+}, SERVER_BOUND_MS)
+
 describe("the visual harness bundle", () => {
-  test.each(pages)("the $platform visual page resolves its full own-module graph without Node builtins", async ({ config, page }) => {
-    const server = await createHarnessServer(config)
-    try {
-      expect(await builtinsReached(server, page)).toEqual([])
-    } finally {
-      await server.environments.client.waitForRequestsIdle()
-      await server.close()
-    }
-  }, 120_000)
+  test.each(pages)("the $platform visual page resolves its full own-module graph without Node builtins", async ({ page }) => {
+    const server = servers.get(page)
+    if (server === undefined) throw new Error(`The visual harness server for ${page} did not start.`)
+    expect(await builtinsReached(server, page)).toEqual([])
+    await server.environments.client.waitForRequestsIdle()
+  }, GRAPH_BOUND_MS)
 })

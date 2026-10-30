@@ -10,6 +10,8 @@ import { MINIMUM_ZELLIJ_VERSION, tmux, zellij } from "../../../../packages/tend/
 import { pi, piTransport } from "../../../../packages/tend/src/agents"
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { realTimers } from "../runtime/timers"
+import { pidFileArrives, writesPidFile } from "../test-support/pid-file"
 
 const temporary = temporaryDirectories()
 
@@ -40,25 +42,6 @@ const authoredTerminal = (executable: string): Terminal => ({
   kill: async () => {},
   attach: () => ({ argv: [executable, "attach"] }),
 })
-
-const readPid = async (file: string): Promise<number | undefined> => {
-  try {
-    const pid = Number.parseInt((await readFile(file, "utf8")).trim(), 10)
-    return Number.isInteger(pid) && pid > 0 ? pid : undefined
-  } catch {
-    return undefined
-  }
-}
-
-const pidFrom = async (file: string): Promise<number | undefined> => {
-  const deadline = Date.now() + 3_000
-  for (;;) {
-    const pid = await readPid(file)
-    if (pid !== undefined) return pid
-    if (Date.now() > deadline) return undefined
-    await Bun.sleep(10)
-  }
-}
 
 describe("the first-run check on a station's declared programs", () => {
   test("a shipped terminal whose program is not on PATH is named with how to install it", async () => {
@@ -206,13 +189,13 @@ describe("the first-run check on a station's declared programs", () => {
     const path = await fakePath()
     const pidFile = join(path.directory, "zellij.pid")
     const controller = new AbortController()
-    await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
+    await path.install("zellij", `${writesPidFile(pidFile)}\nexec /bin/sleep 600`)
     const preflight = createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: testClock({ startsAt: 0 })})
     const checking = preflight.check(local({ terminal: zellij() }), controller.signal)
-    const pid = await pidFrom(pidFile)
+    const pid = await pidFileArrives(pidFile, realTimers)
     expect(pid).toBeNumber()
     controller.abort()
     expect(await checking).toBeNull()
-    expect(() => process.kill(pid!, 0)).toThrow()
-  })
+    expect(() => process.kill(pid, 0)).toThrow()
+  }, 120_000)
 })

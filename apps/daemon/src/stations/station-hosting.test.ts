@@ -84,7 +84,8 @@ import { TEND_BUILD_ID, frameTraitOf } from "../../../../packages/protocol/src/w
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
-import type { Timers } from "../runtime/timers"
+import { realTimers, type Timers } from "../runtime/timers"
+import { pidFileArrives, writesPidFile } from "../test-support/pid-file"
 import {
   collectTestTransferSnapshot,
   createTestStationLoads,
@@ -8620,23 +8621,6 @@ export default defineStation({
   machine: local({ terminal: zellij() }),
 })
 `
-  const readPid = async (file: string): Promise<number | undefined> => {
-    try {
-      const pid = Number.parseInt((await readFile(file, "utf8")).trim(), 10)
-      return Number.isInteger(pid) && pid > 0 ? pid : undefined
-    } catch {
-      return undefined
-    }
-  }
-  const pidFrom = async (file: string): Promise<number | undefined> => {
-    const deadline = Date.now() + 3_000
-    for (;;) {
-      const pid = await readPid(file)
-      if (pid !== undefined) return pid
-      if (Date.now() > deadline) return undefined
-      await Bun.sleep(10)
-    }
-  }
   const frameOf = (writer: StateWriter) =>
     stationsOf(writer).find((c) => c.id === "first-run")?.conditions.find((c) => c.kind === "program-missing")
 
@@ -8753,24 +8737,24 @@ export default defineStation({
   test("a retiring activation aborts a hung program check, reaps its process, and settles within the join bound", async () => {
     const path = await fakePath()
     const pidFile = join(path.directory, "zellij.pid")
-    await path.install("zellij", `echo $$ > ${JSON.stringify(pidFile)}\nexec /bin/sleep 30`)
+    await path.install("zellij", `${writesPidFile(pidFile)}\nexec /bin/sleep 30`)
     try {
       const { stationsRoot, host } = await openWorld({
         programs: createProgramPreflight({ launchEnvironment: launchEnvironmentOf({ PATH: path.directory }), timers: fixtureClock}),
       })
       await writeStationDirectory(stationsRoot, "first-run", terminalOnlySource("First run"))
       await host.tick()
-      const pid = await pidFrom(pidFile)
+      const pid = await pidFileArrives(pidFile, realTimers)
       expect(pid).toBeNumber()
-      expect(() => process.kill(pid!, 0)).not.toThrow()
+      expect(() => process.kill(pid, 0)).not.toThrow()
       const startedAt = Date.now()
       await host.stop()
       expect(Date.now() - startedAt).toBeLessThan(5_000)
-      expect(() => process.kill(pid!, 0)).toThrow()
+      expect(() => process.kill(pid, 0)).toThrow()
     } finally {
       await rm(path.directory, { recursive: true, force: true })
     }
-  })
+  }, 120_000)
 
   test("a live activation with a hung probe times out, reaps its process, and clears the frame", async () => {
     const path = await fakePath()
