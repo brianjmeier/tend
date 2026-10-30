@@ -62,6 +62,13 @@ export const askAnswerBody = (ask: SessionAsk, values: readonly string[], answer
   ].join("\n")
 }
 
+export const withOpenAsksLine = (message: string, asks: readonly SessionAsk[]): string => {
+  const open = asks.filter((ask) => ask.answer === null && ask.raisedBy.kind === "agent")
+  if (open.length === 0) return message
+  const named = open.map((ask) => `${ask.id} "${(ask.questions[0]?.question ?? "").replace(/\s+/g, " ")}"`).join("; ")
+  return `${message}\n\n[tend] Your open questions: ${named}. If this answers it, close it with sessions.withdrawAsk({ ask, why, answeredElsewhere }).`
+}
+
 export const ASK_SIGN_IN_ANSWERED_HERE = "A sign-in question is answered with its own Answer, never closed as answered elsewhere."
 
 export const askAnswerRequestId = (ask: SessionAsk): string => `ask-answer-${ask.id.replaceAll(":", "-")}`

@@ -1,7 +1,8 @@
 import type { Skills } from "tend";
 import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
 import type { SessionMonitors } from "./lib/session-monitors";
-import type { WorkerSummary } from "./lib/worker-projection";
+import { laneAtRest, type WorkerSummary } from "./lib/worker-projection";
+import type { WorkerSession } from "./lib/worker-tend";
 import { STATION_LEAD_ON_PROJECTS } from "./lib/projects/peer-guidance";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
@@ -47,7 +48,14 @@ export const workerSubject = (named: Named): Subject => {
 	};
 };
 
-export type BoardQuestion = { id: string; waits: boolean; questions: { question: string; options: { label: string; consequence: string }[] }[] };
+export type AskerState = "running" | "resting" | "archived";
+
+export type BoardQuestion = { id: string; waits: boolean; askerState: AskerState; lastPersonMessageAt: string | null; questions: { question: string; options: { label: string; consequence: string }[] }[] };
+
+export const askerOf = (session: (WorkerSession & { readonly lastPromptAt?: string }) | undefined, askedAt: string): Pick<BoardQuestion, "askerState" | "lastPersonMessageAt"> => ({
+	askerState: session === undefined ? "archived" : laneAtRest(session) ? "resting" : "running",
+	lastPersonMessageAt: session?.lastPromptAt !== undefined && session.lastPromptAt > askedAt ? session.lastPromptAt : null,
+});
 
 type Overview = {
 	callsign: string | null; sessionId: string | null; slot: string; name: string;
@@ -68,7 +76,7 @@ export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: s
 export const leadSkill = (station: string): LeadSkill => ({
 	who: "his Workers — every agent session on the Workers page, what each is doing, what it waits on, and what it needs from him; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
-		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does), a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
+		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, the questions it put to Brian on its board (\`boardQuestions\`: each ask's id as \`requestId\` for \`answer\`, its questions, the options with what each does, \`askerState\` running, resting or archived, and \`lastPersonMessageAt\` when Brian last wrote to that Worker after it asked, or null), a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
 	],

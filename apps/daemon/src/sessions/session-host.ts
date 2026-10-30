@@ -19,7 +19,7 @@ import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-v
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
 import { ASKS_WIDGET_SHAPE, ASK_NO_TEXT, ASK_PERSON_ONLY, askInputOf, asksClosedOnArchive, type AskOpened, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
-import { ASK_TEXTS_INLINE, askAnswerBody, askAnswerRequestId, createSessionAsks, type AskAnswerHandler, type AskTexts } from "./session-asks"
+import { ASK_TEXTS_INLINE, askAnswerBody, withOpenAsksLine, askAnswerRequestId, createSessionAsks, type AskAnswerHandler, type AskTexts } from "./session-asks"
 import { machineAskTexts } from "./ask-texts"
 import type { MachineFileStore } from "../machines/machine-files"
 import { createSignInAsks, type SignInAccounts } from "./sign-in-asks"
@@ -2151,7 +2151,7 @@ export const createSessionHost = (options: {
         }
       }
       return await conversationsOr().prompt(input.id, {
-        message: input.message,
+        message: voice.kind === "person" ? withOpenAsksLine(input.message, requireSession(input.id).session.asks) : input.message,
         ...(input.attachments === undefined
           ? {}
           : { attachments: input.attachments }),

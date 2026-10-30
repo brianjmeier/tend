@@ -92,7 +92,7 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
-import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead, type Named } from "./lead";
+import { askerOf, GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead, type Named } from "./lead";
 import { namesSubject, wordsOf, type Subject } from "./lib/lead";
 import { ancestorsOf } from "./lib/worker-ancestry";
 import { isGoneState, switchOnOtherStations, switchProgramInput, type Reach } from "./lib/switch-program";
@@ -1133,7 +1133,7 @@ export const createWorkersStation = (
 					const region = await regionOf(await projectionNow(ctx), ctx, await readIndex());
 					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, codeFactsOf(region), now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
-					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId), (sessionId) => boardAsksOn(ctx.sessions, sessionId).filter((ask) => ask.answer === null).map((ask) => ({ id: ask.id, waits: ask.wait.waits, questions: ask.questions.map((question) => ({ question: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })) }))) };
+					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId), (sessionId) => boardAsksOn(ctx.sessions, sessionId).filter((ask) => ask.answer === null).map((ask) => ({ id: ask.id, waits: ask.wait.waits, ...askerOf(ctx.sessions.find((session) => session.id === sessionId), ask.askedAt), questions: ask.questions.map((question) => ({ question: question.question, options: question.options.map(({ label, consequence }) => ({ label, consequence })) })) }))) };
 				},
 			},
 			switchProgram: {

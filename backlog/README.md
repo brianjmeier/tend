@@ -465,6 +465,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-310 — sessions.send and every session-id input take a unique id prefix, and a miss names the closest sessions](upkeep/issues/310-a-session-id-prefix-reaches-its-session.md) | bug | done |
 | [UPK-311 — Safety reads pushes wrapped in timeout or an env prefix, and a refusal quotes the part it couldn't read](upkeep/issues/311-safety-reads-wrapped-pushes-and-names-what-it-cannot-read.md) | bug | done |
 | [UPK-312 — The relay worker tests take a free port each run and never leave wrangler running](upkeep/issues/312-relay-worker-tests-take-a-free-port-and-stop-their-process-group.md) | bug | done |
+| [UPK-313 — The Workers overview lists only questions still open, and a question answered in chat gets closed by its asker](upkeep/issues/313-board-questions-answered-in-chat-get-closed.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

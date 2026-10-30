@@ -5503,6 +5503,8 @@ export default defineStation({
     expect(await host.invokeAction("workers", "asked", {})).toEqual([[]])
     const raised = await sessions.verbsFor("workers").ask(id, { context: "c", questions: [{ question: "Which?", options: [] }], waits: true })
     expect(await host.invokeAction("workers", "asked", {})).toEqual([[{ id: raised.id, raisedBy: { kind: "station", stationId: "workers" }, open: true, question: "Which?" }]])
+    await sessions.verbsFor("workers").withdrawAsk(id, { ask: raised.id, why: "settled in chat", answeredElsewhere: "Brian said go" })
+    expect(await host.invokeAction("workers", "asked", {})).toEqual([[{ id: raised.id, raisedBy: { kind: "station", stationId: "workers" }, open: false, question: "Which?" }]])
   })
 
   test("a station answers a held session's question for the person only as the session the action gate admitted: no grant is refused, the granted Lead succeeds", async () => {

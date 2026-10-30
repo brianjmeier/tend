@@ -1046,10 +1046,42 @@ test("a Worker asks Brian on its board, not here: `ask` to you is refused with w
   expect(await wordOf()).toBe("needs you")
   const overview = (await f.invoke("overview", {})) as { workers: { sessionId: string | null; boardQuestions: unknown[] }[] }
   expect(overview.workers.find((worker) => worker.sessionId === f.isolated.id)!.boardQuestions).toEqual([
-    { id: "ask:core-1", waits: false, questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }] }] },
-    { id: "ask:core-2", waits: true, questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }] }] },
+    { id: "ask:core-1", waits: false, askerState: "running", lastPersonMessageAt: null, questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }] }] },
+    { id: "ask:core-2", waits: true, askerState: "running", lastPersonMessageAt: null, questions: [{ question: "Which small fix next?", options: [{ label: "A", consequence: "The narrow one" }, { label: "B", consequence: "The wide one" }] }] },
   ])
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
+})
+
+test("the overview drops a question on the next call once it is closed, by its asker, elsewhere or by archive", async () => {
+  const f = await fixture()
+  const lane = f.kit.get(f.isolated.id)
+  const questionsOf = async () => ((await f.invoke("overview", {})) as { workers: { sessionId: string | null; boardQuestions: { id: string }[] }[] }).workers.find((worker) => worker.sessionId === f.isolated.id)!.boardQuestions.map((question) => question.id)
+  lane.asks.push(boardAsk("ask:withdrawn", { kind: "agent" }), boardAsk("ask:elsewhere", { kind: "agent" }), boardAsk("ask:archived", { kind: "agent" }))
+  expect(await questionsOf()).toEqual(["ask:withdrawn", "ask:elsewhere", "ask:archived"])
+  const closed = (why: string, elsewhere: boolean) => ({ at: "2026-10-21T15:00:00.000Z", by: { kind: "closed" as const, closedBy: null, why, elsewhere }, values: [why], delivery: { kind: "delivered" as const, at: "2026-10-21T15:00:00.000Z" } })
+  lane.asks[0] = { ...lane.asks[0]!, answer: { ...closed("moved on", false), by: { kind: "asker" } } }
+  expect(await questionsOf()).toEqual(["ask:elsewhere", "ask:archived"])
+  lane.asks[1] = { ...lane.asks[1]!, answer: closed("Brian said go in chat", true) }
+  expect(await questionsOf()).toEqual(["ask:archived"])
+  lane.asks[2] = { ...lane.asks[2]!, answer: closed("its session was archived", false) }
+  expect(await questionsOf()).toEqual([])
+})
+
+test("each overview question carries its asker's state and the person's last chat message to it after the ask", async () => {
+  const f = await fixture()
+  f.kit.get(f.isolated.id).asks.push(boardAsk("ask:core-1", { kind: "agent" }))
+  const askedOf = async (lastPromptAt: string | undefined, rest: boolean) => {
+    const sessions = f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine, ...(session.id !== f.isolated.id ? {} : {
+      ...(lastPromptAt === undefined ? {} : { lastPromptAt }),
+      ...(rest ? { alive: false, conversation: { ...session.conversation, status: "exited" as const } } : {}),
+    }) }))
+    const { workers } = (await f.invoke("overview", {}, { kind: "user" }, sessions)) as { workers: { sessionId: string | null; boardQuestions: { askerState: string; lastPersonMessageAt: string | null }[] }[] }
+    const [question] = workers.find((worker) => worker.sessionId === f.isolated.id)!.boardQuestions
+    return { askerState: question!.askerState, lastPersonMessageAt: question!.lastPersonMessageAt }
+  }
+  expect(await askedOf(undefined, false)).toEqual({ askerState: "running", lastPersonMessageAt: null })
+  expect(await askedOf("2026-10-21T14:00:00.000Z", false)).toEqual({ askerState: "running", lastPersonMessageAt: null })
+  expect(await askedOf("2026-10-21T14:30:00.000Z", true)).toEqual({ askerState: "resting", lastPersonMessageAt: "2026-10-21T14:30:00.000Z" })
 })
 
 test("a Worker says it is done: only its own session may say so, the roster keeps the word and the PR, and the draw carries it on the Worker", async () => {

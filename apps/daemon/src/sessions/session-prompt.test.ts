@@ -5,7 +5,7 @@ import { rm } from "node:fs/promises"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import type { ConversationPromptInput, ReviveThen } from "../../../../packages/tend/src/index"
+import type { ConversationPromptInput, ReviveThen, SessionAsk } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import type { PromptVoice } from "../conversations/conversation-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -240,4 +240,25 @@ test("who speaks a prompt: the person's composer, and the person's own action re
   await host.verbsFor("workers").prompt({ id: ID, message: "Ship it now.", recall: "Ship it now.", delivery: "queue" }, byAgent)
   await host.verbsFor("workers").prompt({ id: ID, message: "Push it.", recall: null, delivery: "queue" }, byPerson)
   expect(voices).toEqual([{ kind: "person" }, { kind: "person" }, station, station, station])
+})
+
+test("the person's words to a session with open questions of its own carry one line naming each by id and first question, and how to close it; a session with none gets its words untouched", async () => {
+  const { host, writer, delivered } = await world()
+  await prompt(host, { message: "Go ahead." })
+  const asked = (id: string, question: string, raisedBy: SessionAsk["raisedBy"], answer: SessionAsk["answer"] = null): SessionAsk => ({
+    id, askedAt: "2026-10-30T16:00:00.000Z", raisedBy, context: "c", wait: { waits: true }, answer,
+    questions: [{ question, options: [], answer: { kind: "words" } }, { question: "And then?", options: [], answer: { kind: "words" } }],
+  })
+  const closed: SessionAsk["answer"] = { at: "2026-10-30T16:01:00.000Z", by: { kind: "asker" }, values: ["x", "y"], delivery: { kind: "delivered", at: "2026-10-30T16:01:00.000Z" } }
+  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, asks: [
+    asked("ask:gcs", "May I start\nfake GCS?", { kind: "agent" }),
+    asked("ask:done", "Already settled?", { kind: "agent" }, closed),
+    asked("ask:station", "Stage it?", { kind: "station", stationId: "workers" }),
+    asked("ask:restack", "Restack lane A?", { kind: "agent" }),
+  ] })) })) }))
+  await prompt(host, { message: "Yes, start it." })
+  expect(delivered.map((each) => each.message)).toEqual([
+    "Go ahead.",
+    "Yes, start it.\n\n[tend] Your open questions: ask:gcs \"May I start fake GCS?\"; ask:restack \"Restack lane A?\". If this answers it, close it with sessions.withdrawAsk({ ask, why, answeredElsewhere }).",
+  ])
 })
