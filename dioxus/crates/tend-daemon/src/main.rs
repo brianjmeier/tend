@@ -129,5 +129,7 @@ fn git(world: &World, install: &Install) -> Result<Git, String> {
     let program =
         std::env::split_paths(&path).map(|dir| dir.join("git")).find(|candidate| candidate.is_file()).ok_or_else(|| format!("no git on PATH {path}"))?;
     let env = ["HOME", "PATH", "SSH_AUTH_SOCK"].into_iter().filter_map(|name| world.env.var(name).map(|value| (name.to_owned(), value))).collect();
-    Ok(Git { program, clones: install.data_dir.join("clones"), env })
+    // shortcut: no credential helper, so an https remote that asks for credentials is unreachable;
+    // name the person's helper here once R2 knows which one they use.
+    Ok(Git { program, clones: install.data_dir.join("clones"), env, credential_helper: None })
 }

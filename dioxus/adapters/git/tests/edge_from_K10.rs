@@ -51,7 +51,7 @@ impl Desk {
     fn repo_with(&self, extra: &[(&str, &str)]) -> impl Repo {
         let mut env: Vec<(String, String)> = PERSON.iter().chain(extra).map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
         env.push(("HOME".to_owned(), self.base.display().to_string()));
-        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env })
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env, credential_helper: None })
     }
 
     fn remote_name(&self) -> Remote {
@@ -349,7 +349,7 @@ impl Desk {
             ("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned()),
             ("HOME".to_owned(), self.base.display().to_string()),
         ];
-        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env })
+        repo(World::real(), Git { program: PathBuf::from(GIT), clones: self.base.join("clones"), env, credential_helper: None })
     }
 }
 
@@ -360,28 +360,27 @@ fn holds(bare: &Path, to: &str) -> Option<String> {
 }
 
 #[tokio::test]
-async fn a_push_lands_on_the_recorded_remote_whatever_origin_the_checkout_config_names() {
+async fn a_push_never_reaches_the_origin_the_checkout_config_names() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    let head = commit(&at, "change");
+    commit(&at, "change");
     let decoy = desk.decoy();
     git(&at, &["config", "remote.origin.url", decoy.to_str().unwrap()]);
     git(&at, &["config", "remote.origin.pushurl", decoy.to_str().unwrap()]);
 
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
-    assert_eq!(pushed, Ok(()));
-    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.pushurl")), "{pushed:?}");
     assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push went where the checkout's config said");
 }
 
 #[tokio::test]
-async fn a_push_lands_on_the_recorded_remote_whatever_url_rewrite_the_checkout_config_holds() {
+async fn a_push_never_follows_a_url_rewrite_the_checkout_config_holds() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    let head = commit(&at, "change");
+    commit(&at, "change");
     let decoy = desk.decoy();
     let remote = desk.remote.to_str().unwrap();
     git(&at, &["config", &format!("url.{}.insteadOf", decoy.display()), remote]);
@@ -390,8 +389,7 @@ async fn a_push_lands_on_the_recorded_remote_whatever_url_rewrite_the_checkout_c
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert_eq!(holds(&decoy, "refs/heads/feature"), None, "the push followed the checkout's url rewrite");
-    assert_eq!(pushed, Ok(()));
-    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("pushinsteadof")), "{pushed:?}");
 }
 
 #[tokio::test]
@@ -408,13 +406,15 @@ async fn a_push_runs_no_hook_the_checkout_holds() {
     std::fs::create_dir_all(&agents_hooks).unwrap();
     trap(&agents_hooks.join("pre-push"), &marker, "exit 0");
     trap(&agents_hooks.join("reference-transaction"), &marker, "exit 0");
-    git(&at, &["config", "core.hooksPath", agents_hooks.to_str().unwrap()]);
 
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
+    git(&at, &["config", "core.hooksPath", agents_hooks.to_str().unwrap()]);
+    let pointed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert!(!marker.exists(), "a hook the checkout holds ran with the person's credentials");
     assert_eq!(pushed, Ok(()));
     assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert!(matches!(&pointed, Err(RepoFault::Refused(why)) if why.contains("core.hookspath")), "{pointed:?}");
 }
 
 #[tokio::test]
@@ -422,7 +422,7 @@ async fn a_push_runs_no_receive_pack_the_checkout_config_names() {
     let desk = Desk::new();
     let r = desk.repo();
     let (_, at) = worktree(&r, &desk, "feature").await;
-    let head = commit(&at, "change");
+    commit(&at, "change");
     let marker = desk.base.join("receive-pack-ran");
     let pack = trap(&desk.base.join("receive-pack"), &marker, "exec git-receive-pack \"$@\"");
     let remote = desk.remote.to_str().unwrap();
@@ -432,8 +432,8 @@ async fn a_push_runs_no_receive_pack_the_checkout_config_names() {
     let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await;
 
     assert!(!marker.exists(), "a receive-pack the checkout's config names ran");
-    assert_eq!(pushed, Ok(()));
-    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(head));
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.receivepack")), "{pushed:?}");
+    assert_eq!(desk.remote_holds("refs/heads/feature"), None);
 }
 
 #[tokio::test]
@@ -516,20 +516,18 @@ async fn a_squash_runs_no_program_the_checkout_config_names() {
     let squashed = r.squash(&at, &branch("main"), "Squashed").await;
 
     assert!(!marker.exists(), "a program the checkout's config names ran during the squash");
-    assert!(squashed.is_ok(), "the squash answered {squashed:?}");
+    let named = |why: &str| ["core.hookspath", "commit.gpgsign", "gpg.program", "core.fsmonitor"].iter().all(|key| why.contains(key));
+    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if named(why)), "the squash answered {squashed:?}");
 }
 
 #[tokio::test]
-async fn a_squash_is_authored_and_committed_as_its_heads_author_whatever_identity_the_checkout_config_names() {
+async fn a_squash_is_authored_and_committed_as_its_heads_author_with_no_identity_of_gits_own() {
     let desk = Desk::new();
     let r = desk.repo_without_identity();
     let (_, at) = worktree(&r, &desk, "feature").await;
     std::fs::write(at.join("work"), "work\n").unwrap();
     git(&at, &["add", "-A"]);
     git(&at, &["commit", "-q", "--author", "Head Author <head@example.com>", "-m", "work"]);
-    for (key, value) in [("user.name", "Mallory"), ("user.email", "mallory@example.com"), ("author.name", "Mallory"), ("committer.name", "Mallory")] {
-        git(&at, &["config", key, value]);
-    }
 
     let squashed = r.squash(&at, &branch("main"), "Squashed").await.unwrap();
 

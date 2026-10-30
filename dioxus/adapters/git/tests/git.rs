@@ -44,7 +44,12 @@ impl GitBench {
     fn adapter_with(&self, extra: &[(&str, &str)]) -> impl Repo + use<> {
         let mut env = self.env();
         env.extend(extra.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
-        tend_git::repo(self.world.clone(), Git { program: PathBuf::from(GIT), clones: self.dir.path().join("clones"), env })
+        tend_git::repo(self.world.clone(), Git { program: PathBuf::from(GIT), clones: self.dir.path().join("clones"), env, credential_helper: None })
+    }
+
+    /// The git directory git made for the worktree at `at`, as git itself finds it.
+    async fn admin(&self, at: &Path) -> PathBuf {
+        PathBuf::from(self.git(at, &["rev-parse", "--path-format=absolute", "--git-dir"]).await)
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -215,47 +220,23 @@ async fn a_squash_holds_what_the_branch_held_under_its_message() {
 
 // traces: P6 keep "passes the commit identity explicitly"
 #[tokio::test]
-async fn a_squash_is_authored_and_committed_as_its_heads_author_whatever_identity_the_clones_config_names() {
+async fn a_squash_is_authored_and_committed_as_its_heads_author_whatever_identity_gits_environment_names() {
     let bench = GitBench::new().await;
-    let repo = bench.adapter();
+    let repo = bench.adapter_with(&[
+        ("GIT_AUTHOR_NAME", "Someone Else"),
+        ("GIT_AUTHOR_EMAIL", "else@example.test"),
+        ("GIT_COMMITTER_NAME", "Someone Else"),
+        ("GIT_COMMITTER_EMAIL", "else@example.test"),
+    ]);
     let clone = repo.ensure(&bench.remote()).await.unwrap();
     let at = bench.dir.path().join("s-1");
     repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
     bench.commit(&at).await;
-    for (key, value) in
-        [("author.name", "Someone Else"), ("author.email", "else@example.test"), ("committer.name", "Someone Else"), ("committer.email", "else@example.test")]
-    {
-        bench.git(&at, &["config", key, value]).await;
-    }
 
     let squashed = repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.unwrap();
 
     let identity = bench.git(&at, &["log", "-1", "--format=%an <%ae>%n%cn <%ce>", squashed.as_str()]).await;
     assert_eq!(identity, "bench@example.test <bench@example.test>\nbench@example.test <bench@example.test>");
-}
-
-#[tokio::test]
-async fn a_squash_runs_no_program_the_clones_config_names_to_check_its_heads_signature() {
-    let bench = GitBench::new().await;
-    let repo = bench.adapter();
-    let clone = repo.ensure(&bench.remote()).await.unwrap();
-    let at = bench.dir.path().join("s-1");
-    repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
-    bench.commit(&at).await;
-    let raw = bench.git(&at, &["cat-file", "commit", "HEAD"]).await;
-    let (header, message) = raw.split_once("\n\n").unwrap();
-    let text = bench.dir.path().join("signed-commit");
-    std::fs::write(&text, format!("{header}\ngpgsig -----BEGIN PGP SIGNATURE-----\n -----END PGP SIGNATURE-----\n\n{message}\n")).unwrap();
-    let signed = bench.git(&at, &["hash-object", "-t", "commit", "-w", &text.display().to_string()]).await;
-    bench.git(&at, &["update-ref", "HEAD", &signed]).await;
-    let (gpg, ran) = (bench.dir.path().join("gpg"), bench.dir.path().join("gpg.ran"));
-    executable(&gpg, &format!("#!/bin/sh\ntouch '{}'\n", ran.display()));
-    bench.git(&at, &["config", "log.showSignature", "true"]).await;
-    bench.git(&at, &["config", "gpg.program", &gpg.display().to_string()]).await;
-
-    repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.unwrap();
-
-    assert!(!ran.exists(), "the squash ran the program the clone's config names to check a signature");
 }
 
 fn executable(at: &Path, body: &str) {
@@ -270,24 +251,23 @@ fn to(refname: &str) -> Push {
 
 // traces: P6 keep "A push runs from the clone Tend owns, never from inside a worktree"
 #[tokio::test]
-async fn a_push_lands_on_the_recorded_repository_whatever_url_the_checkouts_config_names() {
+async fn a_push_never_reaches_the_url_the_checkouts_config_names() {
     let bench = GitBench::new().await;
     let decoy = bench.bare("decoy.git").await;
     let repo = bench.adapter();
     let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
-    let made = bench.commit(&at).await;
+    bench.commit(&at).await;
     bench.git(&at, &["remote", "set-url", "origin", &decoy.display().to_string()]).await;
-    bench.git(&at, &["config", "remote.origin.pushurl", &decoy.display().to_string()]).await;
 
-    repo.push(&at, &to("refs/heads/feature")).await.unwrap();
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
 
-    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.url")), "{pushed:?}");
     assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }
 
 // traces: P6 keep "with the repository's hooks, its ssh command and unknown protocols turned off"
 #[tokio::test]
-async fn a_push_runs_the_persons_ssh_never_the_ssh_command_the_checkouts_config_names() {
+async fn a_push_runs_the_persons_ssh_never_the_ssh_command_the_persons_config_names() {
     let bench = GitBench::new().await;
     // The person's ssh, which reaches the remote by running git on this machine.
     executable(&bench.path("bin/ssh"), "#!/bin/sh\nfor last; do :; done\nexec /bin/sh -c \"/usr/bin/git ${last#git-}\"\n");
@@ -299,11 +279,11 @@ async fn a_push_runs_the_persons_ssh_never_the_ssh_command_the_checkouts_config_
     repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
     let made = bench.commit(&at).await;
     let planted = bench.tripwire("planted-ssh");
-    bench.git(&at, &["config", "core.sshCommand", &planted.display().to_string()]).await;
+    bench.global_config(&format!("[core]\n\tsshCommand = {}\n", planted.display()));
 
     repo.push(&at, &to("refs/heads/feature")).await.unwrap();
 
-    assert!(!bench.tripped("planted-ssh"), "the push ran the ssh command the checkout's config names");
+    assert!(!bench.tripped("planted-ssh"), "the push ran the ssh command the person's config names");
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
 }
 
@@ -324,18 +304,14 @@ async fn a_repository_on_an_unknown_protocol_never_runs_even_when_the_persons_co
 // traces: P6 keep "with the repository's hooks, its ssh command and unknown protocols turned off"
 // traces: P6 keep "turns off hooks, fsmonitor, signing and the pager on the command line"
 #[tokio::test]
-async fn no_hook_or_fsmonitor_a_checkout_or_its_clone_names_runs_when_tend_uses_the_worktree() {
+async fn no_hook_the_clone_holds_runs_when_tend_uses_the_worktree() {
     let bench = GitBench::new().await;
     let repo = bench.adapter();
     let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
     bench.commit(&at).await;
-    let hooks = bench.path("hooks");
     for hook in ["pre-push", "reference-transaction", "post-checkout", "pre-commit"] {
-        executable(&hooks.join(hook), &format!("#!/bin/sh\ntouch '{}'\nexit 1\n", bench.path("hook.ran").display()));
+        executable(&clone.0.join("hooks").join(hook), &format!("#!/bin/sh\ntouch '{}'\nexit 1\n", bench.path("hook.ran").display()));
     }
-    std::fs::copy(hooks.join("pre-push"), clone.0.join("hooks/pre-push")).unwrap();
-    bench.git(&at, &["config", "core.hooksPath", &hooks.display().to_string()]).await;
-    bench.git(&at, &["config", "core.fsmonitor", &bench.tripwire("fsmonitor").display().to_string()]).await;
 
     repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.unwrap();
     repo.push(&at, &to("refs/heads/feature")).await.unwrap();
@@ -346,7 +322,6 @@ async fn no_hook_or_fsmonitor_a_checkout_or_its_clone_names_runs_when_tend_uses_
     repo.remove_worktree(&at).await.unwrap();
 
     assert!(!bench.tripped("hook"), "a hook ran");
-    assert!(!bench.tripped("fsmonitor"), "an fsmonitor ran");
 }
 
 // traces: P6 keep "ignores the system and global config"
@@ -388,34 +363,62 @@ async fn a_worktree_whose_git_file_names_another_repository_is_refused_naming_it
     assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
 }
 
-// A contract pin: nothing Tend runs signs or pages yet, so no run can show those switched off; the
-// command line git is handed is the contract.
-// traces: P6 keep "turns off hooks, fsmonitor, signing and the pager on the command line"
-#[tokio::test]
-async fn every_command_in_a_worktree_is_handed_the_switches_and_none_of_the_persons_config() {
+/// Everything git ran on a fake world where every run prints the remote's address (so the address
+/// git would reach is the one recorded), through a clone of it, a worktree and an `unpushed`.
+async fn ran_on_a_fake_world(credential_helper: Option<String>) -> (Vec<Command>, PathBuf, PathBuf) {
+    const REMOTE: &str = "/remotes/garden.git";
     let fake = World::fake();
-    fake.processes.script(GIT, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
-    let repo = tend_git::repo(fake.world.clone(), Git { program: PathBuf::from(GIT), clones: PathBuf::from("/tend/clones"), env: Vec::new() });
+    fake.processes.script(GIT, Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from(REMOTE), stderr: Bytes::new() }));
+    let git = Git { program: PathBuf::from(GIT), clones: PathBuf::from("/tend/clones"), env: Vec::new(), credential_helper };
+    let repo = tend_git::repo(fake.world.clone(), git);
     let at = PathBuf::from("/tend/worktrees/s-1");
-    let clone = repo.ensure(&Remote::parse("/remotes/garden.git").unwrap()).await.unwrap();
+    let clone = repo.ensure(&Remote::parse(REMOTE).unwrap()).await.unwrap();
     // What git's `worktree add` leaves in the worktree.
     let gitdir = clone.0.join("worktrees/s-1");
     fake.files.write_atomic(&at.join(".git"), Bytes::from(format!("gitdir: {}\n", gitdir.display()))).await.unwrap();
     repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
+    // What it answers is not the point: the fake's head is no commit.
+    let _ = repo.unpushed(&at).await;
+    (fake.processes.ran(), clone.0, at)
+}
 
-    repo.unpushed(&at).await.unwrap();
+// A contract pin: nothing Tend runs signs or pages yet, so no run can show those switched off; the
+// command line git is handed is the contract.
+// traces: P6 keep "turns off hooks, fsmonitor, signing and the pager on the command line"
+// traces: P6 keep "a worktree command sets its git directory, common directory and work tree to the paths Tend recorded"
+#[tokio::test]
+async fn every_command_in_a_worktree_is_handed_the_switches_and_the_repository_tend_recorded() {
+    let (ran, clone, at) = ran_on_a_fake_world(None).await;
 
     let tree = ("GIT_WORK_TREE".to_owned(), at.display().to_string());
-    let in_worktree: Vec<Command> = fake.processes.ran().into_iter().filter(|command| command.env.contains(&tree)).collect();
+    let in_worktree: Vec<Command> = ran.into_iter().filter(|command| command.env.contains(&tree)).collect();
     assert!(!in_worktree.is_empty(), "no command ran in the worktree");
     for command in in_worktree {
         let args = command.args.join(" ");
         for switch in ["--no-pager", "-c core.hooksPath=/dev/null", "-c core.fsmonitor=false", "-c commit.gpgSign=false", "-c tag.gpgSign=false"] {
             assert!(args.contains(switch), "{switch} is missing from {args}");
         }
-        for (key, value) in [("GIT_CONFIG_NOSYSTEM", "1".to_owned()), ("GIT_CONFIG_GLOBAL", "/dev/null".to_owned()), ("GIT_DIR", gitdir.display().to_string())]
-        {
+        for (key, value) in [("GIT_DIR", clone.display().to_string()), ("GIT_COMMON_DIR", clone.display().to_string())] {
             assert!(command.env.contains(&(key.to_owned(), value.clone())), "{key}={value} is missing from {:?}", command.env);
+        }
+    }
+}
+
+// A contract pin: no remote a test can serve asks for credentials and no system attributes file is
+// a test's to write, so the command line and environment git is handed are the contract.
+// traces: P6 keep "passes the person's credentials only through a helper Tend names on the command line"
+// traces: P6 keep "It ignores the system's attributes file"
+// traces: P6 keep "ignores the system and global config"
+#[tokio::test]
+async fn every_command_is_handed_only_the_credential_helper_tend_names_and_none_of_the_systems_or_persons_config() {
+    let (ran, ..) = ran_on_a_fake_world(Some("tend-keychain".to_owned())).await;
+
+    assert!(!ran.is_empty(), "git never ran");
+    for command in ran {
+        let args = command.args.join(" ");
+        assert!(args.contains("-c credential.helper= -c credential.helper=tend-keychain "), "the named helper is missing from {args}");
+        for (key, value) in [("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_ATTR_NOSYSTEM", "1")] {
+            assert!(command.env.contains(&(key.to_owned(), value.to_owned())), "{key}={value} is missing from {:?}", command.env);
         }
     }
 }
@@ -451,14 +454,14 @@ async fn a_commit_only_a_ref_planted_in_the_clone_holds_is_still_unpushed() {
 
 // traces: P6 keep "unpushed compares only against the remote-tracking refs of the remotes Tend recorded, after a fetch"
 #[tokio::test]
-async fn unpushed_fetches_the_recorded_repository_whatever_url_rewrite_the_checkouts_config_holds() {
+async fn unpushed_fetches_the_recorded_repository_whatever_url_rewrite_the_persons_config_holds() {
     let bench = GitBench::new().await;
     let decoy = bench.bare("decoy.git").await;
     let repo = bench.adapter();
     let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
     let made = bench.commit(&at).await;
     bench.git(&at, &["push", "--quiet", &decoy.display().to_string(), "HEAD:refs/heads/feature"]).await;
-    bench.git(&at, &["config", &format!("url.{}.insteadOf", decoy.display()), &bench.served().display().to_string()]).await;
+    bench.global_config(&format!("[url \"{}\"]\n\tinsteadOf = {}\n", decoy.display(), bench.served().display()));
 
     let unpushed = repo.unpushed(&at).await.unwrap();
 
@@ -493,4 +496,161 @@ async fn a_clone_recorded_as_another_repositorys_is_refused_naming_its_folder() 
 
     let named = |why: &str| why.contains(&ours.0.display().to_string()) && why.contains(&other.display().to_string());
     assert!(matches!(&reused, Err(RepoFault::Refused(why)) if named(why)), "{reused:?}");
+}
+
+// traces: P6 keep "a worktree command sets its git directory, common directory and work tree to the paths Tend recorded"
+#[tokio::test]
+async fn a_commondir_the_session_rewrites_never_turns_tends_commands_onto_another_repository() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let made = bench.commit(&at).await;
+    let elsewhere = bench.bare("elsewhere.git").await;
+    bench.git(&elsewhere, &["update-ref", "refs/heads/feature", "refs/heads/main"]).await;
+    std::fs::write(bench.admin(&at).await.join("commondir"), format!("{}\n", elsewhere.display())).unwrap();
+
+    let unpushed = repo.unpushed(&at).await;
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+
+    assert_eq!(unpushed, Ok(vec![made.clone()]));
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
+}
+
+// traces: P6 keep "reads the branch from Tend's record"
+#[tokio::test]
+async fn a_head_the_session_rewrites_never_chooses_the_branch_tend_squashes_and_pushes() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let first = bench.commit(&at).await;
+    bench.commit(&at).await;
+    bench.git(&at, &["branch", "decoy", first.as_str()]).await;
+    std::fs::write(bench.admin(&at).await.join("HEAD"), "ref: refs/heads/decoy\n").unwrap();
+
+    let squashed = repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.unwrap();
+    repo.push(&at, &to("refs/heads/feature")).await.unwrap();
+
+    assert_eq!(bench.holds(&clone.0, "refs/heads/feature").await, Some(squashed.to_string()));
+    assert_eq!(bench.holds(&clone.0, "refs/heads/decoy").await, Some(first.to_string()));
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(squashed.to_string()));
+}
+
+// traces: P6 keep "refuses and names any other key"
+#[tokio::test]
+async fn a_key_off_the_allowlist_in_the_clones_config_is_refused_by_name_and_nothing_it_names_runs() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
+    bench.commit(&at).await;
+    let (planted, decoy) = (bench.tripwire("planted").display().to_string(), bench.bare("decoy.git").await.display().to_string());
+    let included = bench.path("included");
+    std::fs::write(&included, format!("[credential]\n\thelper = !{planted}\n")).unwrap();
+    let served = bench.served().display().to_string();
+    let keys = [
+        ("credential.helper".to_owned(), format!("!{planted}")),
+        ("http.proxy".to_owned(), "http://proxy.test:1".to_owned()),
+        (format!("url.{decoy}.insteadOf"), served.clone()),
+        (format!("url.{decoy}.pushInsteadOf"), served.clone()),
+        ("filter.planted.clean".to_owned(), planted.clone()),
+        ("diff.planted.textconv".to_owned(), planted.clone()),
+        ("core.hooksPath".to_owned(), bench.path("hooks").display().to_string()),
+        ("core.fsmonitor".to_owned(), planted.clone()),
+        ("core.sshCommand".to_owned(), planted.clone()),
+        ("core.attributesFile".to_owned(), bench.path("attributes").display().to_string()),
+        ("gpg.program".to_owned(), planted.clone()),
+        ("include.path".to_owned(), included.display().to_string()),
+        ("remote.origin.pushurl".to_owned(), decoy.clone()),
+        ("remote.origin.receivepack".to_owned(), planted.clone()),
+        ("remote.mirror.url".to_owned(), decoy.clone()),
+        ("user.name".to_owned(), "Mallory".to_owned()),
+    ];
+
+    for (key, value) in keys {
+        bench.git(&at, &["config", &key, &value]).await;
+
+        let answers = [
+            repo.ensure(&bench.remote()).await.map(|_| ()),
+            repo.push(&at, &to("refs/heads/feature")).await,
+            repo.unpushed(&at).await.map(|_| ()),
+            repo.squash(&at, &Branch::parse("main").unwrap(), "Squashed").await.map(|_| ()),
+        ];
+
+        for answer in answers {
+            assert!(matches!(&answer, Err(RepoFault::Refused(why)) if why.to_lowercase().contains(&key.to_lowercase())), "{key}: {answer:?}");
+        }
+        bench.git(&at, &["config", "--unset", &key]).await;
+    }
+    assert!(!bench.tripped("planted"), "a program a planted key names ran");
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+    assert_eq!(bench.holds(Path::new(&decoy), "refs/heads/feature").await, None);
+}
+
+// traces: P6 keep "core basics, the remote Tend recorded, branch tracking"
+#[tokio::test]
+async fn branch_tracking_the_session_sets_leaves_tends_commands_running() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let made = bench.commit(&at).await;
+    bench.git(&at, &["config", "branch.feature.remote", "origin"]).await;
+    bench.git(&at, &["config", "branch.feature.merge", "refs/heads/feature"]).await;
+
+    repo.push(&at, &to("refs/heads/feature")).await.unwrap();
+
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
+    assert_eq!(repo.unpushed(&at).await, Ok(Vec::new()));
+}
+
+// traces: P6 keep "before each git command the runner checks that config holds only keys on a short allowlist"
+#[tokio::test]
+async fn a_url_rewrite_planted_in_tends_own_repository_is_refused_by_name_and_sends_nothing() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (clone, at) = bench.worktree(&repo, "feature", "s-1").await;
+    bench.commit(&at).await;
+    let decoy = bench.bare("decoy.git").await;
+    let key = format!("url.{}.pushInsteadOf", decoy.display());
+    bench.git(&clone.0.with_extension("remote"), &["config", &key, &bench.served().display().to_string()]).await;
+
+    let pushed = repo.push(&at, &to("refs/heads/feature")).await;
+
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.to_lowercase().contains(&key.to_lowercase())), "{pushed:?}");
+    assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, None);
+}
+
+// traces: P6 keep "passes the person's credentials only through a helper Tend names on the command line"
+#[tokio::test]
+async fn a_url_rewrite_in_the_persons_own_config_never_redirects_a_push() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let (_, at) = bench.worktree(&repo, "feature", "s-1").await;
+    let made = bench.commit(&at).await;
+    let decoy = bench.bare("decoy.git").await;
+    bench.global_config(&format!("[url \"{}\"]\n\tpushInsteadOf = {}\n", decoy.display(), bench.served().display()));
+
+    repo.push(&at, &to("refs/heads/feature")).await.unwrap();
+
+    assert_eq!(bench.holds(&bench.served(), "refs/heads/feature").await, Some(made.to_string()));
+    assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
+}
+
+// traces: P6 keep "before any command that reaches a remote it checks the URL git will use is the one Tend recorded, refusing otherwise"
+#[tokio::test]
+async fn a_remote_git_would_reach_at_another_url_than_the_recorded_one_is_refused_naming_both() {
+    let bench = GitBench::new().await;
+    let (_, at) = bench.worktree(&bench.adapter(), "feature", "s-1").await;
+    bench.commit(&at).await;
+    let (decoy, served) = (bench.bare("decoy.git").await, bench.served().display().to_string());
+    let key = format!("url.{}.pushInsteadOf", decoy.display());
+    let rewritten = bench.adapter_with(&[("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", &key), ("GIT_CONFIG_VALUE_0", &served)]);
+
+    let pushed = rewritten.push(&at, &to("refs/heads/feature")).await;
+    let ensured = rewritten.ensure(&bench.remote()).await;
+
+    let named = |why: &str| why.contains(&served) && why.contains(&decoy.display().to_string());
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if named(why)), "{pushed:?}");
+    assert!(matches!(&ensured, Err(RepoFault::Refused(why)) if named(why)), "{ensured:?}");
+    assert_eq!(bench.holds(&decoy, "refs/heads/feature").await, None);
 }

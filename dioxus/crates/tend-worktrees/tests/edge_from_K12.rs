@@ -171,7 +171,7 @@ impl Bench {
         let root = self.path("tendies");
         std::fs::create_dir_all(&clones).expect("a clones folder");
         std::fs::create_dir_all(&root).expect("a root folder");
-        let git: Arc<dyn Repo> = Arc::new(repo(World::real(), Git { program: PathBuf::from(GIT), clones, env: self.env() }));
+        let git: Arc<dyn Repo> = Arc::new(repo(World::real(), Git { program: PathBuf::from(GIT), clones, env: self.env(), credential_helper: None }));
         let worktrees = Worktrees::new(git.clone(), Root::parse(&root).expect("a root"));
         (git, worktrees)
     }
@@ -307,31 +307,31 @@ async fn on_git_hooks_the_agent_sets_in_its_worktree_never_run_on_a_push_or_a_sq
     let hooks = bench.hooks(&marked);
     bench.git(&wt.path, &["config", "core.hooksPath", hooks.to_str().expect("utf-8")]);
 
-    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
-    let first = bench.git(&wt.path, &["rev-parse", "HEAD"]);
-    git.squash(&wt.path, &branch("main"), "squashed").await.expect("the squash");
-    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: lease(&first) }).await.expect("the squash lands");
+    let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
+    let squashed = git.squash(&wt.path, &branch("main"), "squashed").await;
 
     assert_eq!(marks(&marked), Vec::<String>::new());
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("core.hookspath")), "{pushed:?}");
+    assert!(matches!(&squashed, Err(RepoFault::Refused(why)) if why.contains("core.hookspath")), "{squashed:?}");
     bench.git(&wt.path, &["commit", "--allow-empty", "-m", "the agent's own"]);
     assert!(marks(&marked).contains(&"post-commit".to_owned()), "the hooks were live for the agent's own git");
 }
 
 #[tokio::test]
-async fn on_git_a_push_lands_on_the_recorded_remote_whatever_the_worktree_names_as_origin() {
+async fn on_git_a_push_never_reaches_what_the_worktree_names_as_origin() {
     let bench = Bench::new();
     let remote = bench.remote();
     let (git, worktrees) = bench.worktrees();
     let wt = checkout(&worktrees, "builder-1", &remote, "feat/origin").await;
-    let commit = bench.commit(&wt.path, "work");
+    bench.commit(&wt.path, "work");
     let decoy = bench.bare("decoy.git");
     let decoy_url = decoy.to_str().expect("utf-8");
     bench.git(&wt.path, &["remote", "set-url", "origin", decoy_url]);
     bench.git(&wt.path, &["config", "remote.origin.pushurl", decoy_url]);
 
-    git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await.expect("the push lands");
+    let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
 
-    assert_eq!(bench.tip(&remote, "refs/heads/feat/origin"), commit);
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("remote.origin.pushurl")), "{pushed:?}");
     assert!(bench.fails(&decoy, &["rev-parse", "--verify", "refs/heads/feat/origin"]), "the decoy got the push");
 }
 
@@ -341,7 +341,7 @@ async fn on_git_a_url_rewrite_the_agent_writes_never_redirects_a_push() {
     let remote = bench.remote();
     let (git, worktrees) = bench.worktrees();
     let wt = checkout(&worktrees, "builder-1", &remote, "feat/rewrite").await;
-    let commit = bench.commit(&wt.path, "work");
+    bench.commit(&wt.path, "work");
     let decoy = bench.bare("decoy.git");
     let key = format!("url.{}.insteadOf", decoy.display());
     bench.git(&wt.path, &["config", &key, remote.as_str()]);
@@ -349,8 +349,7 @@ async fn on_git_a_url_rewrite_the_agent_writes_never_redirects_a_push() {
     let pushed = git.push(&wt.path, &Push { to: wt.branch.refname(), lease: None }).await;
 
     assert!(bench.fails(&decoy, &["rev-parse", "--verify", "refs/heads/feat/rewrite"]), "the decoy got the push");
-    assert_eq!(pushed, Ok(()));
-    assert_eq!(bench.tip(&remote, "refs/heads/feat/rewrite"), commit);
+    assert!(matches!(&pushed, Err(RepoFault::Refused(why)) if why.contains("insteadof")), "{pushed:?}");
 }
 
 #[tokio::test]
