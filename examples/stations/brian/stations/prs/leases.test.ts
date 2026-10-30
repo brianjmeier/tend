@@ -231,6 +231,86 @@ describe("moving a lease", () => {
 		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
 	});
 
+	describe("with sessions waiting on askLease", () => {
+		const MINK = "sess-mink";
+		const OTTER = "sess-otter";
+		const LEAD = "sess-lead";
+		const MINK_HOLDER = { kind: "session", id: MINK, name: "quiet-mink" } as const;
+		const waiting = async (over: Partial<WorldPull> = {}): Promise<Tend> => {
+			const tend = await tendOf({ prs: [ejected({ dequeuedReason: undefined, isDraft: true, ...over })] }, { workers: [
+				{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH },
+				{ sessionId: MINK, slot: "quiet-mink", branch: "brian/the-6240" },
+				{ sessionId: OTTER, slot: "brave-otter", branch: "brian/the-6241" },
+				{ sessionId: LEAD, slot: "steady-lead", branch: "brian/lead" },
+			] });
+			stands.push(tend);
+			await tend.tick();
+			expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+			return tend;
+		};
+		const toMink = (tend: Tend) => tend.leases.told().filter((each) => each.to === MINK && each.body.includes("#4058's lease is yours"));
+
+		test("a release grants the oldest asker at once, clears its ask, and tells it once who let it go", async () => {
+			const tend = await waiting();
+			await tend.press.askLease(4058, MINK, "I answer a review thread on #4058.");
+			tend.wait(1);
+			await tend.press.askLease(4058, OTTER, "I restack onto #4058.");
+			expect(await tend.press.releaseLease(4058, PUFFIN)).toEqual({ pr: 4058, holder: "quiet-mink" });
+			await tend.tick();
+			await tend.tick();
+			expect(await holder(tend)).toEqual(MINK_HOLDER);
+			expect(await tend.leases.asks()).toEqual([]);
+			expect(toMink(tend)).toEqual([expect.objectContaining({ body: expect.stringContaining("#4058's lease is yours now: windy-puffin let it go") })]);
+		});
+
+		test("a lease the station holds goes to a session asking for it on the next pass", async () => {
+			const tend = await waiting({ isDraft: false });
+			await tend.press.reassignLease(4058, "prs");
+			expect(await tend.press.askLease(4058, MINK, "I fix the review thread on #4058.")).toMatchObject({ pr: 4058, state: "asked" });
+			await tend.tick();
+			await tend.tick();
+			expect(await holder(tend)).toEqual(MINK_HOLDER);
+			expect(await tend.leases.asks()).toEqual([]);
+			expect(toMink(tend)).toHaveLength(1);
+		});
+
+		test("an archived or stopped holder's lease goes to the asker, not to its supervisor", async () => {
+			for (const drop of [async (tend: Tend) => tend.leases.archive(PUFFIN), async (tend: Tend) => { tend.leases.exits(PUFFIN); await tend.tick(); tend.wait(31) }]) {
+				const tend = await waiting({ isDraft: false });
+				tend.leases.supervisedBy(PUFFIN, LEAD);
+				await tend.press.askLease(4058, MINK, "I take #4058 over.");
+				await tend.tick();
+				await drop(tend);
+				await tend.tick();
+				await tend.tick();
+				expect(await holder(tend)).toEqual(MINK_HOLDER);
+				expect(toMink(tend)).toHaveLength(1);
+			}
+		});
+
+		test("with no one asking, a resting supervised holder out of draft frees the lease to the station, not its supervisor", async () => {
+			const tend = await waiting({ isDraft: false });
+			tend.leases.supervisedBy(PUFFIN, LEAD, "frontline");
+			tend.leases.rests(PUFFIN);
+			await tend.tick();
+			expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
+			expect(tend.leases.told()).toContainEqual(expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin came to rest, so the Pull Requests station holds #4058's lease now") }));
+		});
+
+		test("a session that let go is never handed it back by its own old ask, and hears no grant", async () => {
+			const tend = await waiting();
+			await tend.press.reassignLease(4058, "prs");
+			await tend.press.askLease(4058, PUFFIN, "I keep working on #4058.");
+			await tend.tick();
+			expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+			expect(await tend.press.releaseLease(4058, PUFFIN)).toEqual({ pr: 4058, holder: "no one" });
+			await tend.tick();
+			await tend.tick();
+			expect(await holder(tend)).toBeNull();
+			expect(tend.leases.told().filter((each) => each.to === PUFFIN && each.body.includes("lease is yours"))).toHaveLength(1);
+		});
+	});
+
 	test("once its Worker lets go, the draft's self-review is recorded on the next pass instead of asking the Worker", async () => {
 		const tend = await standing({ prs: [ejected({ dequeuedReason: undefined, isDraft: true, isApproved: false, remembered: {} })] });
 		await tend.tick();
@@ -525,12 +605,12 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 		expect(fixers(tend)).not.toEqual([]);
 	});
 
-	test("with nothing unpushed its supervisor takes the lease, and both hear why", async () => {
+	test("with nothing unpushed the station takes the lease, not its supervisor, and both hear why", async () => {
 		const tend = await stopped(0, true);
-		expect(await holder(tend)).toEqual({ kind: "session", id: LEAD, name: "steady-lead" });
+		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
 		expect(tend.leases.told()).toEqual([
-			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("your session stopped, so steady-lead holds it now") }),
-			expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin's session stopped, so #4058's lease is yours now") }),
+			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("your session stopped, so the Pull Requests station holds it now") }),
+			expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin's session stopped, so the Pull Requests station holds #4058's lease now") }),
 		]);
 	});
 
@@ -580,7 +660,7 @@ describe("a lease follows the Worker that holds it", () => {
 		expect(JSON.stringify(await tend.leases.feed())).toContain("it waits on review.");
 	});
 
-	test("on a draft it keeps the lease until a day idle, is woken once, and then the lease moves to its supervisor", async () => {
+	test("on a draft it keeps the lease until a day idle, is woken once, and then the lease goes free, not to its supervisor", async () => {
 		const tend = await held({ isDraft: true });
 		tend.leases.supervisedBy(PUFFIN, LEAD, "frontline");
 		tend.leases.rests(PUFFIN);
@@ -594,23 +674,23 @@ describe("a lease follows the Worker that holds it", () => {
 		expect(tend.leases.told().filter((each) => each.to === PUFFIN)).toEqual([expect.objectContaining({ body: expect.stringContaining("You hold #4058's lease") })]);
 		tend.wait(31);
 		await tend.tick();
-		expect(await holder(tend)).toEqual({ kind: "session", id: LEAD, name: "steady-lead" });
+		expect(await holder(tend)).toEqual(PRS);
 	});
 
-	test("a returned background Worker's leases go to its supervisor", async () => {
+	test("a returned background Worker keeps a draft's lease while it rests", async () => {
 		const tend = await held({ isDraft: true });
 		tend.leases.supervisedBy(PUFFIN, LEAD);
 		tend.leases.rests(PUFFIN);
 		await tend.tick();
-		expect(await holder(tend)).toEqual({ kind: "session", id: LEAD, name: "steady-lead" });
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
 	});
 
-	test("an archived Worker's leases go to its supervisor, or to PRs when it has none", async () => {
+	test("an archived Worker's leases go to PRs, whether or not it has a supervisor", async () => {
 		const supervised = await held({ isDraft: true });
 		supervised.leases.supervisedBy(PUFFIN, LEAD);
 		supervised.leases.archive(PUFFIN);
 		await supervised.tick();
-		expect(await holder(supervised)).toEqual({ kind: "session", id: LEAD, name: "steady-lead" });
+		expect(await holder(supervised)).toEqual(PRS);
 		const alone = await held({ isDraft: true });
 		alone.leases.archive(PUFFIN);
 		await alone.tick();

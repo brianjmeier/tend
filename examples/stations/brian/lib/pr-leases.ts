@@ -101,7 +101,6 @@ export type LeaseFacts = HolderLives & {
 };
 
 type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; handedHolder: boolean; settledHolder: boolean; standing: boolean; worker: SessionHolder | null; pusher: SessionHolder | null; idle: IdleHolder | null; archived: ArchivedHolder | null; exited: SupervisedHolder | null; ahead: number; isUnanswered: boolean; isAsked: boolean };
-const passedTo = (f: HolderFacts, next: Holder): Holder | null => (f.isAsked ? null : next);
 type HolderRow = { name: string; holds: (f: HolderFacts) => boolean; holder: (f: HolderFacts) => Holder | null };
 const UNPUSHED_ROW: HolderRow = { name: "holds unpushed work", holds: (f) => f.ahead > 0, holder: (f) => f.lease!.holder };
 const HOLDER_ROWS: readonly HolderRow[] = [
@@ -109,19 +108,21 @@ const HOLDER_ROWS: readonly HolderRow[] = [
 	{ name: "its own lane settled", holds: (f) => f.settledHolder, holder: (f) => f.station },
 	{ name: "back in Workers", holds: (f) => f.lease?.holder?.kind === "station" && f.pr.isDraft && f.worker !== null, holder: (f) => f.worker },
 	{ name: "station holds", holds: (f) => f.lease?.holder?.kind === "station", holder: (f) => f.lease!.holder },
-	{ name: "holder archived", holds: (f) => f.archived !== null, holder: (f) => passedTo(f, f.archived!.supervisor ?? f.station) },
+	{ name: "holder archived", holds: (f) => f.archived !== null, holder: (f) => f.station },
 	UNPUSHED_ROW,
-	{ name: "returned to its supervisor", holds: (f) => f.idle?.state === "returned" && f.idle.supervisor !== null, holder: (f) => passedTo(f, f.idle!.supervisor!) },
-	{ name: "resting out of draft", holds: (f) => f.idle !== null && !f.pr.isDraft, holder: (f) => passedTo(f, f.idle!.supervisor ?? f.station) },
-	{ name: "woken and still resting", holds: (f) => f.idle !== null && f.isUnanswered, holder: (f) => passedTo(f, f.idle!.supervisor ?? f.station) },
+	{ name: "resting out of draft", holds: (f) => f.idle !== null && !f.pr.isDraft, holder: (f) => f.station },
+	{ name: "woken and still resting", holds: (f) => f.idle !== null && f.isUnanswered, holder: (f) => f.station },
 	{ name: "holder stands", holds: (f) => f.standing, holder: (f) => f.lease!.holder },
-	{ name: "stopped under a supervisor", holds: (f) => f.exited?.supervisor != null, holder: (f) => passedTo(f, f.exited!.supervisor!) },
 	{ name: "pushed while unheld", holds: (f) => f.pusher !== null, holder: (f) => f.pusher },
 	{ name: "Worker on its branch", holds: (f) => f.worker !== null, holder: (f) => f.worker },
 	{ name: "out of draft", holds: (f) => !f.pr.isDraft, holder: (f) => f.station },
 	{ name: "let go", holds: () => true, holder: () => null },
 ];
 const rowFor = (f: HolderFacts): HolderRow => HOLDER_ROWS.find((row) => row.holds(f))!;
+const nextHolderOf = (f: HolderFacts, row: HolderRow): Holder | null => {
+	const next = row.holder(f);
+	return f.isAsked && !sameHolder(f.lease?.holder ?? null, next) ? null : next;
+};
 
 const pushOnto = (facts: LeaseFacts, branch: string, since: string): PushRecord | null =>
 	facts.pushes.filter((push) => push.branches.includes(branch) && push.at >= since).at(-1) ?? null;
@@ -149,19 +150,21 @@ const movedOnWords = (next: Holder | null, idle: IdleHolder | null, archived: Ar
 	`lease to ${next === null ? "the session asking for it" : next.kind === "station" ? stationName(next.id) : next.name}${restWords(idle)}${archivedWords(archived)}`;
 
 const wakeWords = (pr: LeasePr, idle: IdleHolder): string =>
-	`You hold #${pr.number}'s lease and have rested since ${idle.since}. Hand it over (actions.workers.to_prs, or actions.prs.releaseLease({ pr: ${pr.number} })), or say why you keep it. If you stay at rest, the lease goes to ${idle.supervisor === null ? "Pull Requests" : idle.supervisor.name}.`;
+	`You hold #${pr.number}'s lease and have rested since ${idle.since}. Hand it over (actions.workers.to_prs, or actions.prs.releaseLease({ pr: ${pr.number} })), or say why you keep it. If you stay at rest, the lease goes to a session asking for it, or else to Pull Requests.`;
 
 const isWakeDue = (lease: Lease | null, idle: IdleHolder | null, now: string): boolean =>
 	lease !== null && idle !== null && (lease.woke === null || lease.woke < idle.since) && Date.parse(now) - Date.parse(idle.since) >= IDLE_WAKE_MS;
 const isUnansweredWake = (lease: Lease | null, idle: IdleHolder | null, now: string): boolean =>
 	lease?.woke != null && idle !== null && lease.woke >= idle.since && Date.parse(now) - Date.parse(lease.woke) >= WAKE_GRACE_MS;
 
-const stoppedWords = (pr: LeasePr, next: Holder | null): string =>
-	`You no longer hold #${pr.number}'s lease: your session stopped, so ${next === null ? "no one" : holderName(next)} holds it now. Ask for it again with actions.prs.askLease({ pr: ${pr.number}, why }) before you push to ${pr.branch}.`;
-const droppedWords = (pr: LeasePr, worker: SessionHolder, why: string, supervisor: SessionHolder, next: Holder | null): string => {
-	const went = next?.kind === "session" && next.id === supervisor.id ? `#${pr.number}'s lease is yours now` : `${next === null ? "no one" : holderName(next)} holds #${pr.number}'s lease now`;
-	return `${worker.name}${why}, so ${went}. Only its holder pushes to ${pr.branch}.`;
+const nextWords = (next: Holder | null, isAsked: boolean): string => {
+	if (next !== null) return holderName(next);
+	return isAsked ? "the session asking for it" : "no one";
 };
+const stoppedWords = (pr: LeasePr, next: string): string =>
+	`You no longer hold #${pr.number}'s lease: your session stopped, so ${next} holds it now. Ask for it again with actions.prs.askLease({ pr: ${pr.number}, why }) before you push to ${pr.branch}.`;
+const droppedWords = (pr: LeasePr, worker: SessionHolder, why: string, next: string): string =>
+	`${worker.name}${why}, so ${next} holds #${pr.number}'s lease now. Only its holder pushes to ${pr.branch}.`;
 const dropReasonOf = (idle: IdleHolder | null, archived: ArchivedHolder | null, exited: SupervisedHolder | null): string | null => {
 	if (archived !== null) return " was archived";
 	if (exited !== null) return "'s session stopped";
@@ -204,7 +207,8 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			pusher: holding === null && push !== null && !isReleased(push.sessionId) ? live(push.sessionId) : null,
 		};
 		const row = rowFor(holderFacts);
-		const holder = row.holder(holderFacts);
+		const holder = nextHolderOf(holderFacts, row);
+		const going = nextWords(holder, holderFacts.isAsked);
 		const pending = lease?.pending ?? null;
 		const moved = lease !== null && lease.head !== pr.head;
 		if (moved && pending !== null) {
@@ -223,10 +227,10 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		if (isWaking) told.push({ to: idle!.session.id, requestId: requestIdFrom("lease-idle", pr.number, idle!.since), body: wakeWords(pr, idle!) });
 		const isDropped = !isSame && !handedHolder && !settledHolder && holding?.kind === "session";
 		const isReleasedByHolder = isDropped && lease!.released.some((mark) => mark.sessionId === holding.id);
-		if (isDropped && !isReleasedByHolder && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-stopped", pr.number, holding.id, lease!.since), body: stoppedWords(pr, holder) });
+		if (isDropped && !isReleasedByHolder && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-stopped", pr.number, holding.id, holder?.id ?? "free", lease!.since), body: stoppedWords(pr, going) });
 		const supervisor = archived?.supervisor ?? exited?.supervisor ?? idle?.supervisor ?? null;
 		const reason = dropReasonOf(idle, archived, exited);
-		if (isDropped && supervisor !== null && reason !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-dropped", pr.number, holding.id, lease!.since), body: droppedWords(pr, holding, reason, supervisor, holder) });
+		if (isDropped && supervisor !== null && reason !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-dropped", pr.number, holding.id, holder?.id ?? "free", lease!.since), body: droppedWords(pr, holding, reason, going) });
 		const isResting = !standing || idle !== null;
 		const keeper = isSame && isKeeping && isResting && holding?.kind === "session" ? holding : null;
 		const keptBefore = keeper === null ? null : (lease!.kept ?? { since: facts.now, asked: null });

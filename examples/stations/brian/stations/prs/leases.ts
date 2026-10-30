@@ -3,7 +3,7 @@ import { requestIdFrom } from "./lib/request-id";
 import { groupBy } from "./lib/group-by";
 import { gateFixesOf, gateKey, gatePatternRefusal, gateRefusal, gateReplaceRefusal, gateWords, liftedOf, openGateOf, untilWords, withGate, withoutGate } from "./lib/pr-gates";
 import { BECAUSE, FREE_WORDS, holderName, leaseOf, leaseStatesOf, reconcileLeases, withDelegated, withHolder, withPending, withReleased, writeOf, type Actor, type FeedEntry, type Gate, type GateUntil, type Holder, type HolderLives, type Lease, type LeaseBook, type LeasePr, type LeaseVerb, type PushRecord, type SessionHolder, type Told } from "./lib/pr-leases";
-import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "./lib/pr-keeper";
+import { askOf, asksOn, type AskAnswer, contestWords, firstAskOf, grantedWords, isSettledFor, keeperOf, SETTLED_NOTE, settledOf, settledWords, withAsk, withKeeper, withoutAsks, withoutAsksBy, type Decision, type KeeperBook, type LeaseAsk, type Settled } from "./lib/pr-keeper";
 import type { Io } from "./lanes";
 import { Refusal } from "./lib/refusal";
 import { isHeldDraft, rulesRefusalOf } from "./lib/merge-rules";
@@ -135,8 +135,8 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	const { leases } = io;
 	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(), leases.pushes(), leases.keepers()]);
 	const now = iso(io.now());
-	const asked = prs.flatMap((pr) => (firstAskOf(keepers, pr.number, sessions.alive) === null ? [] : [pr.number]));
 	const { book, fed, told, forBrian } = await leases.mutate((current) => {
+		const asked = prs.flatMap((pr) => (firstAskOf(keepers, pr.number, sessions.alive, holderIdsOf(leaseOf(current, pr.number)?.holder ?? null)) === null ? [] : [pr.number]));
 		const reconciled = reconcileLeases({
 			now, station: leases.station, prs, pushes, book: current, asked,
 			...sessions,
@@ -155,20 +155,25 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	return { book: gated, lives: sessions };
 };
 
+const holderIdsOf = (holder: Holder | null): string[] => (holder?.kind === "session" ? [holder.id] : []);
+const isFree = (lease: Lease): boolean => lease.holder === null || (lease.holder.kind === "station" && lease.pending === null);
+const grantedTell = (pr: number, ask: LeaseAsk, from: Holder | null, since: string): Told => ({ to: ask.by.id, requestId: requestIdFrom("lease-granted", pr, ask.by.id, since), body: grantedWords(pr, ask, from) });
+
 const grantAsked = async (leases: LeaseIo, alive: readonly SessionHolder[], now: string): Promise<void> => {
-	const granted = await leases.settle((book, keepers) => {
+	const granted = await leases.settle((book, current) => {
+		const keepers = book.leases.reduce((open, lease) => withoutAsksBy(open, lease.pr, holderIdsOf(lease.holder)), current);
 		const asks = book.leases.flatMap((lease) => {
-			const first = lease.holder === null ? firstAskOf(keepers, lease.pr, alive) : null;
-			return first === null ? [] : [first];
+			const first = isFree(lease) ? firstAskOf(keepers, lease.pr, alive, []) : null;
+			return first === null ? [] : [{ ask: first, from: lease.holder }];
 		});
 		return {
-			book: asks.reduce((held, ask) => withHolder(held, ask.pr, ask.by, now), book),
-			keepers: asks.reduce((open, ask) => withoutAsks(open, ask.pr), keepers),
-			result: asks.map((ask) => ({ ask, keeper: keeperOf(keepers, leaseOf(book, ask.pr)!.project) })),
+			book: asks.reduce((held, { ask }) => withHolder(held, ask.pr, ask.by, now), book),
+			keepers: asks.reduce((open, { ask }) => withoutAsks(open, ask.pr), keepers),
+			result: asks.map(({ ask, from }) => ({ ask, from, keeper: keeperOf(keepers, leaseOf(book, ask.pr)!.project) })),
 		};
 	});
-	for (const { ask, keeper } of granted) {
-		await leases.tell({ to: ask.by.id, requestId: requestIdFrom("lease-granted", ask.pr, now), body: grantedWords(ask.pr, ask) }).catch((error: unknown) => console.warn(`[prs] could not tell ${ask.by.id}: ${messageOf(error)}`));
+	for (const { ask, from, keeper } of granted) {
+		await leases.tell(grantedTell(ask.pr, ask, from, now)).catch((error: unknown) => console.warn(`[prs] could not tell ${ask.by.id}: ${messageOf(error)}`));
 		await tellSettled(leases, keeper, ask.pr, ask.by, now);
 	}
 };
@@ -241,14 +246,17 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 		const now = at();
 		const passed = await leases.settle((book, keepers) => {
 			if (!moves(book)) return { book, keepers, result: { moved: false, next: null, first: null, keeper: null, lease: null } };
-			const first = firstAskOf(keepers, pr, alive);
+			const lease = leaseOf(book, pr);
+			const leaving = [...holderIdsOf(lease?.holder ?? null), ...(releasedBy === null ? [] : [releasedBy])];
+			const open = withoutAsksBy(keepers, pr, leaving);
+			const first = firstAskOf(open, pr, alive, []);
 			const next: Holder | null = first?.by ?? otherwise;
 			const passed = withHolder(book, pr, next, now);
-			return { book: releasedBy === null ? passed : withReleased(passed, pr, releasedBy, now), keepers: first === null ? keepers : withoutAsks(keepers, pr), result: { moved: true, next, first, keeper: keeperOf(keepers, leaseOf(book, pr)!.project), lease: leaseOf(book, pr) } };
+			return { book: releasedBy === null ? passed : withReleased(passed, pr, releasedBy, now), keepers: first === null ? open : withoutAsks(open, pr), result: { moved: true, next, first, keeper: keeperOf(keepers, lease!.project), lease } };
 		});
 		const { first } = passed;
 		if (first !== null) {
-			await leases.tell({ to: first.by.id, requestId: requestIdFrom("lease-granted", pr, now), body: grantedWords(pr, first) }).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
+			await leases.tell(grantedTell(pr, first, passed.lease!.holder, now)).catch((error: unknown) => console.warn(`[prs] could not tell ${first.by.id}: ${messageOf(error)}`));
 			await tellSettled(leases, passed.keeper, pr, first.by, now);
 		}
 		return { ...passed, now };

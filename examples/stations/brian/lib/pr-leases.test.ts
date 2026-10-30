@@ -144,19 +144,22 @@ describe("a lease follows its holder's lifecycle", () => {
 		expect(fed[0]!.what).toContain("Opened #4058 for review.");
 	});
 
-	test("a resting Worker on a draft keeps it until a day idle, is woken once, and then loses it to its supervisor", () => {
+	test("a resting Worker on a draft keeps it until a day idle, is woken once, and then its lease goes free, not to its supervisor", () => {
 		const day = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS - 60_000) }));
 		expect(holderOf(day.book)).toEqual(PUFFIN);
 		expect(day.told).toEqual([]);
 		const woken = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS), book: day.book }));
 		expect(holderOf(woken.book)).toEqual(PUFFIN);
 		expect(woken.told).toEqual([expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("You hold #4058") })]);
+		expect(woken.told[0]!.body).toContain("If you stay at rest, the lease goes to a session asking for it, or else to Pull Requests.");
+		expect(woken.told[0]!.body).not.toContain("steady-lead");
 		const again = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS + 60_000), book: woken.book }));
 		expect(again.told).toEqual([]);
 		expect(holderOf(again.book)).toEqual(PUFFIN);
 		const moved = reconcileLeases(idleFacts(resting({ supervisor: LEAD }), { now: after(IDLE_WAKE_MS + WAKE_GRACE_MS), book: again.book }));
-		expect(holderOf(moved.book)).toEqual(LEAD);
-		expect(moved.fed).toEqual([expect.objectContaining({ what: expect.stringContaining("lease to steady-lead") })]);
+		expect(holderOf(moved.book)).toEqual(PRS);
+		expect(moved.fed).toEqual([expect.objectContaining({ what: expect.stringContaining("lease to Pull Requests") })]);
+		expect(moved.told).toEqual([expect.objectContaining({ to: LEAD.id, body: "windy-puffin came to rest, so the Pull Requests station holds #4058's lease now. Only its holder pushes to brian/the-6234." })]);
 	});
 
 	test("woken, a Worker that rests again later starts a new day; with no supervisor its lease goes to PRs", () => {
@@ -167,15 +170,30 @@ describe("a lease follows its holder's lifecycle", () => {
 		expect(holderOf(silent.book)).toEqual(PRS);
 	});
 
-	test("a returned background Worker's leases go to its supervisor", () => {
-		const { book } = reconcileLeases(idleFacts(resting({ state: "returned", supervisor: LEAD })));
-		expect(holderOf(book)).toEqual(LEAD);
-		expect(holderOf(reconcileLeases(idleFacts(resting({ state: "returned", supervisor: LEAD }), { prs: [pr({ isDraft: false })] })).book)).toEqual(LEAD);
+	test("a returned background Worker keeps a draft's lease while it rests, and frees one out of draft, never to its supervisor", () => {
+		expect(holderOf(reconcileLeases(idleFacts(resting({ state: "returned", supervisor: LEAD }))).book)).toEqual(PUFFIN);
+		expect(holderOf(reconcileLeases(idleFacts(resting({ state: "returned", supervisor: LEAD }), { prs: [pr({ isDraft: false })] })).book)).toEqual(PRS);
 	});
 
-	test("an archived Worker's leases go to its supervisor, or to PRs", () => {
-		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }] })).book)).toEqual(LEAD);
+	test("an archived Worker's leases go to PRs, supervised or not", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }] })).book)).toEqual(PRS);
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), archived: [{ session: PUFFIN, supervisor: null }] })).book)).toEqual(PRS);
+	});
+
+	test("a holder dropped while a session asks goes to the asker, never the supervisor, and the supervisor hears where it went", () => {
+		const archived = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }], asked: [4058] }));
+		expect(holderOf(archived.book)).toBeNull();
+		expect(archived.told).toEqual([expect.objectContaining({ to: LEAD.id, body: "windy-puffin was archived, so the session asking for it holds #4058's lease now. Only its holder pushes to brian/the-6234." })]);
+		const stopped = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], exited: [{ session: PUFFIN, supervisor: LEAD }], prs: [pr({ isDraft: false })], asked: [4058] }));
+		expect(holderOf(stopped.book)).toBeNull();
+		expect(stopped.told).toEqual([
+			expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("your session stopped, so the session asking for it holds it now") }),
+			expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("windy-puffin's session stopped, so the session asking for it holds #4058's lease now") }),
+		]);
+	});
+
+	test("a station-held lease a session asks for goes to the asker rather than a Worker on its branch", () => {
+		expect(holderOf(reconcileLeases(facts({ book: held(PRS), alive: [PUFFIN], onBranches: [{ session: PUFFIN, branch: "brian/the-6234" }], asked: [4058] })).book)).toBeNull();
 	});
 
 	test("a lease its idle or archived holder gives up goes free for a session asking for it", () => {
@@ -220,13 +238,14 @@ describe("a holder with unpushed work on the branch", () => {
 		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting], unpushed: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 2 }] })).book)).toEqual(PUFFIN);
 	});
 
-	test("with nothing unpushed a stopped Worker's lease goes to its supervisor, and both hear where it went", () => {
+	test("with nothing unpushed a stopped Worker's lease goes to the station, not its supervisor, and both hear where it went", () => {
 		const { book, told } = reconcileLeases(stopped(0));
-		expect(holderOf(book)).toEqual(LEAD);
+		expect(holderOf(book)).toEqual(PRS);
 		expect(told).toEqual([
-			expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("your session stopped, so steady-lead holds it now") }),
-			expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("windy-puffin's session stopped, so #4058's lease is yours now") }),
+			expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("your session stopped, so the Pull Requests station holds it now") }),
+			expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("windy-puffin's session stopped, so the Pull Requests station holds #4058's lease now") }),
 		]);
+		expect(told.map((each) => each.body).join("\n")).not.toContain("yours now");
 	});
 
 	test("with nothing unpushed and no supervisor the station takes it, as before", () => {
@@ -236,17 +255,17 @@ describe("a holder with unpushed work on the branch", () => {
 	});
 
 	test("unpushed counts only on the PR's own branch", () => {
-		expect(holderOf(reconcileLeases(stopped(0, LEAD, { unpushed: [{ sessionId: PUFFIN.id, branch: "brian/other", ahead: 3 }] })).book)).toEqual(LEAD);
+		expect(holderOf(reconcileLeases(stopped(0, LEAD, { unpushed: [{ sessionId: PUFFIN.id, branch: "brian/other", ahead: 3 }] })).book)).toEqual(PRS);
 	});
 
-	test("a resting Worker out of draft hands its lease to its supervisor rather than the station", () => {
+	test("a resting Worker out of draft frees its lease to the station rather than its supervisor", () => {
 		const resting: IdleHolder = { session: PUFFIN, state: "resting", since: STOPPED, said: null, supervisor: LEAD };
-		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting] })).book)).toEqual(LEAD);
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting] })).book)).toEqual(PRS);
 	});
 
-	test("archived with unpushed work, the lease still goes to its supervisor", () => {
+	test("archived with unpushed work, the lease still goes free, not to its supervisor", () => {
 		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }], unpushed: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 3 }] }));
-		expect(holderOf(book)).toEqual(LEAD);
+		expect(holderOf(book)).toEqual(PRS);
 	});
 
 	test("stopped longer than the keep limit, its supervisor is asked once, and the lease stays until it answers", () => {

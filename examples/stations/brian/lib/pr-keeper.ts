@@ -83,5 +83,8 @@ export const settledOf = (lease: Lease, asks: readonly LeaseAsk[], alive: readon
 	return { holder, told, fed: { pr: lease.pr, at, by, what: moved ? `lease to ${holderName(holder)} (${decision.verdict})` : "lease kept (deny)", fromHead: lease.head, toHead: lease.head, newWork: false } };
 };
 export const withoutAsks = withoutAsksOn;
-export const firstAskOf = (book: KeeperBook, pr: number, alive: readonly SessionHolder[]): LeaseAsk | null => asksOn(book, pr).find((ask) => alive.some((session) => session.id === ask.by.id)) ?? null;
-export const grantedWords = (pr: number, ask: LeaseAsk): string => `#${pr}'s lease is yours, as you asked (${ask.why}): its holder let it go. Only you push to it now.`;
+export const firstAskOf = (book: KeeperBook, pr: number, alive: readonly SessionHolder[], except: readonly string[]): LeaseAsk | null =>
+	asksOn(book, pr).find((ask) => !except.includes(ask.by.id) && alive.some((session) => session.id === ask.by.id)) ?? null;
+export const withoutAsksBy = (book: KeeperBook, pr: number, ids: readonly string[]): KeeperBook => ({ ...book, asks: book.asks.filter((ask) => ask.pr !== pr || !ids.includes(ask.by.id)) });
+export const grantedWords = (pr: number, ask: LeaseAsk, from: Holder | null): string =>
+	`#${pr}'s lease is yours now: ${from === null ? "it was free" : `${holderName(from)} let it go`}, as you asked (${ask.why}). Only you push to it now.`;

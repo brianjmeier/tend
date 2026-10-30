@@ -948,6 +948,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       refuseTells: (reason: string) => { tellRefusal = reason },
       keeperWakes: () => [...keeperWakes],
       keeperOf: async (project: string) => keeperOf(await leases.keepers(), project),
+      asks: async () => (await leases.keepers()).asks,
       worker: onBranch,
       exits: (sessionId: string) => { workerLives.set(sessionId, { alive: false, conversation: { status: "exited", turnEnd: { kind: "exited", code: 0 } } }) },
       parks: (sessionId: string) => { workerLives.set(sessionId, { alive: false, conversation: { status: "exited", turnEnd: { kind: "ended" } } }) },
