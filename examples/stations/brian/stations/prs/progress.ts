@@ -19,7 +19,7 @@ export const REVIEW_BOT_BUDGET_MS = BOT_SETTLE_MS + REVIEW_BOT_TRIES * REVIEW_BO
 export const QUEUED_BUDGET_MS = 30 * MINUTE_MS
 export const WITH_WORKERS_BUDGET_MS = 240 * MINUTE_MS
 
-type Facts = { pr: PullRequest; me: string; now: number; owesFix: boolean }
+type Facts = { pr: PullRequest; me: string; now: number; owesFix: boolean; stationWrite: string }
 const progress = engineFor<Facts>()
 const owesNoFix = progress.check("owesNoFix", "a fix is owed", (f) => !f.owesFix)
 const on = (name: string, reason: string, holds: (pr: PullRequest, now: number) => boolean): Check<Facts> => progress.check(name, reason, (f) => holds(f.pr, f.now))
@@ -65,7 +65,7 @@ const PROGRESS = progress.table<Omit<Progress, "since">>([
   progress.branch("Worker asks you", [on("hasQuestion", "no worker question open", (pr) => pr.memory.question !== null)], () => ({ kind: "asking", reason: "its worker asks you" })),
   progress.branch("Fix waits for your Push", [on("isFixHeld", "no fix held", (pr) => isHeldAt(pr.memory, pr.gh.head, "fix"))], () => ({ kind: "asking", reason: "a fix waits for your Push" })),
   progress.branch("Asked you why it stalled", [on("isLadderAskOpen", "no stall question open", isStallAskOpen)], () => ({ kind: "asking", reason: "asked you" })),
-  progress.branch("Station writing", [on("isStationWriting", "no station write retrying", (pr) => stationWriteOf(pr) !== null)], (f) => ({ kind: "moving", reason: stationWriteOf(f.pr) ?? "" })),
+  progress.branch("Station writing", [progress.check("isStationWriting", "no station write retrying", (f) => f.stationWrite !== "")], (f) => ({ kind: "moving", reason: f.stationWrite })),
   progress.branch("A worker is on it", [on("isBusy", "no worker running", (pr) => isBusy(pr.memory))], () => ({ kind: "moving", reason: "a worker is on it" })),
   progress.branch("Pushing", [on("isPushing", "no fix released to push", (pr) => pr.memory.sessions.fix !== undefined && isReleasedAt(pr.memory, pr.gh.head, "fix"))], () => ({ kind: "moving", reason: "pushing" })),
   progress.branch("Landing", [on("isLanding", "not queued, set to merge or ready", (pr) => pr.gh.isQueued || (!pr.gh.isDraft && (pr.gh.isAutoMergeOn || isReadyToLand(pr.gh))))], () => ({ kind: "landing", reason: "landing" })),
@@ -107,7 +107,7 @@ const sinceOf = (pr: PullRequest, now: number): number => (pr.climb.ladder.head 
 
 /** Where an open PR of Brian's stands: moving, waiting with a deadline, asking him, landing, parked by him, or stalled. */
 export const progressOf = (pr: PullRequest, me: string, now: number): Progress => {
-  const shown = progress.show(PROGRESS, { pr, me, now, owesFix: owesFix(pr, me) }).value
+  const shown = progress.show(PROGRESS, { pr, me, now, owesFix: owesFix(pr, me), stationWrite: stationWriteOf(pr) ?? "" }).value
   return { ...shown, since: shown.kind === "stalled" ? sinceOf(pr, now) : null }
 }
 
