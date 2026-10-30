@@ -1,7 +1,9 @@
 //! A running Pi, spoken to as `--mode rpc` JSON lines over its standard input and output. Each
-//! prompting command carries an id, and its delivery waits on Pi's answer to it.
+//! command carries an id; a prompt and an abort wait on Pi's answer to it.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -97,21 +99,24 @@ impl Live {
         Live { input: Input::start(input), events: heard, shared, sent: 0, _alive: alive }
     }
 
-    /// Sends a prompting command and waits on Pi's answer; none once Pi has ended.
-    async fn ask(&mut self, kind: &str, text: String) -> Result<Value, DeliveryFault> {
+    /// Queues `command` under an id of its own: the future answers once it is written, the receiver
+    /// with Pi's answer to it, none once Pi has ended.
+    fn command(&mut self, mut command: Value) -> (impl Future<Output = io::Result<()>> + Send + use<>, oneshot::Receiver<Value>) {
         self.sent += 1;
         let id = format!("tend-{}", self.sent);
         let (answer, answered) = oneshot::channel();
         self.shared.waiting().insert(id.clone(), answer);
-        self.input.send(&json!({ "id": id, "type": kind, "message": text })).await.map_err(|_| DeliveryFault::Gone)?;
-        answered.await.map_err(|_| DeliveryFault::Gone)
+        command["id"] = json!(id);
+        (self.input.send(&command), answered)
     }
 }
 
 impl Running for Live {
     /// A prompt starts a turn between turns. Mid-turn, a steer goes into the running turn and a
-    /// follow-up waits for it to end; between turns either starts one. Pi takes no queue. Words
-    /// Pi refuses as busy are `Busy`, to be sent again once its turn ends.
+    /// follow-up waits for it to end; between turns either starts one. Pi takes no queue. A prompt
+    /// Pi refuses as busy is `Busy`, to be sent again once its turn ends, and for any other reason
+    /// `Refused` in Pi's words. A steer or follow-up resolves once written: Pi answers it only
+    /// when its running step is done, and always with success.
     fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>> {
         async move {
             if self.shared.gone.load(Ordering::SeqCst) {
@@ -128,13 +133,21 @@ impl Running for Live {
                 (Mode::FollowUp, true) => "follow_up",
                 (_, false) => "prompt",
             };
-            let answer = self.ask(kind, d.text).await?;
+            let (written, answered) = self.command(json!({ "type": kind, "message": d.text }));
+            written.await.map_err(|_| DeliveryFault::Gone)?;
+            if kind != "prompt" {
+                return Ok(());
+            }
+            let answer = answered.await.map_err(|_| DeliveryFault::Gone)?;
             if answer["success"] != false {
                 return Ok(());
             }
-            self.shared.turn.store(running, Ordering::SeqCst);
-            let error = answer["error"].as_str().unwrap_or_default();
-            if BUSY.iter().any(|busy| error.starts_with(busy)) { Err(DeliveryFault::Busy) } else { Ok(()) }
+            self.shared.turn.store(false, Ordering::SeqCst);
+            let error = answer["error"].as_str().unwrap_or("no reason given");
+            match BUSY.iter().any(|busy| error.starts_with(busy)) {
+                true => Err(DeliveryFault::Busy),
+                false => Err(DeliveryFault::Refused(error.to_owned())),
+            }
         }
         .boxed()
     }
@@ -148,9 +161,15 @@ impl Running for Live {
             if !self.shared.turn.load(Ordering::SeqCst) {
                 return Interrupt::NothingRunning;
             }
-            match self.input.send(&json!({ "type": "abort" })).await {
-                Ok(()) => Interrupt::Accepted,
-                Err(error) => Interrupt::Refused(format!("Pi's input is closed: {error}")),
+            let (written, answered) = self.command(json!({ "type": "abort" }));
+            if let Err(error) = written.await {
+                return Interrupt::Refused(format!("Pi's input is closed: {error}"));
+            }
+            match answered.await {
+                Ok(answer) if answer["success"] != false => Interrupt::Accepted,
+                Ok(answer) => Interrupt::Refused(format!("Pi would not abort its turn: {}", answer["error"].as_str().unwrap_or("no reason given"))),
+                // Pi ended before it answered, and nothing runs any more.
+                Err(_) => Interrupt::NothingRunning,
             }
         }
         .boxed()

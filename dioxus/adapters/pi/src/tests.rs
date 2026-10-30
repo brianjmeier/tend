@@ -284,6 +284,17 @@ async fn played_on(plan: LaunchPlan) -> Played {
     Played { fake, running, sent: BufReader::new(sent).lines(), says, group }
 }
 
+/// Pi answering the next command it is sent, refusing it with `refused` if given: the command.
+async fn answer(sent: &mut Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>, says: &mut Box<dyn AsyncWrite + Send + Unpin>, refused: Option<&str>) -> Value {
+    let command: Value = serde_json::from_str(&sent.next().await.unwrap().unwrap()).unwrap();
+    let mut answer = json!({ "id": command["id"], "type": "response", "command": command["type"], "success": refused.is_none() });
+    if let Some(error) = refused {
+        answer["error"] = json!(error);
+    }
+    says.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+    command
+}
+
 impl Played {
     async fn heard(&mut self) -> Value {
         serde_json::from_str(&self.sent.next().await.unwrap().unwrap()).unwrap()
@@ -297,16 +308,13 @@ impl Played {
     /// what the delivery answered, and the command.
     async fn deliver(&mut self, d: Delivery, refused: Option<&str>) -> (Result<(), DeliveryFault>, Value) {
         let Played { running, sent, says, .. } = self;
-        let pi = async {
-            let command: Value = serde_json::from_str(&sent.next().await.unwrap().unwrap()).unwrap();
-            let mut answer = json!({ "id": command["id"], "type": "response", "command": command["type"], "success": refused.is_none() });
-            if let Some(error) = refused {
-                answer["error"] = json!(error);
-            }
-            says.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
-            command
-        };
-        futures::join!(running.deliver(d), pi)
+        futures::join!(running.deliver(d), answer(sent, says, refused))
+    }
+
+    /// Stops the turn while Pi answers its abort as `deliver` answers a command.
+    async fn stop(&mut self, refused: Option<&str>) -> (Interrupt, Value) {
+        let Played { running, sent, says, .. } = self;
+        futures::join!(running.stop(), answer(sent, says, refused))
     }
 
     async fn until(&mut self, wanted: ProgramEvent) {
@@ -341,8 +349,18 @@ async fn a_prompt_mid_turn_is_busy_while_a_steer_or_follow_up_goes_to_the_turn()
     let (steered, steer) = p.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }, None).await;
     let (followed, follow_up) = p.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }, None).await;
     assert_eq!((steered, steer["type"].clone(), followed, follow_up["type"].clone()), (Ok(()), json!("steer"), Ok(()), json!("follow_up")));
-    assert_eq!(p.running.stop().await, Interrupt::Accepted);
-    assert_eq!(p.heard().await["type"], "abort");
+    let (stopped, abort) = p.stop(None).await;
+    assert_eq!((stopped, abort["type"].clone()), (Interrupt::Accepted, json!("abort")));
+}
+
+#[tokio::test]
+async fn a_prompt_pi_refuses_for_any_reason_but_busy_comes_back_in_its_words_and_an_abort_it_refuses_is_refused() {
+    let mut p = played().await;
+    let (refused, _) = p.deliver(Delivery::prompt("go"), Some("No model selected")).await;
+    assert_eq!(refused, Err(DeliveryFault::Refused("No model selected".to_owned())));
+    p.deliver(Delivery::prompt("go"), None).await.0.unwrap();
+    let (stopped, _) = p.stop(Some("nothing to abort")).await;
+    assert!(matches!(&stopped, Interrupt::Refused(words) if words.contains("nothing to abort")), "{stopped:?}");
 }
 
 #[tokio::test]
