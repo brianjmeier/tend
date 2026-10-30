@@ -105,6 +105,31 @@ impl From<serde_json::Error> for CommitFault {
     }
 }
 
+/// A restore that did not happen; the document is as it was.
+#[derive(Debug)]
+pub enum RestoreRefusal {
+    /// No document is kept at this generation (only `.1` to `.3` are, when written).
+    NotKept(usize),
+    /// The folder could not be taken: a writer holds it, or it did not open.
+    Open(OpenRefusal),
+    /// The kept document does not read back whole, or a newer build wrote it.
+    Unreadable(String),
+    Write(CommitFault),
+}
+
+impl fmt::Display for RestoreRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RestoreRefusal::NotKept(generation) => write!(f, "no state document is kept at generation {generation}"),
+            RestoreRefusal::Open(refusal) => refusal.fmt(f),
+            RestoreRefusal::Unreadable(why) => write!(f, "the kept state document cannot be restored: {why}"),
+            RestoreRefusal::Write(fault) => fault.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for RestoreRefusal {}
+
 /// How the document was found at open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opened {
@@ -269,6 +294,33 @@ impl Writer {
         }
         let doc = (**writer.published.borrow()).clone();
         Ok((writer, doc))
+    }
+
+    /// Puts kept generation `generation` back as the current document, as the next revision; the
+    /// document it replaces is kept as generation 1. Takes the folder's lock, so it is refused while
+    /// a daemon holds the writer. The helper's `rollback` job is its one caller.
+    pub async fn restore(dir: &Path, w: &World, generation: usize) -> Result<Revision, RestoreRefusal> {
+        if generation == 0 || generation > KEPT {
+            return Err(RestoreRefusal::NotKept(generation));
+        }
+        let (writer, _) = Writer::open(dir, w).await.map_err(RestoreRefusal::Open)?;
+        let bytes = match writer.files.read(&document(dir, generation)).await {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(RestoreRefusal::NotKept(generation)),
+            read => read.map_err(|e| RestoreRefusal::Open(e.into()))?,
+        };
+        let loaded = load(&writer.shelf, &bytes, writer.schema).await.map_err(|unread| match unread {
+            Unread::Newer(found) => RestoreRefusal::Unreadable(format!("it is schema {found}, newer than this build's {}", writer.schema)),
+            Unread::Broken(why) => RestoreRefusal::Unreadable(why),
+            Unread::Io(e) => RestoreRefusal::Open(e.into()),
+        })?;
+        let mut held = writer.held.lock().await;
+        let mut next = (*held.doc).clone();
+        let differs = |k: &Key| next.parts.get(k).map(Part::hash) != loaded.parts.get(k).map(Part::hash);
+        let touched = next.parts.keys().chain(loaded.parts.keys()).filter(|k| differs(k)).cloned().collect();
+        next.parts = loaded.parts;
+        next.touched = touched;
+        LADDER[(loaded.schema as usize).saturating_sub(1)..].iter().for_each(|rung| rung(&mut next));
+        writer.write(&mut held, next).await.map_err(RestoreRefusal::Write)
     }
 
     /// Applies `f` to the current document and writes what it changed as the next revision. A
