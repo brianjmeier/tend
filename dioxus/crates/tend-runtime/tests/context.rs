@@ -1,5 +1,5 @@
 //! What a tool or rule reads through the real `Cx`: declared settings and secrets, its store, and
-//! the sessions of its caller's garden.
+//! every session on the roster, whatever its garden.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -73,9 +73,10 @@ fn session_of(garden: &str, name: &str) -> RosterEntry {
 }
 
 #[test]
-fn a_tool_reads_the_sessions_of_its_callers_garden_as_the_sessions_port_has_them_now() {
+fn a_tool_reads_every_session_whatever_its_garden_as_the_sessions_port_has_them_now() {
     let reads = fixture::tool("roster.read", |cx, _| {
-        let sessions: Vec<String> = cx.roster().entries.into_iter().map(|entry| entry.id.as_str().to_owned()).collect();
+        let roster = cx.roster();
+        let sessions: Vec<[&str; 2]> = roster.entries.iter().map(|entry| [entry.id.as_str(), entry.garden.as_str()]).collect();
         ready(done("sessions", json!(sessions))).boxed()
     });
     let bed = bed(vec![reads], vec![scarf("worker", &["roster.read"], vec![])], FakeJudge::answering(allow()));
@@ -84,5 +85,5 @@ fn a_tool_reads_the_sessions_of_its_callers_garden_as_the_sessions_port_has_them
 
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("roster.read"), json!({})));
 
-    assert_eq!(answer, done("sessions", json!(["s-1"])));
+    assert_eq!(answer, done("sessions", json!([["s-1", "garden"], ["s-2", "elsewhere"]])));
 }

@@ -305,9 +305,10 @@ fn session_of(garden: GardenId, id: &str) -> RosterEntry {
 }
 
 #[tokio::test]
-async fn a_tool_reads_the_sessions_of_its_callers_garden_as_the_roster_has_them_now() {
+async fn a_tool_reads_every_session_whatever_its_garden_as_the_roster_has_them_now() {
     let reads = fixture::tool("roster.read", |cx, _| {
-        let sessions: Vec<String> = cx.roster().entries.into_iter().map(|entry| entry.id.as_str().to_owned()).collect();
+        let roster = cx.roster();
+        let sessions: Vec<[&str; 2]> = roster.entries.iter().map(|entry| [entry.id.as_str(), entry.garden.as_str()]).collect();
         futures::future::ready(Answer::Done(Done::new("sessions", json!(sessions)))).boxed()
     });
     let garden = Garden::new(vec![fixture::toolset(vec![reads])], vec![fixture::scarf("builder", &["roster.read"], Vec::new())]);
@@ -317,7 +318,7 @@ async fn a_tool_reads_the_sessions_of_its_callers_garden_as_the_roster_has_them_
 
     let answer = builder.call(&tool("roster.read"), json!({})).await;
 
-    assert_eq!(answer, Answer::Done(Done::new("sessions", json!(["s-here"]))));
+    assert_eq!(answer, Answer::Done(Done::new("sessions", json!([["s-here", "garden"], ["s-there", "elsewhere"]]))));
 }
 
 #[tokio::test]

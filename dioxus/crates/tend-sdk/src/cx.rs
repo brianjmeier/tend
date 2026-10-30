@@ -198,11 +198,11 @@ impl Cx {
         &self.world
     }
 
-    /// The sessions of the caller's garden as the roster has them now (KI-4): what each wears,
-    /// where it runs and works, its state and its parent. No other garden's session is in it.
-    pub fn roster(&self) -> Roster {
-        let all = self.host.roster();
-        Roster { entries: all.entries.iter().filter(|entry| entry.garden == self.caller.garden).cloned().collect() }
+    /// Every session as the roster has it now (KI-4), whatever garden it is in, since Home's code
+    /// Tendies serve them all: what each wears, its garden, where it runs and works, its state and
+    /// its parent.
+    pub fn roster(&self) -> Arc<Roster> {
+        self.host.roster()
     }
 
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes.
