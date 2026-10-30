@@ -7,7 +7,7 @@ use std::sync::Arc;
 use clap::{Parser, Subcommand, ValueEnum};
 use tend_daemon::{Parts, TakeLanes, compose, link_socket, tracer};
 use tend_git::Git;
-use tend_link::{FarEnds, Lane};
+use tend_link::{FarEnds, Lane, LinkCredential};
 use tend_programs::{Capabilities, FakeProgram};
 use tend_world::{Install, MachineId, World};
 
@@ -108,8 +108,10 @@ fn far_ends(world: World, at: &Path) -> std::io::Result<FarEnds> {
     let folder = at.parent().ok_or_else(|| std::io::Error::other(format!("{} has no folder", at.display())))?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-    // shortcut: no lane proves itself until D10 gives R2 the link's credential to check against.
-    tend_ssh_iap::ends(world, at, |_: &[u8]| false)
+    let credential = LinkCredential::mint(&world);
+    // shortcut: no near daemon learns this start's credential, so no lane proves itself, until D16
+    // starts this daemon over ssh and hands the credential to both ends.
+    tend_ssh_iap::ends(world, at, move |said: &[u8]| credential.proves(said))
 }
 
 /// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands.
