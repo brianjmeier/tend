@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::task::Poll;
 
 use tend_supervise::{Daemon, Health, POLL, STARTUP, SuperviseFault, Supervisor};
+use tend_wire::stream::BuildId;
 use tend_world::{Bytes, Command, Exit, FakeProcesses, FakeWorld, Install, Output, Script};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
@@ -53,8 +54,9 @@ fn tend_health(build: &str) -> String {
     serde_json::json!({ "status": "ok", "protocolVersion": 1, "daemonInstanceId": "daemon-1", "buildId": build }).to_string()
 }
 
-/// A daemon on `socket` that answers every request with `answer()` as a 200 JSON body.
-fn serve(socket: &Path, answer: impl Fn() -> String + Send + Sync + 'static) {
+/// A daemon on `socket` that answers every request with `answer()` as a 200 JSON body, until
+/// the returned task is aborted (the daemon dies and leaves its socket file behind).
+fn serve(socket: &Path, answer: impl Fn() -> String + Send + Sync + 'static) -> tokio::task::JoinHandle<()> {
     let listener = UnixListener::bind(socket).unwrap();
     let answer = Arc::new(answer);
     tokio::spawn(async move {
@@ -76,7 +78,7 @@ fn serve(socket: &Path, answer: impl Fn() -> String + Send + Sync + 'static) {
                 let _ = stream.shutdown().await;
             });
         }
-    });
+    })
 }
 
 fn launchctl_runs(processes: &FakeProcesses) -> Vec<Command> {
@@ -239,4 +241,90 @@ fn a_supervise_fault_reads_in_words_the_shell_can_show() {
 
     assert!(words.to_string().contains(OTHER));
     assert!(refused.to_string().contains("Input/output error"));
+}
+
+#[tokio::test]
+async fn the_build_a6_holds_as_c1s_build_id_is_the_build_the_supervisor_joins() {
+    // A6 holds one `BuildId` for `connect(sup, build)`; R1 hands the same value to N1's `Daemon`.
+    let build = BuildId::parse(BUILD).unwrap();
+    let mut s = setup();
+    s.daemon.build = build.clone().into();
+    serve(&s.install.socket, move || tend_health(build.as_str()));
+    let sup = supervisor(&s);
+
+    let socket = drive(&s.fw, sup.ensure(), || {}).await;
+
+    assert_eq!(socket, Ok(s.install.socket.clone()));
+    assert!(launchctl_runs(&s.fw.processes).is_empty());
+}
+
+#[tokio::test]
+async fn a_tend_daemon_too_old_to_name_its_build_is_replaced_never_left_alone() {
+    // C1 Must keep: the supervisor never leaves a daemon alone for a build it cannot read. A
+    // daemon that names no build at all is still a Tend daemon (the TS shell's
+    // `a_daemon_too_old_to_name_its_build_is_still_a_tend_daemon`), so it is another build.
+    let s = setup();
+    let processes = s.fw.processes.clone();
+    serve(&s.install.socket, move || {
+        if kickstarted(&processes) {
+            tend_health(BUILD)
+        } else {
+            serde_json::json!({ "status": "ok", "protocolVersion": 1, "daemonInstanceId": "daemon-1" }).to_string()
+        }
+    });
+    let sup = supervisor(&s);
+    let health = sup.health();
+
+    let socket = drive(&s.fw, sup.ensure(), || {}).await;
+
+    assert_eq!(socket, Ok(s.install.socket.clone()));
+    assert_eq!(*health.borrow(), Health::Ready);
+    assert!(kickstarted(&s.fw.processes), "the old daemon is replaced by the app's build");
+}
+
+#[tokio::test]
+async fn a_daemon_of_another_protocol_is_never_handed_to_the_shell() {
+    // A6 builds its client on whatever socket `ensure` answers; a daemon speaking another
+    // protocol version is never answered as ready, whatever build it names.
+    let s = setup();
+    serve(&s.install.socket, || serde_json::json!({ "status": "ok", "protocolVersion": 2, "daemonInstanceId": "daemon-1", "buildId": BUILD }).to_string());
+    let sup = supervisor(&s);
+    let health = sup.health();
+
+    let result = drive(&s.fw, sup.ensure(), || {}).await;
+
+    let Err(fault) = result else { panic!("a protocol 2 daemon was answered as ready") };
+    assert_eq!(*health.borrow(), Health::Down(fault));
+}
+
+#[tokio::test]
+async fn ensure_again_after_the_daemon_died_starts_it_and_is_ready_again() {
+    // A6 calls `ensure` again when its stream to the daemon ends; the daemon that died left its
+    // socket file behind.
+    let s = setup();
+    let first = serve(&s.install.socket, || tend_health(BUILD));
+    let sup = supervisor(&s);
+    let health = sup.health();
+    drive(&s.fw, sup.ensure(), || {}).await.unwrap();
+    first.abort();
+    let _ = first.await;
+    let socket_path = s.install.socket.clone();
+    let processes = s.fw.processes.clone();
+    let watching = health.clone();
+    let mut seen = Vec::new();
+    let mut started = false;
+
+    let socket = drive(&s.fw, sup.ensure(), || {
+        seen.push(watching.borrow().clone());
+        if !started && kickstarted(&processes) {
+            std::fs::remove_file(&socket_path).unwrap();
+            serve(&socket_path, || tend_health(BUILD));
+            started = true;
+        }
+    })
+    .await;
+
+    assert_eq!(socket, Ok(s.install.socket.clone()));
+    assert!(seen.contains(&Health::Starting), "A6 shows the daemon starting again; saw {seen:?}");
+    assert_eq!(*health.borrow(), Health::Ready);
 }
