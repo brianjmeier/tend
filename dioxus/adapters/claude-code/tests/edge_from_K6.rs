@@ -120,7 +120,7 @@ async fn mid_turn(running: &mut dyn Running, wire: &mut Wire) {
     assert!(events(running).await.contains(&ProgramEvent::TurnStarted), "the echo opens the turn");
 }
 
-// traces: C6 `Running::stop` "sent on the future's first poll, before it waits on the program's answer"
+// C6 `Running::stop` doc: "sent on the future's first poll, before it waits on the program's answer"
 #[tokio::test]
 async fn a_stop_mid_turn_is_on_the_wire_at_its_first_poll_and_answers_from_claude_codes_acknowledgement_with_no_timer_of_its_own() {
     let (fw, _program, mut running, mut wire) = launched().await;
@@ -185,7 +185,7 @@ async fn a_prompt_mid_turn_is_busy_and_never_reaches_claude_code() {
     assert_eq!(wire.sent().await, Vec::<String>::new());
 }
 
-// traces: C6 "nothing sends a program a request its port did not advertise"
+// traces: C6 keep "nothing sends a program a request its port did not advertise"
 #[tokio::test]
 async fn a_mode_claude_code_does_not_advertise_is_unsupported_and_never_reaches_it() {
     let (_fw, program, mut running, mut wire) = launched().await;

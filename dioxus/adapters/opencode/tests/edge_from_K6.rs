@@ -127,7 +127,7 @@ async fn mid_turn(running: &mut dyn Running, wire: &mut Wire) -> Value {
     prompt
 }
 
-// traces: C6 `Running::stop` "sent on the future's first poll, before it waits on the program's answer"
+// C6 `Running::stop` doc: "sent on the future's first poll, before it waits on the program's answer"
 #[tokio::test]
 async fn a_stop_mid_turn_is_on_the_wire_at_its_first_poll_answers_with_no_timer_and_its_turn_ends_cancelled() {
     let (fw, _program, mut running, mut wire) = launched().await;

@@ -139,7 +139,7 @@ async fn a_prompt_resolves_on_codexs_answer_while_nobody_reads_its_events() {
     mid_turn(&mut *running, &mut wire).await;
 }
 
-// traces: C6 `Running::stop` "sent on the future's first poll, before it waits on the program's answer"
+// C6 `Running::stop` doc: "sent on the future's first poll, before it waits on the program's answer"
 #[tokio::test]
 async fn a_stop_mid_turn_is_on_the_wire_at_its_first_poll_and_answers_from_codexs_acknowledgement_with_no_timer_of_its_own() {
     let (fw, _program, mut running, mut wire) = launched().await;
@@ -194,7 +194,7 @@ async fn a_steer_mid_turn_goes_into_the_running_turn_and_resolves_on_codexs_answ
     assert_eq!(settled(&mut steer).await, Some(Ok(())));
 }
 
-// traces: C6 "nothing sends a program a request its port did not advertise"
+// traces: C6 keep "nothing sends a program a request its port did not advertise"
 #[tokio::test]
 async fn a_mode_codex_does_not_advertise_is_unsupported_and_never_reaches_it() {
     let (_fw, program, mut running, mut wire) = launched().await;

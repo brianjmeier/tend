@@ -116,7 +116,7 @@ async fn a_prompt_resolves_on_pis_answer_while_nobody_reads_its_events() {
     mid_turn(&mut *running, &mut wire).await;
 }
 
-// traces: C6 `Running::stop` "sent on the future's first poll, before it waits on the program's answer"
+// C6 `Running::stop` doc: "sent on the future's first poll, before it waits on the program's answer"
 #[tokio::test]
 async fn a_stop_mid_turn_is_on_the_wire_at_its_first_poll_and_answers_from_pis_acknowledgement_with_no_timer_of_its_own() {
     let (fw, _program, mut running, mut wire) = launched().await;
@@ -159,7 +159,7 @@ async fn a_stop_answers_only_once_pi_acknowledges_its_abort() {
     assert_eq!(settled(&mut stop).await, Some(Interrupt::Accepted));
 }
 
-// traces: P1 test "Pi's \"already processing\" refusal decodes as `Busy`" (the port's half)
+// traces: P1 test "refusal decodes as `Busy`"
 #[tokio::test]
 async fn pis_already_processing_refusal_is_busy() {
     let (_fw, _program, mut running, mut wire) = launched().await;
@@ -189,7 +189,7 @@ async fn a_steer_mid_turn_resolves_once_it_is_on_the_wire_not_after_pis_next_ste
     assert_eq!(steered, Some(Ok(())), "the steer is Pi's; D5 must be free to stop the turn");
 }
 
-// traces: C6 "nothing sends a program a request its port did not advertise"
+// traces: C6 keep "nothing sends a program a request its port did not advertise"
 #[tokio::test]
 async fn queue_is_unsupported_and_never_reaches_pi() {
     let (_fw, program, mut running, mut wire) = launched().await;
