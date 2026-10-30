@@ -6,7 +6,7 @@ use std::path::Path;
 use futures::AsyncWriteExt;
 use http_body_util::BodyExt;
 use tend_world::contract::{self, Programs};
-use tend_world::{Bytes, Exit, FakeProcesses, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
+use tend_world::{Bytes, Env, Exit, FakeEnv, FakeProcesses, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
 
 fn printed(text: &'static str) -> Script {
     Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() })
@@ -32,6 +32,8 @@ async fn the_fake_world_keeps_the_contract() {
     contract::time(&*fake.world.clock, &*fake.world.timers, async |by| clock.advance(by)).await;
     contract::ids(&*fake.world.ids);
     contract::random(&*fake.world.random);
+    fake.env.set("TEND_ONLY", "this");
+    contract::env(&*fake.world.env, ("TEND_ONLY", "this"), "TEND_NEVER_SET");
 
     fake.processes.script("/bin/echo", printed("hello\n"));
     fake.processes.script("/usr/bin/env", printed("TEND_ONLY=this\n"));
@@ -84,6 +86,27 @@ fn the_contract_fails_a_random_that_leaves_a_byte_unwritten() {
     contract::random(&WholeWords(SeededRandom::new(0)));
 }
 
+/// Reads every variable as set.
+struct Everywhere;
+
+impl Env for Everywhere {
+    fn var(&self, _: &str) -> Option<String> {
+        Some("this".to_owned())
+    }
+}
+
+#[test]
+#[should_panic(expected = "a variable read back otherwise than it is set")]
+fn the_contract_fails_an_environment_that_reads_no_variable() {
+    contract::env(&FakeEnv::default(), ("TEND_ONLY", "this"), "TEND_NEVER_SET");
+}
+
+#[test]
+#[should_panic(expected = "a variable that is not set read back as set")]
+fn the_contract_fails_an_environment_that_reads_every_variable_as_set() {
+    contract::env(&Everywhere, ("TEND_ONLY", "this"), "TEND_NEVER_SET");
+}
+
 /// A loopback server: `GET /ping` answers `pong`, anything else echoes its body.
 async fn serve() -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -109,6 +132,8 @@ async fn the_real_world_keeps_the_contract() {
     contract::time(&*world.clock, &*world.timers, async |by| tokio::time::sleep(by).await).await;
     contract::ids(&*world.ids);
     contract::random(&*world.random);
+    // Cargo sets the package's folder in the environment of every test it runs.
+    contract::env(&*world.env, ("CARGO_MANIFEST_DIR", env!("CARGO_MANIFEST_DIR")), "TEND_NEVER_SET");
 
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing");

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use futures::{AsyncReadExt, AsyncWriteExt, FutureExt};
 
-use crate::{Bytes, Clock, Command, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, Random, SpawnFault, Timers};
+use crate::{Bytes, Clock, Command, Env, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, Random, SpawnFault, Timers};
 
 const STEP: Duration = Duration::from_millis(20);
 /// How much earlier the boot of an id kept from another boot is: far past any adapter's jitter.
@@ -49,6 +49,13 @@ pub fn random(random: &dyn Random) {
         .collect();
     assert_eq!(draws.iter().collect::<BTreeSet<_>>().len(), draws.len(), "a draw came out twice");
     assert!((0..DRAW).all(|at| draws.iter().any(|draw| draw[at] != 0)), "a draw left a byte it was given unwritten");
+}
+
+/// The environment, given a variable set in it with its value and one not set: each reads back as
+/// it is.
+pub fn env(env: &dyn Env, (name, value): (&str, &str), unset: &str) {
+    assert_eq!(env.var(name).as_deref(), Some(value), "a variable read back otherwise than it is set");
+    assert_eq!(env.var(unset), None, "a variable that is not set read back as set");
 }
 
 /// Processes, given the programs this suite runs: `echo` prints its arguments, `env` prints its

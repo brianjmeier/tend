@@ -1,5 +1,5 @@
 //! The world driven by hand. Time moves only by `ManualClock::advance`; processes and HTTP answer
-//! only what a test scripted; files live in memory.
+//! only what a test scripted; the environment holds only what a test set; files live in memory.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io;
@@ -14,8 +14,8 @@ use futures::channel::{mpsc, oneshot};
 use futures::{FutureExt, TryStreamExt};
 
 use crate::{
-    AsyncRead, AsyncWrite, At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids,
-    Instant, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
+    AsyncRead, AsyncWrite, At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id,
+    Ids, Instant, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -125,6 +125,24 @@ impl Random for SeededRandom {
             z ^= z >> 31;
             chunk.copy_from_slice(&z.to_le_bytes()[..chunk.len()]);
         }
+    }
+}
+
+/// An environment that holds only the variables a test set.
+#[derive(Default)]
+pub struct FakeEnv {
+    vars: Mutex<HashMap<String, String>>,
+}
+
+impl FakeEnv {
+    pub fn set(&self, name: impl Into<String>, value: impl Into<String>) {
+        lock(&self.vars).insert(name.into(), value.into());
+    }
+}
+
+impl Env for FakeEnv {
+    fn var(&self, name: &str) -> Option<String> {
+        lock(&self.vars).get(name).cloned()
     }
 }
 
@@ -542,6 +560,7 @@ pub struct FakeWorld {
     pub clock: ManualClock,
     pub ids: Arc<SeqIds>,
     pub random: Arc<SeededRandom>,
+    pub env: Arc<FakeEnv>,
     pub processes: Arc<FakeProcesses>,
     pub files: Arc<MemFiles>,
     pub http: Arc<FakeHttp>,
@@ -559,6 +578,7 @@ impl FakeWorld {
         let clock = ManualClock::starting_at(start);
         let ids = Arc::new(SeqIds::default());
         let random = Arc::new(SeededRandom::new(0));
+        let env = Arc::new(FakeEnv::default());
         let processes = Arc::new(FakeProcesses::default());
         let files = Arc::new(MemFiles::default());
         let http = Arc::new(FakeHttp::default());
@@ -567,11 +587,12 @@ impl FakeWorld {
             timers: Arc::new(clock.clone()),
             ids: ids.clone(),
             random: random.clone(),
+            env: env.clone(),
             processes: processes.clone(),
             files: files.clone(),
             http: http.clone(),
         };
-        FakeWorld { world, clock, ids, random, processes, files, http }
+        FakeWorld { world, clock, ids, random, env, processes, files, http }
     }
 }
 

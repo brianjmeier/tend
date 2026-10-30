@@ -18,7 +18,7 @@ use tokio::io::{AsyncRead as _, AsyncWrite as _, AsyncWriteExt};
 use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::{
-    At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
+    At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
     Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
@@ -29,6 +29,7 @@ pub(crate) fn world() -> World {
         timers: time,
         ids: Arc::new(RealIds),
         random: Arc::new(RealRandom),
+        env: Arc::new(RealEnv),
         processes: Arc::new(RealProcesses { boot: boot() }),
         files: Arc::new(RealFiles { written: AtomicU64::new(0) }),
         http: Arc::new(RealHttp { client: reqwest::Client::new() }),
@@ -72,6 +73,14 @@ struct RealRandom;
 impl Random for RealRandom {
     fn fill(&self, buf: &mut [u8]) {
         getrandom::fill(buf).unwrap_or_else(|error| panic!("the system's random source failed: {error}"));
+    }
+}
+
+struct RealEnv;
+
+impl Env for RealEnv {
+    fn var(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
     }
 }
 

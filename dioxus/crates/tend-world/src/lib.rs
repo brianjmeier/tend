@@ -1,8 +1,8 @@
-//! The world's edge: clock, timers, ids, random bytes, processes, process groups and the pipes to
-//! them, files and HTTP, each a port code receives, never reaches for. `World::fake()` drives them
-//! by hand; `World::real()` (feature `real`) is bound once, in a composition root. `contract` holds
-//! the one suite both pass. `Install` is the Rust app's identity, which shares no path, label or
-//! port with the TS app.
+//! The world's edge: clock, timers, ids, random bytes, the environment, processes, process groups
+//! and the pipes to them, files and HTTP, each a port code receives, never reaches for.
+//! `World::fake()` drives them by hand; `World::real()` (feature `real`) is bound once, in a
+//! composition root. `contract` holds the one suite both pass. `Install` is the Rust app's
+//! identity, which shares no path, label or port with the TS app.
 
 pub mod contract;
 mod fake;
@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use bytes::Bytes;
-pub use fake::{FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, PipedProgram, Script, SeededRandom, SeqIds};
+pub use fake::{FakeEnv, FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, PipedProgram, Script, SeededRandom, SeqIds};
 pub use futures::future::BoxFuture;
 pub use futures::io::{AsyncRead, AsyncWrite};
 pub use install::{BundleId, Install, Ports, Version};
@@ -81,6 +81,13 @@ pub trait Random: Send + Sync {
     /// Fills every byte of `buf`. The real one panics rather than hand back bytes the system did
     /// not draw, which a key could be guessed from.
     fn fill(&self, buf: &mut [u8]);
+}
+
+/// The daemon's own environment: what a program port passes on to its program (`PATH`, `HOME`), or
+/// layers its own over.
+pub trait Env: Send + Sync {
+    /// The variable's value, when it is set and is text.
+    fn var(&self, name: &str) -> Option<String>;
 }
 
 /// A program to run. The child gets exactly `env`, nothing inherited.
@@ -287,6 +294,7 @@ pub struct World {
     pub timers: Arc<dyn Timers>,
     pub ids: Arc<dyn Ids>,
     pub random: Arc<dyn Random>,
+    pub env: Arc<dyn Env>,
     pub processes: Arc<dyn Processes>,
     pub files: Arc<dyn Files>,
     pub http: Arc<dyn Http>,
@@ -300,7 +308,8 @@ impl World {
     }
 
     /// A world driven by hand: a manual clock from `FakeWorld::START`, ids `id-1`, `id-2`, …,
-    /// random bytes from seed 0, scripted processes and HTTP, and in-memory files.
+    /// random bytes from seed 0, an environment the test sets, scripted processes and HTTP, and
+    /// in-memory files.
     pub fn fake() -> FakeWorld {
         FakeWorld::new()
     }
