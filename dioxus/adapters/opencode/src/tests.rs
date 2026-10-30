@@ -322,9 +322,12 @@ async fn a_prompt_starts_a_turn_that_its_answer_ends_while_a_second_is_busy_and_
     assert_eq!((prompt["method"].clone(), prompt["params"]["sessionId"].clone()), (json!("session/prompt"), json!("session-1")));
     assert_eq!(p.running.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
     assert_eq!(p.running.deliver(Delivery { text: "and".to_owned(), mode: Mode::Steer }).await, Err(DeliveryFault::Unsupported(Mode::Steer)));
-    assert_eq!(p.running.stop().await, Interrupt::Accepted);
-    assert_eq!(p.heard().await["method"], "session/cancel");
-    p.say(json!({ "jsonrpc": "2.0", "id": prompt["id"], "result": { "stopReason": "cancelled" } })).await;
+    let Played { running, sent, says, .. } = &mut p;
+    let cancelled = async {
+        assert_eq!(heard(sent).await["method"], "session/cancel");
+        say(says, json!({ "jsonrpc": "2.0", "id": prompt["id"], "result": { "stopReason": "cancelled" } })).await;
+    };
+    assert_eq!(futures::join!(running.stop(), cancelled).0, Interrupt::Accepted, "the cancelled turn acknowledges the stop");
     let turn: Vec<ProgramEvent> = p.running.events().skip(2).take(2).collect().await;
     assert_eq!(turn, [ProgramEvent::TurnStarted, ProgramEvent::TurnEnded]);
     p.running.deliver(Delivery::prompt("next")).await.unwrap();

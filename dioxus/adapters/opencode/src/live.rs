@@ -27,6 +27,8 @@ struct Shared {
     /// Requests waiting on their answer, by id; emptied when OpenCode's output ends.
     waiting: Waiting,
     next: AtomicU64,
+    /// The id of the last prompt sent, whose answer ends its turn.
+    prompt: AtomicU64,
 }
 
 impl Shared {
@@ -56,22 +58,23 @@ pub(crate) fn refusal_of_ask(id: &Value, method: &str) -> Value {
     }
 }
 
-/// What one line of OpenCode's output does besides its events: answers a waiting request, or has
-/// an ask refused. Answers whether it refused a prompt, whose turn then ends.
+/// What one line of OpenCode's output does besides its events: answers whoever waits on it (a
+/// request, or a stop on the prompt it cancels), or has an ask refused. Answers whether it refused
+/// a prompt, whose turn then ends.
 fn follow(line: &str, shared: &Shared, input: &Input) -> bool {
     let Ok(frame) = serde_json::from_str::<Value>(line) else { return false };
-    match (frame.get("id"), frame.get("method").and_then(Value::as_str)) {
-        (Some(id), Some(method)) => {
-            drop(input.send(&refusal_of_ask(id, method)));
+    match (frame.get("id").map(Value::as_u64), frame.get("method").and_then(Value::as_str)) {
+        (Some(_), Some(method)) => {
+            drop(input.send(&refusal_of_ask(&frame["id"], method)));
             false
         }
-        (Some(id), None) => match id.as_u64().and_then(|id| shared.waiting().remove(&id)) {
-            Some(answer) => {
+        (Some(id), None) => {
+            let refused = id == Some(shared.prompt.load(Ordering::SeqCst)) && frame.get("error").is_some();
+            if let Some(answer) = id.and_then(|id| shared.waiting().remove(&id)) {
                 let _ = answer.send(frame);
-                false
             }
-            None => frame.get("error").is_some(),
-        },
+            refused
+        }
         _ => false,
     }
 }
@@ -174,6 +177,7 @@ impl Running for Live {
                 return Err(DeliveryFault::Busy);
             }
             let id = self.shared.next.fetch_add(1, Ordering::SeqCst) + 1;
+            self.shared.prompt.store(id, Ordering::SeqCst);
             let prompt = json!({ "jsonrpc": "2.0", "id": id, "method": "session/prompt", "params": { "sessionId": self.session, "prompt": [{ "type": "text", "text": d.text }] } });
             self.input.send(&prompt).await.map_err(|_| DeliveryFault::Gone)?;
             let _ = self.said.unbounded_send(ProgramEvent::TurnStarted);
@@ -191,9 +195,16 @@ impl Running for Live {
             if !self.shared.turn.load(Ordering::SeqCst) {
                 return Interrupt::NothingRunning;
             }
-            match self.input.send(&json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": self.session } })).await {
-                Ok(()) => Interrupt::Accepted,
-                Err(error) => Interrupt::Refused(format!("OpenCode's input is closed: {error}")),
+            let (ack, acked) = oneshot::channel();
+            self.shared.waiting().insert(self.shared.prompt.load(Ordering::SeqCst), ack);
+            let cancel = json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": self.session } });
+            if let Err(error) = self.input.send(&cancel).await {
+                return Interrupt::Refused(format!("OpenCode's input is closed: {error}"));
+            }
+            match acked.await {
+                Ok(answer) if answer["result"]["stopReason"] == "cancelled" => Interrupt::Accepted,
+                // The turn ended on its own first, or OpenCode did: nothing runs any more.
+                _ => Interrupt::NothingRunning,
             }
         }
         .boxed()
