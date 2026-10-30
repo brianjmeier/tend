@@ -2741,7 +2741,7 @@ describe("remote Tend daemon provisioning", () => {
       },
     }
     const pool = createSshConnectionPool({
-      timers: testClock({ startsAt: 0 }).timers,
+      timers: testClock({ startsAt: 0 }).timers, now: () => 0,
       scope: provisionerScope,
       runner: transport,
       uid: process.getuid?.() ?? 0,

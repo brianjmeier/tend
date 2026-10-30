@@ -8057,6 +8057,7 @@ test("a forward's liveness is judged by a ping over the forward itself, never a 
     connection,
     {
       snapshot: () => 4,
+      restoreForward: async () => false,
       failure: () => undefined,
       invalidate: async (generation) => {
         invalidated.push(generation)

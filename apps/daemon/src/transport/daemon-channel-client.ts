@@ -414,6 +414,7 @@ export type ForwardTransport = {
   snapshot(): number
   report(generation: number): void
   failure(): ConnectionFailureReason | undefined
+  restoreForward(generation: number): Promise<boolean>
 }
 
 export const createDaemonChannelClient = (options: {
@@ -517,6 +518,7 @@ export const createDaemonChannelClient = (options: {
     init: RequestInit = {},
     transportGeneration = options.transportFailure?.snapshot(),
     unary = true,
+    forwardRestored = false,
   ): Promise<Response> => {
     try {
       const response = await fetchUnix(`http://tend.local${path}`, {
@@ -528,6 +530,11 @@ export const createDaemonChannelClient = (options: {
       loggedFaults.clear()
       return response
     } catch (error) {
+      const transport = options.transportFailure
+      if (!forwardRestored && !init.signal?.aborted && transport !== undefined && transportGeneration !== undefined && nothingListening(error)
+        && await transport.restoreForward(transportGeneration).catch(() => false)) {
+        return request(path, init, transportGeneration, unary, true)
+      }
       if (!init.signal?.aborted) {
         reportTransportFailure(transportGeneration)
       }

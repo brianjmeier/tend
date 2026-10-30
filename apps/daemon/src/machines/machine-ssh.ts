@@ -15,7 +15,7 @@ import { createConnection } from "node:net"
 import { sshHostResolutionMessage } from "../runtime/product-copy"
 import { MachineUnavailable } from "./machine-failures"
 import { foreignPromise } from "../runtime/foreign-work"
-import { report } from "../runtime/report"
+import { inform, report } from "../runtime/report"
 import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 import {
   DEFAULT_HEARTBEAT_POLICY,
@@ -354,6 +354,7 @@ export type TransportRecovery = {
   snapshot(): number
   invalidate(generation: number): Promise<void>
   failure(): ConnectionFailureReason | undefined
+  restoreForward(generation: number): Promise<boolean>
 }
 
 export type SshConnectionPool = {
@@ -488,6 +489,7 @@ export const createSshConnectionPool = (options: {
   beforeStop?: () => Promise<void>
   runner: SshProcessRunner
   timers: Timers
+  now: () => number
   uid?: number
   pid?: number
   platform?: NodeJS.Platform
@@ -949,6 +951,28 @@ export const createSshConnectionPool = (options: {
       return retirement
     }
 
+    let forwardRestore: Promise<boolean> | undefined
+    const restoreForward = (generation: number): Promise<boolean> => {
+      if (forwarding !== undefined) return forwarding.then(() => true, () => false)
+      if (closed || !ready || generation !== masterGeneration || forwardMapping === undefined) return Promise.resolve(false)
+      forwardRestore ??= ownTask(owner, async () => {
+        const startedAt = options.now()
+        const active = child
+        const current = () => !closed && ready && child === active && generation === masterGeneration
+        const checked = await runSshCommand(["ssh", "-S", controlPath, "-O", "check", "--", host])
+        if (checked.exitCode !== 0 || !current()) return false
+        forwardReady = false
+        const installed = await installForward()
+        if (installed === undefined || installed !== forwardMapping || !current()) return false
+        forwardReady = true
+        inform(`[tend] the forward to "${id}" was missing; it was re-opened in ${options.now() - startedAt} ms and the SSH master stayed up.`)
+        return true
+      }).catch(() => false).finally(() => {
+        forwardRestore = undefined
+      })
+      return forwardRestore
+    }
+
     const heldElsewhere = (detail: string): Error =>
       new MachineUnavailable({ machineId: id, reason: "local", cause: new Error(detail) })
 
@@ -1136,6 +1160,7 @@ export const createSshConnectionPool = (options: {
       snapshot: () => masterGeneration,
       invalidate: (generation) => invalidateMaster(generation),
       failure: () => failure,
+      restoreForward,
     }
     const connection: SshConnection & { close(): Promise<void> } = {
       id,

@@ -319,6 +319,7 @@ export const forwardTransportOver = (
 ): ForwardTransport => ({
   snapshot: recovery.snapshot,
   failure: recovery.failure,
+  restoreForward: recovery.restoreForward,
   report: (generation) => {
     void recovery
       .invalidate(generation)
@@ -486,6 +487,7 @@ export const createSshMachineGateway = (options: {
     beforeStop: async () => { await phoneWork.close(); await stopProvisioners() },
     runner: options.runner ?? createBunSshProcessRunner(),
     timers: options.timers,
+    now: options.now,
     ...(options.uid === undefined ? {} : { uid: options.uid }),
     ...(options.pid === undefined ? {} : { pid: options.pid }),
     ...(options.platform === undefined ? {} : { platform: options.platform }),

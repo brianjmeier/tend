@@ -445,6 +445,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-290 — The devbox stays connected when busy: one missed probe no longer redials, a reconnect doesn't re-sync unchanged stations, and the hot polling is cut](upkeep/issues/290-a-busy-devbox-stays-connected-and-a-redial-resyncs-nothing.md) | bug | done |
 | [UPK-291 — Answer answers in one press; it no longer drafts a board comment that needs Send](upkeep/issues/291-answer-answers-in-one-press.md) | bug | done |
 | [UPK-292 — The Mac's station hosting pass costs nothing for an unchanged station and never blocks the main thread](upkeep/issues/292-hosting-pass-skips-unchanged-stations-and-is-named.md) | bug | done |
+| [UPK-293 — A missing local forward to the devbox re-opens only the forward; the SSH master stays up](upkeep/issues/293-a-missing-forward-reopens-only-the-forward.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
