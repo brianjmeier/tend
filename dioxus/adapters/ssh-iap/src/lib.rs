@@ -1,17 +1,20 @@
 //! The ssh-over-IAP adapter of `Pipe`. Every channel is its own `ssh` connection (no shared master),
 //! so bulk never queues in front of control. The far end announces itself with a ready line before
 //! the link's bytes flow; an `ssh` that ends first is read here, once, into a `LinkFault`, so gcloud's
-//! sign-in text never travels further than this crate.
+//! sign-in text never travels further than this crate. On the machine reached, `ends` takes each
+//! lane's connection from `hand_over`, the far end's command, as C7's `FarEnds`.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use futures::stream::BoxStream;
 use futures::{FutureExt, StreamExt};
-use tend_link::{BoxFuture, Bytes, Channel, Lane, LinkFault, MachineId, Outgoing, Pipe, World};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use tokio::process::{Child, ChildStdin, Command};
+use tend_link::{BoxFuture, Bytes, Channel, FarEnds, Lane, LinkFault, MachineId, Outgoing, Pipe, World};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::net::{UnixListener, UnixStream};
+use tokio::process::{Child, Command};
 
 /// How long an open waits for the far end's ready line.
 pub const CONNECT: Duration = Duration::from_secs(60);
@@ -44,6 +47,10 @@ fn lane_name(lane: Lane) -> &'static str {
         Lane::Streams => "streams",
         Lane::Bulk => "bulk",
     }
+}
+
+fn lane_named(name: &str) -> Option<Lane> {
+    [Lane::Control, Lane::Streams, Lane::Bulk].into_iter().find(|lane| lane_name(*lane) == name)
 }
 
 fn shell_word(word: &str) -> String {
@@ -121,19 +128,23 @@ impl SshPipe {
         }
         // ssh's own words after the start are nobody's; a full stderr pipe would stall it.
         tokio::spawn(async move { tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await });
-        let incoming = futures::stream::unfold((stdout, child), |(mut stdout, child)| async move {
-            let mut chunk = vec![0u8; 64 * 1024];
-            match stdout.read(&mut chunk).await {
-                Ok(0) | Err(_) => None,
-                Ok(n) => {
-                    chunk.truncate(n);
-                    Some((Bytes::from(chunk), (stdout, child)))
-                }
-            }
-        })
-        .boxed();
-        Ok(Channel { incoming, outgoing: Box::new(SshOutgoing(stdin)) })
+        Ok(Channel { incoming: chunks(stdout, child), outgoing: Box::new(Writes(stdin)) })
     }
+}
+
+/// What `from` reads, chunk by chunk, until it ends; `held` lives as long as the stream.
+fn chunks<H: Send + 'static>(from: impl AsyncRead + Send + Unpin + 'static, held: H) -> BoxStream<'static, Bytes> {
+    futures::stream::unfold((from, held), |(mut from, held)| async move {
+        let mut chunk = vec![0u8; 64 * 1024];
+        match from.read(&mut chunk).await {
+            Ok(0) | Err(_) => None,
+            Ok(n) => {
+                chunk.truncate(n);
+                Some((Bytes::from(chunk), (from, held)))
+            }
+        }
+    })
+    .boxed()
 }
 
 async fn said(child: &mut Child, stderr: &mut (impl AsyncRead + Unpin)) -> String {
@@ -151,9 +162,9 @@ impl Pipe for SshPipe {
     }
 }
 
-struct SshOutgoing(ChildStdin);
+struct Writes<W>(W);
 
-impl Outgoing for SshOutgoing {
+impl<W: AsyncWrite + Send + Unpin> Outgoing for Writes<W> {
     fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>> {
         async move {
             self.0.write_all(&bytes).await.map_err(|_| LinkFault::Unreachable)?;
@@ -161,4 +172,51 @@ impl Outgoing for SshOutgoing {
         }
         .boxed()
     }
+}
+
+/// The daemon's side on the machine reached: every connection `hand_over` makes at `at` arrives as
+/// a channel with its lane. A connection that does not open with a lane's name is dropped. A socket
+/// left at `at` by an earlier daemon is replaced; any other file there is not.
+///
+/// # Errors
+/// When nothing can listen at `at`.
+pub fn ends(at: &Path) -> std::io::Result<FarEnds> {
+    use std::os::unix::fs::FileTypeExt;
+    if std::fs::symlink_metadata(at).is_ok_and(|meta| meta.file_type().is_socket()) {
+        std::fs::remove_file(at)?;
+    }
+    let listener = UnixListener::bind(at)?;
+    let accepted = futures::stream::unfold(listener, |listener| async move {
+        let accepted = listener.accept().await.ok().map(|(stream, _)| stream);
+        Some((accepted, listener))
+    });
+    Ok(accepted
+        .filter_map(|stream| async move {
+            let (read, write) = stream?.into_split();
+            let mut read = BufReader::new(read);
+            let mut name = String::new();
+            read.read_line(&mut name).await.ok()?;
+            let lane = lane_named(name.strip_suffix('\n')?)?;
+            Some((lane, Channel { incoming: chunks(read, ()), outgoing: Box::new(Writes(write)) }))
+        })
+        .boxed())
+}
+
+/// The far end's command for one lane: connects to the daemon's `ends` at `at`, names `lane`, then
+/// carries `from` to the daemon and the daemon's bytes to `to` until both sides end.
+///
+/// # Errors
+/// When the daemon is not listening at `at`, or the connection drops.
+pub async fn hand_over(at: &Path, lane: Lane, mut from: impl AsyncRead + Unpin, mut to: impl AsyncWrite + Unpin) -> std::io::Result<()> {
+    let (mut read, mut write) = UnixStream::connect(at).await?.into_split();
+    write.write_all(format!("{}\n", lane_name(lane)).as_bytes()).await?;
+    let up = async {
+        tokio::io::copy(&mut from, &mut write).await?;
+        write.shutdown().await
+    };
+    let down = async {
+        tokio::io::copy(&mut read, &mut to).await?;
+        to.flush().await
+    };
+    tokio::try_join!(up, down).map(|_| ())
 }

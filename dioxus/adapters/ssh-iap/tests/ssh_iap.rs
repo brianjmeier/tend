@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use futures::StreamExt;
 use tend_link::{Bytes, Lane, LinkFault, MachineId, Pipe, contract};
-use tend_ssh_iap::{SshConfig, fault_of, pipe};
+use tend_ssh_iap::{SshConfig, ends, fault_of, hand_over, pipe};
 use tend_world::FakeWorld;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn devbox() -> MachineId {
     MachineId::parse("devbox").unwrap()
@@ -157,4 +158,77 @@ async fn manual_lane_the_ssh_pipe_passes_the_contract_against_the_devbox() {
     let p = pipe(w.clone(), cfg);
 
     contract::pipe(&p, &devbox(), &w, async |by| w.timers.sleep_until(w.clock.now() + by).await).await;
+}
+
+/// A lane's far end as `hand_over` runs it: the test holds the ssh side of its stdin and stdout.
+struct FarEnd {
+    stdin: tokio::io::DuplexStream,
+    stdout: tokio::io::DuplexStream,
+}
+
+fn hand(at: &Path, lane: Lane) -> FarEnd {
+    let (stdin, from) = tokio::io::duplex(1024);
+    let (to, stdout) = tokio::io::duplex(1024);
+    let at = at.to_owned();
+    tokio::spawn(async move { hand_over(&at, lane, from, to).await });
+    FarEnd { stdin, stdout }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_lane_handed_over_reaches_the_daemon_as_a_far_end_with_its_lane_both_ways() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("link.sock");
+    let mut far_ends = ends(&at).unwrap();
+
+    for lane in [Lane::Control, Lane::Streams, Lane::Bulk] {
+        let mut far = hand(&at, lane);
+        let (got, mut channel) = far_ends.next().await.unwrap();
+        assert_eq!(got, lane);
+
+        far.stdin.write_all(b"request").await.unwrap();
+        assert_eq!(&channel.incoming.next().await.unwrap()[..], b"request");
+        channel.outgoing.send(Bytes::from_static(b"answer")).await.unwrap();
+        let mut answer = [0u8; 6];
+        far.stdout.read_exact(&mut answer).await.unwrap();
+        assert_eq!(&answer, b"answer");
+
+        drop(far.stdin);
+        assert!(channel.incoming.next().await.is_none(), "the ssh side ending ends the channel");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_names_no_lane_never_reaches_the_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("link.sock");
+    let mut far_ends = ends(&at).unwrap();
+
+    let mut stranger = tokio::net::UnixStream::connect(&at).await.unwrap();
+    stranger.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+    let _far = hand(&at, Lane::Bulk);
+
+    assert_eq!(far_ends.next().await.unwrap().0, Lane::Bulk);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ends_replaces_an_earlier_daemons_socket_but_never_another_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("link.sock");
+    drop(ends(&at).unwrap());
+    let mut far_ends = ends(&at).unwrap();
+    let _far = hand(&at, Lane::Control);
+    assert_eq!(far_ends.next().await.unwrap().0, Lane::Control);
+
+    let file = dir.path().join("notes.txt");
+    std::fs::write(&file, "kept").unwrap();
+    assert!(ends(&file).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "kept");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hand_over_with_no_daemon_listening_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_stdin, from) = tokio::io::duplex(8);
+    let (to, _stdout) = tokio::io::duplex(8);
+    assert!(hand_over(&dir.path().join("none.sock"), Lane::Control, from, to).await.is_err());
 }
