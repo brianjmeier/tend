@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
@@ -157,11 +157,29 @@ impl RunHost {
         worktree.ok_or_else(|| refused(RefusalKind::Invalid, format!("{session} holds no worktree")))
     }
 
+    /// The branch the repository port lists for the worktree at `at`.
+    async fn branch_of(&self, at: &Path) -> Result<Branch, RepoFault> {
+        let repo = &self.inner.ports.repo;
+        for (_, dir) in repo.clones().await? {
+            if let Some((_, branch)) = repo.worktrees(&dir).await?.into_iter().find(|(tree, _)| tree == at) {
+                return Ok(branch);
+            }
+        }
+        Err(RepoFault::Missing(at.to_path_buf()))
+    }
+
     async fn push_from_worktree(&self, cx: &Cx, p: Push) -> Answer {
         let worktree = match self.worktree(cx) {
             Ok(worktree) => worktree,
             Err(refusal) => return refusal,
         };
+        let own = match self.branch_of(&worktree).await {
+            Ok(branch) => branch.refname(),
+            Err(fault) => return refused_by_repo(fault),
+        };
+        if p.to != own {
+            return refused(RefusalKind::Denied, format!("{} may push only {}, never {}", who(&cx.caller().who), own.as_str(), p.to.as_str()));
+        }
         match self.inner.ports.repo.push(&worktree, &p).await {
             Ok(()) => Answer::Done(Done::new("pushed", p.to.as_str())),
             Err(fault) => refused_by_repo(fault),

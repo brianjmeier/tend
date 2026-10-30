@@ -11,7 +11,7 @@ use std::time::Duration;
 use common::*;
 use futures::FutureExt;
 use serde_json::json;
-use tend_repo::{Branch, Remote, Repo};
+use tend_repo::{Branch, RefName, Remote, Repo};
 use tend_sdk::testing::{FakeJudge, fixture};
 use tend_sdk::wire::{Heading, Wait};
 use tend_sdk::world::Push;
@@ -99,6 +99,50 @@ fn a_push_the_repository_cannot_send_answers_why() {
     let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("land"), json!({})));
 
     assert_eq!(kind(&answer), &RefusalKind::Unreachable);
+}
+
+/// A tool that pushes the caller's worktree to the ref its input names.
+fn pushes_to() -> std::sync::Arc<dyn tend_sdk::Tool> {
+    fixture::tool("send", |cx, input| {
+        async move {
+            let to = RefName::parse(input["to"].as_str().unwrap()).unwrap();
+            cx.push(Push { to, lease: None }).await
+        }
+        .boxed()
+    })
+}
+
+// traces: D3 keep "any other ref (`refs/tend/*`, another session's branch, a tag) is refused `Denied`, naming the branch it may push, and never reaches the port"
+#[test]
+fn a_push_to_any_ref_but_the_pushers_own_branch_is_refused_denied_naming_that_branch_and_sends_nothing() {
+    let bed = bed(vec![pushes_to()], vec![scarf("worker", &["send"], vec![])], FakeJudge::answering(allow()));
+    let (remote, _) = served(&bed);
+    let dir = run(bed.repo.ensure(&remote)).unwrap();
+    run(bed.repo.add_worktree(&dir, &Branch::parse("theirs").unwrap(), &PathBuf::from("/work/s-2"))).unwrap();
+    bed.roster.put(worker(Some("/work/s-1")));
+    bed.roster.put(RosterEntry { id: id("s-2"), callsign: "brave-otter".to_owned(), ..worker(Some("/work/s-2")) });
+
+    for to in ["refs/tend/archive/feature", "refs/heads/theirs", "refs/tags/v1"] {
+        let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("send"), json!({ "to": to })));
+
+        assert_eq!(kind(&answer), &RefusalKind::Denied, "{to}: {answer:?}");
+        assert!(refusal(&answer).why.contains("refs/heads/feature"), "{to}: {answer:?}");
+        assert_eq!(bed.repo.tip(&remote, &RefName::parse(to).unwrap()), None, "{to} reached the repository");
+    }
+}
+
+// traces: D3 keep "A push names only the branch its caller's worktree holds, as the repository port lists it"
+#[test]
+fn a_push_from_a_worktree_the_repository_does_not_list_is_refused_and_sends_nothing() {
+    let bed = bed(vec![pushes_to()], vec![scarf("worker", &["send"], vec![])], FakeJudge::answering(allow()));
+    let (remote, _) = served(&bed);
+    bed.roster.put(worker(Some("/work/unlisted")));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("send"), json!({ "to": "refs/heads/feature" })));
+
+    assert_eq!(kind(&answer), &RefusalKind::Gone, "{answer:?}");
+    assert!(refusal(&answer).why.contains("/work/unlisted"), "{answer:?}");
+    assert_eq!(bed.repo.tip(&remote, &to_feature().to), None);
 }
 
 #[test]
