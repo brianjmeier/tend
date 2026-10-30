@@ -1,0 +1,57 @@
+//! Every `tools/*` toolset and `scarves/*` scarf the daemon is compiled with: the list R2 builds
+//! the registry, the tool table and the rule table from. A new tool or scarf is listed here.
+
+use tend_sdk::{Scarf, Toolset};
+
+pub fn toolsets() -> Vec<Toolset> {
+    vec![
+        tool_databases::toolset(),
+        tool_hours::toolset(),
+        tool_overseer::toolset(),
+        tool_safety_rules::toolset(),
+        tool_tunnels::toolset(),
+        tool_verdicts::toolset(),
+    ]
+}
+
+pub fn scarves() -> Vec<Scarf> {
+    vec![scarf_upkeep::scarf()]
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use tend_registry::Registry;
+    use tend_sdk::{ScarfBook, ScarfId, ToolId};
+
+    use super::*;
+
+    #[test]
+    fn every_compiled_tool_and_scarf_is_in_the_registry_without_a_clash() {
+        let registry = Registry::new(toolsets(), scarves()).unwrap();
+
+        for tool in [
+            "pool.status",
+            "pool.reclaim",
+            "database",
+            "releaseDatabase",
+            "hours.now",
+            "overseer.stalls",
+            "overseer.press",
+            "overseer.cross_garden",
+            "overseer.note",
+            "overseer.raise_expired",
+            "safety.classify",
+            "tunnel",
+            "closeTunnel",
+            "tunnels.list",
+            "safety.verdict",
+            "safety.askBrianSaid",
+            "safety.brianSaid",
+        ] {
+            assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
+        }
+        assert!(ScarfBook::scarf(&registry, &ScarfId::parse("upkeep").unwrap()).is_some(), "the upkeep scarf is not in the registry");
+    }
+}

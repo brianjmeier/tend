@@ -17,7 +17,7 @@ use tend_serve::BuildId;
 use tend_wire::next::{Answer, Done, GardenId, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
 
-use crate::{Parts, TakeLanes};
+use crate::{Parts, TakeLanes, catalog};
 
 /// The echo tool's id; its MCP name is `tracer_echo`.
 pub const ECHO: &str = "tracer.echo";
@@ -72,7 +72,8 @@ fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Ru
 }
 
 /// A daemon of `build` on `machine`, whose sessions run `program` with `helper` as their MCP server
-/// and hook, push through `repo`, and take the lanes other machines open with `far`.
+/// and hook, push through `repo`, and take the lanes other machines open with `far`; it holds the
+/// tracer's stand-ins beside every compiled toolset and scarf.
 ///
 /// # Errors
 /// When `build` is not a build id; the tracer's own ids pass the id grammar.
@@ -80,10 +81,13 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
     let echo = ToolId::parse(ECHO)?;
     let tracer = ScarfId::parse("tracer")?;
     let gate = ScarfId::parse(GATE)?;
-    let scarves = vec![
+    let mut scarves = vec![
         scarf(tracer.clone(), false, vec![echo.clone()], Vec::new())?,
         scarf(gate.clone(), true, Vec::new(), vec![Arc::new(AllowAll { id: RuleId::parse("allow-all")? })])?,
     ];
+    scarves.extend(catalog::scarves());
+    let mut toolsets = vec![Toolset { tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }];
+    toolsets.extend(catalog::toolsets());
     Ok(Parts {
         build: BuildId::parse(build)?,
         machine,
@@ -92,7 +96,7 @@ pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper:
         scarf: tracer,
         garden: GardenId::parse("tracer")?,
         repo,
-        toolsets: vec![Toolset { tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }],
+        toolsets,
         scarves,
         judging: Some(gate),
         far,

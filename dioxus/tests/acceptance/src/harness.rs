@@ -22,6 +22,13 @@ pub const WIRED: &[ModuleId] = &[
     ModuleId("D19"),
     ModuleId("D28"),
     ModuleId("R2"),
+    ModuleId("S19"),
+    ModuleId("T1"),
+    ModuleId("T8"),
+    ModuleId("T10"),
+    ModuleId("T11"),
+    ModuleId("T12"),
+    ModuleId("T14"),
 ];
 
 /// Where every launch finds the helper, as the app bundle ships it. A scenario speaks for a session

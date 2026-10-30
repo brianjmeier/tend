@@ -5882,6 +5882,7 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "futures",
+ "scarf-upkeep",
  "serde_json",
  "tempfile",
  "tend-admission",
@@ -5901,6 +5902,12 @@ dependencies = [
  "tend-world",
  "thiserror 2.0.21",
  "tokio",
+ "tool-databases",
+ "tool-hours",
+ "tool-overseer",
+ "tool-safety-rules",
+ "tool-tunnels",
+ "tool-verdicts",
  "tracing",
  "tracing-subscriber",
 ]

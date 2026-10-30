@@ -5,9 +5,10 @@
 //! Wired so far: D1 is the state writer the daemon holds while it runs, D2 serves the wire and the
 //! MCP endpoint, D3 runs every tool call, admitted by D19 and judged by D28 (which asks D3's
 //! checker), D4 is the scarf book D19 lists and admits from, D5 holds each conversation, the
-//! helper (D8) is handed to every launch by absolute path, and D10's far end serves the links other
-//! machines open to this one.
+//! helper (D8) is handed to every launch by absolute path, D10's far end serves the links other
+//! machines open to this one, and `catalog` lists every compiled toolset and scarf.
 
+mod catalog;
 mod far;
 mod sessions;
 pub mod tracer;
