@@ -392,9 +392,9 @@ async fn a_hand_edited_fixture_is_refused() {
 }
 
 #[test]
-fn every_port_records_the_same_ten_scenarios() {
+fn every_port_records_the_same_eleven_scenarios() {
     let distinct: HashSet<String> = Scenario::ALL.iter().map(|s| format!("{s:?}")).collect();
-    assert_eq!(distinct.len(), 10);
+    assert_eq!(distinct.len(), 11);
 }
 
 #[test]

@@ -36,10 +36,14 @@ pub enum Scenario {
     Subagent,
     Question,
     AuthFailure,
+    /// The program's tool list changes mid-conversation: a program that lists its tools again does
+    /// so, and one that never does is relaunched on the same route and conversation once its turn
+    /// ends.
+    ToolsChanged,
 }
 
 impl Scenario {
-    pub const ALL: [Scenario; 10] = [
+    pub const ALL: [Scenario; 11] = [
         Scenario::ApprovalAllow,
         Scenario::ApprovalDeny,
         Scenario::Compaction,
@@ -50,6 +54,7 @@ impl Scenario {
         Scenario::Subagent,
         Scenario::Question,
         Scenario::AuthFailure,
+        Scenario::ToolsChanged,
     ];
 }
 

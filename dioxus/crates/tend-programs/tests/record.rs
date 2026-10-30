@@ -53,13 +53,25 @@ async fn written(w: &FakeWorld, recorder: &Recorder) -> Vec<u8> {
 
 // traces: C6 keep "Recorded scenarios per program, shared by every program port"
 #[test]
-fn every_program_port_records_the_same_ten_scenarios() {
+fn every_program_port_records_the_same_eleven_scenarios() {
     // The card names the scenarios every port records; the list is the contract, so it is pinned.
     let names = serde_json::to_value(Scenario::ALL).unwrap();
 
     assert_eq!(
         names,
-        serde_json::json!(["approvalAllow", "approvalDeny", "compaction", "fork", "resume", "steer", "stopMidTurn", "subagent", "question", "authFailure"])
+        serde_json::json!([
+            "approvalAllow",
+            "approvalDeny",
+            "compaction",
+            "fork",
+            "resume",
+            "steer",
+            "stopMidTurn",
+            "subagent",
+            "question",
+            "authFailure",
+            "toolsChanged"
+        ])
     );
 }
 
