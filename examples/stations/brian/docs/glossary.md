@@ -180,14 +180,24 @@ still different questions asked at different moments.
   sender is the daemon's stamp, never the input; a session archived, killed or
   deleted before PRs took it withdraws its handoff (`babysit-withdrawn`).
 - **Owed spec** (`stations/backlog/owed-specs.ts`) — the spec Backlog owes
-  a ticket it filed for a `file-and-spec` request: the interview to open, or
-  the build to set up (project, notes, In progress, the build intent). It is
+  a ticket it filed for a `file-and-spec` request: in the `file` flow the
+  ticket's project and notes (no session opens; its spec waits for Brian's
+  Spec press), in the `build` flow the build to set up (project, notes, In
+  progress, the build intent). A request stored with the retired `interview`
+  flow files as `file`. It is
   written to `backlog.specs-owed.json` before the first try, so a restart
   carries it, and each tick tries the ones due with that tick's sessions.
   A try that fails waits one, two, four, then eight minutes on Backlog's
   clock; five tries in all. It drops once the spec starts, or once its
   ticket is done or gone. Not a spec worker's assignment: that is the Spec
   lane's, in the rules ledger.
+- **Spec conversation** (`stations/backlog/conversation.ts`) — the session
+  Brian specs a ticket in, opened only by his Spec press or New ticket,
+  wearing `{kind: "spec-conversation", id}`. Backlog archives it on a pass
+  where it is not mid-turn and its ticket is specced, done or gone, or where
+  it has had no activity for three days (`SPEC_CONVERSATION_IDLE_MS`);
+  archiving closes its open questions. It works read-only in the shared
+  checkout, so archiving it loses no work.
 - **Spec did not start** — the Backlog row for an owed spec that failed all
   five tries, under **Needs you**: `Spec did not start · <reason>`, the
   reason being Linear's or Tend's last refusal. Its press is **Retry**: the

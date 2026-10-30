@@ -589,7 +589,7 @@ export const followupTicketsOf = (pr: PullRequest, report: Followups, filed: Fil
       ]),
       repository: settings.workspaceRepo,
       placement: { kind: "backlog-default" },
-      flow: { kind: followup.isQuickWin && !isOfFollowup ? "build" : "interview" },
+      flow: { kind: followup.isQuickWin && !isOfFollowup ? "build" : "file" },
       filedAs,
     },
   }))

@@ -287,8 +287,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       (`prs-followup-<pr>-a<assignment>-<n>-<attempt>`) in the Backlog's
       default placement, its notes naming the approvers, the PR and its head:
       a quick win takes the `build` flow (specced, put in Now, built by a
-      Worker whose PR comes back here); anything else the `interview` flow,
-      Brian's spec conversation. A refusal puts the PR under Needs you —
+      Worker whose PR comes back here); anything else the `file` flow, a
+      ticket in the backlog that opens no session until Brian presses Spec. A refusal puts the PR under Needs you —
       `follow-up ticket refused · <why>` with Retry, which files every refused
       ticket of the PR again. An accepted follow-up filing is let go; the
       flake filing stays, since the requeue waits on it. Both live in

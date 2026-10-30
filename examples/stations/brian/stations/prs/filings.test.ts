@@ -71,7 +71,7 @@ test("a corrupt filing is dropped with one warning naming its PR and purpose, an
 })
 
 test("an accepted follow-up stands only when it is a follow-up of a follow-up, read back with its provenance; a first-generation one is let go", () => {
-  const ofFollowup: Filing = { purpose: "followup", event: "a7-1", attempt: 1, request: { ...followup, flow: { kind: "interview" }, filedAs: { kind: "followup", fromPr: 41, generation: 2 } }, state: "accepted" }
+  const ofFollowup: Filing = { purpose: "followup", event: "a7-1", attempt: 1, request: { ...followup, flow: { kind: "file" }, filedAs: { kind: "followup", fromPr: 41, generation: 2 } }, state: "accepted" }
   const first: Filing = { ...ofFollowup, event: "a7-2", request: { ...followup, filedAs: { kind: "followup", fromPr: 41, generation: 1 } } }
   expect([ofFollowup, first, { ...first, request: followup }].map(isStanding)).toEqual([true, false, false])
   expect(readFilings(filingsText(new Map([[41, [ofFollowup]]])), noWarn)).toEqual(new Map([[41, [ofFollowup]]]))

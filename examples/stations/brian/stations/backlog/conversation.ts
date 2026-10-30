@@ -5,12 +5,11 @@ import type { Subject } from "./memory"
 import { refsOnTicket, type Project } from "./lib/projects"
 import type { IdentityChange } from "tend"
 import { isSameRef } from "./lib/same-ref"
+import { sessionLife, type LifeSession, type RowLife } from "./lib/session-life"
 
 export const SPEC_CONVERSATION = "spec-conversation"
 
 export type ConversationTicket = { id: string; title: string; body: string; url: string | null; project: Project | null }
-
-export type Seed = { ticket: ConversationTicket | null; notes: string }
 
 export type Reading = { repository: string; checkout: string | null }
 
@@ -71,6 +70,21 @@ export const isSpecConversation = (session: Glance): boolean => conversationRefO
 
 export const conversationOn = (sessions: readonly Glance[], ticket: string): Glance | undefined =>
   sessions.find((session) => conversationRefOf(session)?.id === ticket)
+
+export const SPEC_CONVERSATION_IDLE_MS = 3 * 24 * 60 * 60 * 1000
+
+const MID_TURN: readonly RowLife[] = ["working", "stopping", "queued"]
+
+type SpecGlance = Glance & LifeSession & { alive: boolean; createdAt?: string; lastActiveAt?: string }
+
+const isIdle = (session: SpecGlance, now: number) => now - Date.parse(session.lastActiveAt ?? session.createdAt ?? "") >= SPEC_CONVERSATION_IDLE_MS
+
+export const finishedSpecConversations = (sessions: readonly SpecGlance[], isFinished: (ticket: string) => boolean, now: number): string[] =>
+  sessions.flatMap((session) => {
+    const ref = conversationRefOf(session)
+    if (ref === undefined || MID_TURN.includes(sessionLife(session))) return []
+    return isIdle(session, now) || (!ref.id.startsWith(NEW) && isFinished(ref.id)) ? [session.id] : []
+  })
 
 export const conversationsOf = (sessions: readonly Glance[]): ReadonlyMap<string, string> =>
   new Map(sessions.flatMap((session) => {

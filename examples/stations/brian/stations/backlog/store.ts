@@ -483,5 +483,5 @@ export const makeStore = (outer: Io) => {
     await io.filedAs.remove(io.filedAs.tickets().filter(isFinished))
   }
 
-  return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, keepLateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed, pruneIntents, isFinished, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, keepLateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }
 }

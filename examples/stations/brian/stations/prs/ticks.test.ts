@@ -4050,7 +4050,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 		const filed = ticketsFiled(tend);
 		expect(filed.map((event) => event.input)).toEqual([
 			{ title: quickWin.title, notes: expect.stringContaining(quickWin.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "build" }, filedAs: { kind: "followup", fromPr: 3900, generation: 1 } },
-			{ title: redesign.title, notes: expect.stringContaining(redesign.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "interview" }, filedAs: { kind: "followup", fromPr: 3900, generation: 1 } },
+			{ title: redesign.title, notes: expect.stringContaining(redesign.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "file" }, filedAs: { kind: "followup", fromPr: 3900, generation: 1 } },
 		]);
 		expect(filed[0]!.input).toMatchObject({ notes: expect.stringContaining("@reviewer-alpha approved") });
 		for (const event of filed) tend.backlogAnswers(event.id, { state: "settled" });
@@ -4070,7 +4070,7 @@ describe("a PR of mine an outside reviewer approved", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		const [filed] = ticketsFiled(tend);
-		expect(filed!.input).toMatchObject({ flow: { kind: "interview" }, filedAs: { kind: "followup", fromPr: 3900, generation: 2 }, notes: expect.stringContaining("follow-up of a follow-up (from #3900): waits for Brian's spec, not auto-built") });
+		expect(filed!.input).toMatchObject({ flow: { kind: "file" }, filedAs: { kind: "followup", fromPr: 3900, generation: 2 }, notes: expect.stringContaining("follow-up of a follow-up (from #3900): waits for Brian's spec, not auto-built") });
 		tend.backlogAnswers(filed!.id, { state: "settled" });
 		await tend.tick();
 		await tend.tick();

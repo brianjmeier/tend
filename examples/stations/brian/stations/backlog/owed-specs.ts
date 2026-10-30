@@ -1,11 +1,12 @@
 import { isRecord } from "./lib/decode"
+import { flowKindOf } from "./lib/item-shapes"
 
 const SPEC_ATTEMPTS = 5
 const FIRST_RETRY_MS = 60_000
 
 export type OwedSpec = {
   ticket: { id: string; title: string }
-  flow: "interview" | "build"
+  flow: "file" | "build"
   repository: string
   notes: string
   project: string | null
@@ -28,12 +29,14 @@ export type OwedSpecs = {
 
 type OwedSave = (owed: readonly OwedSpec[]) => Promise<void>
 
-const isOwedSpec = (value: unknown): value is OwedSpec =>
+type StoredOwedSpec = Omit<OwedSpec, "flow"> & { flow: OwedSpec["flow"] | "interview" }
+
+const isOwedSpec = (value: unknown): value is StoredOwedSpec =>
   isRecord(value) && isRecord(value.ticket) && typeof value.ticket.id === "string" && value.ticket.id !== "" && typeof value.ticket.title === "string"
-  && (value.flow === "interview" || value.flow === "build") && typeof value.repository === "string" && typeof value.notes === "string"
+  && (value.flow === "file" || value.flow === "interview" || value.flow === "build") && typeof value.repository === "string" && typeof value.notes === "string"
   && (value.project === null || typeof value.project === "string") && Number.isInteger(value.attempts) && Number.isFinite(value.nextAt) && typeof value.why === "string"
 
-export const decodeOwedSpecs = (value: unknown): OwedSpec[] => (Array.isArray(value) ? value.filter(isOwedSpec) : [])
+export const decodeOwedSpecs = (value: unknown): OwedSpec[] => (Array.isArray(value) ? value.filter(isOwedSpec).map((spec): OwedSpec => ({ ...spec, flow: flowKindOf(spec.flow) })) : [])
 
 const isStalled = (spec: OwedSpec) => spec.attempts >= SPEC_ATTEMPTS
 

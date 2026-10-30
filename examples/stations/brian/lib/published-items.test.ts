@@ -194,7 +194,7 @@ describe("file-ticket", () => {
 });
 
 describe("file-and-spec", () => {
-	const DEFAULT = { placement: { kind: "backlog-default" as const }, flow: { kind: "interview" as const } };
+	const DEFAULT = { placement: { kind: "backlog-default" as const }, flow: { kind: "file" as const } };
 	test("asks the publisher to file a ticket and spec it: the title one clipped line, notes and repository only when they say something, a placement and a flow always", () => {
 		expect(FILE_AND_SPEC).toBe("file-and-spec");
 		expect(fileAndSpecOf({ title: "  A calmer\nheader ", notes: " The header shouts. ", repository: " tend ", ...DEFAULT })).toEqual({ title: "A calmer header", notes: "The header shouts.", repository: "tend", ...DEFAULT });
@@ -214,6 +214,7 @@ describe("file-and-spec", () => {
 		expect(related.relatedTo).toBe("THE-1234");
 		expect(decodeFileAndSpec(JSON.parse(JSON.stringify(related)))).toEqual(related);
 		expect(decodeFileAndSpec({ title: "Add X", relatedTo: "two\nlines", ...DEFAULT })).toBeNull();
+		expect(decodeFileAndSpec({ title: "Add X", placement: { kind: "backlog-default" }, flow: { kind: "interview" } })).toEqual({ title: "Add X", ...DEFAULT });
 		expect(decodeFileAndSpec({ title: "", ...DEFAULT })).toBeNull();
 		expect(decodeFileAndSpec({ title: "Two\nlines", ...DEFAULT })).toBeNull();
 		expect(decodeFileAndSpec({ title: "A calmer header", notes: 7, ...DEFAULT })).toBeNull();
@@ -239,13 +240,13 @@ describe("file-and-spec", () => {
 		expect(decodeItems(JSON.parse(JSON.stringify(encodeItems(boundedItems(filed)))))).toEqual(filed);
 	});
 
-	test("its answer names the ticket filed, in resolve-name's shape, and how it is specced: the interview's session, or built by an agent; an answer that is not one reads as none", () => {
-		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "interview", sessionId: "sess-4" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "interview", sessionId: "sess-4" } });
+	test("its answer names the ticket filed, in resolve-name's shape, and how it is specced: filed to wait for a Spec press, or built by an agent; an answer that is not one reads as none", () => {
+		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "filed" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "filed" } });
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "build" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "build" } });
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "not-started", why: "Linear is down" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "not-started", why: "Linear is down" } });
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE" })).toBeNull();
 		expect(decodeFiledAndSpeccing({ item: null, source: "Tracker · ONE", spec: { kind: "build" } })).toBeNull();
-		expect(decodeFiledAndSpeccing({ item: PROJECT, source: "Tracker · ONE", spec: { kind: "interview", sessionId: "sess-4" } })).toBeNull();
+		expect(decodeFiledAndSpeccing({ item: PROJECT, source: "Tracker · ONE", spec: { kind: "filed" } })).toBeNull();
 	});
 });
 

@@ -8,7 +8,8 @@ import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commen
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
-import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, wearingTicket, withConversations, type ConversationTicket, type Seed } from "./conversation"
+import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, finishedSpecConversations, isSpecConversation, wearingTicket, withConversations, type ConversationTicket } from "./conversation"
+import { isSpeccedOnSource } from "./rules"
 import { backlogDrawOf } from "./draw"
 import { filterChosen, ticketScopeFile, type TicketScope } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
@@ -497,20 +498,18 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const checkouts = seams.checkouts ?? createSharedCheckouts({ root: join(dirname(settings.statePath), "checkouts"), runner: () => profile.execution.commands(current().tend), repositories: profile.repositories.catalog, now })
 
-  const openConversation = async (tend: BacklogTend, ctx: StationProps, seed: Seed, repository: string): Promise<{ sessionId: string }> => {
-    const standing = seed.ticket === null ? undefined : conversationOn(ctx.sessions, seed.ticket.id)
+  const openConversation = async (tend: BacklogTend, ctx: StationProps, ticket: ConversationTicket | null, repository: string): Promise<{ sessionId: string }> => {
+    const standing = ticket === null ? undefined : conversationOn(ctx.sessions, ticket.id)
     const spawn = async () => {
       const checkout = await checkouts.ready(repository)
       return tend.sessions.spawn({
-        displayName: displayNameOf(seed.ticket),
-        ...(seed.ticket === null ? {} : { subtitle: seed.ticket.title }),
-        refs: conversationRefs(seed.ticket, stationId, String(now())),
-        conversation: { keepAlive: false, prompt: conversationBrief(seed.ticket, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
+        displayName: displayNameOf(ticket),
+        ...(ticket === null ? {} : { subtitle: ticket.title }),
+        refs: conversationRefs(ticket, stationId, String(now())),
+        conversation: { keepAlive: false, prompt: conversationBrief(ticket, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
       })
     }
     const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, spawn)
-    const isAlive = provided.how === "created" || standing?.alive === true
-    if (seed.notes.length > 0) await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: seed.notes, by: "user" }, `seed-notes-${profile.execution.newId()}`)
     return { sessionId: provided.id }
   }
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))
@@ -525,22 +524,25 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (asked.filedAs !== undefined) await standing.io.filedAs.keep(filing.item.id, asked.filedAs)
     const owing: Owing = { ticket: { id: filing.item.id, title: filing.item.title }, flow: asked.flow.kind, repository, notes: asked.notes ?? "", project: asked.placement.kind === "project" ? asked.placement.project : null }
     await standing.io.owedSpecs.owe(owing)
-    return { result: { ...filing, spec: await specOwed(standing, tend, ctx, owing) } }
+    return { result: { ...filing, spec: await specOwed(standing, owing) } }
   }
-  const SPECCED: Readonly<Record<SpecFlow["kind"], (standing: Store, tend: BacklogTend, ctx: StationProps, owing: Owing) => Promise<Speccing>>> = {
-    interview: async (standing, tend, ctx, { ticket, notes, repository, project }) => {
-      if (project !== null) await standing.actions.update(ticket.id, { project })
-      return { kind: "interview", sessionId: (await openConversation(tend, ctx, { ticket: { ...ticket, body: "", url: null, project: null }, notes }, repository)).sessionId }
+  const filedPatchOf = ({ notes, project }: Owing) => ({ ...(project === null ? {} : { project }), ...(notes === "" ? {} : { body: notes }) })
+  const SPECCED: Readonly<Record<SpecFlow["kind"], (standing: Store, owing: Owing) => Promise<Speccing>>> = {
+    file: async (standing, owing) => {
+      const patch = filedPatchOf(owing)
+      if (Object.keys(patch).length > 0) await standing.actions.update(owing.ticket.id, patch)
+      return { kind: "filed" }
     },
-    build: async (standing, _tend, _ctx, { ticket, notes, project }) => {
-      await standing.actions.update(ticket.id, { ...(project === null ? {} : { project }), ...(notes === "" ? {} : { body: notes }), status: "inProgress" })
+    build: async (standing, owing) => {
+      const { ticket } = owing
+      await standing.actions.update(ticket.id, { ...filedPatchOf(owing), status: "inProgress" })
       await standing.io.builds.add(ticket.id, "filing")
       return { kind: "build" }
     },
   }
-  const specOwed = async (standing: Store, tend: BacklogTend, ctx: StationProps, owing: Owing): Promise<Speccing> => {
+  const specOwed = async (standing: Store, owing: Owing): Promise<Speccing> => {
     try {
-      const started = await SPECCED[owing.flow](standing, tend, ctx, owing)
+      const started = await SPECCED[owing.flow](standing, owing)
       await standing.io.owedSpecs.remove([owing.ticket.id])
       return started
     } catch (error) {
@@ -548,8 +550,15 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       return { kind: "not-started", why: `Filed ${owing.ticket.id} on ${standing.io.tickets.name}, but its spec did not start: ${messageOf(error)}` }
     }
   }
-  const specOwedSpecs = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
-    for (const owed of standing.io.owedSpecs.due()) await specOwed(standing, tend, ctx, owed)
+  const isFinishedTicket = (standing: Store) => (id: string) => {
+    const subject = standing.subjectOf(id)
+    return standing.isFinished(id) || (subject !== undefined && isSpeccedOnSource(subject))
+  }
+  const archiveFinishedSpecs = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
+    await Promise.allSettled(finishedSpecConversations(ctx.sessions, isFinishedTicket(standing), now()).map((id) => tend.sessions.archive(id)))
+  }
+  const specOwedSpecs = async (standing: Store) => {
+    for (const owed of standing.io.owedSpecs.due()) await specOwed(standing, owed)
   }
   const settleFileAndSpecs = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_AND_SPEC, carried)) {
@@ -642,7 +651,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
             const standing = store
             await waits("reading the facets", () => refreshFacets())
             await waits("reading the ticket index", () => refreshIndex())
-            await waits("speccing owed specs", () => specOwedSpecs(standing, tend as BacklogTend, ctx))
+            await waits("speccing owed specs", () => specOwedSpecs(standing))
+            await waits("archiving finished spec conversations", () => archiveFinishedSpecs(standing, tend as BacklogTend, ctx))
             await writes("ticking the store", () => standing.tick())
             await writes("pruning intents", () => standing.pruneIntents())
             const index = await writes("publishing", () => publish(standing, ctx))
@@ -714,12 +724,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       newTicket: {
         description: "Spec a new ticket with you: a conversation opens beside the page, asks you what it needs, drafts the title and the spec, and files both once you agree.",
         input: {}, access: "user", delegable: true,
-        run: (tend, _input, ctx) => acting(tend, ctx, () => openConversation(tend as BacklogTend, ctx, { ticket: null, notes: "" }, settings.workspaceRepo)),
+        run: (tend, _input, ctx) => acting(tend, ctx, () => openConversation(tend as BacklogTend, ctx, null, settings.workspaceRepo)),
       },
       specWithMe: {
         description: "Spec this ticket with you: a conversation opens beside the page — the one already on it, if there is one — and posts the spec once you agree.",
         input: idInput, access: "user", delegable: true,
-        run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, async (standing) => openConversation(tend as BacklogTend, ctx, { ticket: await ticketNamed(standing, input.id), notes: "" }, settings.workspaceRepo)),
+        run: (tend, input: InferActionInput<typeof idInput>, ctx) => acting(tend, ctx, async (standing) => openConversation(tend as BacklogTend, ctx, await ticketNamed(standing, input.id), settings.workspaceRepo)),
       },
       keep: {
         description: "Keep the spec as it stands: the ticket is specced at today's text, no worker starts.",

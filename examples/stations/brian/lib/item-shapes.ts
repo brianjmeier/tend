@@ -43,14 +43,15 @@ export type FileTicket = { title: string };
 const NOT_RESOLVED: Resolved = { item: null, source: "" };
 export const FILE_AND_SPEC = "file-and-spec";
 export type Placement = { kind: "backlog-default" } | { kind: "project"; team: string; project: string };
-export type SpecFlow = { kind: "interview" } | { kind: "build" };
+export type SpecFlow = { kind: "file" } | { kind: "build" };
+export const flowKindOf = (kind: "file" | "build" | "interview"): SpecFlow["kind"] => (kind === "build" ? "build" : "file");
 /** A ticket filed for what an approval of PR `fromPr` asked; `generation` counts the follow-ups behind it, 1 for a PR not itself built from one. */
 export type FiledAs = { kind: "followup"; fromPr: number; generation: number };
 export type FileAndSpec = { title: string; notes?: string; repository?: string; relatedTo?: string; placement: Placement; flow: SpecFlow; filedAs?: FiledAs };
 const FOLLOWUP_FROM = "[Follow-up from ";
 export const followupTitleOf = (title: string, ticket: string | null): string =>
 	ticket === null || title.startsWith(FOLLOWUP_FROM) ? title : `${FOLLOWUP_FROM}${ticket}] ${title}`;
-export type Speccing = { kind: "interview"; sessionId: string } | { kind: "build" } | { kind: "not-started"; why: string };
+export type Speccing = { kind: "filed" } | { kind: "build" } | { kind: "not-started"; why: string };
 export type FiledAndSpeccing = Resolved & { spec: Speccing };
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
@@ -164,7 +165,7 @@ const isNotes = (value: unknown): boolean => value === undefined || isString(val
 
 const isPlacement = (value: unknown): value is Placement =>
 	isRecord(value) && (value.kind === "backlog-default" || (value.kind === "project" && boundedLine(value.team, KEY_AT_MOST) && boundedLine(value.project, TITLE_AT_MOST)));
-const isSpecFlow = (value: unknown): value is SpecFlow => isRecord(value) && (value.kind === "interview" || value.kind === "build");
+const isSpecFlow = (value: unknown): value is SpecFlow | { kind: "interview" } => isRecord(value) && (value.kind === "file" || value.kind === "interview" || value.kind === "build");
 
 const isFileAndSpec = (value: unknown): value is FileAndSpec =>
 	isRecord(value) && boundedLine(value.title, TITLE_AT_MOST) && isNotes(value.notes) &&
@@ -176,7 +177,7 @@ const filled = <K extends string>(key: K, value: string | undefined): Partial<Re
 
 const placementOf = (placement: Placement): Placement =>
 	(placement.kind === "project" ? { kind: "project", team: placement.team.trim(), project: placement.project.trim() } : { kind: "backlog-default" });
-const flowOf = (flow: SpecFlow): SpecFlow => ({ kind: flow.kind });
+const flowOf = (flow: SpecFlow | { kind: "interview" }): SpecFlow => ({ kind: flowKindOf(flow.kind) });
 
 export const fileAndSpecOf = (input: FileAndSpec): FileAndSpec => {
 	const title = lineOf(input.title);
@@ -192,11 +193,10 @@ export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
 };
 
 const isSpeccing = (value: unknown): value is Speccing =>
-	isRecord(value) && ((value.kind === "interview" && boundedLine(value.sessionId, SESSION_ID_AT_MOST)) || value.kind === "build" || (value.kind === "not-started" && isString(value.why)));
+	isRecord(value) && (value.kind === "filed" || value.kind === "build" || (value.kind === "not-started" && isString(value.why)));
 const speccingOf = (spec: Speccing): Speccing => {
-	if (spec.kind === "interview") return { kind: "interview", sessionId: spec.sessionId };
 	if (spec.kind === "not-started") return { kind: "not-started", why: spec.why };
-	return { kind: "build" };
+	return { kind: spec.kind };
 };
 
 export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null => {
