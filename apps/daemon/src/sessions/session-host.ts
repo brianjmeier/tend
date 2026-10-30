@@ -651,6 +651,10 @@ export type SessionHost = {
   checkGrantedCall(use: GrantUse & { for: "user" | "session" }): Promise<string | null>
   readonly gate: CallGate
   personPrompted(sessionId: string, words: string): void
+  /** Runs the restore hook of the owner of a session on the board, so it
+   *  reprovisions what its revive needs; nothing when the session has no
+   *  owner. Rejects with why the owner could not. */
+  reprovisionLaunch(sessionId: string): Promise<void>
   judgeProgramCall(sessionId: string, request: ProgramCallRequest, stop: AbortSignal | null): Promise<ProgramCallAnswer>
   judgeTendTool(sessionId: string, name: string, input: unknown): Promise<ProgramCallAnswer>
   noteToolsListed(sessionId: string): void
@@ -3552,6 +3556,34 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }
   }
 
+  const dispatchRestoreHook = (id: string, owner: string, session: SessionRecord): Promise<void> =>
+    dispatchLifecycleHook(
+      id,
+      owner,
+      "restore",
+      (port) =>
+        port.runSessionRestore(owner, {
+          id,
+          displayName: session.displayName,
+          ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+          ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
+        }),
+      wordsOfSession(id),
+    )
+
+  const reprovisionLaunch = async (id: string): Promise<void> => {
+    const found = requireSession(id)
+    const owner = lifecycleOwnerOf(found.stationId, found.session)
+    if (owner === undefined) return
+    refuseNestedDispatch(id, owner)
+    const releaseHold = holdForRestore(id)
+    try {
+      await dispatchRestoreHook(id, owner, found.session)
+    } finally {
+      releaseHold()
+    }
+  }
+
   const restoreSession = async (
     id: string,
     withinStationId?: string,
@@ -3576,19 +3608,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     try {
       if (lifecycleOwner !== undefined) {
         requireRestorableBoard(writer.current(), id, entry.stationId)
-        await dispatchLifecycleHook(
-          id,
-          lifecycleOwner,
-          "restore",
-          (port) =>
-            port.runSessionRestore(lifecycleOwner, {
-              id,
-              displayName: entry.session.displayName,
-              ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
-              ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
-            }),
-          wordsOfSession(id),
-        )
+        await dispatchRestoreHook(id, lifecycleOwner, entry.session)
       }
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
@@ -4413,6 +4433,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     admitGrantedCall,
     checkGrantedCall,
     gate,
+    reprovisionLaunch,
     personPrompted: (sessionId, words) => {
       const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))
       const session = owner?.sessions.find((candidate) => candidate.id === sessionId)

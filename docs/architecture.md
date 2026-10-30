@@ -709,7 +709,9 @@ natives.
 
 `apps/daemon/src/sessions/session-host.ts` owns session policy: authorization,
 recorded identity, spawn/revive/move, and dispatch of the recorded lifecycle
-owner on the archive/delete/restore path (60 s per hook invocation).
+owner on the archive/delete/restore path (60 s per hook invocation). A
+conversation revive that finds its working directory gone asks that owner's
+restore hook once, before the conversation's gate, then resolves it again.
 `apps/daemon/src/sessions/terminal-runtime.ts` owns terminal custody: adapter
 deadlines, unaccepted spawns, late completions, alive polling, and bounded orphan
 reconciliation. The public `Terminal` interface is the adapter boundary.

@@ -245,7 +245,9 @@ export type SessionLifecycleSection<Region, Card> = {
     event: { reason: SessionRemovalReason; session: SessionSummary },
     ctx: StationProps,
   ): Promise<void> | void
-  /** Reprovisions what a later revive needs, before an archived record returns. */
+  /** Reprovisions what a later revive needs, before an archived record
+   *  returns or before a session whose working directory is gone revives;
+   *  that revive resolves the directory once more after it. */
   restore?(tend: Tend<Region, Card>, session: Omit<SessionSummary, "alive">, ctx: StationProps): Promise<void> | void
 }
 

@@ -254,6 +254,30 @@ describe("a Worker whose session ended on the board and was never archived", () 
 		expect(back!.sessionId).toBe("sess-idle");
 	});
 
+	test("a session still resting on the board after its clone was freed is restored onto a fresh clone at the path it launched in, before it revives", async () => {
+		const { removed, order, roster, clock, cleanedUp, lifecycle, tend, onDisk } = await standing([entry("idle", { sessionId: "sess-idle" })]);
+		await cleanedUp([ended("sess-idle")]);
+		await clock.advance(25 * HOUR);
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
+		expect(onDisk.has("idle")).toBe(false);
+		const launchedIn = (await roster.entries())[0]!.workspace;
+
+		await lifecycle.restore(tend, { id: "sess-idle", displayName: "sess-idle" });
+		await lifecycle.preparing(tend, "sess-idle");
+
+		expect(order.filter((step) => step.startsWith("prepare"))).toEqual(["prepare idle"]);
+		expect(onDisk.has("idle")).toBe(true);
+		const [back] = await roster.entries();
+		expect(back!.archived).toBeUndefined();
+		expect(back!.endedAt).toBeUndefined();
+		expect(back!.sessionId).toBe("sess-idle");
+		expect(back!.workspace).toEqual(launchedIn);
+		expect(launchedIn).toMatchObject({ cwd: "/clones/idle/checkout" });
+		await cleanedUp([ended("sess-idle")]);
+		expect(removed).toEqual(["idle"]);
+	});
+
 	test("a session that comes back to work while its kept clone stayed is a Worker again, and the kept note goes", async () => {
 		const { roster, clock, cleanedUp, settled } = await standing([entry("idle", { sessionId: "sess-idle" })], (slot) => dirtyFor(slot));
 		await cleanedUp([ended("sess-idle")]);

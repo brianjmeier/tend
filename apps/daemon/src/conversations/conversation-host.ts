@@ -1306,6 +1306,10 @@ export const createConversationHost = (options: {
    *  tools, when its wait is given up, or when `abandon` aborts; it never
    *  rejects. Every prompt to the child waits on it. */
   toolsListed: (child: ConversationChild, abandon: AbortSignal) => Promise<void>
+  /** Asked once when a revive finds the session's working directory gone:
+   *  the session's lifecycle owner reprovisions it, and the revive resolves
+   *  the directory again. Rejects with why the owner could not. */
+  reprovisionLaunch: (sessionId: string) => Promise<void>
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it, sized by
@@ -1568,10 +1572,12 @@ export const createConversationHost = (options: {
     return ledgerId
   }
 
+  const unresolvedCwdWords = (named: string): string => `The working directory "${named}" could not be resolved`
+
   const canonicalLaunchCwd = async (parentCwd: string, authored: string | undefined): Promise<string> => {
     const named = authored === undefined ? parentCwd : authored
     const canonical = await realpath(resolve(parentCwd, named)).catch(() => {
-      speakably(`The working directory "${named}" could not be resolved.`)
+      speakably(`${unresolvedCwdWords(named)}.`)
     })
     const standing = await stat(canonical).catch(() => {
       speakably(`The working directory "${named}" could not be examined.`)
@@ -2921,11 +2927,23 @@ export const createConversationHost = (options: {
     return hasMoved
   }
 
+  const reprovisionGoneCwd = async (id: string, ambientCwd: AmbientCwd): Promise<void> => {
+    const { session } = requireConversation(id)
+    if (ambientCwd.kind === "unavailable" || session.alive) return
+    const named = session.launch.cwd ?? ambientCwd.cwd
+    const isGone = await realpath(resolve(ambientCwd.cwd, named)).then(() => false, () => true)
+    if (!isGone) return
+    await options.reprovisionLaunch(id).catch((error: unknown) => {
+      speakably(`${unresolvedCwdWords(named)}; its station could not reprovision it: ${messageOf(error)}`)
+    })
+  }
+
   const revive = async (id: string, options: ReviveOptions): Promise<void> => {
-    const home = options.refresh === true ? undefined : homeDueOf(id)
-    if (home !== undefined && await reviveHome(id, options, home)) return
     const inherited = launchEnvironment.variables()
     const ambientCwd = captureAmbientCwd()
+    await reprovisionGoneCwd(id, ambientCwd)
+    const home = options.refresh === true ? undefined : homeDueOf(id)
+    if (home !== undefined && await reviveHome(id, options, home)) return
     const inLine = Promise.withResolvers<void>()
     const started = withGate(id, async () => {
       if (options?.refresh === true) {

@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { chmod, realpath } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { realpathSync } from "node:fs"
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { Readable } from "node:stream"
 import { type StateWriter } from "../state/state-writer"
@@ -4414,6 +4414,69 @@ describe("actual child working directory", () => {
     expect(recordOf(writer, id)!.launch).toEqual(beforeLaunch)
     expect(runOf(writer, id).summary.epoch).toBe(beforeRun.summary.epoch)
     expect(runOf(writer, id).transcriptAccess).toEqual(beforeRun.transcriptAccess)
+  })
+
+  const restingInGoneCheckout = async (reprovision: (id: string, checkout: string) => Promise<void>) => {
+    const checkout = join(fixtureDirectory("tend-cwd-reclaimed-"), "checkout")
+    mkdirSync(checkout)
+    const spawns = cwdReportingSpawns()
+    const asked: string[] = []
+    const { host, writer } = await world({
+      spawnProcess: spawns.spawn,
+      reprovisionLaunch: async (sessionId) => {
+        asked.push(sessionId)
+        await reprovision(sessionId, checkout)
+      },
+    })
+    const program = cwdProbeProgram("cwd-reclaimed", [])
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Reclaimed", program, cwd: checkout })
+    await host.rest(id, "person")
+    rmSync(checkout, { recursive: true })
+    return { checkout, spawns, asked, host, writer, program, id }
+  }
+
+  test("a revive whose working directory is gone asks the session's owner to reprovision it once, then revives there", async () => {
+    let draftSettled = false
+    let hostRef: ConversationHost | undefined
+    const gone = await restingInGoneCheckout(async (sessionId, checkout) => {
+      await hostRef!.draft(sessionId, "written while the revive waits").then(() => {}, () => {})
+      draftSettled = true
+      mkdirSync(checkout)
+    })
+    hostRef = gone.host
+    expect(gone.asked).toEqual([])
+    await gone.host.revive(gone.id, { by: "person", then: "continue", program: gone.program })
+    expect(gone.asked).toEqual([gone.id])
+    expect(draftSettled).toBe(true)
+    expect(recordOf(gone.writer, gone.id)!.alive).toBe(true)
+    expect(reportedCwd(gone.spawns.reports[1]!)).toBe(await realpath(gone.checkout))
+    await gone.host.rest(gone.id, "person")
+  })
+
+  test("a revive whose working directory is gone and that nobody reprovisions fails as it always did, after one ask", async () => {
+    const gone = await restingInGoneCheckout(async () => {})
+    const childrenBefore = gone.spawns.calls.length
+    await expect(gone.host.revive(gone.id, { by: "person", then: "continue", program: gone.program }))
+      .rejects.toThrow(`The working directory "${gone.checkout}" could not be resolved.`)
+    expect(gone.asked).toEqual([gone.id])
+    expect(gone.spawns.calls.length).toBe(childrenBefore)
+    expect(recordOf(gone.writer, gone.id)!.alive).toBe(false)
+  })
+
+  test("a revive whose owner cannot reprovision its working directory fails naming why", async () => {
+    const gone = await restingInGoneCheckout(async () => { throw new Error("the clone could not be fetched") })
+    await expect(gone.host.revive(gone.id, { by: "person", then: "continue", program: gone.program }))
+      .rejects.toThrow(`The working directory "${gone.checkout}" could not be resolved; its station could not reprovision it: the clone could not be fetched`)
+    expect(gone.asked).toEqual([gone.id])
+    expect(recordOf(gone.writer, gone.id)!.alive).toBe(false)
+  })
+
+  test("a working directory that is there but is not a directory is not reprovisioned", async () => {
+    const gone = await restingInGoneCheckout(async () => {})
+    writeFileSync(gone.checkout, "not a directory")
+    await expect(gone.host.revive(gone.id, { by: "person", then: "continue", program: gone.program }))
+      .rejects.toThrow(`The working directory "${gone.checkout}" is not a directory.`)
+    expect(gone.asked).toEqual([])
   })
 
   test("a revive captures the inherited environment and parent cwd before its first await", async () => {

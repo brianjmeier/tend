@@ -6342,6 +6342,49 @@ describe("session lifecycle hooks (§6)", () => {
     await runtime.dispose(); await world.writer.close()
   })
 
+  test("reprovisioning a session on the board runs its owner's restore hook once, with the session's identity", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Reclaimed", "workers", "kept on the board", [{ kind: "ticket", id: "TEN-2" }])
+
+    await world.host.reprovisionLaunch(id)
+
+    expect(world.hooks.restores).toEqual([{
+      stationId: "workers",
+      session: { id, displayName: "Reclaimed", subtitle: "kept on the board", refs: [{ kind: "ticket", id: "TEN-2" }] },
+      archived: [],
+    }])
+    expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([id])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("reprovisioning a session with no owner asks nobody", async () => {
+    const world = await lifecycleWorld()
+    const { id } = await world.host.verbsFor("planner").spawn({ displayName: "Plain", launch: { executable: "sh" } })
+
+    await world.host.reprovisionLaunch(id)
+
+    expect(world.hooks.restores).toEqual([])
+    await runtime.dispose(); await world.writer.close()
+  })
+
+  test("reprovisioning fails naming why when the owner's restore hook throws or the owner is not running", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Stuck")
+    world.hooks.onRestore = () => {
+      throw new Error("the clone could not be fetched")
+    }
+
+    await expect(world.host.reprovisionLaunch(id)).rejects.toThrow(
+      `The station "workers" could not prepare "${id}" for its restore: the clone could not be fetched`,
+    )
+    world.hooks.running.delete("workers")
+    await expect(world.host.reprovisionLaunch(id)).rejects.toThrow(
+      `The session "${id}" is owned by "workers", which is not running; it can be restored once that station returns.`,
+    )
+    expect(world.hooks.restores).toHaveLength(1)
+    await runtime.dispose(); await world.writer.close()
+  })
+
   test("a move to a station that declares no lifecycle keeps the owner, so the original station still cleans up", async () => {
     const world = await lifecycleWorld()
     const id = await spawnOwned(world, "Traveller")
