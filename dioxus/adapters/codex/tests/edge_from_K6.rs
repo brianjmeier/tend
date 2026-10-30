@@ -231,3 +231,61 @@ async fn codexs_events_open_with_launched_end_with_its_exit_and_words_after_are_
     assert!(!matches!(settled(&mut running.events().next()).await, Some(Some(_))), "nothing after the exit");
     assert_eq!(settled(&mut running.deliver(Delivery::prompt("hello"))).await, Some(Err(DeliveryFault::Gone)));
 }
+
+async fn refuse(wire: &mut Wire, request: &Value, message: &str) {
+    wire.say(json!({ "id": request["id"], "error": { "code": -32600, "message": message } })).await;
+}
+
+fn turn_completed() -> Value {
+    json!({ "method": "turn/completed", "params": { "threadId": THREAD, "turn": { "id": TURN, "items": [], "status": "completed" } } })
+}
+
+// C6 `DeliveryFault::Refused`: words the program refused at once for a reason of its own, and no turn
+// follows. D5 must not hold a running turn for them, and shows the person Codex's words.
+#[tokio::test]
+async fn a_prompt_codex_refuses_is_refused_in_its_words() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    let mut prompt = running.deliver(Delivery::prompt("hello"));
+    let _ = settled(&mut prompt).await;
+    let sent = wire.sent().await;
+    let start = sent.iter().find(|line| line["method"] == "turn/start").expect("the prompt starts a turn");
+    refuse(&mut wire, start, "model is not available on this account").await;
+    assert!(matches!(settled(&mut prompt).await, Some(Err(DeliveryFault::Refused(why))) if why.contains("model is not available")));
+}
+
+// D5 sends a steer only while it holds a turn open; Codex refuses one while that turn runs (the person
+// reads why), and one whose turn ended before Codex took it is `Busy`, so D5 sends the words as the
+// next prompt and none are lost.
+#[tokio::test]
+async fn a_steer_codex_refuses_mid_turn_is_refused_and_one_that_lands_after_its_turn_ended_is_busy() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    mid_turn(&mut *running, &mut wire).await;
+    let mut steer = running.deliver(Delivery { text: "say only: steered".to_owned(), mode: Mode::Steer });
+    let _ = settled(&mut steer).await;
+    let sent = wire.sent().await;
+    let request = sent.iter().find(|line| line["method"] == "turn/steer").expect("the steer goes into the turn");
+    refuse(&mut wire, request, "steer input is too long").await;
+    assert!(matches!(settled(&mut steer).await, Some(Err(DeliveryFault::Refused(why))) if why.contains("too long")));
+    drop(steer);
+
+    let mut late = running.deliver(Delivery { text: "and then this".to_owned(), mode: Mode::Steer });
+    let _ = settled(&mut late).await;
+    let sent = wire.sent().await;
+    let request = sent.iter().find(|line| line["method"] == "turn/steer").expect("the second steer goes into the turn");
+    wire.say(turn_completed()).await;
+    refuse(&mut wire, request, "no active turn to steer").await;
+    assert_eq!(settled(&mut late).await, Some(Err(DeliveryFault::Busy)));
+}
+
+// D5 may stop a turn whose end Codex already sent but D5 has not read yet: its events wait in the
+// port's channel while D5 awaits the stop inline. No turn runs, so the stop answers at once; one that
+// waits on an answer the program never sends holds the conversation for D5's whole grace.
+#[tokio::test]
+async fn a_stop_just_after_codexs_turn_ended_answers_nothing_running_before_its_end_is_read() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    mid_turn(&mut *running, &mut wire).await;
+    wire.say(turn_completed()).await;
+    assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
+    assert_eq!(wire.sent().await, Vec::<Value>::new());
+    assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));
+}

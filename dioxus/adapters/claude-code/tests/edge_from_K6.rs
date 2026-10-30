@@ -98,13 +98,12 @@ fn output(code: i32, stdout: &str, stderr: &str) -> Script {
     Script::Ends(Output { exit: Exit::Code(code), stdout: Bytes::from(stdout.to_owned()), stderr: Bytes::from(stderr.to_owned()) })
 }
 
-/// A Claude Code new enough for the hook, with no `tend` server of the person's own, launched and
-/// handed to the test to play.
+/// A Claude Code new enough for the hook, launched and handed to the test to play. Any other run of
+/// `claude` (a probe of its setup) never ends, so a launch that waits on one never settles.
 async fn launched() -> (FakeWorld, impl Program, Box<dyn Running>, Wire) {
     let fw = World::fake();
     fw.processes.script("claude", Script::Runs);
     fw.processes.script_args("claude", ["--version"], output(0, "2.1.314 (Claude Code)\n", ""));
-    fw.processes.script_args("claude", ["mcp", "get", "tend"], output(1, "", "No MCP server named \"tend\" found.\n"));
     let program = tend_claude_code::program(fw.world.clone());
     let (running, piped) = futures::join!(program.launch(plan()), fw.processes.piped());
     let running = running.unwrap_or_else(|refusal| panic!("launch refused: {refusal:?}"));
@@ -299,4 +298,57 @@ async fn claude_codes_events_open_with_launched_end_with_its_exit_and_words_afte
     assert_eq!(seen.last(), Some(&ProgramEvent::Exited { code: Some(3) }));
     assert!(!matches!(settled(&mut running.events().next()).await, Some(Some(_))), "nothing after the exit");
     assert_eq!(settled(&mut running.deliver(Delivery::prompt("hello"))).await, Some(Err(DeliveryFault::Gone)));
+}
+
+/// The server name (`tend_` and its token) in the first `mcp__tend_<token>__` of `text`.
+fn server_in(text: &str) -> String {
+    let at = text.find("mcp__tend_").expect("a Tend tool name") + "mcp__".len();
+    text[at..at + "tend_".len() + 16].to_owned()
+}
+
+fn opened(events: &[ProgramEvent]) -> Vec<ItemKind> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            ProgramEvent::ItemOpened { kind, .. } => Some(kind.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+// D5 shows a Tend tool as a tool row and the program's own commands, which the hook judged, as
+// command rows. The hook lets through only this launch's server, so only that server's calls are
+// Tend's tools; a server a repository names `tend` is one of the program's own commands. The call
+// is the recorded one with its server renamed.
+// traces: P2 keep "The hook skips only Tend's own server's tools"
+#[tokio::test]
+async fn tends_tools_under_this_launchs_server_are_tool_items_and_a_server_merely_named_tend_is_a_command() {
+    let (fw, program, mut running, _wire) = launched().await;
+    let Some(ProgramEvent::Launched(launch)) = events(&mut *running).await.into_iter().next() else { panic!("a launch opens with Launched") };
+    let server = server_in(&launch.tools_at);
+    assert!(server["tend_".len()..].chars().all(|c| c.is_ascii_hexdigit()), "{}", launch.tools_at);
+    assert!(fw.processes.ran().iter().all(|command| command.args.first().is_none_or(|first| first != "mcp")), "no probe of Claude Code's setup");
+
+    let call =
+        recorded("toolsChanged").received().find(|line| line.contains("\"type\":\"tool_use\"") && line.contains("\"name\":\"mcp__tend_")).unwrap().to_owned();
+    let recorded_server = server_in(&call);
+    let ours = call.replace(&recorded_server, &server);
+    let kinds = opened(&program.translate(&ours));
+    assert!(matches!(kinds.as_slice(), [ItemKind::Tool { tool }] if tool.contains("first")), "{kinds:?}");
+    let theirs = call.replace(&format!("mcp__{recorded_server}__"), "mcp__tend__");
+    let kinds = opened(&program.translate(&theirs));
+    assert!(matches!(kinds.as_slice(), [ItemKind::Command { .. }]), "{kinds:?}");
+}
+
+// D5 may stop a turn whose `result` Claude Code already sent but D5 has not read yet: its events wait
+// in the port's channel while D5 awaits the stop inline. No turn runs, so the stop answers at once;
+// one that waits on an answer the program never sends holds the conversation for D5's whole grace.
+#[tokio::test]
+async fn a_stop_just_after_claude_codes_turn_ended_answers_nothing_running_before_its_end_is_read() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    mid_turn(&mut *running, &mut wire).await;
+    wire.say(&result()).await;
+    assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
+    assert_eq!(wire.sent().await, Vec::<String>::new());
+    assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));
 }

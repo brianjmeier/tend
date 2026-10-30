@@ -245,3 +245,29 @@ async fn pis_events_open_with_launched_end_with_its_exit_and_words_after_are_gon
     assert!(!matches!(settled(&mut running.events().next()).await, Some(Some(_))), "nothing after the exit");
     assert_eq!(settled(&mut running.deliver(Delivery::prompt("hello"))).await, Some(Err(DeliveryFault::Gone)));
 }
+
+// C6 `DeliveryFault::Refused`: words the program refused at once for a reason of its own, and no turn
+// follows. D5 must not hold a running turn for them, and shows the person Pi's words.
+#[tokio::test]
+async fn a_prompt_pi_refuses_for_a_reason_of_its_own_is_refused_in_its_words() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    let mut prompt = running.deliver(Delivery::prompt("hello"));
+    assert!(settled(&mut prompt).await.is_none());
+    let sent = wire.sent().await;
+    wire.say(&answer(sent.last().unwrap(), r#""success":false,"error":"No model selected. Use /model to pick one.""#)).await;
+    assert!(matches!(settled(&mut prompt).await, Some(Err(DeliveryFault::Refused(why))) if why.contains("No model selected")));
+}
+
+// D5 may stop a turn whose end Pi already sent but D5 has not read yet: its events wait in the port's
+// channel while D5 awaits the stop inline. No turn runs, so the stop answers at once; one that waits
+// on an answer the program never sends holds the conversation for D5's whole grace.
+#[tokio::test]
+async fn a_stop_just_after_pis_turn_ended_answers_nothing_running_before_its_end_is_read() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    mid_turn(&mut *running, &mut wire).await;
+    wire.say(r#"{"type":"agent_end","messages":[]}"#).await;
+    wire.say(r#"{"type":"agent_settled","aborted":false}"#).await;
+    assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
+    assert_eq!(wire.sent().await, Vec::<serde_json::Value>::new());
+    assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));
+}

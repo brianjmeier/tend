@@ -211,3 +211,17 @@ async fn opencodes_events_open_with_launched_end_with_its_exit_and_words_after_a
     assert!(!matches!(settled(&mut running.events().next()).await, Some(Some(_))), "nothing after the exit");
     assert_eq!(settled(&mut running.deliver(Delivery::prompt("hello"))).await, Some(Err(DeliveryFault::Gone)));
 }
+
+// D5 may stop a turn whose end OpenCode already sent (its `session/prompt` answered) but D5 has not
+// read yet: its events wait in the port's channel while D5 awaits the stop inline. No turn runs, so
+// the stop answers at once; one that waits on that answer again holds the conversation for D5's whole
+// grace.
+#[tokio::test]
+async fn a_stop_just_after_opencodes_turn_ended_answers_nothing_running_before_its_end_is_read() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    let prompt = mid_turn(&mut *running, &mut wire).await;
+    wire.answer(&prompt, json!({ "stopReason": "end_turn" })).await;
+    assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
+    assert_eq!(wire.sent().await, Vec::<Value>::new());
+    assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));
+}
