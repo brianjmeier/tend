@@ -400,6 +400,8 @@ const BULK_DEADLINES_TO_PROBE = 2
 const RETIRE_WINDOW_MS = 30_000
 const RECONNECT_POLL_MS = 250
 const IDLE_READ_TIMEOUT_MS = 5 * 60_000
+export const BULK_TRANSFER_BYTES = 256 * 1024
+const INTERLEAVE_CHUNK_BYTES = 64 * 1024
 const HEALTH_PATH = "/v1/health"
 
 class ChannelDeadline extends Error {
@@ -417,7 +419,7 @@ export type ForwardTransport = {
   restoreForward(generation: number): Promise<boolean>
 }
 
-export const createDaemonChannelClient = (options: {
+type DaemonChannelOptions = {
   readonly socketPath: string
   readonly machineId: string
   readonly fetch?: UnixFetch
@@ -435,7 +437,11 @@ export const createDaemonChannelClient = (options: {
     open(): Promise<() => void>
     readonly transportFailure?: ForwardTransport
   }
-}): DaemonChannelClient => {
+}
+
+export const createDaemonChannelClient = (options: DaemonChannelOptions): DaemonChannelClient => channelClient(options, "interactive")
+
+const channelClient = (options: DaemonChannelOptions, lane: "interactive" | "bulk"): DaemonChannelClient => {
   const report = reporterOf(options.report)
   const timers = options.timers
   const now = options.now
@@ -447,15 +453,58 @@ export const createDaemonChannelClient = (options: {
     const { bulk, transportFailure: _interactive, ...shared } = options
     return {
       open: bulk.open,
-      client: createDaemonChannelClient({
+      client: channelClient({
         ...shared,
         socketPath: bulk.socketPath,
         deadlinesToProbe: BULK_DEADLINES_TO_PROBE,
         holdLane: bulk.open,
         ...(bulk.transportFailure === undefined ? {} : { transportFailure: bulk.transportFailure }),
-      }),
+      }, "bulk"),
     }
   })()
+  let bulkDown = false
+  const holdBulk = async (): Promise<{ readonly client: DaemonChannelClient; readonly release: () => void } | undefined> => {
+    if (bulkLane === undefined) return undefined
+    try {
+      const release = await bulkLane.open()
+      bulkDown = false
+      return { client: bulkLane.client, release }
+    } catch (error) {
+      if (!bulkDown) report(`[tend] machine ${options.machineId} bulk lane could not open: ${messageOf(error)}; bulk transfers ride the interactive forward in chunks until it does.`)
+      bulkDown = true
+      return undefined
+    }
+  }
+  const unaryInFlight = new Set<Promise<unknown>>()
+  const trackUnary = <T>(call: Promise<T>): Promise<T> => {
+    unaryInFlight.add(call)
+    void call.finally(() => unaryInFlight.delete(call)).catch(() => undefined)
+    return call
+  }
+  const yieldToUnary = async (signal: AbortSignal | undefined): Promise<void> => {
+    if (lane === "bulk" || unaryInFlight.size === 0 || signal?.aborted) return
+    const pausing = new AbortController()
+    const stop = () => pausing.abort()
+    signal?.addEventListener("abort", stop, { once: true })
+    try {
+      await Promise.race([Promise.allSettled([...unaryInFlight]), pause(requestTimeoutMs, pausing.signal)])
+    } finally {
+      pausing.abort()
+      signal?.removeEventListener("abort", stop)
+    }
+  }
+  const chunkedBody = (text: string, signal: AbortSignal): ReadableStream<Uint8Array> => {
+    const bytes = new TextEncoder().encode(text)
+    let offset = 0
+    return new ReadableStream<Uint8Array>({
+      pull: async controller => {
+        if (offset > 0) await yieldToUnary(signal)
+        if (offset >= bytes.byteLength) { controller.close(); return }
+        controller.enqueue(bytes.subarray(offset, offset + INTERLEAVE_CHUNK_BYTES))
+        offset += INTERLEAVE_CHUNK_BYTES
+      },
+    }, { highWaterMark: 0 })
+  }
   const unavailable = (reason?: ConnectionFailureReason, cause?: unknown): MachineUnavailable =>
     new MachineUnavailable({
       machineId: options.machineId,
@@ -589,7 +638,7 @@ export const createDaemonChannelClient = (options: {
     try { await response.body?.cancel() }
     catch (error) { throw new DaemonStreamCleanupError(unavailable().message, { cause: error }) }
   }
-  const responseText = async (response: Response, signal: AbortSignal, generation: number | undefined, maximumBytes?: number): Promise<string> => {
+  const responseText = async (response: Response, signal: AbortSignal, generation: number | undefined, maximumBytes?: number, interleaves = false): Promise<string> => {
     const reader = response.body?.getReader()
     if (reader === undefined) {
       if (signal.aborted) throw unavailable()
@@ -610,6 +659,7 @@ export const createDaemonChannelClient = (options: {
       const chunks: Uint8Array[] = []
       let size = 0
       for (;;) {
+        if (interleaves && size > 0) await yieldToUnary(signal)
         reading = reader.read()
         const { value, done } = await reading
         if (signal.aborted) throw unavailable()
@@ -831,6 +881,16 @@ export const createDaemonChannelClient = (options: {
           release()
         }
       }
+      const encoded = JSON.stringify(input)
+      const bulkSized = Buffer.byteLength(encoded) >= BULK_TRANSFER_BYTES
+      if (bulkSized && callOptions?.lane === undefined) {
+        const held = await holdBulk()
+        if (held !== undefined) {
+          try { return await held.client.rpc(name, input, callOptions) }
+          finally { held.release() }
+        }
+      }
+      const interleaves = bulkSized && lane === "interactive"
       if (
         callOptions?.forwardedAgent !== undefined &&
         !isForwardedAgentProcedure(name)
@@ -867,7 +927,7 @@ export const createDaemonChannelClient = (options: {
                     ),
                   }),
             },
-            body: JSON.stringify(input),
+            body: interleaves ? chunkedBody(encoded, signal) : encoded,
             signal,
           }, transportGeneration)
           const encodedObject = isStreamObjectContentType(contentType(response))
@@ -930,8 +990,9 @@ export const createDaemonChannelClient = (options: {
         throw error
       }
       const firstGeneration = options.transportFailure?.snapshot()
+      const settling = attempt(firstGeneration).catch((error: unknown) => retried(error, firstGeneration))
       try {
-        return await attempt(firstGeneration).catch((error: unknown) => retried(error, firstGeneration))
+        return await (bulkSized || attemptMs > requestTimeoutMs ? settling : trackUnary(settling))
       } catch (error) {
         if (!ownDeadline(error)) throw error
         throw new MachineUnavailable({ machineId: options.machineId, reason: "deadline", waited: { procedure: name, ms: attemptMs }, cause: error.cause })
@@ -940,6 +1001,11 @@ export const createDaemonChannelClient = (options: {
     view: async (stationId, fingerprint, callOptions) => {
       if (!STATION_ID.test(stationId) || !fingerprintPattern.test(fingerprint)) {
         throw unavailable()
+      }
+      const held = await holdBulk()
+      if (held !== undefined) {
+        try { return await held.client.view(stationId, fingerprint, callOptions) }
+        finally { held.release() }
       }
       const transportGeneration = options.transportFailure?.snapshot()
       return bounded(callOptions?.signal, async (signal) => {
@@ -956,7 +1022,7 @@ export const createDaemonChannelClient = (options: {
         const source = await readResponseBody(
           signal,
           transportGeneration,
-          () => responseText(response, signal, transportGeneration),
+          () => responseText(response, signal, transportGeneration, undefined, true),
           `/v1/views/${stationId}/${fingerprint}`,
         )
         if (source.length === 0 || source.length > 16 * 1024 * 1024) {
@@ -1055,6 +1121,11 @@ export const createDaemonChannelClient = (options: {
       }
     },
     readSnapshots: async (handlers) => {
+      const held = await holdBulk()
+      if (held !== undefined) {
+        try { return await held.client.readSnapshots(handlers) }
+        finally { held.release() }
+      }
       let opened = false
       let closeReason: "backpressure" | undefined
       const transportGeneration = options.transportFailure?.snapshot()
@@ -1175,6 +1246,7 @@ export const createDaemonChannelClient = (options: {
             },
           })
           for (;;) {
+            await yieldToUnary(handlers.signal)
             const chunk = await readChunk()
             if (chunk.done) break
             hear(transportGeneration)

@@ -448,6 +448,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-293 — A missing local forward to the devbox re-opens only the forward; the SSH master stays up](upkeep/issues/293-a-missing-forward-reopens-only-the-forward.md) | bug | done |
 | [UPK-294 — An unchanged station never re-syncs after a relink, even when the publication grant is re-minted](upkeep/issues/294-a-relink-that-re-mints-a-grant-resyncs-nothing.md) | bug | done |
 | [UPK-295 — Tend runs Claude Code and Codex only on accounts it added, and an expired sign-in raises the same flow as gcloud's](upkeep/issues/295-claude-code-and-codex-run-only-on-added-accounts.md) | bug | done |
+| [UPK-296 — Board and view streams to and from the devbox go over the bulk connection, so small requests never wait behind megabytes](upkeep/issues/296-bulk-transfers-ride-the-bulk-forward.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

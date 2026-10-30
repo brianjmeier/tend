@@ -18,6 +18,7 @@ afterAll(async () => {
 import {
   createDaemonChannelClient,
   DaemonStreamCleanupError,
+  BULK_TRANSFER_BYTES,
 } from "./daemon-channel-client"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { ForwardNotListening, MachineUnavailable } from "../machines/machine-failures"
@@ -2518,6 +2519,175 @@ test("without a bulk lane a bulk call rides the one forward", async () => {
   })
   expect(await client.rpc("host.sync", { files: [] }, { lane: "bulk" })).toEqual({ ok: true })
   expect(sockets).toEqual(["/tmp/local.sock"])
+})
+
+const headOfLineFetch = (log: string[]) => {
+  const busy = new Map<string, Promise<void>>()
+  const held: Array<ReadableStreamDefaultController<Uint8Array>> = []
+  const fetch = async (url: string | URL | Request, init: RequestInit & { readonly unix: string }): Promise<Response> => {
+    const path = new URL(String(url)).pathname
+    await busy.get(init.unix)
+    log.push(`${init.unix} ${path}`)
+    if (path.startsWith("/v1/rpc/")) return Response.json({ ok: true })
+    const freed = Promise.withResolvers<void>()
+    busy.set(init.unix, freed.promise)
+    let own: ReadableStreamDefaultController<Uint8Array> | undefined
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        own = controller
+        if (path === "/v1/board/stream") controller.enqueue(encodeNdjson([envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" })]))
+        else controller.enqueue(new TextEncoder().encode("export default 1"))
+        held.push(controller)
+      },
+      cancel() { held.splice(held.indexOf(own!), 1); freed.resolve() },
+    })
+    const contentType = path === "/v1/board/stream" ? "application/x-ndjson" : "text/javascript"
+    return new Response(body, { headers: { "content-type": contentType } })
+  }
+  const finish = () => { for (const controller of held.splice(0)) controller.close() }
+  return { fetch, finish }
+}
+
+test("board streams and views ride the bulk forward, so a unary call on the interactive forward answers while they are held open", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const log: string[] = []
+  const transport = headOfLineFetch(log)
+  let held = 0
+  const client = createDaemonChannelClient({ now: clock.now, timers: clock.timers,
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    bulk: { socketPath: "/tmp/interactive.bulk.sock", open: async () => { held += 1; return () => { held -= 1 } } },
+    fetch: transport.fetch,
+  })
+  const controller = new AbortController()
+  let opened = false
+  const streaming = client.readSnapshots({ signal: controller.signal, onOpen: () => { opened = true }, onSnapshot: () => {}, onClosed: () => {} })
+  const viewing = client.view("workers", "fp-1")
+  while (!opened) await new Promise(resolve => setImmediate(resolve))
+  expect(held).toBe(2)
+
+  const unary = client.rpc("requests.list", {}).catch(error => error)
+  await new Promise(resolve => setImmediate(resolve))
+  expect(await unary).toEqual({ ok: true })
+  expect(log).toContain("/tmp/interactive.sock /v1/rpc/requests.list")
+  expect(log.filter(line => !line.endsWith("requests.list")).every(line => line.startsWith("/tmp/interactive.bulk.sock"))).toBe(true)
+
+  controller.abort()
+  await streaming
+  for (let turn = 0; turn < 20; turn += 1) await new Promise(resolve => setImmediate(resolve))
+  transport.finish()
+  expect(await viewing).toBe("export default 1")
+  expect(held).toBe(0)
+})
+
+test("a board stream reset on the bulk forward retires only the bulk generation", async () => {
+  const interactiveReports: number[] = []
+  const bulkReports: number[] = []
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    transportFailure: { restoreForward: async () => false, snapshot: () => 3, report: generation => { interactiveReports.push(generation) }, failure: () => undefined },
+    bulk: {
+      socketPath: "/tmp/interactive.bulk.sock",
+      open: async () => () => {},
+      transportFailure: { restoreForward: async () => false, snapshot: () => 11, report: generation => { bulkReports.push(generation) }, failure: () => undefined },
+    },
+    fetch: async () => { throw new Error("The socket connection was closed unexpectedly.") },
+  })
+  const reset = await client.readSnapshots({ onOpen: () => {}, onSnapshot: () => {}, onClosed: () => {} }).catch(error => error)
+  expect(reset).toBeInstanceOf(MachineUnavailable)
+  expect(bulkReports).toEqual([11])
+  expect(interactiveReports).toEqual([])
+})
+
+test("an rpc whose body is bulk-sized rides the bulk forward; small ones stay interactive", async () => {
+  const sockets: string[] = []
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    bulk: { socketPath: "/tmp/interactive.bulk.sock", open: async () => () => {} },
+    fetch: async (_url, init) => { sockets.push(init.unix); return Response.json({ ok: true }) },
+  })
+  await client.rpc("boards.capture.answer", { pages: "x".repeat(BULK_TRANSFER_BYTES) })
+  await client.rpc("boards.capture.answer", { pages: "x" })
+  expect(sockets).toEqual(["/tmp/interactive.bulk.sock", "/tmp/interactive.sock"])
+})
+
+test("with the bulk forward down a view falls back to the interactive forward and pauses between chunks while a unary call is answered", async () => {
+  const events: string[] = []
+  const encoder = new TextEncoder()
+  const chunks = ["export ", "default ", "1"]
+  const unaryAnswer = Promise.withResolvers<Response>()
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    bulk: { socketPath: "/tmp/interactive.bulk.sock", open: async () => { throw new Error("no master") } },
+    fetch: async (url, init) => {
+      const path = new URL(String(url)).pathname
+      events.push(`${init.unix} ${path}`)
+      if (path.startsWith("/v1/rpc/")) return unaryAnswer.promise
+      return new Response(new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const next = chunks.shift()
+          if (next === undefined) { controller.close(); return }
+          events.push(`chunk ${next.trim()}`)
+          controller.enqueue(encoder.encode(next))
+        },
+      }, { highWaterMark: 0 }), { headers: { "content-type": "text/javascript" } })
+    },
+  })
+  const unary = client.rpc("requests.list", {})
+  await new Promise(resolve => setImmediate(resolve))
+  const viewing = client.view("workers", "fp-1")
+  for (let turn = 0; turn < 20; turn += 1) await new Promise(resolve => setImmediate(resolve))
+  expect(events.filter(event => event.startsWith("chunk"))).toHaveLength(1)
+  unaryAnswer.resolve(Response.json({ ok: true }))
+  expect(await unary).toEqual({ ok: true })
+  expect(await viewing).toBe("export default 1")
+  expect(events).toEqual([
+    "/tmp/interactive.sock /v1/rpc/requests.list",
+    "/tmp/interactive.sock /v1/views/workers/fp-1",
+    "chunk export",
+    "chunk default",
+    "chunk 1",
+  ])
+})
+
+test("with the bulk forward down a bulk-sized rpc is sent to the interactive forward in chunks a unary call interleaves between", async () => {
+  const events: string[] = []
+  const unaryAnswer = Promise.withResolvers<Response>()
+  let unary: Promise<unknown> | undefined
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
+    requestTimeoutMs: 60_000,
+    bulk: { socketPath: "/tmp/interactive.bulk.sock", open: async () => { throw new Error("no master") } },
+    fetch: async (url, init) => {
+      const path = new URL(String(url)).pathname
+      events.push(`${init.unix} ${path}`)
+      if (path === "/v1/rpc/requests.list") return unaryAnswer.promise
+      const reader = (init.body as ReadableStream<Uint8Array>).getReader()
+      const parts: Uint8Array[] = []
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        parts.push(value)
+        events.push(`sent ${parts.length}`)
+        if (parts.length === 1) {
+          unary = client.rpc("requests.list", {})
+          void unary.then(() => events.push("unary answered"))
+          await new Promise(resolve => setImmediate(resolve))
+          setImmediate(() => unaryAnswer.resolve(Response.json({ ok: true })))
+        }
+      }
+      expect(JSON.parse(Buffer.concat(parts).toString()).pages).toHaveLength(BULK_TRANSFER_BYTES)
+      return Response.json({ ok: true })
+    },
+  })
+  expect(await client.rpc("boards.capture.answer", { pages: "x".repeat(BULK_TRANSFER_BYTES) })).toEqual({ ok: true })
+  expect(await unary).toEqual({ ok: true })
+  expect(events.slice(0, 4)).toEqual([
+    "/tmp/interactive.sock /v1/rpc/boards.capture.answer",
+    "sent 1",
+    "/tmp/interactive.sock /v1/rpc/requests.list",
+    "unary answered",
+  ])
+  expect(events.filter(event => event.startsWith("sent")).length).toBeGreaterThan(2)
 })
 
 test("bulk upload deadlines while the bulk forward carries bytes never retire it; a quiet bulk forward retires after two unanswered pings", async () => {
