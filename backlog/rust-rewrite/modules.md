@@ -1233,7 +1233,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7).
 - Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
 - Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
-- Must keep: The hook skips only Tend's own server's tools; a launch where the program's setup already names another MCP server `tend` is refused, so a look-alike server's tools are never let past the gate.
+- Must keep: The hook skips only Tend's own server's tools: the server is named per launch (`tend_` and a token the launch draws), passed on the command line, and the hook skips exactly that name's prefix, so no file a session can write (a repository's `.mcp.json`, its settings) names a server the hook lets through, and no probe before launch stands in for that.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Must not migrate: KI-F: guidance only in MCP instructions; any write into the program's own setup (`scripts/link-carried-setup.sh`); tools carried through a Pi extension (`D/agents/pi-extension.ts`) or any transport but stdio MCP; a command that runs when a blocking hook gets no answer; a hand-written event fixture; a hook wired as `tend hook claude-code || exit 2` with a `timeout`, which lets the command run when Claude Code kills the hook (spike 7)
 
@@ -1253,7 +1253,7 @@ pub fn program(w: World) -> impl Program;   // passes tend_programs::contract::p
 - Must keep: Codex never lists its tools again, so a Codex session whose tool list changed is relaunched on its own conversation (`Resume::Continue`) when its turn ends, as a handover relaunches it; it never works a turn on a list it was not told about (spike 7).
 - Must keep: A skill's name is a `SkillName` (one lowercase path segment, never `..` or absolute), so a launch writes each skill only inside its own folder.
 - Must keep: Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written; never into the repository or a folder a symlink leads out of.
-- Must keep: The gate judges exactly what accepting a Codex ask grants: a command is judged with the folder Codex will run it in (its own `cwd`, resolved and kept inside the conversation's working folder), and an ask carrying anything the gate does not judge (a `grantRoot`, a policy amendment, an unknown field) is declined, never accepted on the part the gate saw.
+- Must keep: The gate judges exactly what accepting a Codex ask grants: a command is judged with the folder Codex will run it in (its own `cwd`, resolved through the file system with symlinks followed, and kept inside the conversation's working folder as it resolves the same way; the hook is sent the resolved folder), and an ask carrying anything the gate does not judge (a `grantRoot`, a policy amendment, an unknown field) is declined, never accepted on the part the gate saw.
 - Must keep: A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined.
 - Test: This port replays every recorded C6 scenario for its program and emits the scenario's expected semantic events, except for the differences listed for this program.
 - Test: Through the real D5 with Codex's recorded events: a tool-list change mid-turn lets the turn finish, then relaunches the session once on the same conversation, and its next turn lists the new tools.
@@ -1307,6 +1307,8 @@ pub fn repo(w: World) -> impl Repo;
 - Must keep: Every git command Tend runs in a session's worktree goes through this adapter's one runner, which ignores the system and global config, turns off hooks, fsmonitor, signing and the pager on the command line, checks the git directory is the one Tend recorded for that worktree, and passes the commit identity explicitly; no tool spawns git itself.
 - Must keep: Which worktree belongs to which owner, and where it lives, is kept in Tend's own state, never read back from files inside a repository; `unpushed` compares only against the remote-tracking refs of the remotes Tend recorded, after a fetch.
 - Must keep: A clone's folder is named by a collision-resistant digest of its repository, and an existing clone is reused only when its recorded origin is that repository; otherwise it is refused and named.
+- Must keep: The runner names every repository it touches itself: a worktree command sets its git directory, common directory and work tree to the paths Tend recorded, and reads the branch from Tend's record, so no file under a worktree (its `.git` pointer, `commondir`, `HEAD`) chooses what git acts on.
+- Must keep: A clone's own config is untrusted, since every worktree made from it can write it: before each git command the runner checks that config holds only keys on a short allowlist (core basics, the remote Tend recorded, branch tracking), refuses and names any other key (a credential helper, proxy, `insteadOf`, filter or diff driver, hook path), and passes the person's credentials only through a helper Tend names on the command line. It ignores the system's attributes file, and before any command that reaches a remote it checks the URL git will use is the one Tend recorded, refusing otherwise.
 - Must not migrate: `--depth 1 --filter=blob:none` clones; a second push path
 
 #### P7 `ssh-iap` · core · M · wave 1
@@ -1324,6 +1326,7 @@ pub fn ends(at: &Path) -> std::io::Result<FarEnds>;   // in the daemon on the ma
 - Ports: `D/machines/machine-ssh.ts` (`resolveSshIdentity` :385, `remoteUserCommand` :476, pool :486, retirer :140), `D/machines/sign-in-watch.ts:22`, `native/…/google_cloud_authentication.rs` · rows rebuild-link, fix-gcloud, port-ssh
 - Must keep: The lane socket is created owner-only inside Tend's own owner-only folder, and every accepted connection whose peer is not the daemon's own user is dropped.
 - Must keep: Each connection's lane name is read in its own task, at most the longest lane name plus one byte and within a short deadline; a slow or silent client is dropped and never holds up the next accept.
+- Must keep: `ends` hands out a far end only after the lane's credential check (D10) passes; the lane name alone opens nothing.
 - Must not migrate: KI-6: one master for every lane; gcloud error text parsed in core
 
 ### Daemon core
@@ -1511,6 +1514,8 @@ pub async fn serve(ends: FarEnds, served: Arc<dyn Served>);   // the far end of 
 - Adapters and fakes: `FakePipe` with injected stalls and drops.
 - Ports: `D/transport/daemon-channel-client.ts:396`, `D/machines/remote-machine-supervisor.ts:170`, `remote-daemon-health.ts`, `D/machines/remote-routing.ts`, `D/transport/daemon-forwarded-agent.ts` · rows rebuild-link, rebuild-machine-away, port-ssh (forwarded calls)
 - Must keep: A `MachineFault` crosses the wire with machine id, reason and wait; the answer names that machine and the procedure (d01c5d09a).
+- Must keep: A lane is served only after it proves the link's credential: one per daemon start, kept in memory on both ends and carried over the ssh channel, never written to a file a session can read, and compared in constant time before any channel is handed out; a peer of the same user that cannot prove it (a session's process) is dropped. A call's id counts once per authenticated link, never across links.
+- Must keep: A forwarded call acts as the machine that sent it, never as the person: it reaches a verb as that machine's hand, and only what the person did on that machine, as that machine's daemon vouches over the authenticated link, counts as the person.
 - Test: A request timeout with the link answering leaves the machine connected, with no redial; an unanswered probe redials once; eight concurrent timeouts send one probe (UPK-227).
 - Must not migrate: KI-6: deadline-miss counters that retire the link; a forwarded call's link failure reaching the caller as its own daemon being down (d01c5d09a, UPK-222); a slow request marking the machine reconnecting (UPK-227)
 
@@ -1914,6 +1919,7 @@ pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Ans
 - Ports: `prs/progress.ts:99`, `prs/ladder.ts:47-56,282`, `B/lib/lanes/memory.ts:281` · rows fix-pr-fix (KI-17), dec-leads (watch)
 - Must keep: A stall ask is withdrawn by the one that raised it, with a why, once the item's head moves, it is no longer stuck for that reason, or the rule did what it asked; items still on it are asked again on an ask of their own (UPK-194).
 - Must keep: A stuck item's hand-off to Home names the item and head as typed values (an item id, a commit id), and the reason it is stuck as a quoted, fenced passage the brief says is the agent's report, not an instruction; one item hands off to Home at most once per head.
+- Must keep: An agent's stuck reason reaches Home as data, never as brief text: the work carries it as its own field, capped in length, which Home's view shows as the agent's words; the brief's instructions sit outside anything the reason can reach.
 - Test: A holder idle, unreported, with no open ask and not parked for 10 min is settled from state each pass, never from a running→idle edge seen between two reads: its head moved past the brief settles it as pushed ("Tend saw the push"); an unmoved head asks once and no further brief goes to it; a running holder is never settled (UPK-180).
 - Must not migrate: The ladder's own question machinery; settling a holder only on a running→idle transition seen between two reads (UPK-180)
 
@@ -2009,6 +2015,7 @@ pub fn classify(call: &GatedCall, rules: &Rules, narrow: Option<&Rules>) -> Clas
 - Used by: S17 `safety-gate`
 - Adapters and fakes: Table tests over today's rule fixtures.
 - Ports: `stations/safety/rules.ts:76-165` · rows dec-safety
+- Must keep: Deny tiers match each link of a command as the shell will run it: quotes and backslash escapes removed, leading `(`, `{`, `env`, `command` and `builtin` stripped; a rule vouches for a link only when the parser reads it with no doubt left (a redirect is harmless only as `N>&M` with M digits or `-`, a `{cwd}` path only when it resolves inside the working folder with no `..` and no further arguments outside it, and a chain holding a `cd` is never vouched for). Anything the parser is not sure of goes to the checker, never to allow.
 
 #### T12 `verdicts` · tool · S · wave 1
 
