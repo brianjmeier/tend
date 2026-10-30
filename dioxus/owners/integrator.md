@@ -106,3 +106,25 @@ call (Claude Code's `tool_name`/`tool_input`) reads as a `Gated` call.
 crates: `crates/tend-runtime/tests/edge_from_K12.rs` (`github` 26, `pr` 21, `ticket` 12),
 `crates/tend-gate/tests/edge_from_K13.rs` (`supabase` 3, `pr` 1, a `git push`) and
 `crates/tend-runtime/tests/edge_from_K13.rs` (a `git push`). Every other gate passes.
+
+## Step 1: K10's D4, D19 and D28 landed (2026-10-30, on origin/main 5f3661a9f)
+
+**Landed.** K10 at 8d0c0d6e4 (the leaks retry) rebased onto main with no conflicts. K13's and K12's
+edge tests and ledgers (3860527f3, 389357a0c, 886e3cb9e, fd20861cd) were already on the branch from
+the first attempt, as c3ddbad0a, 4ab003e0d, 5a3246aa0 and 666674aa5; nothing was cherry-picked again.
+
+**Built against main's contracts (4c3a602c9).** C5's `Settle` (4dee0ed2e): the tracer-gate rule and
+K13's verdict-tool edges settle with `Settle`, which names no hand. C5's `Cx::setting -> Result`
+(4896f338a): K12's and K13's setting edges take the declared default with `expect`. No assertion
+changed.
+
+**Wired.** Unchanged from 1f21493af: D4 as the `ScarfBook`, D19 as `Admit` and `tools/list`, D28 as
+`Judge` over D3's checker. C9's `WIRED` holds D2, D3, D4, D5, D8, D19, D28 and R2; of the eleven
+scenarios only `tracer` arms on them, and it runs through D19 and D28. `permissions.judge` stays
+unwired, as before.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (878 passed, 0 failed, 1 ignored =
+tend-client's manual lane), boundaries, leaks, scarf-diff origin/main, traceability (D4, D19, D28
+included, no orphans) and edge-tests. Acceptance (C9) on R2: 42 passed, the `tracer` scenario
+included. Mutants: D3 (size L) has no source change in this landing; R2's changed lines, run anyway
+over tend-daemon and acceptance: 16, 2 caught, 14 unviable, none missed.
