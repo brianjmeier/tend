@@ -2,7 +2,7 @@
 //! the person's own through `OPENCODE_CONFIG_CONTENT`, and the small plugin that config names by
 //! absolute path, which holds every call but Tend's own on the helper's hook.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
@@ -22,6 +22,11 @@ pub(crate) const PATIENCE_MS: u64 = 150_000;
 /// Where OpenCode reads config layered over the person's own files, which it never writes.
 pub(crate) const CONFIG_VARIABLE: &str = "OPENCODE_CONFIG_CONTENT";
 
+/// What OpenCode, and the hook its plugin runs, get of the daemon's own environment, beneath the
+/// launch's.
+// shortcut: C3's `Env` reads a variable only by name, so only these pass on; pass every one once it lists them (contract request).
+pub(crate) const INHERITED: [&str; 10] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR"];
+
 /// The plan's hook, or why the plan cannot launch OpenCode, before anything is written or run.
 pub(crate) fn hook_of(plan: &LaunchPlan) -> Result<&Hook, LaunchRefusal> {
     let Some(hook) = &plan.hook else {
@@ -30,8 +35,8 @@ pub(crate) fn hook_of(plan: &LaunchPlan) -> Result<&Hook, LaunchRefusal> {
     if plan.route.credential != Credential::Own {
         return Err(LaunchRefusal::Invalid(format!("OpenCode runs on its own sign-in here, not on {:?}", plan.route.credential)));
     }
-    if !plan.cwd.is_absolute() {
-        return Err(LaunchRefusal::Invalid(format!("OpenCode loads Tend's plugin by absolute path, and {} is not one", plan.cwd.display())));
+    if !plan.folder.is_absolute() {
+        return Err(LaunchRefusal::Invalid(format!("OpenCode loads Tend's plugin by absolute path, and {} is not one", plan.folder.display())));
     }
     Ok(hook)
 }
@@ -44,23 +49,39 @@ pub(crate) struct Written {
 }
 
 /// Where a launch writes the plugin, the guidance and the skills.
-pub(crate) fn folder(cwd: &Path) -> PathBuf {
-    // shortcut: the plan names no folder of the conversation's own, so OpenCode's files go under its working folder; a contract request asks C6 for one.
-    cwd.join(".tend").join("opencode")
+pub(crate) fn folder(plan: &LaunchPlan) -> PathBuf {
+    plan.folder.join("opencode")
 }
 
-/// The config OpenCode layers over the person's own: Tend's plugin, its guidance among the
-/// instructions, its skills, and the route's model.
-// shortcut: an `OPENCODE_CONFIG_CONTENT` already in the daemon's environment is replaced, not layered; read it through the world once C3 gives adapters the environment.
-pub(crate) fn config(plan: &LaunchPlan, written: &Written) -> Value {
-    let mut config = json!({ "plugin": [written.plugin.display().to_string()], "instructions": [written.guidance.display().to_string()] });
+/// Appends `value` to the array `config[key]`, starting one when there is none.
+fn append(config: &mut Value, key: &str, value: Value) {
+    match config[key].as_array_mut() {
+        Some(values) => values.push(value),
+        None => config[key] = json!([value]),
+    }
+}
+
+/// The config OpenCode layers over the person's own files: whatever the daemon's own
+/// `OPENCODE_CONFIG_CONTENT` (`theirs`) says, with Tend's plugin, its guidance among the
+/// instructions and its skills after theirs, and the route's model.
+pub(crate) fn config(plan: &LaunchPlan, written: &Written, theirs: Option<&str>) -> Result<Value, LaunchRefusal> {
+    let mut config = match theirs.map(serde_json::from_str::<Value>) {
+        None => json!({}),
+        Some(Ok(theirs @ Value::Object(_))) => theirs,
+        Some(_) => return Err(LaunchRefusal::Invalid(format!("the daemon's {CONFIG_VARIABLE} is not a JSON object Tend can layer its own over"))),
+    };
+    append(&mut config, "plugin", json!(written.plugin));
+    append(&mut config, "instructions", json!(written.guidance));
     if let Some(skills) = &written.skills {
-        config["skills"] = json!({ "paths": [skills.display().to_string()] });
+        if !config["skills"].is_object() {
+            config["skills"] = json!({});
+        }
+        append(&mut config["skills"], "paths", json!(skills));
     }
     if let Some(model) = &plan.route.model {
         config["model"] = json!(model.as_str());
     }
-    config
+    Ok(config)
 }
 
 /// The arguments of a launch: none but the protocol.
@@ -70,9 +91,9 @@ pub(crate) fn args() -> Vec<String> {
 
 /// What the launch adds to OpenCode's environment: its layered config, and the hook's environment,
 /// which the plugin's hook inherits.
-pub(crate) fn env(plan: &LaunchPlan, written: &Written) -> Vec<(String, String)> {
+pub(crate) fn env(plan: &LaunchPlan, config: &Value) -> Vec<(String, String)> {
     let hook = plan.hook.iter().flat_map(|hook| &hook.env).map(|(key, value)| (key.clone(), value.clone()));
-    hook.chain([(CONFIG_VARIABLE.to_owned(), config(plan, written).to_string())]).collect()
+    hook.chain([(CONFIG_VARIABLE.to_owned(), config.to_string())]).collect()
 }
 
 /// The helper as ACP's one MCP server for the session, its environment sent over OpenCode's

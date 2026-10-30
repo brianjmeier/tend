@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use futures::channel::{mpsc, oneshot};
 use futures::future::BoxFuture;
+use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{Delivery, DeliveryFault, Interrupt, LaunchRefusal, Mode, ProgramEvent, Running};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tend_world::{Exit, Piped};
 
 use crate::translate::translate;
 
@@ -94,27 +95,23 @@ pub(crate) struct Opening {
 
 impl Live {
     /// Opens OpenCode's session: its events start with `launched`, then its output as it comes,
-    /// then `Exited` with what `ended` answers once its output ends.
-    pub(crate) async fn open(
-        opening: Opening,
-        input: impl AsyncWrite + Send + Unpin + 'static,
-        output: impl AsyncRead + Send + Unpin + 'static,
-        ended: BoxFuture<'static, Option<i32>>,
-    ) -> Result<Live, LaunchRefusal> {
+    /// then `Exited` with its exit code once its output ends.
+    pub(crate) async fn open(opening: Opening, piped: Piped) -> Result<Live, LaunchRefusal> {
+        let Piped { mut group, input, output } = piped;
         let (events, heard) = mpsc::unbounded();
         let _ = events.unbounded_send(opening.launched);
         let (alive, mut dropped) = oneshot::channel::<()>();
         let shared = Arc::new(Shared::default());
-        let input: Input = Arc::new(tokio::sync::Mutex::new(Box::new(input)));
+        let input: Input = Arc::new(tokio::sync::Mutex::new(input));
         let (reading, answering, said) = (shared.clone(), input.clone(), events.clone());
         tokio::spawn(async move {
             let mut lines = BufReader::new(output).lines();
             loop {
                 let line = tokio::select! {
                     _ = &mut dropped => return,
-                    line = lines.next_line() => line,
+                    line = lines.next() => line,
                 };
-                let Ok(Some(line)) = line else { break };
+                let Some(Ok(line)) = line else { break };
                 let refused = follow(&line, &reading, &answering).await;
                 for event in translate(&line).into_iter().chain(refused.then_some(ProgramEvent::TurnEnded)) {
                     if event == ProgramEvent::TurnEnded {
@@ -126,7 +123,10 @@ impl Live {
             reading.gone.store(true, Ordering::SeqCst);
             reading.turn.store(false, Ordering::SeqCst);
             reading.waiting().clear();
-            let code = ended.await;
+            let code = match group.wait().await {
+                Exit::Code(code) => Some(code),
+                Exit::Signal(_) | Exit::NotStarted(_) => None,
+            };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
         let mut live = Live { input, events: heard, said, shared, session: String::new(), _alive: alive };

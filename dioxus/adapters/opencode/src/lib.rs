@@ -10,13 +10,13 @@ mod live;
 mod translate;
 
 use std::path::PathBuf;
-use std::process::Stdio;
 
 use futures::FutureExt;
+use serde_json::Value;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, Running, Skill, World};
-use tend_world::Bytes;
+use tend_world::{Bytes, Command};
 
-use crate::launch::{TOOLS_AT, Written};
+use crate::launch::{CONFIG_VARIABLE, INHERITED, TOOLS_AT, Written};
 use crate::live::{Live, Opening};
 
 /// The program on the daemon's `PATH`, as the person installed it.
@@ -26,12 +26,25 @@ pub struct OpenCode {
     world: World,
 }
 
-/// OpenCode, on `w`'s files.
+/// OpenCode, on `w`'s environment, files and processes.
 pub fn program(w: World) -> OpenCode {
     OpenCode { world: w }
 }
 
 impl OpenCode {
+    /// The config this launch layers over the person's own, over any the daemon's environment
+    /// already layers.
+    fn config(&self, plan: &LaunchPlan, written: &Written) -> Result<Value, LaunchRefusal> {
+        launch::config(plan, written, self.world.env.var(CONFIG_VARIABLE).as_deref())
+    }
+
+    /// OpenCode in the plan's working folder, on the daemon's environment with the launch's over it.
+    fn command(&self, plan: &LaunchPlan, config: &Value) -> Command {
+        let inherited = INHERITED.iter().filter_map(|key| self.world.env.var(key).map(|value| ((*key).to_owned(), value)));
+        let env = inherited.chain(launch::env(plan, config)).collect();
+        Command { program: EXECUTABLE.into(), args: launch::args(), cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
+    }
+
     async fn write(&self, path: PathBuf, body: String) -> Result<PathBuf, LaunchRefusal> {
         let written = self.world.files.write_atomic(&path, Bytes::from(body)).await;
         written.map_err(|error| LaunchRefusal::Missing(format!("OpenCode's launch could not write {}: {error}", path.display())))?;
@@ -41,7 +54,7 @@ impl OpenCode {
     /// Writes the plugin, the guidance and the skills into the conversation's folder.
     async fn prepare(&self, plan: &LaunchPlan) -> Result<Written, LaunchRefusal> {
         let hook = launch::hook_of(plan)?;
-        let folder = launch::folder(&plan.cwd);
+        let folder = launch::folder(plan);
         let plugin = self.write(folder.join("tend.ts"), launch::plugin(hook)).await?;
         let guidance = self.write(folder.join("tend.md"), plan.guidance.render(TOOLS_AT)).await?;
         let skills = folder.join("skills");
@@ -70,19 +83,9 @@ impl Program for OpenCode {
                 return Err(LaunchRefusal::Invalid("OpenCode does not fork a conversation here".to_owned()));
             }
             let written = self.prepare(&plan).await?;
-            let mut child = tokio::process::Command::new(EXECUTABLE)
-                .args(launch::args())
-                .current_dir(&plan.cwd)
-                .envs(launch::env(&plan, &written))
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|error| LaunchRefusal::Missing(format!("OpenCode would not start: {error}")))?;
-            let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-                return Err(LaunchRefusal::Missing("OpenCode started without its pipes".to_owned()));
-            };
+            let config = self.config(&plan, &written)?;
+            let piped = self.world.processes.pipe(self.command(&plan, &config)).await;
+            let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("OpenCode would not start: {fault:?}")))?;
             let resume = match &plan.resume {
                 Some(Resume::Continue(token)) => Some(token.0.clone()),
                 _ => None,
@@ -98,8 +101,7 @@ impl Program for OpenCode {
                 mcp_servers: launch::mcp_servers(&plan.mcp),
                 resume,
             };
-            let ended = async move { child.wait().await.ok().and_then(|status| status.code()) }.boxed();
-            Ok(Box::new(Live::open(opening, input, output, ended).await?) as Box<dyn Running>)
+            Ok(Box::new(Live::open(opening, piped).await?) as Box<dyn Running>)
         }
         .boxed()
     }
