@@ -9,6 +9,9 @@ workspace = true
 
 [dependencies]
 futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 tend-repo.workspace = true
 tend-world.workspace = true
 
