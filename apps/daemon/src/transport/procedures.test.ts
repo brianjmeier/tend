@@ -3491,7 +3491,7 @@ describe("page filters kept by the daemon", () => {
   })
 })
 
-test("mail handed to another machine by a name it cannot resolve is refused while a reviewed grant withholds mail from any session", async () => {
+test("mail handed to another machine by a name it cannot resolve is refused while a reviewed grant governs mail to any session", async () => {
   const withheld = "sess-b05600b5-7d21"
   const forwarded: unknown[] = []
   const prepared = {
@@ -3516,6 +3516,9 @@ test("mail handed to another machine by a name it cannot resolve is refused whil
   }
   await send("sess-c0ffee00-1111", false)
   await send("calm-otter", true)
+  grants = [{ for: "user", resources: [withheld], operations: ["sessions.send"], review: "issuer" }]
+  await expect(send("sage-yak", false)).rejects.toThrow(`cannot tell which session "sage-yak" names`)
+  await expect(send("sess-b05600b5", false)).rejects.toThrow(`cannot tell which session "sess-b05600b5" names`)
   grants = []
   await send("sage-yak", false)
   expect(forwarded).toEqual(["sess-c0ffee00-1111", "calm-otter", "sage-yak"])

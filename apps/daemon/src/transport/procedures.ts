@@ -141,7 +141,7 @@ export const SEND_WITHHELD_BY_REVIEW =
   "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
 
 const sendWithheldUnresolved = (reference: string): string =>
-  `A reviewed grant you hold withholds mail from some sessions, and this machine cannot tell which session "${reference}" names. Name it by its full id.`
+  `A reviewed grant you hold governs mail to some sessions, and this machine cannot tell which session "${reference}" names. Name it by its full id.`
 
 const UPDATE_LINE_UNAVAILABLE = "Update status is unavailable on this daemon."
 const REPORTS_UNAVAILABLE = "Reports are unavailable on this daemon."
@@ -267,9 +267,11 @@ const grantedMailResource = (grants: readonly GrantScope[], target: string): str
   return !named && reachesInstallation(grants, "sessions.send") ? INSTALLATION_SESSIONS_RESOURCE : target
 }
 
+const reviewedMailTargets = (grants: readonly GrantScope[]): string[] =>
+  unique(grants.flatMap((grant) => grant.review === undefined ? [] : grant.resources)).filter(isTargetResource)
+
 const blockedReviewedMailTargets = (grants: readonly GrantScope[]): string[] => {
-  const reviewed = unique(grants.flatMap((grant) => grant.review === undefined ? [] : grant.resources))
-    .filter(isTargetResource)
+  const reviewed = reviewedMailTargets(grants)
   return reviewed.filter((resource) => !grants.some((grant) =>
     grant.review !== undefined && grant.resources.includes(resource) && grant.operations.includes("sessions.send")))
 }
@@ -312,7 +314,7 @@ const admitAgentMail = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentG
 export const remoteAgentMailAdmission = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentGrants" | "admitGrantedCall">): AdmitRemoteAgentMail => {
   const admit = admitAgentMail(sessions)
   return async (call, forward) => {
-    if (!call.resolved && !isFullId(call.id) && blockedReviewedMailTargets(await sessions.agentGrants(call.sessionId, call.stationId)).length > 0) {
+    if (!call.resolved && !isFullId(call.id) && reviewedMailTargets(await sessions.agentGrants(call.sessionId, call.stationId)).length > 0) {
       speakably(sendWithheldUnresolved(call.id))
     }
     return admit(call, call.input, async (assertLive, onCommitted) => {
