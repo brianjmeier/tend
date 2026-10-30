@@ -52,9 +52,10 @@ impl ManualClock {
         }
     }
 
-    /// How many sleeps wait for a later moment.
+    /// How many sleeps wait for a later moment. A sleep whose future was dropped, as a lost race
+    /// drops one, waits for nothing.
     pub fn sleeping(&self) -> usize {
-        lock(&self.state).sleepers.len()
+        lock(&self.state).sleepers.iter().filter(|(_, wake)| !wake.is_canceled()).count()
     }
 }
 

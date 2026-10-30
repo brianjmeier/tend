@@ -23,6 +23,19 @@ fn the_fake_world_moves_only_when_told_and_its_wall_clock_is_its_start_plus_what
 }
 
 #[test]
+fn a_sleep_whose_future_was_dropped_no_longer_counts_as_sleeping() {
+    let fake = World::fake();
+    let at = fake.world.clock.now() + Duration::from_secs(60);
+    let _awaited = fake.world.timers.sleep_until(at);
+
+    for _ in 0..2 {
+        drop(fake.world.timers.sleep_until(at));
+    }
+
+    assert_eq!(fake.clock.sleeping(), 1);
+}
+
+#[test]
 fn every_fake_world_draws_the_same_bytes_and_another_seed_draws_others() {
     let draw = |random: &dyn Random| {
         let mut bytes = [0; 16];
