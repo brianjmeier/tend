@@ -68,10 +68,15 @@ impl Pantry {
 
     /// A worker in its own worktree, whose checkout holds `migrations`.
     fn worker_with(&self, callsign: &str, parent: Option<&SessionId>, migrations: &[&str]) -> Worker {
+        self.worker_configured(callsign, parent, "project_id = \"app\"\n[db]\nport = 54322\nmajor_version = 15\n", migrations)
+    }
+
+    /// A worker whose checkout's `supabase/config.toml` reads `config`.
+    fn worker_configured(&self, callsign: &str, parent: Option<&SessionId>, config: &str, migrations: &[&str]) -> Worker {
         let cx = self.garden.wear(&id("worker")).unwrap_or_else(|refusal| panic!("{refusal:?}"));
         let Hand::Session(session) = cx.caller().who.clone() else { panic!("a worn scarf is a session") };
         let worktree = PathBuf::from(format!("/w/{callsign}"));
-        self.write(&worktree.join("supabase/config.toml"), "project_id = \"app\"\n[db]\nport = 54322\n");
+        self.write(&worktree.join("supabase/config.toml"), config);
         for name in migrations {
             self.write(&worktree.join("supabase/migrations").join(name), &format!("-- {name}"));
         }
@@ -697,8 +702,30 @@ fn a_place_in_line_counts_only_databases_waiting_to_start() {
     assert!(line.contains("2nd in line"), "{line}");
 }
 
+/// The instance config Pantry writes for database `db` on the port block starting at `base`. A
+/// contract pin: the Supabase CLI reads it, and no test runs the CLI.
+fn template(db: &str, base: u32, version: Option<u32>) -> String {
+    let version = version.map_or_else(String::new, |v| format!("major_version = {v}\n"));
+    format!(
+        "project_id = \"pantry-{db}\"\n\n[api]\nport = {}\n\n[db]\nport = {}\nshadow_port = {}\n{version}\n[db.pooler]\nport = {}\n\n[studio]\nport = {}\n\n[inbucket]\nport = {}\nsmtp_port = {}\npop3_port = {}\n\n[analytics]\nport = {}\n",
+        base + 21,
+        base + 22,
+        base + 20,
+        base + 29,
+        base + 23,
+        base + 24,
+        base + 25,
+        base + 26,
+        base + 27,
+    )
+}
+
+fn instance_of(p: &Pantry, w: &Worker) -> PathBuf {
+    PathBuf::from("/pool/instances").join(p.database_of(w)).join("supabase")
+}
+
 #[test]
-fn each_database_runs_on_its_own_project_and_port_block_copied_from_the_checkout() {
+fn each_database_runs_on_its_own_project_and_port_block() {
     let p = Pantry::new();
     let alpha = p.worker("alpha");
     ready(&p, &alpha);
@@ -706,11 +733,88 @@ fn each_database_runs_on_its_own_project_and_port_block_copied_from_the_checkout
     ask(&beta, json!({ "needs": "db" }));
     p.pass(&beta.cx);
     assert_eq!(done(ask(&beta, json!({ "needs": "db" })))["address"], "127.0.0.1:55122");
-    let instance = |w: &Worker| PathBuf::from("/pool/instances").join(p.database_of(w)).join("supabase");
-    let config = |w: &Worker| p.read(&instance(w).join("config.toml")).unwrap_or_default();
-    assert_eq!(config(&alpha), format!("project_id = \"pantry-{}\"\n[db]\nport = 55022\n", p.database_of(&alpha)));
-    assert_eq!(config(&beta), format!("project_id = \"pantry-{}\"\n[db]\nport = 55122\n", p.database_of(&beta)));
-    assert_eq!(p.read(&instance(&beta).join("migrations/20260101000000_beta.sql")).as_deref(), Some("-- 20260101000000_beta.sql"));
+    let config = |w: &Worker| p.read(&instance_of(&p, w).join("config.toml")).unwrap_or_default();
+    assert_eq!(config(&alpha), template(&p.database_of(&alpha), 55_000, Some(15)));
+    assert_eq!(config(&beta), template(&p.database_of(&beta), 55_100, Some(15)));
+    assert_eq!(p.read(&instance_of(&p, &beta).join("migrations/20260101000000_beta.sql")).as_deref(), Some("-- 20260101000000_beta.sql"));
+}
+
+// traces: T8 keep "The instance config is written from a fixed template that takes only the schema's values"
+#[test]
+fn the_instance_config_is_pantrys_template_and_takes_only_the_postgres_version_from_the_checkout() {
+    let p = Pantry::new();
+    let config = "project_id = \"app\"\n[experimental]\nmajor_version = 2\n[api]\nport = 8000\n[db]\nport = 6543\nmajor_version = 17\n[db.seed]\nsql_paths = [\"../../../etc/seed.sql\"]\n[auth]\nsite_url = \"env(SITE_URL)\"\n[storage.buckets.media]\nobjects_path = \"/Users/someone/media\"\n[edge_runtime]\nport = 8083\n";
+    let alpha = p.worker_configured("alpha", None, config, &["20260101000000_init.sql"]);
+    ready(&p, &alpha);
+    let written = p.read(&instance_of(&p, &alpha).join("config.toml")).unwrap_or_default();
+    assert_eq!(written, template(&p.database_of(&alpha), 55_000, Some(17)));
+    assert!(!written.contains("env(") && !written.contains("_path") && !written.contains("8000") && !written.contains("6543"), "{written}");
+}
+
+#[test]
+fn a_checkout_naming_no_postgres_version_gets_the_template_without_one() {
+    let p = Pantry::new();
+    let alpha = p.worker_configured("alpha", None, "project_id = \"app\"\n", &["20260101000000_init.sql"]);
+    ready(&p, &alpha);
+    assert_eq!(p.read(&instance_of(&p, &alpha).join("config.toml")).unwrap_or_default(), template(&p.database_of(&alpha), 55_000, None));
+}
+
+#[test]
+fn a_postgres_version_that_is_no_plain_number_is_refused_as_the_sources_fault_and_leases_nothing() {
+    let p = Pantry::new();
+    let alpha = p.worker_configured("alpha", None, "[db]\nmajor_version = \"env(PG_MAJOR)\"\n", &["20260101000000_init.sql"]);
+    let refusal = refused(ask(&alpha, json!({ "needs": "db" })));
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("Your source is broken") && refusal.why.contains("major_version"), "{}", refusal.why);
+    assert_eq!(p.status(&alpha.cx)["leases"], json!([]));
+}
+
+// traces: T8 keep "A shared database is built from a snapshot of the config and migrations taken when it was leased"
+#[test]
+fn a_database_starts_from_the_schema_as_it_was_leased_never_from_the_worktree_read_again() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db" }));
+    p.write(&alpha.worktree.join("supabase/migrations/20260101000000_init.sql"), "drop schema public cascade;");
+    p.write(&alpha.worktree.join("supabase/config.toml"), "[db]\nmajor_version = 99\n");
+    p.pass(&alpha.cx);
+    let instance = instance_of(&p, &alpha);
+    assert_eq!(p.read(&instance.join("migrations/20260101000000_init.sql")).as_deref(), Some("-- 20260101000000_init.sql"));
+    assert_eq!(p.read(&instance.join("config.toml")).unwrap_or_default(), template(&p.database_of(&alpha), 55_000, Some(15)));
+    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("main is ready")), "{:?}", p.mails());
+}
+
+#[test]
+fn a_schema_snapshot_that_no_longer_matches_its_digest_starts_nothing_and_tells_the_holder() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db" }));
+    let schemas = block_on(p.garden.world().world.files.list(Path::new("/pool/schemas"))).unwrap_or_default();
+    assert_eq!(schemas.len(), 1, "one snapshot for one schema: {schemas:?}");
+    p.write(&schemas[0].join("migrations/20260101000000_init.sql"), "drop schema public cascade;");
+    let instance = instance_of(&p, &alpha);
+    p.pass(&alpha.cx);
+    let started = p.garden.world().processes.ran().into_iter().any(|cmd| cmd.args.first().map(String::as_str) == Some("start"));
+    assert!(!started, "nothing was started");
+    let told: Vec<String> = p.mails().into_iter().filter(|(to, _)| to == &alpha.id).map(|(_, body)| body).collect();
+    assert!(told.iter().any(|body| body.contains("was not started") && body.contains("does not match its digest")), "{told:?}");
+    assert!(p.read(&instance.join("migrations/20260101000000_init.sql")).is_none());
+}
+
+// traces: T8 keep "A database's name is a short identifier (letters, digits, `-`, `_`; at most 32)"
+#[test]
+fn a_database_name_that_is_no_short_identifier_is_refused_and_writes_nothing() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    for name in ["../escape", "a/b", "", "dot.env", "naïve", &"a".repeat(33)] {
+        let refusal = refused(ask(&alpha, json!({ "needs": "db", "name": name })));
+        assert_eq!(refusal.kind, RefusalKind::Invalid, "{name}");
+        assert!(refusal.why.contains("letters, digits"), "{name}: {}", refusal.why);
+    }
+    assert_eq!(p.status(&alpha.cx)["leases"], json!([]));
+    p.pass(&alpha.cx);
+    assert!(p.read(Path::new("/w/escape.env")).is_none() && p.read(&alpha.worktree.join(".pantry/a/b.env")).is_none());
+    assert!(matches!(ask(&alpha, json!({ "needs": "db", "name": format!("feature_2-{}", "x".repeat(22)) })), Answer::Queued(_)));
 }
 
 #[test]

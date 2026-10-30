@@ -15,7 +15,7 @@ use tend_sdk::world::{Command, Exit, SpawnFault};
 use tend_sdk::{Answer, At, Cx, Refusal, Roster, SessionId, SessionRef};
 
 use crate::record::{Database, DbState, Held, Job, Lease, LeaseState, Needs, Record, Work, starting};
-use crate::{CLI, MAX_RUNNING, SEED, named, root, write_env};
+use crate::{CLI, MAX_RUNNING, SEED, named, root, schema, write_env};
 
 /// An unleased shared database stops, keeping its data, after this long.
 const IDLE_STOP: Duration = Duration::from_secs(30 * 60);
@@ -132,34 +132,6 @@ fn pool_said(rec: &Record, roster: &Roster, free: Option<u64>) -> String {
     format!("Pantry runs {} database(s), {leased}; {free}", rec.running())
 }
 
-/// Copies the database's schema from its source checkout into its own folder, on its own project
-/// and port block.
-async fn prepare(cx: &Cx, root: &Path, db: &Database) -> Result<(), String> {
-    let files = &cx.world().files;
-    let dir = instance(root, &db.id).join("supabase");
-    let copy_failed = |what: &Path, error: std::io::Error| format!("Pantry could not copy {}: {error}", what.display());
-    let from = db.source.join("config.toml");
-    let config = files.read(&from).await.map_err(|error| copy_failed(&from, error))?;
-    let config: String = String::from_utf8_lossy(&config)
-        .lines()
-        .map(|line| match line.trim_start().split_once('=').map(|(key, value)| (key.trim(), value.trim())) {
-            Some(("project_id", _)) => format!("project_id = \"pantry-{}\"", db.id),
-            Some(("port", port)) => {
-                port.parse::<u32>().map_or_else(|_| line.to_owned(), |port| format!("port = {}", 55_000 + 100 * u32::from(db.slot) + port % 100))
-            }
-            _ => line.to_owned(),
-        })
-        .map(|line| line + "\n")
-        .collect();
-    files.write_atomic(&dir.join("config.toml"), config.into()).await.map_err(|error| copy_failed(&dir, error))?;
-    for name in &db.migrations {
-        let from = db.source.join("migrations").join(name);
-        let bytes = files.read(&from).await.map_err(|error| copy_failed(&from, error))?;
-        files.write_atomic(&dir.join("migrations").join(name), bytes).await.map_err(|error| copy_failed(&dir, error))?;
-    }
-    Ok(())
-}
-
 /// What a disk wait may free next: a stopped database nobody leases (stopped longest first), else a
 /// running one nobody leases (idle longest first); none with work running on it.
 fn freeable(held: &Held) -> Option<String> {
@@ -202,9 +174,9 @@ impl Pass<'_> {
         let found = rec.database(db).ok_or_else(|| format!("the pool holds no database {db}"))?;
         match work {
             Work::Start => {
-                prepare(self.cx, &self.root, found).await?;
-                let dir = instance(&self.root, db).to_string_lossy().into_owned();
-                Ok(Command::new(&self.cli, &self.root).args(["start", "--workdir", &dir, "-x", &excluded(found.needs)]))
+                let dir = instance(&self.root, db);
+                schema::build(self.cx, &self.root, found, &dir.join("supabase")).await?;
+                Ok(Command::new(&self.cli, &self.root).args(["start", "--workdir", &dir.to_string_lossy(), "-x", &excluded(found.needs)]))
             }
             Work::Seed { .. } => {
                 let [program, args @ ..] = self.seed.as_slice() else { return Err("no seed is set".to_owned()) };

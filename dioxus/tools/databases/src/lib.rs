@@ -6,6 +6,7 @@
 
 mod pass;
 mod record;
+mod schema;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,6 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use tend_sdk::wire::{Condition, Control, Done};
 use tend_sdk::{
     Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SessionRef, SettingDecl, SettingId, Tool, ToolId, Toolset, WorkState,
@@ -56,9 +56,9 @@ pub struct StackSpec {
     pub name: String,
     pub needs: Needs,
     pub fresh: bool,
-    /// The caller's worktree; its `supabase` folder is the schema's source.
+    /// The caller's worktree, where its `.pantry/<name>.env` is written.
     pub worktree: PathBuf,
-    /// The digest of the schema: its config and migrations.
+    /// The digest of the schema, whose snapshot the pool keeps from the caller's checkout.
     pub schema: String,
     /// The migrations the checkout holds, by file name.
     pub migrations: Vec<String>,
@@ -158,6 +158,10 @@ pub(crate) async fn write_env(cx: &Cx, env: &Path, url: &str) -> Result<(), Refu
 /// `Invalid` for a caller that is no session, a fourth name, or no pool folder; `Unreachable` when the
 /// pool's record cannot be read or written.
 pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
+    let short = (1..=32).contains(&want.name.len()) && want.name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !short {
+        return Err(refusal(RefusalKind::Invalid, format!("a database's name is letters, digits, - and _, at most 32 of them; {:?} is not", want.name)));
+    }
     let holder = holder_of(cx)?;
     let cli: String = cx.setting(&CLI)?;
     let most: usize = cx.setting(&MAX_RUNNING)?;
@@ -209,7 +213,6 @@ pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
                         slot: rec.free_slot(),
                         state: DbState::Queued,
                         migrations: want.migrations.clone(),
-                        source: want.worktree.join("supabase"),
                         queued_at: now,
                         idle_since: None,
                         seeded: false,
@@ -308,32 +311,6 @@ async fn give_back_now(cx: &Cx, s: &StackId) -> Result<Done, Refusal> {
     Ok(Done::new("putAway", db))
 }
 
-/// The checkout's schema: its config and migrations, with two migrations of one version refused.
-async fn checkout(cx: &Cx, worktree: &Path) -> Result<(String, Vec<String>), Refusal> {
-    let files = &cx.world().files;
-    let source = worktree.join("supabase");
-    let config =
-        files.read(&source.join("config.toml")).await.map_err(|error| broken(format!("{} has no supabase/config.toml ({error})", worktree.display())))?;
-    let folder = source.join("migrations");
-    let listed = files.list(&folder).await.unwrap_or_default();
-    let mut digest = Sha256::new();
-    digest.update(&config);
-    let mut migrations = Vec::new();
-    for path in listed {
-        let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
-        let version = name.split('_').next().unwrap_or_default();
-        if let Some(twin) = migrations.iter().find(|other: &&String| other.split('_').next() == Some(version)) {
-            return Err(broken(format!("the migrations {twin} and {name} share the version {version}; renumber one")));
-        }
-        let bytes = files.read(&path).await.map_err(|error| broken(format!("{} cannot be read: {error}", path.display())))?;
-        digest.update(name.as_bytes());
-        digest.update(&bytes);
-        migrations.push(name);
-    }
-    let schema = digest.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect();
-    Ok((schema, migrations))
-}
-
 fn ordinal(n: usize) -> String {
     let suffix = match (n % 10, n % 100) {
         (1, 11) | (2, 12) | (3, 13) => "th",
@@ -359,7 +336,7 @@ async fn database_now(cx: &Cx, req: DbRequest) -> Result<Answer, Refusal> {
     let entry = roster.find(&SessionRef::from(&holder)).ok_or_else(|| refusal(RefusalKind::Gone, format!("the roster has no session {holder}")))?;
     let worktree =
         entry.worktree.clone().ok_or_else(|| refusal(RefusalKind::Invalid, "you hold no worktree, so there is no checkout to give a database to"))?;
-    let (schema, migrations) = checkout(cx, &worktree).await?;
+    let (schema, migrations) = schema::snapshot(cx, &root(cx)?, &worktree).await?;
     let stack = lease(cx, StackSpec { name: req.name.clone(), needs: req.needs, fresh: req.fresh, worktree, schema, migrations }).await?;
     Ok(match stack.state {
         StackState::Ready => {

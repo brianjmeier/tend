@@ -50,8 +50,6 @@ pub struct Database {
     pub state: DbState,
     /// The migrations it holds, by file name.
     pub migrations: Vec<String>,
-    /// The checkout's `supabase` folder it was made from.
-    pub source: PathBuf,
     pub queued_at: At,
     /// Since when no lease names it, while it runs.
     pub idle_since: Option<At>,
@@ -60,8 +58,13 @@ pub struct Database {
 }
 
 impl Database {
+    /// The first port of its block.
+    pub fn base(&self) -> u32 {
+        55_000 + 100 * u32::from(self.slot)
+    }
+
     pub fn port(&self) -> u32 {
-        55_022 + 100 * u32::from(self.slot)
+        self.base() + 22
     }
 
     pub fn url(&self) -> String {
