@@ -208,6 +208,25 @@ fn an_id_outside_the_grammar_is_refused_where_it_is_built_and_where_it_is_read()
     }
 }
 
+const HERON: SessionId = SessionId::from_static("quiet-heron");
+
+#[test]
+fn an_id_spelled_in_the_source_is_a_constant_equal_to_the_one_its_text_parses_to() {
+    let parsed = SessionId::parse("quiet-heron").unwrap();
+
+    assert_eq!(HERON, parsed);
+    assert!(std::collections::HashSet::from([parsed]).contains(&HERON));
+    assert_eq!(serde_json::to_value(&HERON).unwrap(), json!("quiet-heron"));
+    assert_eq!(String::from(HERON), "quiet-heron");
+}
+
+#[test]
+fn an_id_spelled_in_the_source_outside_the_grammar_is_refused_where_it_is_built() {
+    for bad in ["", "-leading", "two words", "émoji", "x".repeat(129).leak()] {
+        assert!(std::panic::catch_unwind(|| SessionId::from_static(bad)).is_err(), "{bad:?} was built");
+    }
+}
+
 #[test]
 fn a_question_may_carry_one_lean_but_never_two() {
     let option = |label: &str, lean: bool| json!({ "label": label, "consequence": "c", "lean": lean });

@@ -1,6 +1,6 @@
-//! Ids of the Gardens model. Each is a newtype built only by `parse`, so an id Tend holds always
-//! passes the one grammar every id shares (KI-2): 1 to 128 ASCII letters, digits, `.`, `_`, `:` or
-//! `-`, starting with a letter or digit.
+//! Ids of the Gardens model. Each is a newtype built only by `parse`, or by `from_static` for one
+//! spelled in the source, so an id Tend holds always passes the one grammar every id shares (KI-2):
+//! 1 to 128 ASCII letters, digits, `.`, `_`, `:` or `-`, starting with a letter or digit.
 
 use std::fmt;
 
@@ -20,10 +20,16 @@ impl fmt::Display for IdError {
 impl std::error::Error for IdError {}
 
 /// Whether `text` passes the id grammar.
-pub fn passes(text: &str) -> bool {
-    text.len() <= 128
-        && text.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
-        && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
+pub const fn passes(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let [first, ..] = bytes else { return false };
+    let mut passing = bytes.len() <= 128 && first.is_ascii_alphanumeric();
+    let mut at = 0;
+    while passing && at < bytes.len() {
+        passing = bytes[at].is_ascii_alphanumeric() || matches!(bytes[at], b'.' | b'_' | b':' | b'-');
+        at += 1;
+    }
+    passing
 }
 
 /// Declares id newtypes that share the grammar. Other crates use it for their own ids
@@ -34,13 +40,30 @@ macro_rules! ids {
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize)]
         #[serde(try_from = "String", into = "String")]
-        pub struct $name(String);
+        pub struct $name(::std::borrow::Cow<'static, str>);
 
         impl $name {
             /// The id, if `text` passes the id grammar.
             pub fn parse(text: impl Into<String>) -> Result<Self, $crate::next::IdError> {
                 let text = text.into();
-                if $crate::next::ids::passes(&text) { Ok(Self(text)) } else { Err($crate::next::IdError { kind: stringify!($name), text }) }
+                match $crate::next::ids::passes(&text) {
+                    true => Ok(Self(::std::borrow::Cow::Owned(text))),
+                    false => Err($crate::next::IdError { kind: stringify!($name), text }),
+                }
+            }
+
+            /// The id spelled in the source, as a constant: one outside the grammar fails to
+            /// compile.
+            ///
+            /// # Panics
+            ///
+            /// When `text` does not pass the id grammar, in a call made as the program runs.
+            pub const fn from_static(text: &'static str) -> Self {
+                assert!(
+                    $crate::next::ids::passes(text),
+                    concat!("not a ", stringify!($name), " (1 to 128 letters, digits, '.', '_', ':' or '-', starting with a letter or digit)")
+                );
+                Self(::std::borrow::Cow::Borrowed(text))
             }
 
             pub fn as_str(&self) -> &str {
@@ -57,7 +80,7 @@ macro_rules! ids {
 
         impl From<$name> for String {
             fn from(id: $name) -> String {
-                id.0
+                id.0.into_owned()
             }
         }
 
