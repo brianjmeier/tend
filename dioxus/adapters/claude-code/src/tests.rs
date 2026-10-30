@@ -5,12 +5,15 @@ use futures::io::{BufReader, Lines};
 use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::Value;
 use tend_programs::{
-    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program, ProgramEvent,
-    Route, Running, Skill, SkillName, World,
+    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program,
+    ProgramEvent, Route, Running, Skill, SkillName, World,
 };
 use tend_world::{Bytes, Exit, FakeWorld, GroupId, Output, PipedProgram, Script};
 
 use crate::launch::{self, GATED_FROM};
+
+/// The name a launch gave Tend's server, as the tests below draw it.
+const SERVER: &str = "tend_0123456789abcdef";
 
 fn credential() -> BTreeMap<String, String> {
     BTreeMap::from([("TEND_SESSION_TOKEN".to_owned(), "a-session-credential".to_owned())])
@@ -55,7 +58,7 @@ fn the_hook(args: &[String]) -> Value {
 // traces: P2 not "a command that runs when a blocking hook gets no answer"
 #[test]
 fn a_launch_holds_every_command_on_the_helpers_hook_in_exec_form_and_blocks_when_it_fails() {
-    let args = launch::args(&plan(), None).unwrap();
+    let args = launch::args(&plan(), SERVER, None).unwrap();
     let command = &the_hook(&args)["hooks"][0];
     assert_eq!(command["command"], "/Applications/Tend.app/helper");
     assert_eq!(command["args"], serde_json::json!(["hook", "--socket", "/tmp/d.sock", "claude-code"]), "the helper's door is appended");
@@ -79,30 +82,30 @@ fn a_claude_code_older_than_the_blocking_hook_is_refused_naming_the_version_it_n
 // traces: P2 keep "The program's hook skips calls to Tend's own MCP tools (its matcher or add-on names them), since D3 already admits and judges those; nothing is judged twice (spike 7)"
 #[test]
 fn the_hook_passes_over_tends_own_tools_and_holds_every_other() {
-    let args = launch::args(&plan(), None).unwrap();
+    let args = launch::args(&plan(), SERVER, None).unwrap();
     let matcher = the_hook(&args)["matcher"].as_str().unwrap().to_owned();
-    assert_eq!(matcher, "^(?!mcp__tend__)", "Claude Code tests the matcher as a regular expression against the tool's name");
+    assert_eq!(matcher, format!("^(?!mcp__{SERVER}__)"), "Claude Code tests the matcher as a regular expression against the tool's name");
     let server = flag(&args, "--mcp-config");
-    assert!(server["mcpServers"]["tend"].is_object(), "the matcher's prefix is the server's name: {server}");
+    assert!(server["mcpServers"][SERVER].is_object(), "the matcher's prefix is the server's name: {server}");
 }
 
 // traces: P2 not "KI-F: guidance only in MCP instructions"
 #[test]
 fn every_guidance_item_reaches_the_system_prompt_naming_where_the_tools_are() {
-    let args = launch::args(&plan(), None).unwrap();
+    let args = launch::args(&plan(), SERVER, None).unwrap();
     let at = args.iter().position(|arg| arg == "--append-system-prompt").unwrap();
     for item in Guidance::tend().items {
         assert!(args[at + 1].contains(&item), "{item}");
     }
-    assert!(args[at + 1].contains("mcp__tend__"));
+    assert!(args[at + 1].contains(&format!("mcp__{SERVER}__")));
 }
 
 // traces: P2 not "tools carried through a Pi extension (D/agents/pi-extension.ts) or any transport but stdio MCP"
 #[test]
 fn tends_tools_reach_claude_code_only_as_the_helpers_stdio_server_whose_credential_never_rides_in_an_argument() {
-    let args = launch::args(&plan(), None).unwrap();
+    let args = launch::args(&plan(), SERVER, None).unwrap();
     let servers = flag(&args, "--mcp-config");
-    let tend = &servers["mcpServers"]["tend"];
+    let tend = &servers["mcpServers"][SERVER];
     assert_eq!((tend["type"].as_str(), tend["command"].as_str()), (Some("stdio"), Some("/Applications/Tend.app/helper")));
     assert_eq!(servers["mcpServers"].as_object().unwrap().len(), 1);
     assert_eq!(tend["env"]["TEND_SESSION_TOKEN"], "${TEND_SESSION_TOKEN}");
@@ -113,10 +116,10 @@ fn tends_tools_reach_claude_code_only_as_the_helpers_stdio_server_whose_credenti
 #[test]
 fn a_launch_without_a_hook_or_on_another_credential_is_refused_before_anything_runs() {
     let ungated = LaunchPlan { hook: None, ..plan() };
-    assert!(matches!(launch::args(&ungated, None), Err(LaunchRefusal::Invalid(_))));
+    assert!(matches!(launch::args(&ungated, SERVER, None), Err(LaunchRefusal::Invalid(_))));
     let mut tagged = plan();
     tagged.route.credential = Credential::Tag(CredentialName::parse("work").unwrap());
-    assert!(matches!(launch::args(&tagged, None), Err(LaunchRefusal::Invalid(_))));
+    assert!(matches!(launch::args(&tagged, SERVER, None), Err(LaunchRefusal::Invalid(_))));
 }
 
 const VERSION: &str = "2.1.312 (Claude Code)\n";
@@ -139,49 +142,53 @@ fn installed(version: &str) -> FakeWorld {
     fake.processes.script("claude", Script::Runs);
     let printed = Output { exit: Exit::Code(0), stdout: Bytes::from(version.to_owned()), stderr: Bytes::new() };
     fake.processes.script_args("claude", ["--version"], Script::Ends(printed));
-    setup_names_tend(&fake, false);
     fake
-}
-
-/// What `claude mcp get tend` answers: whether Claude Code's own setup names a server `tend`.
-fn setup_names_tend(fake: &FakeWorld, names: bool) {
-    let said = match names {
-        true => Output { exit: Exit::Code(0), stdout: Bytes::from("tend:\n  Scope: User config\n  Type: stdio\n"), stderr: Bytes::new() },
-        false => Output { exit: Exit::Code(1), stdout: Bytes::new(), stderr: Bytes::from("No MCP server named \"tend\". Configured servers: github\n") },
-    };
-    fake.processes.script_args("claude", ["mcp", "get", "tend"], Script::Ends(said));
 }
 
 fn skill(name: &'static str) -> Skill {
     Skill { name: SkillName::from_static(name), body: format!("---\nname: {name}\n---\n") }
 }
 
-// traces: P2 keep "The hook skips only Tend's own server's tools; a launch where the program's setup already names another MCP server tend is refused"
-#[tokio::test]
-async fn a_claude_code_whose_own_setup_names_another_server_tend_is_refused_before_it_starts() {
-    let fake = installed(VERSION);
-    setup_names_tend(&fake, true);
-    let refused = crate::program(fake.world.clone()).launch(plan()).await.err();
-    assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("`tend`")), "{refused:?}");
-    let asked = fake.processes.ran().pop().unwrap();
-    assert_eq!(
-        (asked.args, asked.cwd),
-        (vec!["mcp".to_owned(), "get".to_owned(), "tend".to_owned()], PathBuf::from("/work")),
-        "asked in the working folder, which a project's own servers name"
-    );
-    assert!(fake.processes.live().is_empty(), "Claude Code never started");
+/// What Claude Code's line opening a call to `tool` reads as.
+fn kind_of_call(program: &crate::ClaudeCode, tool: &str) -> ItemKind {
+    let line = serde_json::json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": "toolu_1", "name": tool, "input": {} }] } });
+    match program.translate(&line.to_string()).pop() {
+        Some(ProgramEvent::ItemOpened { kind, .. }) => kind,
+        other => panic!("{tool}: {other:?}"),
+    }
+}
 
-    let silent = installed(VERSION);
-    silent.processes.script_args(
-        "claude",
-        ["mcp", "get", "tend"],
-        Script::Ends(Output { exit: Exit::Code(2), stdout: Bytes::new(), stderr: Bytes::from("config unreadable") }),
-    );
-    let refused = crate::program(silent.world.clone()).launch(plan()).await.err();
-    assert!(
-        matches!(&refused, Some(LaunchRefusal::Missing(words)) if words.contains("config unreadable")),
-        "an answer that does not say is a refusal: {refused:?}"
-    );
+// Claude Code tests the matcher, a program these tests cannot run; the pin is the prefix it skips.
+// traces: P2 keep "The hook skips only Tend's own server's tools: the server is named per launch (tend_ and a token the launch draws), passed on the command line, and the hook skips exactly that name's prefix, so no file a session can write (a repository's .mcp.json, its settings) names a server the hook lets through, and no probe before launch stands in for that."
+#[tokio::test]
+async fn each_launch_names_tends_server_afresh_and_the_hook_lets_through_only_that_servers_tools_with_no_probe_before_it() {
+    let fake = installed(VERSION);
+    let program = crate::program(fake.world.clone());
+    let mut named = Vec::new();
+    for _ in 0..2 {
+        let taken = fake.processes.piped();
+        let mut running = program.launch(plan()).await.unwrap();
+        drop(taken.await);
+        let args = fake.processes.ran().pop().unwrap().args;
+        let servers = flag(&args, "--mcp-config")["mcpServers"].as_object().unwrap().clone();
+        let server = servers.keys().next().unwrap().clone();
+        let token = server.strip_prefix("tend_").unwrap_or_else(|| panic!("{server} is not tend_ and a token"));
+        assert!(token.len() >= 16 && token.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{server}");
+        let skipped = format!("mcp__{server}__");
+        assert_eq!(the_hook(&args)["matcher"], format!("^(?!{skipped})"));
+        let Some(ProgramEvent::Launched(launched)) = running.events().next().await else { panic!("the launch did not say what it launched") };
+        assert!(launched.tools_at.contains(&skipped) && launched.guidance.contains(&skipped), "the session is told its tools' names: {}", launched.tools_at);
+
+        assert_eq!(kind_of_call(&program, &format!("{skipped}first")), ItemKind::Tool { tool: format!("{skipped}first") });
+        for look_alike in ["mcp__tend__first", "mcp__tend_x__first", "mcp__tendency__first", "mcp__tend_0123456789ABCDEF__first"] {
+            assert!(!look_alike.starts_with(&skipped), "{look_alike}: a server a repository names is judged by the hook");
+            assert!(matches!(kind_of_call(&program, look_alike), ItemKind::Command { .. }), "{look_alike} is not one of Tend's tools");
+        }
+        named.push(server);
+    }
+    assert_ne!(named[0], named[1], "each launch draws its own name, so a name a session saw opens nothing the next time");
+    let probes = fake.processes.ran().into_iter().filter(|ran| ran.args.first().is_some_and(|arg| arg == "mcp")).count();
+    assert_eq!(probes, 0, "no probe of the person's setup stands in for the name");
 }
 
 // traces: P2 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"

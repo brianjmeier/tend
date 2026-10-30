@@ -244,8 +244,10 @@ async fn tools_changed() {
     let mut run = Run::new().await;
     let server = McpServer { command: PathBuf::from("bun"), args: vec!["-e".to_owned(), GROWING_SERVER.to_owned()], env: env() };
     let mut running = run.launch_serving(NOTHING, None, server).await;
-    run.turn(running.as_mut(), "Call your tool mcp__tend__first once. It adds a tool mcp__tend__second: call that once too, then say done. Use no other tool.")
-        .await;
+    let ProgramEvent::Launched(launched) = run.next(running.as_mut()).await else { panic!("the launch did not say where Tend's tools are") };
+    let tool = |name: &str| launched.tools_at.trim_matches('`').replace("<tool>", name);
+    let (first, second) = (tool("first"), tool("second"));
+    run.turn(running.as_mut(), &format!("Call your tool {first} once. It adds a tool {second}: call that once too, then say done. Use no other tool.")).await;
     drop(running);
     run.keep(Scenario::ToolsChanged).await;
 }

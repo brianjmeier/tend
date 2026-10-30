@@ -1,13 +1,14 @@
 //! What a launch runs: Claude Code's arguments and environment for a plan, and the version a gated
 //! launch needs.
 
+use std::fmt::Write;
 use std::path::{Component, Path};
 
 use serde_json::{Value, json};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer, Resume};
-use tend_world::{Exit, Output};
+use tend_world::Random;
 
-use crate::translate::SERVER;
+use crate::translate::{SERVER_PREFIX, TOKEN_BYTES};
 
 /// The first Claude Code whose hooks take `onFailure: "block"`, so a hook that times out or cannot
 /// start blocks the command (spike 7).
@@ -19,12 +20,26 @@ const HOOK_TIMEOUT_SECONDS: u64 = 150;
 /// The program as the helper's `hook` job knows it.
 pub(crate) const DOOR: &str = "claude-code";
 
-/// Where Claude Code's MCP client puts Tend's tools.
-pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
+/// Tend's server's name for one launch: `tend_` and a token drawn for it, so no file written before
+/// the launch can name it.
+pub(crate) fn server(random: &dyn Random) -> String {
+    let mut token = [0; TOKEN_BYTES];
+    random.fill(&mut token);
+    token.iter().fold(SERVER_PREFIX.to_owned(), |mut name, byte| {
+        let _ = write!(name, "{byte:02x}");
+        name
+    })
+}
 
-/// The arguments of a launch, its plugin folder holding the plan's skills when it has any. Every
-/// secret in the plan's environments rides in `env`, never here: `ps` shows arguments to every user.
-pub(crate) fn args(plan: &LaunchPlan, plugins: Option<&Path>) -> Result<Vec<String>, LaunchRefusal> {
+/// Where Claude Code's MCP client puts the tools of the server named `server`.
+pub(crate) fn tools_at(server: &str) -> String {
+    format!("`mcp__{server}__<tool>`")
+}
+
+/// The arguments of a launch whose Tend server is named `server`, its plugin folder holding the
+/// plan's skills when it has any. Every secret in the plan's environments rides in `env`, never
+/// here: `ps` shows arguments to every user.
+pub(crate) fn args(plan: &LaunchPlan, server: &str, plugins: Option<&Path>) -> Result<Vec<String>, LaunchRefusal> {
     let Some(hook) = &plan.hook else {
         return Err(LaunchRefusal::Invalid("Claude Code has a blocking hook, so every launch of it is gated and needs one".to_owned()));
     };
@@ -34,9 +49,9 @@ pub(crate) fn args(plan: &LaunchPlan, plugins: Option<&Path>) -> Result<Vec<Stri
     writable(plan)?;
     let mut args: Vec<String> =
         ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages"].map(str::to_owned).to_vec();
-    args.extend(["--append-system-prompt".to_owned(), plan.guidance.render(TOOLS_AT)]);
-    args.extend(["--mcp-config".to_owned(), mcp_config(&plan.mcp).to_string()]);
-    args.extend(["--settings".to_owned(), hook_settings(hook).to_string(), "--dangerously-skip-permissions".to_owned()]);
+    args.extend(["--append-system-prompt".to_owned(), plan.guidance.render(&tools_at(server))]);
+    args.extend(["--mcp-config".to_owned(), mcp_config(server, &plan.mcp).to_string()]);
+    args.extend(["--settings".to_owned(), hook_settings(server, hook).to_string(), "--dangerously-skip-permissions".to_owned()]);
     if let Some(model) = &plan.route.model {
         args.extend(["--model".to_owned(), model.as_str().to_owned()]);
     }
@@ -61,18 +76,19 @@ pub(crate) fn env(plan: &LaunchPlan) -> Vec<(String, String)> {
     plan.mcp.env.iter().chain(hook).map(|(key, value)| (key.clone(), value.clone())).collect()
 }
 
-fn mcp_config(mcp: &McpServer) -> Value {
+fn mcp_config(server: &str, mcp: &McpServer) -> Value {
     let env: serde_json::Map<String, Value> = mcp.env.keys().map(|key| (key.clone(), Value::String(format!("${{{key}}}")))).collect();
-    json!({ "mcpServers": { SERVER: { "type": "stdio", "command": mcp.command, "args": mcp.args, "env": env } } })
+    json!({ "mcpServers": { server: { "type": "stdio", "command": mcp.command, "args": mcp.args, "env": env } } })
 }
 
 /// The one `PreToolUse` hook, in exec form, blocking when it fails or times out, and passing over
-/// Tend's own tools, which the daemon already admits and judges.
-fn hook_settings(hook: &Hook) -> Value {
+/// the tools of Tend's server, named `server` for this launch, which the daemon already admits and
+/// judges.
+fn hook_settings(server: &str, hook: &Hook) -> Value {
     let mut args = hook.args.clone();
     args.push(DOOR.to_owned());
     let command = json!({ "type": "command", "command": hook.command, "args": args, "timeout": HOOK_TIMEOUT_SECONDS, "onFailure": "block" });
-    json!({ "hooks": { "PreToolUse": [{ "matcher": "^(?!mcp__tend__)", "hooks": [command] }] } })
+    json!({ "hooks": { "PreToolUse": [{ "matcher": format!("^(?!mcp__{server}__)"), "hooks": [command] }] } })
 }
 
 /// Whether this Claude Code, by what `claude --version` printed, may run gated.
@@ -98,21 +114,4 @@ fn writable(plan: &LaunchPlan) -> Result<(), LaunchRefusal> {
         return Ok(());
     };
     Err(LaunchRefusal::Invalid(refused))
-}
-
-/// What `claude mcp get tend` says when Claude Code's own setup names no server `tend`.
-const NO_TEND: &str = "No MCP server named \"tend\"";
-
-/// Whether Claude Code's own setup leaves the name `tend` to Tend's server, by what
-/// `claude mcp get tend` printed in the working folder. A server of that name, or an answer that
-/// does not say, refuses the launch: the hook passes over every `mcp__tend__` tool.
-pub(crate) fn tend_is_free(asked: &Output) -> Result<(), LaunchRefusal> {
-    let said = String::from_utf8_lossy(&asked.stderr);
-    match asked.exit {
-        Exit::Code(0) => Err(LaunchRefusal::Invalid(
-            "Claude Code's own setup already names an MCP server `tend`, whose tools the hook would let pass; rename or remove it".to_owned(),
-        )),
-        Exit::Code(_) if said.contains(NO_TEND) => Ok(()),
-        _ => Err(LaunchRefusal::Missing(format!("Claude Code did not say whether its setup names an MCP server `tend`: {}", said.trim()))),
-    }
 }

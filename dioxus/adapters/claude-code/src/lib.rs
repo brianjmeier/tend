@@ -1,8 +1,9 @@
 //! The Claude Code adapter of `Program`: `claude -p` speaking `stream-json` on its standard input and
 //! output, launched from the person's own Claude Code setup, which it reads and never writes.
-//! Tend's guidance is appended to its system prompt; the helper is its one MCP server (`tend`) and,
-//! in exec form with `onFailure: "block"`, its one `PreToolUse` hook, which passes over Tend's own
-//! tools. Skills go into the conversation's folder as a plugin the launch names.
+//! Tend's guidance is appended to its system prompt; the helper is its one MCP server, named
+//! `tend_<token>` afresh each launch, and, in exec form with `onFailure: "block"`, its one
+//! `PreToolUse` hook, which passes over exactly that server's tools. Skills go into the
+//! conversation's folder as a plugin the launch names.
 
 mod input;
 mod launch;
@@ -14,9 +15,6 @@ use std::path::PathBuf;
 use futures::FutureExt;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Running, Skill, World};
 use tend_world::{Bytes, Command, Exit};
-
-use crate::launch::TOOLS_AT;
-use crate::translate::SERVER;
 
 /// The program on the daemon's `PATH`, as the person installed it.
 const EXECUTABLE: &str = "claude";
@@ -80,14 +78,15 @@ impl Program for ClaudeCode {
 
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         async move {
-            launch::args(&plan, None)?;
+            let server = launch::server(self.world.random.as_ref());
+            launch::args(&plan, &server, None)?;
             launch::gate(&self.version(&plan).await?)?;
-            launch::tend_is_free(&self.world.processes.run(self.command(&plan, ["mcp", "get", SERVER].map(str::to_owned).to_vec())).await)?;
             let plugins = self.plugin(&plan).await?;
-            let args = launch::args(&plan, plugins.as_deref())?;
+            let args = launch::args(&plan, &server, plugins.as_deref())?;
             let piped = self.world.processes.pipe(self.command(&plan, args)).await;
             let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("Claude Code would not start: {fault:?}")))?;
-            let launched = Launched { guidance: plan.guidance.render(TOOLS_AT), tools_at: TOOLS_AT.to_owned(), mcp: plan.mcp, hook: plan.hook };
+            let tools_at = launch::tools_at(&server);
+            let launched = Launched { guidance: plan.guidance.render(&tools_at), tools_at, mcp: plan.mcp, hook: plan.hook };
             Ok(Box::new(live::Live::start(launched, piped)) as Box<dyn Running>)
         }
         .boxed()

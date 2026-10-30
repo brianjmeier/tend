@@ -5,9 +5,17 @@
 use serde_json::{Map, Value};
 use tend_programs::{At, ItemKind, ItemOutcome, ItemRef, ModelRefusal, ProgramEvent, ResumeToken, WindowName};
 
-/// The name Tend's MCP server has in Claude Code's config, so its tools are `mcp__tend__<tool>`.
-pub(crate) const SERVER: &str = "tend";
-const TOOL_PREFIX: &str = "mcp__tend__";
+/// Tend's MCP server is named `tend_` and a token of this many bytes in hex, drawn per launch, so
+/// its tools are `mcp__tend_<token>__<tool>`.
+pub(crate) const SERVER_PREFIX: &str = "tend_";
+pub(crate) const TOKEN_BYTES: usize = 8;
+
+/// Whether `tool` is one of Tend's: its server's name is `tend_` and a token as a launch draws it.
+fn is_tends(tool: &str) -> bool {
+    let Some(named) = tool.strip_prefix("mcp__").and_then(|tool| tool.strip_prefix(SERVER_PREFIX)) else { return false };
+    let (token, rest) = named.split_at_checked(TOKEN_BYTES * 2).unwrap_or_default();
+    rest.starts_with("__") && token.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 /// Claude Code's own tools that run one of its agents.
 const AGENT_TOOLS: [&str; 2] = ["Task", "Agent"];
@@ -105,7 +113,7 @@ fn tool_use(block: &Value) -> Option<ProgramEvent> {
     let item = ItemRef(block.get("id")?.as_str()?.to_owned());
     let name = block.get("name")?.as_str()?;
     let input = block.get("input").cloned().unwrap_or(Value::Null);
-    let kind = if name.starts_with(TOOL_PREFIX) {
+    let kind = if is_tends(name) {
         ItemKind::Tool { tool: name.to_owned() }
     } else if AGENT_TOOLS.contains(&name) {
         let named = ["description", "subagent_type"].iter().find_map(|key| input.get(key).and_then(Value::as_str));
