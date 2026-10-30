@@ -556,3 +556,27 @@ async fn a_squash_pushed_under_the_lease_of_what_the_remote_held_replaces_the_br
     assert_eq!(desk.remote_holds("refs/heads/feature"), Some(squashed.as_str().to_owned()));
     assert_eq!(r.unpushed(&at).await, Ok(Vec::new()));
 }
+
+// D3 pushes again after the agent rewrote what it had pushed and its checkout dropped the old
+// commit (`commit --amend`, then `gc --prune=now`, as `gc --auto` does once they age): what the
+// remote already holds stays Tend's to compare against, never borrowed back from the checkout.
+#[tokio::test]
+async fn a_push_after_the_checkout_pruned_what_it_pushed_before_lands_and_leaves_nothing_unpushed() {
+    let desk = Desk::new();
+    let r = desk.repo();
+    let (_, at) = worktree(&r, &desk, "feature").await;
+    commit(&at, "one");
+    r.push(&at, &Push { to: to("refs/heads/feature"), lease: None }).await.unwrap();
+    assert_eq!(r.unpushed(&at).await, Ok(Vec::new()));
+    let held = CommitId::parse(&desk.remote_holds("refs/heads/feature").unwrap()).unwrap();
+    git(&at, &["commit", "-q", "--amend", "-m", "one, reworded"]);
+    git(&at, &["reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all"]);
+    git(&at, &["gc", "--quiet", "--prune=now"]);
+    let rewritten = git(&at, &["rev-parse", "HEAD"]);
+
+    let pushed = r.push(&at, &Push { to: to("refs/heads/feature"), lease: Some(held) }).await;
+
+    assert_eq!(pushed, Ok(()));
+    assert_eq!(desk.remote_holds("refs/heads/feature"), Some(rewritten));
+    assert_eq!(r.unpushed(&at).await, Ok(Vec::new()));
+}
