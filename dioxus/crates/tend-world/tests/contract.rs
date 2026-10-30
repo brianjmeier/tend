@@ -1,12 +1,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::AsyncWriteExt;
 use http_body_util::BodyExt;
 use tend_world::contract::{self, Programs};
-use tend_world::{Bytes, Env, Exit, FakeEnv, FakeProcesses, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
+use tend_world::{
+    BoxFuture, Bytes, Env, Exit, FakeEnv, FakeProcesses, Files, HttpResponse, Lock, LockFault, MemFiles, Method, Output, Random, Script, SeededRandom, World,
+};
 
 fn printed(text: &'static str) -> Script {
     Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() })
@@ -105,6 +109,44 @@ fn the_contract_fails_an_environment_that_reads_no_variable() {
 #[should_panic(expected = "a variable that is not set read back as set")]
 fn the_contract_fails_an_environment_that_reads_every_variable_as_set() {
     contract::env(&Everywhere, ("TEND_ONLY", "this"), "TEND_NEVER_SET");
+}
+
+/// Files that take each lock on a file of its own, so a held file is taken again.
+#[derive(Default)]
+struct Unguarded {
+    files: MemFiles,
+    locks: AtomicUsize,
+}
+
+impl Files for Unguarded {
+    fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
+        self.files.read(p)
+    }
+    fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.files.write_atomic(p, b)
+    }
+    fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
+        self.files.write_private(p, b)
+    }
+    fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
+        self.files.list(p)
+    }
+    fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.rename(from, to)
+    }
+    fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
+        self.files.remove(p)
+    }
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
+        let own = self.locks.fetch_add(1, Ordering::Relaxed);
+        self.files.lock(&p.with_extension(own.to_string()), holder)
+    }
+}
+
+#[tokio::test]
+#[should_panic(expected = "a held file was not refused as held")]
+async fn the_contract_fails_files_whose_lock_lets_a_second_holder_in() {
+    contract::files(&Unguarded::default(), Path::new("/root")).await;
 }
 
 /// A loopback server: `GET /ping` answers `pong`, anything else echoes its body.

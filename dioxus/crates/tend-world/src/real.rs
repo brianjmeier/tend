@@ -1,7 +1,8 @@
 //! The real machine, on tokio. The one place that reads the clock, sleeps, draws random bytes,
 //! spawns, touches files and opens connections; everything else receives these through `World`.
 
-use std::io;
+use std::fs::TryLockError;
+use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
@@ -18,8 +19,8 @@ use tokio::io::{AsyncRead as _, AsyncWrite as _, AsyncWriteExt};
 use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::{
-    At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
-    Output, Piped, Processes, Random, SpawnFault, Timers, World,
+    At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Lock,
+    LockFault, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 pub(crate) fn world() -> World {
@@ -291,6 +292,29 @@ impl RealFiles {
     }
 }
 
+/// Takes `p` for `holder`, or reads who holds it. The lock is the system's own on the open file,
+/// so it ends when the `Lock` drops or its process does, and a holder that crashed never locks the
+/// next one out. A second holder that reads between the lock and the name may see the name before.
+fn take(p: &Path, holder: &str) -> Result<Lock, LockFault> {
+    if let Some(folder) = p.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(p)?;
+    match file.try_lock() {
+        Ok(()) => {
+            file.set_len(0)?;
+            file.write_all(holder.as_bytes())?;
+            Ok(Lock { _held: Box::new(file) })
+        }
+        Err(TryLockError::WouldBlock) => {
+            let mut by = String::new();
+            file.read_to_string(&mut by)?;
+            Err(LockFault::Held { by })
+        }
+        Err(TryLockError::Error(error)) => Err(error.into()),
+    }
+}
+
 async fn remove(p: PathBuf) -> io::Result<()> {
     let removed = match tokio::fs::symlink_metadata(&p).await {
         Ok(meta) if meta.is_dir() => tokio::fs::remove_dir_all(&p).await,
@@ -338,6 +362,11 @@ impl Files for RealFiles {
 
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         remove(p.to_path_buf()).boxed()
+    }
+
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
+        let (p, holder) = (p.to_path_buf(), holder.to_owned());
+        async move { tokio::task::spawn_blocking(move || take(&p, &holder)).await.unwrap_or_else(|error| Err(io::Error::other(error).into())) }.boxed()
     }
 }
 

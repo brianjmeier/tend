@@ -250,6 +250,36 @@ pub trait Files: Send + Sync {
     fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>>;
     /// Removes a file, or a folder and everything in it. A path already gone is not an error.
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;
+    /// Takes the file for `holder`, creating it and its folders, and names the holder in it. While
+    /// the `Lock` lives, in this process or another, a second holder is refused `Held`; the system
+    /// lets the file go when the holder's process ends.
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>>;
+}
+
+/// A file one holder has taken. Dropping it lets the next holder take the file.
+pub struct Lock {
+    _held: Box<dyn Send + Sync>,
+}
+
+impl fmt::Debug for Lock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Lock").finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug)]
+pub enum LockFault {
+    /// Another holder has the file; `by` is the name it took the file under.
+    Held {
+        by: String,
+    },
+    Io(io::Error),
+}
+
+impl From<io::Error> for LockFault {
+    fn from(e: io::Error) -> LockFault {
+        LockFault::Io(e)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

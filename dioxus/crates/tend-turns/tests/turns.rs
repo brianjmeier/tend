@@ -17,7 +17,7 @@ use tend_programs::{
 };
 use tend_turns::{Conversations, Cursor, Delivered, Delivery, Launcher, PAGE, Row, STOP_GRACE, SWITCH_DEADLINE, Stopped, Turns, Wait, When, assemble};
 use tend_wire::r#gen::types::{ConversationItemRole, ConversationPart, ConversationPartNoteNote};
-use tend_world::{Bytes, FakeWorld, Files, MemFiles, World};
+use tend_world::{Bytes, FakeWorld, Files, Lock, LockFault, MemFiles, World};
 
 const ROOT: &str = "/data/transcripts";
 
@@ -779,6 +779,9 @@ impl Files for Counting {
     }
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.remove(p)
+    }
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
+        self.files.lock(p, holder)
     }
 }
 

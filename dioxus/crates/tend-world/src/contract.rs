@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use futures::{AsyncReadExt, AsyncWriteExt, FutureExt};
 
-use crate::{Bytes, Clock, Command, Env, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, Random, SpawnFault, Timers};
+use crate::{Bytes, Clock, Command, Env, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, LockFault, Method, Processes, Random, SpawnFault, Timers};
 
 const STEP: Duration = Duration::from_millis(20);
 /// How much earlier the boot of an id kept from another boot is: far past any adapter's jitter.
@@ -126,6 +126,25 @@ pub async fn files(files: &dyn Files, root: &Path) {
     files.write_private(&secret, Bytes::from_static(b"two")).await.expect("overwrite privately");
     assert_eq!(files.read(&secret).await.unwrap(), Bytes::from_static(b"two"));
     assert_eq!(files.list(&root.join("own")).await.unwrap(), vec![secret], "a private write left its draft behind");
+
+    // The second holder's name is shorter than the first's, so one written over the last without
+    // clearing it shows.
+    let held = root.join("held/writer.lock");
+    let first = files.lock(&held, "the first").await.expect("lock a file in a missing folder");
+    assert_eq!(held_by(files, &held).await, "the first");
+    assert_eq!(files.read(&held).await.unwrap(), Bytes::from_static(b"the first"), "a lock's file did not name its holder");
+    let _other = files.lock(&root.join("held/other.lock"), "two").await.expect("a lock on another file was refused");
+    drop(first);
+    let _second = files.lock(&held, "two").await.expect("a dropped lock still held its file");
+    assert_eq!(held_by(files, &held).await, "two");
+}
+
+/// The name a second holder of `p` is refused with.
+async fn held_by(files: &dyn Files, p: &Path) -> String {
+    match files.lock(p, "a second holder").await {
+        Err(LockFault::Held { by }) => by,
+        other => panic!("a held file was not refused as held: {other:?}"),
+    }
 }
 
 /// HTTP, against a server at `base` that answers `GET /ping` with 200 `pong` and echoes the body of

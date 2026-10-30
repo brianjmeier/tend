@@ -15,7 +15,7 @@ use futures::{FutureExt, TryStreamExt};
 
 use crate::{
     AsyncRead, AsyncWrite, At, BoxFuture, Bytes, Clock, Command, Env, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id,
-    Ids, Instant, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
+    Ids, Instant, Lock, LockFault, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -419,10 +419,25 @@ impl Processes for FakeProcesses {
     }
 }
 
-/// Files in memory, folders included, behaving as the real file system does for the port.
+/// Files in memory, folders included, behaving as the real file system does for the port. No other
+/// process sees them, so a lock holds its file against the other holders in this one.
 #[derive(Default)]
 pub struct MemFiles {
     entries: Mutex<BTreeMap<PathBuf, Entry>>,
+    /// Each file a `Lock` holds, and the name its holder took it under.
+    held: Arc<Mutex<BTreeMap<PathBuf, String>>>,
+}
+
+/// Lets its file go when dropped.
+struct MemLock {
+    held: Arc<Mutex<BTreeMap<PathBuf, String>>>,
+    file: PathBuf,
+}
+
+impl Drop for MemLock {
+    fn drop(&mut self) {
+        lock(&self.held).remove(&self.file);
+    }
 }
 
 #[derive(Clone)]
@@ -456,6 +471,16 @@ impl MemFiles {
         }
         entries.insert(p.to_path_buf(), Entry::File(b));
         Ok(())
+    }
+
+    fn take(&self, p: &Path, holder: &str) -> Result<Lock, LockFault> {
+        let mut held = lock(&self.held);
+        if let Some(by) = held.get(p) {
+            return Err(LockFault::Held { by: by.clone() });
+        }
+        self.write(p, Bytes::copy_from_slice(holder.as_bytes()))?;
+        held.insert(p.to_path_buf(), holder.to_owned());
+        Ok(Lock { _held: Box::new(MemLock { held: self.held.clone(), file: p.to_path_buf() }) })
     }
 
     fn move_tree(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -514,6 +539,10 @@ impl Files for MemFiles {
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         lock(&self.entries).retain(|k, _| !k.starts_with(p));
         futures::future::ready(Ok(())).boxed()
+    }
+
+    fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
+        futures::future::ready(self.take(p, holder)).boxed()
     }
 }
 
