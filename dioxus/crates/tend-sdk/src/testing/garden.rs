@@ -11,8 +11,8 @@ use futures::FutureExt;
 use futures::future::ready;
 use serde_json::Value;
 use tend_wire::next::{
-    Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId,
-    View,
+    Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, Setting,
+    SettingId, View,
 };
 use tend_world::{Branch, FakeWorld, Push};
 
@@ -211,6 +211,22 @@ impl Garden {
             Value::Null => state.chosen.remove(&id),
             value => state.chosen.insert(id, value),
         };
+    }
+
+    /// The person writes `value` with a field a Tendy drew (`View::Setting`), as Home's settings
+    /// write it: `value` at the field's place inside the setting's value now, the person's choice
+    /// else its default, and the rest as it was.
+    ///
+    /// # Panics
+    ///
+    /// When the field cannot write `value`, the setting holds no place at its path, or as `choose`
+    /// does: the app never sends such a write, so a test or a draw that makes one has a bug.
+    pub fn write(&self, field: &Setting, value: Value) {
+        let Some((default, _)) = self.grounds.settings.get(&field.id) else { panic!("nothing declares the setting {}", field.id) };
+        assert!(field.control.can_write(&value), "the field on {} at {:?} is a {:?}, which cannot write {value}", field.id, field.path, field.control);
+        let now = lock(&self.grounds.state).chosen.get(&field.id).cloned().unwrap_or_else(|| default.clone());
+        let Some(written) = Setting::write(now, &field.path, value) else { panic!("the setting {} holds no place {:?}", field.id, field.path) };
+        self.choose(field.id.clone(), written);
     }
 
     pub fn record(&self) -> Record {

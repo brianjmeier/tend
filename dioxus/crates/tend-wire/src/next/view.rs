@@ -169,13 +169,27 @@ pub struct Desk {
     pub session: SessionId,
 }
 
+/// A field on a setting: on its whole value when `path` is empty, else on the place inside it
+/// `path` names, each key a field of an object (a switch on one column of a setting kept per
+/// column). `value` is what is there now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Setting {
     pub id: SettingId,
+    pub path: Vec<String>,
     pub label: String,
     pub value: Value,
     pub control: Control,
+}
+
+impl Setting {
+    /// The setting's value `now` with `value` at `path` and the rest as it was; `None` when `now`
+    /// holds no place at `path`, so a write never makes one.
+    pub fn write(mut now: Value, path: &[String], value: Value) -> Option<Value> {
+        let place = path.iter().try_fold(&mut now, |at, key| at.get_mut(key.as_str()))?;
+        *place = value;
+        Some(now)
+    }
 }
 
 /// The field Home's settings edit a setting with.

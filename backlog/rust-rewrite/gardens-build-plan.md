@@ -248,10 +248,12 @@ menu) · `Ask { session,
 ask }` (embeds the live ask) · `Note { by, at, text }` (stepped in, refused) ·
 `Progress` · `Board { session, board }` (a drawn board fitted to its region) ·
 `Conversation { session }` (chat and composer) · `Terminal { session }` (Take
-over) · `Desk { session }` · `Setting { id, label, value, control }` (a select,
-toggle, text, secret or JSON field, the last for a number, a list or an object;
-one write procedure per id, where null clears the choice and a value its field
-cannot write is refused) ·
+over) · `Desk { session }` · `Setting { id, path, label, value, control }` (a
+select, toggle, text, secret or JSON field, the last for a number, a list or an
+object, on the whole setting or on the place inside it `path` names, such as one
+column's Auto in a setting kept per column; one write procedure per id, where
+null clears the choice, and a value its field cannot write or a place the
+setting does not hold is refused) ·
 `Press { action }` (calls `actions.invoke`) · `TimeLeft { started_at, ms }` ·
 `Opens { subject }` (a press that opens another board).
 

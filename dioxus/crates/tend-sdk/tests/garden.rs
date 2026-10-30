@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures::FutureExt;
-use serde_json::json;
+use serde_json::{Value, json};
 use tend_sdk::testing::{Drawn, Garden, HandedOff, Mailed, Rendered, Squashed, fixture};
-use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
+use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Setting, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
@@ -564,6 +564,70 @@ fn choosing_what_the_settings_field_cannot_write_is_a_bug_named_in_the_panic() {
 #[should_panic(expected = "nothing declares the setting hours.end")]
 fn choosing_a_setting_nothing_declares_is_a_bug_named_in_the_panic() {
     with_settings().choose("hours.end".parse().unwrap(), json!(18));
+}
+
+/// A setting kept per column: each column's Auto and the scarf it starts.
+fn with_columns() -> Garden {
+    let columns = SettingDecl {
+        id: "plan.columns".parse().unwrap(),
+        label: "Columns".to_owned(),
+        default: json!({ "build": { "auto": true, "scarf": "builder" }, "ship": { "auto": true, "scarf": "shipper" } }),
+        control: Control::Json,
+    };
+    let tools = Toolset { tools: vec![answering("plan.board", Done::new("board", 1))], settings: vec![columns], secrets: Vec::new() };
+    Garden::new(vec![tools], vec![fixture::scarf("planner", &["plan.board"], Vec::new())])
+}
+
+/// The Auto switch a board draws beside `column`.
+fn auto_switch(column: &str) -> Setting {
+    Setting {
+        id: "plan.columns".parse().unwrap(),
+        path: vec![column.to_owned(), "auto".to_owned()],
+        label: "Auto".to_owned(),
+        value: json!(true),
+        control: Control::Toggle,
+    }
+}
+
+#[test]
+fn a_field_on_one_place_writes_that_place_and_the_setting_keeps_the_rest_as_it_was() {
+    let garden = with_columns();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+
+    garden.write(&auto_switch("build"), json!(false));
+
+    let columns = planner.setting::<Value>(&"plan.columns".parse().unwrap());
+    assert_eq!(columns, Ok(json!({ "build": { "auto": false, "scarf": "builder" }, "ship": { "auto": true, "scarf": "shipper" } })));
+}
+
+#[test]
+fn a_field_writes_into_the_persons_choice_where_there_is_one() {
+    let garden = with_columns();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let id: SettingId = "plan.columns".parse().unwrap();
+    garden.choose(id.clone(), json!({ "ship": { "auto": true, "scarf": "builder" } }));
+
+    garden.write(&auto_switch("ship"), json!(false));
+
+    assert_eq!(planner.setting::<Value>(&id), Ok(json!({ "ship": { "auto": false, "scarf": "builder" } })));
+}
+
+#[test]
+#[should_panic(expected = "the setting plan.columns holds no place [\"deploy\", \"auto\"]")]
+fn writing_a_place_the_setting_does_not_hold_is_a_bug_named_in_the_panic() {
+    with_columns().write(&auto_switch("deploy"), json!(false));
+}
+
+#[test]
+#[should_panic(expected = "the field on plan.columns at [\"build\", \"auto\"] is a Toggle, which cannot write \"off\"")]
+fn writing_what_the_field_cannot_make_is_a_bug_named_in_the_panic() {
+    with_columns().write(&auto_switch("build"), json!("off"));
+}
+
+#[test]
+#[should_panic(expected = "nothing declares the setting plan.rows")]
+fn writing_a_field_on_a_setting_nothing_declares_is_a_bug_named_in_the_panic() {
+    with_columns().write(&Setting { id: "plan.rows".parse().unwrap(), ..auto_switch("build") }, json!(false));
 }
 
 fn settle(_: &Cx, _: Event) -> BoxFuture<'_, Outcome> {

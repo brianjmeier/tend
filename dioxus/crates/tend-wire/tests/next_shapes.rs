@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
     Answer, Answered, Ask, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason,
-    ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, SkillName, Template, Until, View, WorkState,
+    ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, Setting, SkillName, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -107,6 +107,37 @@ fn a_settings_field_writes_only_what_it_can_make_and_a_json_field_any_value() {
     assert!(Control::Text.can_write(&json!("9")) && !Control::Text.can_write(&week));
     assert!(Control::Secret.can_write(&json!("k-123")) && !Control::Secret.can_write(&json!(123)));
     assert!([week, json!(4), json!(["seed.sql"]), json!("UTC")].iter().all(|value| Control::Json.can_write(value)));
+}
+
+fn place(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|key| (*key).to_owned()).collect()
+}
+
+#[test]
+fn a_write_sets_the_place_its_path_names_and_leaves_the_rest_of_the_setting_as_it_was() {
+    let columns = json!({ "build": { "auto": true, "scarf": "builder" }, "ship": { "auto": true, "scarf": "shipper" } });
+
+    let off = Setting::write(columns.clone(), &place(&["build", "auto"]), json!(false));
+    let whole = Setting::write(columns, &[], json!({ "ship": { "auto": false, "scarf": "shipper" } }));
+
+    assert_eq!(off, Some(json!({ "build": { "auto": false, "scarf": "builder" }, "ship": { "auto": true, "scarf": "shipper" } })));
+    assert_eq!(whole, Some(json!({ "ship": { "auto": false, "scarf": "shipper" } })));
+}
+
+#[test]
+fn a_write_never_makes_a_place_the_setting_does_not_hold() {
+    let columns = json!({ "build": { "auto": true, "scarf": "builder" }, "steps": ["build"] });
+
+    for keys in [&["deploy", "auto"][..], &["build", "when"], &["build", "auto", "on"], &["steps", "0"]] {
+        assert_eq!(Setting::write(columns.clone(), &place(keys), json!(true)), None, "{keys:?} made a place");
+    }
+}
+
+#[test]
+fn a_setting_drawn_without_the_place_it_edits_is_the_cant_show_this_box() {
+    let drawn = json!({ "kind": "setting", "id": "plan.columns", "label": "Auto", "value": true, "control": "toggle" });
+
+    assert_eq!(View::from_value(drawn.clone()), View::Unknown(drawn));
 }
 
 // traces: C2 keep "Landing.until tells an at-time from \"checking until it answers\" and \"until you sign in\""
