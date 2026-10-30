@@ -1056,10 +1056,30 @@ export const createRemoteStationCoordinator = (options: {
 
   const stations = new Map<string, HostedStation>()
   const collectedSources = new Map<string, { readonly directory: string; readonly fingerprint: string; readonly files: readonly StationTransferFile[]; readonly transferDigest: string }>()
-  const assertedSyncs = new Map<string, { readonly key: string; readonly client: DaemonChannelClient; readonly daemonInstance: string | undefined }>()
-  const assertedKeyOf = (input: RemoteStationInput, transferDigest: string, publication: PublicationProvision | undefined): string => {
+  const assertedSyncs = new Map<string, { readonly key: string; readonly grant: string; readonly client: DaemonChannelClient; readonly daemonInstance: string | undefined }>()
+  const assertedKeyOf = (input: RemoteStationInput, transferDigest: string): string => {
     const { carries: _carries, ...shipped } = input
-    return publicationHash({ shipped, transferDigest, publication: publication ?? null })
+    return publicationHash({ shipped, transferDigest })
+  }
+  const grantKeyOf = (publication: PublicationProvision | undefined): string => publicationHash({ publication: publication ?? null })
+  const refreshGrant = async (
+    input: RemoteStationInput,
+    machineId: string,
+    client: DaemonChannelClient,
+    transferDigest: string,
+    publication: PublicationProvision,
+    signal: AbortSignal,
+  ): Promise<boolean> => {
+    try {
+      decodeActivation(
+        await client.rpc("host.activate", { machineId, stationId: input.stationId, fingerprint: input.fingerprint, transferDigest, publication }, { signal }),
+        input.fingerprint,
+        transferDigest,
+      )
+      return true
+    } catch {
+      return false
+    }
   }
   const daemonInstanceOf = (machineId: string): string | undefined => machines.get(machineId)!.supervisor.daemonInstance()
   const machines = new Map<
@@ -1650,7 +1670,8 @@ export const createRemoteStationCoordinator = (options: {
         previous?.confirmed === true &&
         previous.fingerprint === input.fingerprint &&
         previous.machine.id === candidateMachine.id
-      const assertedKey = assertedKeyOf(input, transferDigest, publication)
+      const assertedKey = assertedKeyOf(input, transferDigest)
+      const grant = grantKeyOf(publication)
       const asserted = assertedSyncs.get(input.stationId)
       const managed = machines.get(candidateMachine.id)
       const hostedBefore = stations.get(input.stationId)
@@ -1659,8 +1680,14 @@ export const createRemoteStationCoordinator = (options: {
         asserted?.key === assertedKey &&
         asserted.daemonInstance === managed.supervisor.daemonInstance() &&
         asserted.client === hostedBefore.client &&
-        [asserted.client, undefined].includes(managed.supervisor.currentClient())
+        [asserted.client, undefined].includes(managed.supervisor.currentClient()) &&
+        (asserted.grant === grant || (
+          publication !== undefined &&
+          await refreshGrant(input, candidateMachine.id, asserted.client, transferDigest, publication, signal) &&
+          !stopped && current() && assertedSyncs.get(input.stationId) === asserted
+        ))
       ) {
+        if (asserted.grant !== grant) assertedSyncs.set(input.stationId, { ...asserted, grant })
         stations.set(input.stationId, { ...hostedBefore, ...input })
         await carries.carryTrees(input, hostedBefore.machine, asserted.client, managed.snapshots, signal)
         return
@@ -1707,7 +1734,7 @@ export const createRemoteStationCoordinator = (options: {
             transferDigest,
             activeFingerprint: input.fingerprint,
           })
-          assertedSyncs.set(input.stationId, { key: assertedKey, client: resolved.client, daemonInstance })
+          assertedSyncs.set(input.stationId, { key: assertedKey, grant, client: resolved.client, daemonInstance })
           machineActivationCommitted(resolved.machine.id)
           pruneViewSources(resolved.machine.id, input.stationId)
           await carries.carryTrees(input, resolved.machine, resolved.client, resolved.snapshots, signal)
@@ -1862,7 +1889,7 @@ export const createRemoteStationCoordinator = (options: {
       }
       if (stopped) return
       if (activation === "settled" && hosted.activeFingerprint === input.fingerprint && ownership.get(input.stationId)?.confirmed === true) {
-        assertedSyncs.set(input.stationId, { key: assertedKey, client, daemonInstance })
+        assertedSyncs.set(input.stationId, { key: assertedKey, grant, client, daemonInstance })
       }
       pruneViewSources(machine.id, input.stationId)
       await carries.carryTrees(input, machine, client, snapshots, signal)

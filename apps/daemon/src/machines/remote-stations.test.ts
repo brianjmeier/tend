@@ -78,7 +78,7 @@ import type { Convergence } from "./machine-provisioner"
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireStation, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodePublicationProvision } from "./remote-source-publication-protocol"
+import { decodePublicationProvision, type PublicationProvision } from "./remote-source-publication-protocol"
 import { gatewayDocumentAt } from "../phone/phone-gateway"
 import { createMachineEndpointLedgerOwner, openMachineEndpointLedger } from "./machine-endpoint-ledger"
 import { createRemoteUserServicePlanAtRung, remoteUserServiceUnitIdentity } from "./remote-user-service"
@@ -1921,6 +1921,7 @@ const fakeWorld = (
     daemonInstance?: () => string
     onDeploy?: () => void
     sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>
+    issuePublication?: () => PublicationProvision
   },
 ) => {
   let instant = 0
@@ -2031,6 +2032,7 @@ const fakeWorld = (
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
     ...(options?.collectSnapshot === undefined ? {} : { collectSnapshot: options.collectSnapshot }),
     sleep: options?.sleep ?? (async () => {}),
+    ...(options?.issuePublication === undefined ? {} : { issuePublication: async () => options.issuePublication!() }),
   })
   const dropOnly = (): void => { dropStream?.() }
   return { calls, deadlines, coordinator, merger, logged, streamOpened, reconnect, dropOnly }
@@ -2178,6 +2180,58 @@ test("a station whose version changed after its stream redialed syncs over the l
   await world.coordinator.syncStation({ ...workersInput, fingerprint: "fp-2" })
   expect(world.calls.map((call) => call.name)).toEqual(["host.sync", "host.sync", "host.activate"])
   expect(deployments).toBe(1)
+  await world.coordinator.stop()
+})
+
+const grantIssuedAs = (ordinal: string): PublicationProvision => decodePublicationProvision({ credential: ordinal.repeat(64), grant: { ownerId: "c".repeat(64), grantId: ordinal.repeat(64),
+  peerMachineId: "brian@dev.internal", stationId: "workers", generation: "fp-1", sourceRoot: "/", destinationScope: { kind: "stations-root-children" }, operations: ["create", "replace"] } })
+
+test("a relink that re-mints the publication grant for an unchanged station on the same daemon refreshes the grant alone", async () => {
+  let grant = grantIssuedAs("1")
+  const world = fakeWorld([null], { opensStreams: true, daemonInstance: () => "daemon", issuePublication: () => grant })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  world.logged.length = 0
+
+  grant = grantIssuedAs("2")
+  await world.reconnect()
+  await world.coordinator.syncStation(workersInput)
+  await world.coordinator.syncStation(workersInput)
+  expect(world.calls).toEqual([{ name: "host.activate", input: { machineId: "brian@dev.internal", stationId: "workers", fingerprint: "fp-1", transferDigest: expect.any(String), publication: grant } }])
+  expect(world.logged).toEqual([])
+  await world.coordinator.stop()
+})
+
+test("a relink to a new daemon instance with a re-minted grant activates its unchanged station again", async () => {
+  let grant = grantIssuedAs("1")
+  const world = fakeWorld([null], { opensStreams: true, issuePublication: () => grant })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  world.logged.length = 0
+
+  grant = grantIssuedAs("2")
+  await world.reconnect()
+  await world.coordinator.syncStation(workersInput)
+  await world.coordinator.syncStation(workersInput)
+  expect(world.calls).toEqual([{ name: "host.activate", input: expect.objectContaining({ publication: grant }) }])
+  expect(world.logged).toEqual([expect.stringContaining('Synced station "workers"')])
+  await world.coordinator.stop()
+})
+
+test("a changed station whose grant was re-minted by a relink syncs once", async () => {
+  let grant = grantIssuedAs("1")
+  const world = fakeWorld([null, null], { opensStreams: true, daemonInstance: () => "daemon", issuePublication: () => grant })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  grant = grantIssuedAs("2")
+  await world.reconnect()
+  world.calls.length = 0
+  for (let pass = 0; pass < 3; pass += 1) await world.coordinator.syncStation({ ...workersInput, fingerprint: "fp-2" })
+  expect(world.calls.map((call) => call.name)).toEqual(["host.sync", "host.sync", "host.activate"])
   await world.coordinator.stop()
 })
 
