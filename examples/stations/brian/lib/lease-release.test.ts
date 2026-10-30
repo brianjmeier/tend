@@ -6,7 +6,7 @@ import type { Holder, LeaseBook } from "./pr-leases";
 
 const bookOf = (holders: Readonly<Record<number, Holder | null>>): LeaseBook => ({
 	version: 1,
-	leases: Object.entries(holders).map(([pr, holder]) => ({ pr: Number(pr), branch: `brian/b-${pr}`, project: "packs", holder, since: "2026-10-30T13:00:00.000Z", head: "b".repeat(40), headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null })),
+	leases: Object.entries(holders).map(([pr, holder]) => ({ pr: Number(pr), branch: `brian/b-${pr}`, project: "packs", holder, since: "2026-10-30T13:00:00.000Z", head: "b".repeat(40), headAt: "2026-10-30T13:00:00.000Z", delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null })),
 });
 const BUILDER: Holder = { kind: "session", id: "sess-builder", name: "bf6f1418" };
 

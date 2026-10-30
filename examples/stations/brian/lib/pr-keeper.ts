@@ -1,6 +1,6 @@
 import { isRecord } from "./decode";
 import { clip } from "./text";
-import { holderName, leaseOf, type FeedEntry, type Holder, type Lease, type LeaseBook, type SessionHolder, type Told } from "./pr-leases";
+import { holderName, isHeldForStation, leaseOf, type FeedEntry, type Holder, type Lease, type LeaseBook, type SessionHolder, type Told } from "./pr-leases";
 import { requestIdFrom } from "./request-id";
 
 export type LeaseAsk = { pr: number; by: SessionHolder; why: string; at: string };
@@ -25,13 +25,14 @@ export const withKeeper = (book: KeeperBook, project: string, session: string): 
 export const asksOn = (book: KeeperBook, pr: number): LeaseAsk[] => book.asks.filter((ask) => ask.pr === pr);
 const withoutAsksOn = (book: KeeperBook, pr: number): KeeperBook => ({ ...book, asks: book.asks.filter((ask) => ask.pr !== pr) });
 
-export type AskAnswer = { kind: "refused"; why: string } | { kind: "granted" } | { kind: "yours" } | { kind: "waiting"; holder: Holder } | { kind: "contested"; holder: Holder; wake: boolean };
+export type AskAnswer = { kind: "refused"; why: string } | { kind: "granted" } | { kind: "yours" } | { kind: "waiting"; holder: Holder } | { kind: "held"; holder: Holder; isNew: boolean } | { kind: "contested"; holder: Holder; wake: boolean };
 type AskFacts = { lease: Lease | null; asks: readonly LeaseAsk[]; asker: SessionHolder };
 type AskRow = { name: string; holds: (f: AskFacts) => boolean; answer: (f: AskFacts) => AskAnswer };
 const ASK_ROWS: readonly AskRow[] = [
 	{ name: "not leased", holds: (f) => f.lease === null, answer: () => ({ kind: "refused", why: "Pull Requests leases only your open pull requests." }) },
 	{ name: "unheld", holds: (f) => f.lease!.holder === null, answer: () => ({ kind: "granted" }) },
 	{ name: "the asker's own", holds: (f) => f.lease!.holder!.kind === "session" && f.lease!.holder!.id === f.asker.id, answer: () => ({ kind: "yours" }) },
+	{ name: "held for its station by Brian", holds: (f) => isHeldForStation(f.lease), answer: (f) => ({ kind: "held", holder: f.lease!.holder!, isNew: !f.asks.some((ask) => ask.by.id === f.asker.id) }) },
 	{ name: "asked already", holds: (f) => f.asks.some((ask) => ask.by.id === f.asker.id), answer: (f) => ({ kind: "waiting", holder: f.lease!.holder! }) },
 	{ name: "contested", holds: () => true, answer: (f) => ({ kind: "contested", holder: f.lease!.holder!, wake: f.asks.length === 0 }) },
 ];

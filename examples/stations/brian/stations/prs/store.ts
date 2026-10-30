@@ -1283,7 +1283,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     finishedFixers.set(session.id, { n, session })
     const lease = leaseOf(await io.leases.book(), n)
     if (lease?.holder?.kind === "session" && lease.holder.id === session.id) {
-      try { await leases.release(n, session.id) }
+      try { await leases.release(n, session.id, false) }
       catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not hand #${n}'s lease back from its finished fixer: ${messageOf(error)}.` }) }
     }
   }

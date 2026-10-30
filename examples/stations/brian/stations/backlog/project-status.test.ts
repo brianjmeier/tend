@@ -33,7 +33,7 @@ const INPUT: StatusInput = {
     { number: 212, title: "Ship the digest", url: "https://github.com/acme/repo/pull/212", ticket: "THE-3", project: "p1", state: "needs", word: "Needs you" },
     { number: 230, title: "Read faster", url: "https://github.com/acme/repo/pull/230", ticket: "THE-1", project: "p1", state: "resting", word: "Your drafts" },
   ] } },
-  leases: [{ pr: 212, branch: "brian/the-3", project: "p1", holder: { kind: "session", id: "p-review", name: "quiet-otter" }, since: "2026-10-26T09:00:00.000Z", head: "abc", headAt: "2026-10-26T09:00:00.000Z", delegated: [], gates: [{ name: "migration review", until: { kind: "check", name: "db" }, setBy: "brian", at: "2026-10-26T09:00:00.000Z" }], rules: NO_RULES, pending: null, released: [], woke: null, kept: null }],
+  leases: [{ pr: 212, branch: "brian/the-3", project: "p1", holder: { kind: "session", id: "p-review", name: "quiet-otter" }, since: "2026-10-26T09:00:00.000Z", head: "abc", headAt: "2026-10-26T09:00:00.000Z", delegated: [], gates: [{ name: "migration review", until: { kind: "check", name: "db" }, setBy: "brian", at: "2026-10-26T09:00:00.000Z" }], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, hold: null }],
   feed: [
     { pr: 212, at: "2026-10-26T09:05:00.000Z", by: "w-build", what: "push", fromHead: "a", toHead: "b", newWork: true },
     { pr: 212, at: "2026-10-26T09:40:00.000Z", by: "unattributed", what: "push", fromHead: "b", toHead: "c", newWork: true },

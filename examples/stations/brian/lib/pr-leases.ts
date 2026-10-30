@@ -19,7 +19,8 @@ export type Gate = { name: string; until: GateUntil; setBy: string; at: string }
 export type PendingWrite = { by: string; what: "rebase" | "squash"; tell: string | null; because: Because; at: string };
 export type Released = { sessionId: string; at: string };
 export type Kept = { since: string; asked: string | null };
-export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; rules: RuleBook; pending: PendingWrite | null; released: Released[]; woke: string | null; kept: Kept | null };
+export type Hold = { by: "brian"; at: string };
+export type Lease = { pr: number; branch: string; project: string; holder: Holder | null; since: string; head: string; headAt: string; delegated: LeaseVerb[]; gates: Gate[]; rules: RuleBook; pending: PendingWrite | null; released: Released[]; woke: string | null; kept: Kept | null; hold: Hold | null };
 export type LeaseBook = { version: 1; leases: Lease[] };
 export type FeedEntry = { pr: number; at: string; by: string; what: string; fromHead: string; toHead: string; newWork: boolean };
 export type Told = { to: string; requestId: string; body: string };
@@ -39,7 +40,8 @@ const isPending = (value: unknown): value is PendingWrite =>
 	isRecord(value) && isWord(value.by) && (value.what === "rebase" || value.what === "squash") && (value.tell === null || isWord(value.tell)) && (value.because === "delegated" || value.because === "pressed") && isWord(value.at);
 const isReleased = (value: unknown): value is Released => isRecord(value) && isWord(value.sessionId) && isWord(value.at);
 const isKept = (value: unknown): value is Kept => isRecord(value) && isWord(value.since) && (value.asked === null || isWord(value.asked));
-type StoredLease = Omit<Lease, "released" | "woke" | "rules" | "kept"> & { released?: Released[]; woke?: string | null; rules?: RuleBook; kept?: Kept | null };
+const isHold = (value: unknown): value is Hold => isRecord(value) && value.by === "brian" && isWord(value.at);
+type StoredLease = Omit<Lease, "released" | "woke" | "rules" | "kept" | "hold"> & { released?: Released[]; woke?: string | null; rules?: RuleBook; kept?: Kept | null; hold?: Hold | null };
 const isLease = (value: unknown): value is StoredLease =>
 	isRecord(value) && Number.isInteger(value.pr) && isWord(value.branch) && isWord(value.project) && (value.holder === null || isHolder(value.holder)) &&
 	isWord(value.since) && isWord(value.head) && isWord(value.headAt) &&
@@ -48,13 +50,14 @@ const isLease = (value: unknown): value is StoredLease =>
 	(value.released === undefined || (Array.isArray(value.released) && value.released.every(isReleased))) &&
 	(value.woke === undefined || value.woke === null || isWord(value.woke)) &&
 	(value.rules === undefined || isRuleBook(value.rules)) &&
-	(value.kept === undefined || value.kept === null || isKept(value.kept));
+	(value.kept === undefined || value.kept === null || isKept(value.kept)) &&
+	(value.hold === undefined || value.hold === null || isHold(value.hold));
 
 export const decodeLeaseBook = (text: string | null): LeaseBook => {
 	if (text === null) return EMPTY_BOOK;
 	const parsed = JSON.parse(text) as unknown;
 	if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.leases) || !parsed.leases.every(isLease)) throw new Error("The PR lease book is malformed; move it aside and Pull Requests starts a fresh one.");
-	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, rules: lease.rules ?? NO_RULES, released: lease.released ?? [], woke: lease.woke ?? null, kept: lease.kept ?? null })) };
+	return { version: 1, leases: parsed.leases.map((lease: StoredLease) => ({ ...lease, rules: lease.rules ?? NO_RULES, released: lease.released ?? [], woke: lease.woke ?? null, kept: lease.kept ?? null, hold: lease.hold ?? null })) };
 };
 export const leaseBookText = (book: LeaseBook): string => `${JSON.stringify(book, null, 2)}\n`;
 
@@ -104,6 +107,7 @@ type HolderFacts = { pr: LeasePr; lease: Lease | null; station: StationHolder; h
 type HolderRow = { name: string; holds: (f: HolderFacts) => boolean; holder: (f: HolderFacts) => Holder | null };
 const UNPUSHED_ROW: HolderRow = { name: "holds unpushed work", holds: (f) => f.ahead > 0, holder: (f) => f.lease!.holder };
 const HOLDER_ROWS: readonly HolderRow[] = [
+	{ name: "held for PRs by Brian", holds: (f) => isHeldForStation(f.lease), holder: (f) => f.lease!.holder },
 	{ name: "handed to PRs", holds: (f) => f.handedHolder, holder: (f) => f.station },
 	{ name: "its own lane settled", holds: (f) => f.settledHolder, holder: (f) => f.station },
 	{ name: "back in Workers", holds: (f) => f.lease?.holder?.kind === "station" && f.pr.isDraft && f.worker !== null, holder: (f) => f.worker },
@@ -253,6 +257,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			released: unmarkedFor(stillReleased, holder),
 			woke: isWaking ? facts.now : isSame ? lease.woke : null,
 			kept,
+			hold: isSame ? lease.hold : null,
 		};
 	});
 	const book: LeaseBook = { version: 1, leases };
@@ -280,8 +285,15 @@ export const writeOf = (book: LeaseBook, pr: number, verb: LeaseVerb, by: string
 
 export const withHolder = (book: LeaseBook, pr: number, holder: Holder | null, at: string): LeaseBook => ({
 	version: 1,
-	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [], released: unmarkedFor(lease.released, holder), woke: null, kept: null } : lease)),
+	leases: book.leases.map((lease) => (lease.pr === pr && !sameHolder(lease.holder, holder) ? { ...lease, holder, since: at, delegated: [], released: unmarkedFor(lease.released, holder), woke: null, kept: null, hold: null } : lease)),
 });
+export const withHold = (book: LeaseBook, pr: number, hold: Hold | null): LeaseBook => ({
+	version: 1,
+	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, hold } : lease)),
+});
+export const isHeldForStation = (lease: Lease | null): boolean => lease?.hold != null && lease.holder?.kind === "station";
+export const holdWords = (lease: Lease): string | null => (isHeldForStation(lease) ? `held for ${stationName(lease.holder!.id)} by Brian since ${clockOf(lease.hold!.at)}` : null);
+export const heldWaitsWords = (lease: Lease): string => `Brian gave #${lease.pr}'s lease to ${stationName(lease.holder!.id)}; your ask waits for its lead or Brian.`;
 export const withReleased = (book: LeaseBook, pr: number, sessionId: string, at: string): LeaseBook => ({
 	version: 1,
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, released: [...lease.released.filter((mark) => mark.sessionId !== sessionId), { sessionId, at }] } : lease)),

@@ -596,15 +596,15 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				}),
 			},
 			releaseLease: {
-				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it.",
+				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it. The PRs lead also lets go of one Brian gave to Pull Requests, handing it to the oldest session asking.",
 				input: prInput, access: "all",
-				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."))),
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."), lead.leadOf(ctx.caller, ctx.sessions) !== null)),
 			},
 			delegateLease: {
 				description: "Let Pull Requests make some writes on a pull request whose lease you hold, without asking you first; it tells you after each one.",
 				input: delegateLeaseInput, access: "all",
 				run: (tend, input: InferActionInput<typeof delegateLeaseInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
-					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs));
+					return (await storeOf()).leases.delegate(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease delegates its writes."), leaseVerbsOf(input.verbs), lead.leadOf(ctx.caller, ctx.sessions) !== null);
 				}),
 			},
 			setGate: {

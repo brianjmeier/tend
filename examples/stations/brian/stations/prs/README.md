@@ -1015,7 +1015,14 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   and since when it has been idle. `reassignLease { pr, to }` gives a lease to
   a session standing now, or to the station with `to: "prs"`; it is Brian's
   press (the desk's "Give lease to…"), which the PRs lead makes on his word.
-  The old holder and the new one hear it.
+  The old holder and the new one hear it. A reassign to `prs` marks the lease
+  `hold: { by: "brian", at }`: while it stands, no pass grants it to an asker;
+  `askLease` records the ask, answers that it waits for the lead or Brian, and
+  the lead hears each new ask once. The lead's `releaseLease` or
+  `delegateLease`, or Brian's next reassign, ends the hold, and the oldest
+  asker gets it. A lease that reaches the station any other way carries no
+  hold. `leases` shows it as `held: "held for Pull Requests by Brian since
+  HH:MM"`.
 - **Station writes.** Rebase, squash, draft, ready and auto-merge go through
   `leaseGuarded`. On a lease another holds, the station mails the holder
   instead of writing, unless the holder delegated that verb or Brian pressed
