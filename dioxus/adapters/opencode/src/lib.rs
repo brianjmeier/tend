@@ -51,9 +51,11 @@ impl OpenCode {
         Ok(path)
     }
 
-    /// Writes the plugin, the guidance and the skills into the conversation's folder.
+    /// Clears the conversation's folder and writes the plugin, the guidance and the skills into it.
     async fn prepare(&self, plan: &LaunchPlan) -> Result<Written, LaunchRefusal> {
         let hook = launch::hook_of(plan)?;
+        let cleared = self.world.files.remove(&plan.folder).await;
+        cleared.map_err(|error| LaunchRefusal::Missing(format!("the conversation's folder {} could not be cleared: {error}", plan.folder.display())))?;
         let folder = launch::folder(plan);
         let plugin = self.write(folder.join("tend.ts"), launch::plugin(hook)).await?;
         let guidance = self.write(folder.join("tend.md"), plan.guidance.render(TOOLS_AT)).await?;

@@ -195,6 +195,43 @@ fn a_launch_without_a_hook_on_another_credential_or_into_a_relative_folder_is_re
     assert!(matches!(launch::hook_of(&LaunchPlan { folder: PathBuf::from("conversation"), ..plan() }), Err(LaunchRefusal::Invalid(_))));
 }
 
+fn skill(name: &str) -> Skill {
+    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+}
+
+// traces: P4 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
+#[tokio::test]
+async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+    for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
+        let fake = World::fake();
+        fake.processes.script("opencode", Script::Runs);
+        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
+        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
+        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
+        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+    }
+}
+
+// traces: P4 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
+#[tokio::test]
+async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one_that_overlaps_the_working_folder() {
+    let fake = World::fake();
+    let stale = Path::new("/conversation/opencode/skills/stale/SKILL.md");
+    fake.world.files.write_atomic(stale, tend_world::Bytes::from("left by an earlier launch")).await.unwrap();
+    crate::program(fake.world.clone()).prepare(&plan()).await.unwrap();
+    assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
+    assert!(fake.world.files.read(Path::new("/conversation/opencode/tend.ts")).await.is_ok());
+
+    for (cwd, folder) in [("/work", "/work/.tend"), ("/work", "/"), ("/work", "conversation"), ("/work", "/data/../work")] {
+        let fake = World::fake();
+        fake.processes.script("opencode", Script::Runs);
+        let overlapping = LaunchPlan { cwd: PathBuf::from(cwd), folder: PathBuf::from(folder), ..plan() };
+        let refused = crate::program(fake.world.clone()).launch(overlapping).await.err();
+        assert!(matches!(refused, Some(LaunchRefusal::Invalid(_))), "{folder}: {refused:?}");
+        assert!(fake.processes.ran().is_empty(), "{folder}: refused before anything ran");
+    }
+}
+
 type Sent = Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>;
 
 /// OpenCode launched on a fake world, as a test plays it: its running half, the lines it was sent,

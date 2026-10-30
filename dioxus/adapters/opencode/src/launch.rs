@@ -2,7 +2,7 @@
 //! the person's own through `OPENCODE_CONFIG_CONTENT`, and the small plugin that config names by
 //! absolute path, which holds every call but Tend's own on the helper's hook.
 
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 
 use serde_json::{Value, json};
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
@@ -35,10 +35,33 @@ pub(crate) fn hook_of(plan: &LaunchPlan) -> Result<&Hook, LaunchRefusal> {
     if plan.route.credential != Credential::Own {
         return Err(LaunchRefusal::Invalid(format!("OpenCode runs on its own sign-in here, not on {:?}", plan.route.credential)));
     }
-    if !plan.folder.is_absolute() {
-        return Err(LaunchRefusal::Invalid(format!("OpenCode loads Tend's plugin by absolute path, and {} is not one", plan.folder.display())));
-    }
+    writable(plan)?;
     Ok(hook)
+}
+
+/// Whether `name` is one lowercase path segment, so a skill is written only inside its own folder.
+// shortcut: C6's `Skill.name` is a bare string, so each port checks it; drop this once C6 makes it a `SkillName` (contract request).
+fn is_skill_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
+}
+
+/// Whether the launch may clear the plan's folder and write into it: the folder is an absolute
+/// path with no `..` (OpenCode loads the plugin by absolute path), apart from the working folder,
+/// and each skill's name is one lowercase path segment.
+fn writable(plan: &LaunchPlan) -> Result<(), LaunchRefusal> {
+    let folder = &plan.folder;
+    let plain = folder.is_absolute() && !folder.components().any(|part| part == Component::ParentDir);
+    let refused = if !plain {
+        format!("the conversation's folder {} is not an absolute path free of `..`", folder.display())
+    } else if folder.starts_with(&plan.cwd) || plan.cwd.starts_with(folder) {
+        format!("the conversation's folder {} and the working folder {} overlap, and a launch clears its folder", folder.display(), plan.cwd.display())
+    } else if let Some(skill) = plan.skills.iter().find(|skill| !is_skill_name(&skill.name)) {
+        format!("{:?} is not a skill name: one lowercase path segment", skill.name)
+    } else {
+        return Ok(());
+    };
+    Err(LaunchRefusal::Invalid(refused))
 }
 
 /// What a launch writes before OpenCode starts, under the conversation's folder.
