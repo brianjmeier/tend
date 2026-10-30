@@ -143,6 +143,22 @@ async fn a_stop_polled_once_and_dropped_still_reaches_pi() {
     assert!(wire.sent().await.iter().any(|line| line["type"] == "abort"), "a dropped stop keeps its abort sent");
 }
 
+// Written after reading P1. D5's grace (resend, then put the turn to rest) runs only for a stop
+// that is not acknowledged: a stop that answers `Accepted` once its line is written leaves a hung
+// Pi's turn running. Pi acknowledges an abort with its `response` once the turn settles.
+#[tokio::test]
+async fn a_stop_answers_only_once_pi_acknowledges_its_abort() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    mid_turn(&mut *running, &mut wire).await;
+    let mut stop = running.stop();
+    let unanswered = settled(&mut stop).await;
+    let sent = wire.sent().await;
+    let abort = sent.iter().find(|line| line["type"] == "abort").expect("the abort is on the wire");
+    assert_eq!(unanswered, None, "Pi has not acknowledged the abort");
+    wire.say(&answer(abort, r#""success":true"#)).await;
+    assert_eq!(settled(&mut stop).await, Some(Interrupt::Accepted));
+}
+
 // traces: P1 test "Pi's \"already processing\" refusal decodes as `Busy`" (the port's half)
 #[tokio::test]
 async fn pis_already_processing_refusal_is_busy() {

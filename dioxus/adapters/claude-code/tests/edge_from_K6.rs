@@ -148,6 +148,26 @@ async fn a_stop_polled_once_and_dropped_still_reaches_claude_code() {
     assert!(wire.sent().await.iter().any(|line| line.contains("\"interrupt\"")), "a dropped stop keeps its interrupt sent");
 }
 
+// Written after reading P2. D5's grace (resend, then put the turn to rest) runs only for a stop
+// that is not acknowledged: a stop that answers `Accepted` once its line is written leaves a hung
+// or refusing Claude Code's turn running. Claude Code answers each control request; an error
+// answer is a refusal.
+#[tokio::test]
+async fn a_stop_answers_only_on_claude_codes_acknowledgement_and_an_error_answer_is_a_refusal() {
+    let (_fw, _program, mut running, mut wire) = launched().await;
+    mid_turn(&mut *running, &mut wire).await;
+
+    let mut stop = running.stop();
+    let unanswered = settled(&mut stop).await;
+    let sent = wire.sent().await;
+    let interrupt = sent.iter().find(|line| line.contains("\"interrupt\"")).expect("the interrupt is on the wire");
+    assert_eq!(unanswered, None, "Claude Code has not acknowledged the interrupt");
+    let request: serde_json::Value = serde_json::from_str(interrupt).unwrap();
+    let id = request["request_id"].as_str().unwrap();
+    wire.say(&format!(r#"{{"type":"control_response","response":{{"subtype":"error","request_id":"{id}","error":"No turn to interrupt"}}}}"#)).await;
+    assert!(matches!(settled(&mut stop).await, Some(Interrupt::Refused(_))));
+}
+
 #[tokio::test]
 async fn a_stop_between_turns_answers_nothing_running_and_sends_nothing() {
     let (_fw, _program, mut running, mut wire) = launched().await;

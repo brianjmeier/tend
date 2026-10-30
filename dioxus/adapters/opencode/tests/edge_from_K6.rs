@@ -141,9 +141,12 @@ async fn a_stop_mid_turn_is_on_the_wire_at_its_first_poll_answers_with_no_timer_
         "the cancel is on the wire after one poll: {sent:?}"
     );
     assert_eq!(fw.clock.sleeping(), 0, "D5 bounds the stop; the port arms no timer");
-    assert_eq!(settled(&mut stop).await, Some(Interrupt::Accepted), "ACP's cancel has no answer to wait on");
-    drop(stop);
+    // Changed after reading P4: ACP acknowledges a cancel by answering the turn's `session/prompt`
+    // with `cancelled`; until then D5's grace must be free to resend and rest the turn.
+    assert_eq!(settled(&mut stop).await, None, "OpenCode has not acknowledged the cancel");
     wire.answer(&prompt, json!({ "stopReason": "cancelled" })).await;
+    assert_eq!(settled(&mut stop).await, Some(Interrupt::Accepted), "the cancelled turn acknowledges the stop");
+    drop(stop);
     assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded), "the interrupted turn ends");
 }
 
