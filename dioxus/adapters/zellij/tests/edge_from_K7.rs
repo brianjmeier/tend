@@ -121,3 +121,17 @@ async fn a_closed_pane_is_gone_and_closing_it_again_still_resolves() {
 
     assert!(matches!(t.attach(&pane).await, Err(PaneFault::Gone(_))));
 }
+
+// Added after reading P5: what D11 shows the person when a session's pane cannot open.
+
+#[tokio::test]
+async fn a_pane_zellij_cannot_start_for_is_unavailable_naming_why() {
+    let w = world();
+    let t = tend_zellij::terminal(w.world.clone());
+
+    let opened = t.open(spec()).await;
+
+    let Err(PaneFault::Unavailable(words)) = opened else { panic!("{opened:?}") };
+    let why = words.rsplit_once(':').map_or(words.as_str(), |(_, why)| why);
+    assert!(!why.trim().is_empty(), "the fault names no reason: {words:?}");
+}

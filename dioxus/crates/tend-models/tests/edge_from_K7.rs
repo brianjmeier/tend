@@ -278,3 +278,69 @@ async fn an_overload_retries_later_and_the_fifth_retry_of_a_turn_is_refused() {
     let fifth = models.retry(&s, &ModelRefusal::Overloaded, RETRIES_PER_TURN).await.unwrap();
     assert!(matches!(fifth, Retry::Never(_)), "{fifth:?}");
 }
+
+// Added after reading D6: what D11 meets across a restart and on a refusal that leaves no mark.
+
+#[tokio::test]
+async fn a_landing_off_the_asked_route_survives_a_restart() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup =
+        Setup { credentials: having(&[claude(), pi_first()]), ladders: vec![ladder("main", vec![claude(), pi_first()], &["coder"])], fences: BTreeMap::new() };
+    let models = models_on(&w.world, setup.clone()).await;
+    let s = session("s-1");
+    let Decision::Move { to, why } = refused(&models, &s, &scarf("coder"), &standing(claude(), "main"), &spent(Some(after(now, HOUR))), now).await else {
+        panic!("a spent first rung with a free second must move");
+    };
+    models.moved(&s, &claude(), &to, &why);
+
+    let reopened = models_on(&w.world, setup).await;
+    let landing = reopened.land(&s, &to);
+
+    assert_eq!(landing.requested.program, program("claude-code"), "after a restart the landing forgot what was asked: {landing:?}");
+}
+
+#[tokio::test]
+async fn a_sign_in_survives_a_restart() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup = Setup { credentials: having(&[claude()]), ladders: vec![ladder("main", vec![claude()], &["coder"])], fences: BTreeMap::new() };
+    let models = models_on(&w.world, setup.clone()).await;
+    let (s, coder) = (session("s-1"), scarf("coder"));
+    refused(&models, &s, &coder, &standing(claude(), "main"), &ModelRefusal::SignedOut, now).await;
+    models.signed_in(&Account::of(&claude()));
+
+    let reopened = models_on(&w.world, setup).await;
+    let woken = reopened.decide(&s, &coder, &standing(claude(), "main"), &RoutingEvent::Wake);
+
+    assert!(!matches!(woken, Decision::Hold { .. }), "a credential signed in again was signed out after a restart: {woken:?}");
+}
+
+#[tokio::test]
+async fn an_overload_on_a_one_rung_ladder_is_not_held_for_a_probe_or_a_sign_in() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup = Setup { credentials: having(&[claude()]), ladders: vec![ladder("main", vec![claude()], &["coder"])], fences: BTreeMap::new() };
+    let models = models_on(&w.world, setup).await;
+
+    let decision = refused(&models, &session("s-1"), &scarf("coder"), &standing(claude(), "main"), &ModelRefusal::Overloaded, now).await;
+
+    assert_ne!(decision, Decision::Hold { until: None }, "an overload backs off and retries; only a probe or a sign-in would free this hold");
+}
+
+#[tokio::test]
+async fn a_conversation_whose_standing_names_no_home_still_moves_back_up_on_idle_after_the_reset() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup =
+        Setup { credentials: having(&[claude(), pi_first()]), ladders: vec![ladder("main", vec![claude(), pi_first()], &["coder"])], fences: BTreeMap::new() };
+    let models = models_on(&w.world, setup).await;
+    let (s, coder) = (session("s-1"), scarf("coder"));
+    let at_spawn = models.resolve_spawn(&coder, None, None).unwrap();
+    refused(&models, &s, &coder, &Standing { route: at_spawn.clone(), home: None }, &spent(Some(after(now, HOUR))), now).await;
+
+    w.clock.advance(HOUR + MINUTE);
+    let back = models.decide(&s, &coder, &Standing { route: pi_first(), home: None }, &RoutingEvent::Idle);
+
+    assert_eq!(back, Decision::Move { to: at_spawn, why: Why::Freed }, "resolve_spawn names no ladder, so D11 has no home to put in a standing");
+}
