@@ -43,14 +43,19 @@ fn a_push_without_a_lease_asks_for_a_fast_forward_only() {
     assert_eq!(garden.record().pushes[0].1.lease, None);
 }
 
+// traces: T13 keep "Push finds its caller's worktree by the caller's id"
 #[test]
-fn the_push_is_made_in_the_callers_hand() {
+fn the_push_is_made_in_the_callers_hand_and_names_no_worktree_or_callsign() {
     let garden = garden();
     let cx = wear(&garden);
+    let squatter = serde_json::json!({ "branch": "brian/feature", "lease": null, "session": "brisk-otter" });
 
     block_on(push(&cx, how("brian/feature", None)));
+    let named = block_on(cx.call(&"push".parse().unwrap(), squatter));
 
     assert_eq!(garden.record().pushes[0].0, cx.caller().who.clone());
+    assert!(matches!(named, Answer::Refused(ref refusal) if refusal.kind == RefusalKind::Invalid), "{named:?}");
+    assert_eq!(garden.record().pushes.len(), 1);
 }
 
 #[test]
