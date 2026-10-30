@@ -13,7 +13,6 @@ import {
   type BoardCommentAuthor,
   type BoardCommentBox,
   type BoardCommentTarget,
-  type BoardDraftAnswer,
 } from "../../../../packages/boards/src/board-comments"
 import { boardElementSelector, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { boardShapeBox } from "../../../../packages/boards/src/board-layout"
@@ -21,15 +20,12 @@ import { commentBatchMessage, commentReplyMessage } from "../../../../packages/p
 import {
   decodeTendToolInput,
   type BoardCommentDraftAnswer,
-  type BoardCommentsKept,
   type BoardCommentsListAnswer,
   type BoardCommentsSendAnswer,
   type BoardOwnerRef,
 } from "../../../../packages/tend/src/index"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
-import { ASKS_WIDGET_SHAPE, keptAsks } from "../../../../packages/protocol/src/session-ask"
-import { askAnswerRequestId, draftableAnswer, type PreparedAnswer, type SessionAsks } from "./session-asks"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import {
@@ -108,20 +104,18 @@ const authorOf = (caller: BoardCaller): BoardCommentAuthor =>
       ? { station: caller.stationId }
       : "user"
 
-const ANSWER_PIN_GAP = 28
-
-const answerBody = (questions: readonly { readonly question: string }[], values: readonly string[]): string => {
-  const words = questions.map((entry, index) => `${entry.question} → ${values[index]}`).join("\n")
-  return words.length > BOARD_COMMENT_MAX_CHARS ? `${words.slice(0, BOARD_COMMENT_MAX_CHARS - 1)}…` : words
+const mailed = (send: () => StateDocument): StateDocument => {
+  try {
+    return send()
+  } catch (error) {
+    return speakably(error instanceof Error ? error.message : String(error))
+  }
 }
-
-const failureOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export const createBoardComments = (options: {
   writer: StateWriter
   instant: () => string
   mintMessageId: () => string
-  answers: Pick<SessionAsks, "prepare" | "redraw">
 }): BoardComments => {
   const { writer } = options
   const instant = options.instant
@@ -172,54 +166,9 @@ export const createBoardComments = (options: {
     return { owner: held.owner, boards }
   }
 
-  const draftAnswer = async (decoded: Record<string, unknown>, caller: BoardCaller, callOptions: CallOptions | undefined): Promise<BoardCommentDraftAnswer> => {
-    const boardId = decoded.board as string
-    const answer = decoded.answer as BoardDraftAnswer
-    if (["id", "comment", "target", "body"].some((key) => decoded[key] !== undefined)) {
-      speakably("An answer draft carries only the ask and its values; the board places it on the question.")
-    }
-    let id = ""
-    await writer.writeIfChanged((document) => {
-      callOptions?.assertLive?.()
-      const { holder, held } = holderIn(document, decoded, caller, "board.comments.draft")
-      const board = boardIn(held, boardId)
-      const widget = board.shapes.find((shape) => shape.id === ASKS_WIDGET_SHAPE)
-      const session = holder.kind === "session" ? findLive(document, holder.sessionId) : undefined
-      if (widget === undefined || session === undefined) speakably(`The board "${boardId}" holds no questions to answer.`)
-      const { ask, values } = draftableAnswer(session, answer.ask, answer.values)
-      id = askAnswerRequestId(ask)
-      const standing = board.comments ?? []
-      const body = answerBody(ask.questions, values)
-      const named = standing.find((comment) => comment.id === id)
-      if (named !== undefined) {
-        if (named.body === body && named.answer !== undefined && named.answer.values.join("\u0000") === values.join("\u0000")) return undefined
-        return held.withBoard(document, boardId, withComments(board, replaceComment(board, { ...named, body, answer: { ask: ask.id, values: [...values] } }), boardId))
-      }
-      if (standing.length >= BOARD_MAX_COMMENTS) {
-        speakably(`The board "${boardId}" already holds ${BOARD_MAX_COMMENTS} comments; send or delete drafts before adding another.`)
-      }
-      const box = boardShapeBox(widget)
-      const pinned = standing.filter((comment) => comment.answer !== undefined).length
-      const at = box === undefined ? { x: 0, y: 0 } : { x: box.x + box.w - ANSWER_PIN_GAP, y: box.y + ANSWER_PIN_GAP * (pinned + 1) }
-      const comment: BoardComment = {
-        id,
-        target: { shape: ASKS_WIDGET_SHAPE, at, ...(box === undefined ? {} : { box }) },
-        author: "user",
-        body,
-        state: "draft",
-        revision: board.revision,
-        createdAt: instant(),
-        answer: { ask: ask.id, values: [...values] },
-      }
-      return held.withBoard(document, boardId, withComments(board, [...standing, comment], boardId))
-    })
-    return { comment: id }
-  }
-
   const draft: BoardComments["draft"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.comments.draft", input)
     requirePerson(caller)
-    if (decoded.answer !== undefined) return draftAnswer(decoded, caller, callOptions)
     const boardId = decoded.board as string
     const body = wordsOf(decoded.body, "A comment")
     const rewriting = decoded.comment as string | undefined
@@ -250,7 +199,6 @@ export const createBoardComments = (options: {
         if (standing.state !== "draft") {
           speakably(`The comment "${rewriting}" was already sent; a sent comment is replied to, resolved or deleted — never rewritten.`)
         }
-        if (standing.answer !== undefined) speakably(`"${rewriting}" is an answer; draft its ask again to change it.`)
         return held.withBoard(document, boardId, withComments(board, replaceComment(board, { ...standing, body }), boardId))
       }
       const aimed = target!
@@ -341,74 +289,24 @@ export const createBoardComments = (options: {
     const decoded = decodeTendToolInput("board.comments.send", input)
     requirePerson(caller)
     const boardId = decoded.board as string
-    const to = decoded.to as string | undefined
+    const to = decoded.to as string
     const named = decoded.comments as string[] | undefined
-    const before = writer.current()
-    const ahead = holderIn(before, decoded, caller, "board.comments.send")
-    const asker = ahead.holder.kind === "session" ? ahead.holder.sessionId : undefined
-    const openBefore = new Set((asker === undefined ? undefined : findLive(before, asker))?.asks.filter((ask) => ask.answer === null).map((ask) => ask.id) ?? [])
-    const answering = chosenDrafts(boardIn(ahead.held, boardId), boardId, named, caller).flatMap((comment) => (comment.answer !== undefined && openBefore.has(comment.answer.ask) ? [comment.answer] : []))
-    const prepared: readonly PreparedAnswer[] = asker === undefined || answering.length === 0 ? [] : await options.answers.prepare(asker, answering, instant())
     let sent: string[] = []
-    let kept: BoardCommentsKept[] = []
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      sent = []
-      kept = []
       const { holder, held } = holderIn(document, decoded, caller, "board.comments.send")
       const board = boardIn(held, boardId)
       const batch = chosenDrafts(board, boardId, named, caller)
       if (batch.length === 0) speakably(`The board "${boardId}" holds no draft to send.`)
-      const live = holder.kind === "session" ? findLive(document, holder.sessionId) : undefined
-      const open = new Set(live?.asks.filter((ask) => ask.answer === null).map((ask) => ask.id) ?? [])
-      const answers = prepared.filter((entry) => open.has(entry.ask) && batch.some((comment) => comment.answer?.ask === entry.ask))
-      const comments = batch.filter((comment) => comment.answer === undefined)
-      if (comments.length > 0 && to === undefined) speakably("Comments need `to`, which names the session they go to; your drafts are kept.")
-      const groups = new Map<string, { answers: readonly PreparedAnswer[]; comments: readonly BoardComment[] }>()
-      if (answers.length > 0) groups.set(asker!, { answers, comments: [] })
-      if (comments.length > 0) groups.set(to!, { answers: groups.get(to!)?.answers ?? [], comments })
+      const refusal = recipientRefusal(document, holder, boardId, to)
+      if (refusal !== undefined) speakably(refusal)
       const at = instant()
-      let next = document
-      const delivered = new Set<string>()
-      const answered = new Set<string>()
-      for (const [recipient, group] of groups) {
-        const refusal = group.comments.length === 0 ? undefined : recipientRefusal(document, holder, boardId, recipient)
-        const parts = [
-          ...group.answers.map((entry) => entry.body),
-          ...(group.comments.length === 0 ? [] : [commentBatchMessage({ owner: held.owner, boardId, board, comments: group.comments })]),
-        ]
-        const ids = [...group.answers.map((entry) => batch.find((comment) => comment.answer?.ask === entry.ask)!.id), ...group.comments.map((comment) => comment.id)]
-        try {
-          if (refusal !== undefined) speakably(refusal)
-          next = withMailTo(next, recipient, { id: mintMessageId(), from: { kind: "user" }, body: parts.join("\n\n"), createdAt: at, when: "now", meta: { delivery: "steer" } })
-          for (const id of ids) delivered.add(id)
-          for (const entry of group.answers) answered.add(entry.ask)
-        } catch (error) {
-          kept.push({ to: recipient, comments: ids, detail: failureOf(error) })
-        }
-      }
-      if (delivered.size === 0 && kept.length > 0) speakably(kept[0]!.detail)
-      const stale = new Set(batch.filter((comment) => comment.answer !== undefined && !open.has(comment.answer.ask)).map((comment) => comment.id))
-      const flipped = (board.comments ?? []).flatMap((comment): BoardComment[] => {
-        if (stale.has(comment.id) || (delivered.has(comment.id) && comment.answer !== undefined)) return []
-        return delivered.has(comment.id) ? [{ ...comment, state: "sent", sentAt: at, to: to! }] : [comment]
-      })
-      const drawn = held.withBoard(next, boardId, withComments(board, flipped, boardId))
-      sent = batch.filter((comment) => delivered.has(comment.id)).map((comment) => comment.id)
-      if (answered.size === 0) return drawn
-      const settled = new Map(answers.filter((entry) => answered.has(entry.ask)).map((entry) => [entry.ask, entry.answered]))
-      return {
-        ...drawn,
-        stations: drawn.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((session) =>
-            session.id === asker ? { ...session, asks: keptAsks(session.asks.map((ask) => settled.get(ask.id) ?? ask)) } : session,
-          ),
-        })),
-      }
+      const next = mailed(() => withMailTo(document, to, { id: mintMessageId(), from: { kind: "user" }, body: commentBatchMessage({ owner: held.owner, boardId, board, comments: batch }), createdAt: at, when: "now", meta: { delivery: "steer" } }))
+      sent = batch.map((comment) => comment.id)
+      const flipped = (board.comments ?? []).map((comment): BoardComment => (sent.includes(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment))
+      return held.withBoard(next, boardId, withComments(board, flipped, boardId))
     })
-    if (asker !== undefined && prepared.length > 0) await options.answers.redraw(asker)
-    return { sent, kept }
+    return { sent, kept: [] }
   }
 
   const reply: BoardComments["reply"] = async (input, caller, callOptions) => {

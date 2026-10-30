@@ -411,18 +411,13 @@ describe("the panel", () => {
   test("the phone's bar counts the drafts and sends; its list is the panel as a sheet", () => {
     let sent = 0
     let listed = 0
-    const answer: BoardComment = { ...draft, id: "ask-answer-ask-1", body: "Which database? → SQLite", answer: { ask: "ask:1", values: ["SQLite"] } }
-    const view = render(<CommentBar drafts={[draft, { ...draft, id: "bc-4" }, answer]} toName="Design agent" bottom={206} onSend={() => { sent += 1 }} onList={() => { listed += 1 }} />)
+    const view = render(<CommentBar drafts={[draft, { ...draft, id: "bc-4" }, { ...draft, id: "bc-5" }]} toName="Design agent" bottom={206} onSend={() => { sent += 1 }} onList={() => { listed += 1 }} />)
     const bar = view.container.querySelector("[data-comment-bar]") as HTMLElement
     expect(bar.style.bottom).toBe("206px")
-    expect(bar.textContent).toContain("1 answer · 2 comments to send · comments to Design agent")
+    expect(bar.textContent).toContain("3 comments to send · to Design agent")
     fireEvent.click(view.getByRole("button", { name: "Send drafts (3)" }))
     fireEvent.click(view.getByRole("button", { name: "Comment list" }))
     expect([sent, listed]).toEqual([1, 1])
-    view.rerender(<CommentBar drafts={[answer]} bottom={206} onSend={() => { sent += 1 }} onList={() => {}} />)
-    expect(bar.textContent).toContain("1 answer to send")
-    fireEvent.click(view.getByRole("button", { name: "Send drafts (1)" }))
-    expect(sent).toBe(2)
     view.rerender(<CommentBar drafts={[draft]} bottom={206} onSend={() => {}} onList={() => {}} />)
     expect((view.getByRole("button", { name: "Send drafts (1)" }) as HTMLButtonElement).disabled).toBe(true)
     view.rerender(<CommentBar drafts={[]} bottom={206} onSend={() => {}} onList={() => {}} />)

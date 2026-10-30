@@ -9,7 +9,7 @@ import type { CommandCenterItem, CommandCenterMode } from "../../../kit/src/inde
 import { TendApp } from "../app/App"
 import { reloadBoardPreferences } from "../boards/board-preferences"
 import { createFakeTendClient, inMemoryPageFilters, type TendBoardCommentsPort, type TendClientState, type TendPageFiltersPort, type TendSessionVerbsPort } from "../../../protocol/src/client"
-import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
+import { decodeOpenAsksListing, type OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import type { SessionAsk } from "../../../protocol/src/session-ask"
 import type { SessionAnswerAskInput } from "../../../tend/src/index"
 import { DISMISSED_WORDS, QuestionsPage } from "./QuestionsPage"
@@ -36,7 +36,7 @@ const ask = (id: string, overrides: Partial<SessionAsk> = {}): SessionAsk => ({
 
 const twoMachines = (): OpenAsksListing => ({
   hosts: [
-    { machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: [ask("ask:fixer")], board: null }] },
+    { machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: [ask("ask:fixer")] }] },
     {
       machine: "brian@dev.internal",
       local: false,
@@ -53,7 +53,6 @@ const twoMachines = (): OpenAsksListing => ({
           }),
           ask("ask:signin", { askedAt: "2026-10-26T09:10:00.000Z", raisedBy: { kind: "tend", purpose: { kind: "sign-in", machine: "brian@dev.internal", program: "codex", account: "work" } }, questions: [{ question: "Sign in to codex", options: [], answer: { kind: "secret" } }] }),
         ],
-        board: null,
       }],
     },
   ],
@@ -115,7 +114,6 @@ function Harness({ port, opened, sessions = [], probe = probeOf(), filters = inM
       onOpenSession={(id) => sessions.push(id)}
       onOpenBoard={(id) => sessions.push(`board:${id}`)}
       onRetry={() => void questions.read()}
-      onSendFrom={questions.sendFrom}
       draftOf={questions.draftOf}
       onDraft={questions.setDraft}
       commandCenter={{
@@ -157,7 +155,6 @@ function Reader({ port }: { readonly port: TendSessionVerbsPort }) {
         onOpenSession={() => {}}
         onOpenBoard={() => {}}
         onRetry={() => void questions.read()}
-        onSendFrom={() => {}}
         draftOf={questions.draftOf}
         onDraft={questions.setDraft}
         commandCenter={ignoredCommandCenter}
@@ -210,32 +207,30 @@ test("every machine's open questions stand in one list, and answering one goes t
   expect(view.getByRole("form", { name: "Fixer: Which branch?" })).toBeDefined()
 })
 
-test("a question on this machine's board drafts into that board, shows it is drafted, and sends with the board's Send", async () => {
-  const answered: string[] = []
+test("a question on a session with a board answers in one press with the answer verb, and nothing is drafted or sent on the board", async () => {
+  const answered: Array<{ id: string; input: SessionAnswerAskInput }> = []
   const calls: unknown[] = []
-  let drafted: string[] = []
-  const listing = (): OpenAsksListing => ({
-    hosts: [{ machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: [ask("ask:fixer")], board: { id: "plan", name: "Plan", drafted } }] }],
+  let open = true
+  const listing = (): OpenAsksListing => decodeOpenAsksListing({
+    hosts: [{ machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: open ? [ask("ask:fixer")] : [], board: { id: "plan", name: "Plan", drafted: [] } }] }],
     unreachable: [],
   })
   const comments: TendBoardCommentsPort = {
-    draft: async (input) => { calls.push(input); drafted = ["ask:fixer"]; return { comment: "ask-answer-ask-fixer" } },
-    send: async (input) => { calls.push(input); drafted = []; return { sent: ["ask-answer-ask-fixer"], kept: [] } },
+    draft: async (input) => { calls.push(input); return { comment: "unused" } },
+    send: async (input) => { calls.push(input); return { sent: [], kept: [] } },
     reply: async () => {},
     resolve: async () => {},
     delete: async () => {},
   }
-  const port = sessionsWith({ openAsks: async () => listing(), answerAsk: async (_id, input) => { answered.push(input.ask) } })
+  const port = sessionsWith({ openAsks: async () => listing(), answerAsk: async (id, input) => { answered.push({ id, input }); open = false } })
   const view = render(<Harness port={port} opened={[]} comments={comments} />)
   const fixer = await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
   fireEvent.click(within(fixer).getByRole("radio", { name: /main/ }))
   fireEvent.click(within(fixer).getByRole("button", { name: "Answer" }))
-  await waitFor(() => expect(within(view.getByRole("form", { name: "Fixer: Which branch?" })).getByRole("status").textContent).toBe("Drafted, send from Plan"))
-  expect(calls).toEqual([{ session: "sess-fixer", board: "plan", answer: { ask: "ask:fixer", values: ["main"] } }])
-  expect(answered).toEqual([])
-  fireEvent.click(within(view.getByRole("form", { name: "Fixer: Which branch?" })).getByRole("button", { name: "Send from Plan" }))
-  await waitFor(() => expect(calls[1]).toEqual({ session: "sess-fixer", board: "plan", to: "sess-fixer" }))
-  expect(answered).toEqual([])
+  expect(answered).toEqual([{ id: "sess-fixer", input: { ask: "ask:fixer", values: ["main"], source: { kind: "verb" } } }])
+  await waitFor(() => expect(view.queryByRole("form", { name: "Fixer: Which branch?" })).toBeNull())
+  expect(calls).toEqual([])
+  expect(view.queryByText(/Drafted, send from/)).toBeNull()
 })
 
 test("own words win over a chosen option, and a question left blank is refused before anything is sent", async () => {
@@ -298,7 +293,7 @@ test("a long field shows its preview and opens its full text on the session's ma
   const view = render(
     <Harness
       port={sessionsWith({
-        openAsks: async () => ({ hosts: [{ machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: [long], board: null }] }], unreachable: [] }),
+        openAsks: async () => ({ hosts: [{ machine: "local", local: true, sessions: [{ id: "sess-fixer", displayName: "Fixer", stationId: "workers", stationTitle: "Workers", asks: [long] }] }], unreachable: [] }),
         askOpen: async (_id, ask, field) => {
           asked.push({ ask, field })
           return { file: { machine: "local", path: "/state/files/f1.txt" } }
@@ -395,7 +390,6 @@ test("a stale surface renders its banner above the same cards", () => {
       onOpenSession={() => {}}
       onOpenBoard={() => {}}
       onRetry={() => {}}
-      onSendFrom={() => {}}
       draftOf={(row) => blankDraftOf(row.ask)}
       onDraft={() => {}}
       commandCenter={ignoredCommandCenter}
@@ -437,7 +431,6 @@ const brianListing = (): OpenAsksListing => ({
         context: "Backlog's spec worker on THE-6301 gave up after 4 tries: it was waiting on a question you never answered.",
         questions: [{ question: "What should happen to the epic?", options: [{ label: "Restore the epic", consequence: "recommended" }, { label: "Leave the epic Done", consequence: "counts as finished" }], answer: { kind: "words" } }],
       })],
-      board: null,
     }],
   }],
   unreachable: [],
@@ -487,7 +480,6 @@ test("Brian's Backlog lead card while dev-brian is out of reach names the machin
       onOpenSession={() => {}}
       onOpenBoard={() => {}}
       onRetry={() => {}}
-      onSendFrom={() => {}}
       draftOf={(row) => ({ ...blankDraftOf(row.ask), chosen: ["Restore the epic"] })}
       onDraft={() => {}}
       commandCenter={ignoredCommandCenter}
@@ -627,8 +619,8 @@ test("a filter set on Questions is still set after leaving the page and coming b
 
 const twinLeads = (): OpenAsksListing => ({
   hosts: [
-    { machine: "local", local: true, sessions: [{ id: "sess-mac-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:mac", { questions: [{ question: "Spec on the Mac?", options: [], answer: { kind: "words" } }] })], board: null }] },
-    { machine: "devbox", local: false, sessions: [{ id: "sess-devbox-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:devbox", { questions: [{ question: "Spec on the devbox?", options: [], answer: { kind: "words" } }] })], board: null }] },
+    { machine: "local", local: true, sessions: [{ id: "sess-mac-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:mac", { questions: [{ question: "Spec on the Mac?", options: [], answer: { kind: "words" } }] })] }] },
+    { machine: "devbox", local: false, sessions: [{ id: "sess-devbox-lead", displayName: "backlog lead", stationId: "backlog", stationTitle: "Backlog", asks: [ask("ask:devbox", { questions: [{ question: "Spec on the devbox?", options: [], answer: { kind: "words" } }] })] }] },
   ],
   unreachable: [],
 })

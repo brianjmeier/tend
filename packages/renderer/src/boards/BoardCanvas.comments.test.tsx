@@ -67,7 +67,7 @@ const world = (refuse?: string) => {
   const calls: Calls = { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] }
   const answer = <T,>(value: T): Promise<T> => (refuse === undefined ? Promise.resolve(value) : Promise.reject(new Error(refuse)))
   const boardComments: TendBoardCommentsPort = {
-    draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : "id" in input ? input.id : input.answer.ask }) },
+    draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : input.id }) },
     send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"], kept: [] }) },
     reply: (input) => { calls.replies.push(input); return answer(undefined) },
     resolve: (input) => { calls.resolves.push(input); return answer(undefined) },

@@ -139,10 +139,6 @@ export const askUnfolded = (ask: SessionAsk, whole: ReadonlyMap<string, string>)
 
 export const askHoldsSecret = (ask: SessionAsk): boolean => ask.questions.some((question) => question.answer.kind === "secret")
 
-/** Whether an answer to the ask may wait as a board draft: a sign-in code
- *  is never written down, so it goes at once. */
-export const askDraftable = (ask: SessionAsk): boolean => !askHoldsSecret(ask) && ask.raisedBy.kind !== "tend"
-
 export const isSignInOf = (ask: SessionAsk, purpose: Omit<SignInPurpose, "kind">): boolean =>
   ask.raisedBy.kind === "tend" &&
   ask.raisedBy.purpose.machine === purpose.machine &&

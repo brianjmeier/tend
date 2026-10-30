@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { keptBoard, keptTurn, NODE_SESSION_DISK, sessionFilesIn, type SessionDisk } from "./session-files"
-import { chmod, readdir } from "node:fs/promises"
+import { chmod, readdir, writeFile } from "node:fs/promises"
 import { join, relative } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -80,6 +80,17 @@ describe("a session's files live while the state document names them", () => {
     expect(await writer.files.closedBoard("sess-a", "plan")).toEqual(board)
     expect(await writer.files.sentTurns("sess-a")).toEqual(new Map([[sentTurnKey("look"), turn("look")]]))
     expect(await writer.files.sentTurns("sess-unknown")).toEqual(new Map())
+    await writer.close()
+  })
+
+  test("a closed board kept with an answer drafted under the old flow reads back without it, its comment drafts kept", async () => {
+    const directory = await temporary.create("tend-session-files-")
+    const writer = await open(directory)
+    await writer.change((document) => ({ document: holding([conversation("sess-a", ["plan"])])(document), keeps: [keptBoard("sess-a", "plan", board)] }))
+    const comment = { id: "bc-1", target: { shape: "notes", at: { x: 1, y: 1 } }, author: "user", body: "Look here", state: "draft", revision: 3, createdAt: "2026-10-28T16:00:00.000Z" }
+    const answer = { ...comment, id: "ask-answer-ask-1", body: "Which database? → SQLite", answer: { ask: "ask:1", values: ["SQLite"] } }
+    await writeFile(join(directory, (await filesIn(directory))[0]!), JSON.stringify({ ...board, comments: [answer, comment] }))
+    expect(await writer.files.closedBoard("sess-a", "plan")).toEqual({ ...board, comments: [comment] } as BoardRecord)
     await writer.close()
   })
 

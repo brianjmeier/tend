@@ -15,7 +15,7 @@ const row = (id: string, sessionId: string, sessionName: string, askedAt: string
     wait: waits ? { waits: true } : { waits: false, assumption: "it goes on" },
     answer: null,
   }
-  return { key: `${sessionId}\u0000${id}`, machine: "local", machineName, sessionId, sessionName, stationTitle: "Workers", ask, board: null, drafted: false }
+  return { key: `${sessionId}\u0000${id}`, machine: "local", machineName, sessionId, sessionName, stationTitle: "Workers", ask }
 }
 
 const rows: readonly OpenAskRow[] = [

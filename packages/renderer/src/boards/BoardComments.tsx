@@ -8,7 +8,7 @@ import { useDismiss } from "../../../kit/src/use-dismiss"
 import { Switch } from "../../../kit/src/view"
 import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout"
 import type { FailedMark, OutgoingMark } from "./comment-outbox"
-import { draftCountsOf, toSendWords } from "./draft-counts"
+import { toSendWords } from "./draft-counts"
 
 export type CommentNames = { session: (id: string) => string; station: (id: string) => string }
 
@@ -142,7 +142,6 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
 const OUTGOING_WHAT: Readonly<Record<OutgoingMark["kind"], string>> = {
   add: "Comment",
   rewrite: "Change",
-  answer: "Answer",
   reply: "Reply",
   send: "Send",
   resolve: "Resolve",
@@ -474,7 +473,6 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   const drafts = rows.filter((row) => row.comment.state === "draft")
   const goingRows = drafts.filter((row) => !excluded.has(row.comment.id))
   const going = goingRows.map((row) => row.comment.id)
-  const counts = draftCountsOf(goingRows.map((row) => row.comment))
   const held = drafts.length - going.length
   const open = rows.filter((row) => row.comment.state === "sent")
   const resolved = rows.filter((row) => row.comment.state === "resolved")
@@ -544,9 +542,9 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
           )}
           <div className="flex items-center justify-between gap-2">
             <span className="text-fact text-muted">
-              {drafts.length === 0 ? "Nothing to send." : going.length === 0 ? "Every draft held back." : `${toSendWords(counts)}${held === 0 ? "" : ` · ${held} held back`}`}
+              {drafts.length === 0 ? "Nothing to send." : going.length === 0 ? "Every draft held back." : `${toSendWords(going.length)}${held === 0 ? "" : ` · ${held} held back`}`}
             </span>
-            <Press kind="primary" size="sm" icon="send" label={`Send drafts (${going.length})`} disabled={(counts.comments > 0 && chosen === "") || going.length === 0} onClick={() => onSend(going)}>
+            <Press kind="primary" size="sm" icon="send" label={`Send drafts (${going.length})`} disabled={chosen === "" || going.length === 0} onClick={() => onSend(going)}>
               {`Send${going.length > 0 ? ` ${going.length}` : ""}`}
             </Press>
           </div>
@@ -567,14 +565,13 @@ export function CommentBar({ drafts, toName, bottom, onSend, onList }: {
   readonly onSend: () => void
   readonly onList: () => void
 }) {
-  const counts = draftCountsOf(drafts)
   return (
     <div data-comment-bar="" className="absolute inset-x-3 z-[6] flex h-11 items-center gap-2 rounded-card bg-surface px-3 shadow-pop" style={{ bottom }}>
       <button type="button" aria-label="Comment list" className={`m-0 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-chip border-0 bg-transparent p-0 text-left text-ui text-ink ${FOCUS_RING}`} onClick={onList}>
         <Icon name="list" size={14} className="text-muted" />
-        <span className="truncate">{toSendWords(counts)}{toName === undefined || counts.comments === 0 ? "" : ` · ${counts.answers === 0 ? "" : "comments "}to ${toName}`}</span>
+        <span className="truncate">{toSendWords(drafts.length)}{toName === undefined || drafts.length === 0 ? "" : ` · to ${toName}`}</span>
       </button>
-      <Press kind="primary" size="sm" icon="send" label={`Send drafts (${drafts.length})`} disabled={drafts.length === 0 || (counts.comments > 0 && toName === undefined)} onClick={onSend}>Send</Press>
+      <Press kind="primary" size="sm" icon="send" label={`Send drafts (${drafts.length})`} disabled={drafts.length === 0 || toName === undefined} onClick={onSend}>Send</Press>
     </div>
   )
 }

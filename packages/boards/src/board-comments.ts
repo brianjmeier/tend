@@ -20,10 +20,6 @@ export type BoardCommentTarget = {
 
 export type BoardCommentReply = { author: BoardCommentAuthor; body: string; at: string }
 
-/** What a draft of kind answer carries: the ask it answers and one value
- *  per question. Only ever a draft; sending records it on the ask. */
-export type BoardDraftAnswer = { ask: string; values: string[] }
-
 type CommentData = {
   id: string
   target: BoardCommentTarget
@@ -37,7 +33,6 @@ type CommentData = {
   resolvedAt?: string
   resolvedBy?: BoardCommentAuthor
   replies?: BoardCommentReply[]
-  answer?: BoardDraftAnswer
 }
 
 export type BoardCommentChange =
@@ -161,14 +156,6 @@ const decodeReply = (value: unknown, where: string, refuse: Refuse): BoardCommen
   }
 }
 
-const decodeAnswer = (value: unknown, where: string, refuse: Refuse): BoardDraftAnswer => {
-  if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, ["ask", "values"], [], where, refuse)
-  const values = value.values
-  if (!Array.isArray(values) || values.length === 0 || values.some((entry) => typeof entry !== "string")) refuse(`${where}.values must be a non-empty array of strings`)
-  return { ask: expectId(value.ask, `${where}.ask`, refuse), values: [...(values as string[])] }
-}
-
 const decodeChange = (value: Record<string, unknown>, where: string, refuse: Refuse): BoardCommentChange => {
   if (Object.hasOwn(value, "edited") && Object.hasOwn(value, "marked")) refuse(`${where} carries one edit or mark`)
   if (Object.hasOwn(value, "edited")) {
@@ -199,7 +186,7 @@ export const decodeBoardComment = (value: unknown, where: string, refuse: Refuse
   const change = ["edited", "marked"]
   const sent = ["sentAt", "to"]
   const resolved = ["resolvedAt", "resolvedBy"]
-  if (state === "draft") expectKeys(value, common, [...change, "answer"], where, refuse)
+  if (state === "draft") expectKeys(value, common, change, where, refuse)
   else if (state === "sent") expectKeys(value, [...common, ...sent], ["replies", ...change], where, refuse)
   else expectKeys(value, [...common, ...sent, ...resolved], ["replies", ...change], where, refuse)
   const revision = value.revision
@@ -216,7 +203,7 @@ export const decodeBoardComment = (value: unknown, where: string, refuse: Refuse
     revision,
     createdAt: expectInstant(value.createdAt, `${where}.createdAt`, refuse),
   }
-  if (state === "draft") return Object.hasOwn(value, "answer") ? { ...comment, answer: decodeAnswer(value.answer, `${where}.answer`, refuse) } : comment
+  if (state === "draft") return comment
   comment.sentAt = expectInstant(value.sentAt, `${where}.sentAt`, refuse)
   comment.to = expectId(value.to, `${where}.to`, refuse)
   if (state === "resolved") {
@@ -276,7 +263,6 @@ export const cloneBoardComment = (comment: BoardComment): BoardComment => {
   ...(comment.replies === undefined
     ? {}
     : { replies: comment.replies.map((reply) => ({ ...reply, author: cloneAuthor(reply.author) })) }),
-  ...(comment.answer === undefined ? {} : { answer: { ask: comment.answer.ask, values: [...comment.answer.values] } }),
   }
 }
 
@@ -288,14 +274,6 @@ export const withoutDraftComments = (board: BoardRecord): BoardRecord => {
   if (comments === undefined || !comments.some((comment) => comment.state === "draft")) return board
   const { comments: _all, ...rest } = board
   const kept = comments.filter((comment) => comment.state !== "draft")
-  return kept.length === 0 ? rest : { ...rest, comments: kept }
-}
-
-export const withoutAnswerDraft = (board: BoardRecord, askId: string): BoardRecord => {
-  const comments = board.comments
-  if (comments === undefined || !comments.some((comment) => comment.answer?.ask === askId)) return board
-  const { comments: _all, ...rest } = board
-  const kept = comments.filter((comment) => comment.answer?.ask !== askId)
   return kept.length === 0 ? rest : { ...rest, comments: kept }
 }
 

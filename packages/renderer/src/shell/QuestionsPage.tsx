@@ -128,7 +128,6 @@ function AskCard({
   onOpenText,
   onOpenSession,
   onOpenBoard,
-  onSendFrom,
 }: {
   readonly row: OpenAskRow
   readonly standing: AskerStanding
@@ -142,7 +141,6 @@ function AskCard({
   readonly onOpenText: (field: string) => void
   readonly onOpenSession: (sessionId: string) => void
   readonly onOpenBoard: (sessionId: string) => void
-  readonly onSendFrom: () => void
 }) {
   const { ask } = row
   const gone = standing.kind === "gone"
@@ -198,17 +196,9 @@ function AskCard({
           {refusal}
         </p>
       )}
-      {row.drafted && row.board !== null ? (
-        <div className="flex items-center gap-2">
-          <span role="status" className="text-meta text-muted">{`Drafted, send from ${row.board.name}`}</span>
-          <Press kind="primary" size="sm" icon="send" label={`Send from ${row.board.name}`} onClick={onSendFrom}>
-            Send
-          </Press>
-        </div>
-      ) : null}
       <div className="flex gap-2">
-        <Press kind={row.drafted ? "quiet" : "primary"} onClick={submit}>
-          {row.drafted ? "Change answer" : "Answer"}
+        <Press kind="primary" onClick={submit}>
+          Answer
         </Press>
         {gone && !askHoldsSecret(ask) ? (
           <Press kind="quiet" onClick={() => onAnswer(ask.questions.map(() => DISMISSED_WORDS))}>
@@ -236,7 +226,6 @@ export function QuestionsPage({
   onOpenSession,
   onOpenBoard,
   onRetry,
-  onSendFrom,
   draftOf,
   onDraft,
   commandCenter,
@@ -255,7 +244,6 @@ export function QuestionsPage({
   readonly onOpenSession: (sessionId: string) => void
   readonly onOpenBoard: (sessionId: string) => void
   readonly onRetry: () => void
-  readonly onSendFrom: (row: OpenAskRow) => void
   readonly draftOf: (row: OpenAskRow) => AskDraft
   readonly onDraft: (row: OpenAskRow, draft: AskDraft) => void
   readonly commandCenter: QuestionsCommandCenter
@@ -299,7 +287,6 @@ export function QuestionsPage({
       onOpenText={(field) => onOpenText(row, field)}
       onOpenSession={onOpenSession}
       onOpenBoard={onOpenBoard}
-      onSendFrom={() => onSendFrom(row)}
     />
   )
   return (

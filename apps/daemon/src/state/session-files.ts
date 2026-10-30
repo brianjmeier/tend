@@ -10,6 +10,7 @@ import type { DaemonLog } from "../runtime/daemon-log"
 import { countLoad } from "../runtime/main-thread-watch"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 import { everySession, type SessionRecord, type StateDocument } from "./state-document"
+import { withoutAnswerDrafts } from "./state-document-version"
 
 export const CLOSED_BOARDS_DIRECTORY = "closed-boards"
 const SENT_TURNS_DIRECTORY = "sent-turns"
@@ -160,7 +161,7 @@ export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "war
   const closedBoard: SessionFiles["closedBoard"] = async (sessionId, boardId) => {
     const path = pathOf(CLOSED_BOARDS, sessionId, boardId)
     const text = await textAt(path)
-    return text === undefined ? undefined : decodeBoard(JSON.parse(text), `The closed board at ${path}`, refuse)
+    return text === undefined ? undefined : decodeBoard(withoutAnswerDrafts(JSON.parse(text)), `The closed board at ${path}`, refuse)
   }
 
   const readSentTurns = async (sessionId: string): Promise<ReadonlyMap<string, KeptTurn>> => {

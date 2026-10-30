@@ -518,10 +518,9 @@ test("board comments: a session is served list, reply and resolve with nothing i
   expect(() => decodeTendToolInput("board.comments.draft", { ...draft, target: { ...draft.target, colour: "red" } })).toThrow(/colour/)
   expect(() => decodeTendToolInput("board.comments.draft", { ...draft, target: { shape: "page" } })).toThrow(/at/)
   expect(() => decodeTendToolInput("board.comments.list", { state: "draft" })).toThrow(/state/)
-  expect(decodeTendToolInput("board.comments.send", { board: "b" })).toEqual({ board: "b" })
-  const answer = { session: "s", board: "b", answer: { ask: "ask:1", values: ["SQLite"] } }
-  expect(decodeTendToolInput("board.comments.draft", answer)).toEqual(answer)
-  expect(() => decodeTendToolInput("board.comments.draft", { ...answer, answer: { ask: "ask:1", values: [] } })).toThrow(/values/)
+  expect(decodeTendToolInput("board.comments.send", { board: "b", to: "s" })).toEqual({ board: "b", to: "s" })
+  expect(() => decodeTendToolInput("board.comments.send", { board: "b" })).toThrow(/to/)
+  expect(() => decodeTendToolInput("board.comments.draft", { session: "s", board: "b", answer: { ask: "ask:1", values: ["SQLite"] } })).toThrow(/answer/)
 })
 
 test("the code.save description says only a program runs, through code.run, and render and check records are kept for a later lock", () => {

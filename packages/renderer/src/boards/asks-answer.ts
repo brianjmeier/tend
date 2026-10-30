@@ -4,7 +4,7 @@ import type { PageSubmitField } from "./page-bridge"
 export const ANSWER_EVERY_QUESTION = "Answer every question."
 export const QUESTION_NOT_OPEN = "That question is no longer open."
 
-export type AskSubmission = { readonly ask: string; readonly values: readonly string[]; readonly secret: boolean } | { readonly refusal: string } | null
+export type AskSubmission = { readonly ask: string; readonly values: readonly string[] } | { readonly refusal: string } | null
 
 export const askSubmissionOf = (page: { readonly id: string; readonly html: string }, form: string, fields: readonly PageSubmitField[]): AskSubmission => {
   if (page.id !== ASKS_WIDGET_SHAPE) return null
@@ -17,7 +17,7 @@ export const askSubmissionOf = (page: { readonly id: string; readonly html: stri
     if (value === undefined) return { refusal: ANSWER_EVERY_QUESTION }
     values.push(value.value)
   }
-  return { ask: form, values, secret: held.querySelector("input[type=password]") !== null }
+  return { ask: form, values }
 }
 
 export type AskOpening = { readonly ask: string; readonly field: string | null }

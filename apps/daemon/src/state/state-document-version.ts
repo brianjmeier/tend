@@ -695,6 +695,25 @@ const shellsGoHome: StateDocumentRung = {
   }),
 }
 
+export const withoutAnswerDrafts = ifRecord((board) => {
+  if (!Array.isArray(board.comments)) return board
+  const comments = board.comments.filter((comment: unknown) => !(isRecord(comment) && comment.state === "draft" && Object.hasOwn(comment, "answer")))
+  if (comments.length === board.comments.length) return board
+  const { comments: _all, ...rest } = board
+  return comments.length === 0 ? rest : { ...rest, comments }
+})
+
+const answerDraftsLeave: StateDocumentRung = {
+  summary: "answers drafted on a board leave it: Answer now answers at once, so a question answered only in a draft is open again; comment drafts stay",
+  apply: (raw) => everySession(raw, ifRecord((session) => ({
+    ...session,
+    ...mapped(session, "run", ifRecord((run) => ({
+      ...run,
+      ...mapped(run, "boards", ifRecord((boards) => Object.fromEntries(Object.entries(boards).map(([id, board]) => [id, withoutAnswerDrafts(board)])))),
+    }))),
+  }))),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -731,6 +750,7 @@ const LADDER: readonly StateDocumentRung[] = [
   namedLadders,
   defaultServesTheRest,
   shellsGoHome,
+  answerDraftsLeave,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

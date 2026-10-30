@@ -3,7 +3,6 @@ import type { TendBoardCommentsPort } from "../../../protocol/src/client"
 import { refusalOf } from "../../../kit/src/intents"
 import { SustainedAway } from "../../../protocol/src/ride-out"
 import type {
-  BoardAnswerDraft,
   BoardCommentDeleteInput,
   BoardCommentNewDraft,
   BoardCommentRewrite,
@@ -16,13 +15,12 @@ export type OutgoingPhase = { readonly phase: "going" } | { readonly phase: "fai
 
 type Add = { readonly kind: "add"; readonly input: BoardCommentNewDraft; readonly at: string; readonly revision: number }
 type Rewrite = { readonly kind: "rewrite"; readonly input: BoardCommentRewrite }
-type Answer = { readonly kind: "answer"; readonly input: BoardAnswerDraft }
 type Reply = { readonly kind: "reply"; readonly input: BoardCommentReplyInput; readonly known: number; readonly ordinal: number; readonly at: string }
 type Send = { readonly kind: "send"; readonly input: BoardCommentsSendInput & { comments: string[] }; readonly at: string }
 type Resolve = { readonly kind: "resolve"; readonly input: BoardCommentResolveInput & { resolved: boolean } }
 type Delete = { readonly kind: "delete"; readonly input: BoardCommentDeleteInput }
 
-export type OutgoingWork = Add | Rewrite | Answer | Reply | Send | Resolve | Delete
+export type OutgoingWork = Add | Rewrite | Reply | Send | Resolve | Delete
 export type Outgoing = OutgoingWork & { readonly key: string; readonly invocationId: string; readonly holder: string; readonly status: OutgoingPhase; readonly isAnswered: boolean }
 
 export type OutgoingMark = OutgoingPhase & { readonly key: string; readonly kind: OutgoingWork["kind"] }
@@ -44,7 +42,6 @@ export type OutboxWatcher = {
 export type CommentOutbox = {
   add(holder: string, input: Omit<Add["input"], "id">, revision: number, at: string): string
   rewrite(holder: string, input: Rewrite["input"]): string
-  answer(holder: string, input: Answer["input"]): Promise<void>
   reply(holder: string, input: Reply["input"], standing: readonly BoardComment[], at: string): string
   send(holder: string, input: Send["input"], at: string): Promise<readonly string[]>
   resolve(holder: string, input: Resolve["input"]): string
@@ -56,16 +53,9 @@ export type CommentOutbox = {
   subscribe(watcher: OutboxWatcher): () => void
 }
 
-const sameValues = (left: readonly string[], right: readonly string[]): boolean =>
-  left.length === right.length && left.every((value, index) => value === right[index])
-
 const isLandedIn = (work: Outgoing, comments: readonly BoardComment[]): boolean => {
   const named = (id: string) => comments.find((comment) => comment.id === id)
   if (work.kind === "add") return named(work.input.id) !== undefined
-  if (work.kind === "answer") {
-    const answer = work.input.answer
-    return comments.some((comment) => comment.state === "draft" && comment.answer?.ask === answer.ask && sameValues(comment.answer.values, answer.values))
-  }
   if (work.kind === "reply") {
     const replies = named(work.input.comment)?.replies ?? []
     return replies.slice(work.known).filter((reply) => reply.author === "user" && reply.body === work.input.body).length > work.ordinal
@@ -122,7 +112,7 @@ export const createCommentOutbox = (io: {
       status: { phase: "failed", error: refusalOf(error, "refused") },
     }))
   const answerOf = (work: Outgoing): Promise<unknown> => {
-    if (work.kind === "add" || work.kind === "rewrite" || work.kind === "answer") return io.port.draft(work.input, work.invocationId)
+    if (work.kind === "add" || work.kind === "rewrite") return io.port.draft(work.input, work.invocationId)
     if (work.kind === "reply") return io.port.reply(work.input, work.invocationId)
     if (work.kind === "send") return io.port.send(work.input, work.invocationId)
     if (work.kind === "resolve") return io.port.resolve(work.input, work.invocationId)
@@ -152,16 +142,6 @@ export const createCommentOutbox = (io: {
     add: (holder, input, revision, at) =>
       fire(holder, (key) => ({ kind: "add", input: { ...input, id: `bc-${key}` }, at, revision })),
     rewrite: (holder, input) => fire(holder, () => ({ kind: "rewrite", input })),
-    answer: async (holder, input) => {
-      const outgoing = start(holder, () => ({ kind: "answer", input }))
-      try {
-        await io.port.draft(input, outgoing.invocationId)
-        settleLanded(outgoing.key)
-      } catch (error) {
-        replace(outgoing.key, () => undefined)
-        throw error
-      }
-    },
     reply: (holder, input, standing, at) => {
       const known = standing.find((comment) => comment.id === input.comment)?.replies?.length ?? 0
       const ordinal = works.filter((work) => work.holder === holder && work.kind === "reply" && work.known === known &&
@@ -219,23 +199,13 @@ export const createCommentOutbox = (io: {
         } else if (work.kind === "rewrite") {
           comments = comments.map((comment) => (comment.id === work.input.comment ? { ...comment, body: work.input.body } : comment))
           mark(work.input.comment, work)
-        } else if (work.kind === "answer") {
-          const answer = work.input.answer
-          const drafted = comments.find((comment) => comment.answer?.ask === answer.ask)
-          if (drafted !== undefined) {
-            comments = comments.map((comment) => (comment === drafted ? { ...comment, answer: { ask: answer.ask, values: [...answer.values] } } : comment))
-            mark(drafted.id, work)
-          }
         } else if (work.kind === "reply") {
           comments = comments.map((comment) => (comment.id === work.input.comment ? { ...comment, replies: [...(comment.replies ?? []), { author: "user", body: work.input.body, at: work.at }] } : comment))
           if (!work.isAnswered) replyMarks.set(work.input.comment, [...(replyMarks.get(work.input.comment) ?? []), markOf(work)])
         } else if (work.kind === "send") {
           if (work.status.phase === "failed") sendFailure = { ...work.status, key: work.key, kind: work.kind }
-          else comments = comments.flatMap((comment): BoardComment[] => {
-            if (!work.input.comments.includes(comment.id) || comment.state !== "draft") return [comment]
-            if (comment.answer !== undefined) return []
-            return [{ ...comment, state: "sent", to: work.input.to ?? "", sentAt: work.at }]
-          })
+          else comments = comments.map((comment): BoardComment =>
+            work.input.comments.includes(comment.id) && comment.state === "draft" ? { ...comment, state: "sent", to: work.input.to, sentAt: work.at } : comment)
           for (const id of work.input.comments) mark(id, work)
         } else if (work.kind === "resolve") {
           const flipped = (comment: BoardComment): BoardComment => {

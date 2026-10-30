@@ -3533,12 +3533,10 @@ export function BoardCanvas({
   const going = goingDrafts.map((comment) => comment.id)
   const sendDrafts = (ids: readonly string[]) => {
     const to = recipientTo
-    const commenting = drafts.some((entry) => ids.includes(entry.comment.id) && entry.comment.answer === undefined)
-    const answering = drafts.some((entry) => ids.includes(entry.comment.id) && entry.comment.answer !== undefined)
-    if ((commenting && to === undefined) || ids.length === 0) return
+    if (to === undefined || ids.length === 0) return
     setSendWord(undefined)
-    outbox.send(commentHolder(), { ...commentAddress(), ...(commenting && to !== undefined ? { to } : {}), comments: [...ids] }, new Date(now).toISOString())
-      .then((sent) => setSendWord(sentWords(sent.length, commenting && to !== undefined ? sessionName(to) : undefined, answering)), () => setSendWord(undefined))
+    outbox.send(commentHolder(), { ...commentAddress(), to, comments: [...ids] }, new Date(now).toISOString())
+      .then((sent) => setSendWord(sentWords(sent.length, sessionName(to))), () => setSendWord(undefined))
   }
   const holdBack = (id: string, held: boolean) =>
     setHeldBack((standing) => {
@@ -3626,13 +3624,6 @@ export function BoardCanvas({
     }
     if ("refusal" in submission) {
       setRefusal(submission.refusal)
-      return
-    }
-    if (!submission.secret) {
-      void outbox.answer(commentHolder(current.boardId), { ...commentAddress(current.boardId), answer: { ask: submission.ask, values: [...submission.values] } }).then(
-        () => setRefusal(undefined),
-        error => setRefusal(error instanceof Error ? error.message : String(error)),
-      )
       return
     }
     void client.sessions.answerAsk(current.selector.session, { ask: submission.ask, values: [...submission.values], source: { kind: "widget", board: current.boardId, revision: current.board.revision } }).then(

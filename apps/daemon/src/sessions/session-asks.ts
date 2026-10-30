@@ -2,7 +2,6 @@ import {
   ASK_PERSON_ONLY,
   ASK_SIGNED_IN_WORDS,
   askAnswerValuesOf,
-  askDraftable,
   askHoldsSecret,
   askFolded,
   askInputOf,
@@ -16,7 +15,6 @@ import {
   type SessionAsk,
   type SessionAskInput,
 } from "../../../../packages/protocol/src/session-ask"
-import { withoutAnswerDraft } from "../../../../packages/boards/src/board-comments"
 import type { TendUploadedFile } from "../../../../packages/protocol/src/client"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionRecord } from "../state/state-document"
@@ -64,39 +62,14 @@ export const askAnswerBody = (ask: SessionAsk, values: readonly string[], answer
   ].join("\n")
 }
 
+export const ASK_SIGN_IN_ANSWERED_HERE = "A sign-in question is answered with its own Answer, never closed as answered elsewhere."
+
 export const askAnswerRequestId = (ask: SessionAsk): string => `ask-answer-${ask.id.replaceAll(":", "-")}`
-
-export const ASK_SENT_AT_ONCE = "A sign-in question is sent at once, never drafted; answer it with its own Answer."
-
-/** An answer ready to go out with the board's Send: the letter's words
- *  and the ask as it stands once delivered. */
-export type PreparedAnswer = { readonly ask: string; readonly body: string; readonly answered: SessionAsk }
-
-/** The open ask a person may draft an answer to, with the values checked. */
-export const draftableAnswer = (session: SessionRecord, askId: string, input: unknown): { readonly ask: SessionAsk; readonly values: readonly string[] } => {
-  const ask = findAsk(session, askId)
-  if (ask.answer !== null) refuse("That question is no longer open.")
-  if (!askDraftable(ask)) refuse(ASK_SENT_AT_ONCE)
-  return { ask, values: askAnswerValuesOf(ask, input, refuse) }
-}
-
-/** The session with any drafted answer to the ask taken off its boards. */
-export const withoutAnswerDraftFor = (session: SessionRecord, askId: string): SessionRecord => {
-  const run = session.run
-  if (run?.kind !== "conversation" || run.boards === undefined) return session
-  const boards = run.boards
-  const kept = Object.entries(boards).map(([id, board]) => [id, withoutAnswerDraft(board, askId)] as const)
-  if (kept.every(([id, board]) => board === boards[id])) return session
-  const next: typeof run = { ...run, boards: Object.fromEntries(kept) }
-  return { ...session, run: next } as SessionRecord
-}
 
 export type SessionAsks = {
   raise(sessionId: string, raisedBy: AskRaiser, input: SessionAskInput): Promise<SessionAsk>
   askAsAgent(sessionId: string, input: Record<string, unknown>): Promise<SessionAskAnswer>
   answer(sessionId: string, askId: string, values: unknown, by: AskAnswerer): Promise<void>
-  prepare(sessionId: string, drafts: readonly { readonly ask: string; readonly values: readonly string[] }[], at: string): Promise<readonly PreparedAnswer[]>
-  redraw(sessionId: string): Promise<void>
   close(sessionId: string, askId: string, values: readonly string[]): Promise<void>
   withdraw(sessionId: string, askId: string, by: AskRaiser, why: string, answeredElsewhere: string | null): Promise<void>
   closeBy(sessionId: string, askId: string, closer: AskCloser, why: string, answeredElsewhere: string | null): Promise<void>
@@ -175,9 +148,9 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       const ask = findAsk(session, askId)
       if (ask.answer !== null) {
         if (current.answer === null && !(sameValues(ask.answer.values, values) && sameValues(answered.answer!.values, values))) refuse("That question was already answered with other words.")
-        return withoutAnswerDraftFor(session, askId)
+        return session
       }
-      return withoutAnswerDraftFor({ ...session, asks: keptAsks(session.asks.map((candidate) => (candidate.id === askId ? answered : candidate))) }, askId)
+      return { ...session, asks: keptAsks(session.asks.map((candidate) => (candidate.id === askId ? answered : candidate))) }
     })
     await options.redraw(sessionId, false)
   }
@@ -228,7 +201,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     const reason = why.trim()
     if (reason === "") refuse("Say why the question is closed.")
     const elsewhere = answeredElsewhere?.trim() ?? ""
-    if (elsewhere !== "" && askHoldsSecret(ask)) refuse(ASK_SENT_AT_ONCE)
+    if (elsewhere !== "" && askHoldsSecret(ask)) refuse(ASK_SIGN_IN_ANSWERED_HERE)
     return { why: reason, elsewhere: elsewhere === "" ? null : elsewhere }
   }
 
@@ -289,15 +262,5 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     await record(sessionId, askId, { kind: "delivered", at: options.now() })
   }
 
-  const prepare: SessionAsks["prepare"] = async (sessionId, drafts, at) => {
-    const session = options.read(sessionId)
-    return Promise.all(drafts.map(async (draft) => {
-      const { ask: stored, values } = draftableAnswer(session, draft.ask, draft.values)
-      const ask = await unfold(stored)
-      const answered = await fold(sessionId, { ...stored, answer: { at, by: PERSON, values, delivery: { kind: "delivered", at } } })
-      return { ask: stored.id, body: askAnswerBody(ask, values, PERSON), answered }
-    }))
-  }
-
-  return { raise, askAsAgent, answer, close, withdraw, closeBy, prepare, redraw: (sessionId) => options.redraw(sessionId, false) }
+  return { raise, askAsAgent, answer, close, withdraw, closeBy }
 }

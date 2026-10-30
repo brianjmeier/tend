@@ -103,7 +103,6 @@ const openWorld = async (directory?: string): Promise<World> => {
     writer,
     instant: () => at(minute).toISOString(),
     mintMessageId: () => `msg-${minted}`,
-    answers: { prepare: async () => [], redraw: async () => undefined },
   })
   const comments: typeof daemonComments = {
     ...daemonComments,
