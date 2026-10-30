@@ -1,6 +1,6 @@
 import type { StationIo } from "./lib/station-io";
 import type { KitTimers } from "tend/kit";
-import { modelValueOf, OWN_ACCOUNT, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
+import { modelValueOf, type ActionProps, type ActionSection, type StationProps, type InferActionInput, type Tend } from "tend";
 
 import {
 	addMonitorInput,
@@ -518,7 +518,7 @@ export const createWorkersStation = (
 			goal: DRAFT_GOAL,
 			origin: originOf(ctx.caller),
 			...selection,
-			account: choice.account ?? OWN_ACCOUNT,
+			...opt("account", choice.account),
 			launchPreview: preview,
 			...opt("workspace", workspaceChoice(input.workspace)),
 			...opt("link", input.link),

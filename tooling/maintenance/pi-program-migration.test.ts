@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { createHash, randomUUID } from "node:crypto"
 
 import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
-import { encodeStateDocumentFile, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
+import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
 import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { applyOfflinePiMigration, inspectOfflinePiMigration } from "./pi-program-migration-offline"
@@ -260,7 +260,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
     expect(await readFile(join(backupDirectory, "state", "state-document.json"), "utf8")).toBe(encoded)
     expect(await readFile(join(conversations, "sess-legacy.jsonl"), "utf8")).toBe(transcript)
     expect(await readFile(oldSourcePath, "utf8")).toBe(oldGuidance)
-    const next = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now() }).document
+    const next = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
     expect(next.stations[0]!.sessions[0]!.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-legacy.jsonl") })
     expect(next.archived[0]!.session.run).toMatchObject({ program: "pi", sessionFile: join(conversations, "sess-archived.jsonl") })
     expect(next.archived[1]!.session.run).toMatchObject({ program: "devbox-pi", sessionFile: missingHistoricalPath })

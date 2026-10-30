@@ -14,7 +14,7 @@ export type EntryFingerprint = (path: string) => string | null
 
 export const SIGN_IN_CHECK_INTERVAL_MS = 30_000
 
-const SIGN_IN_ENTRIES: ReadonlySet<string> = new Set(["credentials.db", "active_config"])
+export const GOOGLE_CLOUD_SIGN_IN_ENTRIES: ReadonlySet<string> = new Set(["credentials.db", "active_config"])
 
 export const googleCloudConfigDirectory = (
   env: Readonly<Record<string, string | undefined>>,
@@ -73,6 +73,7 @@ const watchOnceThere = (
 
 export const watchSignIn = (options: {
   readonly directory: string
+  readonly entries: ReadonlySet<string>
   readonly watch: DirectoryWatch
   readonly timers: Timers
   readonly fingerprint: EntryFingerprint
@@ -80,7 +81,7 @@ export const watchSignIn = (options: {
   readonly report: Report
 }): (() => void) => {
   const unheard = reportFailure(`[tend] sign-ins under ${options.directory} cannot be heard; Sign in, Retry and waking the computer still reconnect.`, options.report)
-  const fingerprints = () => [...SIGN_IN_ENTRIES].map(entry => options.fingerprint(join(options.directory, entry)))
+  const fingerprints = () => [...options.entries].map(entry => options.fingerprint(join(options.directory, entry)))
   let seen: readonly (string | null)[] = []
   let stopped = false
   let stopWatch: () => void = () => {}
@@ -98,7 +99,7 @@ export const watchSignIn = (options: {
     const now = fingerprints()
     const changed = now.some((fingerprint, index) => fingerprint !== seen[index])
     seen = now
-    if (name === null || (SIGN_IN_ENTRIES.has(name) && changed)) options.onSignIn()
+    if (name === null || (options.entries.has(name) && changed)) options.onSignIn()
   }
   const check = () => {
     try {

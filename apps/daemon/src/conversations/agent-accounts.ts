@@ -7,6 +7,7 @@ import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
+  credentialKindOf,
   OWN_ACCOUNT,
   PROGRAM_ACCOUNTS,
   type AccountProgramId,
@@ -21,7 +22,9 @@ import { admitOperation } from "../runtime/owned-operation"
 import { reportFailure, reporterOf, type Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
+import { SIGN_IN_CHECK_INTERVAL_MS, watchSignIn, type DirectoryWatch, type EntryFingerprint } from "../machines/sign-in-watch"
 import { SCHEDULED_AT } from "./agent-availability"
+import type { ProgramStatusRun } from "./program-availability"
 
 export { OWN_ACCOUNT }
 export class SignInStillChecking extends Error {
@@ -42,6 +45,7 @@ export type AccountRecord = {
   readonly name: string
   readonly addedAt: string
   readonly availability: readonly CredentialAvailability[]
+  readonly adopted: boolean
 }
 
 export type ExhaustionEntry = Exhaustion & { readonly program: string; readonly account: string }
@@ -76,6 +80,7 @@ export type AgentAccounts = {
   schedule(program: string, name: string, availability: readonly CredentialAvailability[]): Promise<AccountRow>
   availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
   overlayOf(program: string, account?: string): AccountOverlay
+  wornAccountOf(program: string, account: string | undefined): string | undefined
   sharesThreads(program: string): boolean
   markExhausted(program: string, account: string | undefined, exhaustion: Exhaustion): Promise<void>
   clearExhausted(program: string, account: string | undefined): Promise<void>
@@ -87,6 +92,7 @@ export type AgentAccounts = {
   signInStatus(key: string): SignInStatus
   signInSettled(key: string): Promise<SignInStatus>
   onSignedIn(listener: (program: string, account: string) => void): () => void
+  onSignedOut(listener: (program: string, account: string) => void): () => void
   onSignedOutCleared(listener: (program: string, account: string) => void): () => void
   onRemoved(listener: (program: string, account: string) => void): () => void
 }
@@ -127,6 +133,20 @@ const primaryHomeOf = (kind: HomeAccounts, environment: Readonly<Record<string, 
 
 const credentialWordsOf = (kind: ProgramAccounts): string => kind.kind === "tag" ? "key tag" : "account"
 
+const isOwnChoice = (account: string | undefined): boolean => account === undefined || account === OWN_ACCOUNT
+
+const noAccountWords = (kind: HomeAccounts): string =>
+  `No ${kind.label} account is signed in on this machine, and Tend never runs ${kind.label} on the machine's own sign-in: add a ${kind.label} account in Settings › Accounts.`
+
+type StatusAnswer = "signed-in" | "signed-out" | "unknown"
+
+const UNREAD_STATUS = { exitCode: -1, stdout: "" } as const
+
+const statusAnswerOf = (kind: HomeAccounts, result: { readonly exitCode: number; readonly stdout: string }): StatusAnswer => {
+  if (kind.statusSignedOut.test(result.stdout)) return "signed-out"
+  return result.exitCode === 0 ? "signed-in" : "unknown"
+}
+
 const expectNewName = (name: string): string => {
   if (name === OWN_ACCOUNT) speakably(`"${OWN_ACCOUNT}" is your own home; it is always there and cannot be added.`)
   return STATION_ID.test(name)
@@ -154,14 +174,27 @@ const availabilityRefusal = (value: unknown): string | undefined => {
   return undefined
 }
 
+const ADOPTED_NAME = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$/
+const DEFAULT_HOME_NAME = "default"
+const EMAIL_IN_STATUS = /"email"\s*:\s*"([^"]+)"/
+
+const isAccountName = (name: unknown, adopted: unknown): boolean =>
+  typeof name === "string" && (STATION_ID.test(name) || adopted === true && ADOPTED_NAME.test(name))
+
+const adoptedNameOf = (stdout: string): string => {
+  const email = EMAIL_IN_STATUS.exec(stdout)?.[1]
+  return email !== undefined && ADOPTED_NAME.test(email) ? email : DEFAULT_HOME_NAME
+}
+
 const isAccountRecord = (value: unknown): value is AccountRecord =>
   isRecord(value) &&
   PROGRAM_ACCOUNTS.some((each) => each.program === value.program) &&
-  typeof value.name === "string" && STATION_ID.test(value.name) &&
+  isAccountName(value.name, value.adopted) &&
+  (value.adopted === undefined || typeof value.adopted === "boolean") &&
   typeof value.addedAt === "string" &&
   (value.availability === undefined || Array.isArray(value.availability) && value.availability.every((rule) => availabilityRefusal(rule) === undefined))
 
-const recordOf = (record: AccountRecord): AccountRecord => ({ ...record, availability: record.availability ?? [] })
+const recordOf = (record: AccountRecord): AccountRecord => ({ ...record, availability: record.availability ?? [], adopted: record.adopted ?? false })
 
 type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
 
@@ -208,6 +241,21 @@ const readRegistry = async (path: string): Promise<RegistryFile> => {
     if (isMissing(error)) return EMPTY_REGISTRY
     throw error
   }
+}
+
+/** The account each home program wears on this machine when a choice names
+ *  none, read from the registry before the account registry opens. */
+export const homeAccountsIn = async (stateDirectory: string, at: Date): Promise<Readonly<Partial<Record<string, readonly string[]>>>> => {
+  const registry = await readRegistry(join(stateDirectory, "accounts-v1.json"))
+  const isSignedOut = (record: AccountRecord): boolean => registry.exhaustion.some((entry) =>
+    entry.program === record.program && entry.account === record.name && entry.window === SIGNED_OUT_WINDOW &&
+    (entry.until === null || Date.parse(entry.until) > at.getTime()))
+  const signedIn: Record<string, readonly string[]> = {}
+  for (const kind of PROGRAM_ACCOUNTS) {
+    const names = kind.kind === "home" ? registry.accounts.filter((record) => record.program === kind.program && !isSignedOut(record)).map((record) => record.name) : []
+    if (names.length > 0) signedIn[kind.program] = names
+  }
+  return signedIn
 }
 
 const namesIn = async (path: string): Promise<readonly string[]> => {
@@ -291,6 +339,9 @@ export type SignInSpawn = (
 
 export const openAgentAccounts = async (options: {
   readonly spawn: SignInSpawn
+  readonly statusRun: ProgramStatusRun
+  readonly watch: DirectoryWatch
+  readonly fingerprint: EntryFingerprint
   readonly writeRegistry: (path: string, contents: string) => Promise<void>
   readonly stateDirectory: string
   readonly scope: DaemonScope
@@ -314,11 +365,18 @@ export const openAgentAccounts = async (options: {
   const signedInListeners: ((program: string, account: string) => void)[] = []
   const clearedListeners: ((program: string, account: string) => void)[] = []
   const removedListeners: ((program: string, account: string) => void)[] = []
+  const signedOutListeners: ((program: string, account: string) => void)[] = []
+  const checks = new Map<string, () => void>()
   const runs = new Map<string, SignInRun>()
   const pendingKeys = new Map<string, string>()
   const offers = new Map<string, Promise<SignInStarted>>()
 
-  const homeOf = (kind: ProgramAccounts, name: string): string => join(accountsDirectory, kind.program, name)
+  const isAdopted = (kind: ProgramAccounts, name: string): boolean =>
+    accounts.some((record) => record.program === kind.program && record.name === name && record.adopted)
+  const homeOf = (kind: HomeAccounts, name: string): string =>
+    isAdopted(kind, name) ? primaryHomeOf(kind, environment()) : join(accountsDirectory, kind.program, name)
+  const homeEnvOf = (kind: HomeAccounts, name: string): AccountOverlay =>
+    isAdopted(kind, name) ? EMPTY_OVERLAY : { [kind.homeVariable]: homeOf(kind, name) }
   const accountKeyOf = (kind: ProgramAccounts, name: string): string => `${kind.program}/${name}`
 
   const serially = <T>(work: () => Promise<T>): Promise<T> => {
@@ -380,10 +438,11 @@ export const openAgentAccounts = async (options: {
   }
 
   const list = async (): Promise<readonly AccountRow[]> => {
+    await adoptDefaultHomes()
     const at = now()
     const rows: AccountRow[] = []
     for (const kind of PROGRAM_ACCOUNTS) {
-      rows.push(await rowOf(kind, OWN_ACCOUNT, at))
+      if (kind.kind === "tag") rows.push(await rowOf(kind, OWN_ACCOUNT, at))
       for (const record of accounts.filter((candidate) => candidate.program === kind.program)) {
         rows.push(await rowOf(kind, record.name, at))
       }
@@ -403,12 +462,13 @@ export const openAgentAccounts = async (options: {
       await createShadowHome(kind, home)
     }
     try {
-      await commit({ accounts: [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [] }] })
+      await commit({ accounts: [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [], adopted: false }] })
     } catch (error) {
       if (home !== undefined) await rm(home, { recursive: true, force: true }).catch(reportFailure(`[tend] the folder of the unsaved account ${kind.program}/${name} could not be removed:`, report))
       throw error
     }
     revision += 1
+    if (kind.kind === "home") startChecking(kind, name)
     return rowOf(kind, name, now())
   })
 
@@ -419,12 +479,14 @@ export const openAgentAccounts = async (options: {
     await stopPending(kind, name, "The account was removed.")
     await serially(async () => {
       expectRecord(kind, name)
+      const keepsHome = kind.kind === "tag" || isAdopted(kind, name)
       await commit({
         accounts: accounts.filter((record) => !isAccount(record, kind, name)),
         exhaustion: exhaustion.filter((entry) => !(entry.program === kind.program && entry.account === name)),
       })
       revision += 1
-      if (kind.kind === "home") await rm(homeOf(kind, name), { recursive: true, force: true })
+      stopChecking(kind, name)
+      if (!keepsHome) await rm(join(accountsDirectory, kind.program, name), { recursive: true, force: true })
       for (const listener of removedListeners) listener(kind.program, name)
     })
   }
@@ -443,11 +505,26 @@ export const openAgentAccounts = async (options: {
     return rowOf(kind, name, now())
   })
 
-  const overlayOf = (program: string, account?: string): AccountOverlay => {
-    if (account === undefined || account === OWN_ACCOUNT) return EMPTY_OVERLAY
+  const isSignedOut = (program: string, name: string, at: Date): boolean =>
+    exhaustion.some((entry) => entry.program === program && entry.account === name && entry.window === SIGNED_OUT_WINDOW && isActive(entry, at))
+
+  const wornAccountOf = (program: string, account: string | undefined): string | undefined => {
     const kind = accountsOf(program)
-    expectRecord(kind, account)
-    return kind.kind === "tag" ? { [kind.tagVariable]: account } : { [kind.homeVariable]: homeOf(kind, account) }
+    if (kind.kind === "tag" || !isOwnChoice(account)) return account
+    const at = now()
+    return accounts.find((record) => record.program === kind.program && !isSignedOut(kind.program, record.name, at))?.name
+  }
+
+  const overlayOf = (program: string, account?: string): AccountOverlay => {
+    const kind = accountsOf(program)
+    if (kind.kind === "tag") {
+      if (isOwnChoice(account)) return EMPTY_OVERLAY
+      expectRecord(kind, account!)
+      return { [kind.tagVariable]: account! }
+    }
+    const worn = wornAccountOf(program, account) ?? speakably(noAccountWords(kind))
+    expectRecord(kind, worn)
+    return homeEnvOf(kind, worn)
   }
 
   const sharesThreads = (program: string): boolean =>
@@ -471,8 +548,10 @@ export const openAgentAccounts = async (options: {
       if (wasSignedOut) for (const listener of clearedListeners) listener(program, name)
     })
 
-  const has = (program: string, account: string | undefined): boolean =>
-    account === undefined || account === OWN_ACCOUNT || accounts.some((record) => record.program === program && record.name === account)
+  const has = (program: string, account: string | undefined): boolean => {
+    if (credentialKindOf(program) === "home" && isOwnChoice(account)) return wornAccountOf(program, account) !== undefined
+    return isOwnChoice(account) || accounts.some((record) => record.program === program && record.name === account)
+  }
 
   const isExhausted = (program: string, account: string | undefined): boolean =>
     exhaustedEntry(program, account, now()) !== undefined
@@ -489,7 +568,7 @@ export const openAgentAccounts = async (options: {
   const startSignIn = (kind: HomeAccounts, name: string, executable: string): { run: SignInRun; offered: Promise<Offer> } => {
     const work = options.scope.child()
     const child = options.spawn([executable, ...kind.signIn.slice(1)], {
-      env: name === OWN_ACCOUNT ? { ...environment() } : { ...environment(), [kind.homeVariable]: homeOf(kind, name) },
+      env: { ...environment(), ...homeEnvOf(kind, name) },
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
@@ -549,13 +628,7 @@ export const openAgentAccounts = async (options: {
       (error: unknown): SignInStatus => ({ state: "failed", detail: redactedSignInOutput(messageOf(error), answered) }),
     )
     const settled = ended.then(async (status) => {
-      if (status.state !== "signed-in") return status
-      try {
-        await clearExhausted(kind.program, name)
-        for (const listener of signedInListeners) listener(kind.program, name)
-      } catch (error) {
-        report(`[tend] the ${kind.label} sign-in for "${name}" could not release its held conversations:`, messageOf(error))
-      }
+      if (status.state === "signed-in") await heardSignedIn(kind, name)
       return status
     })
     const run: SignInRun = {
@@ -596,8 +669,8 @@ export const openAgentAccounts = async (options: {
   const beginSignIn = async (program: string, name: string): Promise<SignInStarted> => {
     const kind = homeAccountsOf(program)
     const [command] = kind.signIn
-    if (name === OWN_ACCOUNT && kind.program !== "claude-code") speakably(`Sign in to your own home with ${command} itself; Tend signs in only the accounts it added.`)
-    if (name !== OWN_ACCOUNT) expectRecord(kind, name)
+    if (name === OWN_ACCOUNT) speakably(`Tend signs in only the accounts it added, never your own home: add a ${kind.label} account in Settings › Accounts.`)
+    expectRecord(kind, name)
     if (!options.scope.accepting) speakably(CLOSED_MESSAGE)
     const executable = Bun.which(command, { PATH: environment().PATH ?? "" }) ??
       speakably(`${kind.label} is not installed on this machine.`)
@@ -640,12 +713,111 @@ export const openAgentAccounts = async (options: {
 
   const signInSettled = (key: string): Promise<SignInStatus> => runOf(key).settled
 
+  const heardSignedIn = async (kind: HomeAccounts, name: string): Promise<void> => {
+    try {
+      await clearExhausted(kind.program, name)
+      for (const listener of signedInListeners) listener(kind.program, name)
+    } catch (error) {
+      report(`[tend] the ${kind.label} sign-in for "${name}" could not release its held conversations:`, messageOf(error))
+    }
+  }
+
+  const heardSignedOut = async (kind: HomeAccounts, name: string): Promise<void> => {
+    if (isSignedOut(kind.program, name, now())) return
+    await markExhausted(kind.program, name, { window: SIGNED_OUT_WINDOW, until: null })
+    for (const listener of signedOutListeners) listener(kind.program, name)
+  }
+
+  const statusOf = async (kind: HomeAccounts, name: string): Promise<StatusAnswer> => {
+    const [command, ...args] = kind.status
+    const executable = Bun.which(command, { PATH: environment().PATH ?? "" })
+    if (executable === null) return "unknown"
+    return statusAnswerOf(kind, await statusRunIn(kind, executable, args, homeEnvOf(kind, name)))
+  }
+
+  const statusRunIn = async (kind: HomeAccounts, executable: string, args: readonly string[], home: AccountOverlay): Promise<{ readonly exitCode: number; readonly stdout: string }> => {
+    const env = Object.fromEntries(Object.entries({ ...environment(), ...home }).filter((entry): entry is [string, string] => entry[1] !== undefined))
+    return options.statusRun([executable, ...args], { env, cwd: options.stateDirectory }).catch(() => UNREAD_STATUS)
+  }
+
+  const adoptionTried = new Map<string, number>()
+
+  const adoptDefaultHome = async (kind: HomeAccounts): Promise<void> => {
+    if (accounts.some((record) => record.program === kind.program)) return
+    const tried = adoptionTried.get(kind.program)
+    if (tried !== undefined && now().getTime() - tried < SIGN_IN_CHECK_INTERVAL_MS) return
+    adoptionTried.set(kind.program, now().getTime())
+    const [command, ...args] = kind.status
+    const executable = Bun.which(command, { PATH: environment().PATH ?? "" })
+    if (executable === null) return
+    const result = await statusRunIn(kind, executable, args, EMPTY_OVERLAY)
+    if (statusAnswerOf(kind, result) !== "signed-in") return
+    const name = adoptedNameOf(result.stdout)
+    await serially(async () => {
+      if (accounts.some((record) => record.program === kind.program)) return
+      const moved = exhaustion.map((entry) => entry.program === kind.program && entry.account === OWN_ACCOUNT ? { ...entry, account: name } : entry)
+      await commit({ accounts: [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [], adopted: true }], exhaustion: moved })
+      revision += 1
+      startChecking(kind, name)
+    })
+  }
+
+  const adoptDefaultHomes = async (): Promise<void> => {
+    for (const kind of PROGRAM_ACCOUNTS) if (kind.kind === "home") await adoptDefaultHome(kind)
+  }
+
+  const checkSignIn = async (kind: HomeAccounts, name: string): Promise<void> => {
+    if (!accounts.some((record) => isAccount(record, kind, name)) || pendingKeys.has(accountKeyOf(kind, name))) return
+    const answer = await statusOf(kind, name)
+    if (!checks.has(accountKeyOf(kind, name))) return
+    if (answer === "signed-out") await heardSignedOut(kind, name)
+    if (answer === "signed-in" && isSignedOut(kind.program, name, now())) await heardSignedIn(kind, name)
+  }
+
+  const startChecking = (kind: HomeAccounts, name: string): void => {
+    const key = accountKeyOf(kind, name)
+    if (checks.has(key)) return
+    const failed = reportFailure(`[tend] the ${kind.label} sign-in of "${name}" could not be checked:`, report)
+    const check = (): void => { void checkSignIn(kind, name).catch(failed) }
+    let next: unknown = null
+    const tick = (): void => {
+      check()
+      next = timers.setTimeout(tick, SIGN_IN_CHECK_INTERVAL_MS)
+    }
+    const stopWatch = watchSignIn({
+      directory: homeOf(kind, name),
+      entries: new Set([kind.credentialFile]),
+      watch: options.watch,
+      timers,
+      fingerprint: options.fingerprint,
+      onSignIn: check,
+      report,
+    })
+    checks.set(key, () => {
+      timers.clearTimeout(next)
+      stopWatch()
+    })
+    tick()
+  }
+
+  const stopChecking = (kind: ProgramAccounts, name: string): void => {
+    const key = accountKeyOf(kind, name)
+    checks.get(key)?.()
+    checks.delete(key)
+  }
+
   for (const kind of PROGRAM_ACCOUNTS) {
     if (kind.kind !== "home") continue
     for (const name of await namesIn(join(accountsDirectory, kind.program))) {
-      if (!has(kind.program, name)) report(`[tend] account folder without a record: ${kind.program}/${name}; re-add it`)
+      if (!accounts.some((record) => isAccount(record, kind, name))) report(`[tend] account folder without a record: ${kind.program}/${name}; re-add it`)
     }
+    for (const record of accounts.filter((candidate) => candidate.program === kind.program)) startChecking(kind, record.name)
   }
+  await adoptDefaultHomes()
+  options.scope.own(() => {
+    for (const stop of checks.values()) stop()
+    checks.clear()
+  })
 
   return {
     list,
@@ -656,6 +828,7 @@ export const openAgentAccounts = async (options: {
     schedule,
     availabilityOf,
     overlayOf,
+    wornAccountOf,
     sharesThreads,
     markExhausted,
     clearExhausted,
@@ -673,6 +846,10 @@ export const openAgentAccounts = async (options: {
     onSignedOutCleared: (listener) => {
       clearedListeners.push(listener)
       return () => { clearedListeners.splice(clearedListeners.indexOf(listener), 1) }
+    },
+    onSignedOut: (listener) => {
+      signedOutListeners.push(listener)
+      return () => { signedOutListeners.splice(signedOutListeners.indexOf(listener), 1) }
     },
     onSignedIn: (listener) => {
       signedInListeners.push(listener)

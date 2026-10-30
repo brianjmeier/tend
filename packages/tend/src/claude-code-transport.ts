@@ -417,6 +417,7 @@ export type ClaudeMemo = {
   readonly parts: Readonly<Record<string, OpenPart>>
   readonly tools: Readonly<Record<string, string>>
   readonly compacted: boolean
+  readonly signedOut: boolean
   readonly statusLine: string | null
   readonly tasks: readonly string[]
   readonly spent?: UsageLimit
@@ -443,6 +444,7 @@ export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   parts: {},
   tools: {},
   compacted: false,
+  signedOut: false,
   statusLine: null,
   tasks: [],
   facts: {},
@@ -962,6 +964,10 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
 
 const SIGNED_OUT_TEXT_AT_MOST = 120
 
+const EXPIRED_SIGN_IN = /\bNot logged in\b|\bLogin expired\b|\bOAuth (?:access )?token (?:has )?(?:been )?(?:revoked|expired)\b|\bOAuth session expired\b|\bAuthentication required · Sign in again\b|\bInvalid bearer token\b/
+
+const isExpiredSignIn = (text: string): boolean => EXPIRED_SIGN_IN.test(text)
+
 const signedOutLimitOf = (text: string): UsageLimit => {
   const limit = usageLimitOf("Claude Code", SIGNED_OUT_WINDOW, { resetsAtSeconds: undefined, utilization: undefined, exhausted: true })
   const own = text.trim()
@@ -978,7 +984,10 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
   if (frame.is_api_error_message === true || typeof frame.error === "string") {
     const text = textOf(message.content) || stringOf(frame.error) || "Claude Code reported an error."
     events.push({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "system" }], ...at(frame), detail: frame }, ...cursorOf(frame) })
-    if (frame.error === "authentication_failed") events.push({ kind: "limit", limit: signedOutLimitOf(text), isTurnRefused: true })
+    if (frame.error === "authentication_failed" || isExpiredSignIn(text)) {
+      events.push({ kind: "limit", limit: signedOutLimitOf(text), isTurnRefused: true })
+      next = { ...next, signedOut: true }
+    }
     if (frame.error === "rate_limit") {
       const spent = { ...(next.spent ?? UNNAMED_SPENT_LIMIT), ...limitWordsOf(text) }
       events.push({ kind: "limit", limit: spent, isTurnRefused: true })
@@ -1037,6 +1046,7 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
     ...rest,
     status: "idle",
     busy: undefined,
+    signedOut: false,
     parts: {},
     facts: { ...memo.facts, windows, ...(cost === undefined ? {} : { cost }) },
   }
@@ -1046,6 +1056,7 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
     const errors = Array.isArray(frame.errors) ? frame.errors.filter((error): error is string => typeof error === "string") : []
     const text = errors.length > 0 ? errors.join("\n") : stringOf(frame.result) || `Claude Code stopped: ${stringOf(frame.subtype) ?? "error"}.`
     events.push({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "error" }], detail: frame }, ...cursorOf(frame) })
+    if (!memo.signedOut && isExpiredSignIn(text)) events.push({ kind: "limit", limit: signedOutLimitOf(text), isTurnRefused: true })
   }
   events.push(statusEvent(next), { kind: "settled", ...cursorOf(frame) }, chipsOf(next))
   return { events, memo: next }

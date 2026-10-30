@@ -42,7 +42,7 @@ const mount = (over: { readonly phone?: boolean; readonly onSortStations?: (stat
     <Sidebar
       sections={stations()}
       activeTab={null}
-      machines={1} questions={{ open: 0, waiting: 0 }}
+      machines={1} signIn={null} questions={{ open: 0, waiting: 0 }}
       openMenu={null}
       phone={over.phone === true}
       {...(over.onSortStations === undefined ? {} : { onSortStations: over.onSortStations })}

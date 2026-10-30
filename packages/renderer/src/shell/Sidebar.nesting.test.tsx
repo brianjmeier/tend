@@ -26,7 +26,7 @@ for (const phone of [false, true]) {
     ] },
    ] }],
   }
-  const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} phone={phone} handlers={handlers} />)
+  const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} phone={phone} handlers={handlers} />)
   const grandchild = view.getByText("Grandchild")
   expect(grandchild.closest("[data-sidebar-depth]")?.getAttribute("data-sidebar-depth")).toBe("2")
   expect(grandchild.closest("[data-sidebar-depth]")?.classList.contains("ml-3")).toBe(true)
@@ -77,7 +77,7 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
     hidden: 0, add: true, frame: null, reach: null, open: true, expanded: false,
     rows: [{ tab: "d:workers/session:b2", name: "Other builder", state: "working", sessionId: "b2" }],
   }
-  const view = render(<Sidebar sections={[backlog, workers]} activeTab={null} machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} phone={false} handlers={handlers} />)
+  const view = render(<Sidebar sections={[backlog, workers]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} phone={false} handlers={handlers} />)
   const backlogHeader = view.container.querySelector("[data-sidebar-section='backlog']")!
   expect(backlogHeader.querySelector("[data-section-needs-you]")?.getAttribute("data-section-needs-you")).toBe("2")
   expect(backlogHeader.querySelector("[data-section-needs-you]")?.textContent).toContain("2")
@@ -106,7 +106,7 @@ test("an owned station's idle child has no dot beside its connector and folds wi
       { tab: "build", name: "idle · Build", state: "idle" },
     ] }],
   }
-  const view = render(<Sidebar sections={[workers]} activeTab={null} machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
+  const view = render(<Sidebar sections={[workers]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
   const idle = view.getByText("idle · Build")
   expect(idle.closest("[data-sidebar-depth]")?.getAttribute("data-sidebar-depth")).toBe("1")
   const idleRow = idle.closest("[role=button]")!
@@ -137,13 +137,13 @@ test("a folded row keeps the path to the open worker, and opening a row scrolls 
       { tab: "d:custom/b", name: "Other child", state: "working" },
     ] }],
   }
-  const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
+  const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
   const open = view.getByText("Open child").closest("[role='button']") as HTMLElement
   const scrolled: string[] = []
   open.scrollIntoView = () => {
     scrolled.push("Open child")
   }
-  view.rerender(<Sidebar sections={[section]} activeTab="d:custom/a" machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
+  view.rerender(<Sidebar sections={[section]} activeTab="d:custom/a" machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
   expect(scrolled).toEqual(["Open child"])
   const parent = view.getByText("Parent").closest("[data-sidebar-depth]") as HTMLElement
   fireEvent.click(within(parent).getAllByRole("button", { name: "Fold" })[0]!)
@@ -167,7 +167,7 @@ test("a folded row shows only the path down to the open row, not the rest under 
       { tab: "d:custom/lead", name: "Lead", state: "working" },
     ] }],
   }
-  const view = render(<Sidebar sections={[section]} activeTab="d:custom/pr" machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
+  const view = render(<Sidebar sections={[section]} activeTab="d:custom/pr" machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlers} />)
   const project = view.getByText("Project").closest("[data-sidebar-depth]") as HTMLElement
   fireEvent.click(within(project).getAllByRole("button", { name: "Fold" })[0]!)
   expect(view.getByText("Open PR")).toBeTruthy()

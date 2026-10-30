@@ -207,9 +207,9 @@ const AGENT_HOST: AgentPolicyHost = {
   handoff: "compact-on-target",
   stations: [{ stationId: "workers", title: "Workers", declared: "claude-code", programs: [program("claude-code", "Claude Code"), program("codex", "Codex")], pinnable: [] }],
   accounts: [
-    { program: "claude-code", name: "own", state: "own", exhausted: { window: "signed_out", until: null } },
+    { program: "claude-code", name: "home", state: "unknown", exhausted: { window: "signed_out", until: null } },
     { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
-    { program: "codex", name: "own", state: "own", exhausted: { window: "usage", until: null } },
+    { program: "codex", name: "personal", state: "signed-in", exhausted: { window: "usage", until: null } },
   ],
 }
 
@@ -227,12 +227,11 @@ test("each machine's sign-in accounts stand under it beside its credentials, per
   expect(within(work).getByText(/^five-hour window · frees /)).toBeDefined()
   expect(view.container.textContent).not.toContain("five_hour")
   const codex = view.getByRole("region", { name: "Codex accounts" })
-  expect(within(codex.querySelector('[data-account-row="codex/own"]') as HTMLElement).getByText("usage limit · checking until it answers")).toBeDefined()
-  const own = claude.querySelector('[data-account-row="claude-code/own"]') as HTMLElement
-  expect(within(own).getByRole("button", { name: "Sign in" })).toBeDefined()
-  expect(within(own).queryByRole("button", { name: /Remove/ })).toBeNull()
-  expect(own.textContent).toContain("Signed out · until you sign in")
-  expect(own.textContent).not.toContain("frees")
+  expect(within(codex.querySelector('[data-account-row="codex/personal"]') as HTMLElement).getByText("usage limit · checking until it answers")).toBeDefined()
+  const home = claude.querySelector('[data-account-row="claude-code/home"]') as HTMLElement
+  expect(within(home).getByRole("button", { name: "Sign in" })).toBeDefined()
+  expect(home.textContent).toContain("Signed out · until you sign in")
+  expect(home.textContent).not.toContain("frees")
 })
 
 test("a machine with sign-ins but no declared credential still stands", async () => {

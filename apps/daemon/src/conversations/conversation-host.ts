@@ -179,7 +179,7 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { SIGNED_OUT_WINDOW } from "../../../../packages/tend/src/handle"
-import { OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
+import { isHomeProgram, OWN_ACCOUNT, type CredentialAvailability } from "../../../../packages/tend/src/program-accounts"
 import type { AskWait } from "../../../../packages/protocol/src/session-ask"
 import { freeAt } from "./agent-availability"
 import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, stationLadderNamed, stationLadderOf, type ExhaustionLedger } from "./agent-policy"
@@ -912,11 +912,13 @@ const wearOf = (configured: ConversationConfigured): AgentWear => ({
 
 export type AccountHomes = {
   overlayOf(program: string, account?: string): Readonly<Record<string, string>>
+  wornAccountOf(program: string, account: string | undefined): string | undefined
 }
 
 const NO_ACCOUNTS: AccountHomes = Object.freeze({
   overlayOf: (_program: string, account?: string) =>
     account === undefined ? {} : speakably(`This daemon keeps no agent accounts, so "${account}" cannot be worn.`),
+  wornAccountOf: (_program: string, account: string | undefined) => account,
 })
 
 const wornChanges = (configured: ConversationConfigured): ConversationSettingChange[] => [
@@ -1259,7 +1261,7 @@ const mapConversationRecord = (
   return { document: next, changed }
 }
 
-const boundedStatusRun = (timers: Timers): ProgramStatusRun => async (argv, { env, cwd }) => {
+export const boundedStatusRun = (timers: Timers): ProgramStatusRun => async (argv, { env, cwd }) => {
   try {
     return await createVersionProbeRunner({ timers, environment: env, cwd }).run(argv)
   } catch (failure) {
@@ -1334,6 +1336,14 @@ export const createConversationHost = (options: {
     program: string,
     configured: ConversationConfigured | undefined,
   ): Readonly<Record<string, string>> => Object.freeze({ ...inherited, ...accounts.overlayOf(program, configured?.account) })
+
+  const namedAccountOf = (program: string, account: string | undefined): string | undefined =>
+    isHomeProgram(program) ? accounts.wornAccountOf(program, account) ?? account : account
+
+  const wornRungOf = (rung: AgentChoice): AgentChoice => {
+    const account = namedAccountOf(rung.program, rung.account)
+    return account === undefined ? rung : { ...rung, account }
+  }
 
   const running = new Map<string, Running>()
   let updateLease: { id: string; committed: boolean } | undefined
@@ -2406,10 +2416,11 @@ export const createConversationHost = (options: {
     }
     const transport = expectConversationTransport(input.program.transport, `The agent program "${input.program.id}"`)
     remember(input.program)
+    const spawnAccount = namedAccountOf(input.program.id, input.account)
     const configured: ConversationConfigured = {
       ...(input.model === undefined ? {} : { model: input.model }),
       ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
-      ...(input.account === undefined ? {} : { account: input.account }),
+      ...(spawnAccount === undefined ? {} : { account: spawnAccount }),
     }
     const displayName = input.displayName
     const subtitle = input.subtitle
@@ -4219,14 +4230,16 @@ export const createConversationHost = (options: {
         speakably(`The session "${id}" is not a conversation.`)
       }
       const isStopLatched = running.get(id)?.isStopLatched === true
-      const standingAccount = accountNamed(found.session.run.configured?.account)
+      const standingAccount = accountNamed(namedAccountOf(found.session.run.program, found.session.run.configured?.account))
       const isSameProgram = found.session.run.program === program.id
       const restarts = options?.restart === true
       const keepsProgram = options?.rewind !== undefined || restarts
       if (options?.rewind !== undefined && !isSameProgram) speakably("The conversation's program changed before its earlier message could be prepared; edit it again.")
       if (restarts && !isSameProgram) speakably("The conversation's program changed before it could start over; start it over again.")
-      const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(options?.account)
-      let launchConfigured: ConversationConfigured = keepsProgram ? { ...found.session.run.configured } : {
+      const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(namedAccountOf(program.id, options?.account))
+      const wornBefore = found.session.run.configured
+      const standingNamed = namedAccountOf(program.id, wornBefore?.account)
+      let launchConfigured: ConversationConfigured = keepsProgram ? { ...wornBefore, ...(standingNamed === undefined ? {} : { account: standingNamed }) } : {
         ...(options?.targetModel === undefined ? {} : { model: modelOfValue(options.targetModel.value) }),
         ...(options?.effort === undefined ? {} : { thinkingLevel: options.effort }),
         ...(account === undefined ? {} : { account }),
@@ -4923,7 +4936,8 @@ export const createConversationHost = (options: {
     const agents = writer.current().agents
     const walked = homeLadderOf({ pinned: run?.pinned?.ladder, station: stationLadderNamed(agents, stationId, agentPolicy.fenceOf(stationId))?.name, ladders: agents?.ladders ?? {} })
     if (walked === undefined) return undefined
-    return { name: walked.name, rungs: walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung)), rules: walked.ladder.rules }
+    const rungs = walked.ladder.rungs.filter(rung => isRungAllowed(agentPolicy, stationId, rung)).map(wornRungOf)
+    return { name: walked.name, rungs, rules: walked.ladder.rules }
   }
 
   const decisionOf = (agentPolicy: ConversationPolicy, ladder: Walk, run: ConversationRunRecord, event: RoutingEvent): Decision =>

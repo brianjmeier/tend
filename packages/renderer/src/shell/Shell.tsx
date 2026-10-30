@@ -194,6 +194,7 @@ import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
 import { asksKeyOf, openAskCountsOf, useOpenAsks } from "./use-open-asks"
 import { AskNotices } from "./AskNotices"
+import { useSignedOutAccount } from "./signed-out-accounts"
 import { browserWindowFocus, getAskNotifierPort } from "../platform/ask-notifier"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
@@ -814,6 +815,8 @@ export function Shell({
     })
   }
   const readAsks = useCallback(() => client.sessions.openAsks(), [client])
+  const readAgentPolicy = useCallback(() => client.agents.policy(), [client])
+  const isAccountSignedOut = useSignedOutAccount(readAgentPolicy, asksKeyOf(snapshot), state.status === "ready", timers)
   const asksInView = new Set([
     ...visibleTabs().flatMap((tabId) => sessionOfTab(tabId) ?? []),
     ...[...sessionsById.keys()].filter(sessionInWindow),
@@ -2100,6 +2103,7 @@ export function Shell({
           peeking={peeking}
           opening={phoneOpening}
           machines={machines}
+          signIn={isAccountSignedOut ? () => openSettingsAt("credentials") : null}
           questions={openAskCountsOf(snapshot)}
           openMenu={sectionMenu?.stationId ?? null}
           {...(preferences.sidebarWidth === undefined ? {} : { width: preferences.sidebarWidth })}

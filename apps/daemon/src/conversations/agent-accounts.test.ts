@@ -6,6 +6,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { launchEnvironmentOf } from "../runtime/launch-environment"
 import {
   openAgentAccounts,
+  homeAccountsIn,
   CHECKING_START_OVER_MS,
   redactedSignInOutput,
   SIGN_IN_DEADLINE_MS,
@@ -19,6 +20,8 @@ import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { writeOwnerFile } from "../state/owner-file"
 import type { Report } from "../runtime/report"
+import type { ProgramStatusRun } from "./program-availability"
+import { SIGN_IN_CHECK_INTERVAL_MS, type DirectoryWatch, type EntryFingerprint } from "../machines/sign-in-watch"
 
 const temporary = temporaryDirectories()
 
@@ -84,8 +87,15 @@ const OPENED = testClock({ startsAt: 0 })
 
 const ownerWrite = (path: string, contents: string): Promise<void> => writeOwnerFile(path, contents, 0o600)
 
-const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn; writeRegistry?: (path: string, contents: string) => Promise<void>; report?: Report } = {}): Promise<AgentAccounts> =>
+const UNANSWERED: ProgramStatusRun = async () => ({ exitCode: 2, stdout: "", stderr: "" })
+const NO_WATCH: DirectoryWatch = () => () => {}
+const NO_FINGERPRINT: EntryFingerprint = () => null
+
+const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; path?: string; clock?: Pick<Clock, "now">; spawn?: SignInSpawn; writeRegistry?: (path: string, contents: string) => Promise<void>; report?: Report; statusRun?: ProgramStatusRun; watch?: DirectoryWatch; fingerprint?: EntryFingerprint } = {}): Promise<AgentAccounts> =>
   openAgentAccounts({
+    statusRun: options.statusRun ?? UNANSWERED,
+    watch: options.watch ?? NO_WATCH,
+    fingerprint: options.fingerprint ?? NO_FINGERPRINT,
     spawn: options.spawn ?? ((argv, options) => Bun.spawn(argv, options)),
     writeRegistry: options.writeRegistry ?? ownerWrite,
     ...(options.report === undefined ? {} : { report: options.report }),
@@ -103,14 +113,12 @@ const open = (options: { extra?: Record<string, string>; timers?: ManualTimers; 
   })
 
 describe("the account registry", () => {
-  test("lists each program's own home first, and never lets it be removed", async () => {
+  test("lists only the homes Tend added for Claude Code and Codex, keeps Pi's own sign-in, and never lets own be added or removed", async () => {
     const accounts = await open()
     await accounts.add("claude-code", "work")
 
     expect(await accounts.list()).toEqual([
-      { program: "claude-code", name: "own", state: "own", availability: [] },
       { program: "claude-code", name: "work", state: "signed-out", availability: [] },
-      { program: "codex", name: "own", state: "own", availability: [] },
       { program: "pi", name: "own", state: "own", availability: [] },
     ])
     await expect(accounts.remove("claude-code", "own")).rejects.toThrow("cannot be removed")
@@ -134,7 +142,7 @@ describe("the account registry", () => {
     const reopened = await open()
 
     expect((await reopened.list()).map((row) => `${row.program}/${row.name}`)).toEqual([
-      "claude-code/own", "claude-code/work", "codex/own", "codex/personal", "pi/own",
+      "claude-code/work", "codex/personal", "pi/own",
     ])
     expect((await stat(join(stateDirectory, "accounts-v1.json"))).mode & 0o777).toBe(0o600)
     expect((await stat(join(stateDirectory, "accounts", "codex", "personal"))).mode & 0o777).toBe(0o700)
@@ -200,13 +208,15 @@ describe("the account registry", () => {
 })
 
 describe("the env overlay", () => {
-  test("is empty for the own home and names the account's home otherwise", async () => {
+  test("names the account's home, and a Claude Code or Codex choice naming no account or own wears the first added one", async () => {
     const accounts = await open()
     await accounts.add("claude-code", "work")
     await accounts.add("codex", "work")
 
-    expect(accounts.overlayOf("claude-code")).toEqual({})
+    expect(accounts.overlayOf("claude-code")).toEqual({ CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "work") })
+    expect(accounts.overlayOf("codex", "own")).toEqual({ CODEX_HOME: join(stateDirectory, "accounts", "codex", "work") })
     expect(accounts.overlayOf("pi", "own")).toEqual({})
+    expect(accounts.overlayOf("pi")).toEqual({})
     expect(accounts.overlayOf("claude-code", "work")).toEqual({
       CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "work"),
     })
@@ -214,6 +224,28 @@ describe("the env overlay", () => {
       CODEX_HOME: join(stateDirectory, "accounts", "codex", "work"),
     })
     expect(() => accounts.overlayOf("codex", "missing")).toThrow("No Codex account is named")
+  })
+
+  test("with no added account, a Claude Code choice naming none refuses and points to Settings", async () => {
+    const accounts = await open()
+
+    expect(() => accounts.overlayOf("claude-code")).toThrow("add a Claude Code account in Settings › Accounts")
+    expect(() => accounts.overlayOf("claude-code", "own")).toThrow("add a Claude Code account in Settings › Accounts")
+    expect(accounts.wornAccountOf("claude-code", undefined)).toBeUndefined()
+    expect(accounts.has("claude-code", undefined)).toBe(false)
+    expect(accounts.has("pi", undefined)).toBe(true)
+  })
+
+  test("an unnamed choice passes over an added account that is signed out", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await accounts.add("claude-code", "spare")
+    await accounts.markExhausted("claude-code", "work", { window: "signed_out", until: null })
+
+    expect(accounts.wornAccountOf("claude-code", "own")).toBe("spare")
+    expect(accounts.wornAccountOf("claude-code", "work")).toBe("work")
+    expect(accounts.wornAccountOf("pi", "own")).toBe("own")
+    expect(accounts.overlayOf("claude-code")).toEqual({ CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "spare") })
   })
 
   test("a Claude account is signed in once its home holds credentials, and unknown when only the Keychain could", async () => {
@@ -282,7 +314,7 @@ describe("the Codex shadow home", () => {
 
     expect(await readFile(join(primaryCodexHome, "sessions", "rollout.jsonl"), "utf8")).toBe("{}\n")
     expect(await Bun.file(join(stateDirectory, "accounts", "codex", "work", "auth.json")).exists()).toBe(false)
-    expect((await accounts.list()).map((row) => row.name)).toEqual(["own", "own", "own"])
+    expect((await accounts.list()).map((row) => `${row.program}/${row.name}`)).toEqual(["pi/own"])
   })
 })
 
@@ -383,7 +415,7 @@ describe("the exhaustion ledger", () => {
     const clock: Pick<Clock, "now"> = { now: () => at }
     await writeFile(join(stateDirectory, "accounts-v1.json"), JSON.stringify({
       accounts: [{ program: "claude-code", name: "work", addedAt: "2026-10-01T00:00:00.000Z" }],
-      exhaustion: [{ program: "codex", credential: "own", window: "seven_day", until: "2026-11-02T00:00:00Z" }],
+      exhaustion: [{ program: "pi", credential: "own", window: "seven_day", until: "2026-11-02T00:00:00Z" }],
     }))
     const accounts = await open({ clock })
     await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-10-30T11:20:00Z", kind: "individual spend limit", reason: "You've hit your individual spend limit" })
@@ -393,7 +425,7 @@ describe("the exhaustion ledger", () => {
     expect((await reopened.list()).find((row) => row.name === "work")?.exhausted).toEqual({
       window: "five_hour", until: "2026-10-30T11:20:00Z", kind: "individual spend limit", reason: "You've hit your individual spend limit",
     })
-    expect((await reopened.list()).find((row) => row.program === "codex")?.exhausted).toEqual({ window: "seven_day", until: "2026-11-02T00:00:00Z" })
+    expect((await reopened.list()).find((row) => row.program === "pi")?.exhausted).toEqual({ window: "seven_day", until: "2026-11-02T00:00:00Z" })
   })
 
   test("refuses an exhaustion without a readable reset time", async () => {
@@ -453,25 +485,25 @@ describe("signing in", () => {
     expect((await accounts.list()).find((row) => row.name === "work")?.state).toBe("signed-in")
   })
 
-  test("Claude: the own account signs in with the launch environment unchanged, and the spent mark clears and tells the listener", async () => {
-    await installFake("claude", CLAUDE_SCRIPT.replace("exit 64; }\n", `exit 64; }\n[ -z "$CLAUDE_CONFIG_DIR" ] || { echo "config dir leaked: $CLAUDE_CONFIG_DIR" >&2; exit 65; }\n`))
-    const primary = join(root, "home", ".claude")
-    await mkdir(primary, { recursive: true })
-    const accounts = await open({ extra: { OWN_HOME: primary } })
+  test("Claude: a signed-out account signs in in its own home, and the spent mark clears and tells the listener", async () => {
+    await installFake("claude", CLAUDE_SCRIPT)
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
     const heard: string[] = []
     accounts.onSignedIn((program, account) => { heard.push(`${program}/${account}`) })
-    await accounts.markExhausted("claude-code", undefined, { window: "signed_out", until: null })
+    await accounts.markExhausted("claude-code", "work", { window: "signed_out", until: null })
 
-    const started = await accounts.beginSignIn("claude-code", "own")
+    const started = await accounts.beginSignIn("claude-code", "work")
 
     expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
-    expect(await Bun.file(join(primary, ".credentials.json")).exists()).toBe(true)
-    expect(accounts.isExhausted("claude-code", undefined)).toBe(false)
-    expect(heard).toEqual(["claude-code/own"])
+    expect(await Bun.file(join(stateDirectory, "accounts", "claude-code", "work", ".credentials.json")).exists()).toBe(true)
+    expect(accounts.isExhausted("claude-code", "work")).toBe(false)
+    expect(heard).toEqual(["claude-code/work"])
   })
 
-  test("Codex: its own account still signs in only from Codex itself", async () => {
+  test("neither Claude Code nor Codex signs in on the machine's own sign-in", async () => {
     const accounts = await open()
+    await expect(accounts.beginSignIn("claude-code", "own")).rejects.toThrow("Tend signs in only the accounts it added")
     await expect(accounts.beginSignIn("codex", "own")).rejects.toThrow("Tend signs in only the accounts it added")
   })
 
@@ -699,6 +731,217 @@ describe("signing in", () => {
     await accounts.add("codex", "work")
 
     await expect(accounts.beginSignIn("codex", "work")).rejects.toThrow("did not offer a sign-in address: Error: already logged in")
+  })
+})
+
+describe("hearing a sign-out without waiting for a turn", () => {
+  const claudeStatus = (loggedIn: boolean) => ({
+    exitCode: loggedIn ? 0 : 1,
+    stdout: JSON.stringify({ loggedIn, authMethod: loggedIn ? "claude.ai" : "none", apiProvider: "firstParty" }, null, 2),
+    stderr: "",
+  })
+  const flushed = async (): Promise<void> => {
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve()
+  }
+  const inMemory = async (): Promise<void> => {}
+
+  test("Claude Code's status check in the account's own home marks it signed out once per expiry, and loggedIn again closes it", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const timers = manualTimers({ startsAt: 0 })
+    let loggedIn = true
+    const asked: { readonly argv: readonly string[]; readonly home: string | undefined }[] = []
+    const accounts = await open({
+      timers,
+      writeRegistry: inMemory,
+      statusRun: async (argv, { env }) => {
+        if (env.CLAUDE_CONFIG_DIR === undefined) return claudeStatus(false)
+        asked.push({ argv, home: env.CLAUDE_CONFIG_DIR })
+        return claudeStatus(loggedIn)
+      },
+    })
+    const heard: string[] = []
+    accounts.onSignedOut((program, account) => { heard.push(`out ${program}/${account}`) })
+    accounts.onSignedIn((program, account) => { heard.push(`in ${program}/${account}`) })
+    await accounts.add("claude-code", "work")
+    await flushed()
+
+    expect(asked).toEqual([{ argv: [join(fakeBin, "claude"), "auth", "status"], home: join(stateDirectory, "accounts", "claude-code", "work") }])
+    expect(accounts.isExhausted("claude-code", "work")).toBe(false)
+
+    loggedIn = false
+    await timers.advance(SIGN_IN_CHECK_INTERVAL_MS)
+    await flushed()
+    await timers.advance(SIGN_IN_CHECK_INTERVAL_MS)
+    await flushed()
+
+    expect(asked).toHaveLength(3)
+    expect(accounts.exhaustedAt(new Date(timers.now()))).toEqual([{ program: "claude-code", account: "work", window: "signed_out", until: null }])
+    expect((await accounts.list()).find((row) => row.name === "work")?.exhausted).toEqual({ window: "signed_out", until: null })
+    expect(heard).toEqual(["out claude-code/work"])
+
+    loggedIn = true
+    await timers.advance(SIGN_IN_CHECK_INTERVAL_MS)
+    await flushed()
+
+    expect(accounts.isExhausted("claude-code", "work")).toBe(false)
+    expect(heard).toEqual(["out claude-code/work", "in claude-code/work"])
+  })
+
+  test("a status answer it cannot read marks nothing", async () => {
+    await installFake("codex", "#!/bin/sh\nexit 0\n")
+    const timers = manualTimers({ startsAt: 0 })
+    const accounts = await open({ timers, writeRegistry: inMemory, statusRun: async () => { throw new Error("The status command timed out.") } })
+    await accounts.add("codex", "work")
+    await flushed()
+    await timers.advance(SIGN_IN_CHECK_INTERVAL_MS)
+    await flushed()
+
+    expect(accounts.isExhausted("codex", "work")).toBe(false)
+  })
+
+  test("Codex's login status saying Not logged in marks it signed out", async () => {
+    await installFake("codex", "#!/bin/sh\nexit 0\n")
+    const asked: string[][] = []
+    const accounts = await open({
+      writeRegistry: inMemory,
+      statusRun: async (argv, { env }) => {
+        if (env.CODEX_HOME !== undefined) asked.push([...argv.slice(1), env.CODEX_HOME])
+        return { exitCode: 1, stdout: "Not logged in\n", stderr: "" }
+      },
+    })
+    await accounts.add("codex", "work")
+    await flushed()
+
+    expect(asked).toEqual([["login", "status", join(stateDirectory, "accounts", "codex", "work")]])
+    expect(accounts.isExhausted("codex", "work")).toBe(true)
+  })
+
+  test("a change to the home's credential file checks at once, without waiting for the next interval", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const timers = manualTimers({ startsAt: 0 })
+    let fingerprint: string | null = "1"
+    let loggedIn = true
+    const entries = new Map<string, (name: string | null) => void>()
+    const accounts = await open({
+      timers,
+      writeRegistry: inMemory,
+      watch: (directory, onEntry) => { entries.set(directory, onEntry); return () => { entries.delete(directory) } },
+      fingerprint: () => fingerprint,
+      statusRun: async (_argv, { env }) => claudeStatus(env.CLAUDE_CONFIG_DIR !== undefined && loggedIn),
+    })
+    await accounts.add("claude-code", "work")
+    await flushed()
+    const home = join(stateDirectory, "accounts", "claude-code", "work")
+
+    loggedIn = false
+    fingerprint = null
+    entries.get(home)!(".credentials.json")
+    await flushed()
+
+    expect(accounts.isExhausted("claude-code", "work")).toBe(true)
+
+    await accounts.remove("claude-code", "work")
+    expect(entries.has(home)).toBe(false)
+  })
+})
+
+describe("adopting the machine's signed-in default home", () => {
+  const signedInAs = (email: string | undefined) => ({
+    exitCode: 0,
+    stdout: JSON.stringify({ loggedIn: true, authMethod: "claude.ai", ...(email === undefined ? {} : { email }) }, null, 2),
+    stderr: "",
+  })
+  const SIGNED_OUT_STATUS = { exitCode: 1, stdout: JSON.stringify({ loggedIn: false, authMethod: "none" }, null, 2), stderr: "" }
+  const primaryClaude = () => join(root, "home", ".claude")
+
+  test("with no added account, a signed-in default home is adopted under its email: listed with no own row, worn with no home variable, kept across a restart", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const homes: (string | undefined)[] = []
+    const statusRun: ProgramStatusRun = async (_argv, { env }) => {
+      homes.push(env.CLAUDE_CONFIG_DIR)
+      return env.CLAUDE_CONFIG_DIR === undefined ? signedInAs("brian@theoai.ai") : SIGNED_OUT_STATUS
+    }
+    const accounts = await open({ statusRun })
+
+    expect((await accounts.list()).map((row) => `${row.program}/${row.name}`)).toEqual(["claude-code/brian@theoai.ai", "pi/own"])
+    expect(accounts.wornAccountOf("claude-code", undefined)).toBe("brian@theoai.ai")
+    expect(accounts.wornAccountOf("claude-code", "own")).toBe("brian@theoai.ai")
+    expect(accounts.overlayOf("claude-code")).toEqual({})
+    expect(accounts.overlayOf("claude-code", "brian@theoai.ai")).toEqual({})
+    expect(homes.every((home) => home === undefined)).toBe(true)
+
+    const reopened = await open({ statusRun: async () => { throw new Error("not asked") } })
+    expect((await reopened.list()).map((row) => row.name)).toEqual(["brian@theoai.ai", "own"])
+  })
+
+  test("the state document's migration reads the adopted account as the machine's account, and a signed-out one is passed over", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const accounts = await open({ statusRun: async (_argv, { env }) => env.CLAUDE_CONFIG_DIR === undefined ? signedInAs("brian@theoai.ai") : SIGNED_OUT_STATUS })
+    await accounts.list()
+
+    expect(await homeAccountsIn(stateDirectory, new Date(0))).toEqual({ "claude-code": ["brian@theoai.ai"] })
+    await accounts.markExhausted("claude-code", "brian@theoai.ai", { window: "signed_out", until: null })
+    expect(await homeAccountsIn(stateDirectory, new Date(0))).toEqual({})
+  })
+
+  test("a default home whose status names no email is adopted as default", async () => {
+    await installFake("codex", "#!/bin/sh\nexit 0\n")
+    const accounts = await open({ statusRun: async (argv) => argv[1] === "login" ? { exitCode: 0, stdout: "Logged in using ChatGPT\n", stderr: "" } : SIGNED_OUT_STATUS })
+
+    expect((await accounts.list()).filter((row) => row.program === "codex").map((row) => row.name)).toEqual(["default"])
+    expect(accounts.overlayOf("codex")).toEqual({})
+  })
+
+  test("a signed-out default home adopts nothing, and once an account is added a signed-in default home is not adopted either", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    let defaultStatus = SIGNED_OUT_STATUS
+    const statusRun: ProgramStatusRun = async (_argv, { env }) => env.CLAUDE_CONFIG_DIR === undefined ? defaultStatus : SIGNED_OUT_STATUS
+    const accounts = await open({ statusRun })
+
+    expect((await accounts.list()).filter((row) => row.program === "claude-code")).toEqual([])
+    expect(() => accounts.overlayOf("claude-code")).toThrow("add a Claude Code account in Settings › Accounts")
+
+    await accounts.add("claude-code", "work")
+    defaultStatus = signedInAs("brian@theoai.ai")
+    const reopened = await open({ statusRun })
+
+    expect((await reopened.list()).filter((row) => row.program === "claude-code").map((row) => row.name)).toEqual(["work"])
+  })
+
+  test("removing an adopted account unregisters it and leaves the default home in place", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    await mkdir(primaryClaude(), { recursive: true })
+    await writeFile(join(primaryClaude(), "settings.json"), "{}")
+    const accounts = await open({ statusRun: async () => signedInAs("brian@theoai.ai") })
+    await accounts.list()
+
+    await accounts.remove("claude-code", "brian@theoai.ai")
+
+    expect(await readFile(join(primaryClaude(), "settings.json"), "utf8")).toBe("{}")
+    expect(accounts.has("claude-code", "brian@theoai.ai")).toBe(false)
+  })
+
+  test("a limit marked on the machine's own sign-in moves to the adopted account", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const first = await open()
+    await first.markExhausted("claude-code", undefined, { window: "seven_day", until: "2099-01-01T00:00:00Z" })
+
+    const accounts = await open({ statusRun: async () => signedInAs("brian@theoai.ai") })
+
+    expect(accounts.isExhausted("claude-code", "brian@theoai.ai")).toBe(true)
+    expect(accounts.exhaustedAt(new Date(0)).map((entry) => entry.account)).toEqual(["brian@theoai.ai"])
+  })
+
+  test("an adopted account signs in from the default home, with no home variable", async () => {
+    await installFake("claude", CLAUDE_SCRIPT)
+    await mkdir(primaryClaude(), { recursive: true })
+    const accounts = await open({ extra: { OWN_HOME: primaryClaude() }, statusRun: async (argv) => argv[1] === "auth" && argv[2] === "status" ? signedInAs("brian@theoai.ai") : SIGNED_OUT_STATUS })
+    await accounts.list()
+
+    const started = await accounts.beginSignIn("claude-code", "brian@theoai.ai")
+
+    expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
+    expect(await Bun.file(join(primaryClaude(), ".credentials.json")).exists()).toBe(true)
   })
 })
 

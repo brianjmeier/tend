@@ -295,7 +295,47 @@ describe("a rate_limit_event is a usage limit", () => {
     expect(of(signedOut, "limit")).toEqual([
       { kind: "limit", limit: { window: "signed_out", exhausted: true, detail: "Claude Code is signed out: Please run /login" }, isTurnRefused: true },
     ])
-    expect(of(transport.decode(frame("server_error"), CLAUDE_MEMO0).events, "limit")).toEqual([])
+    const serverError = { type: "assistant", error: "server_error", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text: "API Error: 500 Internal server error" }] } }
+    expect(of(transport.decode(serverError, CLAUDE_MEMO0).events, "limit")).toEqual([])
+  })
+
+  const EXPIRED_SIGN_IN_TEXTS = [
+    "Not logged in · Please run /login",
+    "Login expired · Please run /login",
+    "OAuth token revoked · Please run /login",
+    "Authentication required · Sign in again to continue",
+    "Failed to authenticate: OAuth session expired and could not be refreshed",
+    "Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.",
+    "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired. Please obtain a new token or refresh your existing token.\"}}",
+    "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth access token has been revoked\"}}",
+    "API Error: 403 {\"type\":\"error\",\"error\":{\"type\":\"permission_error\",\"message\":\"OAuth token has been revoked\"}}",
+    "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"Invalid bearer token\"}}",
+  ]
+
+  for (const text of EXPIRED_SIGN_IN_TEXTS) {
+    test(`an assistant error saying "${text.slice(0, 48)}" is a signed-out limit whatever its error code`, () => {
+      const frame = { type: "assistant", error: "unknown", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text }] } }
+      expect(of(transport.decode(frame, CLAUDE_MEMO0).events, "limit").map(event => [event.limit.window, event.limit.exhausted, event.isTurnRefused])).toEqual([["signed_out", true, true]])
+    })
+
+    test(`a failed result saying "${text.slice(0, 48)}" with no assistant error before it is a signed-out limit`, () => {
+      const result = { type: "result", subtype: "error_during_execution", is_error: true, errors: [text], session_id: "s" }
+      expect(of(transport.decode(result, CLAUDE_MEMO0).events, "limit").map(event => event.limit.window)).toEqual(["signed_out"])
+    })
+  }
+
+  test("a signed-out assistant error and the failed result that ends its turn report one signed-out limit, not two", () => {
+    const text = "Login expired · Please run /login"
+    const assistant = transport.decode({ type: "assistant", error: "authentication_failed", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text }] } }, CLAUDE_MEMO0)
+    const result = transport.decode({ type: "result", subtype: "error_during_execution", is_error: true, result: text, session_id: "s" }, assistant.memo)
+    expect([...of(assistant.events, "limit"), ...of(result.events, "limit")]).toHaveLength(1)
+    expect(of(transport.decode({ type: "result", subtype: "error_during_execution", is_error: true, result: text, session_id: "s" }, result.memo).events, "limit")).toHaveLength(1)
+  })
+
+  test("a refresh another process is running is not a sign-out", () => {
+    const text = "Could not refresh your login because another Claude Code process is refreshing it (or exited mid-refresh) · Try again in a minute"
+    const frame = { type: "assistant", error: "unknown", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text }] } }
+    expect(of(transport.decode(frame, CLAUDE_MEMO0).events, "limit")).toEqual([])
   })
 
   test("the provider's rate_limit words name the kind of limit and its reason, kept on the limit the turn already reported", () => {

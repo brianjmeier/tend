@@ -10,7 +10,7 @@ import { piSessionFileOf } from "../../packages/tend/src/pi-transport"
 import { TEND_BUILD_ID, WIRE_PROTOCOL_VERSION } from "../../packages/protocol/src/wire-vocabulary"
 import { deriveArtifactGeneration } from "../../apps/daemon/src/machines/artifact-generation"
 import { createRemoteDaemonPlan } from "../../apps/daemon/src/machines/remote-daemon-plan"
-import { restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
+import { NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
 import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
 import type { OfflinePiMigrationReceipt } from "./pi-program-migration-offline"
 import { reviewDeferredPiRevives, runBoundedPiRevives } from "./pi-resume"
@@ -64,7 +64,7 @@ const checkedDocument = async (path: string): Promise<StateDocument> => {
   await provePrivateDirectory(dirname(path))
   const raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readPrivateBytes(path, [0o600], 128 * 1024 * 1024))) as Record<string, unknown>
   if (raw.schemaVersion !== STATE_DOCUMENT_SCHEMA_VERSION || raw.buildId !== TEND_BUILD_ID) throw new Error("The resume document has another schema or writing build.")
-  return restoreStateDocument(raw, { buildId: TEND_BUILD_ID, now: Date.now() }).document
+  return restoreStateDocument(raw, { buildId: TEND_BUILD_ID, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
 }
 
 const find = (document: StateDocument, stationId: string, id: string): SessionRecord | undefined =>

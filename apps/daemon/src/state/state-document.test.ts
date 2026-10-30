@@ -19,7 +19,7 @@ import {
   declaredAgentOf,
   projectStation,
 } from "./state-document"
-import { restoreStateDocument } from "./state-document-version"
+import { NO_ADDED_ACCOUNTS, restoreStateDocument } from "./state-document-version"
 import { FRAME_KINDS } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeProgramFace } from "../../../../packages/protocol/src/decode"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../../packages/tend/src/index"
@@ -1726,7 +1726,7 @@ describe("a document written before attention was stored (CFG-04)", () => {
   })
 
   test("through the ladder it restores whole, without the feed, and writes back as itself", async () => {
-    const restored = restoreStateDocument(await legacy(), { now: Date.parse("2026-09-03T11:00:00.000Z"), buildId: "test" }).document
+    const restored = restoreStateDocument(await legacy(), { now: Date.parse("2026-09-03T11:00:00.000Z"), buildId: "test", homeAccounts: NO_ADDED_ACCOUNTS }).document
     expect(restored).not.toHaveProperty("inbox")
     for (const station of restored.stations) expect(station).not.toHaveProperty("inboxItems")
     expect(restored.invocations).toEqual({})

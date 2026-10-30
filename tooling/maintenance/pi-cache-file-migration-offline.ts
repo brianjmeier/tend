@@ -11,7 +11,7 @@ import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups
 import { uptime } from "node:os"
 import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-document-store"
 import { syncOwnerDirectory, writeOwnerFile } from "../../apps/daemon/src/state/owner-file"
-import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
+import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
 import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
 import { planPiCacheFileMigration, planPiCacheFileMigrationAtHash, type PiCacheFileMigrationIntent, type PiCacheFilePlan } from "./pi-cache-file-migration"
 
@@ -177,7 +177,7 @@ const inspect = async (input: CacheOfflineInput): Promise<CacheChecked> => {
   if (oldSha256 !== input.expectedStateSha256) throw new Error("The stopped cache-state document changed after review.")
   const parsed = JSON.parse(bytes.toString("utf8")) as Record<string, unknown>
   if (parsed.schemaVersion !== STATE_DOCUMENT_SCHEMA_VERSION || parsed.buildId !== input.expectedBuildId) throw new Error("The cache-state schema or build differs from alpha.48.")
-  const document = restoreStateDocument(parsed, { buildId: input.expectedBuildId, now: Date.now() }).document
+  const document = restoreStateDocument(parsed, { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
   const plan = input.testHashes === undefined
     ? planPiCacheFileMigration(document, input.intent)
     : planPiCacheFileMigrationAtHash(document, input.intent, input.testHashes.target, input.testHashes.bytes, input.testHashes.old)
@@ -275,7 +275,7 @@ const stageSourceAt = async (directory: string, targetHash: string, source: stri
 
 const stage = async (checked: CacheChecked, input: CacheOfflineInput): Promise<void> => {
   const conversations = join(input.stateDirectory, "conversations")
-  const source = restoreStateDocument(JSON.parse(checked.original), { buildId: input.expectedBuildId, now: Date.now() }).document
+  const source = restoreStateDocument(JSON.parse(checked.original), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
   const byId = new Map(recordsOf(source).map(({ session }) => [session.id, session]))
   for (const entry of checked.plan.entries) {
     const session = byId.get(entry.id)!
@@ -324,12 +324,12 @@ export const applyOfflinePiCacheMigration = async (input: CacheOfflineInput & { 
     const current = await privateRead(join(input.stateDirectory, FILE), 128 * 1024 * 1024)
     const receipt = JSON.parse((await privateRead(receiptPath, MAX_RECEIPT_BYTES)).toString("utf8")) as CacheReceipt
     if (sha(current) !== receipt.newSha256 || receipt.oldSha256 !== sha(backed) || receipt.buildId !== input.expectedBuildId) throw error
-    const before = restoreStateDocument(JSON.parse(backed.toString("utf8")), { buildId: input.expectedBuildId, now: Date.now() }).document
+    const before = restoreStateDocument(JSON.parse(backed.toString("utf8")), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
     const planned = input.testHashes === undefined ? planPiCacheFileMigration(before, input.intent) :
       planPiCacheFileMigrationAtHash(before, input.intent, input.testHashes.target, input.testHashes.bytes, input.testHashes.old)
     const expected = receiptFor({ oldSha256: sha(backed), nextSha256: sha(encodeStateDocumentFile(planned.document, input.expectedBuildId)), plan: planned }, input)
     if (JSON.stringify(receipt) !== JSON.stringify(expected)) throw new Error("The cache receipt differs from its private backup.")
-    const accepted = restoreStateDocument(JSON.parse(current.toString("utf8")), { buildId: input.expectedBuildId, now: Date.now() }).document
+    const accepted = restoreStateDocument(JSON.parse(current.toString("utf8")), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
     const conversations = join(input.stateDirectory, "conversations")
     await privateStatus(conversations, "directory", [0o700])
     await proveNoChildWriter(conversations)
@@ -358,6 +358,6 @@ export const applyOfflinePiCacheMigration = async (input: CacheOfflineInput & { 
     log: { info: () => {}, warn: () => {}, error: () => {} } })
   const accepted = await privateRead(join(input.stateDirectory, FILE), 128 * 1024 * 1024)
   if (sha(accepted) !== checked.nextSha256) throw new Error("The cache-state commit could not be confirmed.")
-  restoreStateDocument(JSON.parse(accepted.toString("utf8")), { buildId: input.expectedBuildId, now: Date.now() })
+  restoreStateDocument(JSON.parse(accepted.toString("utf8")), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS })
   return { status: "migrated", receipt }
 }

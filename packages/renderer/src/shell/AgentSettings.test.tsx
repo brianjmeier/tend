@@ -317,14 +317,15 @@ test("a program no machine can run stays blocked in the default's menu", async (
   expect(configured(calls)).toEqual([])
 })
 
-test("the account a choice names by naming none reads as this machine's sign-in, and choosing it writes no account", async () => {
+test("a Claude Code choice naming no account reads as the first signed-in account, never this machine's sign-in, and choosing it writes no account", async () => {
   const { client, calls } = daemon({ hosts: [{ ...HERE, default: { program: "claude-code", account: "work" } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const account = await view.findByRole("group", { name: "Default account" })
   fireEvent.click(within(account).getByRole("button", { name: "work" }))
-  fireEvent.click(view.getByRole("menuitem", { name: "This machine's sign-in" }))
+  expect(view.queryByRole("menuitem", { name: "This machine's sign-in" })).toBeNull()
+  fireEvent.click(view.getByRole("menuitem", { name: "First signed-in account" }))
   await waitFor(() => expect(configured(calls)).toEqual([{ machine: "brian@dev-brian", default: { program: "claude-code" } }]))
-  expect(await within(view.getByRole("group", { name: "Default account" })).findByRole("button", { name: "This machine's sign-in" })).toBeDefined()
+  expect(await within(view.getByRole("group", { name: "Default account" })).findByRole("button", { name: "First signed-in account" })).toBeDefined()
   expect(view.queryByText("own")).toBeNull()
 })
 

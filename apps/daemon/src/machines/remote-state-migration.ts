@@ -27,6 +27,7 @@ import {
   restoreStateDocument,
   StateDocumentNewerError,
   type RestoredStateDocument,
+  NO_ADDED_ACCOUNTS,
 } from "../state/state-document-version"
 import { CLOSED_BOARDS_DIRECTORY, keepSessionFile, keptBoard } from "../state/session-files"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../state/state-document-parts"
@@ -196,6 +197,7 @@ export const rewriteRemoteStateDocumentV1 = (input: {
       return restoreStateDocument(input.document, {
         now: input.now,
         buildId: input.buildId ?? TEND_BUILD_ID,
+        homeAccounts: NO_ADDED_ACCOUNTS,
       })
     } catch (error) {
       if (error instanceof StateDocumentNewerError) throw error
@@ -674,7 +676,7 @@ const validatePublishedAuthority = async (input: {
         (await readPrivateFile(documentPath, input.numericUid)).toString("utf8"),
         (path) => readPrivateFile(path, input.numericUid),
       ),
-      { now: input.now, buildId: TEND_BUILD_ID },
+      { now: input.now, buildId: TEND_BUILD_ID, homeAccounts: NO_ADDED_ACCOUNTS },
     ).document
   } catch {
     return refused()

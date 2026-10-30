@@ -50,7 +50,8 @@ const sessionOf = (id: string, root: string): SessionRecord => ({
   asks: [],
   run: {
     kind: "conversation", keepAlive: false, rest: { kind: "none" as const },
-    program: "pi",
+    program: id === "s3" ? "pi" : "claude-code",
+    configured: { account: "own" },
     sessionFile: `/state/${id}.jsonl`,
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
   },
@@ -253,30 +254,42 @@ test("a sign-in that ended is replaced and the answer refused, leaving the quest
   expect(accounts.begun).toHaveLength(2)
 })
 
-test("a sign-in made from Settings settles every open sign-in question of that account on every session, and leaves other questions alone", async () => {
+test("one expiry is one question: a second session signed out on the same account raises none, and a sign-in from Settings settles it, leaving other questions alone", async () => {
   const { host, stored, wired, accounts, closed } = await world(["s1", "s2"])
   await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
   await host.signedOut({ sessionId: "s2", ...NOTICE, wait: MOVED })
+  expect(stored("s2").asks).toEqual([])
   const other = await host.agentVerbs("s2", tokenOf("s2")).ask({ context: "c", questions: [{ question: "Which?", options: [] }], waits: false, assumption: "A" })
   accounts.signInFromSettings()
   await closed()
-  for (const id of ["s1", "s2"]) {
-    const signIn = stored(id).asks.find((ask) => ask.raisedBy.kind === "tend")!
-    expect(signIn.answer!.values).toEqual(["Signed in"])
-    expect(signIn.answer!.delivery.kind).toBe("delivered")
-  }
+  const signIn = stored("s1").asks.find((ask) => ask.raisedBy.kind === "tend")!
+  expect(signIn.answer!.values).toEqual(["Signed in"])
+  expect(signIn.answer!.delivery.kind).toBe("delivered")
   expect(stored("s2").asks.find((ask) => ask.id === other.ask)!.answer).toBeNull()
   expect(wired("s1").conversation!.asks).toEqual({ waiting: 0, open: 0 })
   expect(wired("s2").conversation!.asks).toEqual({ waiting: 0, open: 1 })
 })
 
-test("a sign-in answered from one session settles the same account's question on another", async () => {
+test("once its question is settled, the account's next expiry raises a new one", async () => {
   const { host, stored, closed } = await world(["s1", "s2"])
   await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
-  await host.signedOut({ sessionId: "s2", ...NOTICE, wait: { waits: true } })
   await host.userVerbs().answerAsk("s1", { ask: stored("s1").asks[0]!.id, values: [GOOD_CODE], source: { kind: "verb" } })
   await closed()
-  expect(stored("s2").asks[0]!.answer!.values).toEqual(["Signed in"])
+  await host.signedOut({ sessionId: "s2", ...NOTICE, wait: { waits: true } })
+  expect(stored("s2").asks.map((ask) => ask.answer)).toEqual([null])
+})
+
+test("an account the sign-in check finds signed out raises one question across the two sessions wearing it, and none for an account no session wears", async () => {
+  const { host, stored, accounts } = await world(["s1", "s2", "s3"])
+  await host.accountSignedOut("claude-code", "own")
+  await host.accountSignedOut("claude-code", "own")
+  await host.accountSignedOut("claude-code", "spare")
+  expect(["s1", "s2", "s3"].map((id) => stored(id).asks.length)).toEqual([1, 0, 0])
+  const ask = stored("s1").asks[0]!
+  expect(ask.raisedBy).toEqual({ kind: "tend", purpose: { kind: "sign-in", machine: "local", program: "claude-code", account: "own" } })
+  expect(ask.context).toBe("Claude Code (own) is signed out on this machine.")
+  expect(ask.wait).toEqual({ waits: true })
+  expect(accounts.begun).toEqual(["claude-code/own"])
 })
 
 test("two signed-out events at once for one session and account raise exactly one question", async () => {
@@ -318,16 +331,14 @@ test("a code still being checked when the account offers a start over keeps the 
 })
 
 test("at boot a sign-in question whose account is no longer marked signed out is closed, and one still marked stays open", async () => {
-  const { host, stored, accounts } = await world(["s1", "s2"])
+  const { host, stored, accounts } = await world(["s1"])
   await host.signedOut({ sessionId: "s1", ...NOTICE, wait: { waits: true } })
-  await host.signedOut({ sessionId: "s2", ...NOTICE, wait: { waits: true } })
   accounts.marks.push({ program: "claude-code", account: "own", window: "signed_out", until: null })
   await host.reconcileSignIns()
   expect(stored("s1").asks[0]!.answer).toBeNull()
   accounts.marks.length = 0
   await host.reconcileSignIns()
   expect(stored("s1").asks[0]!.answer!.values).toEqual(["Closed: nothing was signed out any more."])
-  expect(stored("s2").asks[0]!.answer!.values).toEqual(["Closed: nothing was signed out any more."])
 })
 
 test("removing the account closes its open sign-in questions with the honest words", async () => {

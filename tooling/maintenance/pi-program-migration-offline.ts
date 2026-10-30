@@ -12,7 +12,7 @@ import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups
 import { uptime } from "node:os"
 import { saveStateDocumentFile } from "../../apps/daemon/src/state/state-document-store"
 import { syncOwnerDirectory, writeOwnerFile } from "../../apps/daemon/src/state/owner-file"
-import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
+import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "../../apps/daemon/src/state/state-document-version"
 import type { SessionRecord, StateDocument } from "../../apps/daemon/src/state/state-document"
 import { planPiProgramMigration, type PiMigrationIntent, type PiMigrationPlan } from "./pi-program-migration"
 
@@ -223,7 +223,7 @@ export const inspectOfflinePiMigration = async (input: OfflinePiMigrationInput):
   if (raw.schemaVersion !== STATE_DOCUMENT_SCHEMA_VERSION || raw.buildId !== input.expectedBuildId) {
     throw new Error("The state schema or writing build differs from the reviewed identity.")
   }
-  const restored = restoreStateDocument(raw, { buildId: input.expectedBuildId, now: Date.now() })
+  const restored = restoreStateDocument(raw, { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS })
   if (restored.migrations.length !== 0) throw new Error("The stopped document needs an unrelated schema migration.")
   const intent: PiMigrationIntent = { ...input.intent, targetFiles: sourcesOf(input.programs) }
   const plan = planPiProgramMigration(restored.document, intent)
@@ -271,7 +271,7 @@ const run = async (argv: readonly string[]): Promise<void> => {
 
 const stageSources = async (checked: Checked, programs: OfflinePiMigrationInput["programs"]): Promise<void> => {
   const conversations = join(checked.stateDirectory, "conversations")
-  const source = restoreStateDocument(JSON.parse(checked.original), { buildId: JSON.parse(checked.original).buildId, now: Date.now() }).document
+  const source = restoreStateDocument(JSON.parse(checked.original), { buildId: JSON.parse(checked.original).buildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
   for (const { stationId, session } of oldRecords(source)) {
     if (checked.plan.skipped.some((entry) => entry.stationId === stationId && entry.id === session.id)) continue
     const directory = join(conversations, `${session.id}.launch-files`)
@@ -336,7 +336,7 @@ export const applyOfflinePiMigration = async (
     const current = await readFile(join(input.stateDirectory, FILE), "utf8")
     const receipt = JSON.parse(await readFile(receiptPath, "utf8")) as OfflinePiMigrationReceipt
     if (sha(current) === receipt.newSha256 && receipt.oldSha256 === sha(backupRaw) && receipt.buildId === input.expectedBuildId) {
-      const before = restoreStateDocument(JSON.parse(backupRaw), { buildId: input.expectedBuildId, now: Date.now() }).document
+      const before = restoreStateDocument(JSON.parse(backupRaw), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
       const planned = planPiProgramMigration(before, { ...input.intent, targetFiles: sourcesOf(input.programs) })
       const expectedNew = sha(encodeStateDocumentFile(planned.document, input.expectedBuildId))
       const expectedReceipt: OfflinePiMigrationReceipt = {
@@ -351,7 +351,7 @@ export const applyOfflinePiMigration = async (
         if (planned.skipped.some((entry) => entry.stationId === stationId && entry.id === session.id)) continue
         await verifyLaunchFiles(conversations, session.id, planned.manifests[stationId])
       }
-      restoreStateDocument(JSON.parse(current), { buildId: input.expectedBuildId, now: Date.now() })
+      restoreStateDocument(JSON.parse(current), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS })
       return undefined
     }
     throw error
@@ -375,6 +375,6 @@ export const applyOfflinePiMigration = async (
     log: { info: () => {}, warn: () => {}, error: () => {} } })
   const accepted = await readFile(join(input.stateDirectory, FILE), "utf8")
   if (sha(accepted) !== checked.nextSha) throw new Error("The state replacement could not be confirmed against its receipt.")
-  restoreStateDocument(JSON.parse(accepted), { buildId: input.expectedBuildId, now: Date.now() })
+  restoreStateDocument(JSON.parse(accepted), { buildId: input.expectedBuildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS })
   return { status: "migrated", receipt }
 }

@@ -157,15 +157,17 @@ export function CredentialSettings({
             </div>
             {host === undefined || host.local || credentials.length === 0 ? null : <p className={note}>{remoteHostSentence(machine)}</p>}
             {host === undefined ? null : credentials.map((credential) => credentialRow(host, credential))}
-            <AccountSettings
-              machine={machine}
-              accounts={accountsOf(machine)}
-              programLabel={labelOf}
-              agents={client.agents}
-              onChanged={() => void readAgents()}
-              {...(phone === undefined ? {} : { phone })}
-              {...(signInPollMs === undefined ? {} : { pollMs: signInPollMs })}
-            />
+            {agents.hosts.some((agentHost) => agentHost.machine === machine) ? (
+              <AccountSettings
+                machine={machine}
+                accounts={accountsOf(machine)}
+                programLabel={labelOf}
+                agents={client.agents}
+                onChanged={() => void readAgents()}
+                {...(phone === undefined ? {} : { phone })}
+                {...(signInPollMs === undefined ? {} : { pollMs: signInPollMs })}
+              />
+            ) : null}
           </section>
         )
       })}

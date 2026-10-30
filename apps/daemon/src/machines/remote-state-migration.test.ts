@@ -42,6 +42,7 @@ import {
   restoreStateDocument,
   STATE_DOCUMENT_SCHEMA_VERSION,
   StateDocumentNewerError,
+  NO_ADDED_ACCOUNTS,
 } from "../state/state-document-version"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { pi } from "../../../../packages/tend/src/agents"
@@ -710,7 +711,7 @@ describe("remote durable-state migration", () => {
       )
       const published = JSON.parse(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8"))
       expect(published).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: TEND_BUILD_ID })
-      const restored = restoreStateDocument(published, { now: MIGRATED_AT, buildId: TEND_BUILD_ID })
+      const restored = restoreStateDocument(published, { now: MIGRATED_AT, buildId: TEND_BUILD_ID, homeAccounts: NO_ADDED_ACCOUNTS })
       expect(restored.migrations).toEqual([])
       expect(restored.document.stations[0]!.sessions[0]!.createdAt).toBeDefined()
       expect((await lstat(join(target, "gateway.json"))).mode & 0o777).toBe(

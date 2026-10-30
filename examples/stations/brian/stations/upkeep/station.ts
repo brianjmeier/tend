@@ -1,4 +1,4 @@
-import { local, OWN_ACCOUNT, skillNameOf, type ActionProps, type StationAgentsFence, type ActionSection, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
+import { local, skillNameOf, type ActionProps, type StationAgentsFence, type ActionSection, type InferActionInput, type LogGroup, type LogGroupListing, type ReportListing, type StationHealthListing, type StationProps, type Tend } from "tend"
 import { agentProgramsFor, withSkills } from "tend/agents"
 import { zellij } from "tend/terminals"
 
@@ -74,9 +74,7 @@ const modelValuesOf = (models: unknown): string[] => {
   })
 }
 
-const delegationOf = (pick: AgentPick) => pick.program === "claude-code"
-  ? { program: pick.program, model: pick.model, account: OWN_ACCOUNT }
-  : { program: pick.program, model: pick.model }
+const delegationOf = (pick: AgentPick) => ({ program: pick.program, model: pick.model })
 
 const NO_REPORTS: ReportListing = { hosts: [], unreachable: [] }
 const NO_HEALTH: StationHealthListing = { hosts: [], unreachable: [] }

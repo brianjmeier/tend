@@ -1444,9 +1444,10 @@ test("New worker's actual spawn uses the daemon's effective policy, not the stat
   await launched
   const lane = f.kit.conversations.at(-1)!
   expect(lane.unlisted).toBe(true)
-  expect(lane.details).toMatchObject({ program: "codex", account: "own", model: { modelId: "gpt-policy" }, thinkingLevel: "high" })
+  expect(lane.details).toMatchObject({ program: "codex", model: { modelId: "gpt-policy" }, thinkingLevel: "high" })
+  expect(lane.details).not.toHaveProperty("account")
   const recipe = (await f.roster.entries()).find(entry => entry.slot === slot)?.recipe
-  expect(recipe).toMatchObject({ program: "codex", account: "own", model: "gpt-policy", thinkingLevel: "high" })
+  expect(recipe).toMatchObject({ program: "codex", model: "gpt-policy", thinkingLevel: "high" })
 })
 
 test("New worker keeps the selected account in its accepted recipe and session", async () => {
@@ -1811,7 +1812,7 @@ test("New worker reopens its accepted unknown model and effort after policy chan
   f.kit.settle(lane.id, { program: "claude-code" })
   await f.invoke("holdDraftWords", { workerId: lane.id, words: "Keep this" })
   const reopened = await f.invoke("newWorker", { requestId: "later-policy", workspace: { mode: "conversation" } }, undefined, undefined, changed) as { slot: string; sessionId: string; agentChoice: unknown; launchPreview: unknown }
-  expect(reopened).toMatchObject({ slot: first.slot, sessionId: lane.id, agentChoice: { program: "claude-code", account: "own" }, launchPreview: original.preview })
+  expect(reopened).toMatchObject({ slot: first.slot, sessionId: lane.id, agentChoice: { program: "claude-code" }, launchPreview: original.preview })
   expect(f.kit.get(lane.id).draft).toBe("Keep this")
   expect(f.kit.conversations).toHaveLength(standingCount)
   await f.invoke("discardDraft", { slot: first.slot })

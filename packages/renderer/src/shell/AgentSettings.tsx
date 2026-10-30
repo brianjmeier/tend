@@ -25,7 +25,8 @@ import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent
 import { REFUSAL_RETURNS, REST_OF_STATIONS, WARNING_MOVES, namedStationsOf, refusalReturnOf, type FallbackRules, type LadderStations, type RefusalReturn, type WarningMove } from "../../../tend/src/handoff"
 import { ModelMenu } from "../sessions/model-menu"
 import { modelsFromInfo } from "../sessions/use-chat"
-import { accountWordsOf } from "./AccountSettings"
+import { accountWordsOf, FIRST_ACCOUNT_WORDS, shownAccountsOf } from "./AccountSettings"
+import { isHomeProgram } from "../../../tend/src/program-accounts"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
 export const READING_WORDS = "Reading the agent settings…"
@@ -121,7 +122,7 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
     program?.label ?? choice.program,
     choice.model === undefined ? undefined : modelWordOf(program, choice.model),
     choice.effort,
-    choice.account === undefined ? undefined : accountWordsOf(choice.account),
+    choice.account === undefined ? undefined : accountWordsOf(choice.program ?? "", choice.account),
   ].filter((word): word is string => word !== undefined).join(" · ")
 }
 
@@ -165,7 +166,11 @@ function AgentChoiceEditor({
   const unavailable = (program?.catalog as { readonly message?: unknown } | undefined)?.message
   const listed = program?.efforts ?? []
   const efforts = value.effort === undefined || listed.includes(value.effort) ? listed : [...listed, value.effort]
-  const programAccounts = accounts.filter((account) => account.program === programId)
+  const programAccounts = shownAccountsOf(accounts).filter((account) => account.program === programId)
+  const accountOptions = [
+    ...(isHomeProgram(programId) ? [{ label: FIRST_ACCOUNT_WORDS, value: OWN_ACCOUNT }] : []),
+    ...programAccounts.map((account) => ({ label: accountWordsOf(programId, account.name), value: account.name })),
+  ]
   const model = value.model
   const resolved = preview?.program.id === programId ? preview : undefined
   const modelWord = shownModelWord(program, model, resolved)
@@ -219,8 +224,8 @@ function AgentChoiceEditor({
         <span role="group" aria-label={`${label} account`}>
           <IntakeChoice
             icon="users"
-            value={accountWordsOf(value.account ?? OWN_ACCOUNT)}
-            options={programAccounts.map((account) => ({ label: accountWordsOf(account.name), value: account.name }))}
+            value={accountWordsOf(programId, value.account ?? OWN_ACCOUNT)}
+            options={accountOptions}
             onChoose={(account) => {
               const { account: _account, ...withoutAccount } = value
               onChange(account === OWN_ACCOUNT ? withoutAccount : { ...value, program: programId, account })

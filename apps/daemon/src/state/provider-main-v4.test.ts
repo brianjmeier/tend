@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { encodeStateDocumentFile, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "./state-document-version"
+import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument, STATE_DOCUMENT_SCHEMA_VERSION } from "./state-document-version"
 import { versionsFrom } from "../test-support/state-ladder"
 
 const stationSpelled = (value: unknown): ReturnType<typeof JSON.parse> =>
@@ -14,6 +14,7 @@ describe("the provider migration from a main schema-v4 file", () => {
     const restored = restoreStateDocument(raw, {
       now: Date.parse("2026-09-24T12:00:00Z"),
       buildId: "0.0.1-alpha.46",
+      homeAccounts: NO_ADDED_ACCOUNTS,
     })
 
     expect(restored.schemaVersion).toBe(4)
@@ -32,7 +33,7 @@ describe("the provider migration from a main schema-v4 file", () => {
     const written = JSON.parse(encodeStateDocumentFile(restored.document, "0.0.1-alpha.46"))
     expect(written.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     expect(written.requests).toEqual(stationSpelled(raw.requests))
-    expect(restoreStateDocument(written, { now: Date.now(), buildId: "0.0.1-alpha.46" }).document)
+    expect(restoreStateDocument(written, { now: Date.now(), buildId: "0.0.1-alpha.46", homeAccounts: NO_ADDED_ACCOUNTS }).document)
       .toEqual(restored.document)
   })
 })

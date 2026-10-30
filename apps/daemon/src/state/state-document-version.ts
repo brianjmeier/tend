@@ -9,6 +9,7 @@ import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/b
 import { decodeStateDocument, type StateDocument } from "./state-document"
 import { callsignOf } from "./callsign"
 import { renameKey } from "./pre-rename-spelling"
+import { isHomeProgram, OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
 
@@ -36,7 +37,14 @@ export type StateDocumentClock = { now: number }
 
 export type LiftedClosedBoard<Board = unknown> = { sessionId: string; boardId: string; board: Board }
 
+/** The account each home program runs on when a choice names none: its
+ *  first added, signed-in account on this machine. */
+export type HomeAccountsOnMachine = Readonly<Partial<Record<string, readonly string[]>>>
+
+export const NO_ADDED_ACCOUNTS: HomeAccountsOnMachine = Object.freeze({})
+
 export type StateDocumentRungContext = StateDocumentClock & {
+  readonly homeAccounts: HomeAccountsOnMachine
   liftClosedBoard(lifted: LiftedClosedBoard): void
 }
 
@@ -714,6 +722,77 @@ const answerDraftsLeave: StateDocumentRung = {
   }))),
 }
 
+const isOwnHomeChoice = (program: unknown, choice: Record<string, unknown>): program is string =>
+  typeof program === "string" && isHomeProgram(program) && (choice.account === undefined || choice.account === OWN_ACCOUNT)
+
+const namedHomeAccount = (homeAccounts: HomeAccountsOnMachine, program: unknown, choice: Record<string, unknown>): Record<string, unknown> => {
+  if (!isOwnHomeChoice(program, choice)) return choice
+  const named = homeAccounts[program]?.[0]
+  return named === undefined ? choice : { ...choice, account: named }
+}
+
+const ladderOnAddedAccounts = (homeAccounts: HomeAccountsOnMachine, ladder: Record<string, unknown>): Record<string, unknown> => {
+  const rungs = Array.isArray(ladder.rungs) ? ladder.rungs : []
+  const keyOf = (choice: Record<string, unknown>): string => `${String(choice.program)}/${String(choice.account)}`
+  const taken = new Set(rungs.filter(isRecord).filter((rung) => !isOwnHomeChoice(rung.program, rung)).map(keyOf))
+  const resolved = new Map<string, string | null>()
+  for (const rung of rungs) {
+    if (!isRecord(rung) || !isOwnHomeChoice(rung.program, rung) || resolved.has(rung.program)) continue
+    const signedIn = homeAccounts[rung.program] ?? []
+    if (signedIn.length === 0) continue
+    resolved.set(rung.program, signedIn.find((name) => !taken.has(`${rung.program}/${name}`)) ?? null)
+  }
+  const onAdded = (choice: unknown): unknown => {
+    if (!isRecord(choice) || !isOwnHomeChoice(choice.program, choice)) return choice
+    if (!resolved.has(choice.program)) return namedHomeAccount(homeAccounts, choice.program, choice)
+    const named = resolved.get(choice.program)
+    return named === null ? null : { ...choice, account: named }
+  }
+  const kept = (entries: unknown): unknown => Array.isArray(entries) ? entries.map(onAdded).filter((entry) => entry !== null) : entries
+  const placed = new Set<string>()
+  const ownRungs = rungs.flatMap((rung) => {
+    const next = onAdded(rung)
+    if (next === null) return []
+    if (!isRecord(rung) || !isRecord(next) || !isOwnHomeChoice(rung.program, rung)) return [next]
+    if (placed.has(keyOf(next))) return []
+    placed.add(keyOf(next))
+    return [next]
+  })
+  const refusal = ladder.onRefusal === undefined ? undefined : onAdded(ladder.onRefusal)
+  const { onRefusal: _onRefusal, ...rest } = ladder
+  return {
+    ...rest,
+    ...mapped(ladder, "rungs", () => ownRungs),
+    ...(refusal === undefined || refusal === null ? {} : { onRefusal: refusal }),
+    ...mapped(ladder, "rules", ifRecord((rules) => ({ ...rules, ...mapped(rules, "probes", kept) }))),
+  }
+}
+
+const addedAccounts: StateDocumentRung = {
+  summary: "Claude Code and Codex run only on accounts Tend added: a choice on the machine's own sign-in, or on none, names the machine's added account, and a ladder's own rung names one the ladder does not already climb",
+  apply: (raw, { homeAccounts }) => {
+    const choice = ifRecord((picked) => namedHomeAccount(homeAccounts, picked.program, picked))
+    const wornBy = (run: Record<string, unknown>): Record<string, unknown> => {
+      if (run.kind !== "conversation" || (run.configured !== undefined && !isRecord(run.configured))) return run
+      const configured = namedHomeAccount(homeAccounts, run.program, isRecord(run.configured) ? run.configured : {})
+      return Object.keys(configured).length === 0 ? run : { ...run, configured }
+    }
+    const withSessions = everySession(raw, ifRecord((session) => ({ ...session, ...mapped(session, "run", ifRecord(wornBy)) })))
+    return {
+      ...withSessions,
+      ...mapped(withSessions, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "defaults", ifRecord((defaults) => ({ ...defaults, ...mapped(defaults, "agent", choice) }))),
+      })))),
+      ...mapped(withSessions, "agents", ifRecord((agents) => ({
+        ...agents,
+        ...mapped(agents, "default", choice),
+        ...mapped(agents, "ladders", ifRecord((ladders) => Object.fromEntries(Object.entries(ladders).map(([name, ladder]) => [name, ifRecord((each) => ladderOnAddedAccounts(homeAccounts, each))(ladder)])))),
+      }))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -751,6 +830,7 @@ const LADDER: readonly StateDocumentRung[] = [
   defaultServesTheRest,
   shellsGoHome,
   answerDraftsLeave,
+  addedAccounts,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(
@@ -773,7 +853,7 @@ const refuse: (detail: string) => never = (detail) => {
 
 export const restoreStateDocument = (
   raw: unknown,
-  options: StateDocumentClock & { buildId: string },
+  options: StateDocumentClock & { buildId: string; homeAccounts: HomeAccountsOnMachine },
 ): RestoredStateDocument => {
   if (!isRecord(raw)) refuse("the state document must be an object")
   const { schemaVersion, buildId: envelopeBuild, ...document } = raw
@@ -808,6 +888,7 @@ export const restoreStateDocument = (
   const closed: LiftedClosedBoard[] = []
   const context: StateDocumentRungContext = {
     now: options.now,
+    homeAccounts: options.homeAccounts,
     liftClosedBoard: (lifted) => {
       closed.push(lifted)
     },

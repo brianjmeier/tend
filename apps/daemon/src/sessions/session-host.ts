@@ -617,6 +617,7 @@ export type SessionHost = {
   wireAccounts(accounts: SignInAccounts): void
   signedOut(notice: SignedOutNotice): Promise<void>
   accountSignedIn(program: string, account: string): Promise<void>
+  accountSignedOut(program: string, account: string): Promise<void>
   accountRemoved(program: string, account: string): Promise<void>
   reconcileSignIns(): Promise<void>
   /** The working folders a reveal names a file in. */
@@ -4432,6 +4433,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
     signedOut: (notice) => signIns.raise(notice),
     accountSignedIn: (program, account) => signIns.accountSignedIn(program, account),
+    accountSignedOut: (program, account) => signIns.accountSignedOut(program, account),
     accountRemoved: (program, account) => signIns.accountRemoved(program, account),
     reconcileSignIns: () => signIns.reconcile(),
     attachCommandFor,

@@ -260,6 +260,7 @@ export function Sidebar({
   sections,
   activeTab,
   machines,
+  signIn,
   questions,
   openMenu,
   inset = 0,
@@ -278,6 +279,7 @@ export function Sidebar({
   readonly sections: readonly SidebarSectionModel[]
   readonly activeTab: string | null
   readonly machines: number
+  readonly signIn: (() => void) | null
   readonly questions: QuestionCounts
   readonly inset?: number
   readonly railWidth?: number
@@ -458,10 +460,10 @@ export function Sidebar({
             "inline-flex cursor-pointer items-center gap-[6px] rounded-chip border-0 bg-transparent px-[6px] font-mono text-[10.5px] text-faint hover:bg-hover",
             FOCUS_RING,
           )}
-          onClick={h.onMachines}
+          onClick={signIn ?? h.onMachines}
         >
-          <StateDot state="settled" size={6} />
-          {machines} {machines === 1 ? "machine" : "machines"}
+          <StateDot state={signIn === null ? "settled" : "needs"} size={6} />
+          {signIn === null ? `${machines} ${machines === 1 ? "machine" : "machines"}` : "Signed out · Sign in"}
         </button>
       </div>
     </aside>

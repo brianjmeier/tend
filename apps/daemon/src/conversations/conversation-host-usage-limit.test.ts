@@ -99,6 +99,7 @@ describe("a usage limit", () => {
     const notices: SignedOutNotice[] = []
     const policy: ConversationPolicy = {
       accounts: {
+        wornAccountOf: (_program, account) => account,
         markExhausted: async (program, account, exhaustion) => { marks.push({ program, account: account ?? "own", ...exhaustion }) },
         clearExhausted: async (program, account) => {
           const cleared = marks.findIndex(mark => mark.program === program && mark.account === (account ?? "own"))
@@ -1449,6 +1450,9 @@ describe("a usage limit", () => {
       const accountsRuntime = createDaemonRuntime()
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
+        statusRun: async () => ({ exitCode: 0, stdout: '{"loggedIn": true}', stderr: "" }),
+        watch: () => () => {},
+        fingerprint: () => null,
         writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600),
         randomId: testIds(0),
         stateDirectory: join(directory, "accounts-state"),
@@ -1465,20 +1469,20 @@ describe("a usage limit", () => {
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Held signed out", program: source }, "first attempt")
       await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
       const note = await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("is signed out")), "the held note")
-      expect(note).toBe("Claude Code (your own account) is signed out; sign in to it from Settings › Agents › Accounts and this conversation resumes.")
+      expect(note).toBe("Claude Code (default) is signed out; sign in to it from Settings › Agents › Accounts and this conversation resumes.")
       await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
       expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null, waitsFor: "sign-in" })
-      expect(notices).toEqual([{ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } }])
+      expect(notices).toEqual([{ sessionId: id, program: "claude-code", account: "default", accountWords: "default", wait: { waits: true } }])
 
       await clock.advance(1000 * 60 * 60 * 1000)
       expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null, waitsFor: "sign-in" })
       const held = await sessionLinesOf(writer, id, "claude-code", 4)
       expect(held.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue"])
-      expect(accounts.isExhausted("claude-code", undefined)).toBe(true)
+      expect(accounts.isExhausted("claude-code", "default")).toBe(true)
 
-      const started = await accounts.beginSignIn("claude-code", "own")
+      const started = await accounts.beginSignIn("claude-code", "default")
       expect(await accounts.completeSignIn(started.key, "good-code")).toEqual({ state: "signed-in" })
-      expect(accounts.isExhausted("claude-code", undefined)).toBe(false)
+      expect(accounts.isExhausted("claude-code", "default")).toBe(false)
       const lines = await sessionLinesOf(writer, id, "claude-code", 5)
       expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "the first cue"])
       expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
@@ -1508,6 +1512,9 @@ describe("a usage limit", () => {
       signInRuntimes.push(accountsRuntime)
       const accounts = await openAgentAccounts({
         spawn: (argv, options) => Bun.spawn(argv, options),
+        statusRun: async () => ({ exitCode: 0, stdout: '{"loggedIn": true}', stderr: "" }),
+        watch: () => () => {},
+        fingerprint: () => null,
         writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600),
         randomId: testIds(0),
         stateDirectory: join(directory, "accounts-state"),
@@ -1550,12 +1557,12 @@ describe("a usage limit", () => {
       const ask = await until(() => asksOf(id)[0], "the sign-in question")
       expect(ask.wait).toEqual({ waits: true })
       expect(askCountsOf(asksOf(id))).toEqual({ waiting: 1, open: 1 })
-      expect(accounts.isExhausted("claude-code", undefined)).toBe(true)
+      expect(accounts.isExhausted("claude-code", "default")).toBe(true)
       const [board, held] = await until(() => Object.entries(runOf(writer, id).boards ?? {}).find(([, candidate]) => candidate.shapes.some((shape) => shape.id === "tend-asks")), "the questions widget")
       await sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "widget", board, revision: held.revision } })
       expect(asksOf(id)[0]!.answer!.values).toEqual(["Signed in"])
       expect(JSON.stringify(recordOf(writer, id))).not.toContain("good-code")
-      expect(accounts.isExhausted("claude-code", undefined)).toBe(false)
+      expect(accounts.isExhausted("claude-code", "default")).toBe(false)
       const lines = await sessionLinesOf(writer, id, "claude-code", 5)
       expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "the first cue"])
       expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
@@ -1567,12 +1574,12 @@ describe("a usage limit", () => {
     test("a sign-in Settings started is the one the question reuses; a later Settings press replaces it, and the question's next open shows the new address", async () => {
       const { host, writer, sessions, accounts, runs, asksOf, unbound } = await signInWorld(() => plainAgent("claude-code"))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Plain", program: plainAgent("claude-code") }, "first attempt")
-      const started = await accounts.beginSignIn("claude-code", "own")
-      await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
+      const started = await accounts.beginSignIn("claude-code", "default")
+      await sessions.signedOut({ sessionId: id, program: "claude-code", account: "default", accountWords: "default", wait: { waits: true } })
       const ask = asksOf(id)[0]!
       expect(await sessions.userVerbs().askOpen(id, ask.id, null)).toEqual({ url: started.url })
       expect(runs()).toBe(1)
-      const pressed = await accounts.beginSignIn("claude-code", "own")
+      const pressed = await accounts.beginSignIn("claude-code", "default")
       await expect(sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "verb" } })).rejects.toThrow("That sign-in ended; open the sign-in page again.")
       expect(await sessions.userVerbs().askOpen(id, ask.id, null)).toEqual({ url: pressed.url })
       expect(runs()).toBe(2)
@@ -1586,8 +1593,8 @@ describe("a usage limit", () => {
     test("a code pasted into the question completes the sign-in Settings started", async () => {
       const { host, writer, sessions, accounts, runs, asksOf, unbound } = await signInWorld(() => plainAgent("claude-code"))
       const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Plain", program: plainAgent("claude-code") }, "first attempt")
-      const started = await accounts.beginSignIn("claude-code", "own")
-      await sessions.signedOut({ sessionId: id, program: "claude-code", account: "own", accountWords: "your own account", wait: { waits: true } })
+      const started = await accounts.beginSignIn("claude-code", "default")
+      await sessions.signedOut({ sessionId: id, program: "claude-code", account: "default", accountWords: "default", wait: { waits: true } })
       const ask = asksOf(id)[0]!
       await sessions.userVerbs().answerAsk(id, { ask: ask.id, values: ["good-code"], source: { kind: "verb" } })
       await until(() => asksOf(id)[0]!.answer ?? undefined, "the question closing")

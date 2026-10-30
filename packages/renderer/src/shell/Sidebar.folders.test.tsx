@@ -43,7 +43,7 @@ describe("a station's groups in the column", () => {
           { id: "", label: "", rows: [row("s:3", "Nobody filed me")] },
         ])]}
         activeTab={null}
-        machines={1} questions={{ open: 0, waiting: 0 }}
+        machines={1} signIn={null} questions={{ open: 0, waiting: 0 }}
         openMenu={null}
         handlers={handlersWith()}
       />,
@@ -56,7 +56,7 @@ describe("a station's groups in the column", () => {
   })
 
   test("a section with no groups is the flat list it has always been", () => {
-    const view = render(<Sidebar sections={[section()]} activeTab={null} machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlersWith()} />)
+    const view = render(<Sidebar sections={[section()]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} handlers={handlersWith()} />)
     expect(view.container.querySelector("[data-sidebar-group-header]")).toBeNull()
     expect(view.getByText("Nobody filed me")).toBeDefined()
   })
@@ -68,7 +68,7 @@ describe("the column's own edge", () => {
       <Sidebar
         sections={[section()]}
         activeTab={null}
-        machines={1} questions={{ open: 0, waiting: 0 }}
+        machines={1} signIn={null} questions={{ open: 0, waiting: 0 }}
         openMenu={null}
         {...(over.width === undefined ? {} : { width: over.width })}
         {...(over.touch === undefined ? {} : { touch: over.touch })}
@@ -124,7 +124,7 @@ describe("the column's own edge", () => {
   })
 
   test("no edge is drawn where there is nothing to size: the phone's Home", () => {
-    const view = render(<Sidebar sections={[section()]} activeTab={null} machines={1} questions={{ open: 0, waiting: 0 }} openMenu={null} phone handlers={handlersWith()} />)
+    const view = render(<Sidebar sections={[section()]} activeTab={null} machines={1} signIn={null} questions={{ open: 0, waiting: 0 }} openMenu={null} phone handlers={handlersWith()} />)
     expect(view.queryByRole("separator", { name: "Sidebar divider" })).toBeNull()
   })
 })

@@ -38,7 +38,7 @@ const mount = (over: { readonly folded?: boolean; readonly peeking?: boolean; re
     <Sidebar
       sections={[section()]}
       activeTab={null}
-      machines={1} questions={{ open: 0, waiting: 0 }}
+      machines={1} signIn={null} questions={{ open: 0, waiting: 0 }}
       openMenu={null}
       {...(over.folded === undefined ? {} : { folded: over.folded })}
       {...(over.peeking === undefined ? {} : { peeking: over.peeking })}

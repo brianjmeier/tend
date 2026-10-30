@@ -67,6 +67,21 @@ test("a Pi key tag is added by its name alone, and stands as a key tag with noth
   expect(within(tag).getByRole("button", { name: "Remove tend-prs" })).toBeDefined()
 })
 
+test("Claude Code and Codex show no row for the machine's own sign-in; Pi still does", () => {
+  const { view } = settingsOf([
+    { program: "claude-code", name: "own", state: "own" },
+    { program: "claude-code", name: "work", state: "signed-in" },
+    { program: "codex", name: "own", state: "own" },
+    { program: "pi", name: "own", state: "own" },
+  ])
+  const claude = view.getByRole("region", { name: "Claude Code accounts" })
+  expect(within(claude).queryByText("This machine's sign-in")).toBeNull()
+  expect(view.container.querySelector('[data-account-row="claude-code/own"]')).toBeNull()
+  expect(view.container.querySelector('[data-account-row="codex/personal"]')).toBeNull()
+  expect(within(claude).getByText("work")).toBeDefined()
+  expect(within(view.getByRole("region", { name: "Pi accounts" })).getByText("This machine's sign-in")).toBeDefined()
+})
+
 const BUENOS_AIRES = "America/Argentina/Buenos_Aires"
 const BUDGET_AT_MIDNIGHT_UTC = [{ kind: "scheduled" as const, window: "budget", at: "00:00", zone: "UTC" }]
 
@@ -125,11 +140,11 @@ test("a spent account shows the kind of limit, when it frees and the provider's 
 test("a spent account says when Tend tries it again by itself, beside its limit", () => {
   const { view } = settingsInBuenosAires([
     { program: "pi", name: "tend-base", state: "tag", exhausted: { window: "budget", until: "2026-10-29T00:00:00.000Z" }, nextTry: "2026-10-28T17:35:00.000Z" },
-    { program: "codex", name: "own", state: "own", exhausted: { window: "usage", until: null }, nextTry: "2026-10-28T17:35:00.000Z" },
+    { program: "codex", name: "personal", state: "signed-in", exhausted: { window: "usage", until: null }, nextTry: "2026-10-28T17:35:00.000Z" },
   ])
   const base = view.container.querySelector('[data-account-row="pi/tend-base"]') as HTMLElement
   expect(within(base).getByText("budget · frees at 21:00 · tries again at 14:35")).toBeDefined()
-  const codex = view.container.querySelector('[data-account-row="codex/own"]') as HTMLElement
+  const codex = view.container.querySelector('[data-account-row="codex/personal"]') as HTMLElement
   expect(within(codex).getByText("usage limit · tries again at 14:35")).toBeDefined()
   expect(within(codex).getByRole("button", { name: "Try it now" })).toBeDefined()
 })

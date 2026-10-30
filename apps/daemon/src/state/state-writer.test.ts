@@ -34,6 +34,7 @@ import {
   restoreStateDocument,
   STATE_DOCUMENT_MIGRATIONS,
   STATE_DOCUMENT_SCHEMA_VERSION,
+  NO_ADDED_ACCOUNTS,
 } from "./state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -236,7 +237,7 @@ const documentFiles = async (directory: string): Promise<string[]> =>
   (await readdir(directory)).filter((name) => name !== STATE_PARTS_DIRECTORY).sort()
 
 const readGeneration = async (directory: string, generation: number) =>
-  restoreStateDocument(await readJoinedStateDocument(directory, generation), { now: NOW, buildId: "test" })
+  restoreStateDocument(await readJoinedStateDocument(directory, generation), { now: NOW, buildId: "test", homeAccounts: NO_ADDED_ACCOUNTS })
 
 describe("the kept generations", () => {
   test("every commit records this build and keeps the last three accepted documents beside the current one", async () => {

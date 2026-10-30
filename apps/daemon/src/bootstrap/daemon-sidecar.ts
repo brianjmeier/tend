@@ -6,7 +6,7 @@ import { secureRandom } from "../runtime/random"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
-import { fileSystemDirectoryWatch, fileSystemFingerprint, googleCloudConfigDirectory, watchSignIn } from "../machines/sign-in-watch"
+import { fileSystemDirectoryWatch, fileSystemFingerprint, GOOGLE_CLOUD_SIGN_IN_ENTRIES, googleCloudConfigDirectory, watchSignIn } from "../machines/sign-in-watch"
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
@@ -85,7 +85,7 @@ import {
   materializeProgramAdapters,
 } from "../agents/source"
 import { createConversationPager } from "../conversations/conversation-pages"
-import { createConversationHost } from "../conversations/conversation-host"
+import { boundedStatusRun, createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
 import { catalogModels, createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore, freeBytesOn } from "../machines/machine-files"
@@ -398,6 +398,12 @@ const boot = bootDaemonWithRollback({
     stamp("pre-rename layout migrated")
     runtime.checkpoint()
 
+    const launchEnvironment = await launchEnvironmentAnswer
+    stamp("launch PATH read")
+    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), statusRun: boundedStatusRun(realTimers), watch: fileSystemDirectoryWatch, fingerprint: fileSystemFingerprint, writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600), report: daemonReport, launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    stamp("agent accounts opened")
+    runtime.checkpoint()
+
     const writer = await openStateWriter({
       now: realClock.now,
       scope: runtime.scope("writer"),
@@ -438,10 +444,7 @@ const boot = bootDaemonWithRollback({
       sessionOf: (sessionId) => reportSessionOf(writer.current(), sessionId, stationVersionOf),
       stationVersionOf,
     })
-    const launchEnvironment = await launchEnvironmentAnswer
-    stamp("launch PATH read")
-    const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), writeRegistry: (path, contents) => writeOwnerFile(path, contents, 0o600), report: daemonReport, launchEnvironment, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
-    stamp("grants and agent accounts opened")
+    stamp("grants opened")
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
       clock: { now: realClock.now, ...realTimers },
@@ -784,6 +787,7 @@ const boot = bootDaemonWithRollback({
     if (remoteStations !== undefined) {
       const stopWatchingSignIn = watchSignIn({
         directory: googleCloudConfigDirectory(process.env, homedir()),
+        entries: GOOGLE_CLOUD_SIGN_IN_ENTRIES,
         watch: fileSystemDirectoryWatch,
         timers: realTimers,
         fingerprint: fileSystemFingerprint,

@@ -8,7 +8,7 @@ import {
   stateDocumentGenerationPath,
 } from "../state/state-document-store"
 import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../state/state-document-parts"
-import { migrationNote, type restoreStateDocument } from "../state/state-document-version"
+import { migrationNote, NO_ADDED_ACCOUNTS, type restoreStateDocument } from "../state/state-document-version"
 
 export const DAEMON_PREPARE_FLAG = "--prepare"
 export const DAEMON_BUILD_ID_FLAG = "--build-id"
@@ -93,7 +93,7 @@ export const runDaemonPrepare = async (
     const joined = isSplitStateDocument(parsed)
       ? await joinStateDocument(parsed, (hash) => io.files.readText(join(stateDirectory, STATE_PARTS_DIRECTORY, `${hash}.json`)))
       : parsed
-    const restored = io.restore(joined, { now: io.now(), buildId: io.buildId })
+    const restored = io.restore(joined, { now: io.now(), buildId: io.buildId, homeAccounts: NO_ADDED_ACCOUNTS })
     io.stdout(
       restored.migrations.length === 0
         ? `The state document at ${document} opens under build ${io.buildId} as it is.\n`

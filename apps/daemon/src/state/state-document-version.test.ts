@@ -15,6 +15,7 @@ import {
 import {
   encodeStateDocumentFile,
   migrationNote,
+  NO_ADDED_ACCOUNTS,
   restoreStateDocument,
   STATE_DOCUMENT_MIGRATIONS,
   STATE_DOCUMENT_SCHEMA_VERSION,
@@ -26,7 +27,7 @@ import { ALLOW_EVERYTHING, decide, type Ladder, type RoutingEvent, type Standing
 
 const NOW = Date.parse("2026-09-03T12:00:00Z")
 const BUILD = "0.0.1-alpha.16"
-const restore = (raw: unknown) => restoreStateDocument(raw, { now: NOW, buildId: BUILD })
+const restore = (raw: unknown) => restoreStateDocument(raw, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
 
 const session = (id: string, extra: Partial<RawLaunchSessionRecord> = {}): RawLaunchSessionRecord => ({
   id,
@@ -212,7 +213,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         plain: { outcome: "error", message: "The PR does not exist." },
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
-      { now: NOW, liftClosedBoard: () => {} },
+      { now: NOW, homeAccounts: NO_ADDED_ACCOUNTS, liftClosedBoard: () => {} },
     )
     expect(lifted.invocations).toEqual({
       old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed: { ...failed, caller: "user" } },
@@ -669,7 +670,7 @@ describe("a document a newer build wrote", () => {
 
   test("a build id that is not a version orders nothing, so the document is read", () => {
     expect(restore({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "dev" }).writtenBy).toBe("dev")
-    expect(restoreStateDocument({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.2" }, { now: NOW, buildId: "test" }).writtenBy).toBe("0.0.2")
+    expect(restoreStateDocument({ ...stationSpelled(emptyStateDocument()), schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.2" }, { now: NOW, buildId: "test", homeAccounts: NO_ADDED_ACCOUNTS }).writtenBy).toBe("0.0.2")
   })
 })
 
@@ -679,7 +680,7 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
 
   test("is read by a newer build: the stamp is consumed into the envelope and the document restores whole", async () => {
     const raw = await legacy()
-    const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17" })
+    const restored = restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.17", homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.schemaVersion).toBe(0)
     expect(restored.writtenBy).toBe("0.0.1-alpha.16")
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(0))
@@ -693,14 +694,14 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
 
   test("the reviewer's reproduction: a document of this shape is never an unknown key", async () => {
     const legacy = { ...unversioned(emptyStateDocument()), writerBuild: "0.0.1-alpha.16" }
-    expect(() => restoreStateDocument(legacy, { now: 0, buildId: "0.0.1-alpha.17" })).not.toThrow()
+    expect(() => restoreStateDocument(legacy, { now: 0, buildId: "0.0.1-alpha.17", homeAccounts: NO_ADDED_ACCOUNTS })).not.toThrow()
   })
 
   test("keeps #101's downgrade safety: an older build refuses it, naming both builds, and never as corruption", async () => {
     const raw = await legacy()
     let caught: unknown
     try {
-      restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.15" })
+      restoreStateDocument(raw, { now: NOW, buildId: "0.0.1-alpha.15", homeAccounts: NO_ADDED_ACCOUNTS })
     } catch (error) {
       caught = error
     }
@@ -714,17 +715,17 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
   })
 
   test("what the rung lifts is written under the envelope and reads back as current, stamp gone", async () => {
-    const once = restoreStateDocument(await legacy(), { now: NOW, buildId: "0.0.1-alpha.17" }).document
+    const once = restoreStateDocument(await legacy(), { now: NOW, buildId: "0.0.1-alpha.17", homeAccounts: NO_ADDED_ACCOUNTS }).document
     const file = JSON.parse(encodeStateDocumentFile(once, "0.0.1-alpha.17"))
     expect(file).not.toHaveProperty("writerBuild")
-    const again = restoreStateDocument(file, { now: NOW, buildId: "0.0.1-alpha.17" })
+    const again = restoreStateDocument(file, { now: NOW, buildId: "0.0.1-alpha.17", homeAccounts: NO_ADDED_ACCOUNTS })
     expect(again.migrations).toEqual([])
     expect(again.writtenBy).toBe("0.0.1-alpha.17")
     expect(again.document).toEqual(once)
   })
 
   test("a stamp that is not a build identity is refused for what it is", async () => {
-    expect(() => restoreStateDocument({ ...unversioned(emptyStateDocument()), writerBuild: 7 }, { now: NOW, buildId: BUILD }))
+    expect(() => restoreStateDocument({ ...unversioned(emptyStateDocument()), writerBuild: 7 }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }))
       .toThrow(/writerBuild must be a build identity/)
   })
 })
@@ -1023,7 +1024,7 @@ describe("the named-ladders rung", () => {
   }
 
   test("is followed by the rungs that have default serve the rest and shells go home", () => {
-    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
+    expect(laddersRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
   })
 
   test("the one fallback becomes ladders.default serving every station, and every station walks it as it walked the fallback", () => {
@@ -1067,7 +1068,7 @@ describe("the default-serves-the-rest rung", () => {
   }
 
   test("comes just before the shells-go-home rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 4)
   })
 
   test("a default listing station ids serves the rest, the ids another ladder names drop from it, and every station walks the ladder it walked before", () => {
@@ -1347,7 +1348,7 @@ describe("the identity revision rung", () => {
   }
 
   test("comes just before the mail-when rung", () => {
-    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 12)
+    expect(identityRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 13)
   })
 
   test("every session written before it, live and archived, starts at identity revision zero", () => {
@@ -1438,7 +1439,7 @@ describe("the Pi credential rung", () => {
   }
 
   test("comes just before the conversation-home rung", () => {
-    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 6)
+    expect(credentialRung).toBe(STATE_DOCUMENT_MIGRATIONS.length - 7)
   })
 
   test("a Pi rung or choice with no account runs on credential own; one with an account and other programs are kept", () => {
@@ -1491,7 +1492,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 16)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 17)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1518,7 +1519,7 @@ describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
   test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 15)
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 16)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
@@ -1535,7 +1536,7 @@ describe("the mail-pressed-by rung", () => {
   const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
 
   test("comes just before the conversation-keepAlive rung", () => {
-    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 14)
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 15)
   })
 
   test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
@@ -1574,7 +1575,7 @@ describe("the conversation-keepAlive rung", () => {
   }
 
   test("comes just before the identity revision rung", () => {
-    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 13)
+    expect(keepAliveRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 14)
   })
 
   test("no conversation written before it is kept alive, live and archived alike; a terminal run stays as it was", () => {
@@ -1608,7 +1609,7 @@ describe("the mail-when rung", () => {
   const mailbox = (...messages: Record<string, unknown>[]) => ({ revision: messages.length, bytes: messages.length, spoken: 0, messages })
 
   test("comes just before the conversation-rest rung", () => {
-    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 11)
+    expect(whenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 12)
   })
 
   test("mail written before it that names no when is sent now, live and archived alike, and mail sent only into a running turn keeps it", () => {
@@ -1641,7 +1642,7 @@ describe("the conversation-rest rung", () => {
   }
 
   test("is the newest rung", () => {
-    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 10)
+    expect(restRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 11)
   })
 
   test("a document written before it loads unchanged: the daemon's release flag becomes a released rest and silence becomes none, live and archived alike", () => {
@@ -1699,7 +1700,7 @@ describe("the questions a session asked the person", () => {
 
   test("survive a round trip through the file", () => {
     const document = documentOf([session("a", { asks: [asked] })])
-    const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.document.stations[0]!.sessions[0]!.asks).toEqual([asked])
   })
 
@@ -1712,28 +1713,28 @@ describe("the questions a session asked the person", () => {
       answer: null,
     }
     const document = documentOf([session("a", { asks: [signIn] })])
-    const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument(JSON.parse(encodeStateDocumentFile(document, BUILD)), { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.document.stations[0]!.sessions[0]!.asks).toEqual([signIn])
   })
 
   test("a question stored before questions named how they are answered is answered in words", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { stations: { sessions: { asks: { questions: Record<string, unknown>[] }[] }[] }[] }
     for (const question of written.stations[0]!.sessions[0]!.asks[0]!.questions) delete question.answer
-    const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.document.stations[0]!.sessions[0]!.asks[0]!.questions[0]!.answer).toEqual({ kind: "words" })
   })
 
   test("an answer stored before answers named who gave them was the person's", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { asks: [asked] })]), BUILD)) as { stations: { sessions: { asks: { answer: Record<string, unknown> }[] }[] }[] }
     delete written.stations[0]!.sessions[0]!.asks[0]!.answer.by
-    const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.document.stations[0]!.sessions[0]!.asks[0]!.answer!.by).toEqual({ kind: "person" })
   })
 
   test("are none in a document written before sessions kept them", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { stations: { sessions: Record<string, unknown>[] }[]; schemaVersion: number }
-    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 9, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
-    expect(restoreStateDocument(older, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.asks).toEqual([])
+    const older = { ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 10, stations: written.stations.map((station) => ({ ...station, sessions: station.sessions.map(({ asks: _asks, ...rest }) => rest) })) }
+    expect(restoreStateDocument(older, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations[0]!.sessions[0]!.asks).toEqual([])
   })
 })
 
@@ -1741,20 +1742,20 @@ describe("the session-moves rung", () => {
   const movesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the stations it moved away from"))
 
   test("comes just before the refusal-fallback rung, and a document from before it climbs with its sessions unmoved", () => {
-    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 8)
+    expect(movesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 9)
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a")]), BUILD)) as { schemaVersion: number }
-    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 8 }, { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument({ ...written, schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION - 9 }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     expect(restored.document.stations[0]!.sessions[0]!.movedFrom).toBeUndefined()
   })
 
   test("a session keeps the stations it moved away from across a write", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { movedFrom: ["workers"] })]), BUILD))
-    expect(restoreStateDocument(written, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.movedFrom).toEqual(["workers"])
+    expect(restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations[0]!.sessions[0]!.movedFrom).toEqual(["workers"])
   })
 
   test("a record that names a former station twice is refused", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([session("a", { movedFrom: ["workers", "workers"] })]), BUILD))
-    expect(() => restoreStateDocument(written, { now: NOW, buildId: BUILD })).toThrow("names a station twice")
+    expect(() => restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })).toThrow("names a station twice")
   })
 })
 
@@ -1769,11 +1770,11 @@ describe("the conversation-home rung", () => {
   }
 
   test("comes just before the named-ladders rung", () => {
-    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 5)
+    expect(homeRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 6)
   })
 
   test("turns where a limit moved a conversation from into its home ladder, keeping where it left from for the lane", () => {
-    const restored = restoreStateDocument(olderWith(fallbackFrom), { now: NOW, buildId: BUILD })
+    const restored = restoreStateDocument(olderWith(fallbackFrom), { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
     for (const run of [restored.document.stations[0]!.sessions[0]!.run, restored.document.archived[0]!.session.run]) {
       expect(run).toMatchObject({ home: { kind: "ladder" }, leftFrom: fallbackFrom })
       expect(run).not.toHaveProperty("fallbackFrom")
@@ -1782,14 +1783,14 @@ describe("the conversation-home rung", () => {
 
   test("a refusal's move keeps the route it goes back to on the next prompt, and walks no ladder", () => {
     const refused = { ...fallbackFrom, window: "content_filter", refusal: { reason: "content_filter" } }
-    const run = restoreStateDocument(olderWith(refused), { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.run
+    const run = restoreStateDocument(olderWith(refused), { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations[0]!.sessions[0]!.run
     expect(run).toMatchObject({ leftFrom: refused })
     expect(run).not.toHaveProperty("home")
   })
 
   test("a conversation nothing moved climbs unchanged", () => {
     const written = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
-    const run = restoreStateDocument({ ...written, schemaVersion: homeRung }, { now: NOW, buildId: BUILD }).document.stations[0]!.sessions[0]!.run
+    const run = restoreStateDocument({ ...written, schemaVersion: homeRung }, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations[0]!.sessions[0]!.run
     expect(run).not.toHaveProperty("home")
     expect(run).not.toHaveProperty("leftFrom")
   })
@@ -1811,17 +1812,82 @@ describe("the shells-go-home rung", () => {
   }
 
   test("comes just before the answer-drafts rung", () => {
-    expect(shellsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(shellsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("marks a station an older build left standing for its sessions as outliving an owner it does not name, and nothing else", () => {
-    const stations = restoreStateDocument(older(), { now: NOW, buildId: BUILD }).document.stations
+    const stations = restoreStateDocument(older(), { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations
     expect(stations.map(({ id, formerOwner }) => [id, formerOwner ?? null])).toEqual([["workers", null], ["wf-gone", { stationId: null }], ["wf-empty", null]])
   })
 
   test("a station's former owner survives a write", () => {
     const written = JSON.parse(encodeStateDocumentFile({ ...documentOf([]), stations: [{ id: "wf-x", title: "X", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [], formerOwner: { stationId: "workers" } }] }, BUILD))
-    expect(restoreStateDocument(written, { now: NOW, buildId: BUILD }).document.stations[0]!.formerOwner).toEqual({ stationId: "workers" })
+    expect(restoreStateDocument(written, { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS }).document.stations[0]!.formerOwner).toEqual({ stationId: "workers" })
+  })
+})
+
+describe("the added-accounts rung", () => {
+  const accountsRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("Claude Code and Codex run only on accounts Tend added"))
+  const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
+  const opus = { program: "claude-code", model: { modelId: "claude-opus-5-5" } }
+  const pi = { program: "pi", model: { provider: "openai-codex", modelId: "gpt-5.5" }, account: "own" }
+  const onMachine = { "claude-code": ["work"] }
+  const older = () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([
+      configuredSession("unset", { run: { ...configuredSession("unset").run, program: "claude-code" } }),
+      configuredSession("own", { run: { ...configuredSession("own").run, program: "claude-code", configured: { account: "own" } } }),
+      configuredSession("spare", { run: { ...configuredSession("spare").run, program: "claude-code", configured: { account: "spare" } } }),
+      configuredSession("pi", { run: { ...configuredSession("pi").run, configured: { account: "own" } } }),
+    ]), BUILD))
+    raw.stations[0].defaults = { agent: { ...opus, account: "own" } }
+    return {
+      ...raw,
+      agents: { default: opus, ladders: { default: { rungs: [{ ...opus, account: "own" }, pi, { program: "codex" }], rules: { ...rules, probes: [{ ...opus, effort: "low", everyMinutes: 15 }] }, onRefusal: opus, stations: "rest" } } },
+      schemaVersion: accountsRung,
+    }
+  }
+
+  test("is the newest rung", () => {
+    expect(accountsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("a stored Claude Code choice on own or on no account names the machine's added account; Pi's own, a named account and a program with none added are kept", () => {
+    const restored = restoreStateDocument(older(), { now: NOW, buildId: BUILD, homeAccounts: onMachine })
+    const work = { ...opus, account: "work" }
+    expect(restored.document.agents).toEqual({
+      default: work,
+      ladders: { default: { rungs: [work, pi, { program: "codex" }], rules: { ...rules, probes: [{ ...work, effort: "low", everyMinutes: 15 }] }, onRefusal: work, stations: "rest" } },
+    } as never)
+    expect(restored.document.stations[0]!.defaults).toEqual({ agent: work })
+    const accounts = restored.document.stations[0]!.sessions.map((each) => each.run?.kind === "conversation" ? each.run.configured?.account : null)
+    expect(accounts).toEqual(["work", "work", "spare", "own"])
+  })
+
+  test("the devbox's workers ladder climbs work, then personal in place of own, then the Pi keys; its probes and refusal follow", () => {
+    const work = { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium", account: "work" }
+    const own = { ...work, account: "own" }
+    const tendBase = { program: "pi", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, effort: "medium", account: "tend-base" }
+    const tendBackup = { ...tendBase, account: "tend-backup" }
+    const workers = (rungs: readonly unknown[], probes: readonly unknown[], onRefusal: unknown) =>
+      ({ rungs, rules: { ...rules, probes }, onRefusal, stations: ["workers"] })
+    const raw = { ...older(), agents: { ladders: { workers: workers([work, own, tendBase, tendBackup], [{ ...work, everyMinutes: 15 }, { ...own, everyMinutes: 15 }], own) } } }
+    const restored = restoreStateDocument(raw, { now: NOW, buildId: BUILD, homeAccounts: { "claude-code": ["work", "personal"] } })
+    const personal = { ...work, account: "personal" }
+    expect(restored.document.agents!.ladders).toEqual({
+      workers: workers([work, personal, tendBase, tendBackup], [{ ...work, everyMinutes: 15 }, { ...personal, everyMinutes: 15 }], personal),
+    } as never)
+  })
+
+  test("a ladder's own rung whose every signed-in account is already climbed is dropped, with its probe and its refusal", () => {
+    const work = { ...opus, account: "work" }
+    const raw = { ...older(), agents: { ladders: { default: { rungs: [work, { ...opus, account: "own" }, pi], rules: { ...rules, probes: [{ ...opus, effort: "low", everyMinutes: 15 }] }, onRefusal: opus, stations: "rest" } } } }
+    const restored = restoreStateDocument(raw, { now: NOW, buildId: BUILD, homeAccounts: onMachine })
+    expect(restored.document.agents!.ladders).toEqual({ default: { rungs: [work, pi], rules: { ...rules, probes: [] }, stations: "rest" } } as never)
+  })
+
+  test("with no account added on the machine, every choice is kept for launch to refuse in words", () => {
+    const restored = restoreStateDocument(older(), { now: NOW, buildId: BUILD, homeAccounts: NO_ADDED_ACCOUNTS })
+    expect(restored.document.stations[0]!.defaults).toEqual({ agent: { ...opus, account: "own" } })
   })
 })
 
@@ -1835,8 +1901,8 @@ describe("the answer-drafts rung", () => {
     return { ...written, schemaVersion: draftsRung }
   }
 
-  test("is the newest rung", () => {
-    expect(draftsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the added-accounts rung", () => {
+    expect(draftsRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("a board holding a drafted answer and a drafted comment loads with the answer gone and the comment kept", () => {

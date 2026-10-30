@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { tmpdir } from "node:os"
 
 import { emptyStateDocument, type SessionRecord, type StateDocument } from "../../apps/daemon/src/state/state-document"
-import { encodeStateDocumentFile, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
+import { encodeStateDocumentFile, NO_ADDED_ACCOUNTS, restoreStateDocument } from "../../apps/daemon/src/state/state-document-version"
 import { digestStationTransferBytes } from "../../apps/daemon/src/stations/station-transfer"
 import { applyOfflinePiCacheMigration, inspectOfflinePiCacheMigration, requireBoundedReceipt } from "./pi-cache-file-migration-offline"
 import { planPiCacheFileMigration, planPiCacheFileMigrationAtHash, type PiCacheFileMigrationIntent } from "./pi-cache-file-migration"
@@ -218,7 +218,7 @@ test("stopped cache migration backs up first, stages new immutable source, and l
     expect(await readFile(join(conversations, "sess-worker.launch-files", `${hash(newSource)}-litellm-models.js`), "utf8")).toBe(newSource)
     expect((await lstat(join(conversations, "sess-worker.launch-files", `${hash(newSource)}-litellm-models.js`))).nlink).toBe(1)
     expect((await lstat(linkedFinal)).nlink).toBe(1)
-    const updated = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now() }).document
+    const updated = restoreStateDocument(JSON.parse(await readFile(join(stateDirectory, "state-document.json"), "utf8")), { buildId, now: Date.now(), homeAccounts: NO_ADDED_ACCOUNTS }).document
     expect(updated.stations[0]!.sessions[0]!.launch).toMatchObject({ executable: "/dev/null/tend-pi-station-required", args: [] })
     expect(updated.stations[0]!.sessions[0]!.run).toMatchObject({ files: { "litellm-models.js": hash(newSource), "worker.md": other } })
     expect((await applyOfflinePiCacheMigration({ ...input, backupDirectory })).status).toBe("already-migrated")

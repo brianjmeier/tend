@@ -29,6 +29,8 @@ export type HomeAccounts = {
   readonly sharedWithPrimary: readonly string[]
   readonly sharesThreads: boolean
   readonly primaryHomeUnder: string
+  readonly status: readonly [string, ...string[]]
+  readonly statusSignedOut: RegExp
 }
 
 export type TagAccounts = {
@@ -52,6 +54,8 @@ export const CLAUDE_CODE_ACCOUNTS: HomeAccounts = {
   sharedWithPrimary: [],
   sharesThreads: false,
   primaryHomeUnder: ".claude",
+  status: ["claude", "auth", "status"],
+  statusSignedOut: /"loggedIn"\s*:\s*false/,
 }
 
 export const CODEX_ACCOUNTS: HomeAccounts = {
@@ -65,6 +69,8 @@ export const CODEX_ACCOUNTS: HomeAccounts = {
   sharedWithPrimary: ["sessions", "archived_sessions", "config.toml", "skills"],
   sharesThreads: true,
   primaryHomeUnder: ".codex",
+  status: ["codex", "login", "status"],
+  statusSignedOut: /^Not logged in/m,
 }
 
 export const PI_ACCOUNTS: TagAccounts = {
@@ -79,5 +85,11 @@ export const PROGRAM_ACCOUNTS: readonly ProgramAccounts[] = [CLAUDE_CODE_ACCOUNT
 export const credentialKindOf = (program: string): CredentialKind | undefined =>
   PROGRAM_ACCOUNTS.find((each) => each.program === program)?.kind
 
-export const routeCredentialKindOf = (program: string, account: string | undefined): RouteCredentialKind | undefined =>
-  account === undefined || account === OWN_ACCOUNT ? OWN_ACCOUNT : credentialKindOf(program)
+export const isHomeProgram = (program: string): boolean => credentialKindOf(program) === "home"
+
+/** A home program never runs on its own sign-in: a route naming none runs
+ *  on an account home Tend added. */
+export const routeCredentialKindOf = (program: string, account: string | undefined): RouteCredentialKind | undefined => {
+  if (account !== undefined && account !== OWN_ACCOUNT) return credentialKindOf(program)
+  return isHomeProgram(program) ? "home" : OWN_ACCOUNT
+}

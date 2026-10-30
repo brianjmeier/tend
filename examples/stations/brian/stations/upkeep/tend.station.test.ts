@@ -303,13 +303,14 @@ test("the keeper alone holds the grant to install and switch Tend updates; build
   expect(await scopesOf("stranger")).not.toContainEqual(installs)
 })
 
-test("new reports start no agent of their own: one keeper on Claude Code with Brian's own account hears them, and they read as the keeper reading", async () => {
+test("new reports start no agent of their own: one keeper on Claude Code, on the account the machine resolves rather than its own sign-in, hears them, and they read as the keeper reading", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
   expect(f.kit.props().map((session) => session.displayName)).toEqual(["Upkeep keeper"])
   const keeper = f.keeper()
-  expect(f.kit.get(keeper.id).details).toMatchObject({ program: "claude-code", account: "own" })
+  expect(f.kit.get(keeper.id).details).toMatchObject({ program: "claude-code" })
+  expect(f.kit.get(keeper.id).details).not.toHaveProperty("account")
   const words = f.wordsTo(keeper.id)
   expect(words).toContain("you own Tend's backlog")
   expect(words).toContain("2 reports for the backlog")
@@ -366,7 +367,7 @@ test("only the keeper works the backlog; a written spec starts a builder at once
   await f.invoke("writeSpec", f.spec, f.as(keeper))
   const builder = f.builders()[0]!
   expect(builder.displayName).toBe("R-1 · build · Push on an ADR question refused although Brian pressed it")
-  expect(f.kit.get(builder.id).details).toMatchObject({ program: "claude-code", account: "own" })
+  expect(f.kit.get(builder.id).details).toMatchObject({ program: "claude-code" })
   const brief = f.wordsTo(builder.id)
   expect(brief).toContain("No one presses Go ahead")
   expect(brief).toContain("Cause: c")
@@ -415,7 +416,7 @@ test("a builder that cannot start on the uplifters' pick waits half an hour befo
   f.later(30 * 60 * 1000)
   await f.loop()
   expect(f.builders()).toHaveLength(1)
-  expect(f.kit.get(f.builders()[0]!.id).details).toMatchObject({ program: "claude-code", account: "own" })
+  expect(f.kit.get(f.builders()[0]!.id).details).toMatchObject({ program: "claude-code" })
 })
 
 test("Brian picks the one model uplifters start on from what this Mac offers, never LiteLLM, and the keeper starts on it", async () => {
@@ -443,7 +444,7 @@ test("a new watcher model rests the watcher running now; the next one starts on 
   f.later(WATCH_EVERY_MS)
   await f.loop()
   const second = f.kit.props().find((session) => session.displayName === "Log watcher · Claude Code · claude-haiku-4-5")!
-  expect(f.kit.get(second.id).details).toMatchObject({ program: "claude-code", account: "own" })
+  expect(f.kit.get(second.id).details).toMatchObject({ program: "claude-code" })
 })
 
 test("a joined report leaves the page into the other; a station fix lands done, every reporter of both hears once, the keeper hears, and the builder may stop", async () => {
@@ -717,7 +718,7 @@ test("a keeper that could not start on the uplifters' pick is started on it at t
   expect(f.kit.props()).toHaveLength(0)
   await f.loop()
   expect(f.wordsTo(f.keeper().id)).toContain("One report for the backlog")
-  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "claude-code", model: { modelId: "claude-opus-5-5" }, account: "own" })
+  expect(f.kit.get(f.keeper().id).details).toMatchObject({ program: "claude-code", model: { modelId: "claude-opus-5-5" } })
 })
 
 test("a press during a pass is kept: the pass saves onto the newest state", async () => {
@@ -1057,7 +1058,7 @@ test("Fix in Upkeep starts one fixer on this Mac in a clone of the setup, briefe
   expect(f.cloned).toEqual(["ai-sharing"])
   const fixer = f.kit.get(answer.session)
   expect(fixer.displayName).toBe("F-1 · fix · Pull requests")
-  expect(fixer.details).toMatchObject({ program: "claude-code", account: "own" })
+  expect(fixer.details).toMatchObject({ program: "claude-code" })
   const brief = fixer.prompts[0]!.message
   expect(brief).toContain(`stopped-after-failure — ${STOPPED}\n\nWhere its code threw, newest frame first:\n\n    at head (prs/queue.ts:12:18)\n    at pass (prs/station.ts:88:5)`)
   expect(brief).toContain("brian-setup/tend/contexts/prs")

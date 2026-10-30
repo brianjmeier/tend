@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Banner, cx, Icon, IconButton, Link, Press, refusalOf, SecretField, StateDot, type DotState } from "../../../kit/src/index"
 import { SIGNED_OUT_WINDOW } from "../../../tend/src/handle"
-import { credentialKindOf } from "../../../tend/src/program-accounts"
+import { credentialKindOf, isHomeProgram, OWN_ACCOUNT, PROGRAM_ACCOUNTS } from "../../../tend/src/program-accounts"
 import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../../../protocol/src/agents-wire"
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
@@ -14,9 +14,15 @@ import { freeAgainWords, triesAgainWords } from "./free-again"
 
 const SIGN_IN_POLL_MS = 2_000
 
-const OWN_STATE = "own"
+export const FIRST_ACCOUNT_WORDS = "First signed-in account"
 
-export const accountWordsOf = (name: string): string => (name === OWN_STATE ? "This machine's sign-in" : name)
+export const accountWordsOf = (program: string, name: string): string => {
+  if (name !== OWN_ACCOUNT) return name
+  return isHomeProgram(program) ? FIRST_ACCOUNT_WORDS : "This machine's sign-in"
+}
+
+export const shownAccountsOf = (rows: readonly AgentAccountRow[]): readonly AgentAccountRow[] =>
+  rows.filter((row) => !(row.name === OWN_ACCOUNT && isHomeProgram(row.program)))
 
 const DOT_OF: Readonly<Record<AgentAccountRow["state"], DotState>> = {
   own: "settled",
@@ -188,7 +194,8 @@ export function AccountSettings({
   const row = cx("flex items-center gap-3 border-b border-line text-ink", phone ? "min-h-11 px-4 py-1 text-[15px]" : "min-h-[34px] py-1 text-ui")
   const inset = phone ? "pl-4" : "pl-[22px]"
   const pressSize = phone ? "touch" : "sm"
-  const programs = [...new Set(accounts.map((account) => account.program))]
+  const programs = PROGRAM_ACCOUNTS.map((kind) => kind.program)
+  const shown = shownAccountsOf(accounts)
 
   const checkingPanel = (account: AgentAccountRow, checking: Checking) => (
     <div className="flex flex-wrap items-center gap-2">
@@ -244,16 +251,16 @@ export function AccountSettings({
 
   const accountRow = (account: AgentAccountRow) => {
     const key = accountKeyOf(account)
-    const isOwn = account.state === OWN_STATE
+    const isOwn = account.name === OWN_ACCOUNT
     const isSigningIn = signIn !== null && accountKeyOf(signIn.row) === key
-    const canSignIn = account.state !== "tag" && (!isOwn || account.program === "claude-code")
+    const canSignIn = account.state !== "tag" && !isOwn
     const dailyReset = dailyResetOf(account)
     const canProbe = account.exhausted !== undefined && account.exhausted.window !== SIGNED_OUT_WINDOW
     return (
       <div key={key} className={inset} data-account-row={key} data-account-state={account.state}>
         <div className={row}>
           <StateDot state={account.exhausted === undefined ? DOT_OF[account.state] : "broken"} size={6} />
-          <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
+          <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.program, account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
               {exhaustedWordsOf(account.exhausted, account.nextTry, now, zone)}
@@ -294,7 +301,7 @@ export function AccountSettings({
             <Icon name="users" size={13} className="text-faint" />
             <span className="min-w-0 flex-1 truncate font-medium">{programLabel(program)}</span>
           </div>
-          {accounts.filter((account) => account.program === program).map(accountRow)}
+          {shown.filter((account) => account.program === program).map(accountRow)}
           <div className={cx(row, inset, "border-b-0")}>
             {adding === program ? (
               <>

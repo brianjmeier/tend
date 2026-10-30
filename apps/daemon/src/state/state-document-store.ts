@@ -21,11 +21,13 @@ import {
 import {
   encodeStateDocumentFile,
   migrationNote,
+  NO_ADDED_ACCOUNTS,
   restoreStateDocument,
   STATE_DOCUMENT_SCHEMA_VERSION,
   StateDocumentNewerError,
   type RestoredStateDocument,
 } from "./state-document-version"
+import { homeAccountsIn } from "../conversations/agent-accounts"
 
 export const STATE_DOCUMENT_FILENAME = "state-document.json"
 
@@ -237,6 +239,10 @@ export const openStateDocumentFile = async (options: {
 }): Promise<OpenedStateDocument> => {
   const quarantined: string[] = []
   let sawAFile = false
+  const homeAccounts = await homeAccountsIn(options.stateDirectory, new Date(options.now())).catch((error: unknown) => {
+    options.log.warn(`The agent accounts in ${options.stateDirectory} could not be read; stored Claude Code and Codex choices on no account keep it, and take the machine's added account when they launch.`, error)
+    return NO_ADDED_ACCOUNTS
+  })
   for (let generation = 0; generation <= STATE_DOCUMENT_KEPT_GENERATIONS; generation += 1) {
     const path = stateDocumentGenerationPath(options.stateDirectory, generation)
     let contents: string
@@ -259,7 +265,7 @@ export const openStateDocumentFile = async (options: {
         throw new Error(`The state document at ${path} is not valid JSON.`, { cause: error })
       }
       const joined = isSplitStateDocument(parsed) ? await joinStateDocument(parsed, options.parts.read) : parsed
-      restored = restoreStateDocument(joined, { now: options.now(), buildId: options.buildId })
+      restored = restoreStateDocument(joined, { now: options.now(), buildId: options.buildId, homeAccounts })
     } catch (error) {
       if (error instanceof StateDocumentNewerError) {
         options.log.error(`The state document at ${path} was refused; it stays in place.`, error)

@@ -20,6 +20,7 @@ export type SignInAccounts = Pick<AgentAccounts, "beginSignIn" | "pendingSignIn"
 
 export type SignInAsks = {
   raise(notice: SignedOutNotice): Promise<void>
+  accountSignedOut(program: string, account: string): Promise<void>
   open(sessionId: string, askId: string): Promise<{ readonly url: string }>
   accountSignedIn(program: string, account: string): Promise<void>
   accountRemoved(program: string, account: string): Promise<void>
@@ -64,9 +65,12 @@ export const createSignInAsks = (options: {
   const purposeOf = (ask: SessionAsk): Slot =>
     ask.raisedBy.kind === "tend" ? ask.raisedBy.purpose : speakably(ASK_NO_PAGE)
 
+  const isAskedAnywhere = (slot: Slot): boolean =>
+    options.sessions().some((session) => session.asks.some((ask) => ask.answer === null && isSignInOf(ask, slot)))
+
   const raiseOnce = async (notice: SignedOutNotice, slot: Slot): Promise<void> => {
     const refusal = await current(slot).then((run) => { handed.set(slotOf(slot), run.key); return "" }, (error: unknown) => ` ${messageOf(error)}`)
-    if (options.read(notice.sessionId).asks.some((ask) => ask.answer === null && isSignInOf(ask, slot))) return
+    if (isAskedAnywhere(slot)) return
     await options.asks.raise(notice.sessionId, { kind: "tend", purpose: { kind: "sign-in", ...slot } }, {
       context: `Claude Code (${notice.accountWords}) is signed out on ${machineWords}.${refusal}`,
       questions: [{
@@ -81,12 +85,19 @@ export const createSignInAsks = (options: {
 
   const raise = (notice: SignedOutNotice): Promise<void> => {
     const slot: Slot = { machine: options.machine, program: notice.program, account: notice.account }
-    const named = `${notice.sessionId}/${slotOf(slot)}`
+    const named = slotOf(slot)
     const under = raising.get(named)
     if (under !== undefined) return under
     const raised = raiseOnce(notice, slot).finally(() => { raising.delete(named) })
     raising.set(named, raised)
     return raised
+  }
+
+  const accountSignedOut = async (program: string, account: string): Promise<void> => {
+    const wearer = options.sessions().find((session) =>
+      session.run?.kind === "conversation" && session.run.program === program && session.run.configured?.account === account)
+    if (wearer === undefined) return
+    await raise({ sessionId: wearer.id, program, account, accountWords: account, wait: { waits: true } })
   }
 
   const open = async (sessionId: string, askId: string): Promise<{ readonly url: string }> => {
@@ -140,5 +151,5 @@ export const createSignInAsks = (options: {
     await closeOpen((slot) => !marked.some((entry) => entry.program === slot.program && entry.account === slot.account), ASK_NOTHING_SIGNED_OUT_WORDS)
   }
 
-  return { raise, open, accountSignedIn, accountRemoved, reconcile, handler: { accepts: () => undefined, deliver } }
+  return { raise, accountSignedOut, open, accountSignedIn, accountRemoved, reconcile, handler: { accepts: () => undefined, deliver } }
 }
