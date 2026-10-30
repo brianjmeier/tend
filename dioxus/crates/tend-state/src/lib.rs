@@ -172,8 +172,8 @@ async fn load(shelf: &Shelf, bytes: &[u8], ours: u32) -> Result<Loaded, Unread> 
         return Err(Unread::Newer(spine.schema));
     }
     let tree = Tree::read(shelf, spine.root).await?;
-    let parts =
-        stream::iter(tree.entries()).map(|(k, h)| async move { shelf.read(h).await.map(|b| (k.clone(), Part::new(b))) }).buffered(64).try_collect().await?;
+    let entries: Vec<(Key, Hash)> = tree.entries().map(|(k, h)| (k.clone(), h.clone())).collect();
+    let parts = stream::iter(entries).map(|(k, h)| async move { shelf.read(&h).await.map(|b| (k, Part::new(b))) }).buffered(64).try_collect().await?;
     Ok(Loaded { schema: spine.schema, revision: Revision(spine.revision), tree, parts })
 }
 

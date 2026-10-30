@@ -349,3 +349,22 @@ async fn the_build_contains_its_head_and_every_earlier_commit() {
     assert!([1, 2, 3].map(commit).iter().all(|c| d.build().contains(c)));
     assert!(!d.build().contains(&commit(4)));
 }
+
+#[tokio::test]
+async fn a_daemon_can_open_file_and_watch_from_spawned_tasks() {
+    let f = World::fake();
+    let world = f.world.clone();
+    let cpu: Arc<FakeCpu> = Arc::default();
+    let (d, filed) = tokio::spawn(async move {
+        let d = Diagnostics::open(reports_dir(), world, cpu, BuildInfo::new(commit(1), [])).await.unwrap();
+        let filed = d.file(report("nothing came", vec![])).await.unwrap();
+        (d, filed)
+    })
+    .await
+    .unwrap();
+    let watching = tokio::spawn(d.watch());
+
+    assert_eq!(filed, Filed::Opened { number: 1 });
+    assert!(!watching.is_finished());
+    watching.abort();
+}
