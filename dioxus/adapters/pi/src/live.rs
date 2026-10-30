@@ -144,10 +144,7 @@ impl Running for Live {
             }
             self.shared.turn.store(false, Ordering::SeqCst);
             let error = answer["error"].as_str().unwrap_or("no reason given");
-            match BUSY.iter().any(|busy| error.starts_with(busy)) {
-                true => Err(DeliveryFault::Busy),
-                false => Err(DeliveryFault::Refused(error.to_owned())),
-            }
+            if BUSY.iter().any(|busy| error.starts_with(busy)) { Err(DeliveryFault::Busy) } else { Err(DeliveryFault::Refused(error.to_owned())) }
         }
         .boxed()
     }

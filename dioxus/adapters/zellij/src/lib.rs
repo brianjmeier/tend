@@ -148,10 +148,10 @@ impl Terminal for Zellij {
         let pane = pane.clone();
         Box::pin(async move {
             self.forget(&pane).await;
-            match self.running().await?.iter().any(|name| name == pane.as_str()) {
-                true => Err(PaneFault::Unavailable(format!("zellij still runs the pane {pane}"))),
-                false => Ok(()),
+            if self.running().await?.iter().any(|name| name == pane.as_str()) {
+                return Err(PaneFault::Unavailable(format!("zellij still runs the pane {pane}")));
             }
+            Ok(())
         })
     }
 }
