@@ -4,10 +4,10 @@ import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, t
 import type { KitTimers } from "tend/kit";
 
 import { createBrianSaid, type GatedSession, type Transcripts } from "./brian-said";
-import { deltaOf, prNamed, reviewerPreamble } from "./brief";
+import { deltaOf, lastQuestionOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
-import { BRIAN_CHOOSES_REVIEWERS, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, wordsVerdict } from "./lib/reviewer-requests";
+import { BRIAN_CHOOSES_REVIEWERS, readReviewerPeople, requestsReviewerByShell, requestsReviewerByTool, reviewerClaim, WORDS_UNREADABLE, wordsVerdict, type Person } from "./lib/reviewer-requests";
 import { decodeLeaseBook, decodePushLog, leasePushRefusal, unreadablePushRefusal, withPush } from "./lib/pr-leases";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { createReviewer, REVIEWER_REF, STOPPED_VERDICT, type HeldChecks } from "./reviewer";
@@ -41,7 +41,7 @@ const OVERRIDE_CALL_CHARS = 400;
 const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
-export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
+export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; reviewerPeoplePath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
 export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
 export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles; held: HeldChecks; transcripts: Transcripts; checkerHooks: readonly string[]; stationModelsKeys: readonly string[]; subscriptionProviders: readonly string[]; report: (line: string) => void };
 
@@ -170,7 +170,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const gate = hoursGate(call);
 		if (gate.kind === "open") return { overridden: null };
 		if (gate.kind === "refused") return { refused: { allow: false, reason: gate.reason } };
-		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, overrideClaim(call));
+		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, () => overrideClaim(call));
 		if (!confirmed.said) return { refused: { allow: false, reason: `${gate.reason} ${OVERRIDE_HINT}` } };
 		return { overridden: `Brian overrode working hours in ${confirmed.callsign}: "${confirmed.quote}"` };
 	};
@@ -308,9 +308,20 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 	};
 
 	const brianNamedReviewers = async (tend: SafetyTend, call: GatedCall, ask: ReviewerAsk, ctx: StationProps): Promise<CallVerdict> => {
-		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, reviewerClaim(ask.reviewers, ask.pr));
+		const people = await reviewerPeople();
+		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, (rows) => reviewerClaim(ask.reviewers, ask.pr, people, lastQuestionOf(rows)));
 		if (confirmed.said) return { allow: true, reason: wordsVerdict(confirmed.callsign, confirmed.quote) };
+		if (confirmed.unreadable) return { allow: true, reason: WORDS_UNREADABLE };
 		return { allow: true, reason: `${confirmed.why} ${NOT_NAMED_HERE}` };
+	};
+
+	const reviewerPeople = async (): Promise<readonly Person[]> => {
+		try {
+			return readReviewerPeople(await seams.files.read(settings.reviewerPeoplePath));
+		} catch (error) {
+			seams.report(`The reviewers' names in ${settings.reviewerPeoplePath} could not be read, so the claim names logins only: ${error instanceof Error ? error.message : String(error)}`);
+			return [];
+		}
 	};
 
 	const checkNamed = async (tend: SafetyTend, id: string): Promise<PermissionCheck> => {

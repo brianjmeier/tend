@@ -35,6 +35,8 @@ import { VERDICTS } from "./lib/pr-keeper";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
+import { reviewerPeoplePath } from "./lib/lease-paths";
+import { readReviewerPeople, reviewerPeopleText } from "./lib/reviewer-requests";
 import { currentSession, type Mode, type Report } from "./memory";
 import { answeredGone, answeredResting, runningOrUnread } from "./lib/session-gone";
 import { leadWatchPrs } from "./lib/lead-monitors";
@@ -326,8 +328,15 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		const standing = await storeOf();
 		return [...(repo === repository ? standing.reviewers.sourcesOf(pr) : []), ...standing.reviewers.asked().sourcesOf(repo, pr)];
 	};
+	const peopleOf = async (repo: string, asked: readonly string[]) => reads.people([...asked, ...(repo === repository ? (await storeOf()).listed().flatMap(({ gh }) => [...gh.requestedReviewers, ...gh.approvals.map((approval) => approval.by), ...gh.changesRequestedAtHeadBy, ...gh.changesRequestedAtOlderHeadBy]) : [])]);
+	const keepPeople = async (repo: string, asked: readonly string[]): Promise<void> => {
+		const path = reviewerPeoplePath(environment);
+		const read = await peopleOf(repo, asked);
+		await mailboxFiles.write(path, reviewerPeopleText(readReviewerPeople(await mailboxFiles.read(path)), read));
+	};
 	const askBrian: AskBrian = async (repo, pr, reviewers, requester) => {
 		const { tend, ctx } = current();
+		await keepPeople(repo, reviewers).catch((error: unknown) => console.warn(`[prs] the names of ${reviewers.join(", ")} were not kept for Safety: ${messageOf(error)}`));
 		return (await storeOf()).reviewers.asked().raise(askerOf(tend, ctx.sessions), { repo, pr, logins: reviewers, requester });
 	};
 	const headPushOf: HeadPushOf = async (repo, pr) => {
@@ -485,7 +494,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				await step("the lead's monitors", quietly(lead.passMonitors(tend, ctx.sessions, standing.listed().map((pr) => pr.gh))));
 				await step("the lead's talk-back", quietly(lead.passTalkBack(tend, ctx.sessions)));
 				await step("the unblock ladder", quietly(standing.climb(askerOf(tend, ctx.sessions))));
-				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); }, async (repo, asked) => reads.people([...asked, ...(repo === repository ? standing.listed().flatMap(({ gh }) => [...gh.requestedReviewers, ...gh.approvals.map((approval) => approval.by), ...gh.changesRequestedAtHeadBy, ...gh.changesRequestedAtOlderHeadBy]) : [])]))));
+				await step("Brian's reviewer answers", quietly(standing.reviewers.asked().take(askerOf(tend, ctx.sessions), async (to, body, requestId) => { await tend.sessions.send({ id: to, body, delivery: "queue", when: "now", requestId }); }, peopleOf)));
 				await step("archiving finished sessions", quietly(retireSessions(tend as PrsTend, ctx, standing)));
 				const { monitor: reading } = await step(() => standing.where(), tickStation(standing, monitor, now()));
 				void reading.then(async (failures) => {

@@ -678,6 +678,39 @@ describe("Brian's standing words", () => {
 		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, made.board);
 		await pending;
 	});
+
+	const staleAfter = (failures: number) => {
+		let reads = 0;
+		const made = world({}, {});
+		const reviewer = createReviewer({ stationId: "safety", preamble: () => "PREAMBLE", clock: manualClock().clock, newCheckId: () => "chk-1", held: new Map(), maxReviews: 2, deadlineMs: 1_000, promptGraceMs: 300, restartWaitMs: 100, restartWaitMostMs: 300, settleMs: 50, outageAlertMs: MINUTE, standing: async () => {
+			reads += 1;
+			if (reads <= failures) throw Object.assign(new Error("The conversation timeline changed; refresh this view"), { code: "stale-content" });
+			return "STANDING: yes, request him and Alan";
+		}, onFresh: () => {}, report: (line) => { made.reports.push(line); } });
+		return { made, reviewer, reads: () => reads };
+	};
+
+	test("a conversation that moved while it was read is read again, so the reviewer is briefed with his words", async () => {
+		const { made, reviewer, reads } = staleAfter(1);
+		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, new AbortController().signal);
+		await settle();
+		expect(reads()).toBe(2);
+		expect(made.spawned[0]!.prompt).toStartWith("PREAMBLE\n\nSTANDING: yes, request him and Alan\n\nCheck chk-1");
+		expect(made.reports).toEqual([]);
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, made.board);
+		await pending;
+	});
+
+	test("a conversation that keeps moving is read three times, and the reviewer is told it could not be read", async () => {
+		const { made, reviewer, reads } = staleAfter(3);
+		const pending = reviewer.review(made.tend, made.board, callOf(A), "delta", null, new AbortController().signal);
+		await settle();
+		expect(reads()).toBe(3);
+		expect(made.spawned[0]!.prompt).toContain("Safety couldn't read your conversation with Brian just now (it changed while reading)");
+		expect(made.spawned[0]!.prompt).not.toContain("STANDING");
+		reviewer.verdict("reviewer-1", { check: "chk-1", allow: true, reason: "ok" }, made.board);
+		await pending;
+	});
 });
 
 describe("a reviewer the daemon stopped is not a failure", () => {

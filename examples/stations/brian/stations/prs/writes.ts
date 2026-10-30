@@ -2,7 +2,7 @@ import { isAbsolute, normalize } from "node:path";
 
 import type { DroppedBy } from "./auto-merge-drops";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { sourceNaming, sourceWords, wordsSourceOf, type ReviewerSource } from "./lib/reviewer-requests";
+import { sourceNaming, sourceWords, WORDS_UNREADABLE, wordsSourceOf, type ReviewerSource } from "./lib/reviewer-requests";
 import type { Requester } from "./reviewer-asks";
 import { isResolveAsk } from "./facts";
 import { count, field, githubCalls, graphqlArgv, isUnanswered, list, Refused, text, type Repository } from "./github-calls";
@@ -355,6 +355,7 @@ export const prWrites = ({ runner, repository, managed, droppingAutoMerge, gateO
 	const sourceOf = async (repo: Repository, pr: number, reviewers: readonly string[], by: RequestedBy, checked: string | null): Promise<ReviewerSource> => {
 		if (by.kind === "user") return { kind: "press" };
 		const source = sourceNaming(await reviewerSourcesOf(repo.full, pr), reviewers) ?? wordsSourceOf(checked);
+		if (source === null && checked === WORDS_UNREADABLE) throw new Refused(WORDS_UNREADABLE);
 		if (source === null) throw new Refused(await askBrian(repo.full, pr, reviewers, { sessionId: by.sessionId, callsign: by.callsign }));
 		return source;
 	};

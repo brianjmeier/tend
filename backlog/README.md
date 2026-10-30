@@ -468,6 +468,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-313 — The Workers overview lists only questions still open, and a question answered in chat gets closed by its asker](upkeep/issues/313-board-questions-answered-in-chat-get-closed.md) | bug | done |
 | [UPK-314 — A PR ready to merge always shows under Ready to merge with its Merge press, never under 'Landed'](upkeep/issues/314-a-ready-pr-is-ready-to-merge-never-landed.md) | bug | done |
 | [UPK-315 — The program-preflight and visual-harness tests pass whatever the machine load, so a busy Mac never blocks a release](upkeep/issues/315-preflight-and-visual-harness-tests-pass-whatever-the-load.md) | bug | done |
+| [UPK-316 — Safety reads Brian's words again when the conversation moves under it, so "yes, request him and Alan" counts](upkeep/issues/316-safety-rereads-a-moving-conversation-and-names-reviewers.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

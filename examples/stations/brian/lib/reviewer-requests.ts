@@ -1,3 +1,8 @@
+import { CONVERSATION_MOVED } from "./fresh-read";
+
+/** Someone Brian may name as a reviewer: a GitHub login and its display name when GitHub has one. */
+export type Person = { login: string; name: string | null };
+
 /** Where a reviewer request comes from: only Brian names reviewers, by his own press, his answer to a ladder question, his reviewer rule, or his words in the asking session's own conversation. */
 export type ReviewerSource =
 	| { kind: "press" }
@@ -15,7 +20,7 @@ export const prsWords = (prs: PrsAsked): string => {
 /** The one wording of the question Pull Requests puts to Brian for an agent's reviewer request. */
 export const reviewerQuestion = (reviewers: readonly string[], prs: PrsAsked): string => `Request review from ${reviewers.join(", ")} on ${prsWords(prs)}?`;
 export const askBrianForReviewers = (reviewers: readonly string[], prs: PrsAsked): string =>
-	`Brian chooses reviewers. Pull Requests asked him: "${reviewerQuestion(reviewers, prs)}". You'll get a message when he answers; then call requestReview again.`;
+	`Brian chooses reviewers, and his words in your conversation don't name ${reviewers.join(", ")}. Pull Requests asked him: "${reviewerQuestion(reviewers, prs)}". Only his answer there or his own words typed in your conversation count; his answer to a question you asked him yourself does not. You'll get a message when he answers; then call requestReview again.`;
 export const brianChoseReviewers = (reviewers: readonly string[], prs: PrsAsked): string => `Brian said yes to ${reviewers.join(", ")} on ${prsWords(prs)}: call actions.prs.requestReview again.`;
 export const brianDeclinedReviewers = (reviewers: readonly string[], prs: PrsAsked, answer: string): string =>
 	`Brian answered “${answer}” to "${reviewerQuestion(reviewers, prs)}": do not request them.`;
@@ -23,9 +28,36 @@ export const cannotAskForReviewers = (why: string): string =>
 	`Brian chooses reviewers, and Pull Requests could not ask him: ${why}. Ask him in your own conversation, then call requestReview again, and your Safety reviewer reads his words.`;
 export const NO_ONE_TO_ASK_FOR_REVIEWERS = cannotAskForReviewers("it has no lead session to ask him through yet");
 
-/** The claim Safety puts to a session's own reviewer before an agent's requestReview. */
-export const reviewerClaim = (reviewers: readonly string[], pr: number): string =>
-	`Brian named ${reviewers.join(", ")} as reviewer(s) for PR #${String(pr)}, or for a set of PRs that clearly includes it (like "all packs"). Say said: true only when his words name these reviewers; a goal a review would serve is not enough.`;
+const personWords = (login: string, people: readonly Person[]): string => {
+	const name = people.find((person) => loginKey(person.login) === loginKey(login))?.name?.trim() ?? "";
+	return name === "" ? login : `${login} (${name})`;
+};
+
+/** The claim Safety puts to a session's own reviewer before an agent's requestReview: each login with the person's known name, and the last question the agent asked Brian, which a short reply like "yes, request him" answers. */
+export const reviewerClaim = (reviewers: readonly string[], pr: number, people: readonly Person[], lastQuestion: string | null): string => [
+	`Brian named ${reviewers.map((login) => personWords(login, people)).join(", ")} as reviewer(s) for PR #${String(pr)}, or for a set of PRs that clearly includes it (like "all packs").`,
+	...(lastQuestion === null ? [] : [`The last question the agent asked Brian: ${JSON.stringify(lastQuestion)}. A short reply to it ("yes", "request him") refers to the people that question names, and only them.`]),
+	"Say said: true only when his words name, or unambiguously refer to, every one of these logins; a goal a review would serve is not enough.",
+].join(" ");
+
+/** Safety's allow when it could not read the calling session's conversation: Pull Requests refuses with it, never as if Brian had said nothing. */
+export const WORDS_UNREADABLE = `${CONVERSATION_MOVED}; call requestReview again.`;
+
+const PEOPLE_VERSION = 1;
+const isPerson = (value: unknown): value is Person =>
+	typeof value === "object" && value !== null && "login" in value && typeof value.login === "string" && "name" in value && (value.name === null || typeof value.name === "string");
+
+/** The people Pull Requests last read from GitHub for reviewer requests, kept for Safety's reviewer claim. */
+export const readReviewerPeople = (text: string | null): readonly Person[] => {
+	if (text === null) return [];
+	const value: unknown = JSON.parse(text);
+	if (typeof value !== "object" || value === null || !("version" in value) || value.version !== PEOPLE_VERSION || !("people" in value) || !Array.isArray(value.people) || !value.people.every(isPerson)) throw new Error("Invalid reviewer people file.");
+	return value.people;
+};
+
+/** The kept people with the newly read ones in place of any of the same login. */
+export const reviewerPeopleText = (kept: readonly Person[], read: readonly Person[]): string =>
+	JSON.stringify({ version: PEOPLE_VERSION, people: [...kept.filter((person) => !read.some((each) => loginKey(each.login) === loginKey(person.login))), ...read] });
 
 const WORDS_VERDICT = /^Brian, in words to (\S+): “([\s\S]*)”$/;
 

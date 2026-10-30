@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { leaseBookPath, pushLogPath } from "./lib/lease-paths";
+import { leaseBookPath, pushLogPath, reviewerPeoplePath } from "./lib/lease-paths";
 import type { SafetySettings } from "./station";
 import { BRIAN_WORKING_HOURS } from "./lib/working-hours";
 
@@ -13,6 +13,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		policyPath: environment.SAFETY_POLICY_PATH ?? join(home, ".pi", "agent", "agents", "permission-reviewer.md"),
 		leaseBookPath: leaseBookPath(environment),
 		pushLogPath: pushLogPath(environment),
+		reviewerPeoplePath: reviewerPeoplePath(environment),
 		outageAlertMs: 15 * 60_000,
 		workingHours: BRIAN_WORKING_HOURS,
 	};

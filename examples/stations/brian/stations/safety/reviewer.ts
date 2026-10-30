@@ -2,6 +2,7 @@ import type { CallVerdict, ConversationTranscriptRow, GatedCall, SessionRef, Ten
 import type { KitTimers } from "tend/kit";
 
 import { checkPrompt, readyCheck } from "./brief";
+import { CONVERSATION_MOVED, isStaleRead, readFresh } from "./lib/fresh-read";
 import { PassStopped, passSteps } from "./lib/pass-step";
 import { providerRefusalOf, type ProviderRefusal } from "./lib/provider-refusal";
 import { clip } from "./lib/text";
@@ -62,6 +63,7 @@ const readyIdOf = (caller: string): string => `ready-${caller}`;
 const FAILED_TURN = "its last turn ended in an error";
 const UNSAID = `${FAILED_TURN}, and neither its turn end nor its transcript said why.`;
 const ERROR_TEXT_MAX = 300;
+const STANDING_UNREADABLE = `${CONVERSATION_MOVED}, so Brian's standing words are not here. If a check rests on his words, refuse it with this reason: "${CONVERSATION_MOVED}; make the call again."`;
 
 const plainFailure = (why: string): Failure => ({ why, error: cannotRun(why), refusal: null });
 
@@ -120,9 +122,9 @@ export const createReviewer = (options: ReviewerOptions) => {
 		});
 	};
 
-	const standingOf = (caller: string): Promise<string | null> => options.standing(caller).catch((error: unknown) => {
+	const standingOf = (caller: string): Promise<string | null> => readFresh(() => options.standing(caller)).catch((error: unknown) => {
 		options.report(`Brian's standing words for ${caller} could not be read: ${messageOf(error)}`);
-		return null;
+		return isStaleRead(error) ? STANDING_UNREADABLE : null;
 	});
 
 	const briefed = (preamble: boolean, standing: string | null, seen: string | undefined, words: string): string => {

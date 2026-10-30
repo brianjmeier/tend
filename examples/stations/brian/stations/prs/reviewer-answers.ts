@@ -1,5 +1,6 @@
-/** Someone Brian may name as a reviewer: a GitHub login and its display name when GitHub has one. */
-export type Person = { login: string; name: string | null };
+import type { Person } from "./lib/reviewer-requests";
+
+export type { Person } from "./lib/reviewer-requests";
 /** The logins Brian's answer chooses, the PRs it chooses them for, and a line for each name in it that matched no one or more than one. */
 export type ReadAnswer = { chosen: readonly string[]; prs: readonly number[]; unclear: readonly string[] };
 

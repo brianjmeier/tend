@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { budgetedRunner, createRateLimitGate } from "./lib/github-budget";
 import { cautiousGitHubRunner, createGitHubCommandService, GITHUB_CONCURRENCY } from "./lib/github-service";
 import type { ManagedCommandResult } from "./lib/managed-command";
-import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
+import { askBrianForReviewers, NO_ONE_TO_ASK_FOR_REVIEWERS, brianDeclinedReviewers, WORDS_UNREADABLE, wordsVerdict, type ReviewerSource } from "./lib/reviewer-requests";
 import { reviewerAsks, type Person, type ReviewerAsk } from "./reviewer-asks";
 import { prReads } from "./reads";
 import station from "./tend.station";
@@ -355,6 +355,27 @@ test("an agent whose Safety found Brian's words naming the reviewer in its own c
 	const answer = await writes.requestReview({ pr: 3580, reviewers: ["REDDITARUN"] }, AGENT, wordsVerdict("gilded-egret", "remember that all packs are to be reviewed by tarun"));
 	expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN"]]);
 	expect(answer.source).toBe("Brian, in words to gilded-egret: “remember that all packs are to be reviewed by tarun”");
+});
+
+test("when Safety could not read the conversation, the refusal says so and asks again of nobody: Brian's words are not taken as none", async () => {
+	const brian = askedWorld();
+	const { writes, calls } = world(() => undefined, { brian });
+	expect(await refusal(writes.requestReview({ pr: 4060, reviewers: ["REDDITARUN", "alanpog"] }, AGENT, WORDS_UNREADABLE))).toBe("Safety couldn't read your conversation with Brian just now (it changed while reading); call requestReview again.");
+	expect(brian.raised).toEqual([]);
+	expect(reviewerPosts(calls)).toEqual([]);
+});
+
+test("Brian's answer on the ladder still counts when Safety could not read the conversation", async () => {
+	const { writes, calls } = world(() => undefined, { sources: [{ kind: "answer", answer: "Yes", logins: ["REDDITARUN"] }] });
+	expect((await writes.requestReview({ pr: 7, reviewers: ["REDDITARUN"] }, AGENT, WORDS_UNREADABLE)).source).toBe("Brian's answer “Yes”");
+	expect(reviewerPosts(calls)).toEqual([["reviewers[]=REDDITARUN"]]);
+});
+
+test("the refusal when Brian's words don't name them says so, and says only his answer there or his own typed words count", () => {
+	const words = askBrianForReviewers(["REDDITARUN", "alanpog"], 4060);
+	expect(words).toContain("his words in your conversation don't name REDDITARUN, alanpog");
+	expect(words).toContain("Only his answer there or his own words typed in your conversation count; his answer to a question you asked him yourself does not.");
+	expect(words).not.toBe(WORDS_UNREADABLE);
 });
 
 test("a checker's allow that only looks like Brian's words, with more around it, is not his choice", async () => {
