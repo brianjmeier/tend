@@ -44,10 +44,10 @@ impl Tool for Echo {
 /// and hook, and push through `repo`.
 ///
 /// # Errors
-/// Never in practice: the tracer's ids pass the id grammar.
+/// When `build` is not a build id; the tracer's own ids pass the id grammar.
 pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper: PathBuf, repo: Arc<dyn Repo>) -> Result<Parts, IdError> {
     Ok(Parts {
-        build: BuildId::new(build),
+        build: BuildId::parse(build)?,
         machine,
         program,
         helper,

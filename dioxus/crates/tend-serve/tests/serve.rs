@@ -120,7 +120,7 @@ struct Mcp {
 async fn mcp_daemon(tools: &[&str]) -> Mcp {
     let tools = Changing::serving(tools);
     let (board, watching) = watch::channel(board(1));
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.stream(watching);
     let listings = server.mcp(tools.clone());
     Mcp { daemon: serve(server).await, tools, listings, board }
@@ -187,7 +187,7 @@ fn version(listed: &Value) -> String {
 
 #[tokio::test]
 async fn a_procedure_the_root_registers_answers_its_generated_input() {
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|input: HostReleaseInput| async move {
         assert_eq!(input.station_id, "home");
         Ok(Empty {})
@@ -201,7 +201,7 @@ async fn a_procedure_the_root_registers_answers_its_generated_input() {
 
 #[tokio::test]
 async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|_: HostReleaseInput| async move { Err(Refusal { kind: RefusalKind::Gone, why: "home released already".to_owned() }) });
     let daemon = serve(server).await;
 
@@ -218,7 +218,7 @@ async fn a_handlers_refusal_reaches_the_caller_in_its_own_words() {
 
 #[tokio::test]
 async fn an_input_with_a_field_its_procedure_does_not_name_is_refused() {
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.handle::<host::Release>(|_: HostReleaseInput| async move { Ok(Empty {}) });
     let daemon = serve(server).await;
 
@@ -231,7 +231,7 @@ async fn an_input_with_a_field_its_procedure_does_not_name_is_refused() {
 
 #[tokio::test]
 async fn a_procedure_nothing_serves_is_refused_by_its_name() {
-    let daemon = serve(Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker))).await;
+    let daemon = serve(Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker))).await;
 
     let refused = app(&daemon.socket).call::<host::Release>(&HostReleaseInput { station_id: "home".to_owned() }).await.unwrap_err();
 
@@ -240,7 +240,7 @@ async fn a_procedure_nothing_serves_is_refused_by_its_name() {
 
 #[tokio::test]
 async fn health_names_the_build_the_daemon_runs() {
-    let daemon = serve(Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker))).await;
+    let daemon = serve(Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker))).await;
 
     let health = Client::new(&daemon.socket).health().await.unwrap();
 
@@ -251,7 +251,7 @@ async fn health_names_the_build_the_daemon_runs() {
 #[tokio::test]
 async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
     let (moves, watching) = watch::channel(board(3));
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.stream(watching);
     let daemon = serve(server).await;
     let mut stream = app(&daemon.socket).board().await.unwrap();
@@ -267,7 +267,7 @@ async fn the_board_stream_says_hello_with_the_build_then_follows_the_board() {
 #[tokio::test]
 async fn a_board_stream_resumed_from_a_revision_sends_only_the_boards_after_it() {
     let (moves, watching) = watch::channel(board(3));
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.stream(watching);
     let daemon = serve(server).await;
     let mut lines = Lines::open(&daemon.socket, "/v1/board/stream?from=3", APP).await;
@@ -419,7 +419,7 @@ async fn a_call_naming_a_tool_the_listing_does_not_hold_is_refused_unknown_and_n
 // traces: D2 keep "Procedures and the board stream answer only the app's credential"
 #[tokio::test]
 async fn procedures_and_the_board_stream_answer_only_the_apps_credential() {
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     let released = Arc::new(Mutex::new(0));
     let count = released.clone();
     server.handle::<host::Release>(move |_: HostReleaseInput| {
@@ -465,7 +465,7 @@ impl Collection for Ended {
 async fn a_growing_collection_answers_its_revision_unchanged_to_a_caller_at_it_and_pages_the_rest() {
     let revision = Arc::new(AtomicU64::new(7));
     let rows = (0..1_000).map(|n| json!({ "id": format!("s-ended-{n}"), "callsign": "quiet heron", "history": "x".repeat(200) })).collect();
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     server.collection("sessions.archived", Ended { revision: revision.clone(), rows });
     let daemon = serve(server).await;
     let ask = |asked: Value| post(&daemon.socket, "/v1/rpc/sessions.archived", Some(APP), asked);
@@ -540,7 +540,7 @@ fn bash() -> PermissionsJudgeInput {
 /// A daemon serving `permissions.judge` as the calling session, with the calls it ran.
 async fn judging() -> (Daemon, Arc<Mutex<Vec<(SessionId, PermissionsJudgeInput)>>>) {
     let asked = Arc::new(Mutex::new(Vec::new()));
-    let mut server = Server::new(BuildId::new(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
+    let mut server = Server::new(BuildId::from_static(BUILD), APP.to_owned(), Arc::new(OneSpeaker));
     let record = asked.clone();
     server.handle_as::<permissions::Judge>(move |caller: SessionId, input: PermissionsJudgeInput| {
         let answer = judged(&input);

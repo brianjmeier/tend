@@ -7,6 +7,26 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 pub const PROTOCOL_VERSION: u64 = 1;
+
+crate::ids! {
+    @grammar is_build, "1 to 64 letters, digits, '.', '_', '+' or '-', starting with a letter or digit";
+    /// The build a daemon runs, as its health answer and its stream's `hello` name it. The daemon's
+    /// own and every one read from a daemon parse by this one rule, the TS wire's `isBuildIdentity`,
+    /// so no daemon runs a build its supervisor, stager or app cannot read.
+    BuildId,
+}
+
+const fn is_build(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut passing = !bytes.is_empty() && bytes.len() <= 64 && bytes[0].is_ascii_alphanumeric();
+    let mut at = 1;
+    while passing && at < bytes.len() {
+        passing = bytes[at].is_ascii_alphanumeric() || matches!(bytes[at], b'.' | b'_' | b'+' | b'-');
+        at += 1;
+    }
+    passing
+}
+
 pub const OBJECT_VERSION: u64 = 1;
 pub const BLOCK_BYTES: usize = 64 * 1024;
 pub const RECORD_MAX_BYTES: usize = 128 * 1024;

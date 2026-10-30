@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use serde::Deserialize;
 use tend_wire::board::{Anchor, BoardEvent, Shape, Snapshot};
-use tend_wire::stream::{BOARD_MAX_BYTES, RECORD_MAX_BYTES, StreamReader, WireError};
+use tend_wire::stream::{BOARD_MAX_BYTES, BuildId, RECORD_MAX_BYTES, StreamReader, WireError};
 use tend_wire::transcript::{Part, Transcript};
 
 fn fixtures() -> PathBuf {
@@ -85,6 +86,29 @@ fn board_stream_fixture_decodes() {
 #[test]
 fn transcript_fixture_decodes() {
     check_transcript(&fixtures());
+}
+
+#[derive(Deserialize)]
+struct BuildCases {
+    cases: Vec<BuildCase>,
+}
+
+#[derive(Deserialize)]
+struct BuildCase {
+    value: String,
+    accepted: bool,
+    why: String,
+}
+
+// traces: C1 keep "One rule says what a build id is"
+#[test]
+fn a_build_id_parses_exactly_when_the_ts_wire_reads_it_as_a_build() {
+    let table: BuildCases = serde_json::from_slice(&std::fs::read(fixtures().join("build-identity-cases.json")).unwrap()).unwrap();
+    assert!(table.cases.iter().any(|case| case.accepted) && table.cases.iter().any(|case| !case.accepted), "the table needs cases of both verdicts");
+
+    for case in &table.cases {
+        assert_eq!(BuildId::parse(case.value.as_str()).is_ok(), case.accepted, "{:?}: {}", case.value, case.why);
+    }
 }
 
 #[test]

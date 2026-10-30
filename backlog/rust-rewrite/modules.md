@@ -487,6 +487,7 @@ Today's wire, generated: every procedure in the catalogue and the app procedures
 // generated; one module per procedure family
 pub mod gen { pub mod sessions; pub mod board; pub mod stations; pub mod settings; /* … */ }
 pub trait Procedure { const NAME: &'static str; type Input: Serialize; type Output: DeserializeOwned; }
+pub struct BuildId(..);   // tend_wire::stream, beside PROTOCOL_VERSION: the build a daemon runs, as its health answer and hello name it; built only by `parse` (or `from_static`) by the TS `isBuildIdentity` rule: R2 parses the daemon's own and D2 serves it, N1, N3 and A6 parse the one a daemon names and compare
 // tend-client: the person's client, or one speaking for a session by its launch's bearer credential (D8 over D2's MCP endpoint); ClientError::Io and Request sent nothing, Http may have reached the daemon
 impl Client { pub fn new(socket: impl Into<PathBuf>) -> Client; pub fn for_session(socket: impl Into<PathBuf>, credential: &str) -> Result<Client, ClientError>; pub async fn call<P: Procedure>(&self, input: &P::Input) -> Result<P::Output, ClientError>; pub async fn mcp(&self, message: &str) -> Result<McpPosted, ClientError>; pub async fn tool_changes(&self) -> Result<ToolChanges, ClientError>; }
 pub enum McpPosted { Answer(String), Accepted, Refused(String) }
@@ -496,8 +497,9 @@ pub enum McpPosted { Answer(String), Accepted, Refused(String) }
 - `crates/tend-wire (src/gen/, fixtures/)` · depends on nothing · old app slice 0
 - Owner: K1 · reviewed by K2
 - Adapters and fakes: Fixtures written by `write-fixtures.ts` from the TS protocol code; the drift test is the fake's contract.
-- Ports: `packages/tend/src/catalogue.ts`, `D/transport/procedures.ts:425-1631`, `packages/protocol/src/installation-view.ts:20`, `apps/cli/src/hook.ts` (the hook's `permissions.judge`), `dioxus/crates/tend-wire` · rows fix-cli (the generated shapes), fix-open-asks (`sessions.openAsks` into the catalogue)
+- Ports: `packages/tend/src/catalogue.ts`, `D/transport/procedures.ts:425-1631`, `packages/protocol/src/installation-view.ts:20`, `packages/protocol/src/wire-vocabulary.ts:217` (`isBuildIdentity`, with `build-identity-cases.json`), `apps/cli/src/hook.ts` (the hook's `permissions.judge`), `dioxus/crates/tend-wire` · rows fix-cli (the generated shapes), fix-open-asks (`sessions.openAsks` into the catalogue)
 - Must keep: The daemon's health answer is a generated wire shape with a fixture both the supervisor and the stager decode (d697b7e3f, UPK-231).
+- Must keep: One rule says what a build id is, the TS wire's `isBuildIdentity`, case for case: the daemon's own is parsed by it and so is every build a daemon names, so the supervisor never leaves a daemon alone for a build it cannot read.
 - Must not migrate: KI-28: no hand-written shapes that drop stray input
 
 #### C2 `wire-shapes` · core · M · wave 0a

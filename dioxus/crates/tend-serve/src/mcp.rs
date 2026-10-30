@@ -241,7 +241,7 @@ mod tests {
     #[test]
     fn a_listing_that_has_not_moved_is_answered_with_the_answer_already_encoded() {
         let echo = Listed { id: ToolId::parse("echo").unwrap(), input: Schema(json!({ "type": "object" })) };
-        let endpoint = Endpoint::new(Arc::new(FakeMcpTools::new(ToolListing { tools: vec![echo] })), BuildId::new("build-7"));
+        let endpoint = Endpoint::new(Arc::new(FakeMcpTools::new(ToolListing { tools: vec![echo] })), BuildId::from_static("build-7"));
         let session = SessionId::parse("s-quiet-heron").unwrap();
 
         let first = endpoint.list(&session);

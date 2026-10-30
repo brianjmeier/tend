@@ -5,6 +5,7 @@ import type { ConversationSnapshot } from "../../../../packages/protocol/src/con
 import type { WireSession, WireSnapshot, WireStation } from "../../../../packages/protocol/src/board-snapshot"
 import { decodeBoards, type BoardsRecord } from "../../../../packages/boards/src/board-geometry"
 import healthCases from "../../../../packages/protocol/src/daemon-health-cases.json"
+import buildIdentityCases from "../../../../packages/protocol/src/build-identity-cases.json"
 
 const refuse = (detail: string): never => { throw new Error(detail) }
 const here = Bun.argv[2] ?? refuse("usage: bun write-fixtures.ts <out-dir>")
@@ -110,3 +111,4 @@ const transcript: ConversationSnapshot = {
 }
 await Bun.write(`${here}/transcript-answer.json`, JSON.stringify(transcript, null, 2) + "\n")
 await Bun.write(`${here}/health-cases.json`, JSON.stringify(healthCases, null, 2) + "\n")
+await Bun.write(`${here}/build-identity-cases.json`, JSON.stringify({ cases: buildIdentityCases.cases }, null, 2) + "\n")

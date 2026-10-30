@@ -42,21 +42,7 @@ use tokio::task::JoinSet;
 
 pub use collection::{Collection, PAGE};
 pub use mcp::Listings;
-
-/// The build this daemon runs, as `hello` and the health answer name it, so an app of another
-/// build can refuse it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BuildId(String);
-
-impl BuildId {
-    pub fn new(text: impl Into<String>) -> BuildId {
-        BuildId(text.into())
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
+pub use tend_wire::stream::BuildId;
 
 /// Answers one procedure. The root registers one per procedure it serves; a closure from the
 /// generated input to the generated answer is one.

@@ -1,0 +1,79 @@
+{
+  "cases": [
+    {
+      "value": "0.1.0",
+      "accepted": true,
+      "why": "the shipped shape"
+    },
+    {
+      "value": "a",
+      "accepted": true,
+      "why": "one alphanumeric is enough"
+    },
+    {
+      "value": "0.1.0+deadbeef",
+      "accepted": true,
+      "why": "a stamped build; + and . and - are the allowed punctuation"
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": true,
+      "why": "64 characters, exactly at the cap"
+    },
+    {
+      "value": "",
+      "accepted": false,
+      "why": "a daemon that named nothing"
+    },
+    {
+      "value": "-1.0",
+      "accepted": false,
+      "why": "a leading dash would read as an ssh option if this ever reached argv"
+    },
+    {
+      "value": ".1.0",
+      "accepted": false,
+      "why": "must begin alphanumeric"
+    },
+    {
+      "value": "_x",
+      "accepted": false,
+      "why": "underscore is not in the set"
+    },
+    {
+      "value": "a b",
+      "accepted": false,
+      "why": "whitespace splits an argument"
+    },
+    {
+      "value": "a\tb",
+      "accepted": false,
+      "why": "a tab is whitespace too, and easy to miss by eye"
+    },
+    {
+      "value": "0:1",
+      "accepted": false,
+      "why": "a colon re-splits an -L specification into a different, valid forward"
+    },
+    {
+      "value": "é",
+      "accepted": false,
+      "why": "outside ASCII on both sides"
+    },
+    {
+      "value": "0.1.0é",
+      "accepted": false,
+      "why": "one non-ASCII character anywhere is enough"
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": false,
+      "why": "65 characters, one past the cap"
+    },
+    {
+      "value": "ééééééééééééééééééééééééééééééééé",
+      "accepted": false,
+      "why": "SAME VERDICT, DIFFERENT REASONS — keep this case. 33 characters is 33 UTF-16 units, so TypeScript's length check PASSES and its charset check rejects; it is 66 bytes, so Rust's len() check rejects before the charset is consulted. Making one side match the other's reasoning would look tidier and would break the agreement, because the two rules are equivalent in verdict rather than in structure."
+    }
+  ]
+}
