@@ -7,7 +7,7 @@ use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{
     Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, ModelRefusal, Program,
-    ProgramEvent, ProgramName, Resume, ResumeToken, Route, Running, Skill, WindowName, World,
+    ProgramEvent, ProgramName, Resume, ResumeToken, Route, Running, Skill, SkillName, WindowName, World,
 };
 use tend_world::{Exit, FakeWorld, GroupId, PipedProgram, Script};
 
@@ -29,7 +29,7 @@ fn plan() -> LaunchPlan {
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
-        skills: vec![Skill { name: "review".to_owned(), body: "---\nname: review\n---\nRead it all.".to_owned() }],
+        skills: vec![Skill { name: SkillName::from_static("review"), body: "---\nname: review\n---\nRead it all.".to_owned() }],
         route: Route {
             program: ProgramName::parse("pi").unwrap(),
             credential: Credential::Tag(CredentialName::parse("work").unwrap()),
@@ -218,21 +218,21 @@ async fn a_launch_writes_only_into_the_conversations_folder_and_names_a_session_
     assert_ne!(forked.session, "earlier");
 }
 
-fn skill(name: &str) -> Skill {
-    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+fn skill(name: &'static str) -> Skill {
+    Skill { name: SkillName::from_static(name), body: format!("---\nname: {name}\n---\n") }
 }
 
 // traces: P1 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
 #[tokio::test]
-async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outside_one_lowercase_segment_reaches_a_plan() {
     for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
-        let fake = World::fake();
-        fake.processes.script("pi", Script::Runs);
-        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
-        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
-        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
-        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+        assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
+    let fake = World::fake();
+    let prepared = crate::program(fake.world.clone()).prepare(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let skills = Path::new("/conversation/pi/skills");
+    assert_eq!(prepared.skills, [skills.join("review"), skills.join("a.b_c-2")]);
+    assert_eq!(fake.world.files.list(skills).await.unwrap(), [skills.join("a.b_c-2"), skills.join("review")]);
 }
 
 // traces: P1 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
@@ -269,11 +269,17 @@ struct Played {
 }
 
 async fn played() -> Played {
+    played_on(plan()).await
+}
+
+async fn played_on(plan: LaunchPlan) -> Played {
     let fake = World::fake();
     fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.env.set("HTTPS_PROXY", "http://proxy.example:3128");
+    fake.env.set(TAG_VARIABLE, "the-daemons-own");
     fake.processes.script("pi", Script::Runs);
     let taken = fake.processes.piped();
-    let running = crate::program(fake.world.clone()).launch(plan()).await.unwrap();
+    let running = crate::program(fake.world.clone()).launch(plan).await.unwrap();
     let PipedProgram { group, sent, says } = taken.await;
     Played { fake, running, sent: BufReader::new(sent).lines(), says, group }
 }
@@ -309,12 +315,17 @@ impl Played {
 }
 
 #[tokio::test]
-async fn a_launch_runs_pi_in_the_working_folder_on_the_daemons_path_and_names_its_session_first() {
+async fn a_launch_runs_pi_in_the_working_folder_on_the_daemons_whole_environment_and_names_its_session_first() {
+    let tags = |env: &[(String, String)]| env.iter().filter(|(key, _)| key == TAG_VARIABLE).map(|(_, value)| value.clone()).collect::<Vec<_>>();
+    let own = played_on(LaunchPlan { route: Route { credential: Credential::Own, ..plan().route }, ..plan() }).await;
+    assert_eq!(tags(&own.fake.processes.ran().pop().unwrap().env), Vec::<String>::new(), "only the plan names a key tag");
+
     let mut p = played().await;
     let started = p.fake.processes.ran().pop().unwrap();
     assert_eq!((started.program.to_str(), started.cwd.to_str()), (Some("pi"), Some("/work")));
     assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
-    assert!(started.env.contains(&(TAG_VARIABLE.to_owned(), "work".to_owned())));
+    assert!(started.env.contains(&("HTTPS_PROXY".to_owned(), "http://proxy.example:3128".to_owned())), "every variable passes on");
+    assert_eq!(tags(&started.env), ["work"]);
     let opening: Vec<ProgramEvent> = p.running.events().take(2).collect().await;
     assert!(matches!(&opening[..], [ProgramEvent::Launched(_), ProgramEvent::Resumable(ResumeToken(id))] if id == "id-1"), "{opening:?}");
 }
@@ -331,6 +342,14 @@ async fn a_prompt_mid_turn_is_busy_while_a_steer_or_follow_up_goes_to_the_turn()
     let (followed, follow_up) = p.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }, None).await;
     assert_eq!((steered, steer["type"].clone(), followed, follow_up["type"].clone()), (Ok(()), json!("steer"), Ok(()), json!("follow_up")));
     assert_eq!(p.running.stop().await, Interrupt::Accepted);
+    assert_eq!(p.heard().await["type"], "abort");
+}
+
+#[tokio::test]
+async fn a_stop_polled_once_and_dropped_has_still_sent_its_abort() {
+    let mut p = played().await;
+    p.deliver(Delivery::prompt("go"), None).await.0.unwrap();
+    drop(futures::FutureExt::now_or_never(p.running.stop()));
     assert_eq!(p.heard().await["type"], "abort");
 }
 

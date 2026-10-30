@@ -9,11 +9,12 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::BoxFuture;
 use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{Delivery, DeliveryFault, Interrupt, Mode, ProgramEvent, Running};
 use tend_world::{Exit, Piped};
 
+use crate::input::Input;
 use crate::translate::translate;
 
 /// How Pi refuses words while it works a turn or compacts: send them again once it rests.
@@ -35,7 +36,7 @@ impl Shared {
 }
 
 pub(crate) struct Live {
-    input: Box<dyn AsyncWrite + Send + Unpin>,
+    input: Input,
     events: mpsc::UnboundedReceiver<ProgramEvent>,
     shared: Arc<Shared>,
     sent: u64,
@@ -93,14 +94,7 @@ impl Live {
             };
             let _ = events.unbounded_send(ProgramEvent::Exited { code });
         });
-        Live { input, events: heard, shared, sent: 0, _alive: alive }
-    }
-
-    async fn send(&mut self, command: Value) -> std::io::Result<()> {
-        let mut line = command.to_string();
-        line.push('\n');
-        self.input.write_all(line.as_bytes()).await?;
-        self.input.flush().await
+        Live { input: Input::start(input), events: heard, shared, sent: 0, _alive: alive }
     }
 
     /// Sends a prompting command and waits on Pi's answer; none once Pi has ended.
@@ -109,7 +103,7 @@ impl Live {
         let id = format!("tend-{}", self.sent);
         let (answer, answered) = oneshot::channel();
         self.shared.waiting().insert(id.clone(), answer);
-        self.send(json!({ "id": id, "type": kind, "message": text })).await.map_err(|_| DeliveryFault::Gone)?;
+        self.input.send(&json!({ "id": id, "type": kind, "message": text })).await.map_err(|_| DeliveryFault::Gone)?;
         answered.await.map_err(|_| DeliveryFault::Gone)
     }
 }
@@ -154,7 +148,7 @@ impl Running for Live {
             if !self.shared.turn.load(Ordering::SeqCst) {
                 return Interrupt::NothingRunning;
             }
-            match self.send(json!({ "type": "abort" })).await {
+            match self.input.send(&json!({ "type": "abort" })).await {
                 Ok(()) => Interrupt::Accepted,
                 Err(error) => Interrupt::Refused(format!("Pi's input is closed: {error}")),
             }

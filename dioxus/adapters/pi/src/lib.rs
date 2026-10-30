@@ -4,6 +4,7 @@
 //! helper as its one MCP server (`tend`) and holds every other tool call on the helper's hook,
 //! blocking on a refusal, a failure or its own timer. Skills go into the conversation's folder.
 
+mod input;
 mod launch;
 mod live;
 mod translate;
@@ -47,7 +48,7 @@ impl Pi {
         let extension = self.write(folder.join("tend.ts"), launch::add_on(&plan.mcp, hook)).await?;
         let mut skills = Vec::new();
         for Skill { name, body } in &plan.skills {
-            let skill = folder.join("skills").join(name);
+            let skill = folder.join("skills").join(name.as_str());
             self.write(skill.join("SKILL.md"), body.clone()).await?;
             skills.push(skill);
         }
@@ -58,10 +59,13 @@ impl Pi {
         Ok(Prepared { extension, skills, session })
     }
 
-    /// Pi in the plan's working folder, on the daemon's environment with the plan's over it.
+    /// Pi in the plan's working folder, on the daemon's environment with the plan's over it; only the
+    /// plan names a key tag.
     fn command(&self, plan: &LaunchPlan, prepared: &Prepared) -> Command {
-        let inherited = launch::INHERITED.iter().filter_map(|key| self.world.env.var(key).map(|value| ((*key).to_owned(), value)));
-        let env = inherited.chain(launch::env(plan)).collect();
+        let mut env = self.world.env.vars();
+        env.remove(launch::TAG_VARIABLE);
+        env.extend(launch::env(plan));
+        let env = env.into_iter().collect();
         Command { program: EXECUTABLE.into(), args: launch::args(plan, prepared), cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }
 }

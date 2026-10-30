@@ -19,10 +19,6 @@ pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 /// (140 s) runs out first. Pi waits on a handler for ever.
 pub(crate) const PATIENCE_MS: u64 = 150_000;
 
-/// What Pi gets of the daemon's own environment, beneath the launch's.
-// shortcut: C3's `Env` reads a variable only by name, so only these pass on; pass every one once it lists them (contract request).
-pub(crate) const INHERITED: [&str; 9] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "PI_CODING_AGENT_DIR"];
-
 /// Where Pi reads which LiteLLM key tag a launch runs on.
 pub(crate) const TAG_VARIABLE: &str = "LITELLM_KEY_TAG";
 
@@ -46,16 +42,8 @@ pub(crate) fn hook_of(plan: &LaunchPlan) -> Result<&Hook, LaunchRefusal> {
     Ok(hook)
 }
 
-/// Whether `name` is one lowercase path segment, so a skill is written only inside its own folder.
-// shortcut: C6's `Skill.name` is a bare string, so each port checks it; drop this once C6 makes it a `SkillName` (contract request).
-fn is_skill_name(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
-}
-
 /// Whether the launch may clear the plan's folder and write into it: the folder is an absolute
-/// path with no `..` (Pi loads the add-on by absolute path), apart from the working folder, and
-/// each skill's name is one lowercase path segment.
+/// path with no `..` (Pi loads the add-on by absolute path), apart from the working folder.
 fn writable(plan: &LaunchPlan) -> Result<(), LaunchRefusal> {
     let folder = &plan.folder;
     let plain = folder.is_absolute() && !folder.components().any(|part| part == Component::ParentDir);
@@ -63,8 +51,6 @@ fn writable(plan: &LaunchPlan) -> Result<(), LaunchRefusal> {
         format!("the conversation's folder {} is not an absolute path free of `..`", folder.display())
     } else if folder.starts_with(&plan.cwd) || plan.cwd.starts_with(folder) {
         format!("the conversation's folder {} and the working folder {} overlap, and a launch clears its folder", folder.display(), plan.cwd.display())
-    } else if let Some(skill) = plan.skills.iter().find(|skill| !is_skill_name(&skill.name)) {
-        format!("{:?} is not a skill name: one lowercase path segment", skill.name)
     } else {
         return Ok(());
     };
