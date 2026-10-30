@@ -745,8 +745,9 @@ test("a PR watch's fact names its PRs and what they must reach in words, says wh
 	const w = world();
 	const owner = { sessionId: OWNER, slot: "s1" };
 	const allowed = async () => ({ ok: true as const });
-	await w.sessionMonitors.watchPrs(owner, { name: "green", prs: ["12", "#14"], require: ["ci-green-at-head", "bot-approved-at-head"] }, allowed);
-	await w.sessionMonitors.watchPrs(owner, { name: "open-green", prs: ["open"], require: ["ci-green-at-head"] }, allowed);
+	const unread = { lastRead: async () => [], live: async () => new Map<number, string>() };
+	await w.sessionMonitors.watchPrs(owner, { name: "green", prs: ["12", "#14"], require: ["ci-green-at-head", "bot-approved-at-head"] }, allowed, unread);
+	await w.sessionMonitors.watchPrs(owner, { name: "open-green", prs: ["open"], require: ["ci-green-at-head"] }, allowed, unread);
 	const facts = (await w.runner().tick(w.tend, running))[OWNER] ?? [];
 	expect(facts).toMatchObject([
 		{ name: "green", status: "pending", when: "#12, #14 reach CI green at head and bot approval at head", then: "mail", next: null, recent: [], summary: "waits on CI green at head and bot approval at head" },

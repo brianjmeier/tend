@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { messageOf } from "./errors";
-import { dueTimers, prLine, prMail, prWatchMatches, type PrHead, type PrMatch } from "./monitor-kinds";
+import { dueTimers, headsAtArming, prLine, prMail, prWatchMatches, type PrHead, type PrMatch } from "./monitor-kinds";
 import {
 	isOwnedBy,
 	PR_REQUIREMENTS,
@@ -32,6 +32,13 @@ export type MonitorFailure = { id: string; message: string };
 
 /** Whether the owner may call an action now, asked before a monitor that acts is armed. */
 export type MonitorActionCheck = (as: string, operation: string, input: Record<string, unknown>) => Promise<{ ok: true } | { ok: false; refusal: string }>;
+
+/** Where a PR watch reads the heads it starts from: the station's last read
+ *  of each PR, and GitHub's current heads for the named PRs in one read. */
+export type ArmingHeads = {
+	lastRead: () => Promise<readonly Pick<PrHead, "number" | "head">[]>;
+	live: (prs: readonly number[]) => Promise<ReadonlyMap<number, string>>;
+};
 
 /** How a pass reaches sessions: mail one, or call an action as one. */
 export type MonitorReach = {
@@ -131,17 +138,33 @@ export const createSessionMonitors = ({
 		return null;
 	};
 
-	const watchPrs = async (owner: MonitorOwner, input: WatchPrsInput, check: MonitorActionCheck): Promise<{ monitorId: string; name: string }> => {
+	const liveOrNull = async (prs: number[] | "open", heads: ArmingHeads): Promise<{ live: ReadonlyMap<number, string> | null; failure: string | null }> => {
+		if (prs === "open") return { live: null, failure: null };
+		try {
+			return { live: await heads.live(prs), failure: null };
+		} catch (error) {
+			return { live: null, failure: messageOf(error) };
+		}
+	};
+
+	const watchPrs = async (owner: MonitorOwner, input: WatchPrsInput, check: MonitorActionCheck, heads: ArmingHeads): Promise<{ monitorId: string; name: string; warning?: string }> => {
+		const prs = prsOf(input.prs);
+		const require = requireOf(input.require);
+		const then = input.then ?? { kind: "mail" as const };
+		const refusal = await refusalToAct(owner, prs, then, check);
+		if (refusal !== null) throw new Error(refusal);
+		const { live, failure } = await liveOrNull(prs, heads);
 		const record: PrMonitor = {
 			...base(owner, input.name, input.description),
 			kind: "pr",
-			pr: { prs: prsOf(input.prs), require: requireOf(input.require), firedHeads: {} },
-			then: input.then ?? { kind: "mail" },
+			pr: { prs, require, firedHeads: {}, ...headsAtArming(prs, await heads.lastRead(), live) },
+			then,
 		};
-		const refusal = await refusalToAct(owner, record.pr.prs, record.then, check);
-		if (refusal !== null) throw new Error(refusal);
 		await store.add(record);
-		return { monitorId: record.id, name: record.name };
+		const seen = Object.entries(record.pr.staleHeads).map(([pr, head]) => prLine({ pr: Number(pr), head })).join(", ");
+		return failure === null
+			? { monitorId: record.id, name: record.name }
+			: { monitorId: record.id, name: record.name, warning: `GitHub's current heads could not be read (${failure}), so the heads last read${seen === "" ? "" : ` (${seen})`} count as seen: the watch fires only once a PR's head changes.` };
 	};
 
 	const listFor = async (owner: MonitorOwner): Promise<MonitorRecord[]> => (await store.list()).filter((record) => isOwnedBy(record, owner));

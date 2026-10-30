@@ -62,7 +62,7 @@ export const PR_REQUIREMENTS = ["new-head", "ci-green-at-head", "bot-approved-at
 
 export type PrRequirement = (typeof PR_REQUIREMENTS)[number];
 
-export type MonitorPrs = { prs: number[] | "open"; require: PrRequirement[]; firedHeads: Record<string, string> };
+export type MonitorPrs = { prs: number[] | "open"; require: PrRequirement[]; firedHeads: Record<string, string>; armedHeads: Record<string, string>; staleHeads: Record<string, string> };
 
 export type PrMonitor = MonitorBase & { kind: "pr"; slot?: string; pr: MonitorPrs; then: MonitorThen };
 
@@ -293,13 +293,14 @@ const isPrNumber = (value: unknown): value is number => typeof value === "number
 
 const isRequirement = (value: unknown): value is PrRequirement => PR_REQUIREMENTS.some((requirement) => requirement === value);
 
+const headsOf = (value: unknown): Record<string, string> =>
+	isRecord(value) ? Object.fromEntries(Object.entries(value).map(([pr, head]) => [pr, text(head)])) : shape();
+
 const exactPrs = (value: unknown): MonitorPrs => {
-	const watched = exactly(value, ["prs", "require", "firedHeads"]);
+	const watched = exactly(value, ["prs", "require", "firedHeads"], ["armedHeads", "staleHeads"]);
 	const prs = watched.prs === "open" ? "open" : Array.isArray(watched.prs) && watched.prs.every(isPrNumber) ? watched.prs : shape();
 	const require = Array.isArray(watched.require) && watched.require.length > 0 && watched.require.every(isRequirement) ? watched.require : shape();
-	if (!isRecord(watched.firedHeads)) return shape();
-	const firedHeads = Object.fromEntries(Object.entries(watched.firedHeads).map(([pr, head]) => [pr, text(head)]));
-	return { prs, require, firedHeads };
+	return { prs, require, firedHeads: headsOf(watched.firedHeads), armedHeads: headsOf(watched.armedHeads ?? {}), staleHeads: headsOf(watched.staleHeads ?? {}) };
 };
 
 const exactTimerMonitor = (value: unknown): TimerMonitor => {

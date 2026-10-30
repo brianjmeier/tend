@@ -354,3 +354,11 @@ test("a spawn failure never surfaces the raw error", async () => {
 	expect(said).toContain("gh could not start");
 	expect(said).not.toContain("posix_spawn");
 });
+
+test("heads reads every named PR's current head in one GitHub read", async () => {
+	const { calls, reads } = world(() => ok({ data: { repository: { pr12: { headRefOid: HEAD }, pr13: { headRefOid: OLD } } } }));
+	expect([...await reads.heads([12, 13])]).toEqual([[12, HEAD], [13, OLD]]);
+	expect(calls).toHaveLength(1);
+	expect(queryOf(calls[0]!.argv)).toContain("pr12: pullRequest(number: 12) { headRefOid } pr13: pullRequest(number: 13) { headRefOid }");
+	expect(variable(calls[0]!.argv, "owner")).toBe("acme");
+});

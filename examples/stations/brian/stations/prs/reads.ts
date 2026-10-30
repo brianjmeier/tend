@@ -478,7 +478,17 @@ export const prReads = ({ runner, repository, managed }: { runner: ManagedComman
 		};
 	};
 
-	return { find: guarded(find), view: guarded(view), diff: guarded(diff), logs: guarded(logs), repositories };
+	const heads = async (prs: readonly number[]): Promise<ReadonlyMap<number, string>> => {
+		const repo = repositoryOf(undefined);
+		const pulls = prs.map((pr) => `pr${pr}: pullRequest(number: ${pr}) { headRefOid }`).join(" ");
+		const answer = await json(graphqlArgv(`query PrHeads($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${pulls} } }`, { owner: repo.owner, name: repo.name }, {}), `the heads of ${prs.map((pr) => `#${pr}`).join(", ")} in ${repo.full}`);
+		return new Map(prs.flatMap((pr) => {
+			const head = text(field(answer, "data", "repository", `pr${pr}`, "headRefOid"));
+			return head === null ? [] : [[pr, head] as const];
+		}));
+	};
+
+	return { find: guarded(find), view: guarded(view), diff: guarded(diff), logs: guarded(logs), heads: guarded(heads), repositories };
 };
 
 export type PrReads = ReturnType<typeof prReads>;

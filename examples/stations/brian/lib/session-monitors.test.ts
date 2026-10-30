@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { REQUEST_ID_PATTERN } from "tend";
 import type { PrHead } from "./monitor-kinds";
-import { createSessionMonitors, type MonitorActionCheck, type MonitorReach } from "./session-monitors";
+import { createSessionMonitors, type ArmingHeads, type MonitorActionCheck, type MonitorReach } from "./session-monitors";
 import { createMonitorStore } from "./worker-monitors";
 
 const garbage: string[] = [];
@@ -40,15 +40,16 @@ const world = () => {
 		checked.push({ as, operation, input });
 		return operation === "actions.prs.close" ? { ok: false, refusal: "close asks for confirmation" } : { ok: true };
 	};
+	let heads: ArmingHeads = { lastRead: async () => [], live: async () => new Map() };
 	const open = () => {
 		const monitors = createSessionMonitors({ store: createMonitorStore({ root }), now: () => now, newId: () => `monitor-${++ids}` });
 		return {
 			...monitors,
-			watchPrs: (owner: { sessionId: string }, input: Parameters<typeof monitors.watchPrs>[1]) => monitors.watchPrs(owner, input, check),
+			watchPrs: (owner: { sessionId: string }, input: Parameters<typeof monitors.watchPrs>[1]) => monitors.watchPrs(owner, input, check, heads),
 			pass: (live: readonly string[], prs?: readonly PrHead[]) => monitors.pass(reach, live, prs),
 		};
 	};
-	return { open, mail, calls, checked, at: (instant: number) => { now = instant; } };
+	return { open, mail, calls, checked, at: (instant: number) => { now = instant; }, heads: (next: ArmingHeads) => { heads = next; } };
 };
 
 const pr = (number: number, head: string, over: Partial<PrHead> = {}): PrHead =>
@@ -188,4 +189,26 @@ test("a PR watch that acts is checked for every PR it names when it is armed, an
 	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "close-12", prs: ["12"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.close", input: {} } })).rejects.toThrow("close asks for confirmation");
 	await expect(monitors.watchPrs({ sessionId: LEAD }, { name: "merge-all", prs: ["open"], require: ["ci-green-at-head"], then: { kind: "act", action: "actions.prs.auto-merge", input: { on: true } } })).rejects.toThrow("names its PRs");
 	expect((await monitors.listFor({ sessionId: LEAD })).map((record) => record.name)).toEqual(["merge-both"]);
+});
+
+test("a watch armed while GitHub's heads cannot be read says so, and waits for a head other than the one last read", async () => {
+	const w = world();
+	w.heads({ lastRead: async () => [{ number: 12, head: A }], live: async () => { throw new Error("GitHub's rate limit is spent"); } });
+	const monitors = w.open();
+	const armed = await monitors.watchPrs({ sessionId: LEAD }, { name: "ready-12", prs: ["12"], require: ["ci-green-at-head"] });
+	expect(armed.warning).toBe("GitHub's current heads could not be read (GitHub's rate limit is spent), so the heads last read (#12 at aaaaaaa) count as seen: the watch fires only once a PR's head changes.");
+	await monitors.pass([LEAD], [pr(12, A)]);
+	expect(w.mail).toEqual([]);
+	await monitors.pass([LEAD], [pr(12, B)]);
+	expect(w.mail.map((sent) => sent.body)).toEqual([expect.stringContaining("#12 at bbbbbbb")]);
+});
+
+test("a watch armed from saved state keeps its armed and superseded heads after the store is reopened", async () => {
+	const w = world();
+	w.heads({ lastRead: async () => [{ number: 12, head: A }], live: async () => new Map([[12, B]]) });
+	await w.open().watchPrs({ sessionId: LEAD }, { name: "ready-12", prs: ["12"], require: ["ci-green-at-head"] });
+	const reopened = w.open();
+	expect((await reopened.listFor({ sessionId: LEAD }))[0]).toMatchObject({ pr: { armedHeads: { "12": B }, staleHeads: { "12": A } } });
+	await reopened.pass([LEAD], [pr(12, A)]);
+	expect(w.mail).toEqual([]);
 });

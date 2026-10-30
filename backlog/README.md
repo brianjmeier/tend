@@ -449,6 +449,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-294 — An unchanged station never re-syncs after a relink, even when the publication grant is re-minted](upkeep/issues/294-a-relink-that-re-mints-a-grant-resyncs-nothing.md) | bug | done |
 | [UPK-295 — Tend runs Claude Code and Codex only on accounts it added, and an expired sign-in raises the same flow as gcloud's](upkeep/issues/295-claude-code-and-codex-run-only-on-added-accounts.md) | bug | done |
 | [UPK-296 — Board and view streams to and from the devbox go over the bulk connection, so small requests never wait behind megabytes](upkeep/issues/296-bulk-transfers-ride-the-bulk-forward.md) | bug | done |
+| [UPK-297 — A PR watch armed after a push waits for the new head and never fires for the one before it](upkeep/issues/297-a-pr-watch-armed-after-a-push-waits-for-the-new-head.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -42,8 +42,10 @@ const standing = async () => {
   ] }
   const remembered = await tendOf(world)
   const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+  let liveHeads: Readonly<Record<number, string>> = {}
   const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+    if (argv.some((arg) => arg.startsWith("query=query PrHeads"))) return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: Object.fromEntries(Object.entries(liveHeads).map(([pr, head]) => [`pr${pr}`, { headRefOid: head }])) } }) }
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000))) }
   } }) } }
   const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
@@ -60,7 +62,7 @@ const standing = async () => {
   const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0, checkoutExists: async () => true })
   const pass = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const watched = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("watch"))
-  return { kit, first, second, lead, station, pass, ctx, tend, watched }
+  return { kit, first, second, lead, station, pass, ctx, tend, watched, world, pushedOnGitHub: (heads: Readonly<Record<number, string>>) => { liveHeads = heads } }
 }
 
 test("the PRs lead arms one watch on two PRs' fixers and is mailed exactly once, when both have finished", async () => {
@@ -121,4 +123,25 @@ test("the PRs lead arms a new-head watch that runs resolveCodeRabbit, and is ref
   const armed = await s.station.actions!.watchPrs!.run(tend, { name: "packs-cr-resolve", prs: ["1", "2"], require: ["new-head"], then: { kind: "act", action: "actions.prs.resolveCodeRabbit", input: "{}" } } as never, s.ctx(agentCaller(s.lead.id)))
   expect(armed).toMatchObject({ monitorId: expect.any(String) })
   await expect(s.station.actions!.watchPrs!.run(tend, { name: "packs-comment", prs: ["1"], require: ["new-head"], then: { kind: "act", action: "actions.prs.comment", input: JSON.stringify({ body: "@coderabbitai resolve" }) } } as never, s.ctx(agentCaller(s.lead.id)))).rejects.toThrow("no current grant")
+})
+
+test("the PRs lead's watch armed right after a push starts from GitHub's head and never fires for the head the station last read", async () => {
+  const s = await standing()
+  const [before, pushed, other] = ["e09ef0de6".padEnd(40, "0"), "b3f0259b6".padEnd(40, "0"), "c".repeat(40)]
+  s.world.prs![0]!.head = before
+  s.world.prs![0]!.ci = "green"
+  s.world.prs![1]!.head = other
+  await s.pass()
+  s.pushedOnGitHub({ 1: pushed, 2: other })
+  const armed = await s.station.actions!.watchPrs!.run(s.tend, { name: "ready-b3f0259", prs: ["1", "2"], require: ["ci-green-at-head"] } as never, s.ctx(agentCaller(s.lead.id)))
+  expect(armed).not.toHaveProperty("warning")
+  const listed = await s.station.actions!.listMonitors!.run(s.tend, {} as never, s.ctx(agentCaller(s.lead.id))) as { monitors: { pr?: unknown }[] }
+  expect(listed.monitors[0]!.pr).toMatchObject({ armedHeads: { "1": pushed, "2": other }, staleHeads: { "1": before } })
+  await s.pass()
+  const monitorMail = () => s.kit.get(s.lead.id).sends.filter((sent) => sent.body.startsWith("[monitor")).map((sent) => sent.body)
+  expect(monitorMail()).toEqual([])
+  s.world.prs![0]!.head = pushed
+  await s.station.actions!.refresh!.run(s.tend, {} as never, s.ctx({ kind: "user" }))
+  await s.pass()
+  expect(monitorMail()).toEqual([expect.stringContaining("#1 at b3f0259")])
 })

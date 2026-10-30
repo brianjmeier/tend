@@ -1,4 +1,4 @@
-import type { MonitorRecord, PrMonitor, PrRequirement, TimerMonitor } from "./worker-monitors";
+import type { MonitorPrs, MonitorRecord, PrMonitor, PrRequirement, TimerMonitor } from "./worker-monitors";
 
 /** A pull request as the PRs station last read it: its head and what holds there. */
 export type PrHead = { number: number; head: string; isCiGreen: boolean; reviewBotVerdictAtHead: string | null };
@@ -32,19 +32,37 @@ export const dueTimers = (records: readonly MonitorRecord[], now: number): Fired
 		return { record, body: timerMail(record, now), next };
 	});
 
-const HOLDS: Readonly<Record<PrRequirement, (pr: PrHead) => boolean>> = {
-	"new-head": () => true,
+const HOLDS: Readonly<Record<PrRequirement, (pr: PrHead, watched: MonitorPrs) => boolean>> = {
+	"new-head": (pr, watched) => watched.armedHeads[String(pr.number)] !== pr.head,
 	"ci-green-at-head": (pr) => pr.isCiGreen,
 	"bot-approved-at-head": (pr) => pr.reviewBotVerdictAtHead === "APPROVED",
 };
 
 const isWatched = (record: PrMonitor, pr: PrHead): boolean => record.pr.prs === "open" || record.pr.prs.includes(pr.number);
 
+export type ArmedHeads = Pick<MonitorPrs, "armedHeads" | "staleHeads">;
+
+/** The heads a watch starts from: each named PR's head on GitHub as it is
+ *  armed, and the head the station last read when that one is older. Without
+ *  a live head (the read failed, or the watch is on every open PR) the head
+ *  last read counts as seen, so the watch waits for the next push. */
+export const headsAtArming = (prs: number[] | "open", lastRead: readonly Pick<PrHead, "number" | "head">[], live: ReadonlyMap<number, string> | null): ArmedHeads => {
+	const named = prs === "open" ? null : new Set(prs);
+	const liveHeads = named === null || live === null ? [] : [...live].filter(([pr]) => named.has(pr));
+	const armedHeads = Object.fromEntries(liveHeads.map(([pr, head]) => [String(pr), head]));
+	const stale = lastRead.filter((read) => (named === null || named.has(read.number)) && armedHeads[String(read.number)] !== read.head);
+	return { armedHeads, staleHeads: Object.fromEntries(stale.map((read) => [String(read.number), read.head])) };
+};
+
 /** The PRs this watch newly meets: every requirement holds at the PR's head,
- *  and the watch has not fired for that head yet. */
+ *  the head is not one superseded or seen when it was armed, and the watch
+ *  has not fired for that head yet. */
 export const prMatches = (prs: readonly PrHead[], record: PrMonitor): PrMatch["matched"] =>
 	prs
-		.filter((pr) => isWatched(record, pr) && record.pr.firedHeads[String(pr.number)] !== pr.head && record.pr.require.every((requirement) => HOLDS[requirement](pr)))
+		.filter((pr) => isWatched(record, pr)
+			&& record.pr.staleHeads[String(pr.number)] !== pr.head
+			&& record.pr.firedHeads[String(pr.number)] !== pr.head
+			&& record.pr.require.every((requirement) => HOLDS[requirement](pr, record.pr)))
 		.map((pr) => ({ pr: pr.number, head: pr.head }));
 
 export const prWatchMatches = (records: readonly MonitorRecord[], prs: readonly PrHead[]): PrMatch[] =>

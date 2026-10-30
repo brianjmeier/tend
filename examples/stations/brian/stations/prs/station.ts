@@ -36,6 +36,7 @@ import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
 import { answeredGone, answeredResting, runningOrUnread } from "./lib/session-gone";
+import { leadWatchPrs } from "./lib/lead-monitors";
 import { createSessionMonitors } from "./lib/session-monitors";
 import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, UNLISTED_PR } from "./lead";
 import { hasGivenUp } from "./rules";
@@ -375,6 +376,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		return ids.filter((id) => listed.has(id.replace(/^#/, "")));
 	};
 	const lead = prsLead(stationId, { root: stateRoot, facts: { subject: "pull request", facts: PR_FACTS, held: heldPrs, read: prFacts }, now: () => new Date(now()).toISOString(), newId: profile.execution.newId }, createSessionMonitors({ store: monitorStore, now, newId: profile.execution.newId }), profile.caveman.lead);
+	const watchPrs = leadWatchPrs(lead.spec.monitors, lead.leadOf, { lastRead: async () => (await storeOf()).listed().map((pr) => pr.gh), live: reads.heads });
 	const askerOf = askerOfLead(lead.isLead);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
@@ -690,6 +692,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within(activationOf(tend, ctx), () => lead.watches.actions.watch.run(tend, input, ctx)) },
 			unwatch: lead.watches.actions.unwatch,
 			...lead.monitors,
+			watchPrs: { ...watchPrs, run: (tend, input: InferActionInput<typeof watchPrs.input>, ctx: ActionProps) => within(activationOf(tend, ctx), () => watchPrs.run(tend, input, ctx)) },
 			lead: {
 				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
 				input: {}, access: "user", delegable: true,
