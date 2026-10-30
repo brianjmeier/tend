@@ -5,7 +5,7 @@
 //! to a message, and every delivery it took.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use futures::channel::mpsc;
 use futures::future::{pending, ready};
@@ -17,12 +17,8 @@ use tend_world::World;
 use crate::record::Traffic;
 use crate::{
     BoxFuture, Capabilities, Delivery, DeliveryFault, Hand, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, Mode, ModelRefusal,
-    Program, ProgramEvent, ProgramName, Refusal, Resume, ResumeToken, Route, Running, SessionId, TurnEvent, TurnEvents,
+    Program, ProgramEvent, ProgramName, Refusal, Resume, ResumeToken, Route, Running, SessionId, TurnEvent, TurnEvents, lock,
 };
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 fn message(of: &impl Serialize) -> String {
     serde_json::to_string(of).unwrap_or_default()

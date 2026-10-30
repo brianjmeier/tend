@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use futures::StreamExt;
-use tend_programs::record::{Difference, FixtureFault, REDACTED, Recorder, Recording, Scenario, Traffic, replay};
+use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};
+use tend_programs::record::{Difference, FixtureFault, REDACTED, Recorder, Recording, Scenario, Tap, Traffic, replay};
 use tend_programs::{Capabilities, Credential, Delivery, FakeProgram, Guidance, Hook, LaunchPlan, McpServer, Program, ProgramEvent, Route, Step};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
-use tend_world::{Clock, FakeWorld, Files};
+use tend_world::contract::{self, Programs};
+use tend_world::{Bytes, Clock, Command, Exit, FakeProcesses, FakeWorld, Files, Output, Processes, Script};
 
 const HELPER: &str = "/opt/tend/helper";
 
@@ -210,4 +211,66 @@ fn a_difference_names_its_program_what_differs_and_why_it_is_accepted() {
 #[should_panic(expected = "a difference says what differs and why it is accepted")]
 fn a_difference_listed_without_its_reason_is_refused() {
     let _ = Difference::new("pi".parse().unwrap(), Scenario::Steer, "no steer row", "");
+}
+
+fn printed(text: &'static str) -> Script {
+    Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() })
+}
+
+/// Plays the fake's `cat`: prints what it reads until its input closes, then ends.
+async fn cat(processes: &FakeProcesses) {
+    let mut program = processes.piped().await;
+    futures::io::copy(&mut program.sent, &mut program.says).await.unwrap();
+    program.says.close().await.unwrap();
+    processes.end(program.group, Exit::Code(0));
+}
+
+// traces: C6 keep "Each scenario keeps both directions of the program's traffic"
+#[tokio::test]
+async fn a_tap_keeps_the_processes_contract_and_only_the_lines_a_piped_program_is_sent_and_prints() {
+    let w = FakeWorld::new();
+    w.processes.script("/bin/echo", printed("hello\n"));
+    w.processes.script("/usr/bin/env", printed("TEND_ONLY=this\n"));
+    w.processes.script("/bin/sleep", Script::Runs);
+    w.processes.script("/bin/cat", Script::Runs);
+    let tap = Tap::new(w.world.processes.clone());
+    let programs = Programs {
+        echo: Path::new("/bin/echo"),
+        env: Path::new("/usr/bin/env"),
+        sleep: Path::new("/bin/sleep"),
+        cat: Path::new("/bin/cat"),
+        missing: Path::new("/nope"),
+    };
+
+    futures::join!(contract::processes(&tap, Path::new("/work"), programs), cat(&w.processes));
+
+    assert_eq!(tap.traffic(), [Traffic::Sent("hello".to_owned()), Traffic::Received("hello".to_owned())]);
+}
+
+#[tokio::test]
+async fn a_tap_keeps_each_line_whole_in_the_order_it_passes_whatever_writes_and_reads_carry_it() {
+    let w = FakeWorld::new();
+    w.processes.script("/bin/program", Script::Runs);
+    let tap = Tap::new(w.world.processes.clone());
+    let (piped, mut program) = futures::join!(tap.pipe(Command::new("/bin/program", "/work")), w.processes.piped());
+    let mut piped = piped.unwrap();
+
+    piped.input.write_all(b"{\"prompt\":\"hi\"}\n{\"st").await.unwrap();
+    program.says.write_all(b"{\"turn\":\"started\"}\n\n{\"text\":\"Hel").await.unwrap();
+    program.says.write_all(b"lo\"}\n{\"turn\":\"ended\"}").await.unwrap();
+    program.says.close().await.unwrap();
+    piped.output.read_to_end(&mut Vec::new()).await.unwrap();
+    piped.input.write_all(b"op\":true}\n").await.unwrap();
+
+    let [sent, received] = [Traffic::Sent, Traffic::Received].map(|kind| move |line: &str| kind(line.to_owned()));
+    assert_eq!(
+        tap.traffic(),
+        [
+            sent("{\"prompt\":\"hi\"}"),
+            received("{\"turn\":\"started\"}"),
+            received("{\"text\":\"Hello\"}"),
+            received("{\"turn\":\"ended\"}"),
+            sent("{\"stop\":true}"),
+        ]
+    );
 }

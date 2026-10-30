@@ -15,6 +15,7 @@ pub mod record;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures::stream::BoxStream;
@@ -24,6 +25,10 @@ pub use tend_world::{BoxFuture, World};
 
 pub use fake::{FakeProgram, FakeTurnEvents, Step};
 pub use guidance::{FILES_GIVE, Guidance};
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 tend_wire::ids! {
     /// A credential by the name the person gave it on this machine.

@@ -657,7 +657,8 @@ pub trait Terminal: Send + Sync { fn open(&self, spec: PaneSpec) -> BoxFuture<'_
 pub struct Attach { pub screen: BoxStream<'static, Bytes>, pub keys: Box<dyn Keys> }   // what the pane shows, until it closes, and the keys it takes
 pub trait Keys: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), PaneFault>>; fn resize(&mut self, size: Size) -> BoxFuture<'_, Result<(), PaneFault>>; }   pub struct Size { pub cols: u16, pub rows: u16 }
 pub mod contract { pub async fn program(p: &dyn Program, on: [Route; 2], w: &World); pub fn translation(p: &dyn Program, recording: &Recording); pub async fn terminal(t: &dyn Terminal, w: &World); }   // program: on two routes the install under test has, in a folder it makes through `w.files`, a plan carrying a skill whose launch writes nothing into the working folder; terminal: its pane's program prints each size it is given, so a size that never reaches the pane fails
-pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */ }
+pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received) on both lanes of a real-lane run; writes scenario fixtures stamped with program, version, date and checksum */
+                 pub struct Tap; /* the processes a real-lane run hands its port (C3's Processes over the real ones): traffic() is each line a program started with pipes was sent and printed, in the order it passed */ }   // the run keeps the port's traffic from its Tap and its events; D5's manual lane fills each recording's transcript from its events, since no port may depend on D5
 ```
 
 - `crates/tend-programs, crates/tend-terminal` · depends on C2, C3
@@ -1374,7 +1375,7 @@ pub enum Delivered { Started, Queued, Steered, Held(Wait), Refused(Refusal) }
 
 - `crates/tend-turns` · depends on C2, C3, C6
 - Owner: K6 · reviewed by K3, K5, K7, K8, K10
-- Adapters and fakes: `FakeProgram` from C6 with scripted events; manual clock; temp-dir files. Every module that delivers (D26, D27) tests against this real crate driven by `FakeProgram`.
+- Adapters and fakes: `FakeProgram` from C6 with scripted events; manual clock; temp-dir files. Every module that delivers (D26, D27) tests against this real crate driven by `FakeProgram`. A manual lane fills each recorded C6 scenario's expected transcript from its events through C6's `Recorder`, since no program port may depend on this crate; the replay test never skips a recording whose transcript is still empty.
 - Ports: `D/conversations/conversation-host.ts` (incl. :2143), `message-delivery.ts`, `conversation-handoff.ts`, `fanout.ts`, `conversation-stream.ts`, `conversation-state.ts:148`, `transcript-access.ts`, `conversation-pages.ts` · rows fix-chat, fix-lifecycle, port-slash, port-said, port-peers
 - Must keep: `stop` sends the interrupt before any other await and answers `{stopping, withdrawn}` at once; a stop during word delivery stops the turn those words start; a failed interrupt acknowledgement keeps the stop: resent after the grace, then the turn is put to rest without waiting on the conversation gate; the take-back runs afterwards and returns the words to the draft through the stream (3733daa8e, UPK-220).
 - Must keep: One assembler turns every program's semantic events into the transcript: it mints ids, owns turn and item lifecycle, orders and dedupes. Program ports never do.

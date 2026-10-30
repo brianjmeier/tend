@@ -3,19 +3,24 @@
 //! should read from it and the transcript D5's assembler should make of those events, all redacted as
 //! they are kept, stamped with the program, its version, the scenario, the date and a checksum, so one
 //! edited by hand fails to load. A replay reads the program's side back through the port's own
-//! translation.
+//! translation. A run takes the traffic from a `Tap` on the processes its port starts its program
+//! with.
 
 use std::io;
 use std::path::Path;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, ready};
 
+use futures::{FutureExt, TryFutureExt};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tend_wire::r#gen::types::ConversationTranscriptRow;
-use tend_world::{Bytes, Files};
+use tend_world::{AsyncRead, AsyncWrite, BoxFuture, Bytes, Command, Files, Group, GroupId, Output, Piped, Processes, SpawnFault};
 
-use crate::{At, Program, ProgramEvent, ProgramName};
+use crate::{At, Program, ProgramEvent, ProgramName, lock};
 
 /// The scenarios every program port records, the same for every port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -253,4 +258,113 @@ impl Difference {
 /// The events `p`'s translation reads from what its program sent in `recording`, in order.
 pub fn replay(p: &dyn Program, recording: &Recording) -> Vec<ProgramEvent> {
     recording.received().flat_map(|message| p.translate(message)).collect()
+}
+
+/// The processes a run of the real program hands the port it records: the ones it wraps, keeping
+/// each line a program started with pipes is sent and prints, as every port speaks to its program
+/// over `pipe`. Everything else passes through.
+pub struct Tap {
+    processes: Arc<dyn Processes>,
+    traffic: Arc<Mutex<Vec<Traffic>>>,
+}
+
+impl Tap {
+    pub fn new(processes: Arc<dyn Processes>) -> Tap {
+        Tap { processes, traffic: Arc::default() }
+    }
+
+    /// Every line kept so far, in the order each passed, for a `Recorder` to keep.
+    pub fn traffic(&self) -> Vec<Traffic> {
+        lock(&self.traffic).clone()
+    }
+}
+
+impl Processes for Tap {
+    fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
+        self.processes.run(cmd)
+    }
+
+    fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>> {
+        self.processes.group(cmd)
+    }
+
+    fn pipe(&self, cmd: Command) -> BoxFuture<'_, Result<Piped, SpawnFault>> {
+        let tapped = |piped: Piped| Piped {
+            group: piped.group,
+            input: Box::new(Tapped { pipe: piped.input, lines: Lines::new(&self.traffic, Traffic::Sent) }),
+            output: Box::new(Tapped { pipe: piped.output, lines: Lines::new(&self.traffic, Traffic::Received) }),
+        };
+        self.processes.pipe(cmd).map_ok(tapped).boxed()
+    }
+
+    fn kill(&self, group: &GroupId) -> bool {
+        self.processes.kill(group)
+    }
+}
+
+/// One direction of a piped program's traffic, kept a line at a time.
+struct Lines {
+    traffic: Arc<Mutex<Vec<Traffic>>>,
+    kind: fn(String) -> Traffic,
+    partial: Vec<u8>,
+}
+
+impl Lines {
+    fn new(traffic: &Arc<Mutex<Vec<Traffic>>>, kind: fn(String) -> Traffic) -> Lines {
+        Lines { traffic: traffic.clone(), kind, partial: Vec::new() }
+    }
+
+    fn pass(&mut self, bytes: &[u8]) {
+        for piece in bytes.split_inclusive(|byte| *byte == b'\n') {
+            self.partial.extend_from_slice(piece);
+            if self.partial.pop_if(|byte| *byte == b'\n').is_some() {
+                self.end();
+            }
+        }
+    }
+
+    /// Keeps what passed since the last line as one, unless nothing did.
+    fn end(&mut self) {
+        if !self.partial.is_empty() {
+            lock(&self.traffic).push((self.kind)(String::from_utf8_lossy(&self.partial).into_owned()));
+            self.partial.clear();
+        }
+    }
+}
+
+/// One end of a piped program, keeping the lines that pass through it.
+struct Tapped<T> {
+    pipe: T,
+    lines: Lines,
+}
+
+impl<T: AsyncWrite + Unpin> AsyncWrite for Tapped<T> {
+    fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        let written = ready!(Pin::new(&mut this.pipe).poll_write(cx, buf))?;
+        this.lines.pass(&buf[..written]);
+        Poll::Ready(Ok(written))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().pipe).poll_flush(cx)
+    }
+
+    fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        this.lines.end();
+        Pin::new(&mut this.pipe).poll_close(cx)
+    }
+}
+
+impl<T: AsyncRead + Unpin> AsyncRead for Tapped<T> {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<io::Result<usize>> {
+        let this = self.get_mut();
+        let read = ready!(Pin::new(&mut this.pipe).poll_read(cx, buf))?;
+        this.lines.pass(&buf[..read]);
+        if read == 0 && !buf.is_empty() {
+            this.lines.end();
+        }
+        Poll::Ready(Ok(read))
+    }
 }
