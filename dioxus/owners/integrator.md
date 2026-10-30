@@ -187,3 +187,53 @@ its read-back check). R2's changed lines yield no mutants.
   root.
 - D1's `commit -> Result<Revision, CommitFault>`, `opened()` and D7's async `open`/`file` and extra
   reads differ from their cards (K8.md says why); the cards should be folded.
+
+## Step 1: K9's D2, D8 and D10 landed (2026-10-30, on origin/main 8775a4dc3)
+
+**Landed.** K9 at 412e57229 rebased onto main with no conflicts; its merge of K4's edges (0bf14c88e)
+flattened, so K4's edge tests and ledger (b954274f0, 8303d70a1) land as f492b1a5e and e5db2d062.
+K6's (8b5991f44, e31352c59) were cherry-picked. Main moved under the first gate run (the C1 wire
+rerun, 9b3891fd8, ended a `wire_gen` drift main carried from eebe89574); rebased once more, clean,
+and every gate rerun.
+
+**Wired.**
+- R2's state writer opens C3's `Install::state_dir()`, the folder D8's `rollback` restores.
+- D10's far end, as R2's card says "on a machine others reach": `Parts.far` is a `TakeLanes` that
+  `compose` runs only once it holds the state writer and serves, so a daemon refused the install
+  never takes the running one's lanes (P7's `ends` replaces a socket at its path). `tend_link::serve`
+  runs on them with `far::Forwarded`: a forwarded `sessions.spawn`, `.prompt`, `.recall` or
+  `.transcript` runs on the sessions this daemon holds (the D11 stand-in), a refusal crosses in its
+  words, any other procedure is refused naming it, and the board streams from a revision. `Daemon`
+  aborts the far end when it stops or drops.
+- The binary takes the lanes with P7's `ends` at `link_socket(install)` (`<socket's folder>/link/
+  lanes.sock`), the folder made `0700` first. `tend-daemon --under <dir> link <lane>` is the far
+  command `SshConfig.remote` names: it writes P7's `READY` line, then `hand_over` with stdin and
+  stdout. Run for real: the daemon served, the folder was `drwx------`, and `link control` with
+  `{"kind":"ping"}` on stdin printed `tend-ready` and `{"kind":"pong"}` and exited when stdin ended.
+- C9's harness hands `FakePipe::serve(machine)`; `WIRED` gains D10. No scenario arms on it alone:
+  `ask_answered_from_home_across_two_daemons` now waits on D27 only.
+- Not wired: the near side. Nothing builds a `Link` or the ssh-iap `Pipe` yet, because only a
+  session verb whose session another machine hosts forwards, and that is D11's `host_of`.
+- `leaks` keeps `lane` for tend-daemon, as it does for tend-link.
+
+**Tests.** `crates/tend-daemon/tests/far_end.rs` (FakePipe, a `Link` from another machine to a composed
+daemon): a forwarded spawn then transcript read the same session; a refused verb arrives as
+`MachineReason::Refused` in this daemon's words; an unknown procedure is refused naming it; the board
+streams past revision 0 with the spawned session. `a_second_daemon_on_a_running_install_is_refused_and_leaves_the_first_ones_credential`
+now also fails if the refused daemon takes the lanes.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1096 passed, 0 failed, 2 ignored, both
+named manual lanes), boundaries, leaks, scarf-diff origin/main, edge-tests. Traceability: D2, D8 and
+D10 clean; the workspace lists 8 orphans of other owners (N3, P6 x4, P7 x2, D28), none K9's.
+Acceptance (C9) on R2: 42 passed, `tracer` armed. Mutants: no size-L crate changed (D2, D8, D10 M);
+over R2's `far.rs` anyway: 16, 1 caught, 3 timeouts (the board's revision comparison), 12 unviable.
+
+**Open.**
+- P7's two Must keeps (owner-only lane socket with a peer-uid check; each lane name read in its own
+  task within a deadline) are still orphans on main. R2's `0700` folder keeps other users off the
+  socket meanwhile; the peer check is K4's.
+- The lane names are spelled twice: P7's private `lane_name` and R2's `LaneName` for the far
+  command's argument. P7 exporting its parse would leave one spelling.
+- A forwarded refusal loses its kind (D10's open item): the near caller sees `Refused { why }`.
+- `link_socket` is R2's own, as `app_credential` is; if another process (D32's boot, N1) needs it,
+  it belongs on C3's `Install`.
