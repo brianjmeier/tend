@@ -319,3 +319,23 @@ The workspace lists six orphans of other owners: P6 x2 (K7), P7 (K4), D10 x2 (K9
 reason as data (K12). Acceptance (C9) on R2: 11 scenarios, `tracer` armed and passing, the other ten
 waiting on unwired modules. Mutants over the diff (`-p tend-runtime -p tend-gate --in-diff`): 14,
 6 caught, 6 unviable, 2 timeouts (`State::settle_late` emptied, and its `==` as `!=`), 0 missed.
+
+## Step 1: K4's P7 lane credential landed (2026-10-30, on origin/main 3fef17dd5)
+
+**Landed.** K4 at e1935a53b (P7 `ends(w, at, proves)` hands out a lane only once D10's check passes;
+`SshConfig.credential` goes on ssh's stdin) rebased onto main with no conflicts. `rust/w1/K4-land-1`
+and `-r2` hold the earlier landings (both on main), so this landing's branch is `rust/w1/K4-land-1-r3`.
+K9's (43c2e93bd, 0e6a0e975) and K2's (e9252e541, edf05b93a) edge tests and ledgers are cherry-picked,
+with no conflicts. No `Work` is built on K4's branch, so C5's `Work.report` touches nothing here.
+
+**Wired.** Nothing new: R2's `far_ends` already passes P7 the check, as K4 left it, `|_| false` marked
+`shortcut:` until D10 holds the link's credential (K9's, with R2). Until then no far lane opens.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1522 passed, 0 failed, 2 ignored, both
+named manual lanes), boundaries, leaks, scarf-diff origin/main and edge-tests origin/main pass.
+Traceability: N1 N2 N3 N4 P7 map every bullet (main's P7 credential orphan is gone), and there are no
+strays. The workspace lists five orphans of other owners: P6 x2 (K7), D10 x2 (K9), T5's stuck reason
+as data (K12). Acceptance (C9) on R2: 11 scenarios, `tracer` armed and passing, the other ten waiting
+on unwired modules. Mutants (not required, P7 is size M) over the diff (`-p tend-ssh-iap --in-diff`):
+23, 14 caught, 5 unviable, 3 timeouts (`named`'s `+` as `-` or `*`, `line`'s `<` as `<=`), 1 missed:
+`SshConfig`'s `Debug` emptied to `Ok(())` passes, since the test only asserts the credential is absent.
