@@ -53,7 +53,7 @@ pub enum Job {
 /// # Errors
 /// A daemon holds the state document, or no readable document is kept at that generation.
 pub async fn rollback(install: &Install, generation: usize, world: &World) -> Result<Revision, RestoreRefusal> {
-    Writer::restore(&install.data_dir.join("state"), world, generation).await
+    Writer::restore(&install.state_dir(), world, generation).await
 }
 
 /// How long the hook waits for the gate before it blocks the command.

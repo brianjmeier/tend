@@ -18,7 +18,7 @@ fn install() -> (tempfile::TempDir, Install, World) {
 
 /// The state document's writer, as the install's daemon opens it.
 async fn daemons_writer(install: &Install, world: &World) -> Writer {
-    Writer::open(&install.data_dir.join("state"), world).await.unwrap().0
+    Writer::open(&install.state_dir(), world).await.unwrap().0
 }
 
 async fn note(writer: &Writer, value: i64) {
@@ -32,7 +32,7 @@ async fn note(writer: &Writer, value: i64) {
 }
 
 async fn noted(install: &Install, world: &World) -> Option<Value> {
-    let (_, doc) = Writer::open(&install.data_dir.join("state"), world).await.unwrap();
+    let (_, doc) = Writer::open(&install.state_dir(), world).await.unwrap();
     doc.get::<Value>(&Key::parse("notes/n").unwrap()).unwrap().as_deref().cloned()
 }
 
