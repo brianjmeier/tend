@@ -5,12 +5,17 @@ use tend_sdk::{Scarf, Toolset};
 
 pub fn toolsets() -> Vec<Toolset> {
     vec![
+        github::toolset(),
+        plan::toolset(),
+        push::toolset(),
+        tickets::toolset(),
         tool_databases::toolset(),
         tool_hours::toolset(),
         tool_overseer::toolset(),
         tool_safety_rules::toolset(),
         tool_tunnels::toolset(),
         tool_verdicts::toolset(),
+        unblock::toolset(),
     ]
 }
 
@@ -49,6 +54,19 @@ mod tests {
             "safety.verdict",
             "safety.askBrianSaid",
             "safety.brianSaid",
+            "github.pulls",
+            "plan.start",
+            "plan.rail",
+            "plan.claim",
+            "plan.settle",
+            "plan.board",
+            "push",
+            "squash",
+            "tickets.rows",
+            "tickets.led",
+            "tickets.file",
+            "unblock.step",
+            "unblock.clear",
         ] {
             assert!(registry.input(&ToolId::parse(tool).unwrap()).is_some(), "{tool} is not in the registry");
         }

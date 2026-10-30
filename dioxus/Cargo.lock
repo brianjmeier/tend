@@ -5914,6 +5914,9 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "futures",
+ "github",
+ "plan",
+ "push",
  "scarf-upkeep",
  "serde_json",
  "tempfile",
@@ -5933,6 +5936,7 @@ dependencies = [
  "tend-wire",
  "tend-world",
  "thiserror 2.0.21",
+ "tickets",
  "tokio",
  "tool-databases",
  "tool-hours",
@@ -5942,6 +5946,7 @@ dependencies = [
  "tool-verdicts",
  "tracing",
  "tracing-subscriber",
+ "unblock",
 ]
 
 [[package]]

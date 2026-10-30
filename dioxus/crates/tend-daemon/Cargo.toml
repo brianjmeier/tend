@@ -10,6 +10,9 @@ workspace = true
 [dependencies]
 clap.workspace = true
 futures.workspace = true
+github.workspace = true
+plan.workspace = true
+push.workspace = true
 scarf-upkeep.workspace = true
 serde_json.workspace = true
 tend-admission.workspace = true
@@ -28,6 +31,7 @@ tend-turns.workspace = true
 tend-wire.workspace = true
 tend-world = { workspace = true, features = ["real"] }
 thiserror.workspace = true
+tickets.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "signal", "io-std"] }
 tool-databases.workspace = true
 tool-hours.workspace = true
@@ -37,6 +41,7 @@ tool-tunnels.workspace = true
 tool-verdicts.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+unblock.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
