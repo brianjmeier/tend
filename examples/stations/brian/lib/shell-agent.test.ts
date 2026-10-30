@@ -10,6 +10,8 @@ import { codex, opencode, piTransport } from "tend/agents";
 import { inAgentShell, inShell } from "./shell-agent";
 import { createWorkflowProfile } from "./workflow-profile";
 
+const STARTS_PROCESSES_MS = 30_000;
+
 const programsIn = (shell: string): readonly AgentProgram[] => {
 	const machine = createWorkflowProfile({ machine: "dev-example", repositories: [], agentShell: shell, gcloudAuth: false, tunnels: false }, stationIoFixture().io).execution.machine();
 	return [machine.agent!, ...(machine.agents ?? [])];
@@ -36,7 +38,7 @@ test("Brian's pi on a devbox loads the tend workflow profile and no Tend model e
 	expect(result.status, result.stderr).toBe(0);
 	const presence = files["tend-pi.md"] === undefined ? [] : ["--append-system-prompt", files["tend-pi.md"]];
 	expect(result.stdout.trim().split("\n")).toEqual(["--mode", "rpc", "--session", join(directory, "session.jsonl"), ...presence, "--workflow-profile", "tend"]);
-}));
+}), STARTS_PROCESSES_MS);
 
 test("a session pinned on the retired litellm extension revives without it", () => {
 	const agent = piIn("nix develop --command");
@@ -81,7 +83,7 @@ test.each([
 	const result = spawnSync(command.executable, command.args, { cwd: checkout, encoding: "utf8", env: { HOME: directory, PATH: `${bin}:/usr/bin:/bin`, TEND_PI_PARENT_PATH: "" } });
 	expect(result.stderr).toBe("");
 	expect(result.stdout.trim().split("\n")).toEqual([...entered, "agent"]);
-}));
+}), STARTS_PROCESSES_MS);
 
 test("a machine without nix starts the program plainly", () => scratch("tend-shell-nonix-", async (directory) => {
 	await writeFile(join(directory, "flake.nix"), "{}\n");
@@ -92,7 +94,7 @@ test("a machine without nix starts the program plainly", () => scratch("tend-she
 	const result = spawnSync(command.executable, command.args, { cwd: directory, encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status).toBe(0);
 	expect(result.stdout.trim()).toBe("agent");
-}));
+}), STARTS_PROCESSES_MS);
 
 test("the conversation's skills reach pi through the dev shell", () => scratch("tend-shell-skills-", async (directory) => {
 	await writeFile(join(directory, "pi"), "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
@@ -104,7 +106,7 @@ test("the conversation's skills reach pi through the dev shell", () => scratch("
 	expect(result.status, result.stderr).toBe(0);
 	const args = result.stdout.trim().split("\n");
 	expect(args[args.indexOf("--skill") + 1]).toBe(join(directory, "tend-skills", "skills", "day-assistant"));
-}));
+}), STARTS_PROCESSES_MS);
 
 test("a program starts inside the dev shell with its arguments, environment and Tend bin intact", () => scratch("tend-shell-peer-", async (directory) => {
 	const adapterBin = join(directory, "adapter");
@@ -124,7 +126,7 @@ test("a program starts inside the dev shell with its arguments, environment and 
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, FAKE_DEV_PATH: devBin, ...launch.env } });
 	expect(result.status).toBe(0);
 	expect(result.stdout.trim().split("\n")).toEqual([`PATH=${adapterBin}:${devBin}`, "AUTH_ROOT=/private/auth", "ARG=--mode", "ARG=rpc"]);
-}));
+}), STARTS_PROCESSES_MS);
 
 test.each([
 	["codex", codex(), ["app-server"]],
@@ -145,7 +147,7 @@ test.each([
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: "/usr/bin:/bin", FAKE_DEV_PATH: devBin } });
 	expect(result.status, result.stderr).toBe(0);
 	expect(result.stdout.trim().split("\n")).toEqual([`CLI=${name}`, ...args.map(arg => `ARG=${arg}`)]);
-}));
+}), STARTS_PROCESSES_MS);
 
 test("a launch naming TEND_PATH_FRONT keeps that directory first after the dev shell rewrites PATH", () => scratch("tend-shell-front-", async (directory) => {
 	const adapterBin = join(directory, "adapter");
@@ -163,7 +165,7 @@ test("a launch naming TEND_PATH_FRONT keeps that directory first after the dev s
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, TEND_PATH_FRONT: front, FAKE_DEV_PATH: devBin } });
 	expect(result.status, result.stderr).toBe(0);
 	expect(result.stdout.trim()).toStartWith(`PATH=${adapterBin}:${front}:${devBin}:`);
-}));
+}), STARTS_PROCESSES_MS);
 
 test("Claude Code leaves a Vertex-exporting dev shell without its Vertex environment", () => scratch("tend-shell-vertex-", async (directory) => {
 	const adapterBin = join(directory, "adapter");
@@ -192,7 +194,7 @@ test("Claude Code leaves a Vertex-exporting dev shell without its Vertex environ
 	const other = run("other", true);
 	expect(other.status).toBe(0);
 	expect(other.stdout.trim().split("\n")).toEqual(["1", "project", "region", "project", "region"]);
-}));
+}), STARTS_PROCESSES_MS);
 
 test.each([
 	["Pi's model discovery", false],
@@ -220,7 +222,7 @@ test.each([
 	});
 	expect(result.stderr).toBe("");
 	expect(result.stdout.trim()).toBe("pi --mode");
-}));
+}), STARTS_PROCESSES_MS);
 
 test("a command wrapped without a dev shell finds a tool only the login shell's profile puts on PATH", () => scratch("tend-shell-login-", async (directory) => {
 	const tools = join(directory, "tools");
@@ -234,4 +236,4 @@ test("a command wrapped without a dev shell finds a tool only the login shell's 
 	const result = spawnSync(executable!, args, { cwd: directory, encoding: "utf8", env: { HOME: directory, PATH: "/usr/bin:/bin", SHELL: login } });
 	expect(result.stderr).toBe("");
 	expect(result.stdout.trim()).toBe("faketool run db:seed");
-}));
+}), STARTS_PROCESSES_MS);

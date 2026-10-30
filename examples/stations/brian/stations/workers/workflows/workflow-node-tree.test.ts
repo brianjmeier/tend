@@ -13,6 +13,7 @@ import { writeNodeTree } from "./workflow-node-tree";
 const temps: string[] = [];
 afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: true, force: true }); });
 const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-node-tree-")); temps.push(path); return path; };
+const STARTS_PROCESSES_MS = 30_000;
 
 const SDK = join(import.meta.dir, "../../../../../../packages/tend/src");
 const resolvable = (text: string): string => text.replace(/from "tend"/g, `from "${join(SDK, "index.ts")}"`).replace(/from "tend\/terminals"/g, `from "${join(SDK, "terminals.ts")}"`);
@@ -107,4 +108,4 @@ test("a configured shipped owner and its generated node both create and remove l
 	expect(layouts).toHaveLength(2);
 	for (const layout of layouts) expect(layout).toContain(wrappers);
 	expect(readdirSync(wrappers)).toEqual([]);
-});
+}, STARTS_PROCESSES_MS);
