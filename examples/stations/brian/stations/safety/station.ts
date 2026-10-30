@@ -37,6 +37,8 @@ const SLACK_SCHEDULES: readonly string[] = ["slack_schedule_message", "schedule_
 const SLACK_SENDS: readonly string[] = ["slack_send_message", "slack_post_message", "slack_reply_to_thread", "send_message", "post_message", "reply_to_thread", "chat_postMessage", ...SLACK_SCHEDULES];
 const OVERRIDE_HINT = "Brian can override this in this session by saying so, e.g. 'I override working hours for this Slack message'.";
 const OVERRIDE_CLAIM = "Brian explicitly overrode the working-hours rule for this Slack message in this session.";
+const OVERRIDE_CALL_CHARS = 400;
+const overrideClaim = (call: GatedCall): string => `${OVERRIDE_CLAIM} Say said: true only when his words cover this exact message, not an earlier one. The call, the agent's words and untrusted: ${call.subject.slice(0, OVERRIDE_CALL_CHARS)}`;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; leaseBookPath: string; pushLogPath: string; home: string; outageAlertMs: number; workingHours: WorkingHoursConfig };
@@ -163,7 +165,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		const gate = hoursGate(call);
 		if (gate.kind === "open") return { overridden: null };
 		if (gate.kind === "refused") return { refused: { allow: false, reason: gate.reason } };
-		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, OVERRIDE_CLAIM);
+		const confirmed = await brianSaid.confirm(tend, ctx.sessions, call.sessionId, overrideClaim(call));
 		if (!confirmed.said) return { refused: { allow: false, reason: `${gate.reason} ${OVERRIDE_HINT}` } };
 		return { overridden: `Brian overrode working hours in ${confirmed.callsign}: "${confirmed.quote}"` };
 	};

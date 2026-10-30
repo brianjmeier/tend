@@ -164,6 +164,7 @@ describe("Slack posts wait for Brian's working hours", () => {
 		made.advance(THURSDAY_23_PT);
 		const verdict = made.judge(slack("slack_send_message"), [said("user", OVERRIDE)]);
 		await brianAnswers(made, { said: true, quote: "today I override, please send" });
+		expect([...made.spawned, ...made.prompts].join("\n")).toContain('"channel_id":"C0123456789","message":"hi"');
 		expect(await verdict).toEqual({ allow: true, reason: `Matched mcp__plugin_slack_slack__* Brian overrode working hours in worker-1: "${OVERRIDE}"` });
 	});
 

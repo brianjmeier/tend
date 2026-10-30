@@ -26,3 +26,4 @@ Tests: `stations/safety/tend.station.test.ts`, "Slack posts wait for Brian's wor
 
 - Landed in the commit that carries `R-396 · UPK-282`.
 - An override and a schedule into working hours both lift only the hours gate. The rules, and the reviewer, still judge the call.
+- Follow-up: the override question carries the call itself (cut to 400 characters) and asks whether Brian's words cover this exact message, so one override is not read as covering a later send. Making each override single-use is left for Brian.
