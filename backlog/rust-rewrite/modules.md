@@ -1567,7 +1567,7 @@ pub struct Templates; impl Templates { pub fn list(&self) -> Vec<Template>; pub 
 
 #### D15 `worktrees` · core · M · wave 1
 
-One full repository per managed repo per machine, fetched once, and one worktree per Tendy. Archive refs are pushed through the Repo port (P6), the one push path. Keeps no state: a worktree's path names its owner, and the holding lives in the session's record (D11).
+One full repository per managed repo per machine, fetched once, and one worktree per Tendy. Archive refs are pushed through the Repo port (P6), the one push path. Keeps no state: it reads clones and worktrees through the Repo port, which P6 answers from Tend's own record beside the clones (each clone's origin and the worktrees added to it); a worktree's path names its owner, and the holding lives in the session's record (D11).
 
 ```rust
 pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World) -> Self; pub async fn checkout(&self, owner: &SessionId, spec: CheckoutSpec) -> Result<Worktree, CheckoutRefusal>; pub async fn release(&self, wt: &Worktree) -> Released; pub async fn archive(&self, wt: &Worktree) -> Result<RefName, RepoFault>; pub async fn held(&self) -> Vec<HeldWorktree>; }
@@ -1578,7 +1578,7 @@ pub struct Worktrees; impl Worktrees { pub fn new(repo: Arc<dyn Repo>, w: World)
 - Adapters and fakes: `FakeRepo` from C7; P6's contract suite on temp repos.
 - Ports: `lib/workspace-checkout.ts:54`, `lib/clone-{disposal,retention,services,transfer}.ts`, `lib/managed-workspaces.ts` · rows rebuild-worktrees, rebuild-clones
 - Must keep: The worktree root's path has no dot-folder segment, so ignore rules a repository writes for its own tree (`.local/`, `.cache/`) never match a worktree's absolute paths and its tools see the same files as in a plain clone (devbox report 57).
-- Must not migrate: Shallow clones; `gitNotDirectory`; a holdings table beside the repositories
+- Must not migrate: Shallow clones; `gitNotDirectory`; a holdings table of its own: who holds a worktree is read through the Repo port
 
 #### D16 `machines` · core · M · wave 2
 
@@ -2359,19 +2359,21 @@ Interface you build:
     pub async fn checkout(&self, owner: &SessionId, spec: CheckoutSpec) -> Result<Worktree, CheckoutRefusal>;
     pub async fn release(&self, wt: &Worktree) -> Released;   // Released::{Removed, HasUnpushed(Vec<CommitId>)}
     pub async fn archive(&self, wt: &Worktree) -> Result<RefName, RepoFault>;   // unpushed commits to refs/tend/archive/…
-    pub async fn held(&self) -> Vec<HeldWorktree>;   // read from the repositories, never stored
+    pub async fn held(&self) -> Vec<HeldWorktree>;   // read through the Repo port, never stored here
   }
   CheckoutRefusal::{BranchHeld { by: SessionId }, NotManaged(Remote), Repo(RepoFault)}
 You may depend on: C3 world, C7 Repo port (FakeRepo), P6 git as a
-  dev-dependency for one integrated lane. Keep no state: a worktree's path
-  names its owner, and the session's record (D11) keeps the holding.
+  dev-dependency for one integrated lane. Keep no state: read clones and
+  worktrees through the Repo port (P6 keeps Tend's own record of what it
+  made, beside the clones); a worktree's path names its owner, and the
+  session's record (D11) keeps the holding.
 Ports from TS: lib/workspace-checkout.ts:54, lib/clone-disposal.ts,
   clone-retention.ts, clone-services.ts, clone-transfer.ts,
   lib/managed-workspaces.ts ·
   Rows: rebuild-worktrees, rebuild-clones.
 Do not migrate: shallow clones (--depth 1 --filter=blob:none); the
   gitNotDirectory refusal; moving a lease "into its own clone" (it is now
-  "add a worktree"); a holdings table beside the repositories.
+  "add a worktree"); a holdings table of its own.
 Done when:
   1. Two Tendies on one repository share one clone: one fetch, two
      worktrees, and a branch committed in one is visible in the other with
@@ -2382,8 +2384,8 @@ Done when:
      lists it. With unpushed commits it answers HasUnpushed and removes
      nothing; archive pushes them to refs/tend/archive/…, and a release
      after that removes it (D11 decides when; that is not this module's call).
-  4. After a restart, held() lists every worktree with its owner, read from
-     the repositories alone.
+  4. After a restart, held() lists every worktree with its owner, read
+     through the Repo port alone.
   5. Every test above runs on FakeRepo with a manual clock; tests 1-3 also
      run once on P6 git against temporary repositories.
   6. The worktree root's path has no dot-folder segment (devbox report 57).

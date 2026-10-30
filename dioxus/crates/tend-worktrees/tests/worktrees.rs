@@ -184,7 +184,7 @@ async fn release_of_a_worktree_already_gone_answers_removed() {
     assert_eq!(released, Released::Removed);
 }
 
-// traces: D15 not "a holdings table beside the repositories"
+// traces: D15 not "a holdings table of its own"
 #[tokio::test]
 async fn after_a_restart_held_lists_every_worktree_with_its_owner_from_the_repositories_alone() {
     let (repo, worktrees) = served();
