@@ -234,6 +234,9 @@ pub enum DeliveryFault {
     Busy,
     /// The program cannot take this mode.
     Unsupported(Mode),
+    /// The program refused the words at once for a reason of its own, not a running turn (no
+    /// model, a request it cannot read), so no turn follows; its own words say why.
+    Refused(String),
     /// The program has ended.
     Gone,
 }

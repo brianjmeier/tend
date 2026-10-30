@@ -219,6 +219,23 @@ async fn a_prompt_mid_turn_is_busy_and_a_mode_the_program_lacks_is_unsupported()
     assert_eq!(program.deliveries(), vec![Delivery::prompt("First.")]);
 }
 
+#[tokio::test]
+async fn words_the_program_refuses_come_back_with_its_why_and_start_no_turn() {
+    let w = FakeWorld::new();
+    let program = gated(&w);
+    program.play(vec![Step::Say("Nine o'clock.".to_owned())]);
+    program.refuse_delivery("No model selected.");
+    let mut running = program.launch(plan(Some(hook()))).await.unwrap();
+
+    let refused = running.deliver(Delivery::prompt("What hour is it?")).await;
+
+    assert_eq!(refused, Err(DeliveryFault::Refused("No model selected.".to_owned())));
+    assert_eq!(from_turn(running.as_mut()).next().now_or_never(), None, "a turn followed words the program refused");
+    assert!(program.deliveries().is_empty(), "words the program refused were kept as taken");
+    running.deliver(Delivery::prompt("What hour is it?")).await.unwrap();
+    assert_eq!(said(&turn(running.as_mut()).await), ["Nine o'clock."], "the refused words used up the scripted turn");
+}
+
 // traces: C6 keep "nothing sends a program a request its port did not advertise"
 #[tokio::test]
 async fn a_request_the_program_does_not_advertise_never_reaches_it() {

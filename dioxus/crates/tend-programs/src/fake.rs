@@ -46,6 +46,7 @@ pub struct FakeProgram {
     can: Capabilities,
     world: World,
     turns: Arc<Mutex<VecDeque<Vec<Step>>>>,
+    refused_deliveries: Arc<Mutex<VecDeque<String>>>,
     refused_stops: Arc<Mutex<VecDeque<String>>>,
     launches: Mutex<Vec<LaunchPlan>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
@@ -65,6 +66,7 @@ impl FakeProgram {
             can,
             world,
             turns: Arc::default(),
+            refused_deliveries: Arc::default(),
             refused_stops: Arc::default(),
             launches: Mutex::default(),
             deliveries: Arc::default(),
@@ -76,6 +78,11 @@ impl FakeProgram {
     /// The next prompt plays `turn`; a prompt with no turn left plays an empty one.
     pub fn play(&self, turn: Vec<Step>) {
         lock(&self.turns).push_back(turn);
+    }
+
+    /// The next delivery it would take is refused with `why`, and no turn follows.
+    pub fn refuse_delivery(&self, why: impl Into<String>) {
+        lock(&self.refused_deliveries).push_back(why.into());
     }
 
     /// The next stop mid-turn is refused with `why`, and the turn runs on.
@@ -125,6 +132,7 @@ impl FakeProgram {
             plan,
             can: self.can,
             turns: self.turns.clone(),
+            refused_deliveries: self.refused_deliveries.clone(),
             refused_stops: self.refused_stops.clone(),
             deliveries: self.deliveries.clone(),
             traffic: self.traffic.clone(),
@@ -169,6 +177,7 @@ struct FakeRunning {
     plan: LaunchPlan,
     can: Capabilities,
     turns: Arc<Mutex<VecDeque<Vec<Step>>>>,
+    refused_deliveries: Arc<Mutex<VecDeque<String>>>,
     refused_stops: Arc<Mutex<VecDeque<String>>>,
     deliveries: Arc<Mutex<Vec<Delivery>>>,
     traffic: Arc<Mutex<Vec<Traffic>>>,
@@ -199,6 +208,9 @@ impl FakeRunning {
         }
         if d.mode == Mode::Prompt && self.busy {
             return Err(DeliveryFault::Busy);
+        }
+        if let Some(why) = lock(&self.refused_deliveries).pop_front() {
+            return Err(DeliveryFault::Refused(why));
         }
         let prompt = d.mode == Mode::Prompt;
         lock(&self.traffic).push(Traffic::Sent(message(&d)));
