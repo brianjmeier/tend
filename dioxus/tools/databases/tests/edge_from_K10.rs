@@ -1,13 +1,13 @@
 //! K10's edge into T8: every Pantry tool answers well inside the runtime's tool deadline, whatever
 //! the Supabase CLI is doing (KI-11): slow work runs outside the call. Who may give a lease back is
 //! read from the caller the runtime admitted and the roster, never from the call's input (KI-5).
-//! A missing setting is refused naming it, never a panic.
+//! A missing setting, or one chosen in a shape it cannot read, is refused naming it, never a panic.
+//! Each garden's pool is its own: the tests here run side by side, one garden each.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use futures::FutureExt;
 use serde_json::{Value, json};
@@ -20,12 +20,6 @@ where
     T::Err: std::fmt::Debug,
 {
     text.parse().unwrap()
-}
-
-/// One test at a time: the pool's lock is shared by every garden in the process.
-fn serial() -> MutexGuard<'static, ()> {
-    static SERIAL: Mutex<()> = Mutex::new(());
-    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 const TOOLS: [&str; 4] = ["database", "releaseDatabase", "pool.status", "pool.reclaim"];
@@ -93,7 +87,6 @@ fn lease_of(cx: &Cx, holder: &str) -> String {
 
 #[test]
 fn a_database_ask_answers_at_once_while_the_supabase_cli_hangs() {
-    let _serial = serial();
     let garden = garden();
     let cx = wear(&garden, session("holder"));
 
@@ -104,7 +97,6 @@ fn a_database_ask_answers_at_once_while_the_supabase_cli_hangs() {
 
 #[test]
 fn pool_reclaim_answers_at_once_while_a_start_it_began_hangs() {
-    let _serial = serial();
     let garden = garden();
     let holder = wear(&garden, session("holder"));
     call(&holder, "database", json!({ "needs": "db" }));
@@ -117,7 +109,6 @@ fn pool_reclaim_answers_at_once_while_a_start_it_began_hangs() {
 
 #[test]
 fn a_database_ask_answers_at_once_while_a_pass_waits_on_a_start() {
-    let _serial = serial();
     let garden = garden();
     let holder = wear(&garden, session("holder"));
     call(&holder, "database", json!({ "needs": "db" }));
@@ -135,7 +126,6 @@ fn a_database_ask_answers_at_once_while_a_pass_waits_on_a_start() {
 
 #[test]
 fn a_lease_is_given_back_only_by_its_holder_its_supervisor_or_the_person() {
-    let _serial = serial();
     let garden = garden();
     let holder = wear(&garden, session("holder"));
     call(&holder, "database", json!({ "needs": "db" }));
@@ -150,7 +140,6 @@ fn a_lease_is_given_back_only_by_its_holder_its_supervisor_or_the_person() {
 
 #[test]
 fn the_person_gives_back_any_lease() {
-    let _serial = serial();
     let garden = garden();
     let holder = wear(&garden, session("holder"));
     call(&holder, "database", json!({ "needs": "db" }));
@@ -163,7 +152,6 @@ fn the_person_gives_back_any_lease() {
 
 #[test]
 fn an_unset_pool_folder_is_refused_naming_it_never_a_panic() {
-    let _serial = serial();
     let garden = unrooted();
     let cx = wear(&garden, session("holder"));
 
@@ -171,4 +159,87 @@ fn an_unset_pool_folder_is_refused_naming_it_never_a_panic() {
 
     assert!(matches!(&answer, Answer::Refused(refusal) if refusal.why.contains("databases.root")), "{answer:?}");
     assert!(!garden.world().processes.ran().iter().any(|command| command.program == Path::new("supabase")));
+}
+
+fn starts(garden: &Garden) -> usize {
+    garden.world().processes.ran().iter().filter(|command| command.program == Path::new("supabase") && command.args.iter().any(|arg| arg == "start")).count()
+}
+
+#[test]
+fn a_refusal_to_a_stranger_names_who_may_give_the_lease_back() {
+    let garden = garden();
+    let holder = wear(&garden, session("holder"));
+    call(&holder, "database", json!({ "needs": "db" }));
+    let lease = lease_of(&holder, "holder");
+
+    let answer = call(&wear(&garden, session("stranger")), "releaseDatabase", json!({ "lease": lease }));
+
+    let Answer::Refused(refusal) = answer else { panic!("a stranger gave the lease back: {answer:?}") };
+    assert_eq!(refusal.kind, RefusalKind::Denied);
+    assert!(refusal.why.contains("holder"), "the refusal names who may: {}", refusal.why);
+}
+
+#[test]
+fn a_ready_database_reaches_its_holder_by_mail_through_cx_naming_its_lease() {
+    let garden = garden();
+    garden.world().processes.script("supabase", Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
+    let holder = wear(&garden, session("holder"));
+    call(&holder, "database", json!({ "needs": "db" }));
+    let lease = lease_of(&holder, "holder");
+    let tend = wear(&garden, Hand::Tend);
+
+    for _ in 0..4 {
+        call(&tend, "pool.reclaim", json!({}));
+    }
+
+    let mails = garden.record().mails;
+    let holder_id = parse::<SessionId>("holder");
+    assert!(mails.iter().any(|mail| mail.to == holder_id && mail.body.contains(&lease)), "the holder hears its lease is ready, by its id: {mails:?}");
+}
+
+#[test]
+fn a_maximum_chosen_in_another_shape_is_refused_naming_it_and_starts_nothing() {
+    let garden = garden();
+    garden.choose(parse("databases.maxRunning"), json!("eight"));
+    let holder = wear(&garden, session("holder"));
+    let tend = wear(&garden, Hand::Tend);
+
+    let answers = [call(&holder, "database", json!({ "needs": "db" })), call(&tend, "pool.reclaim", json!({}))];
+
+    assert!(
+        answers
+            .iter()
+            .any(|answer| matches!(answer, Answer::Refused(refusal) if refusal.kind == RefusalKind::Invalid && refusal.why.contains("databases.maxRunning"))),
+        "{answers:?}"
+    );
+    assert_eq!(starts(&garden), 0, "nothing starts on a maximum nobody chose");
+}
+
+#[test]
+fn a_pass_in_one_garden_never_reads_another_gardens_work_on_the_same_folder() {
+    let first = garden();
+    call(&wear(&first, session("holder")), "database", json!({ "needs": "db" }));
+    call(&wear(&first, Hand::Tend), "pool.reclaim", json!({}));
+    assert_eq!(starts(&first), 1, "the first garden's pass begins its start");
+
+    let second = garden();
+    call(&wear(&second, session("holder")), "database", json!({ "needs": "db" }));
+    call(&wear(&second, Hand::Tend), "pool.reclaim", json!({}));
+
+    assert_eq!(starts(&second), 1, "the second garden's pool begins its own start, whatever the first's is doing");
+}
+
+/// `pass` is the pool's slow work as a Rust function, what Pantry's tick rule runs; the runtime cuts a
+/// rule run at its deadline (180 s) and warns, so a pass begins the CLI's work and ends, and the next
+/// tick reads how it ended (KI-D, KI-11).
+#[test]
+fn a_pass_a_rule_runs_ends_while_the_cli_work_it_began_still_runs() {
+    let garden = garden();
+    call(&wear(&garden, session("holder")), "database", json!({ "needs": "db" }));
+    let tend = wear(&garden, Hand::Tend);
+
+    let passed = tool_databases::pass(&tend).now_or_never();
+
+    assert_eq!(starts(&garden), 1, "the pass began the start");
+    assert!(passed.is_some(), "the pass waited on `supabase start` inside the rule's run");
 }

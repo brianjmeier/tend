@@ -134,3 +134,37 @@ fn ask_brian_said_names_the_session_by_id_never_by_a_printed_label() {
     assert_eq!(hand_offs[0].by, reviewer());
     assert!(hand_offs[0].work.title.contains("session-b"), "{:?}", hand_offs[0].work);
 }
+
+/// The runtime answers a hand-off with what its verbs answer, the session it reached among them:
+/// that session answers the question, and another reviewer wearing the same scarf in the same
+/// garden is refused.
+#[test]
+fn only_the_session_the_runtimes_hand_off_reached_answers_the_question() {
+    let (garden, cx, _) = waiting();
+    let reached = garden.bind(parse("garden"), parse("safety-reviewer"), parse("safety-reviewer"));
+    let other: SessionId = parse("reviewer-2");
+    for (id, callsign) in [(reached.clone(), "quiet-wren"), (other.clone(), "swift-lark")] {
+        garden.roster().put(RosterEntry { id, scarf: parse("safety-reviewer"), ..entry("reviewer-1", callsign) });
+    }
+    let asked = cx
+        .call(&parse("safety.askBrianSaid"), json!({ "check": "check-1", "session": "session-b", "claim": "Brian said push it" }))
+        .now_or_never()
+        .expect("an ask answers at once");
+    assert!(!matches!(asked, Answer::Refused(_)), "{asked:?}");
+    let brief = &garden.record().hand_offs[0].work.brief;
+    let question =
+        brief.text.split(|c: char| c.is_whitespace() || c == ':' || c == '"').find(|word| word.starts_with("q-")).expect("the brief names its question");
+    let answer = |who: SessionId| {
+        let answerer = garden.wear_as(&parse("safety-reviewer"), Hand::Session(who)).unwrap();
+        answerer
+            .call(&parse("safety.brianSaid"), json!({ "question": question, "said": true, "quote": "yes, push it" }))
+            .now_or_never()
+            .expect("an answer answers at once")
+    };
+
+    let by_other = answer(other);
+    assert!(matches!(&by_other, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{by_other:?}");
+
+    let by_reached = answer(reached);
+    assert!(!matches!(by_reached, Answer::Refused(_)), "{by_reached:?}");
+}
