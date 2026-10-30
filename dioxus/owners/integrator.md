@@ -260,3 +260,43 @@ Acceptance (C9) on R2: 42 passed, `tracer` armed, the other ten wait on unwired 
   shows a kept document that cannot be read for another reason is refused as `Open(Io)`, not `NotKept`.
 - `tend_state::folder(install)` restates C3's `Install::state_dir()` (`data_dir/state`), the spelling
   b385d7f00 moved D8 onto; R2 opens the writer through `state_dir()`. One should call the other.
+
+## Step 1: K13's T1, T8, T10, T11, T12, T14 and S19 landed (2026-10-30, on origin/main 8acafb067)
+
+**Landed.** K13 at ac1137c76 rebased onto main with no conflicts. K10's edge tests and ledger
+(0fa382aae, e895cd5eb) were already on K13's branch as 875ec1de2 and 9994720d8 (`git cherry`
+equivalent); nothing was cherry-picked again. K12's (74d822d45, b69c14570) were cherry-picked. One
+conflict, in `tools/databases/tests/edge_from_K12.rs`: K12 had reworded a comment inside the
+polling loop of `edge_databases_an_ask_answers_while_the_pass_is_starting_another_database`, and
+K13's ca1df080b had since replaced that loop with one pass run to its end. K13's body was kept, and
+K12's four new edge tests and its hours edge were kept whole.
+
+**Wired.** R2's card lists "the registry from every `tools/*` toolset and `scarves/*` scarf".
+`crates/tend-daemon/src/catalog.rs` now names the six toolsets (databases, hours, overseer,
+safety-rules, tunnels, verdicts) and the upkeep scarf. `tracer::parts` adds them beside its own
+stand-ins, so the binary and C9 build D4's registry, D3's tool table and the rule table from them.
+The new crates join `[workspace.dependencies]`. `catalog.rs::every_compiled_tool_and_scarf_is_in_the_registry_without_a_clash`
+tests the catalog. Nothing emits ticks yet, so upkeep's rules do not run; no scarf a session wears
+picks the new tools. C9's `WIRED` gains S19, T1, T8, T10, T11, T12 and T14, and no scenario arms on
+them.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1322 passed, 0 failed, 2 ignored, both
+named manual lanes), boundaries, leaks, scarf-diff origin/main and edge-tests origin/main pass.
+Traceability: K13's seven modules map every bullet, and there are no strays. The workspace lists
+main's six orphans: P6 x4 (K7), and D3's push rule and D28's stretch (K10). Acceptance (C9) on R2:
+42 passed, `tracer` armed, the other ten waiting as before. Mutants on T8 (size L, `cargo mutants -p
+tool-databases --in-place`): 301 total, 266 caught, 28 unviable, 2 missed and 5 timeouts.
+- Missed: `record.rs:172` `>` to `>=` in `pool`, and `pass.rs:324` `seeding(..).next().is_some()`
+  guard to `true` in `Pass::plan`.
+- Timeouts: `pass.rs:221` `reap -> true`, `pass.rs:230` and `pass.rs:331` `delete !`, `pass.rs:275`
+  `+` to `*` in `settle`, and `pass.rs:420` `delete !` in `pass_once`.
+
+**Open (K13's).**
+- T1's card has said since e5bd5e635 that `now(cx) -> Result<Hours, Answer>` goes through
+  `Cx::call`. The branch still has `Result<Hours, Refusal>`, read in process (K1.md). The brief wins
+  unless K13 asks the contract lane to change it.
+- C5's Must keep from 3fd895c71 says a tool changes a shared value with `Store::update`, never
+  `get` then `put`. T14 still does `get`, `await` and then `put` in `overseer.stalls` (`stall:<reason>`
+  around `cx.ask`) and `overseer.raise_expired` (`raised:<ask>` around the note draw). S19 does the
+  same in `watch` (`filed:<group>` around `hand_off`) and `installed` (`installed:<report>` around
+  the mail). With two calls in flight, the same items can be asked, raised, filed or mailed twice.
