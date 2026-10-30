@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 
-use crate::{Bytes, Clock, Command, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, SpawnFault, Timers};
+use crate::{Bytes, Clock, Command, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, Random, SpawnFault, Timers};
 
 const STEP: Duration = Duration::from_millis(20);
 /// How much earlier the boot of an id kept from another boot is: far past any adapter's jitter.
@@ -33,6 +33,22 @@ pub async fn time(clock: &dyn Clock, timers: &dyn Timers, pass: impl AsyncFn(Dur
 pub fn ids(ids: &dyn Ids) {
     let minted: BTreeSet<_> = (0..100).map(|_| ids.mint()).collect();
     assert_eq!(minted.len(), 100, "an id was minted twice");
+}
+
+/// An odd length, so a fill that writes only whole words leaves the last byte of a draw unwritten.
+const DRAW: usize = 33;
+
+/// Random bytes: a draw fills every byte it is given, and no two draws are alike.
+pub fn random(random: &dyn Random) {
+    let draws: Vec<[u8; DRAW]> = (0..16)
+        .map(|_| {
+            let mut draw = [0; DRAW];
+            random.fill(&mut draw);
+            draw
+        })
+        .collect();
+    assert_eq!(draws.iter().collect::<BTreeSet<_>>().len(), draws.len(), "a draw came out twice");
+    assert!((0..DRAW).all(|at| draws.iter().any(|draw| draw[at] != 0)), "a draw left a byte it was given unwritten");
 }
 
 /// Processes, given the programs this suite runs: `echo` prints its arguments, `env` prints its

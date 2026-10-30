@@ -1,8 +1,8 @@
 //! `cargo xtask leaks`: core crates name no product or workflow word (whole words, so `prefix` and
 //! `fixture` pass while `fix` fails), except the words `xtask/leaks.toml` keeps for a crate with a
 //! reason; nothing but `adapters/git` runs `git push`; no code reads the real clock, sleeps, waits on
-//! a real timer or mints a random id outside the world's real adapter and the roots; and no test is
-//! ignored outside a manual lane.
+//! a real timer, mints a random id or draws from the system's random source outside the world's real
+//! adapter and the roots; and no test is ignored outside a manual lane.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -104,6 +104,8 @@ const AMBIENT: &[&str] = &[
     "time::interval(",
     "interval_at(",
     "Uuid::new_v4()",
+    "OsRng",
+    "getrandom::",
 ];
 
 /// Files allowed to read the real clock and sleep: the world's real adapter, its contract test, each
@@ -118,7 +120,7 @@ fn may_touch_the_world(file: &str, kind: Kind, text: &str) -> bool {
 
 const MANUAL_LANE: &str = "#[ignore = \"manual lane";
 
-/// Lines that read the real clock, sleep, wait on a real timer or mint a random id.
+/// Lines that read the real clock, sleep, wait on a real timer, mint a random id or draw random bytes.
 pub fn ambient_in(text: &str) -> Vec<usize> {
     text.lines().enumerate().filter(|(_, line)| AMBIENT.iter().any(|call| line.contains(call))).map(|(n, _)| n + 1).collect()
 }
@@ -155,7 +157,9 @@ pub fn check(ws: &Workspace, kept: &Kept) -> Vec<String> {
             }
             if !may_touch_the_world(&file, member.kind, &text) {
                 for line in ambient_in(&text) {
-                    found.push(format!("{file}:{line}: reads the real clock, a real timer or random ids; take the World's clock, timers or ids"));
+                    found.push(format!(
+                        "{file}:{line}: reads the real clock, a real timer or the system's randomness; take the World's clock, timers, ids or random"
+                    ));
                 }
             }
             for line in stray_ignores(&text) {

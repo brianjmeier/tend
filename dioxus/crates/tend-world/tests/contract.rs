@@ -5,7 +5,7 @@ use std::path::Path;
 
 use http_body_util::BodyExt;
 use tend_world::contract::{self, Programs};
-use tend_world::{Bytes, Exit, HttpResponse, Method, Output, Script, World};
+use tend_world::{Bytes, Exit, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
 
 fn printed(text: &'static str) -> Script {
     Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() })
@@ -22,6 +22,7 @@ async fn the_fake_world_keeps_the_contract() {
     let clock = fake.clock.clone();
     contract::time(&*fake.world.clock, &*fake.world.timers, async |by| clock.advance(by)).await;
     contract::ids(&*fake.world.ids);
+    contract::random(&*fake.world.random);
 
     fake.processes.script("/bin/echo", printed("hello\n"));
     fake.processes.script("/usr/bin/env", printed("TEND_ONLY=this\n"));
@@ -34,6 +35,37 @@ async fn the_fake_world_keeps_the_contract() {
     fake.http.respond(Method::Get, "http://fake/ping", ok("pong"));
     fake.http.respond(Method::Post, "http://fake/echo", ok("hi"));
     contract::http(&*fake.world.http, "http://fake", "http://nowhere").await;
+}
+
+/// Draws the same bytes every time.
+struct Stuck;
+
+impl Random for Stuck {
+    fn fill(&self, buf: &mut [u8]) {
+        buf.fill(7);
+    }
+}
+
+/// Writes only whole words, so the last bytes of a draw no word divides stay as they were.
+struct WholeWords(SeededRandom);
+
+impl Random for WholeWords {
+    fn fill(&self, buf: &mut [u8]) {
+        let whole = buf.len() - buf.len() % 8;
+        self.0.fill(&mut buf[..whole]);
+    }
+}
+
+#[test]
+#[should_panic(expected = "a draw came out twice")]
+fn the_contract_fails_a_random_that_repeats_a_draw() {
+    contract::random(&Stuck);
+}
+
+#[test]
+#[should_panic(expected = "a draw left a byte it was given unwritten")]
+fn the_contract_fails_a_random_that_leaves_a_byte_unwritten() {
+    contract::random(&WholeWords(SeededRandom::new(0)));
 }
 
 /// A loopback server: `GET /ping` answers `pong`, anything else echoes its body.
@@ -60,6 +92,7 @@ async fn the_real_world_keeps_the_contract() {
     let world = World::real();
     contract::time(&*world.clock, &*world.timers, async |by| tokio::time::sleep(by).await).await;
     contract::ids(&*world.ids);
+    contract::random(&*world.random);
 
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing");

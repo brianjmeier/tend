@@ -122,6 +122,19 @@ fn every_daemon_of_a_scenario_mints_from_one_id_source() {
 }
 
 #[test]
+fn the_daemons_of_a_scenario_never_draw_the_same_random_bytes() {
+    let h = OneSessionEach::default();
+    let d = Daemons::two(&h);
+    let draw = |at: usize| {
+        let mut bytes = [0; 16];
+        d.world(at).world.random.fill(&mut bytes);
+        bytes
+    };
+
+    assert_ne!(draw(0), draw(1));
+}
+
+#[test]
 fn a_scenario_scripts_the_pipe_and_the_repository_its_daemons_were_composed_on() {
     let h = OneSessionEach::default();
     let d = Daemons::two(&h);

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use futures::FutureExt;
-use tend_world::{Bytes, Command, Exit, FakeWorld, GroupId, HttpFault, HttpRequest, HttpResponse, Method, Output, Script, World};
+use tend_world::{Bytes, Command, Exit, FakeWorld, GroupId, HttpFault, HttpRequest, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
 
 // traces: C3 not "Every real-clock or global `sleep` call site in TS"
 #[test]
@@ -20,6 +20,18 @@ fn the_fake_world_moves_only_when_told_and_its_wall_clock_is_its_start_plus_what
     assert!(sleep.now_or_never().is_some(), "a sleep did not wake at its moment");
     assert_eq!(fake.world.clock.wall(), FakeWorld::START.checked_add(Duration::from_secs(60)).unwrap());
     assert_eq!(fake.clock.sleeping(), 0);
+}
+
+#[test]
+fn every_fake_world_draws_the_same_bytes_and_another_seed_draws_others() {
+    let draw = |random: &dyn Random| {
+        let mut bytes = [0; 16];
+        random.fill(&mut bytes);
+        bytes
+    };
+
+    assert_eq!(draw(&*World::fake().world.random), draw(&*World::fake().world.random));
+    assert_ne!(draw(&*World::fake().world.random), draw(&SeededRandom::new(1)));
 }
 
 #[test]

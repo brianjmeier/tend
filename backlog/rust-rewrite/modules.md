@@ -533,18 +533,19 @@ pub enum Until { At(At), Checking, SignIn }   // an at-time, "checking until it 
 
 #### C3 `world` · core · M · wave 0a
 
-The world's edge: clock, timers, ids, processes and process groups, files, HTTP. Ports, fakes, real tokio adapters, one contract suite run against both. Also the install's identity, resolved once in each root: the Rust app is `dev.tend` with its own data directory, socket, ports, launchd label and a fresh version line, so it installs beside the TS app.
+The world's edge: clock, timers, ids, random bytes, processes and process groups, files, HTTP. Ports, fakes, real tokio adapters, one contract suite run against both. Also the install's identity, resolved once in each root: the Rust app is `dev.tend` with its own data directory, socket, ports, launchd label and a fresh version line, so it installs beside the TS app.
 
 ```rust
 pub trait Clock: Send + Sync { fn now(&self) -> Instant; fn wall(&self) -> At; }
 pub trait Timers: Send + Sync { fn sleep_until(&self, at: Instant) -> BoxFuture<'static, ()>; }
 pub trait Ids: Send + Sync { fn mint(&self) -> Id; }
+pub trait Random: Send + Sync { fn fill(&self, buf: &mut [u8]); }   // keys, nonces, jitter: the real one panics rather than hand back bytes the system did not draw
 pub trait Processes: Send + Sync { fn run(&self, cmd: Command) -> BoxFuture<'_, Output>; fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
     fn kill(&self, group: &GroupId) -> bool; }   // a group known only by its stored id (an owner after a restart); answers whether it killed a running group, and false, signalling nothing, for an id from another boot
 pub struct GroupId { pgid: u32, boot: i64 }   // minted only by `group`, with the boot it was minted in; stored as its `Display` text, read back by `parse`
 pub trait Files: Send + Sync { fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>>; fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>>; /* list, rename, remove */ }
 pub trait Http: Send + Sync { fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>>; }
-pub struct World { pub clock: Arc<dyn Clock>, pub timers: Arc<dyn Timers>, pub ids: Arc<dyn Ids>, pub processes: Arc<dyn Processes>, pub files: Arc<dyn Files>, pub http: Arc<dyn Http> }
+pub struct World { pub clock: Arc<dyn Clock>, pub timers: Arc<dyn Timers>, pub ids: Arc<dyn Ids>, pub random: Arc<dyn Random>, pub processes: Arc<dyn Processes>, pub files: Arc<dyn Files>, pub http: Arc<dyn Http> }
 pub struct Install { pub bundle_id: BundleId, pub data_dir: PathBuf, pub socket: PathBuf, pub ports: Ports, pub launchd_label: String, pub version: Version }   // dev.tend; never a dev.michiadas.tend path
 pub struct MachineId(String); pub struct Branch(String); pub struct RefName(String); pub struct CommitId(String);   // names more than one port shares (C5's Cx::push, C7's Repo and Pipe), each built only by `parse`
 pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher's worktree head to `to`: with a lease the remote ref must still be at it, without one only a fast-forward is sent
@@ -552,7 +553,7 @@ pub struct Push { pub to: RefName, pub lease: Option<CommitId> }   // the pusher
 
 - `crates/tend-world` · depends on nothing
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `World::real()` (tokio) and `World::fake()` (manual clock, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir. `FakeProcesses::reboot()` ends every group and starts pgids over in a new boot. A `run` held by `Script::Runs` ends once its program is scripted `Ends`, with that output.
+- Adapters and fakes: `World::real()` (tokio, random bytes from the system) and `World::fake()` (manual clock, random bytes from a seed, recorded processes, temp-dir or in-memory files, scripted HTTP). Same contract suite for both. A test `Install` points every path into a temp dir. `FakeProcesses::reboot()` ends every group and starts pgids over in a new boot. A `run` held by `Script::Runs` ends once its program is scripted `Ends`, with that output.
 - Ports: `D/runtime/timers.ts`, `D/conversations/process-groups.ts`
 - Must keep: A development build derives its `Install` from its checkout: its own data directory and ports from a hash of the checkout path, so worktree builds run beside each other and beside both installed apps without colliding.
 - Must keep: A process group's id carries the boot it was minted in: `kill` with an id from another boot answers false and signals nothing, even when a group holds that pgid now.

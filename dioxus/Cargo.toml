@@ -28,6 +28,7 @@ dxterm = { git = "https://github.com/theduke/dxutil", rev = "b38310b661c1d45ff05
 dxterm_core = { git = "https://github.com/theduke/dxutil", rev = "b38310b661c1d45ff058590f49eedbfbfd7e6397" }
 flate2 = "1"
 futures = "0.3"
+getrandom = "0.4"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

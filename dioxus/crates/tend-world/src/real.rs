@@ -1,5 +1,5 @@
-//! The real machine, on tokio. The one place that reads the clock, sleeps, spawns, touches files
-//! and opens connections; everything else receives these through `World`.
+//! The real machine, on tokio. The one place that reads the clock, sleeps, draws random bytes,
+//! spawns, touches files and opens connections; everything else receives these through `World`.
 
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -16,7 +16,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::{
     At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
-    Output, Processes, SpawnFault, Timers, World,
+    Output, Processes, Random, SpawnFault, Timers, World,
 };
 
 pub(crate) fn world() -> World {
@@ -25,6 +25,7 @@ pub(crate) fn world() -> World {
         clock: time.clone(),
         timers: time,
         ids: Arc::new(RealIds),
+        random: Arc::new(RealRandom),
         processes: Arc::new(RealProcesses { boot: boot() }),
         files: Arc::new(RealFiles { written: AtomicU64::new(0) }),
         http: Arc::new(RealHttp { client: reqwest::Client::new() }),
@@ -60,6 +61,14 @@ struct RealIds;
 impl Ids for RealIds {
     fn mint(&self) -> Id {
         Id(uuid::Uuid::new_v4().to_string())
+    }
+}
+
+struct RealRandom;
+
+impl Random for RealRandom {
+    fn fill(&self, buf: &mut [u8]) {
+        getrandom::fill(buf).unwrap_or_else(|error| panic!("the system's random source failed: {error}"));
     }
 }
 

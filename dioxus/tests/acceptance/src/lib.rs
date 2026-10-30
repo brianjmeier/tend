@@ -19,7 +19,7 @@ use tend_link::FakePipe;
 use tend_programs::{Capabilities, FakeProgram};
 use tend_repo::FakeRepo;
 use tend_terminal::FakeTerminal;
-use tend_world::{FakeWorld, Install, MachineId, ManualClock, SeqIds, World};
+use tend_world::{FakeWorld, Install, MachineId, ManualClock, SeededRandom, SeqIds, World};
 
 /// A known-issues group by its heading: `"1"` to `"33"`, or `"A"` to `"F"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -83,10 +83,10 @@ struct Machine {
 }
 
 impl Machine {
-    fn new(name: &str, sockets: &Path, clock: &ManualClock, ids: &Arc<SeqIds>) -> Machine {
+    fn new(name: &str, sockets: &Path, clock: &ManualClock, ids: &Arc<SeqIds>, random: &Arc<SeededRandom>) -> Machine {
         let own = FakeWorld::new();
-        let world = World { clock: Arc::new(clock.clone()), timers: Arc::new(clock.clone()), ids: ids.clone(), ..own.world };
-        let world = FakeWorld { world, clock: clock.clone(), ids: ids.clone(), ..own };
+        let world = World { clock: Arc::new(clock.clone()), timers: Arc::new(clock.clone()), ids: ids.clone(), random: random.clone(), ..own.world };
+        let world = FakeWorld { world, clock: clock.clone(), ids: ids.clone(), random: random.clone(), ..own };
         let id = MachineId::parse(name).unwrap_or_else(|error| panic!("{name}: {error}"));
         let folder = sockets.join(name);
         std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}: {error}", folder.display()));
@@ -108,9 +108,9 @@ struct Daemon {
     running: Mutex<DaemonHandle>,
 }
 
-/// The daemons of one scenario, on one clock and one id source, each on its own machine's
-/// processes and files, with its install's socket in a temp folder. It keeps the harness that
-/// composed them, which composes a newcomer for a handover.
+/// The daemons of one scenario, on one clock, one id source and one random source, each on its own
+/// machine's processes and files, with its install's socket in a temp folder. It keeps the harness
+/// that composed them, which composes a newcomer for a handover.
 pub struct Daemons<'h> {
     harness: &'h dyn Harness,
     daemons: Vec<Daemon>,
@@ -135,11 +135,12 @@ impl Daemons<'_> {
         let sockets = tempfile::tempdir().unwrap_or_else(|error| panic!("a folder for the daemons' sockets: {error}"));
         let clock = ManualClock::starting_at(FakeWorld::START);
         let ids = Arc::new(SeqIds::default());
+        let random = Arc::new(SeededRandom::new(0));
         let (pipe, repo) = (FakePipe::default(), FakeRepo::default());
         let daemons = machines
             .iter()
             .map(|name| {
-                let on = Machine::new(name, sockets.path(), &clock, &ids);
+                let on = Machine::new(name, sockets.path(), &clock, &ids, &random);
                 let running = futures::executor::block_on(on.compose(h, &pipe, &repo));
                 Daemon { on, running: Mutex::new(running) }
             })

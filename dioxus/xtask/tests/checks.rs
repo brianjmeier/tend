@@ -232,6 +232,13 @@ fn reading_the_real_clock_or_sleeping_outside_the_worlds_real_adapter_fails_leak
 }
 
 #[test]
+fn drawing_from_the_systems_random_source_outside_the_worlds_real_adapter_fails_leaks() {
+    for line in ["let key = EphemeralSecret::random(&mut OsRng);", "getrandom::fill(&mut nonce)?;"] {
+        assert_eq!(leaks::ambient_in(line), vec![1], "random bytes outside the world's Random: {line}");
+    }
+}
+
+#[test]
 fn an_ignored_test_outside_a_manual_lane_fails_leaks_and_the_manual_lane_marker_is_no_leaked_word() {
     let tests = "#[test]\n#[ignore = \"manual lane: runs a real daemon\"]\nfn a() {}\n#[test]\n#[ignore]\nfn b() {}\n";
     let found = leaks_of(&[("crates/tend-x/Cargo.toml", package("tend-x", "")), ("crates/tend-x/tests/t.rs", tests.to_owned())], "");

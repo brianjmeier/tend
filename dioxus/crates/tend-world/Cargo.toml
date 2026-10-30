@@ -10,11 +10,12 @@ workspace = true
 [features]
 # The real adapters. On for this crate's own tests; every other member names it explicitly.
 default = ["real"]
-real = ["dep:reqwest", "dep:rustix", "dep:tokio", "dep:uuid"]
+real = ["dep:getrandom", "dep:reqwest", "dep:rustix", "dep:tokio", "dep:uuid"]
 
 [dependencies]
 bytes.workspace = true
 futures.workspace = true
+getrandom = { workspace = true, optional = true }
 jiff.workspace = true
 reqwest = { workspace = true, optional = true }
 rustix = { workspace = true, optional = true, features = ["time"] }

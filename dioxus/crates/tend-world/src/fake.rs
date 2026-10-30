@@ -13,7 +13,7 @@ use futures::channel::oneshot;
 
 use crate::{
     At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
-    Output, Processes, SpawnFault, Timers, World,
+    Output, Processes, Random, SpawnFault, Timers, World,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,6 +96,32 @@ pub struct SeqIds {
 impl Ids for SeqIds {
     fn mint(&self) -> Id {
         Id(format!("id-{}", self.next.fetch_add(1, Ordering::Relaxed) + 1))
+    }
+}
+
+/// Random bytes from a seed: the same seed draws the same bytes in every run.
+pub struct SeededRandom {
+    state: AtomicU64,
+}
+
+impl SeededRandom {
+    pub fn new(seed: u64) -> SeededRandom {
+        SeededRandom { state: AtomicU64::new(seed) }
+    }
+}
+
+/// SplitMix64's step.
+const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+
+impl Random for SeededRandom {
+    fn fill(&self, buf: &mut [u8]) {
+        for chunk in buf.chunks_mut(8) {
+            let mut z = self.state.fetch_add(GAMMA, Ordering::Relaxed).wrapping_add(GAMMA);
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            chunk.copy_from_slice(&z.to_le_bytes()[..chunk.len()]);
+        }
     }
 }
 
@@ -415,6 +441,7 @@ pub struct FakeWorld {
     pub world: World,
     pub clock: ManualClock,
     pub ids: Arc<SeqIds>,
+    pub random: Arc<SeededRandom>,
     pub processes: Arc<FakeProcesses>,
     pub files: Arc<MemFiles>,
     pub http: Arc<FakeHttp>,
@@ -431,6 +458,7 @@ impl FakeWorld {
     pub fn starting_at(start: At) -> FakeWorld {
         let clock = ManualClock::starting_at(start);
         let ids = Arc::new(SeqIds::default());
+        let random = Arc::new(SeededRandom::new(0));
         let processes = Arc::new(FakeProcesses::default());
         let files = Arc::new(MemFiles::default());
         let http = Arc::new(FakeHttp::default());
@@ -438,11 +466,12 @@ impl FakeWorld {
             clock: Arc::new(clock.clone()),
             timers: Arc::new(clock.clone()),
             ids: ids.clone(),
+            random: random.clone(),
             processes: processes.clone(),
             files: files.clone(),
             http: http.clone(),
         };
-        FakeWorld { world, clock, ids, processes, files, http }
+        FakeWorld { world, clock, ids, random, processes, files, http }
     }
 }
 
