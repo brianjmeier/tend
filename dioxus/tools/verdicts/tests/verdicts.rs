@@ -32,29 +32,34 @@ fn session(cx: &Cx) -> SessionId {
     }
 }
 
+/// `session`, on the roster in `garden_of`, wearing `scarf`.
+fn enter(garden: &Garden, scarf: &str, session: SessionId, garden_of: &str) -> Cx {
+    garden.roster().put(RosterEntry {
+        id: session.clone(),
+        callsign: format!("{session} callsign"),
+        scarf: id(scarf),
+        garden: id(garden_of),
+        host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
+        worktree: None,
+        state: WorkState::Working { verb: "reviewing".to_owned() },
+        parent: None,
+    });
+    garden.wear_as(&id(scarf), Hand::Session(session)).unwrap_or_else(|refusal| panic!("{refusal:?}"))
+}
+
 impl Safety {
     fn new() -> Safety {
         let garden = Garden::new(
             vec![tool_verdicts::toolset()],
             vec![fixture::scarf("safety-reviewer", &TOOLS, Vec::new()), fixture::scarf("builder", &[], Vec::new())],
         );
-        garden.bind(id("garden"), id("safety-reviewer"), id("safety-reviewer"));
-        garden.bind(id("elsewhere"), id("safety-reviewer"), id("safety-reviewer"));
-        let wear = |scarf: &str, session: &str, garden_of: &str| {
-            garden.roster().put(RosterEntry {
-                id: id(session),
-                callsign: format!("{session} callsign"),
-                scarf: id(scarf),
-                garden: id(garden_of),
-                host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
-                worktree: None,
-                state: WorkState::Working { verb: "reviewing".to_owned() },
-                parent: None,
-            });
-            garden.wear_as(&id(scarf), Hand::Session(id(session))).unwrap_or_else(|refusal| panic!("{refusal:?}"))
-        };
-        let (mine, theirs, worker) =
-            (wear("safety-reviewer", "session-1", "garden"), wear("safety-reviewer", "session-2", "elsewhere"), wear("builder", "session-3", "garden"));
+        let mine = garden.bind(id("garden"), id("safety-reviewer"), id("safety-reviewer"));
+        let theirs = garden.bind(id("elsewhere"), id("safety-reviewer"), id("safety-reviewer"));
+        let (mine, theirs, worker) = (
+            enter(&garden, "safety-reviewer", mine, "garden"),
+            enter(&garden, "safety-reviewer", theirs, "elsewhere"),
+            enter(&garden, "builder", id("worker-1"), "garden"),
+        );
         Safety { garden, mine, theirs, worker }
     }
 
@@ -261,27 +266,35 @@ fn only_another_reviewer_answers_and_only_a_question_that_waits_with_brians_own_
 
 // traces: T12 keep "A question records the garden and role it was handed to"
 #[test]
-fn a_question_is_answered_only_from_the_garden_it_was_handed_to() {
+fn a_question_is_answered_only_by_the_session_the_hand_off_reached() {
     let safety = Safety::new();
     safety.held("check-1");
     let about = session(&safety.theirs);
     call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
-    safety.garden.roster().put(RosterEntry {
-        id: id("session-4"),
-        callsign: "session-4 callsign".to_owned(),
-        scarf: id("safety-reviewer"),
-        garden: id("garden"),
-        host: MachineId::parse("mac").unwrap_or_else(|error| panic!("{error}")),
-        worktree: None,
-        state: WorkState::Working { verb: "reviewing".to_owned() },
-        parent: None,
-    });
-    let neighbour = safety.garden.wear_as(&id("safety-reviewer"), Hand::Session(id("session-4"))).unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    let refusal = refused(call(&neighbour, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge 42 when green" })));
-    assert_eq!(refusal.kind, RefusalKind::Denied);
-    assert!(refusal.why.contains("safety-reviewer") && refusal.why.contains("elsewhere"), "{}", refusal.why);
+    let neighbour = enter(&safety.garden, "safety-reviewer", id("reviewer-9"), "garden");
+    let twin = enter(&safety.garden, "safety-reviewer", id("reviewer-8"), "elsewhere");
+    for other in [&neighbour, &twin] {
+        let refusal = refused(call(other, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge 42 when green" })));
+        assert_eq!(refusal.kind, RefusalKind::Denied);
+        assert!(refusal.why.contains("safety-reviewer") && refusal.why.contains("elsewhere"), "{}", refusal.why);
+    }
     assert!(safety.mails().is_empty());
     assert!(matches!(call(&safety.theirs, "safety.brianSaid", json!({ "question": "q-id-1", "said": false })), Answer::Done(_)));
+}
+
+#[test]
+fn a_question_whose_hand_off_reached_nobody_yet_is_answered_by_no_one() {
+    let safety = Safety::new();
+    safety.held("check-1");
+    let about = session(&enter(&safety.garden, "safety-reviewer", id("reviewer-7"), "unheld"));
+    let answer = call(&safety.mine, "safety.askBrianSaid", json!({ "check": "check-1", "session": about.as_str(), "claim": "merge PR 42" }));
+    assert!(matches!(&answer, Answer::Queued(_)), "{answer:?}");
+    let reviewer = enter(&safety.garden, "safety-reviewer", id("reviewer-6"), "unheld");
+    assert_eq!(
+        refused(call(&reviewer, "safety.brianSaid", json!({ "question": "q-id-1", "said": true, "quote": "merge 42 when green" }))).kind,
+        RefusalKind::Denied
+    );
+    assert!(safety.mails().is_empty());
 }
 
 #[test]

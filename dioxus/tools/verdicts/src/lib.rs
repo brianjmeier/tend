@@ -78,8 +78,10 @@ struct Question {
     check: CheckId,
     asker: SessionId,
     about: SessionId,
-    /// Where the question was handed: only that garden's reviewer answers it.
+    /// Where the question was handed, named on a refusal.
     garden: GardenId,
+    /// The session the hand-off reached: only it answers. None while the hand-off waits for a holder.
+    reached: Option<SessionId>,
 }
 
 /// What the three tools share while checks wait: the questions out and what each check heard.
@@ -159,7 +161,7 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
         return Err(refusal(RefusalKind::Invalid, "ask about another session: this one is your own"));
     }
     let roster = cx.roster();
-    let Some(garden) = roster.entries.iter().find(|entry| entry.id == about).map(|entry| entry.garden.clone()) else {
+    let Some(garden) = roster.get(&about).map(|entry| entry.garden.clone()) else {
         return Err(match roster.find(&SessionRef::from(&about)) {
             Some(labelled) => refusal(RefusalKind::Invalid, format!("{about} is a label: name the session by its id, {}", labelled.id)),
             None => refusal(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {about} is on the roster")),
@@ -172,7 +174,7 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
             return Err(refusal(RefusalKind::Invalid, format!("one question per check: {check} has asked already")));
         }
         board.heard.insert(check.clone(), Heard::Unanswered { session: about.clone() });
-        board.questions.insert(question.clone(), Question { check: check.clone(), asker, about: about.clone(), garden: garden.clone() });
+        board.questions.insert(question.clone(), Question { check: check.clone(), asker, about: about.clone(), garden: garden.clone(), reached: None });
     }
     let quoted: String = asked.claim.trim().lines().map(|line| format!("> {line}\n")).collect();
     let brief = Brief::new(format!(
@@ -185,7 +187,15 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
             board.questions.remove(&question);
             Err(refused)
         }
-        _ => Ok(Answer::Queued(Condition { waits_for: format!("the Safety reviewer of {about} to answer {question}; the answer arrives by mail") })),
+        handed => {
+            if let Answer::Done(done) = handed {
+                let reached = done.fields().get("reached").and_then(Value::as_str).and_then(|session| session.parse().ok());
+                if let Some(waiting) = lock(board).questions.get_mut(&question) {
+                    waiting.reached = reached;
+                }
+            }
+            Ok(Answer::Queued(Condition { waits_for: format!("the Safety reviewer of {about} to answer {question}; the answer arrives by mail") }))
+        }
     }
 }
 
@@ -198,9 +208,11 @@ async fn answer(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal
         let Some(question) = board.questions.get(&answered.question) else {
             return Err(refusal(RefusalKind::Unknown { closest: Vec::new() }, format!("no question {} waits for an answer", answered.question)));
         };
-        let roster = cx.roster();
-        if roster.entries.iter().find(|entry| entry.id == answerer).map(|entry| &entry.garden) != Some(&question.garden) {
-            return Err(refusal(RefusalKind::Denied, format!("{} was handed to the {REVIEWERS} of {}: only it answers", answered.question, question.garden)));
+        if question.reached.as_ref() != Some(&answerer) {
+            return Err(refusal(
+                RefusalKind::Denied,
+                format!("{} was handed to the {REVIEWERS} of {}: only the session the hand-off reached answers", answered.question, question.garden),
+            ));
         }
         (question.check.clone(), question.asker.clone(), question.about.clone())
     };
