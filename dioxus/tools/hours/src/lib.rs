@@ -71,7 +71,7 @@ pub fn toolset() -> Toolset {
             id: WEEK,
             label: "Working hours: your zone, the weekdays you work (0 is Sunday) and the hours".to_owned(),
             default: json!({ "zone": "UTC", "days": [1, 2, 3, 4, 5], "start": 9, "end": 18 }),
-            control: Control::Text,
+            control: Control::Json,
         }],
         secrets: Vec::new(),
     }
@@ -81,9 +81,9 @@ pub fn toolset() -> Toolset {
 ///
 /// # Errors
 ///
-/// `Invalid` when `hours.week` names no time zone, no working day, or hours outside 0 to 24.
+/// `Invalid` when `hours.week` does not read as a week, names no time zone, no working day, or hours outside 0 to 24.
 pub async fn now(cx: &Cx) -> Result<Hours, Refusal> {
-    let week: Week = cx.setting(&WEEK);
+    let week: Week = cx.setting(&WEEK)?;
     hours_at(&week, cx.world().clock.wall())
 }
 

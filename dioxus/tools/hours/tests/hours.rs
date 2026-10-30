@@ -116,6 +116,15 @@ fn a_zone_that_is_no_time_zone_is_refused_naming_the_setting() {
 }
 
 #[test]
+fn a_week_typed_as_text_is_refused_naming_the_setting_never_read_as_the_default() {
+    let (garden, cx) = garden();
+    garden.choose(id("hours.week"), json!("America/Los_Angeles, Mon-Fri 9-18"));
+    let refusal = block_on(tool_hours::now(&cx)).err().unwrap_or_else(|| panic!("a week in text answered"));
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains("hours.week"), "{}", refusal.why);
+}
+
+#[test]
 fn a_week_with_no_working_day_is_refused() {
     let (garden, cx) = garden();
     garden.choose(id("hours.week"), json!({ "zone": LA, "days": [], "start": 9, "end": 18 }));

@@ -66,7 +66,7 @@ struct Build {
 }
 
 fn root(cx: &Cx) -> Result<PathBuf, Refusal> {
-    cx.setting::<Option<String>>(&ROOT)
+    cx.setting::<Option<String>>(&ROOT)?
         .map(PathBuf::from)
         .ok_or_else(|| Refusal { kind: RefusalKind::Invalid, why: format!("set {ROOT} in the garden's settings: the folder Upkeep reads reports from") })
 }

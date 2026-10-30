@@ -204,7 +204,7 @@ async fn read_json(cx: &Cx, path: &Path) -> Result<Option<Value>, String> {
 pub async fn classify_call(cx: &Cx, call: &GatedCall) -> Result<Classified, Refusal> {
     let invalid = |why: String| Refusal { kind: RefusalKind::Invalid, why };
     let path = cx
-        .setting::<Option<String>>(&RULES_FILE)
+        .setting::<Option<String>>(&RULES_FILE)?
         .map(PathBuf::from)
         .ok_or_else(|| invalid(format!("set {RULES_FILE} in Home's settings: the shared rules file")))?;
     let file = read_json(cx, &path).await.map_err(invalid)?.unwrap_or_else(|| json!({}));

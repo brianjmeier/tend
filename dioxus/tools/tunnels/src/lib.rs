@@ -43,9 +43,9 @@ fn port_of(input: Value) -> Result<u16, Refusal> {
 
 /// The script and its environment, or the setting that is missing.
 fn command(cx: &Cx, args: &[String]) -> Result<Command, Refusal> {
-    let script: String = cx.setting(&SCRIPT);
-    let named = |key: &SettingId| cx.setting::<Option<String>>(key).filter(|value| !value.is_empty());
-    let (Some(host), Some(user)) = (named(&HOST), named(&USER)) else {
+    let script: String = cx.setting(&SCRIPT)?;
+    let named = |key: &SettingId| cx.setting::<Option<String>>(key).map(|value| value.filter(|value| !value.is_empty()));
+    let (Some(host), Some(user)) = (named(&HOST)?, named(&USER)?) else {
         return Err(refusal(RefusalKind::Invalid, format!("the tunnel script needs the remote host and user: set {HOST} and {USER} in Home's settings")));
     };
     Ok(Command::new(script, "/").args(args.iter().cloned()).env("WORK_HOST", host).env("WORK_USER", user))
