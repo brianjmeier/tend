@@ -15,9 +15,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::wire::{Condition, Control, Done};
-use tend_sdk::{
-    Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SessionRef, SettingDecl, SettingId, Tool, ToolId, Toolset, WorkState,
-};
+use tend_sdk::{Answer, At, BoxFuture, Cx, Hand, Refusal, RefusalKind, Roster, Schema, SessionId, SettingDecl, SettingId, Tool, ToolId, Toolset, WorkState};
 
 pub use pass::pass;
 pub use record::Needs;
@@ -128,7 +126,7 @@ pub(crate) fn holder_of(cx: &Cx) -> Result<SessionId, Refusal> {
 
 /// How a holder reads on a refusal or a place in line.
 pub(crate) fn named(roster: &Roster, holder: &SessionId) -> String {
-    match roster.find(&SessionRef::from(holder)) {
+    match roster.get(holder) {
         Some(entry) => {
             let state = match entry.state {
                 WorkState::Done { .. } | WorkState::Idle => "paused",
@@ -140,10 +138,21 @@ pub(crate) fn named(roster: &Roster, holder: &SessionId) -> String {
     }
 }
 
+/// Refuses a `.pantry` folder that is a symlink, or one that cannot be told from one, so nothing is
+/// written or removed through it.
+pub(crate) async fn real_folder(cx: &Cx, folder: &Path) -> Result<(), Refusal> {
+    match cx.world().files.is_symlink(folder).await {
+        Ok(false) => Ok(()),
+        Ok(true) => Err(refusal(RefusalKind::Invalid, format!("{} is a symlink; Pantry writes only into a real folder: remove the link", folder.display()))),
+        Err(error) => Err(refusal(RefusalKind::Invalid, format!("Pantry cannot tell whether {} is a symlink: {error}", folder.display()))),
+    }
+}
+
 /// Writes `url` to `env`, in a `.pantry` folder that ignores itself.
 pub(crate) async fn write_env(cx: &Cx, env: &Path, url: &str) -> Result<(), Refusal> {
     let files = &cx.world().files;
     let folder = env.parent().unwrap_or(env);
+    real_folder(cx, folder).await?;
     let failed = |error: std::io::Error| refusal(RefusalKind::Unreachable, format!("Pantry cannot write {}: {error}", folder.display()));
     files.write_atomic(&folder.join(".gitignore"), "*\n".into()).await.map_err(failed)?;
     files.write_atomic(env, format!("DATABASE_URL={url}\n").into()).await.map_err(failed)
@@ -333,9 +342,10 @@ pub async fn database(cx: &Cx, req: DbRequest) -> Answer {
 async fn database_now(cx: &Cx, req: DbRequest) -> Result<Answer, Refusal> {
     let holder = holder_of(cx)?;
     let roster = cx.roster();
-    let entry = roster.find(&SessionRef::from(&holder)).ok_or_else(|| refusal(RefusalKind::Gone, format!("the roster has no session {holder}")))?;
+    let entry = roster.get(&holder).ok_or_else(|| refusal(RefusalKind::Gone, format!("the roster has no session {holder}")))?;
     let worktree =
         entry.worktree.clone().ok_or_else(|| refusal(RefusalKind::Invalid, "you hold no worktree, so there is no checkout to give a database to"))?;
+    real_folder(cx, &worktree.join(".pantry")).await?;
     let (schema, migrations) = schema::snapshot(cx, &root(cx)?, &worktree).await?;
     let stack = lease(cx, StackSpec { name: req.name.clone(), needs: req.needs, fresh: req.fresh, worktree, schema, migrations }).await?;
     Ok(match stack.state {
@@ -390,7 +400,7 @@ async fn release_now(cx: &Cx, lease: &LeaseId) -> Result<Done, Refusal> {
         let closest = held.record.leases.iter().filter(|l| l.id.starts_with("lease-")).take(3).map(|l| l.id.clone()).collect();
         return Err(refusal(RefusalKind::Unknown { closest }, format!("the pool holds no lease {}", lease.0)));
     };
-    let supervisor = roster.find(&SessionRef::from(&found.holder)).and_then(|entry| entry.parent.clone());
+    let supervisor = roster.get(&found.holder).and_then(|entry| entry.parent.clone());
     if !may_release(&cx.caller().who, &found.holder, supervisor.as_ref()) {
         let by = supervisor.as_ref().map_or_else(|| "its supervisor".to_owned(), |s| format!("its supervisor {}", named(&roster, s) + ")"));
         return Err(refusal(RefusalKind::Denied, format!("only its holder {}), {by} or the person may give back {}", named(&roster, &found.holder), found.id)));

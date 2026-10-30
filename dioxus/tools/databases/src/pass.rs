@@ -12,10 +12,10 @@ use std::time::Duration;
 use futures::FutureExt;
 use tend_sdk::wire::Done;
 use tend_sdk::world::{Command, Exit, SpawnFault};
-use tend_sdk::{Answer, At, Cx, Refusal, Roster, SessionId, SessionRef};
+use tend_sdk::{Answer, At, Cx, Refusal, Roster, SessionId};
 
 use crate::record::{Database, DbState, Held, Job, Lease, LeaseState, Needs, Record, Work, starting};
-use crate::{CLI, MAX_RUNNING, SEED, named, root, schema, write_env};
+use crate::{CLI, MAX_RUNNING, SEED, named, real_folder, root, schema, write_env};
 
 /// An unleased shared database stops, keeping its data, after this long.
 const IDLE_STOP: Duration = Duration::from_secs(30 * 60);
@@ -95,12 +95,19 @@ async fn remove_folder(cx: &Cx, root: &Path, db: &str) -> Result<(), String> {
     cx.world().files.remove(&dir).await.map_err(|error| format!("Pantry could not remove {}: {error}", dir.display()))
 }
 
+/// Removes an env file, never through a `.pantry` folder that is a symlink.
+async fn remove_env(cx: &Cx, env: &Path) {
+    if real_folder(cx, env.parent().unwrap_or(env)).await.is_ok() {
+        let _ = cx.world().files.remove(env).await;
+    }
+}
+
 /// Drops a lease, and its env file once no ready lease of that name is left to it.
 pub(crate) async fn drop_lease(cx: &Cx, rec: &mut Record, lease: &Lease) {
     rec.leases.retain(|other| other.id != lease.id);
     let named_alike = rec.leases.iter().any(|other| other.holder == lease.holder && other.name == lease.name && other.state == LeaseState::Ready);
     if !named_alike {
-        let _ = cx.world().files.remove(&lease.env()).await;
+        remove_env(cx, &lease.env()).await;
     }
     let leased = rec.leased(&lease.database);
     let now = cx.world().clock.wall();
@@ -273,7 +280,7 @@ impl Pass<'_> {
                 rec.leases.retain(|lease| !failed.contains(lease));
                 for lease in failed {
                     if lease.replaces.is_none() {
-                        let _ = cx.world().files.remove(&lease.env()).await;
+                        remove_env(cx, &lease.env()).await;
                     }
                     let body = format!("The seed failed twice on your database {}, so Pantry gave the lease {} back: {why}", lease.name, lease.id);
                     self.mails.push((lease.holder, body));
@@ -358,6 +365,10 @@ impl Pass<'_> {
             let Some(lease) = rec.leases.iter().find(|lease| lease.id == id && lease.state == LeaseState::Ready).cloned() else { continue };
             let Some(db) = rec.database(&lease.database).cloned() else { continue };
             if let Err(refused) = write_env(self.cx, &lease.env(), &db.url()).await {
+                self.mails.push((
+                    lease.holder,
+                    format!("Your database {} is ready under lease {}, but Pantry wrote no connection: {}", lease.name, lease.id, refused.why),
+                ));
                 self.did.push(refused.why);
                 continue;
             }
@@ -399,7 +410,7 @@ async fn pass_once(cx: &Cx) -> Result<(Vec<String>, bool), Refusal> {
     let now = cx.world().clock.wall();
     let mut pass = Pass { cx, root, cli, seed, held, roster: cx.roster(), now, free, did: Vec::new(), mails: Vec::new(), ready: Vec::new(), begun: Vec::new() };
 
-    let gone: Vec<Lease> = pass.held.record.leases.iter().filter(|lease| pass.roster.find(&SessionRef::from(&lease.holder)).is_none()).cloned().collect();
+    let gone: Vec<Lease> = pass.held.record.leases.iter().filter(|lease| pass.roster.get(&lease.holder).is_none()).cloned().collect();
     for lease in gone {
         drop_lease(cx, &mut pass.held.record, &lease).await;
         pass.did.push(format!("released {}: its holder {} is gone", lease.id, lease.holder));

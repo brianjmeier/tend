@@ -817,6 +817,53 @@ fn a_database_name_that_is_no_short_identifier_is_refused_and_writes_nothing() {
     assert!(matches!(ask(&alpha, json!({ "needs": "db", "name": format!("feature_2-{}", "x".repeat(22)) })), Answer::Queued(_)));
 }
 
+impl Pantry {
+    /// Makes `w`'s `.pantry` a symlink to `/elsewhere`, which holds a `main.env` of its own.
+    fn pantry_links_elsewhere(&self, w: &Worker) {
+        self.write(Path::new("/elsewhere/main.env"), "theirs");
+        self.garden.world().files.symlink("/elsewhere", w.worktree.join(".pantry")).unwrap_or_else(|error| panic!("{error}"));
+    }
+
+    fn elsewhere_untouched(&self) -> bool {
+        self.read(Path::new("/elsewhere/main.env")).as_deref() == Some("theirs") && self.read(Path::new("/elsewhere/.gitignore")).is_none()
+    }
+}
+
+// traces: T8 keep "stay inside the worktree's `.pantry` folder, which is never a symlink"
+#[test]
+fn a_pantry_folder_that_is_a_symlink_is_refused_naming_it_and_nothing_is_leased_or_written_through_it() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    p.pantry_links_elsewhere(&alpha);
+    let refusal = refused(ask(&alpha, json!({ "needs": "db" })));
+    assert_eq!(refusal.kind, RefusalKind::Invalid);
+    assert!(refusal.why.contains(".pantry is a symlink"), "{}", refusal.why);
+    assert_eq!(p.status(&alpha.cx)["leases"], json!([]));
+    assert!(p.elsewhere_untouched());
+}
+
+#[test]
+fn a_pantry_folder_made_a_symlink_while_seeding_is_never_written_or_emptied_through() {
+    let p = Pantry::new();
+    let alpha = p.worker("alpha");
+    waits_for(ask(&alpha, json!({ "needs": "db" })));
+    p.pantry_links_elsewhere(&alpha);
+    p.pass(&alpha.cx);
+    assert!(p.elsewhere_untouched());
+    let lease = p.lease_of(&alpha);
+    assert_eq!(
+        p.mails(),
+        vec![(
+            alpha.id.clone(),
+            format!(
+                "Your database main is ready under lease {lease}, but Pantry wrote no connection: /w/alpha/.pantry is a symlink; Pantry writes only into a real folder: remove the link"
+            )
+        )]
+    );
+    assert!(matches!(release(&alpha, &lease), Answer::Done(_)));
+    assert!(p.elsewhere_untouched());
+}
+
 #[test]
 fn a_private_database_nobody_leases_is_put_away_and_its_port_block_taken_again() {
     let p = Pantry::new();
