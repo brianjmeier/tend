@@ -178,3 +178,16 @@ fn edge_databases_an_unknown_lease_is_not_given_back() {
 
     assert!(matches!(answer, Answer::Refused(_)), "an unknown lease is refused: {answer:?}");
 }
+
+#[test]
+fn edge_databases_a_builder_told_seeding_can_give_its_lease_back_with_what_it_was_told() {
+    let garden = garden();
+    let cx = as_session(&garden, "holder");
+    let Answer::Queued(told) = block_on(cx.call(&DATABASE, json!({ "needs": "db" }))) else { panic!("a fresh ask with room is seeding") };
+
+    let release = ToolId::from_static("releaseDatabase");
+    let mut words = told.waits_for.split(|c: char| c.is_whitespace() || matches!(c, ':' | ',' | ';' | '(' | ')')).filter(|word| !word.is_empty());
+    let given_back = words.any(|word| matches!(block_on(cx.call(&release, json!({ "lease": word }))), Answer::Done(_)));
+
+    assert!(given_back, "the seeding answer names the lease releaseDatabase takes: {}", told.waits_for);
+}
