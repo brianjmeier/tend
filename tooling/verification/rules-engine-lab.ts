@@ -1,6 +1,7 @@
 import { watch, existsSync, readFileSync, readlinkSync } from "node:fs"
 import { appendFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { labLeaseTiming } from "../../tests/acceptance/private-fixture-lease"
 import { startPrivateProcessOwner, stopPrivateProcessOwner } from "../../tests/acceptance/private-process"
 import { artifactPaths, buildArtifacts } from "./rules-engine-lab/artifacts"
 import { hostGroupSignals, startReadyProcess, type OwnedProcess } from "./rules-engine-lab/owned-process"
@@ -220,7 +221,7 @@ const start = async (): Promise<void> => {
     { kind: "pi", executable: join(root, "program/fake-pi"), runtime: bun, participants: ["main"] },
     { kind: "pi", executable: join(root, "program/scripted-pi"), runtime: bun, participants: ["main"] },
     { kind: "bun-fixture", executable: bun, runtime: bun, args: [join(root, "program/lease-heartbeat.ts")], participants: ["main", "grandchild"] },
-  ] })
+  ], lease: labLeaseTiming })
   let child: Bun.Subprocess
   try { child = Bun.spawn([bun, "run", import.meta.path, "serve", "--root", root], { cwd: repo, env: environment(port), detached: true, stdin: "ignore", stdout: Bun.file(join(root, "supervisor.log")), stderr: Bun.file(join(root, "supervisor.log")) }) }
   catch (error) { await stopPrivateProcessOwner(join(root, "children"), realTimers); throw error }

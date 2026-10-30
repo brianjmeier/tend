@@ -5,9 +5,12 @@ import { createPrivateGuardian, type GuardianCommand } from "./private-process-g
 
 const group = Bun.spawnSync(["/bin/ps", "-o", "pgid=", "-p", String(process.pid)], { stdout: "pipe", stderr: "pipe" })
 if (group.exitCode !== 0 || Number(group.stdout.toString().trim()) !== process.pid) throw new Error("Private guardian does not lead its process group.")
+const graceMs = Number(process.env.TEND_PRIVATE_TERMINAL_GRACE_MS)
+if (!Number.isSafeInteger(graceMs) || graceMs <= 0) throw new Error("Private guardian has no release grace.")
 const guardian = createPrivateGuardian({
   groupId: process.pid,
   cooperative: process.env.TEND_PRIVATE_TERMINAL_COOPERATIVE === "1",
+  graceMs,
   finish: () => process.exit(0),
   signals: { send: (pgid, signal) => { process.kill(-pgid, signal) } },
   timers: realTimers,

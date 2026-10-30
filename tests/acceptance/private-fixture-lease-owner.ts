@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import type { FixtureLeaseAck, FixtureLeaseIdentity, FixtureLeaseRequest } from "./private-fixture-lease"
+import type { FixtureLeaseAck, FixtureLeaseIdentity, FixtureLeaseRequest, FixtureLeaseTiming } from "./private-fixture-lease"
 
 type Participant = { participant: string; incarnation: string; releaseFile: string }
 type FixtureRelease = Omit<FixtureLeaseIdentity, "token"> & { signature: string }
@@ -14,11 +14,11 @@ const matchesRelease = (identity: FixtureLeaseIdentity, raw: unknown): boolean =
   if (record.home !== identity.home || record.sessionId !== identity.sessionId || record.receipt !== identity.receipt || record.participant !== identity.participant || record.incarnation !== identity.incarnation || typeof record.signature !== "string" || !/^[0-9a-f]{64}$/.test(record.signature)) return false
   return timingSafeEqual(Buffer.from(record.signature, "hex"), Buffer.from(signedFixtureRelease(identity).signature, "hex"))
 }
-export const createFixtureLeaseOwner = (identity: Omit<FixtureLeaseIdentity, "participant" | "incarnation"> & { participants: readonly Participant[] }, ports: {
+export const createFixtureLeaseOwner = (identity: Omit<FixtureLeaseIdentity, "participant" | "incarnation"> & { participants: readonly Participant[] }, timing: FixtureLeaseTiming, ports: {
   now(): number
   readRelease(file: string): unknown | null
 }) => {
-  const entries = new Map(identity.participants.map((participant) => [participant.participant, { ...participant, sequence: 0, expiresAt: ports.now() + 3000 }]))
+  const entries = new Map(identity.participants.map((participant) => [participant.participant, { ...participant, sequence: 0, expiresAt: ports.now() + timing.grantMs }]))
   if (entries.size !== identity.participants.length || entries.size === 0) throw new Error("Private fixture participants must have distinct declared identities.")
   let revoked = false
   const firstAck = Promise.withResolvers<void>()
@@ -36,7 +36,7 @@ export const createFixtureLeaseOwner = (identity: Omit<FixtureLeaseIdentity, "pa
       const at = ports.now()
       if (at >= participant.expiresAt) throw refusal("participant expired")
       participant.sequence = input.sequence
-      participant.expiresAt = at + 3000
+      participant.expiresAt = at + timing.grantMs
       if ([...entries.values()].every((entry) => entry.sequence > 0)) firstAck.resolve()
       return { ...input }
     },

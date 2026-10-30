@@ -456,6 +456,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-300 — A station declaration that grants none of its actions is asked again, so a session's actions come back within a minute, not twenty](upkeep/issues/300-a-declaration-that-grants-none-is-asked-again.md) | bug | done |
 | [UPK-302 — A freed PR lease goes straight to the session waiting on askLease, never to a supervisor that didn't ask, and never back to the session that released it](upkeep/issues/302-a-freed-pr-lease-goes-to-the-waiting-asker-never-a-supervisor.md) | bug | done |
 | [UPK-303 — Pull Requests asks Brian itself for the reviewers an agent requested, and tells the agent his answer](upkeep/issues/303-pull-requests-asks-brian-for-an-agents-reviewers.md) | bug | done |
+| [UPK-304 — The lease and custody tests that spawn real processes pass whatever the machine load, so a busy Mac never blocks a release](upkeep/issues/304-lease-and-custody-tests-pass-whatever-the-load.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

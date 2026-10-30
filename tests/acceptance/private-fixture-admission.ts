@@ -1,13 +1,13 @@
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, isAbsolute, join, relative, sep } from "node:path"
 import type { PrivateLaunch } from "./private-process-guardian-control"
-import type { FixtureLeaseIdentity } from "./private-fixture-lease"
+import type { FixtureLeaseIdentity, FixtureLeaseTiming } from "./private-fixture-lease"
 
 export type ControlledProgram =
   | { kind: "pi"; executable: string; runtime: string; participants: readonly ["main"] }
   | { kind: "bun-fixture"; executable: string; runtime: string; args: readonly string[]; participants: readonly ["main", "grandchild"] }
 export type FixtureLaunchLease = { identity: Omit<FixtureLeaseIdentity, "participant" | "incarnation">; socket: string; shim: string;
-  participants: readonly { participant: string; incarnation: string; releaseFile: string }[] }
+  participants: readonly { participant: string; incarnation: string; releaseFile: string }[]; timing: FixtureLeaseTiming }
 const refusal = (reason: string): Error => new Error(`Private fixture ${reason}.`)
 const within = (root: string, path: string): boolean => isAbsolute(path) && path !== root && !relative(root, path).startsWith(`..${sep}`) && relative(root, path) !== ".."
 const privateDirectory = (path: string): void => {
@@ -46,7 +46,7 @@ export const admitControlledLaunch = (launch: PrivateLaunch, home: string, progr
     HOME: join(root, "home"), TMPDIR: join(root, "tmp"), XDG_CONFIG_HOME: join(root, "config"), XDG_STATE_HOME: join(root, "state-home"), XDG_DATA_HOME: join(root, "data"), XDG_CACHE_HOME: join(root, "cache"),
     PATH: `${dirname(program.runtime)}:/usr/bin:/bin`, TEND_FIXTURE_BUN: program.runtime, TEND_FIXTURE_LEASE_HOME: home, TEND_FIXTURE_LEASE_SOCKET: lease.socket,
     TEND_FIXTURE_LEASE_SESSION: lease.identity.sessionId, TEND_FIXTURE_LEASE_RECEIPT: lease.identity.receipt, TEND_FIXTURE_LEASE_TOKEN: lease.identity.token,
-    TEND_FIXTURE_LEASE_PARTICIPANT: main.participant, TEND_FIXTURE_LEASE_INCARNATION: main.incarnation, TEND_FIXTURE_LEASE_RELEASE: main.releaseFile,
+    TEND_FIXTURE_LEASE_PARTICIPANT: main.participant, TEND_FIXTURE_LEASE_INCARNATION: main.incarnation, TEND_FIXTURE_LEASE_RELEASE: main.releaseFile, TEND_FIXTURE_LEASE_TIMING: JSON.stringify(lease.timing),
   }
   if (program.kind === "bun-fixture") {
     if (launch.executable !== program.runtime || JSON.stringify(launch.args) !== JSON.stringify(program.args)) throw refusal("controlled fixture argv was refused")

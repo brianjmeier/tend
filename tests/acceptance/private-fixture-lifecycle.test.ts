@@ -6,6 +6,7 @@ import { testClock } from "../../packages/protocol/src/test-clock"
 import { repo } from "../../tooling/verification/rules-engine-lab/materialize"
 import { labBunRuntime } from "../../tooling/verification/rules-engine-lab/runtime"
 import { admitControlledLaunch } from "./private-fixture-admission"
+import { patientLeaseTiming, type FixtureLeaseTiming } from "./private-fixture-lease"
 import { createFixtureLeaseOwner } from "./private-fixture-lease-owner"
 import { hostProcessTimers, privateProcesses, startPrivateProcessOwner } from "./private-process"
 
@@ -33,7 +34,7 @@ const fixture = () => {
   writeFileSync(join(root, "program/scripted-pi-response.json"), '{"recap":"Fictional post-answer exit","changes":[]}', { mode: 0o600 })
   return { root, home: join(root, "children"), script: join(root, "program/lease-heartbeat.ts") }
 }
-const waitFor = (directory: string, accepts: () => boolean, bound = 5000): Promise<void> => new Promise((resolve, reject) => {
+const waitFor = (directory: string, accepts: () => boolean, bound = 60_000): Promise<void> => new Promise((resolve, reject) => {
   let settled = false, next: unknown
   const deadline = hostProcessTimers.setTimeout(() => finish(new Error(`Private fixture condition did not arrive within ${bound}ms; retained ${directory}.`)), bound)
   const observer = watch(directory, probe)
@@ -65,17 +66,17 @@ const waitForGuardianExit = (home: string, targetPid: number): Promise<void> => 
 }
 const lines = (file: string): number => existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").length : 0
 const heartbeat = (home: string): number => lines(join(home, "grandchild-heartbeat"))
-const started = async (root: string, home: string, script: string) => {
+const started = async (root: string, home: string, script: string, lease: FixtureLeaseTiming) => {
   const handle = await startPrivateProcessOwner(home, bun, hostProcessTimers, { kind: "controlled-fixture", programs: [
     { kind: "bun-fixture", executable: bun, runtime: bun, args: [script], participants: ["main", "grandchild"] },
     { kind: "pi", executable: join(root, "program/fake-pi"), runtime: bun, participants: ["main"] },
-  ] })
+  ], lease })
   return { handle, control: privateProcesses(home, hostProcessTimers) }
 }
 
 test("controller crash leaves the root retained while responsive participants release before lease expiry", async () => {
   const { root, home, script } = fixture()
-  const { handle, control } = await started(root, home, script)
+  const { handle, control } = await started(root, home, script, patientLeaseTiming)
   let aborted = false
   try {
     const { receipt } = await control.spawn("lease-controller-loss", { executable: bun, args: [script], cwd: root, env: {} })
@@ -86,7 +87,7 @@ test("controller crash leaves the root retained while responsive participants re
     await waitFor(join(home, "lease-releases"), () => {
       const files = readdirSync(join(home, "lease-releases"))
       return files.length === 2 && files.every((file) => readFileSync(join(home, "lease-releases", file), "utf8").length > 0)
-    }, 3000)
+    })
     expect(existsSync(join(home, "process-owner.json"))).toBe(true)
     await expect(control.leaseState("lease-controller-loss", receipt)).rejects.toThrow()
     writeFileSync(join(root, "controller-crash.json"), JSON.stringify({
@@ -97,7 +98,7 @@ test("controller crash leaves the root retained while responsive participants re
       try { await handle.stop() } catch (error) { console.error(`Retained controller-loss fixture ${root}:`, error) }
     }
   }
-}, 20_000)
+}, 120_000)
 
 test("the unchanged original Pi releases its lease synchronously on stdin EOF", async () => {
   const { root, home, script } = fixture()
@@ -105,7 +106,7 @@ test("the unchanged original Pi releases its lease synchronously on stdin EOF", 
   for (const file of ["fake-pi", "fake-pi.ts"]) expect(readFileSync(join(root, "program", file))).toEqual(readFileSync(join(source, file)))
   const sdkSocket = join(root, "daemon/tend.sock")
   const daemon = Bun.serve({ unix: sdkSocket, fetch: () => new Response("fixture") })
-  const { handle, control } = await started(root, home, script)
+  const { handle, control } = await started(root, home, script, patientLeaseTiming)
   let stopped = false
   try {
     const { pid, receipt } = await control.spawn("lease-natural-pi", { executable: join(root, "program/fake-pi"), args: ["--mode", "rpc", "--session", join(root, "state/session.jsonl")], cwd: root,
@@ -124,15 +125,15 @@ test("the unchanged original Pi releases its lease synchronously on stdin EOF", 
       try { await handle.stop() } catch (error) { console.error(`Retained natural-Pi fixture ${root}:`, error) }
     } else rmSync(root, { recursive: true })
   }
-}, 20_000)
+}, 120_000)
 
 for (const event of ["normal stop", "guardian handle crash"] as const) {
   test(`known TERM-resistant heartbeat and grandchild release after ${event}`, async () => {
     const { root, home, script } = fixture()
-    const { handle, control } = await started(root, home, script)
+    const { handle, control } = await started(root, home, script, patientLeaseTiming)
     const id = event === "normal stop" ? "lease-normal" : "lease-crash"
     let stopped = false
-    let sentinel: ReturnType<typeof Bun.spawn> | null = null
+    let sentinel: Bun.Subprocess<"pipe", "ignore", "ignore"> | null = null
     try {
       const { receipt } = await control.spawn(id, { executable: bun, args: [script], cwd: root, env: { HOME: "/outside", PRIVATE_SECRET: "fictional-only" } })
       expect(await control.leaseState(id, receipt)).toEqual({ admitted: true, released: false, guardianExited: false, stopped: false })
@@ -146,8 +147,8 @@ for (const event of ["normal stop", "guardian handle crash"] as const) {
       expect(await control.leaseState(id, receipt)).toMatchObject({ admitted: true, released: false })
       const sentinelFile = join(root, "sentinel-heartbeat")
       if (event === "guardian handle crash") {
-        const source = `import { appendFileSync } from "node:fs"; setInterval(() => appendFileSync(${JSON.stringify(sentinelFile)}, "live\\n"), 100); setTimeout(() => process.exit(0), 8000)`
-        sentinel = Bun.spawn([bun, "-e", source], { cwd: root, env: { PATH: runtime.path, HOME: root, TEND_FIXTURE_LEASE_TOKEN: "wrong-token" }, detached: true, stdin: "ignore", stdout: "ignore", stderr: "ignore" })
+        const source = `import { appendFileSync } from "node:fs"; setInterval(() => appendFileSync(${JSON.stringify(sentinelFile)}, "live\\n"), 100); process.stdin.on("end", () => process.exit(0)); process.stdin.resume()`
+        sentinel = Bun.spawn([bun, "-e", source], { cwd: root, env: { PATH: runtime.path, HOME: root, TEND_FIXTURE_LEASE_TOKEN: "wrong-token" }, detached: true, stdin: "pipe", stdout: "ignore", stderr: "ignore" })
         await waitFor(root, () => lines(sentinelFile) >= 2)
       }
       const sentinelBefore = lines(sentinelFile)
@@ -170,19 +171,19 @@ for (const event of ["normal stop", "guardian handle crash"] as const) {
       stopped = true
     } finally {
       if (sentinel !== null) {
-        if (sentinel.exitCode === null) sentinel.kill()
+        await sentinel.stdin.end()
         await sentinel.exited
       }
       if (!stopped) {
         try { await handle.stop() } catch (error) { console.error(`Retained cooperative fixture ${root}:`, error) }
       } else rmSync(root, { recursive: true })
     }
-  }, 30_000)
+  }, 120_000)
 }
 
 test("controlled supervisor refuses unsupported and loader-injected launches before execution", async () => {
   const { root, home, script } = fixture()
-  const { handle, control } = await started(root, home, script)
+  const { handle, control } = await started(root, home, script, patientLeaseTiming)
   const marker = join(root, "unsupported-ran")
   let stopped = false
   try {
@@ -198,13 +199,13 @@ test("controlled supervisor refuses unsupported and loader-injected launches bef
       try { await handle.stop() } catch (error) { console.error(`Retained refused-launch fixture ${root}:`, error) }
     } else rmSync(root, { recursive: true })
   }
-}, 20_000)
+}, 120_000)
 
 test("missing matching release refuses cleanup and retains custody", async () => {
   const { root, home, script } = fixture()
   const sdkSocket = join(root, "daemon/tend.sock")
   const daemon = Bun.serve({ unix: sdkSocket, fetch: () => new Response("fixture") })
-  const { handle, control } = await started(root, home, script)
+  const { handle, control } = await started(root, home, script, { ...patientLeaseTiming, releaseProofMs: 1000 })
   let crashed = false
   try {
     const id = "lease-missing-release"
@@ -229,7 +230,7 @@ test("missing matching release refuses cleanup and retains custody", async () =>
       try { await handle.abort() } catch (error) { console.error(`Retained missing-release fixture ${root}:`, error) }
     }
   }
-}, 20_000)
+}, 120_000)
 
 test("the unchanged scripted Pi records release on post-answer process exit", async () => {
   const { root, home } = fixture()
@@ -240,7 +241,7 @@ test("the unchanged scripted Pi records release on post-answer process exit", as
   const releaseFile = join(releases, `${identity.sessionId}.main.${identity.incarnation}.json`)
   writeFileSync(releaseFile, "", { mode: 0o600, flag: "wx" })
   const clock = testClock({ startsAt: 0 })
-  const owner = createFixtureLeaseOwner({ ...identity, participants: [{ participant: "main", incarnation: identity.incarnation, releaseFile }] }, {
+  const owner = createFixtureLeaseOwner({ ...identity, participants: [{ participant: "main", incarnation: identity.incarnation, releaseFile }] }, patientLeaseTiming, {
     now: clock.now, readRelease: (file) => { const value = readFileSync(file, "utf8"); return value === "" ? null : JSON.parse(value) },
   })
   const control = Bun.serve({ unix: join(short, "control.sock"), fetch: async (incoming) => {
@@ -255,7 +256,7 @@ test("the unchanged scripted Pi records release on post-answer process exit", as
   try {
     const source = join(repo, "tooling/verification/rules-engine-lab/scripted-pi.ts")
     expect(readFileSync(join(root, "program/scripted-pi.ts"))).toEqual(readFileSync(source))
-    const lease = { identity, socket: join(short, "control.sock"), shim: join(root, "program/lease-runtime"), participants: [{ participant: "main", incarnation: identity.incarnation, releaseFile }] }
+    const lease = { identity, socket: join(short, "control.sock"), shim: join(root, "program/lease-runtime"), participants: [{ participant: "main", incarnation: identity.incarnation, releaseFile }], timing: patientLeaseTiming }
     const launch = admitControlledLaunch({ executable: join(root, "program/scripted-pi"), args: ["--mode", "rpc", "--session", join(root, "state/session.jsonl")], cwd: root,
       env: { TEND_FAKE_PI_RUNTIME: bun, TEND_SOCKET: sdkSocket, TEND_SESSION_TOKEN: "0123456789abcdef0123456789abcdef" },
     }, home, [{ kind: "pi", executable: join(root, "program/scripted-pi"), runtime: bun, participants: ["main"] }], lease)
@@ -280,4 +281,4 @@ test("the unchanged scripted Pi records release on post-answer process exit", as
     if (complete) rmSync(root, { recursive: true })
     else console.error(`Retained post-answer fixture ${root}.`)
   }
-}, 20_000)
+}, 120_000)

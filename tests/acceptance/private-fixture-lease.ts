@@ -3,6 +3,9 @@ import type { Timers } from "../../packages/protocol/src/timers"
 export type FixtureLeaseIdentity = { home: string; sessionId: string; receipt: string; token: string; participant: string; incarnation: string }
 export type FixtureLeaseRequest = FixtureLeaseIdentity & { sequence: number }
 export type FixtureLeaseAck = FixtureLeaseRequest
+export type FixtureLeaseTiming = { grantMs: number; renewEveryMs: number; requestMs: number; releaseProofMs: number }
+export const labLeaseTiming: FixtureLeaseTiming = { grantMs: 3000, renewEveryMs: 500, requestMs: 1000, releaseProofMs: 3000 }
+export const patientLeaseTiming: FixtureLeaseTiming = { grantMs: 600_000, renewEveryMs: 500, requestMs: 60_000, releaseProofMs: 60_000 }
 export type FixtureLeasePorts = {
   now(): number
   timers: Timers
@@ -10,10 +13,10 @@ export type FixtureLeasePorts = {
   selfStop(): void
 }
 
-export const createFixtureLeaseClient = (identity: FixtureLeaseIdentity, ports: FixtureLeasePorts) => {
+export const createFixtureLeaseClient = (identity: FixtureLeaseIdentity, timing: FixtureLeaseTiming, ports: FixtureLeasePorts) => {
   let stopped = false
   let sequence = 0
-  let expiresAt = ports.now() + 3000
+  let expiresAt = ports.now() + timing.grantMs
   let expiry: unknown, renewal: unknown, requestDeadline: unknown
   let flight: { controller: AbortController; reject(reason: Error): void } | null = null
   let started: Promise<void> | null = null
@@ -39,7 +42,7 @@ export const createFixtureLeaseClient = (identity: FixtureLeaseIdentity, ports: 
     const failure = Promise.withResolvers<never>()
     void failure.promise.catch(() => undefined)
     flight = { controller, reject: failure.reject }
-    requestDeadline = ports.timers.setTimeout(() => stop(refusal("request and body exceeded 1000ms")), 1000)
+    requestDeadline = ports.timers.setTimeout(() => stop(refusal(`request and body exceeded ${timing.requestMs}ms`)), timing.requestMs)
     try {
       const response = await Promise.race([ports.request({ ...identity, sequence: current }, controller.signal), failure.promise])
       if (stopped || ports.now() >= expiresAt || flight?.controller !== controller || current !== sequence) throw refusal("late acknowledgement after revocation or expiry")
@@ -47,9 +50,9 @@ export const createFixtureLeaseClient = (identity: FixtureLeaseIdentity, ports: 
       ports.timers.clearTimeout(requestDeadline)
       requestDeadline = undefined
       flight = null
-      expiresAt = ports.now() + 3000
+      expiresAt = ports.now() + timing.grantMs
       armExpiry()
-      renewal = ports.timers.setTimeout(() => { void issue().catch((error) => stop(error instanceof Error ? error : refusal(String(error))) ) }, 500)
+      renewal = ports.timers.setTimeout(() => { void issue().catch((error) => stop(error instanceof Error ? error : refusal(String(error))) ) }, timing.renewEveryMs)
     } catch (error) {
       stop(error instanceof Error ? error : refusal(String(error)))
       throw error

@@ -6,6 +6,7 @@ export type GuardianChild = { pid: number; exited: Promise<number> }
 export type GuardianPorts = {
   groupId: number
   cooperative: boolean
+  graceMs: number
   finish(): void
   signals: { send(pgid: number, signal: NodeJS.Signals): void }
   timers: Timers
@@ -29,10 +30,10 @@ export const createPrivateGuardian = (ports: GuardianPorts) => {
     if (child === null) { killGroup(); return }
     if (stopping) return
     stopping = true
-    if (ports.cooperative) { deadline = ports.timers.setTimeout(killGroup, 5000); return }
+    if (ports.cooperative) { deadline = ports.timers.setTimeout(killGroup, ports.graceMs); return }
     try { ports.signals.send(ports.groupId, "SIGTERM") }
     catch (error) { stopping = false; ports.send({ event: "cleanup-failed", reason: String(error) }); return }
-    deadline = ports.timers.setTimeout(killGroup, 5000)
+    deadline = ports.timers.setTimeout(killGroup, ports.graceMs)
   }
   return {
     handle(command: GuardianCommand): void {

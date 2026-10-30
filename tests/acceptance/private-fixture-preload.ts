@@ -1,6 +1,6 @@
 import { closeSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, openSync, realpathSync, writeSync } from "node:fs"
 import { join } from "node:path"
-import { createFixtureLeaseClient, type FixtureLeaseAck, type FixtureLeaseIdentity } from "./private-fixture-lease"
+import { createFixtureLeaseClient, type FixtureLeaseAck, type FixtureLeaseIdentity, type FixtureLeaseTiming } from "./private-fixture-lease"
 import { signedFixtureRelease } from "./private-fixture-lease-owner"
 
 const home = process.env.TEND_FIXTURE_LEASE_HOME!
@@ -10,6 +10,8 @@ const identity: FixtureLeaseIdentity = {
   participant: process.env.TEND_FIXTURE_LEASE_PARTICIPANT!, incarnation: process.env.TEND_FIXTURE_LEASE_INCARNATION!,
 }
 const releaseFile = process.env.TEND_FIXTURE_LEASE_RELEASE!
+const timing = JSON.parse(process.env.TEND_FIXTURE_LEASE_TIMING!) as FixtureLeaseTiming
+if ([timing.grantMs, timing.renewEveryMs, timing.requestMs, timing.releaseProofMs].some((value) => !Number.isSafeInteger(value) || value <= 0)) throw new Error("Private fixture lease timing is invalid.")
 const releases = join(home, "lease-releases")
 const directory = lstatSync(releases)
 const file = lstatSync(releaseFile)
@@ -25,7 +27,7 @@ process.on("exit", () => {
     fsyncSync(fd)
   } finally { closeSync(fd) }
 })
-const lease = createFixtureLeaseClient(identity, {
+const lease = createFixtureLeaseClient(identity, timing, {
   now: () => performance.now(),
   timers: { setTimeout: (callback, ms) => setTimeout(callback, ms), clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>) },
   request: async (input, signal): Promise<FixtureLeaseAck> => {

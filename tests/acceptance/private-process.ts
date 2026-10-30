@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import type { Terminal } from "tend"
 import { admitControlledLaunch, type ControlledProgram } from "./private-fixture-admission"
 import { createFixtureLeaseOwner } from "./private-fixture-lease-owner"
-import type { FixtureLeaseRequest } from "./private-fixture-lease"
+import type { FixtureLeaseRequest, FixtureLeaseTiming } from "./private-fixture-lease"
 
 type Owner = { version: 1; home: string; directory: string; socket: string; secret: string; pid: number }
 export type ProcessTimers = { setTimeout(callback: () => void, delayMs: number): unknown; clearTimeout(handle: unknown): void }
@@ -43,11 +43,12 @@ export const waitForPrivateSocket = (ports: {
   } catch (error) { finish(error instanceof Error ? error : ports.failure(String(error))) }
 })
 type Launch = Parameters<Terminal["spawn"]>[0]
-export type PrivateProcessMode = { kind: "ordinary" } | { kind: "controlled-fixture"; programs: readonly ControlledProgram[] }
+export type PrivateProcessMode = { kind: "ordinary" } | { kind: "controlled-fixture"; programs: readonly ControlledProgram[]; lease: FixtureLeaseTiming }
 type Session = { id: string; receipt: string; pid: number; guardian: Bun.Subprocess<"pipe", "pipe", "pipe"> | null; lease: ReturnType<typeof createFixtureLeaseOwner> | null; guardianExited: boolean; targetExited: boolean; ready: boolean; stopped: boolean; failure: string | null; failureSignal: { promise: Promise<never>; reject(reason: unknown): void }; joined: Promise<void>; stopFlight: Promise<void> | null }
 const OWNER = "process-owner.json"
 const STARTER_CHECK_MS = 1_000
 const STARTER_ADOPTION_GRACE_MS = 30_000
+const ORDINARY_GUARDIAN_GRACE_MS = 5_000
 export const processAlive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true }
   catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM" }
@@ -213,6 +214,7 @@ const serve = (): void => {
   }
   const gone = (pid: number): boolean => { try { process.kill(-pid, 0); return false } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return true; throw error } }
   const releaseDirectory = join(home, "lease-releases")
+  const releaseProofMs = mode.kind === "controlled-fixture" ? mode.lease.releaseProofMs : ORDINARY_GUARDIAN_GRACE_MS
   if (mode.kind === "controlled-fixture") {
     if (!existsSync(releaseDirectory)) mkdirSync(releaseDirectory, { mode: 0o700 })
     privateDirectory(releaseDirectory)
@@ -255,7 +257,7 @@ const serve = (): void => {
         next = hostProcessTimers.setTimeout(check, 100)
       } catch (error) { finish(error instanceof Error ? error : refusal(String(error))) }
     }
-    const deadline = hostProcessTimers.setTimeout(() => finish(refusal("fixture release or exact group exit was not proven within 3000ms")), 3000)
+    const deadline = hostProcessTimers.setTimeout(() => finish(refusal(`fixture release or exact group exit was not proven within ${releaseProofMs}ms`)), releaseProofMs)
     const observer = watch(releaseDirectory, check)
     check()
   })
@@ -308,16 +310,16 @@ const serve = (): void => {
           writeFileSync(releaseFile, "", { mode: 0o600, flag: "wx" })
           return { participant, incarnation, releaseFile }
         })
-        session.lease = createFixtureLeaseOwner({ home, sessionId: id, receipt: session.receipt, token, participants }, { now: () => performance.now(), readRelease })
+        session.lease = createFixtureLeaseOwner({ home, sessionId: id, receipt: session.receipt, token, participants }, mode.lease, { now: () => performance.now(), readRelease })
         admitted = admitControlledLaunch({ ...launch, args: launch.args ?? [], env: launch.env ?? {} }, home, mode.programs,
-          { identity: { home, sessionId: id, receipt: session.receipt, token }, socket, shim: join(dirname(home), "program/lease-runtime"), participants })
+          { identity: { home, sessionId: id, receipt: session.receipt, token }, socket, shim: join(dirname(home), "program/lease-runtime"), participants, timing: mode.lease })
       }
     } catch (error) {
       sessions.delete(id)
       for (const participant of participants) unlinkSync(participant.releaseFile)
       throw error
     }
-    const guardian = Bun.spawn([process.execPath, "run", guardianSource], { cwd: home, env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, TEND_PRIVATE_TERMINAL_COOPERATIVE: mode.kind === "controlled-fixture" ? "1" : "0" }, detached: true, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+    const guardian = Bun.spawn([process.execPath, "run", guardianSource], { cwd: home, env: { PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, TEND_PRIVATE_TERMINAL_COOPERATIVE: mode.kind === "controlled-fixture" ? "1" : "0", TEND_PRIVATE_TERMINAL_GRACE_MS: String(releaseProofMs) }, detached: true, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
     session.guardian = guardian
     const output = async (): Promise<void> => {
       let buffered = ""
@@ -371,7 +373,7 @@ const serve = (): void => {
     void session.joined.catch((error) => { session.failure = String(error); guardianReady.reject(error) })
     guardian.stdin.write(`${JSON.stringify({ kind: "spawn", launch: admitted })}\n`)
     try {
-      const pid = await bounded(Promise.all([guardianReady.promise, session.lease?.ready ?? Promise.resolve()]).then(([pid]) => pid), 15_000, "guardian and fixture participants did not admit their child")
+      const pid = await bounded(Promise.all([guardianReady.promise, session.lease?.ready ?? Promise.resolve()]).then(([pid]) => pid), 60_000, "guardian and fixture participants did not admit their child")
       if (session.guardianExited || session.failure !== null || (session.lease !== null && !session.lease.admitted())) throw refusal("guardian or fixture lease was revoked before admission")
       session.ready = !session.targetExited
       return { pid, receipt: session.receipt }

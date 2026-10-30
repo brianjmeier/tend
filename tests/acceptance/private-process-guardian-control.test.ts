@@ -7,7 +7,7 @@ const launch: Extract<GuardianCommand, { kind: "spawn" }> = { kind: "spawn", lau
 test("a denied process-group signal reports cleanup failure without marking the child gone", () => {
   const events: Record<string, unknown>[] = []
   const pending = Promise.withResolvers<number>()
-  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, finish: () => {}, timers: testClock({ startsAt: 0 }).timers,
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, graceMs: 5000, finish: () => {}, timers: testClock({ startsAt: 0 }).timers,
     signals: { send: () => { throw Object.assign(new Error("permission denied"), { code: "EPERM" }) } },
     spawn: (): GuardianChild => ({ pid: 42, exited: pending.promise }),
     send: (event) => { events.push(event) }, recordExit: () => {},
@@ -23,7 +23,7 @@ test("a denied TERM remains reported while a later controller loss still retires
   const delivered: NodeJS.Signals[] = []
   const events: Record<string, unknown>[] = []
   let attempts = 0
-  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, finish: () => {}, timers: clock.timers,
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, graceMs: 5000, finish: () => {}, timers: clock.timers,
     signals: { send: (_pgid, signal) => {
       attempts += 1
       if (attempts === 1) throw Object.assign(new Error("permission denied"), { code: "EPERM" })
@@ -42,7 +42,7 @@ test("a denied TERM remains reported while a later controller loss still retires
 
 test("controller loss closes launch admission before an unready child can start", () => {
   const launches: string[] = []
-  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, finish: () => {}, timers: testClock({ startsAt: 0 }).timers,
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, graceMs: 5000, finish: () => {}, timers: testClock({ startsAt: 0 }).timers,
     signals: { send: () => {} },
     spawn: (input): GuardianChild => { launches.push(input.executable); return { pid: 42, exited: Promise.resolve(0) } },
     send: () => {}, recordExit: () => {},
@@ -58,7 +58,7 @@ test("a controlled guardian waits for declared fixture release before finishing 
   const signals: NodeJS.Signals[] = []
   const events: Record<string, unknown>[] = []
   let finishes = 0
-  const guardian = createPrivateGuardian({ groupId: 41, cooperative: true, finish: () => { finishes += 1 }, timers: clock.timers,
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: true, graceMs: 5000, finish: () => { finishes += 1 }, timers: clock.timers,
     signals: { send: (_pgid, signal) => { signals.push(signal) } },
     spawn: (): GuardianChild => ({ pid: 42, exited: pending.promise }),
     send: (event) => { events.push(event) }, recordExit: () => {},
@@ -81,7 +81,7 @@ test("an unresolved controlled fixture still receives the retained guardian's bo
   const clock = testClock({ startsAt: 0 })
   const pending = Promise.withResolvers<number>()
   const signals: NodeJS.Signals[] = []
-  const guardian = createPrivateGuardian({ groupId: 41, cooperative: true, finish: () => {}, timers: clock.timers,
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: true, graceMs: 5000, finish: () => {}, timers: clock.timers,
     signals: { send: (_pgid, signal) => { signals.push(signal) } },
     spawn: (): GuardianChild => ({ pid: 42, exited: pending.promise }), send: () => {}, recordExit: () => {},
   })
@@ -97,7 +97,7 @@ test("a descendant still running at the ordinary guardian deadline gets the one 
   const clock = testClock({ startsAt: 0 })
   const pending = Promise.withResolvers<number>()
   const signals: NodeJS.Signals[] = []
-  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, finish: () => {}, timers: clock.timers,
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: false, graceMs: 5000, finish: () => {}, timers: clock.timers,
     signals: { send: (_pgid, signal) => { signals.push(signal) } },
     spawn: (): GuardianChild => ({ pid: 42, exited: pending.promise }),
     send: () => {}, recordExit: () => {},
@@ -108,4 +108,20 @@ test("a descendant still running at the ordinary guardian deadline gets the one 
   expect(signals).toEqual(["SIGTERM"])
   await clock.advance(1)
   expect(signals).toEqual(["SIGTERM", "SIGKILL"])
+})
+
+test("a controlled guardian holds its escalation for the release grace it is given", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const pending = Promise.withResolvers<number>()
+  const signals: NodeJS.Signals[] = []
+  const guardian = createPrivateGuardian({ groupId: 41, cooperative: true, graceMs: 60_000, finish: () => {}, timers: clock.timers,
+    signals: { send: (_pgid, signal) => { signals.push(signal) } },
+    spawn: (): GuardianChild => ({ pid: 42, exited: pending.promise }), send: () => {}, recordExit: () => {},
+  })
+  guardian.handle(launch)
+  guardian.handle({ kind: "stop" })
+  await clock.advance(59_999)
+  expect(signals).toEqual([])
+  await clock.advance(1)
+  expect(signals).toEqual(["SIGKILL"])
 })

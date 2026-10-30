@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { admitControlledLaunch } from "./private-fixture-admission"
+import { patientLeaseTiming } from "./private-fixture-lease"
 import { createFixtureLeaseOwner } from "./private-fixture-lease-owner"
 import { labBunRuntime } from "../../tooling/verification/rules-engine-lab/runtime"
 
@@ -12,7 +13,7 @@ test("controlled terminal admission refuses arbitrary binaries, eval and escaped
   const home = "/private/owned/children"
   const allowed = [{ executable: "/private/owned/program/fake-pi", kind: "pi" as const, runtime: "/opt/homebrew/bin/bun", participants: ["main"] as const }]
   const lease = { identity: { home, sessionId: "sess-test", receipt: "8036f318-e21c-4aad-b31d-e9bf99214cc7", token: "df873e0f-e6df-4c2b-bc98-b967ea9b37fa" }, socket: "/private/control.sock", shim: "/private/owned/program/lease-runtime",
-    participants: [{ participant: "main", incarnation: "e049fdae-2efb-46db-9899-e883492156a4", releaseFile: "/private/owned/children/lease-releases/main.json" }] }
+    participants: [{ participant: "main", incarnation: "e049fdae-2efb-46db-9899-e883492156a4", releaseFile: "/private/owned/children/lease-releases/main.json" }], timing: patientLeaseTiming }
   expect(() => admitControlledLaunch({ executable: "/bin/sh", args: ["-c", "setsid sleep 60"], env: {} }, home, allowed, lease)).toThrow("controlled")
   expect(() => admitControlledLaunch({ executable: "/opt/homebrew/bin/bun", args: ["-e", "process.exit(0)"], env: {} }, home, allowed, lease)).toThrow("controlled")
   expect(() => admitControlledLaunch({ executable: allowed[0]!.executable, args: ["--mode", "rpc", "--session", "/tmp/outside"], env: {} }, home, allowed, lease)).toThrow()
@@ -26,7 +27,7 @@ test("startup and loader injection is refused before controlled child or preload
   const executable = join(root, "program/fake-pi")
   const allowed = [{ kind: "pi" as const, executable, runtime: "/opt/homebrew/bin/bun", participants: ["main"] as const }]
   const lease = { identity: { home, sessionId: "sess-test", receipt: "8036f318-e21c-4aad-b31d-e9bf99214cc7", token: "df873e0f-e6df-4c2b-bc98-b967ea9b37fa" }, socket: "/private/control.sock", shim: join(root, "program/lease-runtime"),
-    participants: [{ participant: "main", incarnation: "e049fdae-2efb-46db-9899-e883492156a4", releaseFile: join(home, "lease-releases/main.json") }] }
+    participants: [{ participant: "main", incarnation: "e049fdae-2efb-46db-9899-e883492156a4", releaseFile: join(home, "lease-releases/main.json") }], timing: patientLeaseTiming }
   try {
     for (const [key, value] of [
       ["BUN_OPTIONS", `--preload ${preload}`], ["NODE_OPTIONS", `--require ${preload}`],
@@ -53,8 +54,7 @@ test("controlled Pi starts through the owned shim without inheriting a caller se
   const sessionId = "sess-test", receipt = "8036f318-e21c-4aad-b31d-e9bf99214cc7", leaseToken = "df873e0f-e6df-4c2b-bc98-b967ea9b37fa", incarnation = "e049fdae-2efb-46db-9899-e883492156a4"
   const releaseFile = join(home, "lease-releases", `${sessionId}.main.${incarnation}.json`)
   writeFileSync(releaseFile, "", { mode: 0o600, flag: "wx" })
-  const owner = createFixtureLeaseOwner({ home, sessionId, receipt, token: leaseToken, participants: [{ participant: "main", incarnation, releaseFile }] }, {
-    // The owner's expiry has its own tests; here a cold child start under load must not outrun it.
+  const owner = createFixtureLeaseOwner({ home, sessionId, receipt, token: leaseToken, participants: [{ participant: "main", incarnation, releaseFile }] }, patientLeaseTiming, {
     now: () => 0, readRelease: (file) => { const value = readFileSync(file, "utf8"); return value === "" ? null : JSON.parse(value) },
   })
   const requested = Promise.withResolvers<void>()
@@ -69,7 +69,7 @@ test("controlled Pi starts through the owned shim without inheriting a caller se
   const daemon = Bun.serve({ unix: join(root, "daemon/tend.sock"), fetch: () => new Response("fixture") })
   try {
     const token = "0123456789abcdef0123456789abcdef"
-    const lease = { identity: { home, sessionId, receipt, token: leaseToken }, socket: join(short, "control.sock"), shim, participants: [{ participant: "main", incarnation, releaseFile }] }
+    const lease = { identity: { home, sessionId, receipt, token: leaseToken }, socket: join(short, "control.sock"), shim, participants: [{ participant: "main", incarnation, releaseFile }], timing: patientLeaseTiming }
     const original = { executable, args: ["--mode", "rpc", "--session", join(root, "state/session.jsonl")], cwd: root,
       env: { PRIVATE_SECRET: "fictional-only", HOME: "/outside", PATH: "/untrusted", TEND_FAKE_PI_RUNTIME: runtime.executable, TEND_SOCKET: join(root, "daemon/tend.sock"), TEND_SESSION_TOKEN: token, TEND_PI_GUIDANCE_SUPPLIED: "1" } }
     writeFileSync(join(root, "program/lease.ts"), "console.log('untrusted preload')")
