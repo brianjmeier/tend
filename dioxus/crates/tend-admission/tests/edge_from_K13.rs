@@ -52,7 +52,7 @@ fn a_verdict_is_admitted_only_from_a_session_whose_scarf_picks_the_verdict_tools
     let scarves = vec![fixture::scarf("safety-reviewer", &["safety.verdict"], Vec::new()), fixture::scarf("builder", &["push"], Vec::new())];
     let book = Arc::new(Garden::new(vec![verdicts(runs.clone())], scarves.clone()));
     let roster = FakeRoster::new(vec![entry("w1", "builder"), entry("r1", "safety-reviewer")]);
-    let judge = Arc::new(FakeJudge::answering(Verdict::Allow { by: Hand::Tend }));
+    let judge = Arc::new(FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend }));
     let ports = Ports {
         admit: Arc::new(Admission::new(roster.watch(), book)),
         judge: judge.clone(),

@@ -32,6 +32,7 @@ pub const WARN_AFTER: usize = 3;
 pub const STOP_AFTER: usize = 5;
 
 const REPEATED: &str = "This exact call was already refused since the person last spoke.";
+const ALLOWED_ONCE: &str = "The person let this refused call run once.";
 
 /// What decided a check: the checker, the gate refusing a repeat, or the person's allow once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +66,7 @@ struct Deciding {
 struct Pass {
     gated: Gated,
     until: Option<Instant>,
+    reason: String,
     by: Hand,
     decided: Decided,
 }
@@ -175,8 +177,8 @@ impl State {
     /// The checker's verdict on a check no call waits on any more.
     fn settle_late(&mut self, session: &SessionId, d: Deciding, verdict: Verdict, now: Instant) {
         match verdict {
-            Verdict::Allow { by } => {
-                let pass = Pass { gated: d.call.gated, until: Some(now + LATE_PASS), by, decided: Decided::Checker };
+            Verdict::Allow { reason, by } => {
+                let pass = Pass { gated: d.call.gated, until: Some(now + LATE_PASS), reason, by, decided: Decided::Checker };
                 self.sessions.entry(session.clone()).or_default().passes.push(pass);
             }
             verdict => {
@@ -191,7 +193,7 @@ impl State {
         held.passes.retain(|pass| pass.until.is_none_or(|until| now < until));
         if let Some(at) = held.passes.iter().position(|pass| pass.gated == call.gated) {
             let pass = held.passes.remove(at);
-            let verdict = Verdict::Allow { by: pass.by };
+            let verdict = Verdict::Allow { reason: pass.reason, by: pass.by };
             self.record(call, verdict.clone(), pass.decided);
             return Some(verdict);
         }
@@ -309,7 +311,7 @@ impl Gate {
         }
         let held = state.sessions.entry(session.clone()).or_default();
         held.refused.retain(|gated| gated != &entry.gated);
-        held.passes.push(Pass { gated: entry.gated, until: None, by, decided: Decided::Once });
+        held.passes.push(Pass { gated: entry.gated, until: None, reason: ALLOWED_ONCE.to_owned(), by, decided: Decided::Once });
         Answer::Done(Done::new("allowedOnce", check.as_str()))
     }
 

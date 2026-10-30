@@ -52,7 +52,7 @@ fn done(field: &str, value: impl Into<Value>) -> Answer {
 }
 
 fn allow() -> FakeJudge {
-    FakeJudge::answering(Verdict::Allow { by: Hand::Tend })
+    FakeJudge::answering(Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tend })
 }
 
 struct Bench {
@@ -347,7 +347,7 @@ fn verdict_tool() -> Arc<dyn Tool> {
         async move {
             let check: CheckId = id(input["check"].as_str().unwrap_or("none"));
             let verdict = match input["allow"].as_bool() {
-                Some(true) => Verdict::Allow { by: Hand::Tend },
+                Some(true) => Verdict::Allow { reason: input["reason"].as_str().unwrap_or("").to_owned(), by: Hand::Tend },
                 _ => Verdict::Refuse { reason: input["reason"].as_str().unwrap_or("").to_owned(), by: Hand::Tend },
             };
             cx.verdict(&check, verdict).await
@@ -369,12 +369,12 @@ fn a_reviewers_verdict_tool_settles_the_check_the_judging_rule_heard_in_the_revi
         let mut check = pin!(checker.check(gated("chk-1")));
         assert!(poll!(check.as_mut()).is_pending(), "the check waits for its reviewer");
         assert_eq!(*heard.lock().expect("heard"), vec![gated("chk-1")]);
-        let settled = b.rt.call(reviewer.clone(), &id("safety.verdict"), json!({ "check": "chk-1", "allow": true })).await;
+        let settled = b.rt.call(reviewer.clone(), &id("safety.verdict"), json!({ "check": "chk-1", "allow": true, "reason": "fits the work" })).await;
         assert!(matches!(settled, Answer::Done(_)), "{settled:?}");
         check.await
     });
 
-    assert_eq!(verdict, Verdict::Allow { by: Hand::Session(id("r1")) });
+    assert_eq!(verdict, Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Session(id("r1")) });
 }
 
 #[test]
@@ -392,7 +392,7 @@ fn a_check_settled_once_is_gone_and_an_unknown_one_names_no_other_check() {
         let first = b.rt.call(reviewer.clone(), &id("safety.verdict"), json!({ "check": "chk-1", "allow": false, "reason": "no" })).await;
         assert!(matches!(first, Answer::Done(_)), "{first:?}");
         check.await;
-        let again = b.rt.call(reviewer.clone(), &id("safety.verdict"), json!({ "check": "chk-1", "allow": true })).await;
+        let again = b.rt.call(reviewer.clone(), &id("safety.verdict"), json!({ "check": "chk-1", "allow": true, "reason": "fits the work" })).await;
         assert!(matches!(&again, Answer::Refused(r) if r.kind == RefusalKind::Gone), "{again:?}");
         let unknown = b.rt.call(reviewer, &id("safety.verdict"), json!({ "check": "chk-9", "allow": true })).await;
         assert!(matches!(&unknown, Answer::Refused(r) if r.kind == RefusalKind::Unknown { closest: Vec::new() }), "{unknown:?}");

@@ -109,7 +109,7 @@ fn refuse(reason: &str) -> Verdict {
 }
 
 fn allow() -> Verdict {
-    Verdict::Allow { by: Hand::Tendy(id("safety-gate")) }
+    Verdict::Allow { reason: "fits the work".to_owned(), by: Hand::Tendy(id("safety-gate")) }
 }
 
 fn reason(verdict: &Verdict) -> &str {
@@ -419,7 +419,8 @@ fn allow_once_lets_one_refused_call_run_once_and_clears_it_from_the_count() {
     let refused = bed.last().id;
 
     assert_eq!(bed.gate.allow_once(&refused, Hand::Person), Answer::Done(Done::new("allowedOnce", refused.as_str())));
-    assert_eq!(bed.judge(bed.call("s-1", "git commit --amend")), Verdict::Allow { by: Hand::Person });
+    let allowed = bed.judge(bed.call("s-1", "git commit --amend"));
+    assert!(matches!(allowed, Verdict::Allow { by: Hand::Person, .. }), "{allowed:?}");
     assert_eq!(bed.last().decided, Decided::Once);
 
     let after = bed.judge(bed.call("s-1", "git commit --amend"));
