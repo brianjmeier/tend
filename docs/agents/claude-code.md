@@ -128,11 +128,23 @@ The conversation's Provider menu lists Claude Code in one of two states:
   everything in `~/.claude` (CLAUDE.md, settings.json, agents, skills,
   commands, hooks, plugins, memory, output-styles, and any entry added later)
   except what is the account's own: its sign-in (`.credentials.json`,
-  `.oauth_refresh*`, `.claude.json`) and its usage and session state
-  (`projects`, `sessions`, `session-env`, `shell-snapshots`, `statsig`,
-  `todos`, `policy-limits*`, `remote-settings*`, `telemetry`, `backups`,
-  `.last-cleanup`, `cache`, `stats-cache.json`, `mcp-needs-auth-cache.json`,
-  `daemon*`). The account's `.claude.json` keeps its own `oauthAccount` and
+  `.oauth_refresh*`, `.claude.json`) and its usage and process state
+  (`sessions`, `shell-snapshots`, `statsig`, `todos`, `policy-limits*`,
+  `remote-settings*`, `telemetry`, `backups`, `.last-cleanup`, `cache`,
+  `stats-cache.json`, `mcp-needs-auth-cache.json`, `daemon*`).
+- **Threads are shared.** Conversations (`projects`, `session-env`) live
+  once, in `~/.claude`, and every account home links them, so a conversation
+  started on the machine's own account or on any added one resumes with
+  `--resume` on whichever account runs it next (a limit move, a ladder move,
+  work ↔ personal). An account folder that held its own `projects` or
+  `session-env` has them merged into `~/.claude`'s at its next launch,
+  without overwriting what is there, and the folder is set aside, not
+  deleted. Should a resume still find no conversation ("No conversation
+  found with session ID"), Tend starts the session once as a fresh Claude
+  Code conversation carrying the history file, as a program switch does, and
+  says so in the conversation. A conversation that fails to start the same
+  way twice is not started again on its own: it rests failed with the
+  reason, and Tend asks the person once on its card. The account's `.claude.json` keeps its own `oauthAccount` and
   project state, and each launch merges the user MCP servers from
   `~/.claude.json`'s `mcpServers` into it, the primary's winning by name.
   Anything of the account's own in a shared slot is renamed

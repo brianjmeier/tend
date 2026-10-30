@@ -23,6 +23,7 @@ import { ASK_TEXTS_INLINE, askAnswerBody, withOpenAsksLine, askAnswerRequestId, 
 import { machineAskTexts } from "./ask-texts"
 import type { MachineFileStore } from "../machines/machine-files"
 import { createSignInAsks, type SignInAccounts } from "./sign-in-asks"
+import { createStartFailedAsks, isStartFailed } from "./start-failed-asks"
 import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
@@ -150,7 +151,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type TranscriptSource } from "../conversations/conversation-host"
+import { PERSON, spokenByStation, type ConversationBegins, type ConversationChild, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type RestingConversationSpawnInput, type SignedOutNotice, type StartFailedNotice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { caution, inform, reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
@@ -619,6 +620,9 @@ export type SessionHost = {
   wireConversations(custody: ConversationCustody): void
   wireAccounts(accounts: SignInAccounts): void
   signedOut(notice: SignedOutNotice): Promise<void>
+  /** Tells the person once, on the session, that its conversation stopped
+   *  starting on its own. */
+  startFailed(notice: StartFailedNotice): Promise<void>
   accountSignedIn(program: string, account: string): Promise<void>
   accountSignedOut(program: string, account: string): Promise<void>
   accountRemoved(program: string, account: string): Promise<void>
@@ -815,11 +819,12 @@ export const createSessionHost = (options: {
       agent: agentAnswers,
       station: agentAnswers,
       tend: {
-        accepts: (ask, values, answeredBy) => signIns.handler.accepts(ask, values, answeredBy),
-        deliver: (answered) => signIns.handler.deliver(answered),
+        accepts: (ask, values, answeredBy) => isStartFailed(ask) ? undefined : signIns.handler.accepts(ask, values, answeredBy),
+        deliver: async (answered) => isStartFailed(answered.ask) ? undefined : signIns.handler.deliver(answered),
       },
     },
   })
+  const startFailedAsks = createStartFailedAsks({ asks, read: (sessionId) => requireSession(sessionId).session })
   const signIns = createSignInAsks({
     machine: machineId,
     accounts: () => signInAccounts ?? speakably("Sign-in is not ready on this daemon yet."),
@@ -4519,6 +4524,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       signInAccounts = accounts
     },
     signedOut: (notice) => signIns.raise(notice),
+    startFailed: (notice) => startFailedAsks.raise(notice),
     accountSignedIn: (program, account) => signIns.accountSignedIn(program, account),
     accountSignedOut: (program, account) => signIns.accountSignedOut(program, account),
     accountRemoved: (program, account) => signIns.accountRemoved(program, account),

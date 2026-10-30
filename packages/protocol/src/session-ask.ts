@@ -16,10 +16,12 @@ export type SignInPurpose = {
   readonly program: string
   readonly account: string
 }
+/** Tend telling the person a conversation stopped starting on its own. */
+export type StartFailedPurpose = { readonly kind: "start-failed" }
 export type AskRaiser =
   | { readonly kind: "agent" }
   | { readonly kind: "station"; readonly stationId: string }
-  | { readonly kind: "tend"; readonly purpose: SignInPurpose }
+  | { readonly kind: "tend"; readonly purpose: SignInPurpose | StartFailedPurpose }
 export type AskDelivery =
   | { readonly kind: "pending" }
   | { readonly kind: "delivered"; readonly at: string }
@@ -141,6 +143,7 @@ export const askHoldsSecret = (ask: SessionAsk): boolean => ask.questions.some((
 
 export const isSignInOf = (ask: SessionAsk, purpose: Omit<SignInPurpose, "kind">): boolean =>
   ask.raisedBy.kind === "tend" &&
+  ask.raisedBy.purpose.kind === "sign-in" &&
   ask.raisedBy.purpose.machine === purpose.machine &&
   ask.raisedBy.purpose.program === purpose.program &&
   ask.raisedBy.purpose.account === purpose.account
@@ -180,6 +183,10 @@ const decodeRaiser = (value: unknown, where: string, refuse: Refuse): AskRaiser 
     return { kind, stationId: d.expectNonEmptyString(record.stationId, `${where}.stationId`) }
   }
   d.expectExactKeys(record, ["kind", "purpose"], where)
+  if (d.expectRecord(record.purpose, `${where}.purpose`).kind === "start-failed") {
+    d.expectExactRecord(record.purpose, ["kind"], `${where}.purpose`)
+    return { kind, purpose: { kind: "start-failed" } }
+  }
   const purpose = d.expectExactRecord(record.purpose, ["kind", "machine", "program", "account"], `${where}.purpose`)
   return {
     kind,

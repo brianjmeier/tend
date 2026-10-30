@@ -63,7 +63,7 @@ export const createSignInAsks = (options: {
   }
 
   const purposeOf = (ask: SessionAsk): Slot =>
-    ask.raisedBy.kind === "tend" ? ask.raisedBy.purpose : speakably(ASK_NO_PAGE)
+    ask.raisedBy.kind === "tend" && ask.raisedBy.purpose.kind === "sign-in" ? ask.raisedBy.purpose : speakably(ASK_NO_PAGE)
 
   const isAskedAnywhere = (slot: Slot): boolean =>
     options.sessions().some((session) => session.asks.some((ask) => ask.answer === null && isSignInOf(ask, slot)))
@@ -131,7 +131,7 @@ export const createSignInAsks = (options: {
   const closeOpen = async (matches: (slot: Slot) => boolean, words: string): Promise<void> => {
     const open = options.sessions().flatMap((session) =>
       session.asks.flatMap((ask) =>
-        ask.answer === null && ask.raisedBy.kind === "tend" && ask.raisedBy.purpose.machine === options.machine && matches(ask.raisedBy.purpose)
+        ask.answer === null && ask.raisedBy.kind === "tend" && ask.raisedBy.purpose.kind === "sign-in" && ask.raisedBy.purpose.machine === options.machine && matches(ask.raisedBy.purpose)
           ? [{ session: session.id, ask: ask.id }]
           : []))
     for (const settled of open) {

@@ -44,7 +44,11 @@ export type HomeAccounts = {
   readonly heldElsewhere?: HeldElsewhereMarker
   readonly sharedWithPrimary: SharedWithPrimary
   readonly mergedFromPrimary: MergedFromPrimary | null
-  readonly sharesThreads: boolean
+  /** The folders holding the program's conversations: every account home
+   *  links them from the primary home, which keeps the one copy, so a
+   *  conversation resumes on whichever account runs it. An account's own
+   *  folder is merged into the primary's before it is linked. */
+  readonly threads: readonly string[]
   readonly primaryHomeUnder: string
   readonly status: readonly [string, ...string[]]
   readonly statusSignedOut: RegExp
@@ -71,13 +75,13 @@ export const CLAUDE_CODE_ACCOUNTS: HomeAccounts = {
   heldElsewhere: { file: ".claude.json", key: "oauthAccount" },
   sharedWithPrimary: {
     allExcept: [
-      ".credentials.json", ".claude.json", ".oauth_refresh*", "projects", "sessions", "session-env", "shell-snapshots",
+      ".credentials.json", ".claude.json", ".oauth_refresh*", "sessions", "shell-snapshots",
       "statsig", "todos", "policy-limits*", "remote-settings*", "telemetry", "backups", ".last-cleanup", "cache",
       "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
     ],
   },
   mergedFromPrimary: { file: ".claude.json", key: "mcpServers" },
-  sharesThreads: false,
+  threads: ["projects", "session-env"],
   primaryHomeUnder: ".claude",
   status: ["claude", "auth", "status"],
   statusSignedOut: /"loggedIn"\s*:\s*false/,
@@ -92,9 +96,9 @@ export const CODEX_ACCOUNTS: HomeAccounts = {
   signIn: ["codex", "login", "--device-auth"],
   isDeviceFlow: true,
   credentialFile: "auth.json",
-  sharedWithPrimary: { entries: ["sessions", "archived_sessions", "config.toml", "skills"] },
+  sharedWithPrimary: { entries: ["config.toml", "skills"] },
   mergedFromPrimary: null,
-  sharesThreads: true,
+  threads: ["sessions", "archived_sessions"],
   primaryHomeUnder: ".codex",
   status: ["codex", "login", "status"],
   statusSignedOut: /^Not logged in/m,
@@ -115,7 +119,7 @@ export const PI_CHATGPT_ACCOUNTS: HomeAccounts = {
   credentialFile: "auth.json",
   sharedWithPrimary: { allExcept: ["auth.json", "sessions"] },
   mergedFromPrimary: null,
-  sharesThreads: false,
+  threads: [],
   primaryHomeUnder: ".pi/agent",
   status: ["pi", "auth", "print-bearer-token", "--provider", "openai-codex"],
   statusSignedOut: /is not configured with an OAuth bearer token/,

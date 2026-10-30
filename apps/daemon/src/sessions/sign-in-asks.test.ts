@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { rm } from "node:fs/promises"
 import { join } from "node:path"
 
@@ -360,4 +360,25 @@ test("a sign-in that replaced the one the question showed refuses a code typed a
   expect(await host.userVerbs().askOpen("s1", ask.id, null)).toEqual({ url: "https://claude.ai/oauth/authorize?state=run-2" })
   await host.userVerbs().answerAsk("s1", { ask: ask.id, values: [GOOD_CODE], source: { kind: "verb" } })
   expect(stored("s1").asks[0]!.answer!.values).toEqual(["Signed in"])
+})
+
+describe("a conversation that stopped starting on its own", () => {
+  const REASON = "The agent program exited (1) before it could be probed. It said: claude: the install is broken"
+
+  test("tells the person once on its session, in Tend's words with the reason, and nothing reaches the agent", async () => {
+    const { host, stored, wired, mailed } = await world()
+    await host.startFailed({ sessionId: "s1", reason: REASON })
+    await host.startFailed({ sessionId: "s1", reason: REASON })
+
+    const asks = stored("s1").asks
+    expect(asks).toHaveLength(1)
+    expect(asks[0]!.raisedBy).toEqual({ kind: "tend", purpose: { kind: "start-failed" } })
+    expect(asks[0]!.context).toContain(REASON)
+    expect(wired("s1").conversation!.asks).toEqual({ waiting: 1, open: 1 })
+
+    await host.userVerbs().answerAsk("s1", { ask: asks[0]!.id, values: ["Understood"], source: { kind: "verb" } })
+    expect(stored("s1").asks[0]!.answer!.delivery.kind).toBe("delivered")
+    expect(mailed("s1")).toEqual([])
+    await expect(host.userVerbs().askOpen("s1", asks[0]!.id, null)).rejects.toThrow("That question has no page to open.")
+  })
 })

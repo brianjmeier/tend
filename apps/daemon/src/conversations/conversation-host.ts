@@ -278,6 +278,8 @@ const accountNamed = (account: string | undefined): string | undefined =>
 
 const CARRIED_FILE = "tend-carried.md"
 
+const LOST_CONVERSATION = /No conversation found with session ID/
+
 const HANDOFF_UNCONFIRMED = "The conversation's retained history was handed to its program but the program never confirmed it took it, so Tend cannot tell whether a message now would carry that history twice or not at all; switch the program again before sending another message."
 
 const graverLimit = (held: UsageLimit | undefined, heard: UsageLimit): UsageLimit =>
@@ -1062,7 +1064,12 @@ export type RelaunchOptions = {
   rewind?: string
   keepsDraft?: true
   restart?: true
+  reopen?: true
 }
+
+/** A conversation that failed to start the same way twice: Tend stops
+ *  starting it on its own, and the person is told once. */
+export type StartFailedNotice = { readonly sessionId: string; readonly reason: string }
 
 export type UpdateLease = { readonly lease: string; close(): boolean }
 
@@ -1310,13 +1317,15 @@ export const createConversationHost = (options: {
    *  the session's lifecycle owner reprovisions it, and the revive resolves
    *  the directory again. Rejects with why the owner could not. */
   reprovisionLaunch: (sessionId: string) => Promise<void>
+  /** Told once when a conversation failed to start the same way twice. */
+  startFailed: (notice: StartFailedNotice) => Promise<void>
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it, sized by
    *  what its program has been seen to use. */
   memory: Pick<StartMemory, "wait">
 }): ConversationHost => {
-  const { writer, socketPath, conversationsDirectory, launchEnvironment } = options
+  const { writer, socketPath, conversationsDirectory, launchEnvironment, startFailed } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
   const randomId = options.randomId
   const machineFiles = options.files
@@ -2938,7 +2947,49 @@ export const createConversationHost = (options: {
     })
   }
 
+  const failedStarts = new Map<string, { readonly reason: string; readonly times: number }>()
+
+  const failedStartOf = (id: string): string | undefined => {
+    const session = writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
+    const run = session?.run
+    return session?.alive === false && run?.kind === "conversation" && run.rest.kind === "failed-start" ? run.rest.reason : undefined
+  }
+
+  const reopenFresh = async (id: string, options: ReviveOptions): Promise<boolean> => {
+    const found = requireConversation(id)
+    const run = found.session.run
+    if (run?.kind !== "conversation") return false
+    const program = options.program?.id === run.program ? options.program : policy?.programOf(found.stationId, run.program)
+    if (program === undefined) return false
+    await relaunch(id, program, { source: program, reopen: true })
+    if (options.then === "continue") await continueInterruptedTurn(id)
+    return true
+  }
+
   const revive = async (id: string, options: ReviveOptions): Promise<void> => {
+    const failed = failedStarts.get(id)
+    if (failed !== undefined && failed.times >= 2 && options.by === "automatic" && options.refresh !== true) {
+      speakably(`${failed.reason.replace(/\.+$/, "")}. It failed to start this way twice, so Tend stopped starting it on its own; start it over or switch its program.`)
+    }
+    try {
+      await reviveOnce(id, options)
+      failedStarts.delete(id)
+    } catch (error) {
+      const reason = options.refresh === true || !scope.accepting ? undefined : failedStartOf(id)
+      if (reason === undefined) throw error
+      const isFirst = failed?.reason !== reason
+      if (isFirst && LOST_CONVERSATION.test(reason) && await reopenFresh(id, options).catch(() => false)) {
+        failedStarts.delete(id)
+        return
+      }
+      const times = isFirst ? 1 : failed.times + 1
+      failedStarts.set(id, { reason, times })
+      if (times === 2) await startFailed({ sessionId: id, reason }).catch((told: unknown) => { diagnose(`[tend] the person could not be told that "${id}" failed to start twice:`, messageOf(told)) })
+      throw error
+    }
+  }
+
+  const reviveOnce = async (id: string, options: ReviveOptions): Promise<void> => {
     const inherited = launchEnvironment.variables()
     const ambientCwd = captureAmbientCwd()
     await reprovisionGoneCwd(id, ambientCwd)
@@ -4251,7 +4302,8 @@ export const createConversationHost = (options: {
       const standingAccount = accountNamed(namedAccountOf(found.session.run.program, found.session.run.configured?.account))
       const isSameProgram = found.session.run.program === program.id
       const restarts = options?.restart === true
-      const keepsProgram = options?.rewind !== undefined || restarts
+      const reopens = options?.reopen === true
+      const keepsProgram = options?.rewind !== undefined || restarts || reopens
       if (options?.rewind !== undefined && !isSameProgram) speakably("The conversation's program changed before its earlier message could be prepared; edit it again.")
       if (restarts && !isSameProgram) speakably("The conversation's program changed before it could start over; start it over again.")
       const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(namedAccountOf(program.id, options?.account))
@@ -4387,7 +4439,7 @@ export const createConversationHost = (options: {
       const carriedWearing = (worn: AgentWear) => restartedRows !== undefined ? { rows: restartedRows, whole: restartedRows } : carriedRowsOf(
         prefixRowsOf(history ?? []),
         {
-          ...(options?.rewind !== undefined ? { rewound: true as const } : { switched: {
+          ...(options?.rewind !== undefined ? { rewound: true as const } : reopens ? { reopened: true as const } : { switched: {
             from: source?.label ?? run.program,
             faces: switchFacesOf(run, program, worn),
             ...(options?.reason === undefined ? {} : { reason: options.reason }),
@@ -4612,6 +4664,7 @@ export const createConversationHost = (options: {
       }
       settleStarting()
       provisional.committed = true
+      failedStarts.delete(id)
       adopted.prefix = carried.rows
       adopted.handoff = plan.handoff
       running.delete(id)

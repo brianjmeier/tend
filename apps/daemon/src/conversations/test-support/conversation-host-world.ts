@@ -253,6 +253,7 @@ export const world = async (fileOptions: {
   gate?: { gated: (door: string) => boolean; judgeCall: Parameters<typeof createConversationHost>[0]["judgeCall"] }
   toolsListed?: (child: ConversationChild) => Promise<void>
   reprovisionLaunch?: Parameters<typeof createConversationHost>[0]["reprovisionLaunch"]
+  startFailed?: Parameters<typeof createConversationHost>[0]["startFailed"]
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
@@ -299,6 +300,7 @@ export const world = async (fileOptions: {
     personPrompted: (sessionId, words) => { prompted.push({ sessionId, words }) },
     toolsListed: fileOptions.toolsListed ?? (async () => {}),
     reprovisionLaunch: fileOptions.reprovisionLaunch ?? (async () => {}),
+    startFailed: fileOptions.startFailed ?? (async () => {}),
     gated: fileOptions.gate?.gated ?? (() => false),
     judgeCall: fileOptions.gate?.judgeCall ?? (async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false })),
     spawnProcess: fileOptions.spawnProcess,
@@ -338,7 +340,7 @@ export const rebootedWorld = async (
   })
   const host = createConversationHost({ memory: options.memory ?? plentyOfMemory, randomId: TEST_IDS, launchEnvironment: launchEnvironmentOf(TEST_ENVIRONMENT),
     scope: runtime.scope("services"),
-    turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
+    turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, reprovisionLaunch: async () => {}, startFailed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
     timers: realTimers,
     clock: options.hostClock ?? realClock,

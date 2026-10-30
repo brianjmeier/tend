@@ -507,6 +507,7 @@ const boot = bootDaemonWithRollback({
       personPrompted: (sessionId, words) => sessions.personPrompted(sessionId, words),
       toolsListed: (child, abandon) => sessions.whenToolsListed(child, abandon),
       reprovisionLaunch: (sessionId) => sessions.reprovisionLaunch(sessionId),
+      startFailed: (notice) => sessions.startFailed(notice),
       gated: (door) => sessions.gate.covers(door),
       judgeCall: (sessionId, door, call) => sessions.judgeMappedCall(sessionId, door, call),
       writer,

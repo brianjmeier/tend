@@ -1112,6 +1112,17 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(other).toEqual({ kind: "resume", resume: { sessionId: "99999999-9999-4999-8999-999999999999", cwd: "/w" } })
   })
 
+  test("a conversation started on one account resumes on another: the account's home runs it with --resume, and its transcript is read under that home's projects", () => {
+    const program = claudeCode()
+    const files = { "tend-claude-code.md": "/g" }
+    const startedOnWork = { sessionId: "9d4002ac-141d-4fb1-8c64-893902e677c7", cwd: "/work/app", configDir: "/state/accounts/claude-code/work" }
+    const personal = { HOME: "/home/me", CLAUDE_CONFIG_DIR: "/state/accounts/claude-code/personal" }
+    const launched = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files, resume: startedOnWork, environment: personal })
+    expect(launched.args[launched.args.indexOf("--resume") + 1]).toBe(startedOnWork.sessionId)
+    expect(launched.env).toBeUndefined()
+    expect(program.transcriptRoots!({ stateDir: "/s", cwd: "/work/app", environment: personal })).toEqual(["/state/accounts/claude-code/personal/projects/-work-app"])
+  })
+
   test("declares the session's one read root: the resolved config's project directory for the canonical cwd", () => {
     const program = claudeCode()
     const roots = (environment: Readonly<Record<string, string>>, cwd: string): readonly string[] =>

@@ -1,7 +1,7 @@
 import type { ChildProcess } from "./child"
 
 import type { Dirent } from "node:fs"
-import { lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises"
+import { cp, lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
@@ -283,7 +283,7 @@ const isNamedBy = (entry: string, names: readonly string[]): boolean =>
 const sharedEntriesOf = async (kind: HomeAccounts, primary: string): Promise<readonly string[]> => {
   const shared = kind.sharedWithPrimary
   if ("entries" in shared) return shared.entries
-  return (await entriesIn(primary, () => true)).filter((entry) => !isNamedBy(entry, shared.allExcept))
+  return (await entriesIn(primary, () => true)).filter((entry) => !isNamedBy(entry, [...shared.allExcept, ...kind.threads]))
 }
 
 const primaryStateFileOf = (kind: HomeAccounts, file: string, environment: Readonly<Record<string, string | undefined>>): string => {
@@ -487,6 +487,13 @@ export const openAgentAccounts = async (options: {
     await symlink(target, path)
   }
 
+  const linkThreads = async (home: string, target: string, entry: string): Promise<void> => {
+    const path = join(home, entry)
+    await mkdir(target, { recursive: true, mode: 0o700 })
+    if (await linkTargetOf(path) === undefined && await exists(path)) await cp(path, target, { recursive: true, force: false, errorOnExist: false })
+    await linkShared(home, target, entry)
+  }
+
   const mergeFromPrimary = async (kind: HomeAccounts, home: string, merged: MergedFromPrimary): Promise<void> => {
     const primary = await readJsonObject(primaryStateFileOf(kind, merged.file, environment()))
     const values = primary?.[merged.key]
@@ -501,6 +508,7 @@ export const openAgentAccounts = async (options: {
   const reconcileHome = (kind: HomeAccounts, home: string): Promise<void> => {
     const work = async (): Promise<void> => {
       const primary = primaryHomeOf(kind, environment())
+      for (const entry of kind.threads) await linkThreads(home, join(primary, entry), entry)
       for (const entry of await sharedEntriesOf(kind, primary)) await linkShared(home, join(primary, entry), entry)
       if (kind.mergedFromPrimary !== null) await mergeFromPrimary(kind, home, kind.mergedFromPrimary)
     }
@@ -602,7 +610,7 @@ export const openAgentAccounts = async (options: {
   }
 
   const sharesThreads = (program: string): boolean =>
-    PROGRAM_ACCOUNTS.some((kind) => kind.program === program && kind.kind === "home" && kind.sharesThreads)
+    PROGRAM_ACCOUNTS.some((kind) => kind.program === program && kind.kind === "home" && kind.threads.length > 0)
 
   const markExhausted = (program: string, account: string | undefined, marked: Exhaustion): Promise<void> =>
     serially(async () => {

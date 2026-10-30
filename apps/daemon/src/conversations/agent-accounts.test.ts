@@ -413,7 +413,7 @@ describe("the Codex shadow home", () => {
     }
     expect(await Bun.file(join(home, "auth.json")).exists()).toBe(false)
     expect(accounts.sharesThreads("codex")).toBe(true)
-    expect(accounts.sharesThreads("claude-code")).toBe(false)
+    expect(accounts.sharesThreads("claude-code")).toBe(true)
   })
 
   test("removing the account leaves the primary home's threads in place", async () => {
@@ -452,7 +452,56 @@ describe("a Claude Code account home", () => {
 
     for (const entry of SHARED) expect(await readlink(join(workHome(), entry))).toBe(join(primaryClaude(), entry))
     expect(await readFile(join(workHome(), "CLAUDE.md"), "utf8")).toBe("# Brian\n")
-    for (const own of [".credentials.json", "projects", "statsig", "policy-limits.json"]) expect(await Bun.file(join(workHome(), own)).exists()).toBe(false)
+    for (const own of [".credentials.json", "statsig", "policy-limits.json"]) expect(await Bun.file(join(workHome(), own)).exists()).toBe(false)
+  })
+
+  test("a conversation started on the primary or on another account resumes on this one: every account sees the same projects and session-env", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await accounts.add("claude-code", "personal")
+    const thread = join("-repo", "9d4002ac-141d-4fb1-8c64-893902e677c7.jsonl")
+    await mkdir(join(primaryClaude(), "projects", "-repo"), { recursive: true })
+    await writeFile(join(primaryClaude(), "projects", thread), "{\"primary\":true}\n")
+
+    await accounts.overlayOf("claude-code", "work")
+    await accounts.overlayOf("claude-code", "personal")
+    await writeFile(join(workHome(), "projects", "-repo", "started-on-work.jsonl"), "{}\n")
+
+    const personal = join(stateDirectory, "accounts", "claude-code", "personal")
+    for (const home of [workHome(), personal]) {
+      for (const entry of ["projects", "session-env"]) expect(await readlink(join(home, entry))).toBe(join(primaryClaude(), entry))
+      expect(await readFile(join(home, "projects", thread), "utf8")).toBe("{\"primary\":true}\n")
+    }
+    expect(await readFile(join(personal, "projects", "-repo", "started-on-work.jsonl"), "utf8")).toBe("{}\n")
+    for (const own of ["sessions", "todos", "statsig", ".claude.json"]) expect(await readlink(join(personal, own)).catch(() => "private")).toBe("private")
+  })
+
+  test("an account folder holding its own projects is merged into the shared one and linked on its next launch, with nothing lost", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await rm(join(workHome(), "projects"))
+    await mkdir(join(workHome(), "projects", "-repo"), { recursive: true })
+    await writeFile(join(workHome(), "projects", "-repo", "only-on-work.jsonl"), "{\"work\":true}\n")
+    await mkdir(join(primaryClaude(), "projects", "-repo"), { recursive: true })
+    await writeFile(join(primaryClaude(), "projects", "-repo", "only-on-primary.jsonl"), "{\"primary\":true}\n")
+
+    await accounts.overlayOf("claude-code", "work")
+
+    expect(await readlink(join(workHome(), "projects"))).toBe(join(primaryClaude(), "projects"))
+    expect(await readFile(join(primaryClaude(), "projects", "-repo", "only-on-work.jsonl"), "utf8")).toBe("{\"work\":true}\n")
+    expect(await readFile(join(primaryClaude(), "projects", "-repo", "only-on-primary.jsonl"), "utf8")).toBe("{\"primary\":true}\n")
+    const aside = (await readdir(workHome())).find((entry) => entry.startsWith("projects.set-aside-"))!
+    expect(await readFile(join(workHome(), aside, "-repo", "only-on-work.jsonl"), "utf8")).toBe("{\"work\":true}\n")
+  })
+
+  test("a primary home with no projects yet gets one, so the first account's conversations are shared from the start", async () => {
+    await rm(join(primaryClaude(), "projects"), { recursive: true })
+    const accounts = await open()
+
+    await accounts.add("claude-code", "work")
+
+    expect(await readlink(join(workHome(), "projects"))).toBe(join(primaryClaude(), "projects"))
+    expect((await stat(join(primaryClaude(), "projects"))).isDirectory()).toBe(true)
   })
 
   test("keeps the account's own credentials and sign-in, and merges the primary's user MCP servers into its state", async () => {

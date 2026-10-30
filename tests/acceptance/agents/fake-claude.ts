@@ -41,6 +41,14 @@ let permissionMode = readFlag("--permission-mode") ?? "default"
 const projectDirectory = join(configDir, "projects", cwd.replace(/[^A-Za-z0-9-]/g, "-"))
 mkdirSync(projectDirectory, { recursive: true })
 const sessionFile = join(projectDirectory, `${sessionId}.jsonl`)
+if (readFlag("--resume") !== undefined && (argv.includes("--forgets-conversations") || !existsSync(sessionFile))) {
+  process.stderr.write(`No conversation found with session ID: ${sessionId}\n`)
+  process.exit(1)
+}
+if (readFlag("--resume") === undefined && argv.includes("--refuses-fresh-starts")) {
+  process.stderr.write("fake-claude: fresh starts are refused\n")
+  process.exit(1)
+}
 let leaf: string | null = null
 let counter = 0
 const uuid = (): string => {
