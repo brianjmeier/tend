@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tend_sdk::wire::{Chip, Face, Grid, GridColumn, GridRow, Note, Prose};
+use tend_sdk::wire::{Chip, Face, Grid, GridColumn, GridRow, Note, Prose, Setting};
 use tend_sdk::{Answer, At, Brief, Control, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, View, WorkState};
 use tickets::TicketRow;
 
@@ -109,7 +109,8 @@ fn prose(text: &str) -> View {
     View::Prose(Prose { markdown: text.to_owned() })
 }
 
-/// The board as a grid: a column per step, its Auto mark and scarf beside its label; a row per
+/// The board as a grid: a column per step, its Auto switch (a toggle on that column's place in
+/// `plan.columns`) and scarf beside its label; a row per
 /// ticket, its title the header and its state, project and assignee beside it. A cell a session
 /// holds shows its face; one anyone else holds, or one given back, a note saying who and why; a
 /// done or parked cell its chip; a free one idle.
@@ -135,7 +136,16 @@ pub fn grid(board: &Board, columns: &BTreeMap<String, Column>, tickets: &[Ticket
     let columns = steps
         .iter()
         .map(|step| {
-            let beside = columns.get(step).map(|set| [set.auto.then(|| prose("Auto")), Some(prose(set.scarf.as_str()))].into_iter().flatten().collect());
+            let beside = columns.get(step).map(|set| {
+                let auto = Setting {
+                    id: columns_id(),
+                    path: vec![step.clone(), "auto".to_owned()],
+                    label: "Auto".to_owned(),
+                    value: json!(set.auto),
+                    control: Control::Toggle,
+                };
+                vec![View::Setting(auto), prose(set.scarf.as_str())]
+            });
             GridColumn { label: step.clone(), beside: beside.unwrap_or_default() }
         })
         .collect();

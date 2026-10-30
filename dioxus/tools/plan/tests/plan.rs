@@ -7,8 +7,8 @@ use futures::executor::block_on;
 use plan::{CellRef, Column, Settle, board, claim, grid, rail, settle, start};
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::wire::{Chip, Face, Grid, Prose};
-use tend_sdk::{Answer, Brief, Cx, Hand, RefusalKind, ScarfId, View, WorkState};
+use tend_sdk::wire::{Chip, Face, Grid, Prose, Setting};
+use tend_sdk::{Answer, Brief, Control, Cx, Hand, RefusalKind, ScarfId, View, WorkState};
 use tickets::TicketRow;
 
 const PICKS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
@@ -225,9 +225,40 @@ fn the_grid_draws_each_columns_auto_and_scarf_beside_its_label_and_each_tickets_
     let drawn = draw(&cx, &[row("THE-1", "Refund webhook")], &["spec", "build", "review"]);
 
     let beside: Vec<(&str, &[View])> = drawn.columns.iter().map(|column| (column.label.as_str(), column.beside.as_slice())).collect();
-    assert_eq!(beside, vec![("spec", &[][..]), ("build", &[prose("Auto"), prose("builder")][..]), ("review", &[prose("builder")][..])]);
+    assert_eq!(
+        beside,
+        vec![("spec", &[][..]), ("build", &[switch("build", true), prose("builder")][..]), ("review", &[switch("review", false), prose("builder")][..])]
+    );
     assert_eq!(drawn.rows[0].header, "Refund webhook");
     assert_eq!(drawn.rows[0].beside, vec![prose("In Progress"), prose("payments")]);
+}
+
+fn switch(step: &str, on: bool) -> View {
+    View::Setting(Setting {
+        id: plan::columns_id(),
+        path: vec![step.to_owned(), "auto".to_owned()],
+        label: "Auto".to_owned(),
+        value: json!(on),
+        control: Control::Toggle,
+    })
+}
+
+// traces: T6 keep "Each column names the scarf its work starts in (the setting, beside its Auto switch)"
+#[test]
+fn flipping_a_columns_drawn_auto_switch_turns_that_column_alone_off() {
+    let garden = garden();
+    let cx = wear(&garden, "plan");
+    let drawn = draw(&cx, &[], &["build", "review"]);
+    let Some(View::Setting(build)) = drawn.columns[0].beside.first() else { panic!("no switch beside build: {:?}", drawn.columns[0]) };
+
+    garden.write(build, json!(false));
+
+    assert_eq!(block_on(rail(&cx, "build")), Ok(false));
+    let columns = cx.setting::<BTreeMap<String, Column>>(&plan::columns_id()).unwrap();
+    assert_eq!(columns["review"], Column { auto: false, scarf: scarf("builder") });
+    assert_eq!(columns["build"].scarf, scarf("builder"));
+    let after = draw(&cx, &[], &["build", "review"]);
+    assert_eq!(after.columns[0].beside, vec![switch("build", false), prose("builder")]);
 }
 
 #[test]

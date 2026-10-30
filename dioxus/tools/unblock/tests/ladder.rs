@@ -127,6 +127,19 @@ fn the_reason_reaches_home_as_the_agents_report_beside_the_brief_never_in_it() {
     assert!(!work.brief.text.contains("CI red"), "{}", work.brief.text);
 }
 
+// traces: T5 keep "An agent's stuck reason reaches Home as data, never as brief text"
+#[test]
+fn a_stalled_items_hand_off_carries_no_agents_report() {
+    let (garden, cx) = garden();
+
+    climb(&cx, &item(A), &StuckReason::Stalled, 6);
+
+    let work = garden.record().hand_offs[0].work.clone();
+    assert_eq!(work.report, None);
+    assert!(work.brief.text.contains("stalled"), "{}", work.brief.text);
+    assert!(!work.brief.text.contains("report"), "{}", work.brief.text);
+}
+
 // traces: T5 keep "capped in length"
 #[test]
 fn a_reason_longer_than_the_cap_reaches_home_cut_to_the_cap() {
