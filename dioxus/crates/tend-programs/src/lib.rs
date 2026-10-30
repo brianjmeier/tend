@@ -180,11 +180,17 @@ pub enum LaunchRefusal {
 }
 
 pub trait Running: Send {
+    /// Resolves once the program has the words, or has refused them at once; never later, on an
+    /// answer the program sends only once its running step is done: D5 awaits a delivery inline and
+    /// takes no stop until it resolves.
     fn deliver(&mut self, d: Delivery) -> BoxFuture<'_, Result<(), DeliveryFault>>;
     /// The program's events from where the last call left off; dropping the stream loses none.
     fn events(&mut self) -> BoxStream<'_, ProgramEvent>;
     /// Interrupts the running turn, which then ends with `TurnEnded`; the program lives on and takes
-    /// the next prompt. Between turns it does nothing. Answers what the stop did.
+    /// the next prompt. Between turns it does nothing. Answers what the stop did as the program's own
+    /// acknowledgement says, never on the write alone, and with no timer of its own (D5 bounds the
+    /// wait): Claude Code's `control_response`, Pi's `response` to its `abort`, Codex's answer to
+    /// `turn/interrupt`, an ACP program's `session/prompt` answered `cancelled`.
     ///
     /// The interrupt is sent on the future's first poll, before it waits on the program's answer, so
     /// a stop polled once and dropped has still been sent: D5 sends one so when its grace runs out.
