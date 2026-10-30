@@ -24,7 +24,28 @@ export type AskDelivery =
   | { readonly kind: "pending" }
   | { readonly kind: "delivered"; readonly at: string }
   | { readonly kind: "failed"; readonly detail: string }
-export type AskAnswerer = { readonly kind: "person" } | { readonly kind: "session"; readonly sessionId: string; readonly name: string } | { readonly kind: "asker" }
+export type AskCloser = { readonly sessionId: string; readonly callsign: string }
+export type AskAnswerer =
+  | { readonly kind: "person" }
+  | { readonly kind: "session"; readonly sessionId: string; readonly name: string }
+  | { readonly kind: "asker" }
+  | { readonly kind: "closed"; readonly closedBy: AskCloser | null; readonly why: string; readonly elsewhere: boolean }
+
+export const ASK_ARCHIVED_WHY = "its session was archived"
+
+/** The asks with every open one closed because their session was archived. */
+export const asksClosedOnArchive = (asks: readonly SessionAsk[], at: string): readonly SessionAsk[] => {
+  if (asks.every((ask) => ask.answer !== null)) return asks
+  return asks.map((ask) => ask.answer !== null ? ask : {
+    ...ask,
+    answer: {
+      at,
+      by: { kind: "closed", closedBy: null, why: ASK_ARCHIVED_WHY, elsewhere: false },
+      values: ask.questions.map(() => ASK_ARCHIVED_WHY),
+      delivery: { kind: "delivered", at },
+    },
+  })
+}
 export type AskAnswer = {
   readonly at: string
   readonly by: AskAnswerer
@@ -209,10 +230,22 @@ const decodeDelivery = (value: unknown, where: string, refuse: Refuse): AskDeliv
   return { kind, detail: d.expectString(record.detail, `${where}.detail`) }
 }
 
+const decodeCloser = (value: unknown, where: string, refuse: Refuse): AskCloser | null => {
+  if (value === null) return null
+  const d = decoderWith(refuse)
+  const record = d.expectExactRecord(value, ["sessionId", "callsign"], where)
+  return { sessionId: d.expectNonEmptyString(record.sessionId, `${where}.sessionId`), callsign: d.expectNonEmptyString(record.callsign, `${where}.callsign`) }
+}
+
 const decodeAnswerer = (value: unknown, where: string, refuse: Refuse): AskAnswerer => {
   const d = decoderWith(refuse)
   const record = d.expectRecord(value, where)
-  const kind = d.expectOneOf(record.kind, ["person", "session", "asker"] as const, `${where}.kind`)
+  const kind = d.expectOneOf(record.kind, ["person", "session", "asker", "closed"] as const, `${where}.kind`)
+  if (kind === "closed") {
+    d.expectExactKeys(record, ["kind", "closedBy", "why", "elsewhere"], where)
+    if (typeof record.elsewhere !== "boolean") refuse(`${where}.elsewhere must be a boolean`)
+    return { kind, closedBy: decodeCloser(record.closedBy, `${where}.closedBy`, refuse), why: d.expectNonEmptyString(record.why, `${where}.why`), elsewhere: record.elsewhere as boolean }
+  }
   if (kind !== "session") {
     d.expectExactKeys(record, ["kind"], where)
     return { kind }

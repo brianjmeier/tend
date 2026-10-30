@@ -530,7 +530,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.withdrawAsk",
     kind: "verb",
-    description: "Withdraw an open question you asked the person with sessions.ask, once it no longer needs an answer: it leaves their Questions, and why stays in its history. Only the one who asked withdraws it.",
+    description: "Close an open question that no longer needs the person: yours, or another session's that was answered another way or went stale. It leaves their Questions, and who closed it and why stay in its history. Pass answeredElsewhere when the person already answered in chat or elsewhere: the asker receives it as the answer.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -539,6 +539,7 @@ export const TEND_TOOL_DEFINITIONS = [
         id: nonEmptyStringToolSchema,
         ask: nonEmptyStringToolSchema,
         why: { type: "string", minLength: 1, description: "Why it no longer needs an answer, in plain words: \"no longer needed: the PR moved on\"." },
+        answeredElsewhere: { type: "string", minLength: 1, description: "The person's answer, when they gave it in chat, a comment or by doing the thing: \"Postgres\"." },
       },
     },
     agent: { omit: ["id"] },

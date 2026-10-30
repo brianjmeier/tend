@@ -19,7 +19,7 @@ export const askerOfLead = (isLead: (session: BoardAsks) => boolean) => (tend: P
     },
     answerOf: (ask) => {
       const answer = sessions.flatMap((session) => session.asks ?? []).find((each) => each.id === ask)?.answer ?? null
-      return answer === null || answer.by.kind === "asker" ? null : answer.values[0] ?? null
+      return answer === null || answer.by.kind === "asker" || answer.by.kind === "closed" ? null : answer.values[0] ?? null
     },
     withdraw: withdrawAsk === null ? null : async (ask, why) => {
       const holder = holderOf(ask)

@@ -18,7 +18,7 @@ import { choiceRefusal, markRefusedModels, switchModelWithin, type StationModelG
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { boardsKeepingAsks, createAsksWidget } from "./asks-widget"
-import { ASKS_WIDGET_SHAPE, ASK_NO_TEXT, ASK_PERSON_ONLY, askInputOf, type AskOpened, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASKS_WIDGET_SHAPE, ASK_NO_TEXT, ASK_PERSON_ONLY, askInputOf, asksClosedOnArchive, type AskOpened, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { ASK_TEXTS_INLINE, askAnswerBody, askAnswerRequestId, createSessionAsks, type AskAnswerHandler, type AskTexts } from "./session-asks"
 import { machineAskTexts } from "./ask-texts"
 import type { MachineFileStore } from "../machines/machine-files"
@@ -782,8 +782,8 @@ export const createSessionHost = (options: {
   let askTexts: AskTexts = ASK_TEXTS_INLINE
   const agentAnswers: AskAnswerHandler = {
     accepts: () => undefined,
-    deliver: async ({ sessionId, ask, values, answeredBy }) => {
-      await mail.send({ id: sessionId, body: askAnswerBody(ask, values, answeredBy), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
+    deliver: async ({ sessionId, ask, values, by }) => {
+      await mail.send({ id: sessionId, body: askAnswerBody(ask, values, by), delivery: "steer", when: "now", requestId: askAnswerRequestId(ask) }, { kind: "user" })
     },
   }
   const asks = createSessionAsks({
@@ -3428,7 +3428,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
               `The session "${id}" changed owners mid-${reason}; it now belongs to "${current.stationId}".`,
             )
           }
-          removed = withoutSavedCode({ ...current.session, alive: false })
+          removed = withoutSavedCode({ ...current.session, alive: false, asks: reason === "archive" ? asksClosedOnArchive(current.session.asks, stamp()) : current.session.asks })
           const stations = document.stations.map((candidate) => ({
             ...candidate,
             sessions: candidate.sessions.filter(
@@ -4248,7 +4248,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       withdrawAsk: async (id, input) => {
         lease?.assertLive()
         requireOwnership(id, requireSession(id).stationId, stationId, "a station withdraws only its own asks")
-        await asks.withdraw(id, input.ask, { kind: "station", stationId }, input.why)
+        await asks.withdraw(id, input.ask, { kind: "station", stationId }, input.why, input.answeredElsewhere ?? null)
       },
       answerAsk: async (id, input) => {
         lease?.assertLive()
@@ -4403,8 +4403,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         return asks.askAsAgent(sessionId, input)
       },
       withdrawAsk: async (input) => {
-        if (requireSession(sessionId).session.token !== token) speakably(CREDENTIAL_INVALID)
-        await asks.withdraw(sessionId, input.ask, { kind: "agent" }, input.why)
+        const caller = requireSession(sessionId).session
+        if (caller.token !== token) speakably(CREDENTIAL_INVALID)
+        const answeredElsewhere = input.answeredElsewhere ?? null
+        if (caller.asks.some((ask) => ask.id === input.ask)) {
+          await asks.withdraw(sessionId, input.ask, { kind: "agent" }, input.why, answeredElsewhere)
+          return
+        }
+        const holder = writer.current().stations.flatMap((station) => station.sessions).find((session) => session.asks.some((ask) => ask.id === input.ask))
+        if (holder === undefined) speakably("That question is no longer open.")
+        await asks.closeBy(holder.id, input.ask, { sessionId, callsign: caller.callsign }, input.why, answeredElsewhere)
       },
     }),
     wireFiles: (files) => {

@@ -435,7 +435,7 @@ export type SessionAskAnswer = { ask: string; message: string }
 
 export type SessionDoubleAnswerInput = { ask: string; values: string[]; by: { kind: "session"; sessionId: string } }
 
-export type SessionWithdrawAskInput = { ask: string; why: string }
+export type SessionWithdrawAskInput = { ask: string; why: string; answeredElsewhere?: string }
 
 export type SessionAnswerAskInput = { ask: string; values: string[]; source: AskAnswerSource }
 

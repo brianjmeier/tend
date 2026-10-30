@@ -105,7 +105,7 @@ function Asker({ row, standing, onOpenSession, onOpenBoard }: { readonly row: Op
 }
 
 function WaitWords({ ask, gone, onOpenText }: { readonly ask: SessionAsk; readonly gone: boolean; readonly onOpenText: (field: string) => void }) {
-  if (gone) return <span className="text-ink">its asker is gone; answer to close it, or dismiss</span>
+  if (gone) return null
   if (ask.wait.waits) return <Chip tone="amber">waiting</Chip>
   return (
     <>

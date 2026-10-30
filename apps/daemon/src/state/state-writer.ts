@@ -21,6 +21,7 @@ import { reporterOf, type Report } from "../runtime/report"
 import { OwnerFileCommitUncertainError } from "./owner-file"
 import { openStateDocumentStore, type StateDocumentLog } from "./state-document-store"
 import { withSettledMailKept } from "./mail-tail"
+import { withArchivedAsksClosed } from "./archived-asks"
 
 export { STATE_DOCUMENT_FILENAME } from "./state-document-store"
 
@@ -151,7 +152,8 @@ export const openStateWriter = async (options: {
     files,
   })
   const { opened } = store
-  const settledKept = withSettledMailKept(opened.document)
+  const mailKept = withSettledMailKept(opened.document) ?? opened.document
+  const settledKept = withArchivedAsksClosed(mailKept, new Date(now()).toISOString()) ?? (mailKept === opened.document ? undefined : mailKept)
 
   const listeners = new Set<(document: StateDocument) => void>()
   let closed = false

@@ -77,7 +77,7 @@ const world = async () => {
   const stored = () => writer.current().stations[0]!.sessions[0]!
   const wired = (): TendBoardSession => projectStation(writer.current().stations[0]!).sessions[0] as unknown as TendBoardSession
   const mailed = () => (stored().mail?.messages ?? []).map((message) => message.body)
-  return { writer, host, grantStore, stored, wired, mailed, fileText, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
+  return { root, writer, host, grantStore, stored, wired, mailed, fileText, workers: host.verbsFor("workers"), elsewhere: host.verbsFor("elsewhere") }
 }
 
 const question = { question: "Which database?", options: [{ label: "Postgres", consequence: "Keeps joins" }, { label: "SQLite", consequence: "Single file" }] }
@@ -243,9 +243,9 @@ test("an answer stranded at pending is sent by the person's retry, once", async 
     handlers: {
       agent: {
         accepts: () => undefined,
-        deliver: async ({ ask, values }) => {
+        deliver: async ({ ask, values, by }) => {
           if (crash) { crash = false; throw new Error("down") }
-          sent.push(askAnswerBody(ask, values, null))
+          sent.push(askAnswerBody(ask, values, by))
         },
       },
       station: askUnhandled("station"),
@@ -406,16 +406,79 @@ test("the asker withdraws its own open ask: it leaves Questions, its history say
   expect(mailed()).toEqual([])
 })
 
-test("only the asker withdraws: an agent cannot withdraw its station's ask, a station cannot withdraw an agent's or another station's, and an answered ask stays answered", async () => {
+test("another agent session closes an open ask with a why: it leaves Questions, its history names who and why, and the asker is told who closed it", async () => {
+  const { host, stored, wired, mailed } = await world()
+  const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  await host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: asked.ask, why: "stale: the PR it asked about merged" })
+  expect(stored().asks[0]!.answer!.by).toEqual({ kind: "closed", closedBy: { sessionId: "lead", callsign: "calm-heron" }, why: "stale: the PR it asked about merged", elsewhere: false })
+  expect(wired().conversation!.asks).toEqual({ waiting: 0, open: 0 })
+  expect(mailed()).toEqual([`[tend answer] ${asked.ask} — asked 14:02 UTC, while: Moving the ledger\nClosed by calm-heron: stale: the PR it asked about merged`])
+  expect(asksWidgetHtmlOf(stored().asks)).toContain("closed by calm-heron")
+})
+
+test("another agent session closes an open ask with the answer the person gave elsewhere, and the asker receives it as the answer", async () => {
+  const { host, stored, mailed } = await world()
+  const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  await host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: asked.ask, why: "Brian answered in chat", answeredElsewhere: "SQLite" })
+  expect(stored().asks[0]!.answer!.values).toEqual(["SQLite"])
+  expect(stored().asks[0]!.answer!.by).toEqual({ kind: "closed", closedBy: { sessionId: "lead", callsign: "calm-heron" }, why: "Brian answered in chat", elsewhere: true })
+  expect(mailed()).toEqual([
+    `[tend answer] ${asked.ask} — asked 14:02 UTC, while: Moving the ledger\n1. Which database? → SQLite\nAnswered elsewhere; calm-heron passed it on.\nCheck the work since then that relied on this, redo what the answer changes, and say what changed.`,
+  ])
+})
+
+test("the asker closes its own ask with the answer it got in chat: the answer is kept and nothing is mailed", async () => {
+  const { host, stored, mailed } = await world()
+  const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  await host.agentVerbs("s1", TOKEN).withdrawAsk({ ask: asked.ask, why: "answered in chat", answeredElsewhere: "Postgres" })
+  expect(stored().asks[0]!.answer!.by).toEqual({ kind: "asker" })
+  expect(stored().asks[0]!.answer!.values).toEqual(["Postgres"])
+  expect(mailed()).toEqual([])
+})
+
+test("a station still withdraws only its own asks, another session cannot close a station's ask, and an answered ask stays answered", async () => {
   const { host, stored, workers, elsewhere } = await world()
   const raised = await workers.ask("s1", askRequest)
   const asked = await host.agentVerbs("s1", TOKEN).ask(askRequest)
-  await expect(host.agentVerbs("s1", TOKEN).withdrawAsk({ ask: raised.id, why: "mine now" })).rejects.toThrow("Only the one who asked withdraws this question.")
+  await expect(host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: raised.id, why: "mine now" })).rejects.toThrow("A station's question closes through its station or the person.")
+  await expect(host.agentVerbs("s1", TOKEN).withdrawAsk({ ask: raised.id, why: "mine now" })).rejects.toThrow("A station's question closes through its station or the person.")
   await expect(workers.withdrawAsk("s1", { ask: asked.ask, why: "mine now" })).rejects.toThrow("Only the one who asked withdraws this question.")
   await expect(elsewhere.withdrawAsk("s1", { ask: raised.id, why: "mine now" })).rejects.toThrow('belongs to "workers"')
-  await expect(host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: asked.ask, why: "mine now" })).rejects.toThrow("That question is no longer open.")
+  await expect(host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: "ask:nowhere", why: "gone" })).rejects.toThrow("That question is no longer open.")
+  await expect(host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: asked.ask, why: " " })).rejects.toThrow("Say why the question is closed.")
   expect(stored().asks.every((ask) => ask.answer === null)).toBe(true)
   await host.userVerbs().answerAsk("s1", { ask: raised.id, values: ["SQLite"], source: { kind: "verb" } })
   await expect(workers.withdrawAsk("s1", { ask: raised.id, why: "late" })).rejects.toThrow("That question was already answered.")
-  expect(stored().asks[0]!.answer!.values).toEqual(["SQLite"])
+  await host.userVerbs().answerAsk("s1", { ask: asked.ask, values: ["Postgres"], source: { kind: "verb" } })
+  await expect(host.agentVerbs("lead", TOKEN).withdrawAsk({ ask: asked.ask, why: "late" })).rejects.toThrow("That question was already answered.")
+  expect(stored().asks.map((ask) => ask.answer!.values)).toEqual([["SQLite"], ["Postgres"]])
+})
+
+test("archiving a session closes its open asks: its session was archived", async () => {
+  const { host, writer, workers } = await world()
+  await workers.ask("s1", askRequest)
+  await host.agentVerbs("s1", TOKEN).ask(askRequest)
+  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => ({ ...session, alive: false })) })) }))
+  await host.userVerbs().archive("s1")
+  const archived = writer.current().archived.find((entry) => entry.session.id === "s1")!.session
+  expect(archived.asks.map((ask) => ask.answer?.by)).toEqual([
+    { kind: "closed", closedBy: null, why: "its session was archived", elsewhere: false },
+    { kind: "closed", closedBy: null, why: "its session was archived", elsewhere: false },
+  ])
+  expect(archived.asks.map((ask) => ask.answer!.values)).toEqual([["its session was archived"], ["its session was archived"]])
+})
+
+test("a load with an archived session holding open asks closes them", async () => {
+  const { writer, root } = await world()
+  const open: SessionAsk = { id: "ask:old", askedAt: "2026-10-20T09:00:00.000Z", raisedBy: { kind: "agent" }, context: "c", questions: [{ question: "How?", options: [], answer: { kind: "words" } }], wait: { waits: true }, answer: null }
+  await writer.write((document) => {
+    const [first, ...rest] = document.stations[0]!.sessions
+    return { ...document, stations: [{ ...document.stations[0]!, sessions: rest }, ...document.stations.slice(1)], archived: [{ stationId: "workers", session: { ...first!, alive: false, asks: [open] } }] }
+  })
+  await writer.close()
+  const reopened = await openStateWriter({ now: testClock({ startsAt: Date.parse("2026-10-22T08:00:00.000Z") }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
+  const answer = reopened.current().archived[0]!.session.asks[0]!.answer!
+  expect(answer.by).toEqual({ kind: "closed", closedBy: null, why: "its session was archived", elsewhere: false })
+  expect(answer.at).toBe("2026-10-22T08:00:00.000Z")
+  await reopened.close()
 })

@@ -501,6 +501,14 @@ test("Brian's Backlog lead card while dev-brian is out of reach names the machin
   expect(answered).toEqual(["sess-83d26bb8-d953"])
 })
 
+test("an ask another session closed leaves the list", async () => {
+  const closed = twoMachines()
+  const listing: OpenAsksListing = { ...closed, hosts: closed.hosts.map((host) => ({ ...host, sessions: host.sessions.map((session) => ({ ...session, asks: session.asks.map((held) => held.id === "ask:fixer" ? { ...held, answer: { at: "2026-10-26T09:20:00.000Z", by: { kind: "closed" as const, closedBy: { sessionId: "sess-lead", callsign: "calm-heron" }, why: "answered in chat", elsewhere: true }, values: ["main"], delivery: { kind: "delivered" as const, at: "2026-10-26T09:20:00.000Z" } } } : held) })) })) }
+  const view = render(<Harness port={sessionsWith({ openAsks: async () => listing })} opened={[]} />)
+  await waitFor(() => view.getByRole("form", { name: "Reviewer: Merge now?" }))
+  expect(view.queryByRole("form", { name: "Fixer: Which branch?" })).toBeNull()
+})
+
 test("a card whose asker is on no station of the board says it is gone, does not read waiting, and answering or dismissing closes it", async () => {
   const answered: Array<{ id: string; input: SessionAnswerAskInput }> = []
   let listing = twoMachines()
@@ -514,7 +522,6 @@ test("a card whose asker is on no station of the board says it is gone, does not
   const view = render(<Harness port={port} opened={[]} board={[{ id: "prs", sessions: [placed("sess-reviewer", "calm-owl")] }]} />)
   const fixer = await waitFor(() => view.getByRole("form", { name: "Fixer: Which branch?" }))
   expect(within(fixer).getByText("asked by Fixer, which is gone")).toBeDefined()
-  expect(within(fixer).getByText("its asker is gone; answer to close it, or dismiss")).toBeDefined()
   expect(within(fixer).queryByText("waiting")).toBeNull()
   expect(within(fixer).queryByRole("button", { name: "Open board" })).toBeNull()
   expect(view.getByText("3 open · 1 waiting")).toBeDefined()

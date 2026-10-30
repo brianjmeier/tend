@@ -215,6 +215,8 @@ forgotten what you knew, so the ask must carry it.
   Write the full reasoning in each consequence; line breaks are fine.
 - When the [tend answer] message arrives, recheck each item it lists, redo
   what the answer changes, and say what changed.
+- When the person answers your question in chat, close it with
+  sessions.withdrawAsk and answeredElsewhere.
 
 \`\`\`text
 {"context": "Writing the retry slice of THE-12; slice 1 (the queue) is done.",

@@ -1,6 +1,6 @@
 import type { BoardRecord, BoardsRecord, BoardShape } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawingBounds } from "../../../../packages/boards/src/board-fit"
-import { ASK_OPEN_TEXT_WORDS, ASKS_WIDGET_ANSWERED_SHOWN, askOpenElementOf, askTextElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
+import { ASK_OPEN_TEXT_WORDS, ASKS_WIDGET_ANSWERED_SHOWN, askOpenElementOf, askTextElementOf, ASKS_WIDGET_CHANGED, ASKS_WIDGET_SHAPE, ASKS_WIDGET_WIDTH, type AskAnswerer, type SessionAsk } from "../../../../packages/protocol/src/session-ask"
 import { TEND_STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { Report } from "../runtime/report"
@@ -31,6 +31,7 @@ const clockOf = (stamp: string): string => `${stamp.slice(11, 16)} UTC`
 
 const deliveryWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
   if (answer.by.kind === "asker") return "withdrawn by the one who asked"
+  if (answer.by.kind === "closed" && answer.by.closedBy === null) return answer.by.why
   if (answer.delivery.kind === "delivered") return "delivered"
   if (answer.delivery.kind === "pending") return "waiting to deliver"
   return `not delivered: ${answer.delivery.detail}`
@@ -87,8 +88,14 @@ const openHtml = (ask: SessionAsk): string => {
   return shown.length <= ASKS_WIDGET_BUDGET_CHARS ? shown : openHtmlFitting(ask, squeezed)
 }
 
+const closedWords = (by: Extract<AskAnswerer, { kind: "closed" }>): string => {
+  if (by.closedBy === null) return "closed"
+  return by.elsewhere ? `answered elsewhere, passed on by ${by.closedBy.callsign}` : `closed by ${by.closedBy.callsign}: ${by.why}`
+}
+
 const answeredWords = (answer: NonNullable<SessionAsk["answer"]>): string => {
   if (answer.by.kind === "session") return `answered by ${answer.by.name}`
+  if (answer.by.kind === "closed") return closedWords(answer.by)
   return answer.by.kind === "asker" ? "withdrawn" : "answered"
 }
 

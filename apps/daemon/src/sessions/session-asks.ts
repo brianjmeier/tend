@@ -10,6 +10,7 @@ import {
   keptAsks,
   longAskTexts,
   type AskAnswerer,
+  type AskCloser,
   type AskRaiser,
   type AskText,
   type SessionAsk,
@@ -27,7 +28,7 @@ export type AskAnswerHandler = {
     readonly sessionId: string
     readonly ask: SessionAsk
     readonly values: readonly string[]
-    readonly answeredBy: string | null
+    readonly by: AskAnswerer
   }): Promise<void>
 }
 
@@ -38,16 +39,24 @@ export const askUnhandled = (kind: AskRaiser["kind"]): AskAnswerHandler => ({
   deliver: async () => speakably(`No handler answers asks raised by ${kind} yet.`),
 })
 
-export const askAnswerBody = (ask: SessionAsk, values: readonly string[], answeredBy: string | null): string => {
-  const lines = ask.questions.map((entry, index) => `${index + 1}. ${entry.question} → ${values[index]}`)
+const byLines = (by: AskAnswerer): string[] => {
+  if (by.kind === "session") return [`Answered by ${by.name} for the person.`]
+  if (by.kind === "closed" && by.closedBy !== null) return [`Answered elsewhere; ${by.closedBy.callsign} passed it on.`]
+  return []
+}
+
+export const askAnswerBody = (ask: SessionAsk, values: readonly string[], answeredBy: AskAnswerer): string => {
+  const header = `[tend answer] ${ask.id} — asked ${ask.askedAt.slice(11, 16)} UTC, while: ${ask.context}`
   const assumed = ask.wait.waits ? [] : [`You went on assuming: ${ask.wait.assumption}.`]
-  const by = answeredBy === null ? [] : [`Answered by ${answeredBy} for the person.`]
+  if (answeredBy.kind === "closed" && !answeredBy.elsewhere) return [header, `Closed by ${answeredBy.closedBy?.callsign ?? "Tend"}: ${answeredBy.why}`, ...assumed].join("\n")
+  const lines = ask.questions.map((entry, index) => `${index + 1}. ${entry.question} → ${values[index]}`)
+  const by = byLines(answeredBy)
   const reliesOn = ask.reliesOn ?? []
   const recheck = reliesOn.length === 0
     ? ["Check the work since then that relied on this, redo what the answer changes, and say what changed."]
     : ["Recheck:", ...reliesOn.map((entry) => `- ${entry}`), "Redo what the answer changes, and say what changed."]
   return [
-    `[tend answer] ${ask.id} — asked ${ask.askedAt.slice(11, 16)} UTC, while: ${ask.context}`,
+    header,
     ...lines,
     ...assumed,
     ...by,
@@ -89,7 +98,8 @@ export type SessionAsks = {
   prepare(sessionId: string, drafts: readonly { readonly ask: string; readonly values: readonly string[] }[], at: string): Promise<readonly PreparedAnswer[]>
   redraw(sessionId: string): Promise<void>
   close(sessionId: string, askId: string, values: readonly string[]): Promise<void>
-  withdraw(sessionId: string, askId: string, by: AskRaiser, why: string): Promise<void>
+  withdraw(sessionId: string, askId: string, by: AskRaiser, why: string, answeredElsewhere: string | null): Promise<void>
+  closeBy(sessionId: string, askId: string, closer: AskCloser, why: string, answeredElsewhere: string | null): Promise<void>
 }
 
 /** Where the full text of a long ask field is kept: a text file on the
@@ -119,6 +129,10 @@ export type SessionAsksOptions = {
 }
 
 const refuse = (detail: string): never => speakably(detail)
+
+const STATION_ASK_CLOSES = "A station's question closes through its station or the person."
+
+const SIGN_IN_ASK_CLOSES = "A sign-in question closes when the sign-in finishes or the person dismisses it."
 
 const PERSON: AskAnswerer = { kind: "person" }
 const ASKER: AskAnswerer = { kind: "asker" }
@@ -209,13 +223,39 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     await record(sessionId, askId, { kind: "delivered", at: options.now() })
   }
 
-  const withdraw = async (sessionId: string, askId: string, by: AskRaiser, why: string): Promise<void> => {
-    const ask = findAsk(options.read(sessionId), askId)
-    if (!isRaisedBy(ask.raisedBy, by)) refuse("Only the one who asked withdraws this question.")
+  const closingWords = (ask: SessionAsk, why: string, answeredElsewhere: string | null): { readonly why: string; readonly elsewhere: string | null } => {
     if (ask.answer !== null) refuse("That question was already answered.")
     const reason = why.trim()
-    if (reason === "") refuse("Say why the question is withdrawn.")
-    await settle(sessionId, askId, ask.questions.map(() => reason), ASKER)
+    if (reason === "") refuse("Say why the question is closed.")
+    const elsewhere = answeredElsewhere?.trim() ?? ""
+    if (elsewhere !== "" && askHoldsSecret(ask)) refuse(ASK_SENT_AT_ONCE)
+    return { why: reason, elsewhere: elsewhere === "" ? null : elsewhere }
+  }
+
+  const withdraw = async (sessionId: string, askId: string, by: AskRaiser, why: string, answeredElsewhere: string | null): Promise<void> => {
+    const ask = findAsk(options.read(sessionId), askId)
+    if (ask.raisedBy.kind === "station" && by.kind !== "station") refuse(STATION_ASK_CLOSES)
+    if (!isRaisedBy(ask.raisedBy, by)) refuse("Only the one who asked withdraws this question.")
+    const words = closingWords(ask, why, answeredElsewhere)
+    await settle(sessionId, askId, ask.questions.map(() => words.elsewhere ?? words.why), ASKER)
+    await record(sessionId, askId, { kind: "delivered", at: options.now() })
+  }
+
+  const closeBy = async (sessionId: string, askId: string, closer: AskCloser, why: string, answeredElsewhere: string | null): Promise<void> => {
+    const stored = findAsk(options.read(sessionId), askId)
+    if (stored.raisedBy.kind === "station") refuse(STATION_ASK_CLOSES)
+    if (stored.raisedBy.kind === "tend") refuse(SIGN_IN_ASK_CLOSES)
+    const words = closingWords(stored, why, answeredElsewhere)
+    const by: AskAnswerer = { kind: "closed", closedBy: closer, why: words.why, elsewhere: words.elsewhere !== null }
+    const values = stored.questions.map(() => words.elsewhere ?? words.why)
+    const ask = await unfold(stored)
+    await settle(sessionId, askId, values, by)
+    try {
+      await options.handlers.agent.deliver({ sessionId, ask, values, by })
+    } catch (error) {
+      await record(sessionId, askId, { kind: "failed", detail: error instanceof Error ? error.message : String(error) })
+      throw error
+    }
     await record(sessionId, askId, { kind: "delivered", at: options.now() })
   }
 
@@ -223,7 +263,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     if (ask.answer !== null) return
     const handler = options.handlers[ask.raisedBy.kind]
     handler.accepts(ask, values, null)
-    await handler.deliver({ sessionId, ask, values, answeredBy: null })
+    await handler.deliver({ sessionId, ask, values, by: PERSON })
     await close(sessionId, ask.id, [ASK_SIGNED_IN_WORDS])
   }
 
@@ -241,7 +281,7 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
     handler.accepts(ask, values, answeredBy)
     await settle(sessionId, askId, values, standing)
     try {
-      await handler.deliver({ sessionId, ask, values, answeredBy })
+      await handler.deliver({ sessionId, ask, values, by: standing })
     } catch (error) {
       await record(sessionId, askId, { kind: "failed", detail: error instanceof Error ? error.message : String(error) })
       throw error
@@ -255,9 +295,9 @@ export const createSessionAsks = (options: SessionAsksOptions): SessionAsks => {
       const { ask: stored, values } = draftableAnswer(session, draft.ask, draft.values)
       const ask = await unfold(stored)
       const answered = await fold(sessionId, { ...stored, answer: { at, by: PERSON, values, delivery: { kind: "delivered", at } } })
-      return { ask: stored.id, body: askAnswerBody(ask, values, null), answered }
+      return { ask: stored.id, body: askAnswerBody(ask, values, PERSON), answered }
     }))
   }
 
-  return { raise, askAsAgent, answer, close, withdraw, prepare, redraw: (sessionId) => options.redraw(sessionId, false) }
+  return { raise, askAsAgent, answer, close, withdraw, closeBy, prepare, redraw: (sessionId) => options.redraw(sessionId, false) }
 }

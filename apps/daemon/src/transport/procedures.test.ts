@@ -3091,20 +3091,25 @@ test("sessions.ask is the agent's own: its id input is ignored, and the person a
   expect(sessionOf(first).mail!.messages).toHaveLength(1)
 })
 
-test("sessions.withdrawAsk withdraws the calling agent's own ask, refuses another session's, and is no verb of the person's", async () => {
-  const { writer, procedures } = await openWorld()
+test("sessions.withdrawAsk closes the calling agent's own ask or another session's, passes on an answer given elsewhere, and is no verb of the person's", async () => {
+  const { writer, procedures, sessions } = await openWorld()
+  sessions.wireConversations({ canSteer: () => false } as never)
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const first = await spawn("First")
   const other = await spawn("Other")
   const sessionOf = (id: string) => writer.current().stations[0]!.sessions.find((session) => session.id === id)!
   const as = (id: string) => ({ caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: sessionOf(id).token } })
-  const asked = await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }
-  await expect(procedures["sessions.withdrawAsk"]!({ ask: asked.ask, why: "no longer needed" }, as(other))).rejects.toThrow("That question is no longer open.")
-  await expect(procedures["sessions.withdrawAsk"]!({ id: first, ask: asked.ask, why: "no longer needed" })).rejects.toThrow("Only the one who asked withdraws a question.")
-  expect(sessionOf(first).asks[0]!.answer).toBeNull()
-  await procedures["sessions.withdrawAsk"]!({ ask: asked.ask, why: "no longer needed: settled" }, as(first))
+  const ask = async () => (await procedures["sessions.ask"]!({ context: "c", questions: [{ question: "Q?", options: [] }], waits: true }, as(first)) as { ask: string }).ask
+  const own = await ask()
+  const stale = await ask()
+  await expect(procedures["sessions.withdrawAsk"]!({ id: first, ask: own, why: "no longer needed" })).rejects.toThrow("Only an agent closes a question through sessions.withdrawAsk; the person dismisses it on Questions.")
+  expect(sessionOf(first).asks.every((held) => held.answer === null)).toBe(true)
+  await procedures["sessions.withdrawAsk"]!({ ask: own, why: "no longer needed: settled" }, as(first))
   expect(sessionOf(first).asks[0]!.answer).toMatchObject({ by: { kind: "asker" }, values: ["no longer needed: settled"] })
   expect(sessionOf(first).mail?.messages ?? []).toEqual([])
+  await procedures["sessions.withdrawAsk"]!({ ask: stale, why: "Brian said B in chat", answeredElsewhere: "B" }, as(other))
+  expect(sessionOf(first).asks[1]!.answer).toMatchObject({ by: { kind: "closed", closedBy: { sessionId: other, callsign: sessionOf(other).callsign }, elsewhere: true }, values: ["B"] })
+  expect(sessionOf(first).mail!.messages.map((message) => message.body)).toEqual([expect.stringContaining(`1. Q? → B\nAnswered elsewhere; ${sessionOf(other).callsign} passed it on.`)])
 })
 
 test("sessions.openAsks lists this daemon's open questions by session for the person alone; an answered one leaves the list", async () => {
