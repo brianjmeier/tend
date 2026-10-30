@@ -34,17 +34,26 @@ fn system(frame: &Map<String, Value>) -> Vec<ProgramEvent> {
     match text(frame, "subtype") {
         Some("init") => text(frame, "session_id").map(|id| ProgramEvent::Resumable(ResumeToken(id.to_owned()))).into_iter().collect(),
         Some("status") if text(frame, "status") == Some("compacting") => vec![ProgramEvent::Compacting],
+        Some("status") if text(frame, "compact_result") == Some("failed") => vec![ProgramEvent::CompactionFailed],
         Some("compact_boundary") => vec![ProgramEvent::SessionReset],
+        Some("task_notification") => reported(frame).into_iter().collect(),
         _ => Vec::new(),
     }
 }
 
+/// An agent's report closes its item; a background agent's comes after its turn ends.
+fn reported(frame: &Map<String, Value>) -> Option<ProgramEvent> {
+    let item = ItemRef(text(frame, "tool_use_id")?.to_owned());
+    Some(ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done })
+}
+
 /// The person's words echoed back as the program reads them start its turn; a tool's result closes
-/// the item that called it.
+/// the item that called it, except an agent's (`agentId`), which its report closes.
 fn user(frame: &Map<String, Value>) -> Vec<ProgramEvent> {
     let content = frame.get("message").and_then(|message| message.get("content"));
     let blocks = content.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    let results: Vec<ProgramEvent> = blocks.iter().filter_map(tool_result).collect();
+    let agent = frame.get("tool_use_result").and_then(|result| result.get("agentId")).is_some();
+    let results: Vec<ProgramEvent> = if agent { Vec::new() } else { blocks.iter().filter_map(tool_result).collect() };
     let echoed = frame.get("isReplay").and_then(Value::as_bool) == Some(true);
     if results.is_empty() && echoed { vec![ProgramEvent::TurnStarted] } else { results }
 }

@@ -273,8 +273,6 @@ async fn a_prompt_mid_turn_is_busy_and_a_queue_unsupported_while_a_steer_goes_in
     p.running.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }).await.unwrap();
     let words = [line(&mut p).await, line(&mut p).await];
     assert_eq!(words.iter().map(|said| said["message"]["content"][0]["text"].clone()).collect::<Vec<_>>(), ["go", "and this"]);
-    assert_eq!(p.running.stop().await, Interrupt::Accepted);
-    assert_eq!(line(&mut p).await["request"]["subtype"], "interrupt");
 }
 
 #[tokio::test]

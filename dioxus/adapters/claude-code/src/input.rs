@@ -35,7 +35,7 @@ impl Input {
     }
 
     /// Queues `message` as one line at once; the future answers once it is written.
-    pub(crate) fn send(&self, message: &Value) -> impl Future<Output = io::Result<()>> + Send + 'static {
+    pub(crate) fn send(&self, message: &Value) -> impl Future<Output = io::Result<()>> + Send + use<> {
         let (written, heard) = oneshot::channel();
         let queued = self.0.unbounded_send((format!("{message}\n"), written));
         async move {
