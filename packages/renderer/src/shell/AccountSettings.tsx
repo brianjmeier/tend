@@ -8,6 +8,7 @@ import type { AgentAccountRow, AgentSignInStarted, AgentSignInStatus } from "../
 import type { TendAgentsPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { useTimers } from "../../../kit/src/clock"
+import { freesAtWordsOf, limitKindWordsOf } from "../../../kit/src/usage-limit"
 import { useNow, useViewerZone } from "./clock"
 import { freeAgainWords } from "./free-again"
 
@@ -40,10 +41,11 @@ type DailyReset = NonNullable<AgentAccountRow["availability"]>[number]
 const dailyResetOf = (account: AgentAccountRow): DailyReset | undefined =>
   account.availability?.find((rule) => rule.window === BUDGET_WINDOW)
 
-const exhaustedWordsOf = (exhausted: NonNullable<AgentAccountRow["exhausted"]>, now: number, zone: string): string =>
-  exhausted.window === SIGNED_OUT_WINDOW
-    ? `Signed out · ${freeAgainWords({ until: null, waitsFor: "sign-in" }, now, zone)}`
-    : `Limit reached · ${freeAgainWords({ until: exhausted.until }, now, zone)}`
+const exhaustedWordsOf = (exhausted: NonNullable<AgentAccountRow["exhausted"]>, now: number, zone: string): string => {
+  if (exhausted.window === SIGNED_OUT_WINDOW) return `Signed out · ${freeAgainWords({ until: null, waitsFor: "sign-in" }, now, zone)}`
+  const frees = exhausted.until === null ? "checking until it answers" : freesAtWordsOf(exhausted.until, now, zone)
+  return [limitKindWordsOf(exhausted), frees, exhausted.reason ?? ""].filter((words) => words !== "").join(" · ")
+}
 
 const credentialWordsOf = (program: string): string => (credentialKindOf(program) === "tag" ? "key tag" : "account")
 

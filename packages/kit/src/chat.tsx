@@ -612,7 +612,7 @@ function LevelFact({ level, label, className }: { readonly level: string; readon
 export function ComposerFooter({ phone, bare, model, level, facts = [], state, word, modelOpen, modelInProvider, levelOpen, modelLabel, levelLabel, provider, usage, onModel, onLevel }: ComposerFooterProps) {
   if (phone) return <>
         {bare ? <div className="h-2" /> : (
-        <div className="relative flex h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
+        <div className="relative flex min-h-[34px] items-center gap-[6px] px-1 text-meta text-faint" data-print-line="">
           {
 }
           {provider}

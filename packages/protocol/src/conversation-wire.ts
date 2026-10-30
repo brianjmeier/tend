@@ -16,6 +16,7 @@ import type {
   ProgramSetting,
   UploadedFile,
   UsageLimit,
+  UsageLimitMeanwhile,
 } from "../../tend/src/index"
 import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
 import type { CommentBoard, LetterComment } from "./board-comment-letters"
@@ -464,7 +465,7 @@ export const decodeQueued = (value: unknown, where: string, refuse: Refuse): Con
 
 export const decodeUsageLimit = (value: unknown, where: string, refuse: Refuse): UsageLimit => {
   const record = expectRecord(value, where, refuse)
-  expectKeys(record, ["window", "exhausted", "detail"], ["resetsAt", "utilization"], where, refuse)
+  expectKeys(record, ["window", "exhausted", "detail"], ["resetsAt", "utilization", "kind", "reason", "account", "meanwhile"], where, refuse)
   const resetsAt = optionalString(record, "resetsAt", where, refuse)
   if (resetsAt !== undefined && Number.isNaN(Date.parse(resetsAt))) refuse(`${where}.resetsAt must be a date`)
   const utilization = record.utilization
@@ -476,7 +477,23 @@ export const decodeUsageLimit = (value: unknown, where: string, refuse: Refuse):
     ...(isUtilizationRead ? { utilization } : {}),
     exhausted: expectBoolean(record.exhausted, `${where}.exhausted`, refuse),
     detail: expectString(record.detail, `${where}.detail`, refuse),
+    ...spread("kind", optionalString(record, "kind", where, refuse)),
+    ...spread("reason", optionalString(record, "reason", where, refuse)),
+    ...spread("account", optionalString(record, "account", where, refuse)),
+    ...spread("meanwhile", Object.hasOwn(record, "meanwhile") ? decodeMeanwhile(record.meanwhile, `${where}.meanwhile`, refuse) : undefined),
   }
+}
+
+const decodeMeanwhile = (value: unknown, where: string, refuse: Refuse): UsageLimitMeanwhile => {
+  const record = expectRecord(value, where, refuse)
+  const kind = expectOneOf(record.kind, ["held", "moved"] as const, `${where}.kind`, refuse)
+  if (kind === "moved") {
+    expectKeys(record, ["kind", "to"], [], where, refuse)
+    return { kind, to: expectNonEmptyString(record.to, `${where}.to`, refuse) }
+  }
+  expectKeys(record, ["kind", "until"], [], where, refuse)
+  if (record.until !== null && (typeof record.until !== "string" || Number.isNaN(Date.parse(record.until)))) refuse(`${where}.until must be a date or null`)
+  return { kind, until: record.until as string | null }
 }
 
 export const decodeConversationProgress = (value: unknown, where: string, refuse: Refuse): ConversationProgressEvent => {

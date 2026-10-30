@@ -30,7 +30,12 @@ export class SignInStillChecking extends Error {
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
 export const CHECKING_START_OVER_MS = 20 * 1000
 
-export type Exhaustion = { readonly window: string; readonly until: string | null }
+export type Exhaustion = { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
+
+const limitWordsOf = (marked: Pick<Exhaustion, "kind" | "reason">): Pick<Exhaustion, "kind" | "reason"> => ({
+  ...(marked.kind === undefined ? {} : { kind: marked.kind }),
+  ...(marked.reason === undefined ? {} : { reason: marked.reason }),
+})
 
 export type AccountRecord = {
   readonly program: AccountProgramId
@@ -157,12 +162,15 @@ const isAccountRecord = (value: unknown): value is AccountRecord =>
 
 const recordOf = (record: AccountRecord): AccountRecord => ({ ...record, availability: record.availability ?? [] })
 
-type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null }
+type WrittenMark = { readonly program: string; readonly credential: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
+
+const isWordOrAbsent = (value: unknown): boolean => value === undefined || typeof value === "string"
 
 const isMarkBody = (value: Record<string, unknown>): boolean =>
   typeof value.program === "string" &&
   typeof value.window === "string" &&
-  (value.until === null || typeof value.until === "string" && !Number.isNaN(Date.parse(value.until)))
+  (value.until === null || typeof value.until === "string" && !Number.isNaN(Date.parse(value.until))) &&
+  isWordOrAbsent(value.kind) && isWordOrAbsent(value.reason)
 
 const isWrittenMark = (value: unknown): value is WrittenMark =>
   isRecord(value) && isMarkBody(value) && typeof value.credential === "string"
@@ -174,11 +182,11 @@ const isProviderMark = (mark: ExhaustionEntry): boolean => mark.program === "pi"
 
 const entryOf = (mark: WrittenMark | ExhaustionEntry): ExhaustionEntry =>
   "credential" in mark
-    ? { program: mark.program, account: mark.credential, window: mark.window, until: mark.until }
+    ? { program: mark.program, account: mark.credential, window: mark.window, until: mark.until, ...limitWordsOf(mark) }
     : mark
 
 const writtenOf = (entry: ExhaustionEntry): WrittenMark =>
-  ({ program: entry.program, credential: entry.account, window: entry.window, until: entry.until })
+  ({ program: entry.program, credential: entry.account, window: entry.window, until: entry.until, ...limitWordsOf(entry) })
 
 const decodeRegistry = (text: string, path: string): RegistryFile => {
   const parsed: unknown = JSON.parse(text)
@@ -361,7 +369,7 @@ export const openAgentAccounts = async (options: {
   const rowOf = async (kind: ProgramAccounts, name: string, at: Date): Promise<AccountRow> => {
     const row = { program: kind.program, name, state: await stateOf(kind, name), availability: availabilityOf(kind.program, name) }
     const entry = exhaustedEntry(kind.program, name, at)
-    return entry === undefined ? row : { ...row, exhausted: { window: entry.window, until: entry.until } }
+    return entry === undefined ? row : { ...row, exhausted: { window: entry.window, until: entry.until, ...limitWordsOf(entry) } }
   }
 
   const createShadowHome = async (kind: HomeAccounts, home: string): Promise<void> => {
@@ -449,7 +457,7 @@ export const openAgentAccounts = async (options: {
       if (marked.until !== null && Number.isNaN(Date.parse(marked.until))) speakably(`${JSON.stringify(marked.until)} is not a time.`)
       const name = account ?? OWN_ACCOUNT
       const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name && entry.window === marked.window))
-      exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until }]
+      exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until, ...limitWordsOf(marked) }]
       await commit({})
     })
 

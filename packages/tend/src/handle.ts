@@ -688,7 +688,19 @@ export const RATE_LIMITED_WINDOW = "rate_limited"
 /** A usage limit the program reported in its own structured frames: the
  *  window it names, when that window resets (ISO 8601), how much of it is
  *  used (0 to 1), and whether the program refuses turns until then. */
-export type UsageLimit = { readonly window: string; readonly resetsAt?: string; readonly utilization?: number; readonly exhausted: boolean; readonly detail: string }
+export type UsageLimitMeanwhile = { readonly kind: "held"; readonly until: string | null } | { readonly kind: "moved"; readonly to: string }
+
+export type UsageLimit = {
+  readonly window: string
+  readonly resetsAt?: string
+  readonly utilization?: number
+  readonly exhausted: boolean
+  readonly detail: string
+  readonly kind?: string
+  readonly reason?: string
+  readonly account?: string
+  readonly meanwhile?: UsageLimitMeanwhile
+}
 
 /** A turn the model's provider refused to finish, as the program reported
  *  it in its own structured frames. */

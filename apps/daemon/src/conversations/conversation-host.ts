@@ -140,7 +140,7 @@ import { agentInfoOf } from "./program-palette"
 import { activityStampAfter } from "./activity-stamp"
 import { createProgramStatusReader, missingProgramSentence, programAvailability, resolveExecutable, type ProgramStatusRun } from "./program-availability"
 import { createVersionProbeRunner } from "../stations/program-preflight-runner"
-import { clipGlanceLine, textOfItem } from "./conversation-state"
+import { clipGlanceLine, textOfItem, withLimitStanding } from "./conversation-state"
 import { deliveryPlanOf, firstTurnOf, type DeliveryPlan } from "./message-delivery"
 import { isLongMessage, longMessageFile } from "../../../../packages/protocol/src/long-message"
 import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
@@ -1021,7 +1021,7 @@ export type SignedOutNotice = {
 
 export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
-    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
+    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }): Promise<void>
     clearExhausted(program: string, account: string | undefined): Promise<void>
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
     availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
@@ -4939,9 +4939,17 @@ export const createConversationHost = (options: {
   }
 
   const commitMark = async (agentPolicy: ConversationPolicy, id: string, mark: Mark): Promise<void> => {
-    await agentPolicy.accounts.markExhausted(mark.program, mark.account, { window: mark.window, until: mark.until })
+    const { program, account, ...exhaustion } = mark
+    await agentPolicy.accounts.markExhausted(program, account, exhaustion)
       .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     probes?.wake()
+  }
+
+  const standLimit = (entry: Running, standing: Pick<UsageLimit, "account" | "meanwhile">): void => {
+    const state = withLimitStanding(entry.state, standing)
+    if (state === entry.state) return
+    entry.state = state
+    broadcast(entry.sessionId, { type: "snapshot", state })
   }
 
   const moveOnLimit = async (agentPolicy: ConversationPolicy, entry: Running, limit: UsageLimit, isTurnRefused: boolean): Promise<void> => {
@@ -4969,6 +4977,7 @@ export const createConversationHost = (options: {
     }
     if (decision.kind === "hold") {
       entry.heldForAgent = { limit, failedPrompt: heldPrompt, until: decision.until === null ? null : new Date(decision.until).toISOString() }
+      standLimit(entry, { account: accountWordsOf(current.account), meanwhile: { kind: "held", until: entry.heldForAgent.until } })
       armRouting()
       noteOn(id, heldNoteOf(label, limit))
       writeSummaryReported(entry)
@@ -4976,6 +4985,7 @@ export const createConversationHost = (options: {
       return
     }
     if (decision.kind === "stay" || ladder === undefined) {
+      standLimit(entry, { account: accountWordsOf(current.account) })
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
       raiseSignIn({ waits: true })
       return
@@ -5004,6 +5014,7 @@ export const createConversationHost = (options: {
     armRouting()
     const rung = agentPolicy.programOf(found.stationId, target.program)
     const next = limitLabelOf(rung?.label ?? target.program, target, SIGNED_OUT_WINDOW)
+    if (hasStood) standLimit(entry, { account: accountWordsOf(current.account), meanwhile: { kind: "moved", to: next } })
     raiseSignIn(hasStood ? { waits: false, assumption: `Work goes on with ${next}.` } : { waits: true })
   }
 

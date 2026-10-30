@@ -19,6 +19,7 @@ import { CONTENT_FILTERED, SIGNED_OUT_WINDOW } from "./handle"
 import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
+import { limitWordsOf } from "./limit-words"
 import { CLAUDE_CODE_MODE } from "./agent-guidance"
 import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, partialJsonOf, tokensOf, toolBodyWith, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 import type { CodeModeRun, CountedCall } from "../../protocol/src/code-mode-run"
@@ -418,6 +419,7 @@ export type ClaudeMemo = {
   readonly compacted: boolean
   readonly statusLine: string | null
   readonly tasks: readonly string[]
+  readonly spent?: UsageLimit
   readonly facts: {
     readonly sessionId?: string
     readonly cwd?: string
@@ -977,6 +979,11 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
     const text = textOf(message.content) || stringOf(frame.error) || "Claude Code reported an error."
     events.push({ kind: "item", item: { role: "note", parts: [{ kind: "note", text, note: "system" }], ...at(frame), detail: frame }, ...cursorOf(frame) })
     if (frame.error === "authentication_failed") events.push({ kind: "limit", limit: signedOutLimitOf(text), isTurnRefused: true })
+    if (frame.error === "rate_limit") {
+      const spent = { ...(next.spent ?? UNNAMED_SPENT_LIMIT), ...limitWordsOf(text) }
+      events.push({ kind: "limit", limit: spent, isTurnRefused: true })
+      next = { ...next, spent }
+    }
     return { events, memo: next }
   }
   const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []
@@ -1025,8 +1032,9 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
     }
   }
   const cost = numberOf(frame.total_cost_usd)
+  const { spent: _spent, ...rest } = memo
   const next: ClaudeMemo = {
-    ...memo,
+    ...rest,
     status: "idle",
     busy: undefined,
     parts: {},
@@ -1043,18 +1051,24 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
   return { events, memo: next }
 }
 
+const UNNAMED_SPENT_LIMIT: UsageLimit = usageLimitOf("Claude Code", UNNAMED_LIMIT_WINDOW, { resetsAtSeconds: undefined, utilization: undefined, exhausted: true })
+
+const providerWordsOf = (limit: UsageLimit | undefined): Pick<UsageLimit, "kind" | "reason"> => ({
+  ...(limit?.kind === undefined ? {} : { kind: limit.kind }),
+  ...(limit?.reason === undefined ? {} : { reason: limit.reason }),
+})
+
 const EXHAUSTED_BY_LIMIT_STATUS = new Map<unknown, boolean>([["allowed_warning", false], ["rejected", true]])
 
 const decodeRateLimit = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold => {
   const info = isRecord(frame.rate_limit_info) ? frame.rate_limit_info : {}
   const exhausted = EXHAUSTED_BY_LIMIT_STATUS.get(info.status)
   if (exhausted === undefined) return nothing(memo)
-  const limit = usageLimitOf("Claude Code", stringOf(info.rateLimitType) ?? UNNAMED_LIMIT_WINDOW, {
-    resetsAtSeconds: numberOf(info.resetsAt),
-    utilization: numberOf(info.utilization),
-    exhausted,
-  })
-  return { events: [{ kind: "limit", limit, ...(exhausted ? { isTurnRefused: true } : {}) }], memo }
+  const window = stringOf(info.rateLimitType) ?? UNNAMED_LIMIT_WINDOW
+  const facts = { resetsAtSeconds: numberOf(info.resetsAt), utilization: numberOf(info.utilization), exhausted }
+  if (!exhausted) return { events: [{ kind: "limit", limit: usageLimitOf("Claude Code", window, facts) }], memo }
+  const spent = { ...usageLimitOf("Claude Code", window, facts), ...providerWordsOf(memo.spent) }
+  return { events: [{ kind: "limit", limit: spent, isTurnRefused: true }], memo: { ...memo, spent } }
 }
 
 const refusal = (requestId: string, error: string): Record<string, unknown> =>

@@ -24,6 +24,7 @@ import type {
 } from "./index"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { limitWordsOf } from "./limit-words"
 
 const catalogText = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
@@ -1141,6 +1142,7 @@ const exhaustionOf = (memo: CodexMemo, turn: Record<string, unknown>): UsageLimi
     ...(standing.resetsAt === undefined ? {} : { resetsAt: standing.resetsAt }),
     exhausted: true,
     detail: stringOf(error.message) ?? limitReachedDetailOf("Codex", standing.window),
+    ...limitWordsOf(stringOf(error.message) ?? ""),
   }
 }
 

@@ -991,16 +991,16 @@ describe("a turn Pi's provider account refuses names why it left", () => {
     expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
     expect(turn.events.find(event => event.kind === "limit")).toEqual({
       kind: "limit",
-      limit: { window: "budget", exhausted: true, detail: "Pi's budget limit is reached." },
+      limit: { window: "budget", exhausted: true, detail: "Pi's budget limit is reached.", reason: "Budget has been exceeded" },
       isTurnRefused: true,
     })
-    expect(limitOf(USER_BUDGET_SPENT)).toEqual(turn.events.find(event => event.kind === "limit"))
+    expect(limitOf(USER_BUDGET_SPENT)).toEqual({ kind: "limit", limit: { window: "budget", exhausted: true, detail: "Pi's budget limit is reached.", reason: "ExceededBudget: User=brian over budget" }, isTurnRefused: true })
   })
 
   test("any other 429 is rate-limited, not a spent budget", () => {
     expect(limitOf("429: rate limited")).toEqual({
       kind: "limit",
-      limit: { window: "rate_limited", exhausted: true, detail: "Pi's provider is rate limiting it." },
+      limit: { window: "rate_limited", exhausted: true, detail: "Pi's provider is rate limiting it.", reason: "rate limited" },
       isTurnRefused: true,
     })
   })

@@ -23,6 +23,7 @@ export const isFreeformOption = (option: string): boolean =>
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
 import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBodyWith, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { providerReasonOf } from "./limit-words"
 import { countedCallsOf, type CodeModeRun } from "../../protocol/src/code-mode-run"
 import { PI_CODE_MODE } from "./agent-guidance"
 import { MODEL_LISTING_STATUS_KEY, modelListingOf, type ModelListingReport } from "../../protocol/src/model-listing"
@@ -277,6 +278,7 @@ export type PiMemo = {
   }
   readonly isPromptDeclared: boolean
   readonly refusedBy: AccountRefusal
+  readonly refusedSaying: string
   readonly isContentFiltered: boolean
 }
 
@@ -292,6 +294,7 @@ export const PI_MEMO0: PiMemo = Object.freeze({
   facts: {},
   isPromptDeclared: false,
   refusedBy: "none",
+  refusedSaying: "",
   isContentFiltered: false,
 })
 
@@ -945,7 +948,19 @@ const LEFT_BY: Readonly<Record<Exclude<AccountRefusal, "none">, ConversationEven
   "signed-out": { kind: "limit", limit: { ...usageLimitOf("Pi", SIGNED_OUT_WINDOW, SPENT_LIMIT), detail: "Pi is signed out." }, isTurnRefused: true },
 })
 
-const leftByOf = (refusal: AccountRefusal): readonly ConversationEvent[] => refusal === "none" ? [] : [LEFT_BY[refusal]]
+const PROVIDER_MESSAGE = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/
+
+const refusedSayingOf = (message: Record<string, unknown>): string => {
+  const error = message.stopReason === "error" ? stringOf(message.errorMessage) ?? "" : ""
+  return PROVIDER_MESSAGE.exec(error)?.[1] ?? error.replace(/^\d{3}:?\s*/, "")
+}
+
+const leftByOf = (refusal: AccountRefusal, saying: string): readonly ConversationEvent[] => {
+  if (refusal === "none") return []
+  const left = LEFT_BY[refusal]
+  const reason = refusal === "signed-out" ? undefined : providerReasonOf(saying)
+  return left.kind !== "limit" || reason === undefined ? [left] : [{ ...left, limit: { ...left.limit, reason } }]
+}
 
 const decode: ChildTransport["decode"] = (frame, previous) => {
   const memo = memoOf(previous)
@@ -954,13 +969,13 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
     case "response":
       return decodeResponse(memo, frame)
     case "agent_start": {
-      const next: PiMemo = { ...memo, status: "running", refusedBy: "none", isContentFiltered: false }
+      const next: PiMemo = { ...memo, status: "running", refusedBy: "none", refusedSaying: "", isContentFiltered: false }
       return { events: [statusEvent(next)], memo: next }
     }
     case "agent_settled": {
       const closed = closeDialogs({ events: [], memo }, Object.keys(memo.dialogs))
-      const next: PiMemo = { ...closed.memo, status: "idle", tools: [], ended: {}, parts: {}, refusedBy: "none", isContentFiltered: false }
-      const refused = [...leftByOf(memo.refusedBy), ...(memo.isContentFiltered === true ? [REFUSED_TURN] : [])]
+      const next: PiMemo = { ...closed.memo, status: "idle", tools: [], ended: {}, parts: {}, refusedBy: "none", refusedSaying: "", isContentFiltered: false }
+      const refused = [...leftByOf(memo.refusedBy, memo.refusedSaying), ...(memo.isContentFiltered === true ? [REFUSED_TURN] : [])]
       return { events: [...closed.events, statusEvent(next), ...refused, { kind: "settled" }], memo: next }
     }
     case "compaction_start": {
@@ -979,7 +994,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
       if (isSystemMessage(frame.message) && !memo.isPromptDeclared) return { events: [], memo: { ...memo, isPromptDeclared: true } }
       const item = itemOfMessage(frame.message, memo.ended)
       const next = isRecord(frame.message) && frame.message.role === "assistant"
-        ? { ...memo, parts: {}, refusedBy: accountRefusalOf(frame.message), isContentFiltered: isContentFiltered(frame.message) }
+        ? { ...memo, parts: {}, refusedBy: accountRefusalOf(frame.message), refusedSaying: refusedSayingOf(frame.message), isContentFiltered: isContentFiltered(frame.message) }
         : memo
       return { events: item === undefined ? [] : [{ kind: "item", item }], memo: next }
     }

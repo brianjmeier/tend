@@ -378,6 +378,24 @@ describe("the exhaustion ledger", () => {
     ])
   })
 
+  test("keeps the kind of limit and the provider's reason across a restart and shows them on the row; a mark written without them still loads", async () => {
+    const at = Date.parse("2026-10-30T10:11:00Z")
+    const clock: Pick<Clock, "now"> = { now: () => at }
+    await writeFile(join(stateDirectory, "accounts-v1.json"), JSON.stringify({
+      accounts: [{ program: "claude-code", name: "work", addedAt: "2026-10-01T00:00:00.000Z" }],
+      exhaustion: [{ program: "codex", credential: "own", window: "seven_day", until: "2026-11-02T00:00:00Z" }],
+    }))
+    const accounts = await open({ clock })
+    await accounts.markExhausted("claude-code", "work", { window: "five_hour", until: "2026-10-30T11:20:00Z", kind: "individual spend limit", reason: "You've hit your individual spend limit" })
+
+    const reopened = await open({ clock })
+
+    expect((await reopened.list()).find((row) => row.name === "work")?.exhausted).toEqual({
+      window: "five_hour", until: "2026-10-30T11:20:00Z", kind: "individual spend limit", reason: "You've hit your individual spend limit",
+    })
+    expect((await reopened.list()).find((row) => row.program === "codex")?.exhausted).toEqual({ window: "seven_day", until: "2026-11-02T00:00:00Z" })
+  })
+
   test("refuses an exhaustion without a readable reset time", async () => {
     const accounts = await open()
 

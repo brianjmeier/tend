@@ -12,6 +12,7 @@ import {
   withEffortSetting,
   withExit,
   withItems,
+  withLimitStanding,
   withRequestAnswered,
   withRest,
   withStop,
@@ -460,5 +461,16 @@ describe("the exit", () => {
     expect(rested).toMatchObject({ status: "exited", busy: null, pendingRequests: [], exit: null })
     expect(rested.revision).toBe(waiting.revision + 1)
     expect(summarizeConversation(rested)).toMatchObject({ status: "exited", pendingRequests: 0 })
+  })
+})
+
+describe("a spent limit's standing", () => {
+  test("names the account and what Tend did on a spent limit, and leaves a warning as heard", () => {
+    const spent = fold([{ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "spent", reason: "You've hit your individual spend limit" } }])
+    const stood = withLimitStanding(spent, { account: "work", meanwhile: { kind: "held", until: "2026-10-30T11:20:00Z" } })
+    expect(stood.limit).toEqual({ window: "five_hour", exhausted: true, detail: "spent", reason: "You've hit your individual spend limit", account: "work", meanwhile: { kind: "held", until: "2026-10-30T11:20:00Z" } })
+    expect(stood.revision).toBe(spent.revision + 1)
+    const warned = fold([{ kind: "limit", limit: { window: "five_hour", exhausted: false, utilization: 0.9, detail: "warned" } }])
+    expect(withLimitStanding(warned, { account: "work" })).toBe(warned)
   })
 })

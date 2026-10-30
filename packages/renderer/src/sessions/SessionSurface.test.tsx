@@ -3364,12 +3364,16 @@ describe("a program's settings wear its own labels (A21)", () => {
     await waitFor(() => expect(configured).toEqual([{ setting: "model", value: "litellm/moonshot/us/kimi-k3" }]))
   })
 
-  test("the print line shows an exhausted limit's window and reset wait, a warning's share quietly, and nothing without one", async () => {
-    const exhausted = { window: "five_hour", resetsAt: surfaceIso(2 * HOUR + 10 * MINUTE), utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
+  test("the print line shows an exhausted limit's account, kind, reset and reason, a warning's share quietly, and nothing without one", async () => {
+    const exhausted = {
+      window: "five_hour", resetsAt: surfaceIso(2 * HOUR + 10 * MINUTE), utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached.",
+      kind: "individual spend limit", reason: "You've hit your individual spend limit", account: "work", meanwhile: { kind: "moved" as const, to: "Codex (personal)" },
+    }
     const { view } = mount({ status: "idle", items: [], limit: exhausted })
     await ready(view)
     const line = () => view.container.querySelector("[data-print-line]")!
-    await waitFor(() => expect(line().textContent).toContain("five-hour limit reached · resets in 2h"))
+    await waitFor(() => expect(line().textContent).toMatch(/work · individual spend limit · frees .*\d{2}:\d{2}/))
+    expect(line().textContent).toContain("You've hit your individual spend limit · moved to Codex (personal)")
     cleanup()
 
     const warned = mount({ status: "idle", items: [], limit: { window: "7_day", utilization: 0.82, exhausted: false, detail: "Codex's 7_day limit is 82% used." } }).view

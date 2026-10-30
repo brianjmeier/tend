@@ -298,6 +298,23 @@ describe("a rate_limit_event is a usage limit", () => {
     expect(of(transport.decode(frame("server_error"), CLAUDE_MEMO0).events, "limit")).toEqual([])
   })
 
+  test("the provider's rate_limit words name the kind of limit and its reason, kept on the limit the turn already reported", () => {
+    const spent = { type: "assistant", error: "rate_limit", is_api_error_message: true, message: { role: "assistant", content: [{ type: "text", text: "You've hit your individual spend limit · run /usage-credits to ask your admin for a higher limit · your 5-hour limit resets 11:20am (UTC)" }] } }
+    const alone = of(transport.decode(spent, CLAUDE_MEMO0).events, "limit")
+    expect(alone).toEqual([{ kind: "limit", limit: {
+      window: "usage", exhausted: true, detail: "Claude Code's usage limit is reached.",
+      kind: "individual spend limit", reason: "You've hit your individual spend limit",
+    }, isTurnRefused: true }])
+    const after = transport.decode(spent, transport.decode(CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED, CLAUDE_MEMO0).memo).events
+    expect(of(after, "limit")).toEqual([{ kind: "limit", limit: {
+      window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", utilization: 1, exhausted: true,
+      detail: "Claude Code's five_hour limit is reached.",
+      kind: "individual spend limit", reason: "You've hit your individual spend limit",
+    }, isTurnRefused: true }])
+    const before = transport.decode(CLAUDE_RATE_LIMIT_REJECTED_UNVERIFIED, transport.decode(spent, CLAUDE_MEMO0).memo).events
+    expect(of(before, "limit").map(event => [event.limit.window, event.limit.kind, event.limit.reason])).toEqual([["five_hour", "individual spend limit", "You've hit your individual spend limit"]])
+  })
+
   test("a limit naming no window or reset still reports what it states", () => {
     expect(of(transport.decode({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }, CLAUDE_MEMO0).events, "limit")).toEqual([
       { kind: "limit", limit: { window: "usage", exhausted: true, detail: "Claude Code's usage limit is reached." }, isTurnRefused: true },

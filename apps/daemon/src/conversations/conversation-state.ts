@@ -420,6 +420,10 @@ export const withRequestAnswered = (
   pendingRequests: state.pendingRequests.filter(ask => ask.requestId !== requestId),
 })
 
+/** The spent limit a conversation shows, with the account it spent and what Tend did about it; a limit not spent stays as heard. */
+export const withLimitStanding = (state: ConversationState, standing: Pick<UsageLimit, "account" | "meanwhile">): ConversationState =>
+  state.limit?.exhausted === true ? { ...state, revision: state.revision + 1, limit: { ...state.limit, ...standing } } : state
+
 export const withItems = (
   state: ConversationState,
   items: readonly ConversationRow[],

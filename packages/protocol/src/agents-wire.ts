@@ -8,7 +8,7 @@ import type { CredentialAvailability } from "../../tend/src/program-accounts"
 
 export type AgentAccountState = "own" | "tag" | "signed-in" | "signed-out" | "unknown"
 
-export type AgentExhaustion = { readonly window: string; readonly until: string | null }
+export type AgentExhaustion = { readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
 
 export type AgentAccountRow = {
   readonly program: string
@@ -170,7 +170,12 @@ const laddersOf = (value: unknown): Record<string, AgentLadder> =>
 
 const exhaustionOf = (value: unknown): AgentExhaustion => {
   const exhaustion = expectRecord(value, "exhausted")
-  return { window: expectString(exhaustion.window, "window"), until: expectNullableString(exhaustion.until, "until") }
+  return {
+    window: expectString(exhaustion.window, "window"),
+    until: expectNullableString(exhaustion.until, "until"),
+    ...optional(exhaustion, "kind", (kind) => expectString(kind, "kind")),
+    ...optional(exhaustion, "reason", (reason) => expectString(reason, "reason")),
+  }
 }
 
 const availabilityOf = (value: unknown): readonly CredentialAvailability[] =>

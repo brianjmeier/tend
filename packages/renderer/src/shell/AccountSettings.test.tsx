@@ -105,12 +105,21 @@ test("a spent key tag says when it is free again on a Buenos Aires person's cloc
     { program: "pi", name: "tend-prs", state: "tag", exhausted: { window: "signed_out", until: null } },
   ])
   const base = view.container.querySelector('[data-account-row="pi/tend-base"]') as HTMLElement
-  expect(within(base).getByText("Limit reached · free again at 21:00")).toBeDefined()
+  expect(within(base).getByText("budget · frees at 21:00")).toBeDefined()
   expect(within(base).getByRole("button", { name: "Resets daily 00:00 UTC" })).toBeDefined()
   const backup = view.container.querySelector('[data-account-row="pi/tend-backup"]') as HTMLElement
-  expect(within(backup).getByText("Limit reached · checking until it answers")).toBeDefined()
+  expect(within(backup).getByText("rate limit · checking until it answers")).toBeDefined()
   const prs = view.container.querySelector('[data-account-row="pi/tend-prs"]') as HTMLElement
   expect(within(prs).getByText("Signed out · until you sign in")).toBeDefined()
+})
+
+test("a spent account shows the kind of limit, when it frees and the provider's reason, in visible words", () => {
+  const { view } = settingsInBuenosAires([
+    { program: "claude-code", name: "own", state: "own" },
+    { program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-10-28T23:20:00.000Z", kind: "individual spend limit", reason: "You've hit your individual spend limit" } },
+  ])
+  const work = view.container.querySelector('[data-account-row="claude-code/work"]') as HTMLElement
+  expect(within(work).getByText("individual spend limit · frees at 20:20 · You've hit your individual spend limit")).toBeDefined()
 })
 
 test("a spent key tag offers Try it now, which probes it on its machine and shows a refusal", async () => {

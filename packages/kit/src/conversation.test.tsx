@@ -50,28 +50,31 @@ describe("public conversation presentation", () => {
     expect(view.getByText("12k · $0.03")).toBeDefined()
   })
 
-  test("an exhausted limit names its window and the wait until it resets, on either line", () => {
-    const now = Date.parse("2026-09-30T12:00:00Z")
-    const limit = { window: "five_hour", resetsAt: "2026-09-30T14:00:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached." }
+  test("an exhausted limit shows the account, the kind and when it frees, with the provider's reason and what Tend does below it, on either line", () => {
+    const now = Date.parse("2026-10-30T10:11:00Z")
+    const limit = {
+      window: "five_hour", resetsAt: "2026-10-30T11:20:00Z", utilization: 1, exhausted: true, detail: "Claude Code's five_hour limit is reached.",
+      kind: "individual spend limit", reason: "You've hit your individual spend limit", account: "work", meanwhile: { kind: "held" as const, until: "2026-10-30T11:20:00Z" },
+    }
     for (const phone of [false, true]) {
-      const view = render(<DefaultConversationFooter {...footer} phone={phone} usage={{ limit, now }} />)
-      const mark = view.getByText("five-hour limit reached · resets in 2h")
-      expect(mark.getAttribute("title")).toBe("Claude Code's five_hour limit is reached.")
+      const view = render(<DefaultConversationFooter {...footer} phone={phone} usage={{ limit, now, zone: "UTC" }} />)
+      expect(view.getByText("work · individual spend limit · frees at 11:20")).toBeDefined()
+      expect(view.getByText("You've hit your individual spend limit · held until then")).toBeDefined()
       cleanup()
     }
   })
 
   test("a signed-out agent reads as signed out, not as a limit", () => {
     const limit = { window: "signed_out", exhausted: true, detail: "Claude Code is signed out" }
-    const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0 }} />)
+    const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0, zone: "UTC" }} />)
     expect(view.getByText("Signed out").getAttribute("title")).toBe("Claude Code is signed out")
   })
 
   test("a warning reads quietly as the share used, and one with no share reads nothing", () => {
     const limit = { window: "seven_day", utilization: 0.82, exhausted: false, detail: "Claude Code's seven_day limit is 82% used." }
-    const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0 }} />)
+    const view = render(<DefaultConversationFooter {...footer} usage={{ limit, now: 0, zone: "UTC" }} />)
     expect(view.getByText("seven-day limit 82% used")).toBeDefined()
-    view.rerender(<DefaultConversationFooter {...footer} usage={{ limit: { window: "seven_day", exhausted: false, detail: "reported" }, now: 0 }} />)
+    view.rerender(<DefaultConversationFooter {...footer} usage={{ limit: { window: "seven_day", exhausted: false, detail: "reported" }, now: 0, zone: "UTC" }} />)
     expect(view.container.querySelector("[data-usage-limit]")).toBeNull()
   })
 

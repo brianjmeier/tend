@@ -60,7 +60,7 @@ export type Decision =
 
 export { ALLOW_EVERYTHING, allowed, ladderCrossing, refusalRouteOf, type Fence } from "./agent-fence"
 
-export type Mark = { readonly program: string; readonly account?: string; readonly window: string; readonly until: string | null }
+export type Mark = { readonly program: string; readonly account?: string; readonly window: string; readonly until: string | null; readonly kind?: string; readonly reason?: string }
 
 const STAY: Decision = Object.freeze({ kind: "stay" })
 
@@ -82,7 +82,14 @@ export const markLeft = (
 ): Mark => {
   const end = markEndOf(limit, nowMs, availability, isProbed)
   const until = end !== null && Date.parse(end) <= nowMs ? new Date(nowMs + RATE_LIMIT_HOLD_MS).toISOString() : end
-  return { program: route.program, ...(route.account === undefined ? {} : { account: route.account }), window: limit.window, until }
+  return {
+    program: route.program,
+    ...(route.account === undefined ? {} : { account: route.account }),
+    window: limit.window,
+    until,
+    ...(limit.kind === undefined ? {} : { kind: limit.kind }),
+    ...(limit.reason === undefined ? {} : { reason: limit.reason }),
+  }
 }
 
 /** Where a conversation runs next. A reason leaves for the first free rung
