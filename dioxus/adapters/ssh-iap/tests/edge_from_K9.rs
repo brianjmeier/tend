@@ -267,3 +267,173 @@ async fn a_client_that_sends_more_than_a_lane_name_is_dropped_without_waiting_fo
 
     assert!(dropped(&stranger).await, "a client sending past the longest lane name was kept");
 }
+
+// The link's credential (D10's Must keep, P7's last Must keep): `ends` hands D10's `serve` a lane
+// only once D10's check passes on the credential the near end carried; the lane name alone opens
+// nothing, and a peer that cannot prove it never holds up one that can. The near end carries the
+// credential over ssh's stdin, never on ssh's command line or in what it prints of its config.
+
+/// A client of the lane socket saying `said`, as a session's process of the same user could.
+async fn client_saying(at: &Path, said: &[u8]) -> UnixStream {
+    let mut client = UnixStream::connect(at).await.unwrap();
+    client.write_all(said).await.unwrap();
+    client
+}
+
+/// Waits (in task turns, no wall clock) until `ends` has armed a deadline on the world's timers.
+async fn deadline_armed(w: &FakeWorld) {
+    let mut turns = 0;
+    while w.clock.sleeping() == 0 {
+        assert!(turns < 10_000, "no deadline was set on the world's timers");
+        turns += 1;
+        tokio::task::yield_now().await;
+    }
+}
+
+fn lane_to(at: &Path) -> Vec<String> {
+    vec!["/bin/sh".to_owned(), "-c".to_owned(), format!("{{ printf '%s\\n' \"$0\"; exec cat; }} | exec nc -U {}", at.display())]
+}
+
+#[tokio::test]
+async fn a_lane_whose_credential_d10s_check_refuses_is_dropped_at_once_and_never_reaches_serve() {
+    let dir = owner_only_folder();
+    let at = dir.path().join("link.sock");
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
+    let impostor = client_saying(&at, b"control\nnot-the-links-credential\n").await;
+    let (mut ssh_in, from) = tokio::io::duplex(64);
+    ssh_in.write_all(PROOF).await.unwrap();
+    let (to, _ssh_out) = tokio::io::duplex(64);
+    let _handing = tokio::spawn({
+        let at = at.clone();
+        async move { hand_over(&at, Lane::Streams, from, to).await }
+    });
+
+    let (first, _there) = far.next().await.unwrap();
+
+    assert_eq!(first, Lane::Streams, "a lane that could not prove the link's credential reached serve");
+    assert!(dropped(&impostor).await, "a client with the wrong credential was kept until a deadline");
+}
+
+#[tokio::test]
+async fn a_lane_named_without_a_credential_opens_nothing_and_is_dropped_at_the_deadline() {
+    let w = FakeWorld::new();
+    let dir = owner_only_folder();
+    let at = dir.path().join("link.sock");
+    let mut far = ends(w.world.clone(), &at, proves).unwrap();
+    let named = client_saying(&at, b"control\n").await;
+    deadline_armed(&w).await;
+    let before = dropped(&named).await;
+    let handed_before = futures::FutureExt::now_or_never(far.next()).is_some();
+
+    w.clock.advance(Duration::from_secs(60));
+
+    assert!(!before, "a named client was dropped before its deadline");
+    assert!(!handed_before, "a lane name alone reached serve");
+    assert!(dropped(&named).await, "a client that named a lane but proved nothing was kept past its deadline");
+    assert!(futures::FutureExt::now_or_never(far.next()).is_none(), "a lane name alone reached serve at the deadline");
+}
+
+#[tokio::test]
+async fn a_credential_line_longer_than_any_the_pipe_sends_is_dropped_without_waiting_for_the_deadline() {
+    let dir = owner_only_folder();
+    let at = dir.path().join("link.sock");
+    let _far = ends(FakeWorld::new().world, &at, proves).unwrap();
+    let mut said = b"control\n".to_vec();
+    said.extend(std::iter::repeat_n(b'a', 4096));
+
+    let flooding = client_saying(&at, &said).await;
+
+    assert!(dropped(&flooding).await, "a client sending an endless credential was kept");
+}
+
+/// An `ssh` that appends the arguments it was run with to `args` beside itself, then runs the far
+/// end's command here.
+fn recording_ssh(dir: &Path) -> std::path::PathBuf {
+    let args = dir.join("args");
+    let body = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\n{}", args.display(), LOCAL_SSH.trim_start_matches("#!/bin/sh\n"));
+    script(dir, "ssh", &body)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pipe_carries_the_credential_on_ssh_stdin_never_on_its_command_line() {
+    let dir = owner_only_folder();
+    let at = dir.path().join("link.sock");
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
+    let ssh = recording_ssh(dir.path());
+    let p = pipe(
+        World::real(),
+        SshConfig { ssh, hosts: BTreeMap::from([(devbox(), "devbox.test".to_owned())]), remote: lane_to(&at), credential: CREDENTIAL.to_owned() },
+    );
+
+    let _home = p.open(&devbox(), Lane::Control).await.unwrap();
+    let (lane, _there) = far.next().await.unwrap();
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+
+    assert_eq!(lane, Lane::Control);
+    assert!(!args.is_empty(), "the stand-in ssh never ran");
+    assert!(!args.contains(CREDENTIAL), "the link's credential was on ssh's command line: {args}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_credential_at_the_longest_the_pipe_carries_is_one_the_far_ends_read_whole() {
+    let longest = "c".repeat(256);
+    let dir = owner_only_folder();
+    let at = dir.path().join("link.sock");
+    let expected = longest.clone();
+    let mut far = ends(FakeWorld::new().world, &at, move |said: &[u8]| said == expected.as_bytes()).unwrap();
+    let ssh = script(dir.path(), "ssh", LOCAL_SSH);
+    let p = pipe(World::real(), SshConfig { ssh, hosts: BTreeMap::from([(devbox(), "devbox.test".to_owned())]), remote: lane_to(&at), credential: longest });
+
+    let _home = p.open(&devbox(), Lane::Bulk).await.unwrap();
+    let (lane, _there) = far.next().await.unwrap();
+
+    assert_eq!(lane, Lane::Bulk);
+}
+
+#[tokio::test]
+async fn a_credential_the_far_ends_could_not_read_is_refused_before_ssh_runs() {
+    let dir = owner_only_folder();
+    let ran = dir.path().join("ran");
+    let ssh = script(dir.path(), "ssh", &format!("#!/bin/sh\ntouch '{}'\nexit 255\n", ran.display()));
+
+    for credential in [String::new(), "two\nlines".to_owned(), "c".repeat(257)] {
+        let hosts = BTreeMap::from([(devbox(), "devbox.test".to_owned())]);
+        let p = pipe(World::real(), SshConfig { ssh: ssh.clone(), hosts, remote: vec!["tend-daemon".to_owned(), "link".to_owned()], credential });
+
+        let opened = p.open(&devbox(), Lane::Control).await;
+
+        assert!(matches!(opened, Err(LinkFault::Refused(_))), "{:?}", opened.err());
+    }
+    assert!(!ran.exists(), "ssh ran with a credential the far end could not read");
+}
+
+#[tokio::test]
+async fn a_far_command_carrying_another_credential_ends_so_the_near_link_sees_its_lane_drop() {
+    let dir = owner_only_folder();
+    let at = dir.path().join("link.sock");
+    let mut far = ends(FakeWorld::new().world, &at, proves).unwrap();
+    let (mut ssh_in, from) = tokio::io::duplex(64);
+    ssh_in.write_all(b"a-stale-credential\n").await.unwrap();
+    let (to, mut ssh_out) = tokio::io::duplex(64);
+    let handing = tokio::spawn({
+        let at = at.clone();
+        async move { hand_over(&at, Lane::Control, from, to).await }
+    });
+
+    let mut out = Vec::new();
+    ssh_out.read_to_end(&mut out).await.unwrap();
+    handing.await.unwrap().ok();
+
+    assert!(out.is_empty(), "a lane that could not prove the credential carried bytes home: {out:?}");
+    assert!(futures::FutureExt::now_or_never(far.next()).is_none(), "a lane carrying another credential reached serve");
+    drop(ssh_in);
+}
+
+#[test]
+fn the_ssh_config_never_prints_the_links_credential() {
+    let cfg = SshConfig { ssh: "ssh".into(), hosts: BTreeMap::new(), remote: vec!["tend-daemon".to_owned()], credential: CREDENTIAL.to_owned() };
+
+    let printed = format!("{cfg:?}");
+
+    assert!(!printed.contains(CREDENTIAL), "{printed}");
+}
