@@ -136,6 +136,7 @@ impl Repos {
         let upstream = self.upstream(&remote)?;
         let current = upstream.refs.get(&p.to);
         let why = match (&p.lease, current) {
+            _ if current == Some(&tip) => None,
             (Some(lease), current) if current != Some(lease) => Some("the ref has moved off the lease"),
             (None, Some(current)) if !line.contains(current) => Some("not a fast-forward"),
             _ => None,

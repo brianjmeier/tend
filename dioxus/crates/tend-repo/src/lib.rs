@@ -28,7 +28,8 @@ pub trait Repo: Send + Sync {
     /// The worktree's commits that no ref of the remote holds, as last fetched or sent, newest first.
     fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>;
     /// Sends the worktree's head to the remote's `p.to`: a fast-forward, or under a lease whatever the
-    /// ref held, while it still holds the lease.
+    /// ref held, while it still holds the lease. A ref that already holds the head is done, lease or
+    /// none, so a push repeated once it landed answers as it did.
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>;
     /// Rewrites the worktree's branch as one commit on where it left `base`, as the clone last
     /// fetched it, holding what its head holds, under `message`, authored and committed as its

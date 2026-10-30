@@ -184,8 +184,8 @@ impl GitRepo {
         args.extend(["origin", onto.as_str()]);
         let ran = self.run(at, &args).await?;
         // `--porcelain` marks a ref the remote refused with `!`, its reason in the last field (the
-        // remote's own words come on stderr as `remote:` lines), and one that already held what was
-        // sent with `=`.
+        // remote's own words come on stderr as `remote:` lines); one that already held what was sent
+        // is `=` and done, as git checks no lease there.
         let marked = |mark: char| ran.stdout.lines().find(|line| line.starts_with(mark));
         let rejected = |why: &str| Err(RepoFault::Rejected { to: p.to.clone(), why: why.to_owned() });
         if let Some(line) = marked('!') {
@@ -195,12 +195,6 @@ impl GitRepo {
         }
         if !ran.ok {
             return Err(RepoFault::Unreachable(ran.stderr));
-        }
-        // git checks no lease on a ref that already holds what is sent.
-        if let (Some(lease), Some(_)) = (&p.lease, marked('='))
-            && self.done(at, &["rev-parse", "HEAD"]).await? != lease.as_str()
-        {
-            return rejected("the ref has moved off the lease");
         }
         Ok(())
     }

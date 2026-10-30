@@ -49,10 +49,11 @@ fn name<T, E: std::fmt::Display>(parsed: Result<T, E>) -> T {
 /// and a push, clone or no clone, until it mends; a branch in one worktree at a time, refused naming
 /// that worktree as it was added; a worktree of a branch the remote has starts at the remote's tip;
 /// a worktree's new commits unpushed until a ref holds them, archive refs included; a push sent only
-/// as a fast-forward or under a lease that still holds; a worktree with uncommitted changes kept; a
-/// removed worktree gone, with its branch kept; a squash one commit on where the branch left `main`,
-/// never on `main` as it is now, leaving uncommitted changes as they were, and refused, changing
-/// nothing, for a branch with no commits since or a base the clone lacks.
+/// as a fast-forward or under a lease that still holds, and done again once the ref holds what it
+/// sends, lease or none; a worktree with uncommitted changes kept; a removed worktree gone, with its
+/// branch kept; a squash one commit on where the branch left `main`, never on `main` as it is now,
+/// leaving uncommitted changes as they were, and refused, changing nothing, for a branch with no
+/// commits since or a base the clone lacks.
 pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let remote = bench.remote();
     let dir = done("ensure", within(w, "ensure", r.ensure(&remote)).await);
@@ -97,13 +98,16 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let archived = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
     assert!(archived.is_empty(), "commits an archive ref holds still read as unpushed: {archived:?}");
 
+    let left = bench.advance(&work).await;
     let moved = bench.advance(&work).await;
     let ours = work.refname();
     let behind = within(w, "push", r.push(&at, &Push { to: ours.clone(), lease: None })).await;
     assert!(matches!(behind, Err(RepoFault::Rejected { .. })), "a push that is not a fast-forward went without a lease: {behind:?}");
-    done("a push under a lease that holds", within(w, "push", r.push(&at, &Push { to: ours.clone(), lease: Some(moved.clone()) })).await);
-    let stale = within(w, "push", r.push(&at, &Push { to: ours.clone(), lease: Some(moved) })).await;
+    let stale = within(w, "push", r.push(&at, &Push { to: ours.clone(), lease: Some(left) })).await;
     assert!(matches!(stale, Err(RepoFault::Rejected { .. })), "a push under a lease that no longer holds went: {stale:?}");
+    let leased = Push { to: ours.clone(), lease: Some(moved) };
+    done("a push under a lease that holds", within(w, "push", r.push(&at, &leased)).await);
+    done("a leased push repeated once it landed", within(w, "push", r.push(&at, &leased)).await);
     bench.commit(&at).await;
     done("a fast-forward push", within(w, "push", r.push(&at, &Push { to: ours, lease: None })).await);
 

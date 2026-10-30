@@ -75,6 +75,9 @@ async fn broken_by(bend: Bend) -> String {
 enum Bend {
     /// Sends every push as a force, whatever the remote holds.
     ForcesPushes,
+    /// Refuses a leased push repeated once it landed: the ref has moved off the lease, onto the very
+    /// commit the push sends.
+    RefusesARepeatedLease,
     /// Makes a new clone on every ensure.
     ClonesAgain,
     /// Answers its stale clone when the fetch cannot reach the remote.
@@ -157,7 +160,11 @@ impl Repo for Bent {
     }
 
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
-        let lease = if self.bend == Bend::ForcesPushes { self.bench.repo.tip(&self.bench.remote, &p.to) } else { p.lease.clone() };
+        let held = self.bench.repo.tip(&self.bench.remote, &p.to);
+        if self.bend == Bend::RefusesARepeatedLease && p.lease.is_some() && held != p.lease {
+            return ready(Err(RepoFault::Rejected { to: p.to.clone(), why: "the ref has moved off the lease".to_owned() })).boxed();
+        }
+        let lease = if self.bend == Bend::ForcesPushes { held } else { p.lease.clone() };
         let (at, sent) = (at.to_path_buf(), Push { to: p.to.clone(), lease });
         async move { self.bench.repo.push(&at, &sent).await }.boxed()
     }
@@ -187,6 +194,11 @@ async fn the_fake_repo_passes_the_contract() {
 #[tokio::test]
 async fn the_contract_fails_a_repo_that_forces_every_push() {
     assert!(broken_by(Bend::ForcesPushes).await.contains("not a fast-forward went without a lease"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_refuses_a_leased_push_repeated_once_it_landed() {
+    assert!(broken_by(Bend::RefusesARepeatedLease).await.contains("a leased push repeated once it landed failed: Rejected"));
 }
 
 #[tokio::test]
