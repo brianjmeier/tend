@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use futures::FutureExt;
+use futures::{AsyncReadExt, AsyncWriteExt, FutureExt};
 use tend_world::{Bytes, Command, Exit, FakeWorld, GroupId, HttpFault, HttpRequest, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
 
 // traces: C3 not "Every real-clock or global `sleep` call site in TS"
@@ -142,6 +142,41 @@ fn a_held_run_ends_only_once_its_own_arguments_are_scripted_to_end() {
     fake.processes.script_args("/bin/db", ["start"], Script::Ends(said("started")));
 
     assert_eq!(start.now_or_never(), Some(said("started")));
+}
+
+#[tokio::test]
+async fn a_test_plays_a_piped_program_through_the_ends_it_takes_even_before_the_program_starts() {
+    let fake = World::fake();
+    fake.processes.script("/bin/agent", Script::Runs);
+    let taken = fake.processes.piped();
+    let mut piped = fake.world.processes.pipe(Command::new("/bin/agent", "/work")).await.unwrap();
+    let mut program = taken.await;
+
+    piped.input.write_all(b"ping\n").await.unwrap();
+    let mut heard = [0; 5];
+    program.sent.read_exact(&mut heard).await.unwrap();
+    program.says.write_all(b"pong\n").await.unwrap();
+    program.says.close().await.unwrap();
+    let mut said = String::new();
+    piped.output.read_to_string(&mut said).await.unwrap();
+    fake.processes.end(program.group, Exit::Code(0));
+
+    assert_eq!((&heard, said.as_str()), (b"ping\n", "pong\n"));
+    assert_eq!(piped.group.wait().await, Exit::Code(0));
+}
+
+#[tokio::test]
+async fn a_piped_program_scripted_to_end_has_printed_its_output_and_ended_and_takes_no_more_input() {
+    let fake = World::fake();
+    fake.processes.script("/bin/agent", Script::Ends(Output { exit: Exit::Code(3), stdout: Bytes::from_static(b"too old\n"), stderr: Bytes::new() }));
+    let mut piped = fake.world.processes.pipe(Command::new("/bin/agent", "/work")).await.unwrap();
+
+    let mut said = String::new();
+    piped.output.read_to_string(&mut said).await.unwrap();
+
+    assert_eq!(said, "too old\n");
+    assert_eq!(piped.group.wait().await, Exit::Code(3));
+    assert_eq!(piped.input.write_all(b"hello\n").await.unwrap_err().kind(), std::io::ErrorKind::BrokenPipe);
 }
 
 #[tokio::test]

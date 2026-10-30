@@ -8,7 +8,7 @@ use std::io;
 use std::path::Path;
 use std::time::Duration;
 
-use futures::FutureExt;
+use futures::{AsyncReadExt, AsyncWriteExt, FutureExt};
 
 use crate::{Bytes, Clock, Command, Exit, Files, GroupId, Http, HttpFault, HttpRequest, Ids, Method, Processes, Random, SpawnFault, Timers};
 
@@ -52,11 +52,13 @@ pub fn random(random: &dyn Random) {
 }
 
 /// Processes, given the programs this suite runs: `echo` prints its arguments, `env` prints its
-/// environment, `sleep` runs until killed, and `missing` does not exist.
+/// environment, `sleep` runs until killed, `cat` prints what it reads until its input closes, and
+/// `missing` does not exist.
 pub struct Programs<'a> {
     pub echo: &'a Path,
     pub env: &'a Path,
     pub sleep: &'a Path,
+    pub cat: &'a Path,
     pub missing: &'a Path,
 }
 
@@ -82,6 +84,15 @@ pub async fn processes(p: &dyn Processes, cwd: &Path, programs: Programs<'_>) {
     assert!(p.kill(&id), "a running group was not there to kill by its id, or an id from another boot signalled it");
     assert!(matches!(known.wait().await, Exit::Signal(9)), "a group killed by its id did not end by its signal");
     assert!(!p.kill(&known.id()), "a group that had ended was there to kill again");
+
+    let mut cat = p.pipe(Command::new(programs.cat, cwd)).await.expect("cat did not start with pipes");
+    cat.input.write_all(b"hello\n").await.expect("cat took no input");
+    cat.input.close().await.expect("cat's input did not close");
+    let mut said = Vec::new();
+    cat.output.read_to_end(&mut said).await.expect("cat's output could not be read");
+    assert_eq!(said, b"hello\n", "a piped program did not print what it was sent, or not to the reader");
+    assert_eq!(cat.group.wait().await, Exit::Code(0), "a piped program whose input closed did not end");
+    assert!(matches!(p.pipe(Command::new(programs.missing, cwd)).await, Err(SpawnFault::NotFound(_))), "a missing program started with pipes");
 }
 
 /// Files, inside `root` (an empty folder the suite may fill).

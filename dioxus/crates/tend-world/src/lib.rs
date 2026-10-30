@@ -1,8 +1,8 @@
-//! The world's edge: clock, timers, ids, random bytes, processes and process groups, files and
-//! HTTP, each a port code receives, never reaches for. `World::fake()` drives them by hand;
-//! `World::real()` (feature `real`) is bound once, in a composition root. `contract` holds the one
-//! suite both pass. `Install` is the Rust app's identity, which shares no path, label or port with
-//! the TS app.
+//! The world's edge: clock, timers, ids, random bytes, processes, process groups and the pipes to
+//! them, files and HTTP, each a port code receives, never reaches for. `World::fake()` drives them
+//! by hand; `World::real()` (feature `real`) is bound once, in a composition root. `contract` holds
+//! the one suite both pass. `Install` is the Rust app's identity, which shares no path, label or
+//! port with the TS app.
 
 pub mod contract;
 mod fake;
@@ -19,8 +19,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use bytes::Bytes;
-pub use fake::{FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, Script, SeededRandom, SeqIds};
+pub use fake::{FakeHttp, FakeProcesses, FakeWorld, ManualClock, MemFiles, PipedProgram, Script, SeededRandom, SeqIds};
 pub use futures::future::BoxFuture;
+pub use futures::io::{AsyncRead, AsyncWrite};
 pub use install::{BundleId, Install, Ports, Version};
 pub use names::{Branch, CommitId, MachineId, NameError, Push, RefName};
 
@@ -207,11 +208,23 @@ impl fmt::Debug for Group {
     }
 }
 
+/// A program started with pipes to speak to it over, as the leader of its own process group.
+pub struct Piped {
+    pub group: Group,
+    /// What the program reads. Closing it ends what the program reads.
+    pub input: Box<dyn AsyncWrite + Send + Unpin>,
+    /// What the program prints, until it closes its output.
+    pub output: Box<dyn AsyncRead + Send + Unpin>,
+}
+
 pub trait Processes: Send + Sync {
     /// Runs a program to its end. A program that cannot start ends `Exit::NotStarted`.
     fn run(&self, cmd: Command) -> BoxFuture<'_, Output>;
     /// Starts a program as the leader of a new process group.
     fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
+    /// Starts a program as `group` does, with pipes to its standard input and output; what it
+    /// prints on its standard error goes nowhere.
+    fn pipe(&self, cmd: Command) -> BoxFuture<'_, Result<Piped, SpawnFault>>;
     /// Kills every process in the group with this id, without waiting, and answers whether it
     /// killed a running group. An owner that kept only the id, as one does after a restart, ends
     /// its group so. An id from another boot kills nothing and answers false.

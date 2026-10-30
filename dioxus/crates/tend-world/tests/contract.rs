@@ -3,12 +3,21 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use futures::AsyncWriteExt;
 use http_body_util::BodyExt;
 use tend_world::contract::{self, Programs};
-use tend_world::{Bytes, Exit, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
+use tend_world::{Bytes, Exit, FakeProcesses, HttpResponse, Method, Output, Random, Script, SeededRandom, World};
 
 fn printed(text: &'static str) -> Script {
     Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::from_static(text.as_bytes()), stderr: Bytes::new() })
+}
+
+/// Plays the fake's `cat`: prints what it reads until its input closes, then ends.
+async fn cat(processes: &FakeProcesses) {
+    let mut program = processes.piped().await;
+    futures::io::copy(&mut program.sent, &mut program.says).await.unwrap();
+    program.says.close().await.unwrap();
+    processes.end(program.group, Exit::Code(0));
 }
 
 fn ok(body: &'static str) -> Result<HttpResponse, tend_world::HttpFault> {
@@ -27,8 +36,15 @@ async fn the_fake_world_keeps_the_contract() {
     fake.processes.script("/bin/echo", printed("hello\n"));
     fake.processes.script("/usr/bin/env", printed("TEND_ONLY=this\n"));
     fake.processes.script("/bin/sleep", Script::Runs);
-    let programs = Programs { echo: Path::new("/bin/echo"), env: Path::new("/usr/bin/env"), sleep: Path::new("/bin/sleep"), missing: Path::new("/nope") };
-    contract::processes(&*fake.world.processes, Path::new("/work"), programs).await;
+    fake.processes.script("/bin/cat", Script::Runs);
+    let programs = Programs {
+        echo: Path::new("/bin/echo"),
+        env: Path::new("/usr/bin/env"),
+        sleep: Path::new("/bin/sleep"),
+        cat: Path::new("/bin/cat"),
+        missing: Path::new("/nope"),
+    };
+    futures::join!(contract::processes(&*fake.world.processes, Path::new("/work"), programs), cat(&fake.processes));
 
     contract::files(&*fake.world.files, Path::new("/root")).await;
 
@@ -96,7 +112,13 @@ async fn the_real_world_keeps_the_contract() {
 
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing");
-    let programs = Programs { echo: Path::new("/bin/echo"), env: Path::new("/usr/bin/env"), sleep: Path::new("/bin/sleep"), missing: &missing };
+    let programs = Programs {
+        echo: Path::new("/bin/echo"),
+        env: Path::new("/usr/bin/env"),
+        sleep: Path::new("/bin/sleep"),
+        cat: Path::new("/bin/cat"),
+        missing: &missing,
+    };
     contract::processes(&*world.processes, dir.path(), programs).await;
 
     contract::files(&*world.files, &dir.path().join("files")).await;

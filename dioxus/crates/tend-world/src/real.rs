@@ -5,18 +5,21 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::{ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll, ready};
 
 use futures::FutureExt;
 use rustix::process::{Pid, Signal, kill_process_group};
 use rustix::time::{ClockId, clock_gettime};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead as _, AsyncWrite as _, AsyncWriteExt};
+use tokio::process::{ChildStdin, ChildStdout};
 
 use crate::{
     At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
-    Output, Processes, Random, SpawnFault, Timers, World,
+    Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 pub(crate) fn world() -> World {
@@ -159,18 +162,71 @@ fn leader(group: &GroupId) -> Option<Pid> {
     i32::try_from(group.pgid).ok().and_then(Pid::from_raw).filter(|pid| !pid.is_init())
 }
 
+/// A child's standard input. tokio's shutdown leaves the pipe open, so closing drops it, and the
+/// program reads to its end; tokio writes it unbuffered, so nothing waits to be flushed.
+struct Stdin(Option<ChildStdin>);
+
+impl futures::io::AsyncWrite for Stdin {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        match &mut self.0 {
+            Some(stdin) => Pin::new(stdin).poll_write(cx, buf),
+            None => Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
+        }
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match &mut self.0 {
+            Some(stdin) => Pin::new(stdin).poll_flush(cx),
+            None => Poll::Ready(Ok(())),
+        }
+    }
+
+    fn poll_close(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.0 = None;
+        Poll::Ready(Ok(()))
+    }
+}
+
+/// A child's standard output.
+struct Stdout(ChildStdout);
+
+impl futures::io::AsyncRead for Stdout {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<io::Result<usize>> {
+        let mut read = tokio::io::ReadBuf::new(buf);
+        ready!(Pin::new(&mut self.0).poll_read(cx, &mut read))?;
+        Poll::Ready(Ok(read.filled().len()))
+    }
+}
+
+impl RealProcesses {
+    /// Spawns `cmd` as the leader of a new process group, with pipes to its standard input and
+    /// output when `piped`; its standard error goes nowhere.
+    fn start(&self, cmd: &Command, piped: bool) -> Result<(Group, Option<ChildStdin>, Option<ChildStdout>), SpawnFault> {
+        let stdio = || if piped { Stdio::piped() } else { Stdio::null() };
+        let spawned = command(cmd).process_group(0).stdin(stdio()).stdout(stdio()).stderr(Stdio::null()).spawn();
+        let mut child = spawned.map_err(|error| fault_of(&cmd.program, &error))?;
+        let pid = child.id().ok_or_else(|| SpawnFault::Other(format!("{} ended before it had a pid", cmd.program.display())))?;
+        let id = GroupId { pgid: pid, boot: self.boot };
+        let (input, output) = (child.stdin.take(), child.stdout.take());
+        Ok((Group::new(id, Box::new(RealGroup { child, leader: leader(&id) })), input, output))
+    }
+}
+
 impl Processes for RealProcesses {
     fn run(&self, cmd: Command) -> BoxFuture<'_, Output> {
         run(cmd).boxed()
     }
 
     fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>> {
+        async move { self.start(&cmd, false).map(|(group, ..)| group) }.boxed()
+    }
+
+    fn pipe(&self, cmd: Command) -> BoxFuture<'_, Result<Piped, SpawnFault>> {
         async move {
-            let spawned = command(&cmd).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-            let child = spawned.map_err(|error| fault_of(&cmd.program, &error))?;
-            let pid = child.id().ok_or_else(|| SpawnFault::Other(format!("{} ended before it had a pid", cmd.program.display())))?;
-            let id = GroupId { pgid: pid, boot: self.boot };
-            Ok(Group::new(id, Box::new(RealGroup { child, leader: leader(&id) })))
+            let (group, Some(input), Some(output)) = self.start(&cmd, true)? else {
+                return Err(SpawnFault::Other(format!("{} started without its pipes", cmd.program.display())));
+            };
+            Ok(Piped { group, input: Box::new(Stdin(Some(input))), output: Box::new(Stdout(output)) })
         }
         .boxed()
     }

@@ -4,16 +4,18 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
-use futures::FutureExt;
-use futures::channel::oneshot;
+use futures::channel::{mpsc, oneshot};
+use futures::{FutureExt, TryStreamExt};
 
 use crate::{
-    At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids, Instant, Method,
-    Output, Processes, Random, SpawnFault, Timers, World,
+    AsyncRead, AsyncWrite, At, BoxFuture, Bytes, Clock, Command, Exit, Files, Group, GroupHandle, GroupId, Http, HttpFault, HttpRequest, HttpResponse, Id, Ids,
+    Instant, Method, Output, Piped, Processes, Random, SpawnFault, Timers, World,
 };
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -154,6 +156,40 @@ struct ProcessState {
     groups: BTreeMap<GroupId, GroupState>,
     next_group: u32,
     boot: i64,
+    /// Piped programs no test has taken yet, and the tests waiting for the next one.
+    piped: VecDeque<PipedProgram>,
+    takers: VecDeque<oneshot::Sender<PipedProgram>>,
+}
+
+/// The ends a test plays a piped program through: what the program was sent, where it says what it
+/// says (all of it once `says` closes or drops), and its group, to end it by.
+pub struct PipedProgram {
+    pub group: GroupId,
+    pub sent: Box<dyn AsyncRead + Send + Unpin>,
+    pub says: Box<dyn AsyncWrite + Send + Unpin>,
+}
+
+/// One end of an in-memory pipe: what it writes, the other end reads, until it closes or drops.
+struct PipeEnd(mpsc::UnboundedSender<io::Result<Vec<u8>>>);
+
+fn pipe() -> (PipeEnd, impl AsyncRead + Send + Unpin) {
+    let (writes, reads) = mpsc::unbounded();
+    (PipeEnd(writes), reads.into_async_read())
+}
+
+impl AsyncWrite for PipeEnd {
+    fn poll_write(self: Pin<&mut Self>, _: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        Poll::Ready(self.0.unbounded_send(Ok(buf.to_vec())).map(|()| buf.len()).map_err(|_| io::ErrorKind::BrokenPipe.into()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.0.close_channel();
+        Poll::Ready(Ok(()))
+    }
 }
 
 #[derive(Default)]
@@ -210,11 +246,51 @@ impl FakeProcesses {
         state.next_group = 0;
     }
 
-    fn started(&self, cmd: Command) -> Option<Script> {
+    /// The next program started with pipes that no test has taken yet, once there is one: a test
+    /// plays it through the ends this hands over.
+    pub fn piped(&self) -> BoxFuture<'static, PipedProgram> {
         let mut state = lock(&self.state);
-        let script = state.script_for(&cmd).map(|(_, script)| script);
+        if let Some(program) = state.piped.pop_front() {
+            return futures::future::ready(program).boxed();
+        }
+        let (taker, taken) = oneshot::channel();
+        state.takers.push_back(taker);
+        async move {
+            match taken.await {
+                Ok(program) => program,
+                // Processes dropped before a program started with pipes never start one.
+                Err(_) => futures::future::pending().await,
+            }
+        }
+        .boxed()
+    }
+
+    /// Starts `cmd` as the leader of a new group, which the script says is running or has ended.
+    fn start(&self, cmd: Command) -> Result<(Group, Script), SpawnFault> {
+        let mut state = lock(&self.state);
+        let script = state.script_for(&cmd).map(|(_, script)| script).ok_or_else(|| SpawnFault::NotFound(cmd.program.clone()));
         state.ran.push(cmd);
-        script
+        let script = script?;
+        state.next_group += 1;
+        let id = GroupId { pgid: state.next_group, boot: state.boot };
+        let exit = match &script {
+            Script::Ends(output) => Some(output.exit.clone()),
+            Script::Runs => None,
+        };
+        state.groups.insert(id, GroupState { exit, waiters: Vec::new() });
+        Ok((Group::new(id, Box::new(FakeGroup { id, state: self.state.clone() })), script))
+    }
+
+    /// Hands a piped program to the test waiting longest for one, or keeps it for the next to ask.
+    fn hand(&self, mut program: PipedProgram) {
+        let mut state = lock(&self.state);
+        while let Some(taker) = state.takers.pop_front() {
+            match taker.send(program) {
+                Ok(()) => return,
+                Err(untaken) => program = untaken,
+            }
+        }
+        state.piped.push_back(program);
     }
 }
 
@@ -300,21 +376,24 @@ impl Processes for FakeProcesses {
     }
 
     fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>> {
-        let program = cmd.program.clone();
-        let Some(script) = self.started(cmd) else { return futures::future::ready(Err(SpawnFault::NotFound(program))).boxed() };
-        let id = {
-            let mut state = lock(&self.state);
-            state.next_group += 1;
-            let id = GroupId { pgid: state.next_group, boot: state.boot };
-            let exit = match script {
-                Script::Ends(output) => Some(output.exit),
-                Script::Runs => None,
-            };
-            state.groups.insert(id, GroupState { exit, waiters: Vec::new() });
-            id
-        };
-        let group = Group::new(id, Box::new(FakeGroup { id, state: self.state.clone() }));
-        futures::future::ready(Ok(group)).boxed()
+        futures::future::ready(self.start(cmd).map(|(group, _)| group)).boxed()
+    }
+
+    /// A program scripted to end has printed its output; a running one is played by the test that
+    /// takes it from `piped`.
+    fn pipe(&self, cmd: Command) -> BoxFuture<'_, Result<Piped, SpawnFault>> {
+        let piped = self.start(cmd).map(|(group, script)| {
+            let (input, sent) = pipe();
+            let (says, output) = pipe();
+            match script {
+                Script::Ends(ended) => {
+                    let _ = says.0.unbounded_send(Ok(ended.stdout.to_vec()));
+                }
+                Script::Runs => self.hand(PipedProgram { group: group.id(), sent: Box::new(sent), says: Box::new(says) }),
+            }
+            Piped { group, input: Box::new(input), output: Box::new(output) }
+        });
+        futures::future::ready(piped).boxed()
     }
 
     fn kill(&self, group: &GroupId) -> bool {
