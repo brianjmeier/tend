@@ -1,5 +1,5 @@
-//! K12's edges into D3: what the PR-work tools (T2 github, T3 pr, T5 unblock, T6 plan, T7 tickets,
-//! T13 push) need from the real `Cx` the runtime builds, written from the cards before reading D3.
+//! K12's edges into D3: what K12's tools (T2, T3, T5 unblock, T6 plan, T7, T13 push) need from the
+//! real `Cx` the runtime builds, written from the cards before reading D3. Tool ids are neutral.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fmt::Debug;
@@ -71,7 +71,7 @@ fn counted(name: &str, answer: Answer) -> (Arc<dyn Tool>, Arc<AtomicUsize>) {
 }
 
 /// A tool that calls `inner` through its own `Cx` and answers what it answers, as a typed wrapper
-/// (`pr::merge` over `github.pulls`) does.
+/// (`change.merge` over `forge.pulls`) does.
 fn wrapper(name: &str, inner: &str) -> Arc<dyn Tool> {
     let inner: ToolId = id(inner);
     fixture::tool(name, move |cx, input| {
@@ -118,7 +118,7 @@ impl Edge {
 }
 
 fn builder() -> Scarf {
-    fixture::scarf("builder", &["push", "pr.merge", "github.pulls"], Vec::new())
+    fixture::scarf("builder", &["push", "change.merge", "forge.pulls"], Vec::new())
 }
 
 // T3 → D3: a typed wrapper's `Cx::call` takes the same admit → judge → call path as an agent's call.
@@ -126,29 +126,29 @@ fn builder() -> Scarf {
 #[test]
 fn a_tools_own_call_through_cx_is_admitted_and_gated_and_its_answer_comes_back() {
     let edge = Edge::allowing();
-    let (pulls, ran) = counted("github.pulls", done("pulls", 3));
-    let rt = edge.runtime(vec![fixture::toolset(vec![wrapper("pr.merge", "github.pulls"), pulls])], vec![builder()]);
+    let (pulls, ran) = counted("forge.pulls", done("pulls", 3));
+    let rt = edge.runtime(vec![fixture::toolset(vec![wrapper("change.merge", "forge.pulls"), pulls])], vec![builder()]);
 
-    let answer = block_on(rt.call(session("s1", "builder"), &id("pr.merge"), json!({"pr": 7})));
+    let answer = block_on(rt.call(session("s1", "builder"), &id("change.merge"), json!({"change": 7})));
 
     assert_eq!(answer, done("pulls", 3));
     assert_eq!(ran.load(Ordering::SeqCst), 1);
     let admitted: Vec<String> = edge.admit.asked().iter().map(|call| call.tool.to_string()).collect();
-    assert_eq!(admitted, ["pr.merge", "github.pulls"]);
+    assert_eq!(admitted, ["change.merge", "forge.pulls"]);
     let gated: Vec<String> = edge.judge.asked().iter().map(|call| format!("{:?}", call.gated)).collect();
     assert_eq!(gated.len(), 2);
-    assert!(gated[1].contains("github.pulls"), "{gated:?}");
+    assert!(gated[1].contains("forge.pulls"), "{gated:?}");
 }
 
 #[test]
 fn a_tools_own_call_refused_by_admission_never_runs_and_the_refusal_comes_back_whole() {
     let edge = Edge::allowing();
-    let refusal = Refusal { kind: RefusalKind::Denied, why: "builder does not pick github.pulls".to_owned() };
-    edge.admit.refuse(id("github.pulls"), refusal.clone());
-    let (pulls, ran) = counted("github.pulls", done("pulls", 3));
-    let rt = edge.runtime(vec![fixture::toolset(vec![wrapper("pr.merge", "github.pulls"), pulls])], vec![builder()]);
+    let refusal = Refusal { kind: RefusalKind::Denied, why: "builder does not pick forge.pulls".to_owned() };
+    edge.admit.refuse(id("forge.pulls"), refusal.clone());
+    let (pulls, ran) = counted("forge.pulls", done("pulls", 3));
+    let rt = edge.runtime(vec![fixture::toolset(vec![wrapper("change.merge", "forge.pulls"), pulls])], vec![builder()]);
 
-    let answer = block_on(rt.call(session("s1", "builder"), &id("pr.merge"), json!({})));
+    let answer = block_on(rt.call(session("s1", "builder"), &id("change.merge"), json!({})));
 
     assert_eq!(answer, Answer::Refused(refusal));
     assert_eq!(ran.load(Ordering::SeqCst), 0);
@@ -158,10 +158,10 @@ fn a_tools_own_call_refused_by_admission_never_runs_and_the_refusal_comes_back_w
 #[test]
 fn a_call_the_gate_refuses_is_denied_with_its_reason_and_the_tool_never_runs() {
     let edge = Edge::new(FakeJudge::answering(Verdict::Refuse { reason: "merges wait for Brian".to_owned(), by: Hand::Person }));
-    let (merge, ran) = counted("pr.merge", done("merged", true));
+    let (merge, ran) = counted("change.merge", done("merged", true));
     let rt = edge.runtime(vec![fixture::toolset(vec![merge])], vec![builder()]);
 
-    let answer = block_on(rt.call(session("s1", "builder"), &id("pr.merge"), json!({})));
+    let answer = block_on(rt.call(session("s1", "builder"), &id("change.merge"), json!({})));
 
     assert_eq!(kind(&answer), Some(&RefusalKind::Denied));
     assert!(why(&answer).contains("merges wait for Brian"), "{answer:?}");
@@ -171,10 +171,10 @@ fn a_call_the_gate_refuses_is_denied_with_its_reason_and_the_tool_never_runs() {
 #[test]
 fn a_call_the_gate_is_still_deciding_is_queued_and_the_tool_never_runs() {
     let edge = Edge::new(FakeJudge::answering(Judgment::Pending { why: "the safety reviewer is reading it".to_owned() }));
-    let (merge, ran) = counted("pr.merge", done("merged", true));
+    let (merge, ran) = counted("change.merge", done("merged", true));
     let rt = edge.runtime(vec![fixture::toolset(vec![merge])], vec![builder()]);
 
-    let answer = block_on(rt.call(session("s1", "builder"), &id("pr.merge"), json!({})));
+    let answer = block_on(rt.call(session("s1", "builder"), &id("change.merge"), json!({})));
 
     assert!(matches!(answer, Answer::Queued(_)), "{answer:?}");
     assert_eq!(ran.load(Ordering::SeqCst), 0);
@@ -185,26 +185,26 @@ fn a_call_the_gate_is_still_deciding_is_queued_and_the_tool_never_runs() {
 #[test]
 fn a_tools_own_refusal_and_queue_reach_the_caller_unchanged() {
     let edge = Edge::allowing();
-    let rested = Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "GitHub's budget rests until 10:15".to_owned() });
+    let rested = Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why: "The forge's budget rests until 10:15".to_owned() });
     let parked = Answer::Queued(Condition { waits_for: "CI on #7".to_owned() });
-    let (pulls, _) = counted("github.pulls", rested.clone());
+    let (pulls, _) = counted("forge.pulls", rested.clone());
     let (step, _) = counted("unblock.step", parked.clone());
     let rt = edge.runtime(vec![fixture::toolset(vec![pulls]), fixture::toolset(vec![step])], vec![builder()]);
 
-    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("github.pulls"), json!({}))), rested);
+    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("forge.pulls"), json!({}))), rested);
     assert_eq!(block_on(rt.call(session("s1", "builder"), &id("unblock.step"), json!({}))), parked);
 }
 
 #[test]
 fn a_call_to_a_tool_no_toolset_has_is_refused_unknown_naming_the_nearest() {
     let edge = Edge::allowing();
-    let (pulls, _) = counted("github.pulls", done("pulls", 0));
+    let (pulls, _) = counted("forge.pulls", done("pulls", 0));
     let rt = edge.runtime(vec![fixture::toolset(vec![pulls])], vec![builder()]);
 
-    let answer = block_on(rt.call(session("s1", "builder"), &id("github.pull"), json!({})));
+    let answer = block_on(rt.call(session("s1", "builder"), &id("forge.pull"), json!({})));
 
     match kind(&answer) {
-        Some(RefusalKind::Unknown { closest }) => assert!(closest.iter().any(|c| c == "github.pulls"), "{closest:?}"),
+        Some(RefusalKind::Unknown { closest }) => assert!(closest.iter().any(|c| c == "forge.pulls"), "{closest:?}"),
         other => panic!("expected Unknown, got {other:?}"),
     }
 }
@@ -215,7 +215,7 @@ fn a_call_to_a_tool_no_toolset_has_is_refused_unknown_naming_the_nearest() {
 #[test]
 fn the_tools_of_one_toolset_share_its_store_across_calls_and_another_toolset_never_sees_it() {
     let edge = Edge::allowing();
-    let spend = fixture::tool("github.pulls", |cx, _| {
+    let spend = fixture::tool("forge.pulls", |cx, _| {
         async move {
             match cx.store().put("budget", json!(4_990)) {
                 Ok(()) => done("spent", 10),
@@ -225,12 +225,12 @@ fn the_tools_of_one_toolset_share_its_store_across_calls_and_another_toolset_nev
         .boxed()
     });
     let read = |name: &str| fixture::tool(name, |cx, _| async move { done("budget", cx.store().get("budget").unwrap_or(Value::Null)) }.boxed());
-    let rt = edge.runtime(vec![fixture::toolset(vec![spend, read("github.budget")]), fixture::toolset(vec![read("pr.view")])], vec![builder()]);
+    let rt = edge.runtime(vec![fixture::toolset(vec![spend, read("forge.budget")]), fixture::toolset(vec![read("change.view")])], vec![builder()]);
     let me = || session("s1", "builder");
 
-    assert_eq!(block_on(rt.call(me(), &id("github.pulls"), json!({}))), done("spent", 10));
-    assert_eq!(block_on(rt.call(me(), &id("github.budget"), json!({}))), done("budget", 4_990));
-    assert_eq!(block_on(rt.call(me(), &id("pr.view"), json!({}))), done("budget", Value::Null));
+    assert_eq!(block_on(rt.call(me(), &id("forge.pulls"), json!({}))), done("spent", 10));
+    assert_eq!(block_on(rt.call(me(), &id("forge.budget"), json!({}))), done("budget", 4_990));
+    assert_eq!(block_on(rt.call(me(), &id("change.view"), json!({}))), done("budget", Value::Null));
 }
 
 // T5, T6 → D3: work a tool leaves behind after its call ends does nothing (KI-7).
@@ -244,13 +244,13 @@ fn once_a_call_has_answered_its_cx_refuses_every_verb_gone_and_its_store_every_w
         *keep.lock().unwrap() = Some(cx.clone());
         futures::future::ready(done("held", "cell-1")).boxed()
     });
-    let (pulls, ran) = counted("github.pulls", done("pulls", 0));
+    let (pulls, ran) = counted("forge.pulls", done("pulls", 0));
     let rt = edge.runtime(vec![fixture::toolset(vec![claim, pulls])], vec![builder()]);
 
     assert_eq!(block_on(rt.call(session("s1", "builder"), &id("plan.claim"), json!({}))), done("held", "cell-1"));
     let late = kept.lock().unwrap().clone().unwrap();
 
-    assert_eq!(kind(&block_on(late.call(&id("github.pulls"), json!({})))), Some(&RefusalKind::Gone));
+    assert_eq!(kind(&block_on(late.call(&id("forge.pulls"), json!({})))), Some(&RefusalKind::Gone));
     assert!(late.store().put("holder", json!("s1")).is_err());
     assert_eq!(ran.load(Ordering::SeqCst), 0);
 }
@@ -260,9 +260,9 @@ fn once_a_call_has_answered_its_cx_refuses_every_verb_gone_and_its_store_every_w
 #[test]
 fn a_tool_that_never_answers_is_refused_unreachable_at_the_tool_deadline() {
     let edge = Edge::allowing();
-    let stuck = fixture::tool("tickets.rows", |_, _| futures::future::pending().boxed());
+    let stuck = fixture::tool("tasks.rows", |_, _| futures::future::pending().boxed());
     let rt = edge.runtime(vec![fixture::toolset(vec![stuck])], vec![builder()]);
-    let rows: ToolId = id("tickets.rows");
+    let rows: ToolId = id("tasks.rows");
     let mut call = Box::pin(rt.call(session("s1", "builder"), &rows, json!({})));
 
     let answer = block_on(async {
@@ -279,9 +279,9 @@ fn a_tool_that_never_answers_is_refused_unreachable_at_the_tool_deadline() {
 #[test]
 fn cancelling_a_waiting_tool_call_answers_gone_at_once() {
     let edge = Edge::allowing();
-    let stuck = fixture::tool("tickets.rows", |_, _| futures::future::pending().boxed());
+    let stuck = fixture::tool("tasks.rows", |_, _| futures::future::pending().boxed());
     let rt = edge.runtime(vec![fixture::toolset(vec![stuck])], vec![builder()]);
-    let rows: ToolId = id("tickets.rows");
+    let rows: ToolId = id("tasks.rows");
     let mut call = Box::pin(rt.call(session("s1", "builder"), &rows, json!({})));
 
     let answer = block_on(async {
@@ -299,33 +299,33 @@ fn cancelling_a_waiting_tool_call_answers_gone_at_once() {
 #[test]
 fn a_tool_that_panics_is_refused_unreachable_and_the_next_call_still_runs() {
     let edge = Edge::allowing();
-    let broken = fixture::tool("tickets.file", |_, _| async { panic!("a ticket with no title") }.boxed());
-    let (rows, ran) = counted("tickets.rows", done("rows", 2));
+    let broken = fixture::tool("tasks.file", |_, _| async { panic!("a task with no title") }.boxed());
+    let (rows, ran) = counted("tasks.rows", done("rows", 2));
     let rt = edge.runtime(vec![fixture::toolset(vec![broken, rows])], vec![builder()]);
 
-    let answer = block_on(rt.call(session("s1", "builder"), &id("tickets.file"), json!({})));
+    let answer = block_on(rt.call(session("s1", "builder"), &id("tasks.file"), json!({})));
     assert_eq!(kind(&answer), Some(&RefusalKind::Unreachable));
 
-    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("tickets.rows"), json!({}))), done("rows", 2));
+    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("tasks.rows"), json!({}))), done("rows", 2));
     assert_eq!(ran.load(Ordering::SeqCst), 1);
 }
 
-// T3 → D3: the PR rulings are declared settings a tool reads.
+// T3 → D3: the rulings are declared settings a tool reads.
 
 #[test]
 fn a_tool_reads_the_default_its_toolset_declares() {
     let edge = Edge::allowing();
-    let owes = fixture::tool("pr.owes", |cx, _| async move { done("rulings", cx.setting::<Value>(&id("pr.rulings"))) }.boxed());
+    let owes = fixture::tool("change.owes", |cx, _| async move { done("rulings", cx.setting::<Value>(&id("change.rulings"))) }.boxed());
     let mut set = fixture::toolset(vec![owes]);
     set.settings.push(SettingDecl {
-        id: id("pr.rulings"),
-        label: "PR rulings".to_owned(),
+        id: id("change.rulings"),
+        label: "Rulings".to_owned(),
         default: json!({"draftsStayDrafts": true}),
         control: Control::Toggle,
     });
     let rt = edge.runtime(vec![set], vec![builder()]);
 
-    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("pr.owes"), json!({}))), done("rulings", json!({"draftsStayDrafts": true})));
+    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("change.owes"), json!({}))), done("rulings", json!({"draftsStayDrafts": true})));
 }
 
 // T5, T6 → D3: a tool sees the roster as it is now, every garden's sessions (C5, bc6dd9132).
@@ -344,7 +344,7 @@ fn a_tool_sees_the_roster_as_it_is_now_across_every_garden() {
 // T13 → D3: the one push path, from the pusher's worktree as the session lookup finds it.
 
 fn remote() -> Remote {
-    Remote::parse("git@github.com:theo/tend.git").unwrap()
+    Remote::parse("git@example.com:theo/tend.git").unwrap()
 }
 
 /// A worktree at `at` on `branch` with one commit the remote lacks.
@@ -435,14 +435,14 @@ fn starter(brief: &'static str) -> Arc<dyn Tool> {
 fn a_start_whose_brief_names_a_tool_the_started_scarf_does_not_pick_is_refused_invalid_before_verbs() {
     let edge = Edge::allowing();
     let plan = fixture::scarf("plan", &["plan.start"], Vec::new());
-    let (file, _) = counted("tickets.file", done("filed", true));
-    let tools = vec![fixture::toolset(vec![starter("Build it, then call `tickets.file`.")]), fixture::toolset(vec![file])];
+    let (file, _) = counted("tasks.file", done("filed", true));
+    let tools = vec![fixture::toolset(vec![starter("Build it, then call `tasks.file`.")]), fixture::toolset(vec![file])];
     let rt = edge.runtime(tools, vec![plan, builder()]);
 
     let answer = block_on(rt.call(session("s1", "plan"), &id("plan.start"), json!({})));
 
     assert_eq!(kind(&answer), Some(&RefusalKind::Invalid));
-    assert!(why(&answer).contains("tickets.file"), "{answer:?}");
+    assert!(why(&answer).contains("tasks.file"), "{answer:?}");
     assert!(edge.verbs.asked().is_empty());
 }
 
@@ -468,8 +468,8 @@ fn a_start_reaches_verbs_with_the_caller_admission_found_not_the_calls_copy() {
 #[test]
 fn a_named_step_answers_its_works_value() {
     let edge = Edge::allowing();
-    let pulls = fixture::tool("github.pulls", |cx, _| async move { done("read", cx.step("reading the PR list", async { 4 }).await) }.boxed());
+    let pulls = fixture::tool("forge.pulls", |cx, _| async move { done("read", cx.step("reading the change list", async { 4 }).await) }.boxed());
     let rt = edge.runtime(vec![fixture::toolset(vec![pulls])], vec![builder()]);
 
-    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("github.pulls"), json!({}))), done("read", 4));
+    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("forge.pulls"), json!({}))), done("read", 4));
 }

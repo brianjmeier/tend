@@ -321,7 +321,7 @@ fn gated(check: &str) -> GatedCall {
     GatedCall {
         check: id(check),
         caller: session("s1", "builder", "g1"),
-        gated: Gated::Command { line: "git push --force".to_owned(), cwd: "/work/s1".into() },
+        gated: Gated::Command { line: "git reset --hard".to_owned(), cwd: "/work/s1".into() },
         at: FakeWorld::START,
     }
 }
@@ -405,7 +405,7 @@ fn the_judging_rules_own_verdict_answers_the_check() {
     let check = fixture::rule("check", &[EventKind::Judge], |cx, event| {
         async move {
             let tend_sdk::Event::Judge(call) = event else { return Outcome::Settled };
-            cx.verdict(&call.check, Verdict::Refuse { reason: "denyAbsolute: git push --force".to_owned(), by: Hand::Tend }).await.into()
+            cx.verdict(&call.check, Verdict::Refuse { reason: "denyAbsolute: git reset --hard".to_owned(), by: Hand::Tend }).await.into()
         }
         .boxed()
     });
@@ -413,7 +413,7 @@ fn the_judging_rules_own_verdict_answers_the_check() {
 
     let verdict = block_on(b.rt.checker().check(gated("chk-1")));
 
-    assert!(matches!(&verdict, Verdict::Refuse { reason, .. } if reason == "denyAbsolute: git push --force"), "{verdict:?}");
+    assert!(matches!(&verdict, Verdict::Refuse { reason, .. } if reason == "denyAbsolute: git reset --hard"), "{verdict:?}");
 }
 
 // S17's outage-once note needs the gate to hear an outage as `Unavailable`, never as a pass.

@@ -113,10 +113,10 @@ fn the_checker_hears_the_call_as_gated_and_its_verdict_is_the_judgment_journalle
 // this stretch of the person's words, and is asked again once the person speaks.
 #[test]
 fn a_refused_call_is_refused_again_without_the_checker_until_the_person_speaks() {
-    let b = bench(FakeChecker::answering(refuse("force-push to main")));
+    let b = bench(FakeChecker::answering(refuse("discards the work")));
 
-    let first = block_on(b.gate.judge(call("s1", "chk-1", "git push --force")));
-    let repeat = block_on(b.gate.judge(call("s1", "chk-2", "git push --force")));
+    let first = block_on(b.gate.judge(call("s1", "chk-1", "git reset --hard")));
+    let repeat = block_on(b.gate.judge(call("s1", "chk-2", "git reset --hard")));
 
     assert!(matches!(first, Judgment::Verdict(Verdict::Refuse { .. })), "{first:?}");
     assert!(matches!(repeat, Judgment::Verdict(Verdict::Refuse { .. })), "{repeat:?}");
@@ -124,7 +124,7 @@ fn a_refused_call_is_refused_again_without_the_checker_until_the_person_speaks()
     assert_eq!(b.gate.journal()[0].decided, Decided::Repeat);
 
     b.turns.send(id("s1"), TurnEvent::PersonSaid);
-    let after = block_on(b.gate.judge(call("s1", "chk-3", "git push --force")));
+    let after = block_on(b.gate.judge(call("s1", "chk-3", "git reset --hard")));
 
     assert!(matches!(after, Judgment::Verdict(Verdict::Refuse { .. })), "{after:?}");
     assert_eq!(b.checker.asked().len(), 2, "after the person spoke the reviewer is asked again");
@@ -180,7 +180,7 @@ fn past_the_wait_a_call_is_pending_and_a_late_allow_lets_the_same_call_through()
 
 #[test]
 fn the_refusal_that_reaches_the_limit_stops_the_turn_by_tend() {
-    let mut b = bench(FakeChecker::answering(refuse("not in this PR")));
+    let mut b = bench(FakeChecker::answering(refuse("not in this change")));
 
     for n in 1..STOP_AFTER {
         let judged = block_on(b.gate.judge(call("s1", &format!("chk-{n}"), &format!("cmd {n}"))));
@@ -197,7 +197,7 @@ fn the_refusal_that_reaches_the_limit_stops_the_turn_by_tend() {
 #[test]
 fn allow_once_is_the_persons_alone_and_lets_the_same_call_through_once() {
     let b = bench(FakeChecker::answering(refuse("deletes the database")));
-    let refused = block_on(b.gate.judge(call("s1", "chk-1", "supabase db reset")));
+    let refused = block_on(b.gate.judge(call("s1", "chk-1", "dropdb app")));
     assert!(matches!(refused, Judgment::Verdict(Verdict::Refuse { .. })), "{refused:?}");
 
     let by_agent = b.gate.allow_once(&id("chk-1"), Hand::Session(id("s1")));
@@ -205,14 +205,14 @@ fn allow_once_is_the_persons_alone_and_lets_the_same_call_through_once() {
     let by_person = b.gate.allow_once(&id("chk-1"), Hand::Person);
     assert!(matches!(by_person, Answer::Done(_)), "{by_person:?}");
 
-    let allowed = block_on(b.gate.judge(call("s1", "chk-2", "supabase db reset")));
+    let allowed = block_on(b.gate.judge(call("s1", "chk-2", "dropdb app")));
     assert!(matches!(allowed, Judgment::Verdict(Verdict::Allow { by: Hand::Person, .. })), "{allowed:?}");
     assert_eq!(b.gate.journal()[0].decided, Decided::Once);
     assert_eq!(b.checker.asked().len(), 1);
 
     let again = b.gate.allow_once(&id("chk-1"), Hand::Person);
     assert!(matches!(&again, Answer::Refused(r) if r.kind == RefusalKind::Gone), "{again:?}");
-    let next = block_on(b.gate.judge(call("s1", "chk-3", "supabase db reset")));
+    let next = block_on(b.gate.judge(call("s1", "chk-3", "dropdb app")));
     assert!(matches!(next, Judgment::Verdict(Verdict::Refuse { .. })), "{next:?}");
     assert_eq!(b.checker.asked().len(), 2, "the pass was used once");
 }
@@ -223,7 +223,7 @@ fn an_unavailable_checker_fails_closed_and_never_counts_toward_a_stop() {
     let mut b = bench(FakeChecker::answering(Verdict::Unavailable { why: "no reviewer".to_owned() }));
 
     for n in 0..=STOP_AFTER {
-        let judged = block_on(b.gate.judge(call("s1", &format!("chk-{n}"), "git push")));
+        let judged = block_on(b.gate.judge(call("s1", &format!("chk-{n}"), "make deploy")));
         assert!(matches!(judged, Judgment::Verdict(Verdict::Unavailable { .. })), "{judged:?}");
     }
 
