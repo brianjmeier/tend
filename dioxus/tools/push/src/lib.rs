@@ -1,6 +1,7 @@
 //! Push and squash from an agent's worktree. The push goes through `Cx::push` to the repository
 //! port, the one push path: this tool never runs git to push, and names no worktree: the runtime
-//! pushes the one its caller holds, found by the caller's id. Squash waits on the same port.
+//! pushes the one its caller holds, found by the caller's id. Squash goes the same way, through
+//! `Cx::squash`.
 
 mod squash;
 

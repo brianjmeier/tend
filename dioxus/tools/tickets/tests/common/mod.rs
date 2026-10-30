@@ -101,6 +101,9 @@ impl Host for Tickets {
     fn push<'a>(&'a self, _: &'a Cx, _: Push) -> BoxFuture<'a, Answer> {
         not_here()
     }
+    fn squash<'a>(&'a self, _: &'a Cx, _: tend_sdk::world::Branch, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn mail<'a>(&'a self, _: &'a Cx, _: SessionId, _: String) -> BoxFuture<'a, Answer> {
         not_here()
     }

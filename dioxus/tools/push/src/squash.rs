@@ -1,12 +1,12 @@
-//! Squash in the caller's own worktree. It commits only through the git adapter's runner (P6),
-//! never by spawning git in the worktree, so a worktree's own config never runs a program as the
-//! daemon. No SDK verb reaches that runner yet, so a squash is refused, naming what it waits for.
+//! Squash the caller's own worktree through `Cx::squash`, which the runtime sends to the
+//! repository port (P6's git runner): this tool never spawns git in the worktree, so a worktree's
+//! own config never runs a program as the daemon.
 
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tend_sdk::world::Branch;
-use tend_sdk::{Answer, BoxFuture, Cx, Hand, Refusal, RefusalKind, Schema, Tool, ToolId};
+use tend_sdk::{Answer, BoxFuture, Cx, Schema, Tool, ToolId};
 
 use crate::{id, invalid};
 
@@ -33,7 +33,7 @@ impl Tool for Squash {
     fn input(&self) -> Schema {
         Schema(json!({
             "type": "object",
-            "description": "Squash your branch into one commit on the point where it left base, in your worktree. Push it afterwards with a lease.",
+            "description": "Squash your branch into one commit on the point where it left base (as last fetched); answers that commit. Push it afterwards with a lease.",
             "properties": { "base": { "type": "string" }, "message": { "type": "string" } },
             "required": ["base", "message"],
             "additionalProperties": false,
@@ -46,15 +46,10 @@ impl Tool for Squash {
                 Ok(how) => how,
                 Err(error) => return invalid(format!("squash takes a base and a message: {error}")),
             };
-            if let Err(error) = Branch::parse(&how.base) {
-                return invalid(error.to_string());
+            match Branch::parse(&how.base) {
+                Ok(base) => cx.squash(base, how.message).await,
+                Err(error) => invalid(error.to_string()),
             }
-            let Hand::Session(me) = &cx.caller().who else {
-                return Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "only a session squashes, in its own worktree".to_owned() });
-            };
-            // shortcut: refused until C5 and C7 carry a squash to P6's runner (K12's contract request); then this calls it.
-            let why = format!("squash for {me} waits for the repository port to squash through its git runner; nothing was run");
-            Answer::Refused(Refusal { kind: RefusalKind::Unreachable, why })
         }
         .boxed()
     }

@@ -82,6 +82,9 @@ impl Host for Plans {
     fn push<'a>(&'a self, _: &'a Cx, _: Push) -> BoxFuture<'a, Answer> {
         not_here()
     }
+    fn squash<'a>(&'a self, _: &'a Cx, _: tend_sdk::world::Branch, _: String) -> BoxFuture<'a, Answer> {
+        not_here()
+    }
     fn verdict<'a>(&'a self, _: &'a Cx, _: &'a CheckId, _: Verdicted) -> BoxFuture<'a, Answer> {
         not_here()
     }
