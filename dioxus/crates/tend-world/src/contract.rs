@@ -52,10 +52,13 @@ pub fn random(random: &dyn Random) {
 }
 
 /// The environment, given a variable set in it with its value and one not set: each reads back as
-/// it is.
+/// it is, alone and in the whole environment.
 pub fn env(env: &dyn Env, (name, value): (&str, &str), unset: &str) {
     assert_eq!(env.var(name).as_deref(), Some(value), "a variable read back otherwise than it is set");
     assert_eq!(env.var(unset), None, "a variable that is not set read back as set");
+    let whole = env.vars();
+    assert_eq!(whole.get(name).map(String::as_str), Some(value), "the whole environment lacks a variable that is set");
+    assert!(!whole.contains_key(unset), "the whole environment holds a variable that is not set");
 }
 
 /// Processes, given the programs this suite runs: `echo` prints its arguments, `env` prints its

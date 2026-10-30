@@ -1,6 +1,7 @@
 //! The real machine, on tokio. The one place that reads the clock, sleeps, draws random bytes,
 //! spawns, touches files and opens connections; everything else receives these through `World`.
 
+use std::collections::BTreeMap;
 use std::fs::TryLockError;
 use std::io::{self, Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt;
@@ -80,8 +81,8 @@ impl Random for RealRandom {
 struct RealEnv;
 
 impl Env for RealEnv {
-    fn var(&self, name: &str) -> Option<String> {
-        std::env::var(name).ok()
+    fn vars(&self) -> BTreeMap<String, String> {
+        std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?))).collect()
     }
 }
 

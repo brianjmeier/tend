@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -90,12 +91,29 @@ fn the_contract_fails_a_random_that_leaves_a_byte_unwritten() {
     contract::random(&WholeWords(SeededRandom::new(0)));
 }
 
-/// Reads every variable as set.
+/// Reads every variable as set, though its whole environment holds `TEND_ONLY` alone.
 struct Everywhere;
 
 impl Env for Everywhere {
+    fn vars(&self) -> BTreeMap<String, String> {
+        BTreeMap::from([("TEND_ONLY".to_owned(), "this".to_owned())])
+    }
+
     fn var(&self, _: &str) -> Option<String> {
         Some("this".to_owned())
+    }
+}
+
+/// Reads `TEND_ONLY` alone as set, but answers `whole` as its whole environment.
+struct Whole(&'static [(&'static str, &'static str)]);
+
+impl Env for Whole {
+    fn vars(&self) -> BTreeMap<String, String> {
+        self.0.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect()
+    }
+
+    fn var(&self, name: &str) -> Option<String> {
+        (name == "TEND_ONLY").then(|| "this".to_owned())
     }
 }
 
@@ -109,6 +127,18 @@ fn the_contract_fails_an_environment_that_reads_no_variable() {
 #[should_panic(expected = "a variable that is not set read back as set")]
 fn the_contract_fails_an_environment_that_reads_every_variable_as_set() {
     contract::env(&Everywhere, ("TEND_ONLY", "this"), "TEND_NEVER_SET");
+}
+
+#[test]
+#[should_panic(expected = "the whole environment lacks a variable that is set")]
+fn the_contract_fails_an_environment_whose_whole_lacks_a_variable_it_reads() {
+    contract::env(&Whole(&[]), ("TEND_ONLY", "this"), "TEND_NEVER_SET");
+}
+
+#[test]
+#[should_panic(expected = "the whole environment holds a variable that is not set")]
+fn the_contract_fails_an_environment_whose_whole_holds_a_variable_that_is_not_set() {
+    contract::env(&Whole(&[("TEND_ONLY", "this"), ("TEND_NEVER_SET", "this")]), ("TEND_ONLY", "this"), "TEND_NEVER_SET");
 }
 
 /// Files that take each lock on a file of its own, so a held file is taken again.

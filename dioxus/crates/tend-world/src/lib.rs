@@ -11,6 +11,7 @@ mod names;
 #[cfg(feature = "real")]
 mod real;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::ops::Add;
@@ -83,11 +84,16 @@ pub trait Random: Send + Sync {
     fn fill(&self, buf: &mut [u8]);
 }
 
-/// The daemon's own environment: what a program port passes on to its program (`PATH`, `HOME`), or
-/// layers its own over.
+/// The daemon's own environment: what a program port passes on to its program, whole, or layers its
+/// own over.
 pub trait Env: Send + Sync {
+    /// Every variable set whose name and value are text.
+    fn vars(&self) -> BTreeMap<String, String>;
+
     /// The variable's value, when it is set and is text.
-    fn var(&self, name: &str) -> Option<String>;
+    fn var(&self, name: &str) -> Option<String> {
+        self.vars().remove(name)
+    }
 }
 
 /// A program to run. The child gets exactly `env`, nothing inherited.

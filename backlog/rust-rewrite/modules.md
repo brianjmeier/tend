@@ -545,7 +545,7 @@ pub trait Clock: Send + Sync { fn now(&self) -> Instant; fn wall(&self) -> At; }
 pub trait Timers: Send + Sync { fn sleep_until(&self, at: Instant) -> BoxFuture<'static, ()>; }
 pub trait Ids: Send + Sync { fn mint(&self) -> Id; }
 pub trait Random: Send + Sync { fn fill(&self, buf: &mut [u8]); }   // keys, nonces, jitter: the real one panics rather than hand back bytes the system did not draw
-pub trait Env: Send + Sync { fn var(&self, name: &str) -> Option<String>; }   // the daemon's own environment: what a program port passes on (P5's PATH and HOME) or layers its own over (P4's OPENCODE_CONFIG_CONTENT)
+pub trait Env: Send + Sync { fn vars(&self) -> BTreeMap<String, String>; fn var(&self, name: &str) -> Option<String>; }   // the daemon's own environment, every variable whose name and value are text, `var` one of them: what a program port passes on to its program whole, as the TS daemon does, or layers its own over (P4's OPENCODE_CONFIG_CONTENT)
 pub trait Processes: Send + Sync { fn run(&self, cmd: Command) -> BoxFuture<'_, Output>; fn group(&self, cmd: Command) -> BoxFuture<'_, Result<Group, SpawnFault>>;
     fn pipe(&self, cmd: Command) -> BoxFuture<'_, Result<Piped, SpawnFault>>;   // as `group`, with pipes to its standard input and output, which every program port (P1-P4) speaks over; its standard error goes nowhere
     fn kill(&self, group: &GroupId) -> bool; }   // a group known only by its stored id (an owner after a restart); answers whether it killed a running group, and false, signalling nothing, for an id from another boot

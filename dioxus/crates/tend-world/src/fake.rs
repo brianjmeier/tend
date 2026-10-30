@@ -131,7 +131,7 @@ impl Random for SeededRandom {
 /// An environment that holds only the variables a test set.
 #[derive(Default)]
 pub struct FakeEnv {
-    vars: Mutex<HashMap<String, String>>,
+    vars: Mutex<BTreeMap<String, String>>,
 }
 
 impl FakeEnv {
@@ -141,8 +141,8 @@ impl FakeEnv {
 }
 
 impl Env for FakeEnv {
-    fn var(&self, name: &str) -> Option<String> {
-        lock(&self.vars).get(name).cloned()
+    fn vars(&self) -> BTreeMap<String, String> {
+        lock(&self.vars).clone()
     }
 }
 
