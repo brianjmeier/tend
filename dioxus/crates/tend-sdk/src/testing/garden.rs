@@ -135,11 +135,17 @@ impl Garden {
 
     /// A new session wearing `scarf`, and the `Cx` it acts in.
     pub fn wear(&self, scarf: &ScarfId) -> Result<Cx, Refusal> {
+        self.wear_as(scarf, Hand::Session(self.grounds.mint("session")))
+    }
+
+    /// The `Cx` `who` acts in wearing `scarf`: a session the test names, whose roster entry it can
+    /// put first, or the person or Tend.
+    pub fn wear_as(&self, scarf: &ScarfId, who: Hand) -> Result<Cx, Refusal> {
         let grounds = &self.grounds;
         if !grounds.scarves.contains_key(scarf) {
             return Err(grounds.unknown_scarf(scarf));
         }
-        let caller = Caller { who: Hand::Session(grounds.mint("session")), scarf: scarf.clone(), garden: grounds.id.clone() };
+        let caller = Caller { who, scarf: scarf.clone(), garden: grounds.id.clone() };
         Ok(Cx::new(self.grounds.clone(), caller, grounds.fake.world.clone(), grounds.store(&scarf_scope(scarf))))
     }
 

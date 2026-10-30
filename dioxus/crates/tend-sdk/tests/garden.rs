@@ -82,6 +82,24 @@ fn wearing_a_scarf_the_garden_lacks_is_refused_with_the_closest_names() {
     assert_eq!(refusal.kind, RefusalKind::Unknown { closest: vec!["helper".to_owned(), "planner".to_owned()] });
 }
 
+#[tokio::test]
+async fn a_scarf_worn_as_a_named_hand_acts_as_that_hand() {
+    let garden = two_scarves();
+    let mine = Hand::Session("s-mine".parse().unwrap());
+    let (session, person) = (garden.wear_as(&scarf("planner"), mine.clone()).unwrap(), garden.wear_as(&scarf("planner"), Hand::Person).unwrap());
+    let view = View::Heading(Heading { text: "Today".to_owned(), level: 1 });
+
+    session.draw("summary".parse().unwrap(), view.clone()).await;
+    person.draw("summary".parse().unwrap(), view).await;
+
+    let by: Vec<Hand> = garden.record().draws.into_iter().map(|drawn| drawn.by).collect();
+    assert_eq!(by, vec![mine, Hand::Person]);
+    assert_eq!(
+        garden.wear_as(&scarf("helpr"), Hand::Person).err().map(|refusal| refusal.kind),
+        Some(RefusalKind::Unknown { closest: vec!["helper".to_owned(), "planner".to_owned()] })
+    );
+}
+
 // traces: C5 test "renders every brief a scarf sends"
 #[tokio::test]
 async fn every_brief_a_scarf_sends_is_rendered_as_its_receiver_reads_it() {
