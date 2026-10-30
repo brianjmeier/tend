@@ -300,6 +300,24 @@ fn the_gate_is_the_judge_the_runtime_asks() {
 }
 
 #[test]
+fn the_same_call_made_again_while_its_check_goes_on_waits_on_that_check() {
+    let bed = bed(FakeChecker::held());
+    let call = bed.call("s-1", "cargo publish");
+    let check = call.check.clone();
+    let mut judged = Box::pin(bed.gate.judge(call));
+    assert!(judged.as_mut().now_or_never().is_none());
+    bed.fake.clock.advance(CHECK_WAIT);
+    assert!(judged.as_mut().now_or_never().is_some());
+
+    let mut again = Box::pin(bed.gate.judge(bed.call("s-1", "cargo publish")));
+    assert!(again.as_mut().now_or_never().is_none());
+    bed.checker.answer(&check, allow());
+
+    assert_eq!(again.as_mut().now_or_never(), Some(allow().into()));
+    assert_eq!(bed.checker.asked().len(), 1, "the same call asked the checker a second time");
+}
+
+#[test]
 fn a_late_allow_lapses_after_three_minutes() {
     let bed = bed(FakeChecker::held());
     let call = bed.call("s-1", "cargo publish");
