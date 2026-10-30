@@ -587,3 +587,21 @@ async fn a_restore_after_a_document_was_set_aside_never_reuses_the_revision_it_w
 
     assert_ne!(restored, seen);
 }
+
+#[tokio::test]
+async fn a_boot_the_disk_refuses_after_setting_a_document_aside_never_reuses_the_revision_it_was_served_at() {
+    for allowed in 0..6 {
+        let fake = FakeWorld::new();
+        let disk = Disk::new(fake.files.clone());
+        let install = install();
+        let seen = lose_the_last_commits_parts(&install, &fake, &disk).await;
+
+        disk.allow(allowed);
+        let refused = Writer::open(&tend_state::folder(&install), &disk.world(&fake)).await.map(drop);
+        disk.allow(usize::MAX);
+        let (writer, _doc) = open_at(&install, &fake.world).await;
+        let next = set_fence(&writer, "tests/").await;
+
+        assert_ne!(next, seen, "after {allowed} writes the boot was {refused:?}");
+    }
+}
