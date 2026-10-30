@@ -37,9 +37,12 @@ impl Pi {
         Ok(path)
     }
 
-    /// Writes the add-on and the skills into the conversation's folder, and names the session.
+    /// Clears the conversation's folder, writes the add-on and the skills into it, and names the
+    /// session.
     async fn prepare(&self, plan: &LaunchPlan) -> Result<Prepared, LaunchRefusal> {
         let hook = launch::hook_of(plan)?;
+        let cleared = self.world.files.remove(&plan.folder).await;
+        cleared.map_err(|error| LaunchRefusal::Missing(format!("the conversation's folder {} could not be cleared: {error}", plan.folder.display())))?;
         let folder = launch::folder(plan);
         let extension = self.write(folder.join("tend.ts"), launch::add_on(&plan.mcp, hook)).await?;
         let mut skills = Vec::new();
