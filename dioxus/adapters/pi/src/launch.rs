@@ -2,7 +2,7 @@
 //! absolute path, which names the helper as Pi's MCP server and holds every other tool call on the
 //! helper's hook.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::json;
 use tend_programs::{Credential, Hook, LaunchPlan, LaunchRefusal, McpServer};
@@ -18,6 +18,10 @@ pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 /// How long the add-on waits on the hook before it blocks the call; the helper's own patience
 /// (140 s) runs out first. Pi waits on a handler for ever.
 pub(crate) const PATIENCE_MS: u64 = 150_000;
+
+/// What Pi gets of the daemon's own environment, beneath the launch's.
+// shortcut: C3's `Env` reads a variable only by name, so only these pass on; pass every one once it lists them (contract request).
+pub(crate) const INHERITED: [&str; 9] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "PI_CODING_AGENT_DIR"];
 
 /// Where Pi reads which LiteLLM key tag a launch runs on.
 pub(crate) const TAG_VARIABLE: &str = "LITELLM_KEY_TAG";
@@ -38,8 +42,8 @@ pub(crate) fn hook_of(plan: &LaunchPlan) -> Result<&Hook, LaunchRefusal> {
     if let Credential::Home(name) = &plan.route.credential {
         return Err(LaunchRefusal::Invalid(format!("Pi runs on a key tag or its own sign-in, not on the home {}", name.as_str())));
     }
-    if !plan.cwd.is_absolute() {
-        return Err(LaunchRefusal::Invalid(format!("Pi loads Tend's add-on by absolute path, and {} is not one", plan.cwd.display())));
+    if !plan.folder.is_absolute() {
+        return Err(LaunchRefusal::Invalid(format!("Pi loads Tend's add-on by absolute path, and {} is not one", plan.folder.display())));
     }
     Ok(hook)
 }
@@ -77,10 +81,9 @@ pub(crate) fn env(plan: &LaunchPlan) -> Vec<(String, String)> {
     env
 }
 
-/// Where a launch writes the add-on and the skills.
-pub(crate) fn folder(cwd: &Path) -> PathBuf {
-    // shortcut: the plan names no folder of the conversation's own, so Pi's files go under its working folder; a contract request asks C6 for one.
-    cwd.join(".tend").join("pi")
+/// Where a launch writes the add-on and the skills: in the conversation's own folder.
+pub(crate) fn folder(plan: &LaunchPlan) -> PathBuf {
+    plan.folder.join("pi")
 }
 
 const ADD_ON: &str = r#"// Tend's add-on for this Pi, written by Tend for one launch. It names the helper as Pi's one MCP

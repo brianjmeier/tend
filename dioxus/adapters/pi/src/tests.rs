@@ -2,16 +2,16 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use futures::{FutureExt, StreamExt};
+use futures::io::{BufReader, Lines};
+use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{
-    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, ModelId,
-    ModelRefusal, ProgramEvent, ProgramName, Resume, ResumeToken, Route, Running, Skill, WindowName, World,
+    Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, ModelRefusal, Program,
+    ProgramEvent, ProgramName, Resume, ResumeToken, Route, Running, Skill, WindowName, World,
 };
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tend_world::{Exit, FakeWorld, GroupId, PipedProgram, Script};
 
 use crate::launch::{self, PATIENCE_MS, TAG_VARIABLE};
-use crate::live::Live;
 use crate::translate::refusal_of;
 
 const SECRET: &str = "a-session-credential";
@@ -27,12 +27,13 @@ fn helper_hook(command: &str, args: &[&str]) -> Hook {
 fn plan() -> LaunchPlan {
     LaunchPlan {
         cwd: PathBuf::from("/work"),
+        folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
         skills: vec![Skill { name: "review".to_owned(), body: "---\nname: review\n---\nRead it all.".to_owned() }],
         route: Route {
             program: ProgramName::parse("pi").unwrap(),
             credential: Credential::Tag(CredentialName::parse("work").unwrap()),
-            model: Some(ModelId::parse("anthropic:claude-sonnet").unwrap()),
+            model: Some(ModelId::parse("anthropic/claude-sonnet").unwrap()),
             effort: Some(tend_programs::Effort::parse("high").unwrap()),
         },
         mcp: McpServer { command: PathBuf::from("/Applications/Tend.app/helper"), args: vec!["mcp".to_owned()], env: credential() },
@@ -158,8 +159,8 @@ fn tends_tools_reach_pi_only_as_the_helpers_stdio_server_whose_credential_is_nev
 
 fn prepared() -> launch::Prepared {
     launch::Prepared {
-        extension: PathBuf::from("/work/.tend/pi/tend.ts"),
-        skills: vec![PathBuf::from("/work/.tend/pi/skills/review")],
+        extension: PathBuf::from("/conversation/pi/tend.ts"),
+        skills: vec![PathBuf::from("/conversation/pi/skills/review")],
         session: "id-1".to_owned(),
     }
 }
@@ -183,9 +184,9 @@ fn every_guidance_item_reaches_the_system_prompt_naming_where_the_tools_are() {
 fn a_launch_runs_pi_over_rpc_on_its_route_loading_the_add_on_by_absolute_path() {
     let args = launch::args(&plan(), &prepared());
     assert_eq!(flag(&args, "--mode"), ["rpc"]);
-    assert_eq!(flag(&args, "--extension"), ["/work/.tend/pi/tend.ts"]);
-    assert_eq!(flag(&args, "--skill"), ["/work/.tend/pi/skills/review"]);
-    assert_eq!((flag(&args, "--model"), flag(&args, "--thinking")), (vec!["anthropic:claude-sonnet"], vec!["high"]));
+    assert_eq!(flag(&args, "--extension"), ["/conversation/pi/tend.ts"]);
+    assert_eq!(flag(&args, "--skill"), ["/conversation/pi/skills/review"]);
+    assert_eq!((flag(&args, "--model"), flag(&args, "--thinking")), (vec!["anthropic/claude-sonnet"], vec!["high"]));
     assert_eq!(flag(&args, "--session-id"), ["id-1"]);
     assert!(launch::env(&plan()).contains(&(TAG_VARIABLE.to_owned(), "work".to_owned())));
     let forked = LaunchPlan { resume: Some(Resume::Fork(ResumeToken("earlier".to_owned()))), ..plan() };
@@ -198,7 +199,7 @@ fn a_launch_without_a_hook_on_a_home_or_from_a_relative_folder_is_refused_before
     let mut home = plan();
     home.route.credential = Credential::Home(CredentialName::parse("work").unwrap());
     assert!(matches!(launch::hook_of(&home), Err(LaunchRefusal::Invalid(_))));
-    assert!(matches!(launch::hook_of(&LaunchPlan { cwd: PathBuf::from("work"), ..plan() }), Err(LaunchRefusal::Invalid(_))));
+    assert!(matches!(launch::hook_of(&LaunchPlan { folder: PathBuf::from("conversation"), ..plan() }), Err(LaunchRefusal::Invalid(_))));
 }
 
 // traces: P1 not "any write into the program's own setup (scripts/link-carried-setup.sh)"
@@ -207,8 +208,8 @@ async fn a_launch_writes_only_into_the_conversations_folder_and_names_a_session_
     let fake = World::fake();
     let pi = crate::program(fake.world.clone());
     let prepared = pi.prepare(&plan()).await.unwrap();
-    assert_eq!(fake.world.files.list(Path::new("/")).await.unwrap(), [PathBuf::from("/work")], "nothing is written outside the working folder");
-    assert!(prepared.extension.starts_with("/work/.tend/pi") && prepared.skills.iter().all(|skill| skill.starts_with("/work/.tend/pi")));
+    assert_eq!(fake.world.files.list(Path::new("/")).await.unwrap(), [PathBuf::from("/conversation")], "nothing is written outside the conversation's folder");
+    assert!(prepared.extension.starts_with("/conversation/pi") && prepared.skills.iter().all(|skill| skill.starts_with("/conversation/pi")));
     let skill = fake.world.files.read(&prepared.skills[0].join("SKILL.md")).await.unwrap();
     assert_eq!(skill.as_ref(), plan().skills[0].body.as_bytes());
     let resumed = pi.prepare(&LaunchPlan { resume: Some(Resume::Continue(ResumeToken("earlier".to_owned()))), ..plan() }).await.unwrap();
@@ -217,59 +218,103 @@ async fn a_launch_writes_only_into_the_conversations_folder_and_names_a_session_
     assert_ne!(forked.session, "earlier");
 }
 
-fn launched() -> Launched {
-    Launched { guidance: String::new(), tools_at: launch::TOOLS_AT.to_owned(), mcp: plan().mcp, hook: plan().hook }
+const PROCESSING: &str = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
+
+/// Pi launched on a fake world: its running half, the lines it was sent, where it says what it
+/// says, and its group.
+struct Played {
+    fake: FakeWorld,
+    running: Box<dyn Running>,
+    sent: Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>,
+    says: Box<dyn AsyncWrite + Send + Unpin>,
+    group: GroupId,
 }
 
-/// A running Pi over in-memory pipes: what it was sent, line by line, and where to write what it
-/// says.
-struct Piped {
-    live: Live,
-    sent: tokio::io::Lines<BufReader<tokio::io::DuplexStream>>,
-    says: tokio::io::DuplexStream,
+async fn played() -> Played {
+    let fake = World::fake();
+    fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.processes.script("pi", Script::Runs);
+    let taken = fake.processes.piped();
+    let running = crate::program(fake.world.clone()).launch(plan()).await.unwrap();
+    let PipedProgram { group, sent, says } = taken.await;
+    Played { fake, running, sent: BufReader::new(sent).lines(), says, group }
 }
 
-fn piped(code: Option<i32>) -> Piped {
-    let (input, sent) = tokio::io::duplex(1 << 16);
-    let (says, output) = tokio::io::duplex(1 << 16);
-    let opening = vec![ProgramEvent::Launched(launched()), ProgramEvent::Resumable(ResumeToken("id-1".to_owned()))];
-    let live = Live::start(opening, input, output, async move { code }.boxed());
-    Piped { live, sent: BufReader::new(sent).lines(), says }
-}
+impl Played {
+    async fn heard(&mut self) -> Value {
+        serde_json::from_str(&self.sent.next().await.unwrap().unwrap()).unwrap()
+    }
 
-async fn next_sent(p: &mut Piped) -> Value {
-    serde_json::from_str(&p.sent.next_line().await.unwrap().unwrap()).unwrap()
+    async fn say(&mut self, frame: Value) {
+        self.says.write_all(format!("{frame}\n").as_bytes()).await.unwrap();
+    }
+
+    /// Delivers `d` while Pi answers the command it is sent, refusing it with `refused` if given:
+    /// what the delivery answered, and the command.
+    async fn deliver(&mut self, d: Delivery, refused: Option<&str>) -> (Result<(), DeliveryFault>, Value) {
+        let Played { running, sent, says, .. } = self;
+        let pi = async {
+            let command: Value = serde_json::from_str(&sent.next().await.unwrap().unwrap()).unwrap();
+            let mut answer = json!({ "id": command["id"], "type": "response", "command": command["type"], "success": refused.is_none() });
+            if let Some(error) = refused {
+                answer["error"] = json!(error);
+            }
+            says.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+            command
+        };
+        futures::join!(running.deliver(d), pi)
+    }
+
+    async fn until(&mut self, wanted: ProgramEvent) {
+        while self.running.events().next().await.unwrap() != wanted {}
+    }
 }
 
 #[tokio::test]
-async fn a_launch_names_its_session_first_and_a_prompt_mid_turn_is_busy_while_a_steer_or_follow_up_goes_to_the_turn() {
-    let mut p = piped(Some(0));
-    let opening: Vec<ProgramEvent> = p.live.events().take(2).collect().await;
-    assert_eq!(opening, [ProgramEvent::Launched(launched()), ProgramEvent::Resumable(ResumeToken("id-1".to_owned()))]);
-    assert_eq!(p.live.stop().await, Interrupt::NothingRunning);
-    p.live.deliver(Delivery::prompt("go")).await.unwrap();
-    assert_eq!(p.live.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
-    assert_eq!(p.live.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
-    p.live.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }).await.unwrap();
-    p.live.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }).await.unwrap();
-    let mut sent = Vec::new();
-    for _ in 0..3 {
-        let command = next_sent(&mut p).await;
-        sent.push((command["type"].as_str().unwrap().to_owned(), command["message"].as_str().unwrap().to_owned()));
-    }
-    let expected = [("prompt", "go"), ("steer", "and this"), ("follow_up", "then")].map(|(kind, text)| (kind.to_owned(), text.to_owned()));
-    assert_eq!(sent, expected);
-    assert_eq!(p.live.stop().await, Interrupt::Accepted);
-    assert_eq!(next_sent(&mut p).await["type"], "abort");
+async fn a_launch_runs_pi_in_the_working_folder_on_the_daemons_path_and_names_its_session_first() {
+    let mut p = played().await;
+    let started = p.fake.processes.ran().pop().unwrap();
+    assert_eq!((started.program.to_str(), started.cwd.to_str()), (Some("pi"), Some("/work")));
+    assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
+    assert!(started.env.contains(&(TAG_VARIABLE.to_owned(), "work".to_owned())));
+    let opening: Vec<ProgramEvent> = p.running.events().take(2).collect().await;
+    assert!(matches!(&opening[..], [ProgramEvent::Launched(_), ProgramEvent::Resumable(ResumeToken(id))] if id == "id-1"), "{opening:?}");
+}
+
+#[tokio::test]
+async fn a_prompt_mid_turn_is_busy_while_a_steer_or_follow_up_goes_to_the_turn() {
+    let mut p = played().await;
+    assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
+    let (delivered, command) = p.deliver(Delivery::prompt("go"), None).await;
+    assert_eq!((delivered, command["type"].clone(), command["message"].clone()), (Ok(()), json!("prompt"), json!("go")));
+    assert_eq!(p.running.deliver(Delivery::prompt("again")).await, Err(DeliveryFault::Busy));
+    assert_eq!(p.running.deliver(Delivery { text: "later".to_owned(), mode: Mode::Queue }).await, Err(DeliveryFault::Unsupported(Mode::Queue)));
+    let (steered, steer) = p.deliver(Delivery { text: "and this".to_owned(), mode: Mode::Steer }, None).await;
+    let (followed, follow_up) = p.deliver(Delivery { text: "then".to_owned(), mode: Mode::FollowUp }, None).await;
+    assert_eq!((steered, steer["type"].clone(), followed, follow_up["type"].clone()), (Ok(()), json!("steer"), Ok(()), json!("follow_up")));
+    assert_eq!(p.running.stop().await, Interrupt::Accepted);
+    assert_eq!(p.heard().await["type"], "abort");
+}
+
+// traces: P1 test "refusal decodes as Busy, and the prompt is sent again once the turn ends"
+#[tokio::test]
+async fn pis_already_processing_refusal_is_busy_and_the_prompt_goes_again_once_the_turn_ends() {
+    let mut p = played().await;
+    let (refused, _) = p.deliver(Delivery::prompt("go"), Some(PROCESSING)).await;
+    assert_eq!(refused, Err(DeliveryFault::Busy));
+    p.say(json!({ "type": "agent_settled" })).await;
+    p.until(ProgramEvent::TurnEnded).await;
+    let (again, command) = p.deliver(Delivery::prompt("go"), None).await;
+    assert_eq!((again, command["type"].clone(), command["message"].clone()), (Ok(()), json!("prompt"), json!("go")));
 }
 
 #[tokio::test]
 async fn a_program_whose_output_ends_has_exited_and_takes_nothing_more() {
-    let mut p = piped(Some(3));
-    p.says.shutdown().await.unwrap();
-    drop(p.says);
-    let events: Vec<ProgramEvent> = p.live.events().take(3).collect().await;
+    let mut p = played().await;
+    p.says.close().await.unwrap();
+    p.fake.processes.end(p.group, Exit::Code(3));
+    let events: Vec<ProgramEvent> = p.running.events().take(3).collect().await;
     assert_eq!(events[2], ProgramEvent::Exited { code: Some(3) });
-    assert_eq!(p.live.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
-    assert_eq!(p.live.stop().await, Interrupt::NothingRunning);
+    assert_eq!(p.running.deliver(Delivery::prompt("hello?")).await, Err(DeliveryFault::Gone));
+    assert_eq!(p.running.stop().await, Interrupt::NothingRunning);
 }

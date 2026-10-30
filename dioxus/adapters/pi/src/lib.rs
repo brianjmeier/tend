@@ -9,13 +9,12 @@ mod live;
 mod translate;
 
 use std::path::PathBuf;
-use std::process::Stdio;
 
 use futures::FutureExt;
 use tend_programs::{
     BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, ResumeToken, Running, Skill, World,
 };
-use tend_world::Bytes;
+use tend_world::{Bytes, Command};
 
 use crate::launch::{Prepared, TOOLS_AT};
 
@@ -26,7 +25,7 @@ pub struct Pi {
     world: World,
 }
 
-/// Pi, on `w`'s files and ids.
+/// Pi, on `w`'s environment, files, ids and processes.
 pub fn program(w: World) -> Pi {
     Pi { world: w }
 }
@@ -41,7 +40,7 @@ impl Pi {
     /// Writes the add-on and the skills into the conversation's folder, and names the session.
     async fn prepare(&self, plan: &LaunchPlan) -> Result<Prepared, LaunchRefusal> {
         let hook = launch::hook_of(plan)?;
-        let folder = launch::folder(&plan.cwd);
+        let folder = launch::folder(plan);
         let extension = self.write(folder.join("tend.ts"), launch::add_on(&plan.mcp, hook)).await?;
         let mut skills = Vec::new();
         for Skill { name, body } in &plan.skills {
@@ -54,6 +53,13 @@ impl Pi {
             Some(Resume::Fork(_)) | None => self.world.ids.mint().as_str().to_owned(),
         };
         Ok(Prepared { extension, skills, session })
+    }
+
+    /// Pi in the plan's working folder, on the daemon's environment with the plan's over it.
+    fn command(&self, plan: &LaunchPlan, prepared: &Prepared) -> Command {
+        let inherited = launch::INHERITED.iter().filter_map(|key| self.world.env.var(key).map(|value| ((*key).to_owned(), value)));
+        let env = inherited.chain(launch::env(plan)).collect();
+        Command { program: EXECUTABLE.into(), args: launch::args(plan, prepared), cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }
 }
 
@@ -72,23 +78,11 @@ impl Program for Pi {
     fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
         async move {
             let prepared = self.prepare(&plan).await?;
-            let mut child = tokio::process::Command::new(EXECUTABLE)
-                .args(launch::args(&plan, &prepared))
-                .current_dir(&plan.cwd)
-                .envs(launch::env(&plan))
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .kill_on_drop(true)
-                .spawn()
-                .map_err(|error| LaunchRefusal::Missing(format!("Pi would not start: {error}")))?;
-            let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-                return Err(LaunchRefusal::Missing("Pi started without its pipes".to_owned()));
-            };
+            let piped = self.world.processes.pipe(self.command(&plan, &prepared)).await;
+            let piped = piped.map_err(|fault| LaunchRefusal::Missing(format!("Pi would not start: {fault:?}")))?;
             let launched = Launched { guidance: plan.guidance.render(TOOLS_AT), tools_at: TOOLS_AT.to_owned(), mcp: plan.mcp, hook: plan.hook };
             let opening = vec![ProgramEvent::Launched(launched), ProgramEvent::Resumable(ResumeToken(prepared.session))];
-            let ended = async move { child.wait().await.ok().and_then(|status| status.code()) }.boxed();
-            Ok(Box::new(live::Live::start(opening, input, output, ended)) as Box<dyn Running>)
+            Ok(Box::new(live::Live::start(opening, piped)) as Box<dyn Running>)
         }
         .boxed()
     }

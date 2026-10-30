@@ -22,6 +22,7 @@ pub(crate) fn translate(line: &str) -> Vec<ProgramEvent> {
     match text(&frame, "type") {
         Some("agent_start") => vec![ProgramEvent::TurnStarted],
         Some("agent_settled") => vec![ProgramEvent::TurnEnded],
+        Some("compaction_start") => vec![ProgramEvent::Compacting],
         Some("compaction_end") => vec![ProgramEvent::SessionReset],
         Some("message_end") => frame.get("message").and_then(Value::as_object).map(message).unwrap_or_default(),
         Some("tool_execution_start") if !nested(&frame) => opened(&frame).into_iter().collect(),
