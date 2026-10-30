@@ -25,3 +25,4 @@ Size: install.
 ## Comments
 
 - Landed in the commit that adds this ticket.
+- Follow-up from the push security review: a declaration that enumerates the session's or props' keys records the key list, so a field that appears later re-runs it; one that reads a value plain data cannot compare (the props' `signal`, a non-plain object, a non-finite number) is not remembered. Kept as accepted: a declaration that answers at once but reads module state outside its arguments would be cached. The SDK doc forbids it and none of Brian's stations do it. Tests: `remembered-declarations.test.ts`.

@@ -1,28 +1,47 @@
 type Source = "session" | "props"
-type Read = readonly [source: Source, key: string | symbol, value: string]
+type Read = readonly [source: Source, key: string | symbol | null, value: string]
 type Remembered = { readonly reads: readonly Read[]; readonly answer: unknown }
 
-const valueOf = (value: unknown): string => JSON.stringify(value) ?? "undefined"
+const isPlain = (value: unknown): boolean => {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true
+  if (typeof value === "number") return Number.isFinite(value)
+  if (Array.isArray(value)) return value.every(isPlain)
+  if (typeof value !== "object") return false
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) return false
+  return Object.values(value).every((field) => field === undefined || isPlain(field))
+}
 
-const watched = <T extends object>(target: T, source: Source, reads: Map<string, Read>): T => {
-  const note = (key: string | symbol): void => {
-    const id = `${source}:${String(key)}`
-    if (!reads.has(id)) reads.set(id, [source, key, valueOf(Reflect.get(target, key))])
+const valueOf = (value: unknown): string | undefined => {
+  if (value === undefined) return "absent"
+  return isPlain(value) ? JSON.stringify(value) : undefined
+}
+
+const keysOf = (target: object): string => JSON.stringify(Reflect.ownKeys(target).map(String))
+
+const watched = <T extends object>(target: T, source: Source, reads: Map<string, Read>, unremembered: () => void): T => {
+  const note = (id: string, key: string | symbol | null, value: string | undefined): void => {
+    if (value === undefined) unremembered()
+    else if (!reads.has(id)) reads.set(id, [source, key, value])
   }
+  const noteField = (key: string | symbol): void =>
+    note(`${source}:${String(key)}`, key, valueOf(Reflect.get(target, key)))
   return new Proxy(target, {
-    get: (object, key) => { note(key); return Reflect.get(object, key) },
-    has: (object, key) => { note(key); return Reflect.has(object, key) },
-    getOwnPropertyDescriptor: (object, key) => { note(key); return Reflect.getOwnPropertyDescriptor(object, key) },
+    get: (object, key) => { noteField(key); return Reflect.get(object, key) },
+    has: (object, key) => { noteField(key); return Reflect.has(object, key) },
+    getOwnPropertyDescriptor: (object, key) => { noteField(key); return Reflect.getOwnPropertyDescriptor(object, key) },
     ownKeys: (object) => {
-      const keys = Reflect.ownKeys(object)
-      for (const key of keys) note(key)
-      return keys
+      note(`${source}:keys`, null, keysOf(object))
+      return Reflect.ownKeys(object)
     },
   })
 }
 
 const isThenable = (value: unknown): boolean =>
   value !== null && (typeof value === "object" || typeof value === "function") && typeof Reflect.get(value, "then") === "function"
+
+const currentOf = (target: object, key: string | symbol | null): string | undefined =>
+  key === null ? keysOf(target) : valueOf(Reflect.get(target, key))
 
 export const rememberedDeclarations = () => {
   const held = new WeakMap<object, Map<string, Remembered>>()
@@ -40,14 +59,16 @@ export const rememberedDeclarations = () => {
       let built: Props | undefined
       const propsNow = (): Props => built ??= props()
       if (standing !== undefined && standing.reads.every(([source, read, value]) =>
-        valueOf(Reflect.get(source === "session" ? session : propsNow(), read)) === value)) {
+        currentOf(source === "session" ? session : propsNow(), read) === value)) {
         return standing.answer as Answer
       }
       answers.delete(key)
       const reads = new Map<string, Read>()
-      const answer = declare(watched(session, "session", reads), watched(propsNow(), "props", reads))
+      let isRememberable = true
+      const unremembered = (): void => { isRememberable = false }
+      const answer = declare(watched(session, "session", reads, unremembered), watched(propsNow(), "props", reads, unremembered))
       if (isThenable(answer)) return await answer
-      answers.set(key, { reads: [...reads.values()], answer })
+      if (isRememberable) answers.set(key, { reads: [...reads.values()], answer })
       return answer as Answer
     },
   }

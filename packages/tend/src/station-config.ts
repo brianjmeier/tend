@@ -50,7 +50,8 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  durably replaces its grants only when the exact scopes change. An
    *  answer given at once, not awaited, is kept until this station version
    *  changes or a field it read of the session or the props does: such a
-   *  declaration reads nothing else. One that awaits runs every time. */
+   *  declaration reads nothing else. One that awaits, or reads the signal,
+   *  runs every time. */
   sessionCapabilities?: SessionCapabilitiesSection
   /** Judges each call an agent makes under a grant this station minted with
    *  `review: "issuer"`, before the call runs. The agent never sees the
