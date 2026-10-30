@@ -25,7 +25,7 @@ afterEach(async () => {
 const OLDER_HEAD = "0ld".padEnd(40, "0")
 const LONG_AGO = new Date(Date.parse(NOW) - 3 * 24 * 60 * 60_000).toISOString()
 
-const standing = async (open: { isOpen: boolean }) => {
+const standing = async (open: { isOpen: boolean; isRemembered?: boolean; clone?: string }) => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-retirement-")))
   scratches.push(scratch)
   const now = Date.parse(NOW)
@@ -33,10 +33,15 @@ const standing = async (open: { isOpen: boolean }) => {
   const kit = conversationTestKit()
   const worker = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: { keepAlive: false } })
   const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: { keepAlive: false } })
-  const world: World = { prs: [{ number: 1, author: ME, ci: "failing", remembered: { session: { id: worker.id, state: "running", role: "fix" } } }] }
+  const world: World = { prs: open.isRemembered === false ? [] : [{ number: 1, author: ME, ci: "failing", remembered: { session: { id: worker.id, state: "running", role: "fix" } } }] }
   const remembered = await tendOf(world)
   const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+    if (argv[0] === "git" && argv[1] === "-C" && argv[2] === open.clone) {
+      const ran = Bun.spawnSync([...argv])
+      return { exitCode: ran.exitCode, stdout: ran.stdout.toString(), stderr: ran.stderr.toString() }
+    }
+    if (argv[0] === "gh" && argv[1] === "pr" && argv[2] === "view") return { exitCode: 0, stderr: "", stdout: JSON.stringify({ state: open.isOpen ? "OPEN" : "CLOSED", headRefOid: headOf(1) }) }
     if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
     return { exitCode: 0, stderr: "", stdout: graphqlStdoutOf(argv, open.isOpen ? [nodeOf(world.prs![0]!, world, now, now - 60_000)] : []) }
   } }) } }
@@ -47,7 +52,7 @@ const standing = async (open: { isOpen: boolean }) => {
   remembered.dispose()
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
   await roster.mutate(() => ({
-    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, workspace: { mode: "foreign" }, createdAt: NOW }],
+    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, ...(open.clone === undefined ? { workspace: { mode: "foreign" as const } } : { workspace: { mode: "isolated" as const, cwd: open.clone, repository: "monorepo", branch: "brian/fix-1" }, done: { at: NOW, summary: "Reviewed", pr: 1, inputRevision: null } }), createdAt: NOW }],
     result: undefined,
   }))
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
@@ -92,4 +97,23 @@ test("a resting PR worker whose lane landed leaves once the PR's head moved past
   await moved.pass()
   await moved.pass()
   expect(moved.onBoard()).not.toContain(moved.worker.id)
+})
+
+test("a resting PR worker whose PR was closed unmerged leaves the board once GitHub says so, though PRs no longer holds that PR", async () => {
+  const clone = join(await realpath(await mkdtemp(join(tmpdir(), "tend-prs-clone-"))), "checkout")
+  scratches.push(dirname(clone))
+  const remote = join(dirname(clone), "remote.git")
+  const inClone = (...argv: string[]) => Bun.spawnSync(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", ...argv])
+  inClone("init", "-q", "--bare", "-b", "main", remote)
+  inClone("clone", "-q", remote, clone)
+  await writeFile(join(clone, "a.ts"), "one\n")
+  inClone("-C", clone, "add", ".")
+  inClone("-C", clone, "commit", "-q", "-m", "one")
+  inClone("-C", clone, "push", "-q", "origin", "main")
+  const s = await standing({ isOpen: false, isRemembered: false, clone })
+  s.kit.rest(s.worker.id)
+  await s.pass()
+  await s.pass()
+  await s.pass()
+  expect(s.onBoard()).not.toContain(s.worker.id)
 })

@@ -211,27 +211,39 @@ still different questions asked at different moments.
   the shared checkout, so it has no clone to hold unsaved work.
 - **Session retirement** (`lib/session-retirement.ts`) — the one rule by
   which Backlog, Pull Requests and Workers archive their own dead sessions,
-  each tick. A session that is not a lead (`isLeadSession` in
-  `lib/lead-ref.ts`: a station lead's `{id: "lead"}` ref, a project lead, or
-  one among the leads) and not mid-turn archives itself when its start was
-  refused (status `failed` with no turn ended), its work is settled, or it
+  each tick. A lead (`isLeadSession` in `lib/lead-ref.ts`: a station lead's
+  `{id: "lead"}` ref, a project lead, or one among the leads) never goes, nor
+  does a session waiting on an answer (a pending request or an open ask). A
+  refused start goes at once: status `failed`, no turn ended, and nothing in
+  its transcript (a first prompt that failed on a 429 or expired sign-in has
+  the prompt in it, so it is not one). Otherwise a session goes only once its
+  program has stopped (`alive` false) and either its work is settled or it
   has not moved for three days (`RETIREMENT_IDLE_MS`, from `lastActiveAt`,
   else `createdAt`). Settled is the station's word: Backlog's spec
-  conversation as above and its builders' PR merged or closed; Pull
-  Requests' worker once its PR merged or closed, or once the lane it ran
-  landed and the PR's head moved past where it ran; a Worker once its PR
-  merged or closed or its clone was reclaimed. Only sessions the station's
-  roster holds are retired; a lock keeper or Upkeep's keeper is not on one.
+  conversation once its ticket is specced, done or gone, and its builders'
+  PR merged or closed; Pull Requests' worker once its PR merged or closed,
+  or once the lane it ran landed and the PR's head moved past where it ran; a
+  Worker once its PR merged or closed or its clone was reclaimed. "Merged or
+  closed" is the last GitHub lookup since the session rested, so a reopened
+  PR or a revived Worker is no longer settled. Only sessions the station's
+  roster holds are retired, and on Workers none standing in an open workflow
+  stage; a lock keeper or Upkeep's keeper is not on one. An archive that
+  fails waits one, two, four … minutes, an hour at most, before it is tried
+  again.
 - **Unsaved work** (`lib/unsaved-work.ts`) — what keeps a due session from
-  retiring: uncommitted files, a stash, a local branch whose tip is neither a
-  tip GitHub holds, the PR's head, nor an ancestor of its own remote branch,
-  or a detached HEAD on a commit none of those hold. A clone git cannot read
-  counts as unsaved. A kept session stands as one line on the station lead's
-  **Unsaved work** board (`unsaved-work`, drawn by the station): its callsign,
-  what it worked on, and what is unsaved. The line goes once the work is
-  pushed or the session leaves, and the page goes with the last line. A clone
-  found clean is not read again until its session moves; one found unsaved is
-  read again after ten minutes or when it moves.
+  retiring: uncommitted files, a stash, or a local branch tip or detached HEAD
+  that no remote branch tip and no known head reaches. A known head is the
+  PR's current head, or a finished PR's last head, which GitHub keeps after
+  the branch is deleted (fetched by its id when the clone lacks it). A
+  shallow clone is read 200 commits deeper before a tip counts as
+  unreachable. A clone git cannot read counts as unsaved, always in the same
+  words. A kept session stands as one line on the station lead's **Unsaved
+  work** board (`unsaved-work`, drawn by the station): its callsign, what it
+  worked on, and what is unsaved. The line goes once the work is pushed or
+  the session leaves, the page goes with the last line, and when another
+  session becomes the lead the old lead's page goes. At most four clones are
+  read at once; a clean clone is not read again until its session moves, a
+  kept one again after an hour or when it moves.
 - **Spec did not start** — the Backlog row for an owed spec that failed all
   five tries, under **Needs you**: `Spec did not start · <reason>`, the
   reason being Linear's or Tend's last refusal. Its press is **Retry**: the

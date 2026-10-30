@@ -324,6 +324,7 @@ export const createWorkerDelegation = ({
 		reconcile,
 		settle,
 		hasFinishedPr: finishedPrArchive.hasFinishedPr,
+		finishedHeadsOf: finishedPrArchive.finishedHeadsOf,
 		reclaimClones,
 		capabilitiesFor,
 		archiveMany: retirement.archiveMany,

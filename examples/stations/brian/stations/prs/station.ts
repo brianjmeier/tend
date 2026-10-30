@@ -1,7 +1,4 @@
 
-import { createSessionRetirement, heldOnRoster } from "./lib/session-retirement";
-import { unsavedWorkIn } from "./lib/unsaved-work";
-import { knownOfPrWorker } from "./retirement";
 import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type StationAgentsFence, type Tend } from "tend";
@@ -10,6 +7,7 @@ import { agentSessionOf, callerOf, handOf, speakerOf } from "./lib/caller";
 import { LEASE_VERBS, leaseVerbsOf, type Actor } from "./lib/pr-leases";
 import type { Speaker } from "./lib/lanes/lane";
 import { messageOf, quietly } from "./lib/errors";
+import { createSessionRetirement } from "./lib/session-retirement";
 import { passSteps } from "./lib/pass-step";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
@@ -48,6 +46,7 @@ import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
 import { askerOfLead } from "./lead-asker";
 import { makeStore, type Sender, type Store } from "./store";
+import { knownOfPrWorker } from "./retirement";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
@@ -398,7 +397,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await lead.mailTrouble(tend, ctx.sessions, leadClone(tend), body, requestId);
 	};
 
-	const retirement = createSessionRetirement({ station: stationId, now, warn: (line) => console.warn(`[prs] ${line}`) });
+	const retirement = createSessionRetirement<PrsTend>({ station: stationId, now, warn: (line) => console.warn(`[prs] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
 	const ranBy = (standing: Store, sessionId: string) => {
 		const owner = standing.subjectOfSession(sessionId);
 		const last = standing.lastAssignmentOf(sessionId);
@@ -407,9 +406,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	};
 	const retireSessions = async (tend: PrsTend, ctx: Activation["ctx"], standing: Store): Promise<void> => {
 		const prs = standing.read().prs;
-		const held = heldOnRoster(ctx.sessions, await roster.entries(), (entry, session) => knownOfPrWorker(prs, ranBy(standing, session.id), entry));
-		const runner = profile.execution.commands(tend);
-		await retirement.pass(tend, { held, lead: ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, unsavedIn: (clone) => unsavedWorkIn(runner, clone) });
+		const finishedOf = (sessionId: string) => ({ isFinished: delegation.hasFinishedPr(sessionId), heads: delegation.finishedHeadsOf(sessionId) });
+		await retirement.pass(tend, ctx.sessions, { know: (entry, session) => knownOfPrWorker(prs, ranBy(standing, session.id), entry, finishedOf(session.id)), also: [] });
 	};
 
 	const activationOf = (tend: Tend<PrsDraw, WorkerCard>, ctx: Activation["ctx"]): Activation => ({ tend: tend as PrsTend, ctx });

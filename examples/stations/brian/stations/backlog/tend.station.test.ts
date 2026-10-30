@@ -1065,7 +1065,7 @@ test("each ticket Backlog publishes says how far its spec stands — none, Specc
   expect(specced).not.toHaveProperty("specSessionId")
 })
 
-test("a spec conversation that wrote its spec leaves the board once its turn ends; mid-turn it stays", async () => {
+test("a spec conversation that wrote its spec leaves the board once its program rests; mid-turn, or idle with its program still up, it stays", async () => {
   const f = await fixture()
   await f.loop()
   const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
@@ -1074,6 +1074,10 @@ test("a spec conversation that wrote its spec leaves the board once its turn end
   await f.loop()
   expect(f.kit.props().map((session) => session.id)).toContain(sessionId)
   f.kit.settle(sessionId)
+  f.pass(1)
+  await f.loop()
+  expect(f.kit.props().map((session) => session.id)).toContain(sessionId)
+  f.kit.rest(sessionId)
   f.pass(1)
   await f.loop()
   expect(f.kit.props().map((session) => session.id)).not.toContain(sessionId)

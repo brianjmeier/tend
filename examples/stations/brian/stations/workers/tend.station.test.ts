@@ -2421,3 +2421,49 @@ test("a Worker whose clone holds commits GitHub lacks stays, with one line on th
   expect(onBoard(f)).not.toContain(f.isolated.id)
   expect(board.page()).toBeNull()
 })
+
+test("a Worker still alive at rest between turns stays, even with its clone reclaimed; once its program rests it leaves", async () => {
+  const f = await fixture()
+  await f.roster.patch("iso", (entry) => ({ ...entry, archived: true }))
+  f.kit.settle(f.isolated.id)
+  await retiringPass(f)
+  expect(onBoard(f)).toContain(f.isolated.id)
+  f.kit.rest(f.isolated.id)
+  await retiringPass(f)
+  expect(onBoard(f)).not.toContain(f.isolated.id)
+})
+
+test("a resting Worker still waiting on Brian's answer stays, its work settled or not", async () => {
+  const f = await fixture()
+  await f.roster.patch("iso", (entry) => ({ ...entry, archived: true }))
+  f.kit.rest(f.isolated.id)
+  f.kit.get(f.isolated.id).glance.pendingRequests = 1
+  await retiringPass(f, { [f.isolated.id]: LONG_AGO })
+  expect(onBoard(f)).toContain(f.isolated.id)
+})
+
+test("a Worker standing in an open workflow stage stays however long it rests; once it leaves the stage it can go", async () => {
+  const f = await fixture()
+  const records = workflowRecords({ root: stateRoot(environment, "workflows") })
+  const stage = (leftAt: string | null) => records.mutate(f.isolated.id, () => ({
+    owner: f.isolated.id, board: "plan",
+    nodes: [{ id: "review", title: "Review", prompt: "Review it.", stays: [{ session: f.shared.id, enteredAt: "2026-09-30T10:00:00.000Z", ...(leftAt === null ? {} : { leftAt }) }] }],
+    edges: [{ from: "orchestrator", to: "review", kind: "spawn", taken: [] }], tasks: [], taskArrows: [], drawing: UNDRAWN, notes: [],
+  }))
+  await stage(null)
+  f.kit.rest(f.shared.id)
+  await retiringPass(f, { [f.shared.id]: LONG_AGO })
+  expect(onBoard(f)).toContain(f.shared.id)
+  await stage("2026-09-30T11:00:00.000Z")
+  await retiringPass(f, { [f.shared.id]: LONG_AGO })
+  expect(onBoard(f)).not.toContain(f.shared.id)
+})
+
+test("a Worker whose first turn failed after it began, its words in the transcript, is not a refused start and stays", async () => {
+  const f = await fixture()
+  f.heard.set(f.shared.id, "Fix the thing")
+  f.kit.settle(f.shared.id, { status: "failed" })
+  f.kit.get(f.shared.id).alive = false
+  await retiringPass(f)
+  expect(onBoard(f)).toContain(f.shared.id)
+})

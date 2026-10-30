@@ -8,8 +8,7 @@ import { backfillFollowupsInput, buildOnceSpeccedInput, collaborateInput, commen
 import * as verbs from "./actions"
 import { slackAdapter, ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
-import { createSessionRetirement, heldOnRoster, workerAboutOf } from "./lib/session-retirement"
-import { unsavedWorkIn } from "./lib/unsaved-work"
+import { createSessionRetirement, workerAboutOf } from "./lib/session-retirement"
 import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, heldSpecConversations, isSpecConversation, wearingTicket, withConversations, type ConversationTicket } from "./conversation"
 import { isSpeccedOnSource } from "./rules"
 import { backlogDrawOf } from "./draw"
@@ -556,12 +555,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const subject = standing.subjectOf(id)
     return standing.isFinished(id) || (subject !== undefined && isSpeccedOnSource(subject))
   }
-  const retirement = createSessionRetirement({ station: stationId, now, warn: logLine })
+  const retirement = createSessionRetirement<BacklogTend>({ station: stationId, now, warn: logLine, roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) })
   const retireSessions = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
-    const builders = heldOnRoster(ctx.sessions, await roster.entries(), (entry, session) => ({ isSettled: delegation.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: [] }))
-    const runner = profile.execution.commands(tend)
-    await retirement.pass(tend, { held: [...heldSpecConversations(ctx.sessions, isFinishedTicket(standing)), ...builders], lead: ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, unsavedIn: (clone) => unsavedWorkIn(runner, clone) })
+    const know = (entry: RosterEntry, session: { id: string }) => ({ isSettled: delegation.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: delegation.finishedHeadsOf(session.id) })
+    await retirement.pass(tend, ctx.sessions, { know, also: heldSpecConversations(ctx.sessions, isFinishedTicket(standing)) })
   }
+
   const specOwedSpecs = async (standing: Store) => {
     for (const owed of standing.io.owedSpecs.due()) await specOwed(standing, owed)
   }

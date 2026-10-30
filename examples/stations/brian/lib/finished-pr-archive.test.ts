@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createFinishedPrArchive } from "./finished-pr-archive"
+import { createFinishedPrArchive, PR_LOOKUP_INTERVAL_MS } from "./finished-pr-archive"
 import type { ManagedCommandRunner } from "./managed-command"
 import type { RosterEntry } from "./roster-entry"
 
@@ -29,10 +29,11 @@ const harness = (answers: { branch?: string; states?: Record<string, string>; fa
 				: { exitCode: 0, stdout: JSON.stringify({ state }), stderr: "" }
 		},
 	}
-	const { pass } = createFinishedPrArchive({ catalog, now: () => new Date(clock).toISOString(), finishedPrs: "archive" })
+	const { pass, hasFinishedPr } = createFinishedPrArchive({ catalog, now: () => new Date(clock).toISOString(), finishedPrs: "archive" })
 	const tend = { sessions: { archive: async (id: string) => { archived.push(id) } } }
 	return {
-		commands, archived,
+		commands, archived, hasFinishedPr,
+		answer: (ref: string, state: string) => { answers.states = { ...answers.states, [ref]: state } },
 		run: (entries: readonly RosterEntry[], sessions: readonly { id: string; alive: boolean }[]) => pass(tend, runner, sessions, entries),
 		advance: (ms: number) => { clock += ms },
 	}
@@ -42,7 +43,7 @@ test("an exited worker whose done PR merged is archived", async () => {
 	const { run, archived, commands } = harness({ states: { "4058": "MERGED" } })
 	await run([entry({ done: { at: "2026-10-22T10:00:00.000Z", summary: "Landed", pr: 4058, inputRevision: null } })], [exited])
 	expect(archived).toEqual(["sess-1"])
-	expect(commands).toEqual([["gh", "pr", "view", "4058", "--repo", "acme/tend", "--json", "state"]])
+	expect(commands).toEqual([["gh", "pr", "view", "4058", "--repo", "acme/tend", "--json", "state,headRefOid"]])
 })
 
 test("an exited worker with no done PR is archived when its checkout's branch has a closed PR", async () => {
@@ -105,4 +106,20 @@ test("archived workers, workers without a clone, and workers off the board are s
 	], [exited, { id: "sess-2", alive: false }])
 	expect(archived).toEqual([])
 	expect(commands).toEqual([])
+})
+
+test("a PR reopened after it closed is no longer finished once a later lookup reads it open, and a Worker back at work is not finished", async () => {
+	const done = { at: "2026-10-22T10:00:00.000Z", summary: "Landed", pr: 4058, inputRevision: null }
+	const { run, hasFinishedPr, answer, advance } = harness({ states: { "4058": "CLOSED" } })
+	await run([entry({ done })], [exited])
+	expect(hasFinishedPr("sess-1")).toBe(true)
+	await run([entry({ done })], [running])
+	expect(hasFinishedPr("sess-1")).toBe(false)
+	advance(PR_LOOKUP_INTERVAL_MS)
+	await run([entry({ done })], [exited])
+	expect(hasFinishedPr("sess-1")).toBe(true)
+	answer("4058", "OPEN")
+	advance(PR_LOOKUP_INTERVAL_MS)
+	await run([entry({ done })], [exited])
+	expect(hasFinishedPr("sess-1")).toBe(false)
 })

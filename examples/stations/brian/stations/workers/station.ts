@@ -71,11 +71,10 @@ import { replacementActions, replacementsPath, replacementsRecord } from "./repl
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
 import { validRefs, type DelegateWorkerInput } from "./lib/delegation-admission";
-import { workflowRecords } from "./workflows/workflow-record";
+import { standingIn as stageHolding, workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import { branchOf } from "./lib/roster-entry";
-import { createSessionRetirement, hasReclaimedClone, heldOnRoster, workerAboutOf } from "./lib/session-retirement";
-import { unsavedWorkIn } from "./lib/unsaved-work";
+import { createSessionRetirement, hasReclaimedClone, workerAboutOf } from "./lib/session-retirement";
 import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
@@ -254,6 +253,7 @@ export const createWorkersStation = (
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
+	const workflowStore = workflowRecords({ root: stateRoot(environment, "workflows") });
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;
 	const prsTarget = { owner: prsSettings.owner, repo: prsSettings.repo, station: prsId };
@@ -333,7 +333,7 @@ export const createWorkersStation = (
 		},
 		write: (all) => saveDurableFile(reviseProgressPath, all),
 	});
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, prs: profile.state.stationId("prs"), authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, prs: profile.state.stationId("prs"), authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowStore, roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
 			return launchWorker(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId });
@@ -652,11 +652,11 @@ export const createWorkersStation = (
 			invoke: (operation, input) => tend.actions.invoke({ as: standing(), operation, input }),
 		};
 	};
-	const retirement = createSessionRetirement({ station: id, now, warn: (line) => console.warn(`[${id}] ${line}`) });
+	const retirement = createSessionRetirement<Tend<WorkerRegion, WorkerCard>>({ station: id, now, warn: (line) => console.warn(`[${id}] ${line}`), roster, commandsOf: (tend) => profile.execution.commands(tend), isLead: (session) => lead.isLead(session) });
 	const retireSessions = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps): Promise<void> => {
-		const runner = profile.execution.commands(tend);
-		const held = heldOnRoster(ctx.sessions, await roster.entries(), (entry, session) => ({ isSettled: hasReclaimedClone(entry) || workerController.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: [] }));
-		await retirement.pass(tend, { held, lead: ctx.sessions.find((session) => lead.isLead(session))?.id ?? null, unsavedIn: (clone) => unsavedWorkIn(runner, clone) });
+		const records = await workflowStore.all();
+		const unstaged = ctx.sessions.filter((session) => records.every((record) => stageHolding(record, session.id) === null));
+		await retirement.pass(tend, unstaged, { know: (entry, session) => ({ isSettled: hasReclaimedClone(entry) || workerController.hasFinishedPr(session.id), about: workerAboutOf(entry), heads: workerController.finishedHeadsOf(session.id) }), also: [] });
 	};
 	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
 	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);

@@ -1389,7 +1389,7 @@ test("the loop archives an exited Worker whose PR merged, so its clone can be re
 		archive: async (id: string) => { archived(id) },
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }) } as unknown as WorkerTend
 	const delegation = createWorkerDelegation({ finishedPrs: "archive", releaseLeases: async () => {}, pending: memoryPendingPrograms(), peerRosters: async () => [], monitors: async () => [], warn: () => {}, createSlot: fixture.io.newId,
-		runnerFor: () => ({ run: async (argv) => ({ exitCode: 0, stdout: argv.join(" ") === "gh pr view 4058 --repo brianjmeier/tend --json state" ? JSON.stringify({ state: "MERGED" }) : "{}", stderr: "" }) }),
+		runnerFor: () => ({ run: async (argv) => ({ exitCode: 0, stdout: argv.join(" ") === "gh pr view 4058 --repo brianjmeier/tend --json state,headRefOid" ? JSON.stringify({ state: "MERGED" }) : "{}", stderr: "" }) }),
 		roster: roster as never,
 		cleanup: cleanupOf() as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, idleClones: "leave", peerEntries: async () => [], workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
