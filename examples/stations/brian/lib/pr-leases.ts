@@ -201,7 +201,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 			isUnanswered: isUnansweredWake(lease, idle, facts.now),
 			isAsked: facts.asked.includes(pr.number),
 			worker: facts.onBranches.find((on) => on.branch === pr.branch && live(on.session.id) !== null && idleOf(on.session.id) === null && !isSettled(on.session.id) && !isHanded(on.session.id) && !isReleased(on.session.id))?.session ?? null,
-			pusher: holding === null && push !== null ? live(push.sessionId) : null,
+			pusher: holding === null && push !== null && !isReleased(push.sessionId) ? live(push.sessionId) : null,
 		};
 		const row = rowFor(holderFacts);
 		const holder = row.holder(holderFacts);
@@ -222,10 +222,11 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const isWaking = isSame && !isKeeping && isWakeDue(lease, idle, facts.now);
 		if (isWaking) told.push({ to: idle!.session.id, requestId: requestIdFrom("lease-idle", pr.number, idle!.since), body: wakeWords(pr, idle!) });
 		const isDropped = !isSame && !handedHolder && !settledHolder && holding?.kind === "session";
-		if (isDropped && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-moved", pr.number, holding.id, facts.now), body: stoppedWords(pr, holder) });
+		const isReleasedByHolder = isDropped && lease!.released.some((mark) => mark.sessionId === holding.id);
+		if (isDropped && !isReleasedByHolder && exited !== null) told.push({ to: holding.id, requestId: requestIdFrom("lease-stopped", pr.number, holding.id, lease!.since), body: stoppedWords(pr, holder) });
 		const supervisor = archived?.supervisor ?? exited?.supervisor ?? idle?.supervisor ?? null;
 		const reason = dropReasonOf(idle, archived, exited);
-		if (isDropped && supervisor !== null && reason !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-dropped", pr.number, holding.id, facts.now), body: droppedWords(pr, holding, reason, supervisor, holder) });
+		if (isDropped && supervisor !== null && reason !== null) told.push({ to: supervisor.id, requestId: requestIdFrom("lease-dropped", pr.number, holding.id, lease!.since), body: droppedWords(pr, holding, reason, supervisor, holder) });
 		const isResting = !standing || idle !== null;
 		const keeper = isSame && isKeeping && isResting && holding?.kind === "session" ? holding : null;
 		const keptBefore = keeper === null ? null : (lease!.kept ?? { since: facts.now, asked: null });

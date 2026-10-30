@@ -172,7 +172,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		life: async (sessionId) => {
 			const sessionAwait = current().tend.sessions.await;
 			if (await answeredGone(sessionAwait, sessionId)) return null;
-			if (await answeredResting(sessionAwait, sessionId)) return { alive: false };
+			if (await answeredResting(sessionAwait, sessionId)) {
+				const conversation = current().ctx.sessions.find((session) => session.id === sessionId)?.conversation;
+				return conversation === undefined ? { alive: false } : { alive: false, conversation: { status: conversation.status, ...(conversation.turnEnd === undefined ? {} : { turnEnd: conversation.turnEnd }) } };
+			}
 			return { alive: true, conversation: { status: (await runningOrUnread(sessionAwait, sessionId)) ? "running" : "idle" } };
 		},
 		now,

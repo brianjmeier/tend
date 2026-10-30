@@ -437,6 +437,35 @@ describe("a lease whose holding Worker has stopped", () => {
 		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
 	});
 
+	test("a holder Tend parked between turns keeps a draft's lease past the grace, and nobody is told", async () => {
+		const tend = await held({ isDraft: true });
+		tend.leases.parks(PUFFIN);
+		await tend.tick();
+		tend.wait(31);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+		tend.wait(89);
+		await tend.tick();
+		expect(await holder(tend)).toEqual({ kind: "session", id: PUFFIN, name: "windy-puffin" });
+		expect(tend.leases.told()).toEqual([]);
+	});
+
+	test("a holder that pushed, let go and then stopped is never told it lost the lease", async () => {
+		const tend = await held({ isDraft: true });
+		tend.leases.pushed(PUFFIN, [BRANCH]);
+		tend.github(4058, { head: "c".repeat(40) });
+		tend.wait(1);
+		await tend.press.releaseLease(4058, PUFFIN);
+		tend.leases.exits(PUFFIN);
+		await tend.tick();
+		tend.wait(31);
+		await tend.tick();
+		tend.wait(60);
+		await tend.tick();
+		expect(await holder(tend)).toBeNull();
+		expect(tend.leases.told()).toEqual([]);
+	});
+
 	test("a holder whose session is gone from the board stands no longer", async () => {
 		const tend = await held();
 		tend.leases.leaves(PUFFIN);

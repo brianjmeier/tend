@@ -8,7 +8,7 @@ import { decodeKeeperBook, keeperBookText, type KeeperBook } from "./lib/pr-keep
 import { branchOf, type RosterEntry } from "./lib/roster-entry";
 import { checkoutBranchOf } from "./lib/checkout-branch";
 import { stateRoot } from "./lib/private-state";
-import { EXITED_GRACE_MS, isExited } from "./lib/session-life";
+import { EXITED_GRACE_MS, hasStopped } from "./lib/session-life";
 import type { LeaseIo, LeaseSessions } from "./leases";
 
 export type LeaseFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void>; append(path: string, text: string): Promise<void>; list(directory: string): Promise<string[]> };
@@ -59,7 +59,7 @@ export const aheadOfVia = (git: LeaseGit, stampOf: (sessionId: string) => string
 	};
 };
 
-export type WorkerLife = { alive: boolean; conversation?: { status?: string } } | null;
+export type WorkerLife = { alive: boolean; conversation?: { status?: string; turnEnd?: { kind: string; code?: number | null } } } | null;
 export type WorkerStanding = "running" | "idle" | "exited" | "gone";
 const RUNNING_STATUSES: readonly (string | undefined)[] = [undefined, "running", "compacting", "stopping", "waiting"];
 const isRunning = (life: NonNullable<WorkerLife>): boolean => RUNNING_STATUSES.includes(life.conversation?.status);
@@ -136,9 +136,9 @@ export const leaseIoOf = (seams: {
 	const standingOf = async (sessionId: string): Promise<WorkerStanding> => {
 		const life = await seams.life(sessionId);
 		if (life === null) return "gone";
-		if (!isExited(life)) {
+		if (!hasStopped(life)) {
 			exitedSince.delete(sessionId);
-			if (isRunning(life)) {
+			if (life.alive && isRunning(life)) {
 				idleSeen.delete(sessionId);
 				return "running";
 			}

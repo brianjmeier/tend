@@ -24,6 +24,10 @@ export type LifeSession = {
 export const isExited = (session: { alive: boolean; conversation?: { status?: string } }): boolean =>
 	!session.alive || session.conversation?.status === "exited";
 
+/** A conversation that really ended: its program exited or failed. A rest Tend parked between turns has not ended. */
+export const hasStopped = (session: { conversation?: { status?: string; turnEnd?: { kind: string } } }): boolean =>
+	session.conversation?.status === "failed" || session.conversation?.turnEnd?.kind === "exited";
+
 /** How long a session may rest before what it holds is taken back: long enough to restart or revive it. */
 export const EXITED_GRACE_MS = 30 * 60_000;
 

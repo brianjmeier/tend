@@ -70,6 +70,7 @@ describe("a session that let its lease go", () => {
 	const MINK = { kind: "session", id: "sess-mink", name: "rustic-mink" } as const;
 	const onBranch = (...sessions: (typeof PUFFIN | typeof MINK)[]) => ({ alive: sessions, onBranches: sessions.map((session) => ({ session, branch: "brian/the-6234" })) });
 	const released = (holder: typeof PRS | null) => withReleased(withHolder(held(PUFFIN), 4058, holder, AT), 4058, PUFFIN.id, AT);
+	const pushedThenReleased = () => withReleased(withHolder(held(PUFFIN, { headAt: "2026-10-23T01:00:00.000Z" }), 4058, null, AT), 4058, PUFFIN.id, AT);
 
 	test("is not handed it back while it sits on the branch, whether the lease is free or with the station", () => {
 		const free = reconcileLeases(facts({ ...onBranch(PUFFIN), now: LATER, book: released(null) }));
@@ -93,9 +94,39 @@ describe("a session that let its lease go", () => {
 		expect(holderOf(reconcileLeases(facts({ ...onBranch(PUFFIN), now: LATER, book })).book)).toEqual(PUFFIN);
 	});
 
+	test("is not handed it back by a push it made before letting go", () => {
+		const pushedFirst = [{ at: "2026-10-23T01:13:00.000Z", sessionId: PUFFIN.id, branches: ["brian/the-6234"] }];
+		const { book } = reconcileLeases(facts({ ...onBranch(PUFFIN), now: LATER, book: pushedThenReleased(), prs: [pr({ head: MOVED })], pushes: pushedFirst }));
+		expect(holderOf(book)).toBeNull();
+		expect(book.leases[0]!.released).toEqual([{ sessionId: PUFFIN.id, at: AT }]);
+	});
+
+	test("is never told its stopped session lost the lease", () => {
+		const pushedFirst = [{ at: "2026-10-23T01:13:00.000Z", sessionId: PUFFIN.id, branches: ["brian/the-6234"] }];
+		const free = reconcileLeases(facts({ ...onBranch(PUFFIN), now: LATER, book: pushedThenReleased(), prs: [pr({ head: MOVED })], pushes: pushedFirst }));
+		const stopped = reconcileLeases(facts({ exited: [{ session: PUFFIN, supervisor: null }], now: "2026-10-23T02:00:00.000Z", book: free.book, prs: [pr({ head: MOVED })], pushes: pushedFirst }));
+		expect([...free.told, ...stopped.told]).toEqual([]);
+	});
+
 	test("does not keep another session on the branch, which never let it go, from holding it", () => {
 		const { book } = reconcileLeases(facts({ ...onBranch(PUFFIN, MINK), now: LATER, book: released(null) }));
 		expect(holderOf(book)).toEqual(MINK);
+	});
+});
+
+describe("a holder whose session stopped", () => {
+	test("hears once that it lost the lease, however many passes see the drop", () => {
+		const passes = ["2026-10-23T01:45:00.000Z", "2026-10-23T01:46:00.000Z", "2026-10-23T02:30:00.000Z"].map((now) =>
+			reconcileLeases(facts({ exited: [{ session: PUFFIN, supervisor: null }], now, book: held(PUFFIN), prs: [pr({ isDraft: false })] })));
+		const told = passes.flatMap((pass) => pass.told);
+		expect(told).toHaveLength(3);
+		expect(new Set(told.map((each) => each.requestId)).size).toBe(1);
+		expect(told[0]!.body).toContain("the Pull Requests station holds it now");
+	});
+
+	test("is not told when it had released the lease itself", () => {
+		const { told } = reconcileLeases(facts({ exited: [{ session: PUFFIN, supervisor: null }], now: LATER, book: withReleased(held(PUFFIN), 4058, PUFFIN.id, AT), prs: [pr({ isDraft: false })] }));
+		expect(told).toEqual([]);
 	});
 });
 

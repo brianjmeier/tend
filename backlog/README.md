@@ -437,6 +437,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-282 — Off-hours Slack refusal offers scheduling, allows a send scheduled into working hours, and honors Brian's in-session override](upkeep/issues/282-off-hours-slack-refusal-offers-scheduling-and-honors-override.md) | bug | done |
 | [UPK-283 — Messages sent while a conversation moves to another agent queue and are delivered after the move, instead of being refused](upkeep/issues/283-messages-during-a-move-queue-instead-of-being-refused.md) | bug | done |
 | [UPK-284 — A Worker keeps its PR leases while its checkout holds unpushed work on the branch, and a dropped lease goes to its supervisor, not the PRs pool](upkeep/issues/284-a-worker-keeps-leases-while-it-holds-unpushed-work.md) | bug | done |
+| [UPK-285 — A session resting between turns keeps its PR leases, and a stopped one is told once](upkeep/issues/285-a-resting-session-keeps-its-pr-leases.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 
