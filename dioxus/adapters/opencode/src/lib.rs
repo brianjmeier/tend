@@ -5,6 +5,7 @@
 //! Tend's own on the helper's hook, rejecting on a refusal, a failure or its own timer (spike 7). The
 //! helper is the session's one MCP server (`tend`).
 
+mod input;
 mod launch;
 mod live;
 mod translate;
@@ -16,7 +17,7 @@ use serde_json::Value;
 use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched, Program, ProgramEvent, ProgramName, Resume, Running, Skill, World};
 use tend_world::{Bytes, Command};
 
-use crate::launch::{CONFIG_VARIABLE, INHERITED, TOOLS_AT, Written};
+use crate::launch::{CONFIG_VARIABLE, TOOLS_AT, Written};
 use crate::live::{Live, Opening};
 
 /// The program on the daemon's `PATH`, as the person installed it.
@@ -40,8 +41,9 @@ impl OpenCode {
 
     /// OpenCode in the plan's working folder, on the daemon's environment with the launch's over it.
     fn command(&self, plan: &LaunchPlan, config: &Value) -> Command {
-        let inherited = INHERITED.iter().filter_map(|key| self.world.env.var(key).map(|value| ((*key).to_owned(), value)));
-        let env = inherited.chain(launch::env(plan, config)).collect();
+        let mut env = self.world.env.vars();
+        env.extend(launch::env(plan, config));
+        let env = env.into_iter().collect();
         Command { program: EXECUTABLE.into(), args: launch::args(), cwd: plan.cwd.clone(), env, stdin: Bytes::new() }
     }
 
@@ -61,7 +63,7 @@ impl OpenCode {
         let guidance = self.write(folder.join("tend.md"), plan.guidance.render(TOOLS_AT)).await?;
         let skills = folder.join("skills");
         for Skill { name, body } in &plan.skills {
-            self.write(skills.join(name).join("SKILL.md"), body.clone()).await?;
+            self.write(skills.join(name.as_str()).join("SKILL.md"), body.clone()).await?;
         }
         Ok(Written { plugin, guidance, skills: (!plan.skills.is_empty()).then_some(skills) })
     }

@@ -9,14 +9,14 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::BoxFuture;
 use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{Delivery, DeliveryFault, Interrupt, LaunchRefusal, Mode, ProgramEvent, Running};
 use tend_world::{Exit, Piped};
 
+use crate::input::Input;
 use crate::translate::translate;
 
-type Input = Arc<tokio::sync::Mutex<Box<dyn AsyncWrite + Send + Unpin>>>;
 type Waiting = Mutex<HashMap<u64, oneshot::Sender<Value>>>;
 
 #[derive(Default)]
@@ -46,14 +46,6 @@ pub(crate) struct Live {
     _alive: oneshot::Sender<()>,
 }
 
-async fn write(input: &Input, frame: &Value) -> std::io::Result<()> {
-    let mut line = frame.to_string();
-    line.push('\n');
-    let mut input = input.lock().await;
-    input.write_all(line.as_bytes()).await?;
-    input.flush().await
-}
-
 /// OpenCode's own ask, answered: a permission is cancelled and anything else refused, since no
 /// gate is reachable from here; the plugin already held the call on the gate.
 pub(crate) fn refusal_of_ask(id: &Value, method: &str) -> Value {
@@ -66,11 +58,11 @@ pub(crate) fn refusal_of_ask(id: &Value, method: &str) -> Value {
 
 /// What one line of OpenCode's output does besides its events: answers a waiting request, or has
 /// an ask refused. Answers whether it refused a prompt, whose turn then ends.
-async fn follow(line: &str, shared: &Shared, input: &Input) -> bool {
+fn follow(line: &str, shared: &Shared, input: &Input) -> bool {
     let Ok(frame) = serde_json::from_str::<Value>(line) else { return false };
     match (frame.get("id"), frame.get("method").and_then(Value::as_str)) {
         (Some(id), Some(method)) => {
-            let _ = write(input, &refusal_of_ask(id, method)).await;
+            drop(input.send(&refusal_of_ask(id, method)));
             false
         }
         (Some(id), None) => match id.as_u64().and_then(|id| shared.waiting().remove(&id)) {
@@ -102,7 +94,7 @@ impl Live {
         let _ = events.unbounded_send(opening.launched);
         let (alive, mut dropped) = oneshot::channel::<()>();
         let shared = Arc::new(Shared::default());
-        let input: Input = Arc::new(tokio::sync::Mutex::new(input));
+        let input = Input::start(input);
         let (reading, answering, said) = (shared.clone(), input.clone(), events.clone());
         tokio::spawn(async move {
             let mut lines = BufReader::new(output).lines();
@@ -112,7 +104,7 @@ impl Live {
                     line = lines.next() => line,
                 };
                 let Some(Ok(line)) = line else { break };
-                let refused = follow(&line, &reading, &answering).await;
+                let refused = follow(&line, &reading, &answering);
                 for event in translate(&line).into_iter().chain(refused.then_some(ProgramEvent::TurnEnded)) {
                     if event == ProgramEvent::TurnEnded {
                         reading.turn.store(false, Ordering::SeqCst);
@@ -155,7 +147,8 @@ impl Live {
         let id = self.shared.next.fetch_add(1, Ordering::SeqCst) + 1;
         let (answer, answered) = oneshot::channel();
         self.shared.waiting().insert(id, answer);
-        write(&self.input, &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
+        self.input
+            .send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
             .await
             .map_err(|error| format!("its input is closed: {error}"))?;
         let frame = answered.await.map_err(|_| "it ended first".to_owned())?;
@@ -182,7 +175,7 @@ impl Running for Live {
             }
             let id = self.shared.next.fetch_add(1, Ordering::SeqCst) + 1;
             let prompt = json!({ "jsonrpc": "2.0", "id": id, "method": "session/prompt", "params": { "sessionId": self.session, "prompt": [{ "type": "text", "text": d.text }] } });
-            write(&self.input, &prompt).await.map_err(|_| DeliveryFault::Gone)?;
+            self.input.send(&prompt).await.map_err(|_| DeliveryFault::Gone)?;
             let _ = self.said.unbounded_send(ProgramEvent::TurnStarted);
             Ok(())
         }
@@ -198,7 +191,7 @@ impl Running for Live {
             if !self.shared.turn.load(Ordering::SeqCst) {
                 return Interrupt::NothingRunning;
             }
-            match write(&self.input, &json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": self.session } })).await {
+            match self.input.send(&json!({ "jsonrpc": "2.0", "method": "session/cancel", "params": { "sessionId": self.session } })).await {
                 Ok(()) => Interrupt::Accepted,
                 Err(error) => Interrupt::Refused(format!("OpenCode's input is closed: {error}")),
             }

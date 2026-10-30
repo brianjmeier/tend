@@ -7,7 +7,7 @@ use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{
     Credential, CredentialName, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, ModelId, Program,
-    ProgramEvent, ProgramName, ResumeToken, Route, Running, Skill, World,
+    ProgramEvent, ProgramName, ResumeToken, Route, Running, Skill, SkillName, World,
 };
 use tend_world::{Exit, FakeWorld, GroupId, PipedProgram, Script};
 
@@ -28,7 +28,7 @@ fn plan() -> LaunchPlan {
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
-        skills: vec![Skill { name: "review".to_owned(), body: "---\nname: review\n---\nRead it all.".to_owned() }],
+        skills: vec![Skill { name: SkillName::from_static("review"), body: "---\nname: review\n---\nRead it all.".to_owned() }],
         route: Route {
             program: ProgramName::parse("opencode").unwrap(),
             credential: Credential::Own,
@@ -195,21 +195,21 @@ fn a_launch_without_a_hook_on_another_credential_or_into_a_relative_folder_is_re
     assert!(matches!(launch::hook_of(&LaunchPlan { folder: PathBuf::from("conversation"), ..plan() }), Err(LaunchRefusal::Invalid(_))));
 }
 
-fn skill(name: &str) -> Skill {
-    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+fn skill(name: &'static str) -> Skill {
+    Skill { name: SkillName::from_static(name), body: format!("---\nname: {name}\n---\n") }
 }
 
 // traces: P4 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
 #[tokio::test]
-async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outside_one_lowercase_segment_reaches_a_plan() {
     for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
-        let fake = World::fake();
-        fake.processes.script("opencode", Script::Runs);
-        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
-        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
-        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
-        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+        assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
+    let fake = World::fake();
+    let written = crate::program(fake.world.clone()).prepare(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let skills = Path::new("/conversation/opencode/skills");
+    assert_eq!(written.skills.as_deref(), Some(skills));
+    assert_eq!(fake.world.files.list(skills).await.unwrap(), [skills.join("a.b_c-2"), skills.join("review")]);
 }
 
 // traces: P4 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
@@ -262,6 +262,7 @@ async fn answer(sent: &mut Sent, says: &mut Box<dyn AsyncWrite + Send + Unpin>, 
 async fn played() -> (Played, Vec<Value>) {
     let fake = World::fake();
     fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.env.set("HTTPS_PROXY", "http://proxy.example:3128");
     fake.env.set(CONFIG_VARIABLE, r#"{"theme":"dark"}"#);
     fake.processes.script("opencode", Script::Runs);
     let taken = fake.processes.piped();
@@ -299,6 +300,7 @@ async fn a_launch_opens_a_session_with_the_helper_as_its_server_and_names_it() {
     let started = p.fake.processes.ran().pop().unwrap();
     assert_eq!((started.program.to_str(), started.args.clone(), started.cwd.to_str()), (Some("opencode"), vec!["acp".to_owned()], Some("/work")));
     assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
+    assert!(started.env.contains(&("HTTPS_PROXY".to_owned(), "http://proxy.example:3128".to_owned())), "every variable passes on, as today's TS hands it");
     assert!(started.env.contains(&("TEND_SESSION_TOKEN".to_owned(), SECRET.to_owned())), "the plugin's hook inherits it");
     let (_, config) = started.env.iter().find(|(key, _)| key == CONFIG_VARIABLE).unwrap();
     let config: Value = serde_json::from_str(config).unwrap();
@@ -339,6 +341,15 @@ async fn every_ask_opencode_makes_is_refused_since_the_plugin_already_held_the_c
     p.say(json!({ "jsonrpc": "2.0", "id": 41, "method": "fs/read_text_file", "params": {} })).await;
     let refused = p.heard().await;
     assert_eq!((refused["id"].clone(), refused["error"].is_object()), (json!(41), true));
+}
+
+#[tokio::test]
+async fn a_stop_polled_once_and_dropped_has_still_sent_its_cancel() {
+    let (mut p, _) = played().await;
+    p.running.deliver(Delivery::prompt("go")).await.unwrap();
+    p.heard().await;
+    drop(futures::FutureExt::now_or_never(p.running.stop()));
+    assert_eq!(p.heard().await["method"], "session/cancel");
 }
 
 #[tokio::test]
