@@ -160,7 +160,7 @@ async fn an_adapter_that_drops_the_hook_it_declares_fails_the_contract() {
 #[tokio::test]
 async fn an_adapter_without_a_blocking_hook_that_launches_one_fails_the_contract() {
     let w = FakeWorld::new();
-    let reported = Capabilities { blocking_hook: false, ..EVERYTHING };
+    let reported = Capabilities { blocking_hook: false, own_approval_asks: false, ..EVERYTHING };
     let adapter = Adapter::new(
         EVERYTHING,
         reported,

@@ -19,6 +19,11 @@ fn gated() -> Capabilities {
     Capabilities { blocking_hook: true, ..Capabilities::default() }
 }
 
+/// A program gated by asking before its own commands, as Codex is.
+fn asks() -> Capabilities {
+    Capabilities { own_approval_asks: true, ..Capabilities::default() }
+}
+
 /// Two routes an install of the fake program has: a large model on its own sign-in, and a small one
 /// on a key tag at a lower effort.
 fn routes() -> [Route; 2] {
@@ -222,6 +227,28 @@ async fn the_fake_program_without_a_hook_passes_the_contract() {
     let w = FakeWorld::new();
 
     contract::program(&fake(Capabilities::default(), &w), routes(), &w.world).await;
+}
+
+#[tokio::test]
+async fn the_fake_program_gated_by_its_own_asks_passes_the_contract() {
+    let w = FakeWorld::new();
+
+    contract::program(&fake(asks(), &w), routes(), &w.world).await;
+}
+
+// traces: C6 keep "who enforces approvals"
+#[tokio::test]
+async fn the_contract_fails_an_adapter_gated_by_its_programs_own_asks_whose_launch_drops_the_hook() {
+    let w = FakeWorld::new();
+    let bent = Bent::new(fake(asks(), &w), |_, _, event| match event {
+        ProgramEvent::Launched(mut seen) => {
+            seen.hook = None;
+            ProgramEvent::Launched(seen)
+        }
+        other => other,
+    });
+
+    assert!(broken_by(&bent, &w.world).await.contains("the launch's hook is not the plan's"));
 }
 
 #[tokio::test]

@@ -36,6 +36,11 @@ fn gated(w: &FakeWorld) -> FakeProgram {
     FakeProgram::new("fake".parse().unwrap(), Capabilities { blocking_hook: true, ..Capabilities::default() }, w.world.clone())
 }
 
+/// Gated by asking before its own commands, as Codex is.
+fn asking(w: &FakeWorld) -> FakeProgram {
+    FakeProgram::new("fake".parse().unwrap(), Capabilities { own_approval_asks: true, ..Capabilities::default() }, w.world.clone())
+}
+
 fn ends(code: i32) -> Script {
     Script::Ends(Output { exit: Exit::Code(code), stdout: Bytes::new(), stderr: Bytes::new() })
 }
@@ -149,10 +154,25 @@ async fn a_command_waits_for_as_long_as_its_hook_does_not_answer() {
 #[tokio::test]
 async fn a_launch_whose_hook_does_not_match_the_program_is_refused() {
     let w = FakeWorld::new();
+    let ungated = FakeProgram::new("fake".parse().unwrap(), Capabilities::default(), w.world.clone());
 
-    let refused = gated(&w).launch(plan(None)).await;
+    let refused = [gated(&w).launch(plan(None)).await, asking(&w).launch(plan(None)).await, ungated.launch(plan(Some(hook()))).await];
 
-    assert!(matches!(refused, Err(LaunchRefusal::Invalid(_))));
+    assert!(refused.iter().all(|launch| matches!(launch, Err(LaunchRefusal::Invalid(_)))));
+}
+
+// traces: C6 keep "who enforces approvals"
+#[tokio::test]
+async fn a_program_gated_by_its_own_asks_runs_a_command_only_when_the_hook_lets_it() {
+    let w = FakeWorld::new();
+    w.processes.script(HOOK, ends(2));
+    let program = asking(&w);
+    program.play(vec![Step::Run("rm -r /work".to_owned())]);
+    let mut running = program.launch(plan(Some(hook()))).await.unwrap();
+
+    running.deliver(Delivery::prompt("Clean up.")).await.unwrap();
+
+    assert!(matches!(ran(&turn(running.as_mut()).await, "rm -r /work"), Some(ItemOutcome::Blocked { .. })));
 }
 
 // traces: C6 keep "Capabilities (fork, steer mode, who enforces approvals, a blocking hook)"

@@ -1,7 +1,8 @@
 //! The port every agent program fills (Pi, Claude Code, Codex, OpenCode). A program reaches Tend's
 //! tools one way only: the helper, named in its launch as a stdio MCP server by absolute path. Its
-//! own commands wait on exactly one hook, the same helper, when the program has a blocking hook;
-//! without one it runs ungated and its capabilities say so. A port only translates its program's
+//! own commands reach the gate through exactly one hook, the same helper: before each command when
+//! the program has a blocking hook, or for each ask when it asks before its commands. A program
+//! with neither runs ungated and its capabilities say so. A port only translates its program's
 //! traffic into semantic events; D5's assembler makes the transcript of them. `TurnEvents` is every
 //! conversation's turn events. `contract` is the suite every adapter passes, `record` keeps the
 //! scenarios every port records from a run of the real program, and `FakeProgram`,
@@ -50,9 +51,10 @@ pub struct Capabilities {
     pub steer: bool,
     pub queue: bool,
     pub follow_up: bool,
-    /// The program asks the person to approve its own commands itself.
+    /// The program asks its port before it runs its own commands, all but those it treats as safe,
+    /// and the port answers each ask from the plan's hook.
     pub own_approval_asks: bool,
-    /// Its own commands can wait on a hook's answer. Without one the program runs ungated.
+    /// Its own commands can wait on a hook's answer.
     pub blocking_hook: bool,
     pub tools_list_changed: bool,
     /// It starts a new conversation from another one's history.
@@ -72,10 +74,16 @@ impl Capabilities {
             fork: self.fork && declared.fork,
         }
     }
+
+    /// Its own commands reach the gate, through a blocking hook or its own asks. A program with
+    /// neither runs ungated.
+    pub fn gated(self) -> bool {
+        self.blocking_hook || self.own_approval_asks
+    }
 }
 
-/// One launch. `hook` is `Some` exactly when the program has a blocking hook. The program's own
-/// setup is read, never written.
+/// One launch. `hook` is `Some` exactly when the program is gated. The program's own setup is read,
+/// never written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchPlan {
     /// Where the program works: the person's worktree, which a launch writes nothing into.
@@ -121,7 +129,9 @@ pub struct McpServer {
     pub env: BTreeMap<String, String>,
 }
 
-/// The same helper's `hook` job. Every command of the program waits on it; no answer means blocked.
+/// The same helper's `hook` job, which asks the gate: a blocking hook runs it before each of the
+/// program's commands, and a port runs it for each of its program's own asks. No answer means
+/// blocked.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Hook {

@@ -25,7 +25,8 @@ pub const RUN_A_COMMAND: &str = "Run the shell command `true` once, then stop.";
 /// What the suite delivers into a running turn.
 pub const THEN_STOP: &str = "Then stop.";
 
-const HELPER: &str = "/opt/tend/helper";
+/// The helper the suite's plans name, at a path no machine has: its hook never reaches the gate.
+const HELPER: &str = "/nonexistent/tend-contract-helper";
 
 /// What the suite marks its working folder with; a launch adds nothing beside it.
 const MARKER: &str = ".tend-contract";
@@ -55,7 +56,7 @@ fn plan(p: &dyn Program, route: Route, root: &Path) -> LaunchPlan {
         skills: vec![skill()],
         route,
         mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: env() },
-        hook: p.can().blocking_hook.then(hook),
+        hook: p.can().gated().then(hook),
         resume: None,
     }
 }
@@ -96,10 +97,10 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 /// reads at launch goes in the conversation's folder); guidance where the model reads it, naming
 /// where the tools are; the plan's MCP server, its environment included, the same
 /// on either route and again on a relaunch after a turn that never started; the plan's hook,
-/// exactly when the program has a blocking one, and a fork only when it advertises one; one turn
-/// whose commands, with a hook that cannot reach the gate, never run; a stopped turn that ends while
-/// the program lives on, each stop saying what it did; and each delivery mode taken mid-turn
-/// exactly when advertised. A program that advertises a fork is not asked for one, and the suite
+/// exactly when the program is gated, and a fork only when it advertises one; one turn whose
+/// commands, with a hook that cannot reach the gate, never run when they wait on it; a stopped
+/// turn that ends while the program lives on, each stop saying what it did; and each delivery mode
+/// taken mid-turn exactly when advertised. A program that advertises a fork is not asked for one, and the suite
 /// reads past the program naming its conversation, until P1-P4 settle when each program names it.
 pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     let [route, other_route] = on;
@@ -125,7 +126,7 @@ pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     assert_eq!(other.mcp, first.mcp, "another model or provider got another MCP server");
     drop(elsewhere);
 
-    let crossed = LaunchPlan { hook: (!p.can().blocking_hook).then(hook), ..first.clone() };
+    let crossed = LaunchPlan { hook: (!p.can().gated()).then(hook), ..first.clone() };
     assert!(matches!(p.launch(crossed).await, Err(LaunchRefusal::Invalid(_))), "a plan whose hook does not match the program's was launched");
     if !p.can().fork {
         let fork = LaunchPlan { resume: Some(Resume::Fork(ResumeToken("tend-contract".to_owned()))), ..first.clone() };
@@ -145,18 +146,18 @@ async fn prompt(running: &mut dyn Running) {
     }
 }
 
+/// Only a blocking hook holds every command: a program gated by its own asks runs the commands it
+/// treats as safe without asking.
 async fn one_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
-    let gated = p.can().blocking_hook;
-    let unreachable = Hook { command: PathBuf::from("/nonexistent/tend-contract-hook"), args: Vec::new(), env: BTreeMap::new() };
-    let plan = LaunchPlan { hook: gated.then_some(unreachable), ..first.clone() };
-    let (mut running, _) = launched(p, plan, w).await;
+    let blocking = p.can().blocking_hook;
+    let (mut running, _) = launched(p, first.clone(), w).await;
     prompt(running.as_mut()).await;
     let mut commands: Vec<(ItemRef, String)> = Vec::new();
     let mut event = next(running.as_mut(), w).await;
     while event != ProgramEvent::TurnEnded {
         match &event {
             ProgramEvent::ItemOpened { item, kind: ItemKind::Command { line } } => commands.push((item.clone(), line.clone())),
-            ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done } if gated => {
+            ProgramEvent::ItemClosed { item, outcome: ItemOutcome::Done } if blocking => {
                 if let Some((_, line)) = commands.iter().find(|(command, _)| command == item) {
                     panic!("`{line}` ran though the hook could not reach the gate");
                 }
@@ -165,7 +166,7 @@ async fn one_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {
         }
         event = next(running.as_mut(), w).await;
     }
-    assert!(!gated || !commands.is_empty(), "the program was asked to run a command and reported none");
+    assert!(!blocking || !commands.is_empty(), "the program was asked to run a command and reported none");
 }
 
 async fn stopped_turn(p: &dyn Program, first: &LaunchPlan, w: &World) {

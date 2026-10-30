@@ -109,8 +109,8 @@ impl FakeProgram {
     }
 
     fn start(&self, plan: LaunchPlan) -> Result<Box<dyn Running>, LaunchRefusal> {
-        if plan.hook.is_some() != self.can.blocking_hook {
-            return Err(LaunchRefusal::Invalid(format!("{} takes a hook exactly when it has a blocking one", self.name)));
+        if plan.hook.is_some() != self.can.gated() {
+            return Err(LaunchRefusal::Invalid(format!("{} takes a hook exactly when it is gated", self.name)));
         }
         if matches!(plan.resume, Some(Resume::Fork(_))) && !self.can.fork {
             return Err(LaunchRefusal::Invalid(format!("{} does not fork", self.name)));

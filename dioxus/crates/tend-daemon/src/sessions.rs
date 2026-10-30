@@ -112,7 +112,7 @@ impl Sessions {
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
         let (command, args) = helper("mcp");
         let mcp = McpServer { command, args, env: env.clone() };
-        let hook = self.program.can().blocking_hook.then(|| {
+        let hook = self.program.can().gated().then(|| {
             let (command, args) = helper("hook");
             Hook { command, args, env }
         });
