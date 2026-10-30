@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { filingsText, readFilings, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
+import { filingsText, isStanding, readFilings, withFlakeFiled, withFollowupsFiled, type Filing } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 
 const request: FileAndSpec = { title: "Flaky: e2e", placement: { kind: "project", team: "THE", project: "Flaky tests" }, flow: { kind: "build" } }
@@ -68,4 +68,11 @@ test("a corrupt filing is dropped with one warning naming its PR and purpose, an
   expect(warnings[0]).toContain("#41")
   expect(warnings[0]).toContain("flake")
   expect(warnings[1]).toContain("#42")
+})
+
+test("an accepted follow-up stands only when it is a follow-up of a follow-up, read back with its provenance; a first-generation one is let go", () => {
+  const ofFollowup: Filing = { purpose: "followup", event: "a7-1", attempt: 1, request: { ...followup, flow: { kind: "interview" }, filedAs: { kind: "followup", fromPr: 41, generation: 2 } }, state: "accepted" }
+  const first: Filing = { ...ofFollowup, event: "a7-2", request: { ...followup, filedAs: { kind: "followup", fromPr: 41, generation: 1 } } }
+  expect([ofFollowup, first, { ...first, request: followup }].map(isStanding)).toEqual([true, false, false])
+  expect(readFilings(filingsText(new Map([[41, [ofFollowup]]])), noWarn)).toEqual(new Map([[41, [ofFollowup]]]))
 })

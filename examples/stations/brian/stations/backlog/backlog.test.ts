@@ -17,6 +17,7 @@ import { LANE_DRAFT, makeStore, NOT_FOUND_READS } from "./store"
 import { stacksOf } from "./stacks"
 import { buildsOf } from "./builds"
 import { owedSpecsOf } from "./owed-specs"
+import { filedAsTicketsOf } from "./filed-as"
 import { hoverVerbsOf } from "./verbs"
 
 const PROJECTS = [{ id: "p-notifications", name: "Notifications" }]
@@ -90,7 +91,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     asks: () => [],
     sessionAsks: () => new Map(),
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now), filedAs: filedAsTicketsOf([], async () => {}),
     configuration: () => null, ledger: { append: async (record) => { ledger.push(record) } },
     lead: { mail: async (body, requestId) => { if (!leadMails.some((held) => held.requestId === requestId)) leadMails.push({ body, requestId }) } },
     warn: () => {},

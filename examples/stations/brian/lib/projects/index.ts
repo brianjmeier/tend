@@ -2,7 +2,7 @@ import type { SessionPeerRef, SessionRef } from "tend";
 
 import { ticketFinder } from "../conversation-naming";
 import { groupBy } from "../group-by";
-import type { Items } from "../item-shapes";
+import type { FiledAs, Items } from "../item-shapes";
 import { isLeadRef, LEADS_KIND, leadRefOf, PROJECT_LEAD_KIND } from "../lead-ref";
 import { isSameRef } from "../same-ref";
 
@@ -100,6 +100,12 @@ export const builtTicketsOf = (items: Items, repository: string): ((number: numb
 	);
 	const built = new Map(named.reverse());
 	return (number) => built.get(number) ?? null;
+};
+
+/** How Backlog last published a ticket as filed, by its key: the follow-up it was filed as, or null. */
+export const filedAsOfTickets = (items: Items): ((ticket: TicketKey) => FiledAs | null) => {
+	const filed = new Map(items.items.flatMap((item) => (item.kind === "ticket" && item.filedAs !== undefined ? [[item.key.toUpperCase(), item.filedAs] as const] : [])));
+	return (ticket) => filed.get(ticket.toUpperCase()) ?? null;
 };
 
 export const PROJECT_REF_KIND = "project";

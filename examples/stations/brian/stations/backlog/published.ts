@@ -51,7 +51,7 @@ const readinessOf = (subject: Facts, resting: ReadonlySet<string>): Readiness =>
 
 const builtOf = (subject: Subject): Built => {
   const prs = prsWorn(subject.memory.refs)
-  return prs.length === 0 ? {} : { prs }
+  return { ...(prs.length === 0 ? {} : { prs }), ...(subject.filedAs === undefined ? {} : { filedAs: subject.filedAs }) }
 }
 
 const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Facts): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting), ...builtOf(subject) })

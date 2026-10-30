@@ -74,6 +74,15 @@ describe("the items Backlog publishes", () => {
     expect(published.map((item) => (item.kind === "ticket" ? item.prs : null))).toEqual([[212, 215], undefined])
   })
 
+  test("a ticket filed as a follow-up says so beside the pull requests its builders opened, so the PRs station reads it on them; a ticket filed otherwise says nothing", () => {
+    const filedAs = { kind: "followup" as const, fromPr: 3900, generation: 1 }
+    const published = itemsOf([
+      { ...subject(ticket("THE-1"), { refs: [{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }] }), filedAs },
+      subject(ticket("THE-2"), { refs: [{ kind: "pr", id: "#213" }] }),
+    ], [], "Linear · THE", AT, "monorepo").items
+    expect(published.map((item) => (item.kind === "ticket" ? { prs: item.prs, filedAs: item.filedAs } : null))).toEqual([{ prs: [212], filedAs }, { prs: [213], filedAs: undefined }])
+  })
+
   test("a ticket the source no longer lists is not published", () => {
     expect(itemsOf([subject(ticket("THE-9", { isGone: true }))], [], "Linear · THE", AT, "monorepo").items).toEqual([])
   })

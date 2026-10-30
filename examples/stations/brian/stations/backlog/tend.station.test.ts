@@ -1173,6 +1173,27 @@ test("a file-and-spec related to another ticket files it with that relation for 
   expect(f.happened).toContainEqual({ kind: "created", id: "THE-100", draft: { title: "[Follow-up from THE-1] Add X", body: "", relatedTo: "THE-1" } })
 })
 
+test("a file-and-spec filed as a follow-up keeps that on its ticket, publishes it with the ticket for the PRs its builders open, and lets it go once the ticket is done", async () => {
+  const filedAs = { kind: "followup" as const, fromPr: 3900, generation: 1 }
+  const f = await fixture()
+  const path = join(f.state, "tend", "backlog", "items.json")
+  const published = async () => (await readItems(path)).items.find((item) => item.kind === "ticket" && item.id === "THE-100")
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Add X", placement: { kind: "backlog-default" }, flow: { kind: "build" }, filedAs }, id: "spec-followup-1" })
+  f.pass(1)
+  await f.loop()
+  f.pass(1)
+  await f.loop()
+  expect(await published()).toMatchObject({ filedAs })
+  expect(JSON.parse(readFileSync(join(f.state, "tend", "backlog", "backlog.filed-as.json"), "utf8"))).toEqual([{ ticket: "THE-100", filedAs }])
+  f.linearSet("THE-100", { status: "done", state: "Done" })
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(JSON.parse(readFileSync(join(f.state, "tend", "backlog", "backlog.filed-as.json"), "utf8"))).toEqual([])
+})
+
 const buildsOf = (f: Awaited<ReturnType<typeof fixture>>): unknown => {
   try { return (JSON.parse(readFileSync(join(f.state, "tend", "backlog", "backlog.builds-once-specced.json"), "utf8")) as { ticket: string }[]).map((build) => build.ticket) } catch { return [] }
 }

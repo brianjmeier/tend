@@ -31,6 +31,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	stackedOn: null,
 	alsoAsked: [],
 	commentsNeedingNoWork: [],
+	followupsForSpec: [],
 	...placed("needsYou", "needs"),
 	laterGroup: null,
 	headline: "asked you",

@@ -1,7 +1,7 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
+import { builtTicketsOf, filedAsOfTickets, PR_REF_KIND, projectIn, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { EMPTY_BOOK, heldElsewhereOf, leaseOf, leaseStatesOf, type Actor, type Gate, type HeldElsewhere, type Holder, type HolderLives, type LeaseBook, type SessionHolder } from "./lib/pr-leases"
 import { asksOn, EMPTY_KEEPERS, type KeeperBook } from "./lib/pr-keeper"
 import { leaseActions, leaseGuarded, reconcileOn } from "./leases"
@@ -748,6 +748,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
+  const filedAsBehind = (pr: PullRequest) => {
+    const ticket = prWornTicketOf(filing, pr.gh)
+    return ticket === null ? null : filing.filedAsOf(ticket)
+  }
   const refsOf = (pr: PullRequest): Ref[] => {
     const ticket = prWornTicketOf(filing, pr.gh)
     const own = [{ kind: PR_REF_KIND, id: `#${pr.gh.number}`, url: pr.gh.url }]
@@ -1062,7 +1066,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     const settled = await flaggedIfMoved(pr, checked, filed, await settle(pr, checked, filed, io), io)
     await endRun(pr.gh.number, filed.lane, checked, settled)
     if (report.kind === "ejection" && report.isFlaky) await fileFlake(pr.gh.number, ejectionEventOfRun(filed), flakeTicketOf(pr, report, io.settings))
-    if (report.kind === "followups") await fileFollowups(pr.gh.number, followupTicketsOf(pr, report, filed, io.settings, prWornTicketOf(filing, pr.gh)))
+    if (report.kind === "followups") await fileFollowups(pr.gh.number, followupTicketsOf(pr, report, filed, io.settings, prWornTicketOf(filing, pr.gh), filedAsBehind(pr)))
     return settled
   }
 
@@ -1328,7 +1332,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
     await phase("reconciling self-reviews", reconcileSelfReviews)
     const [published, sessions] = await phase("reading Backlog and sessions", () => Promise.all([io.backlog(), io.sessions.list()]))
     sessionNames = new Map(sessions.map((session) => [session.id, session.displayName]))
-    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
+    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), filedAsOf: filedAsOfTickets(published), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
     await phase("stamping sessions", () => io.sessions.stamp(sessions, filing.index, (session) => laneTicketOf(session.id)))
     await phase("settling departures", settleDepartures)
     await phase("settling handbacks", settleHandbacks)

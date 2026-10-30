@@ -4049,8 +4049,8 @@ describe("a PR of mine an outside reviewer approved", () => {
 		const tend = await triaged([quickWin, redesign]);
 		const filed = ticketsFiled(tend);
 		expect(filed.map((event) => event.input)).toEqual([
-			{ title: quickWin.title, notes: expect.stringContaining(quickWin.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "build" } },
-			{ title: redesign.title, notes: expect.stringContaining(redesign.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "interview" } },
+			{ title: quickWin.title, notes: expect.stringContaining(quickWin.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "build" }, filedAs: { kind: "followup", fromPr: 3900, generation: 1 } },
+			{ title: redesign.title, notes: expect.stringContaining(redesign.notes), repository: "monorepo", placement: { kind: "backlog-default" }, flow: { kind: "interview" }, filedAs: { kind: "followup", fromPr: 3900, generation: 1 } },
 		]);
 		expect(filed[0]!.input).toMatchObject({ notes: expect.stringContaining("@reviewer-alpha approved") });
 		for (const event of filed) tend.backlogAnswers(event.id, { state: "settled" });
@@ -4059,6 +4059,28 @@ describe("a PR of mine an outside reviewer approved", () => {
 		expect(tend.ticketRequests()).toEqual([]);
 		expect(started(tend)).toHaveLength(1);
 		expect(ticketsFiled(tend)).toHaveLength(2);
+	});
+
+	test("a quick win from a PR built for a follow-up is not built at once: it waits for Brian's spec, counted one generation further, and the row says why while the PR stands", async () => {
+		const followupTicket = { kind: "ticket" as const, id: "THE-1234", key: "THE-1234", title: "[Follow-up from THE-1000] Retry edge", isDone: false, url: "", repository: "monorepo", filedAs: { kind: "followup" as const, fromPr: 3800, generation: 1 } };
+		const backlog = { source: "backlog", publishedAt: 0, items: [followupTicket], index: { prefixes: ["THE"], projects: [], tickets: [] } };
+		const tend = await standing({ backlog, prs: [approved({ branch: "brian/the-1234-retry-edge" })] });
+		await tend.tick();
+		await tend.reports.followups("sess-1", { pr: 3900, followups: [quickWin] });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		const [filed] = ticketsFiled(tend);
+		expect(filed!.input).toMatchObject({ flow: { kind: "interview" }, filedAs: { kind: "followup", fromPr: 3900, generation: 2 }, notes: expect.stringContaining("follow-up of a follow-up (from #3900): waits for Brian's spec, not auto-built") });
+		tend.backlogAnswers(filed!.id, { state: "settled" });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.rows().find((each) => each.number === 3900)!.followupsForSpec).toEqual([`“[Follow-up from THE-1234] ${quickWin.title}” waits for Brian's spec: this PR was itself built from a follow-up, so its follow-ups are not built at once`]);
+	});
+
+	test("a PR with no follow-up behind it files its quick win to be built at once, as the first generation, and the row names no follow-up for Brian's spec", async () => {
+		const tend = await triaged([quickWin]);
+		expect(ticketsFiled(tend)[0]!.input).toMatchObject({ flow: { kind: "build" }, filedAs: { kind: "followup", fromPr: 3900, generation: 1 } });
+		expect(tend.rows().find((each) => each.number === 3900)!.followupsForSpec).toEqual([]);
 	});
 
 	test("a follow-up of a PR wearing a ticket is titled from it and related to it; one of a PR wearing none keeps its title", async () => {

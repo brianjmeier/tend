@@ -211,3 +211,14 @@ test("every Working row requires a live worker turn, or a stop, push or station 
     SITUATIONS.rows = rows
   }
 })
+
+test("a second-generation follow-up a PR filed says on its row that it waits for Brian's spec and why; a first-generation or refused one says nothing", () => {
+  const [bare] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV }] })
+  const filed = (generation: number, state: "accepted" | "refused") => ({
+    purpose: "followup" as const, event: `a7-${generation}`, attempt: 1,
+    request: { title: `Add X${generation}`, placement: { kind: "backlog-default" as const }, flow: { kind: "interview" as const }, filedAs: { kind: "followup" as const, fromPr: 3801, generation } },
+    ...(state === "refused" ? { state, refusal: "No team." } : { state }),
+  })
+  const pr = { ...bare!, filings: [filed(2, "accepted"), filed(1, "accepted"), { ...filed(3, "refused") }] }
+  expect(render(pr, emptyLedger()).followupsForSpec).toEqual(["“Add X2” waits for Brian's spec: this PR was itself built from a follow-up, so its follow-ups are not built at once"])
+})

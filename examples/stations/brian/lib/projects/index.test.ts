@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectIn, projectOfSession, projectsNamed, refsOnTicket, ticketKeysAmong, ticketProjectRef, ticketRefOf, wearingProject, type ProjectIndex } from "./index";
+import { builtTicketsOf, filedAsOfTickets, NO_PROJECTS, onTickets, projectCellsOf, projectDeskOf, projectDeskTarget, projectOfDesk, projectFiled, projectIndexOf, projectIndexOfTickets, projectLeadOf, projectLeadRefsOf, projectLedBy, projectIn, projectOfSession, projectsNamed, refsOnTicket, ticketKeysAmong, ticketProjectRef, ticketRefOf, wearingProject, type ProjectIndex } from "./index";
 import { BY_TICKET_REF, stampFailuresTraced, stampTickets, type Worn } from "./stamp";
 import { leadRefOf } from "../lead-ref";
 import type { SessionRef } from "tend";
@@ -104,6 +104,20 @@ describe("builtTicketsOf", () => {
 		expect(builtTicketsOf(decodeItems(JSON.parse(JSON.stringify(encodeItems(built)))), "tend")(300)).toBe("THE-6");
 		expect(builtTicketsOf(NO_ITEMS, "monorepo")(212)).toBeNull();
 		expect(builtTicketsOf(built, "")(400)).toBeNull();
+	});
+});
+
+describe("filedAsOfTickets", () => {
+	test("names how Backlog filed a ticket, by its key in any case, through publishing; a ticket filed otherwise, or unknown, names none", () => {
+		const filedAs = { kind: "followup" as const, fromPr: 3800, generation: 1 };
+		const items: Items = { source: "Linear · THE", publishedAt: 0, items: [
+			{ kind: "ticket", id: "THE-5", key: "THE-5", title: "Follow-up", isDone: false, url: "", repository: "monorepo", filedAs },
+			{ kind: "ticket", id: "THE-6", key: "THE-6", title: "Plain", isDone: false, url: "", repository: "monorepo" },
+		] };
+		const filedOf = filedAsOfTickets(decodeItems(JSON.parse(JSON.stringify(encodeItems(items)))));
+		expect(filedOf("the-5")).toEqual(filedAs);
+		expect(filedOf("THE-6")).toBeNull();
+		expect(filedOf("THE-7")).toBeNull();
 	});
 });
 

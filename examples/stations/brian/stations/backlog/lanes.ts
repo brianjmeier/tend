@@ -16,6 +16,7 @@ import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 import type { Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
+import type { FiledAsTickets } from "./filed-as"
 import { PR_REF_KIND, refsOnTicket } from "./lib/projects"
 import { withChangeOpening, type Conditions } from "./lib/lanes/parking"
 
@@ -42,6 +43,7 @@ export type Io = LaneIo<Report> & {
   stacks: Stacks
   builds: Builds
   owedSpecs: OwedSpecs
+  filedAs: FiledAsTickets
   lead: { mail: (body: string, requestId: string) => Promise<void> }
   /** Whether what a parked ticket waits on has changed. */
   conditions: Conditions

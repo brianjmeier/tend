@@ -436,6 +436,7 @@ function PlainSide({ row, rows, leaseSessions, repository, controls, stage, word
 			{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
 			<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
 			{row.commentsNeedingNoWork.map((line) => <div key={line} className="mt-3 text-note text-muted">{line}</div>)}
+			{row.followupsForSpec.map((line) => <div key={line} className="mt-3 text-note text-muted">{line}</div>)}
 			{row.isMine ? <DraftSwitch row={row} controls={controls} /> : null}
 			<Work row={row} onExplain={onExplain} explanation={explanation} busy={explaining} error={explainError} />
 			<DraftCard row={row} controls={controls} />

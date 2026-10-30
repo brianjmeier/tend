@@ -31,11 +31,13 @@ import type { TicketSource } from "./sources/contract"
 import { decodeStacks, stacksOf } from "./stacks"
 import { buildsOf, decodeBuilds } from "./builds"
 import { decodeOwedSpecs, owedSpecsOf } from "./owed-specs"
+import { decodeFiledTickets, filedAsTicketsOf } from "./filed-as"
 import { loadDurableFileSync, saveDurableFile, writeDurableText } from "./lib/durable-file"
 
 const STACKS_FILE = "backlog.proposals.json"
 const BUILDS_FILE = "backlog.builds-once-specced.json"
 const OWED_SPECS_FILE = "backlog.specs-owed.json"
+const FILED_AS_FILE = "backlog.filed-as.json"
 
 export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & ManagedCommandHost
 
@@ -122,6 +124,9 @@ export const backlogIo = (world: IoWorld): Io => {
   const owedFile = join(dirname(settings.statePath), OWED_SPECS_FILE)
   const storedOwed = loadDurableFileSync(owedFile, { decode: decodeOwedSpecs, missing: () => [] })
   const owedSpecs = owedSpecsOf(storedOwed.ok ? storedOwed.value : [], (held) => saveDurableFile(owedFile, held), now)
+  const filedAsFile = join(dirname(settings.statePath), FILED_AS_FILE)
+  const storedFiledAs = loadDurableFileSync(filedAsFile, { decode: decodeFiledTickets, missing: () => [] })
+  const filedAs = filedAsTicketsOf(storedFiledAs.ok ? storedFiledAs.value : [], (held) => saveDurableFile(filedAsFile, held))
   const merges = mergeWatch()
   const hasMerged = async (pr: number): Promise<boolean> => {
     const read = await readPrs(prsPath(world.environment, "prs"))
@@ -135,6 +140,7 @@ export const backlogIo = (world: IoWorld): Io => {
     stacks,
     builds,
     owedSpecs,
+    filedAs,
     file: {
       read: async (path) => {
         try { return await readFile(path, "utf8") } catch { return null }

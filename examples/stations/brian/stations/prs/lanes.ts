@@ -25,7 +25,7 @@ import { APPROVAL, approvalIdOf, approverOf, EJECTION, MANUAL_FOLLOWUPS, ejectio
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, Followups, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { followupTitleOf, type FileAndSpec } from "./lib/item-shapes"
+import { followupTitleOf, type FileAndSpec, type FiledAs } from "./lib/item-shapes"
 import type { TicketRequest } from "./filings"
 import { closingOf, LEAVES, stepLinesOf, type Opening, type RunComments } from "./run-comment"
 import { isApprovedByOthers, isNothingGivenUp, hasNoFixInFlight, isCiGreenToQueue, isOnMain, isNotScopeBlocked, isEjected, isNotDraft, isNotOnItsWay, hasNoHeldFix, doesOweFix, doesOweRevision, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isNotParked, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isCiDoneForReviewBot, hasNoConflictsForReviewBot, isReviewBotIdle, isResolveDue, reviewBotAskStampOf, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isLeasedHere, isUngated, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
@@ -571,18 +571,26 @@ export const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Setti
 
 
 /** What Backlog is asked to file for each follow-up: a quick win is specced
- *  and built at once; anything else opens Brian's spec conversation. */
-export const followupTicketsOf = (pr: PullRequest, report: Followups, filed: FiledRun, settings: Settings, ticket: TicketKey | null): { event: string; request: FileAndSpec }[] => {
+ *  and built at once; anything else, and every follow-up of a PR itself built
+ *  from one, opens Brian's spec conversation. */
+export const followupTicketsOf = (pr: PullRequest, report: Followups, filed: FiledRun, settings: Settings, ticket: TicketKey | null, behind: FiledAs | null): { event: string; request: FileAndSpec }[] => {
   const approvers = approversOf(pr, filed.execution).map((login) => `@${login}`).join(", ")
+  const filedAs: FiledAs = { kind: "followup", fromPr: pr.gh.number, generation: (behind?.generation ?? 0) + 1 }
+  const isOfFollowup = filedAs.generation >= 2
   return report.followups.map((followup, index) => ({
     event: `a${assignmentOf(filed.execution).id}-${index + 1}`,
     request: {
       title: followupTitleOf(followup.title, ticket),
       ...(ticket === null ? {} : { relatedTo: ticket }),
-      notes: lines([`${approvers} approved ${pr.gh.url} at head ${short(pr.gh.head)}, and asked for this beyond the PR:`, followup.notes]),
+      notes: lines([
+        `${approvers} approved ${pr.gh.url} at head ${short(pr.gh.head)}, and asked for this beyond the PR:`,
+        followup.notes,
+        ...(isOfFollowup ? [`A follow-up of a follow-up (from #${pr.gh.number}): waits for Brian's spec, not auto-built.`] : []),
+      ]),
       repository: settings.workspaceRepo,
       placement: { kind: "backlog-default" },
-      flow: { kind: followup.isQuickWin ? "build" : "interview" },
+      flow: { kind: followup.isQuickWin && !isOfFollowup ? "build" : "interview" },
+      filedAs,
     },
   }))
 }

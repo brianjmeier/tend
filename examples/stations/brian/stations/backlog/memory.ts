@@ -1,5 +1,6 @@
 
 import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type Switches as LaneSwitches } from "./lib/lanes/memory"
+import type { FiledAs } from "./lib/item-shapes"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { Stacked } from "./stacks"
 import type { WaitsOn } from "./lib/lanes/parking"
@@ -43,7 +44,7 @@ export const EMPTY_MEMORY: Memory = emptyMemory()
 export type AskedQuestion = { readonly text: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
 export type Asked = { readonly session: string; readonly questions: readonly AskedQuestion[] }
 
-export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; asked?: Asked; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string }
+export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; asked?: Asked; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true; specStalled?: string; filedAs?: FiledAs }
 export type Facts = Subject & { isSpecced: boolean }
 
 export type SwitchName = "speccing" | "starting"

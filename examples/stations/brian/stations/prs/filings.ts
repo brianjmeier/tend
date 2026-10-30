@@ -80,7 +80,10 @@ export const answeredFiling = (filing: Filing, answer: TicketRequestOutcome | un
   return filing
 }
 
-export const isStanding = (filing: Filing): boolean => filing.state !== "accepted" || PURPOSE[filing.purpose].isKeptOnceAccepted
+/** A follow-up of a PR itself built from one: Backlog files it for Brian's spec, and the PR keeps it to say so. */
+export const isFollowupOfFollowup = (filing: Filing): boolean => filing.purpose === "followup" && (filing.request.filedAs?.generation ?? 1) >= 2
+
+export const isStanding = (filing: Filing): boolean => filing.state !== "accepted" || PURPOSE[filing.purpose].isKeptOnceAccepted || isFollowupOfFollowup(filing)
 
 /** A PR's filings once a flaky verdict on `event` is filed: one flake filing
  *  stands per PR, and one that already covers the event is kept as it is. */

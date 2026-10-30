@@ -522,6 +522,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
     if (asked.placement.kind === "project" && asked.placement.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.placement.team}.` }
     const filing = await fileFor(standing, asked.title, repository, asked.relatedTo ?? null)
+    if (asked.filedAs !== undefined) await standing.io.filedAs.keep(filing.item.id, asked.filedAs)
     const owing: Owing = { ticket: { id: filing.item.id, title: filing.item.title }, flow: asked.flow.kind, repository, notes: asked.notes ?? "", project: asked.placement.kind === "project" ? asked.placement.project : null }
     await standing.io.owedSpecs.owe(owing)
     return { result: { ...filing, spec: await specOwed(standing, tend, ctx, owing) } }

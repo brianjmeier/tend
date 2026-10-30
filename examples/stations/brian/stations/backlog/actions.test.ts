@@ -10,6 +10,7 @@ import { makeStore } from "./store"
 import { stacksOf } from "./stacks"
 import { buildsOf } from "./builds"
 import { owedSpecsOf } from "./owed-specs"
+import { filedAsTicketsOf } from "./filed-as"
 
 const ME = "me"
 const NOW = Date.parse("2026-09-15T10:00:00Z")
@@ -52,7 +53,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     asks: () => [],
     sessionAsks: () => new Map(),
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now), filedAs: filedAsTicketsOf([], async () => {}),
     configuration: () => null, ledger: { append: async () => {} }, warn: () => {}, lead: { mail: async () => {} }, conditions: { isMet: async () => false },
     tickets: {
       name: "Linear · THE",

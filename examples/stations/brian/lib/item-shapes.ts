@@ -7,8 +7,8 @@ type Placed = { url: string; repository: string };
 export type SpecState = "none" | "speccing" | "specced";
 export const SPEC_STATES: readonly SpecState[] = ["none", "speccing", "specced"];
 export type Readiness = { spec?: SpecState; specSessionId?: string; isSpecWaiting?: boolean; blockedBy?: string[] };
-/** The pull requests the ticket's builders opened, by number in its repository. */
-export type Built = { prs?: number[] };
+/** The pull requests the ticket's builders opened, by number in its repository, and how the ticket was filed. */
+export type Built = { prs?: number[]; filedAs?: FiledAs };
 export type Item = ({ kind: "ticket" } & ItemTicket & Placed & Readiness & Built) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & Placed);
 /** Every open-or-recent ticket's project, whatever the filter: the team keys
  *  Linear knows, its projects in display order, and ticket key → project id. */
@@ -44,7 +44,9 @@ const NOT_RESOLVED: Resolved = { item: null, source: "" };
 export const FILE_AND_SPEC = "file-and-spec";
 export type Placement = { kind: "backlog-default" } | { kind: "project"; team: string; project: string };
 export type SpecFlow = { kind: "interview" } | { kind: "build" };
-export type FileAndSpec = { title: string; notes?: string; repository?: string; relatedTo?: string; placement: Placement; flow: SpecFlow };
+/** A ticket filed for what an approval of PR `fromPr` asked; `generation` counts the follow-ups behind it, 1 for a PR not itself built from one. */
+export type FiledAs = { kind: "followup"; fromPr: number; generation: number };
+export type FileAndSpec = { title: string; notes?: string; repository?: string; relatedTo?: string; placement: Placement; flow: SpecFlow; filedAs?: FiledAs };
 const FOLLOWUP_FROM = "[Follow-up from ";
 export const followupTitleOf = (title: string, ticket: string | null): string =>
 	ticket === null || title.startsWith(FOLLOWUP_FROM) ? title : `${FOLLOWUP_FROM}${ticket}] ${title}`;
@@ -64,7 +66,10 @@ const boundedReadiness = ({ spec, specSessionId, isSpecWaiting, blockedBy }: Rea
 	...(blockedBy === undefined ? {} : { blockedBy: blockedBy.slice(0, BLOCKERS_AT_MOST) }),
 });
 
-const boundedBuilt = ({ prs }: Built): Built => (prs === undefined ? {} : { prs: prs.slice(0, PRS_AT_MOST) });
+const filedAsOf = (filedAs: FiledAs): FiledAs => ({ kind: "followup", fromPr: filedAs.fromPr, generation: filedAs.generation });
+const withFiledAs = (filedAs: FiledAs | undefined): { filedAs?: FiledAs } => (filedAs === undefined ? {} : { filedAs: filedAsOf(filedAs) });
+
+const boundedBuilt = ({ prs, filedAs }: Built): Built => ({ ...(prs === undefined ? {} : { prs: prs.slice(0, PRS_AT_MOST) }), ...withFiledAs(filedAs) });
 
 const boundedItem = (item: Item): Item =>
 	item.kind === "project"
@@ -113,8 +118,12 @@ const hasReadinessOrNone = (value: Record<string, unknown>): boolean =>
 	(value.blockedBy === undefined || isBlockers(value.blockedBy));
 
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const isGeneration = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
+const isFiledAs = (value: unknown): value is FiledAs => isRecord(value) && value.kind === "followup" && isPrNumber(value.fromPr) && isGeneration(value.generation);
+export const decodeFiledAs = (value: unknown): FiledAs | null => (isFiledAs(value) ? filedAsOf(value) : null);
+const hasFiledAsOrNone = (value: Record<string, unknown>): boolean => value.filedAs === undefined || isFiledAs(value.filedAs);
 const hasBuiltOrNone = (value: Record<string, unknown>): boolean =>
-	value.prs === undefined || (Array.isArray(value.prs) && value.prs.length <= PRS_AT_MOST && value.prs.every(isPrNumber));
+	(value.prs === undefined || (Array.isArray(value.prs) && value.prs.length <= PRS_AT_MOST && value.prs.every(isPrNumber))) && hasFiledAsOrNone(value);
 
 type WrittenItem = Record<string, unknown> & ItemTicket;
 
@@ -161,7 +170,7 @@ const isFileAndSpec = (value: unknown): value is FileAndSpec =>
 	isRecord(value) && boundedLine(value.title, TITLE_AT_MOST) && isNotes(value.notes) &&
 	(value.repository === undefined || boundedLine(value.repository, REPOSITORY_AT_MOST)) &&
 	(value.relatedTo === undefined || boundedLine(value.relatedTo, KEY_AT_MOST)) &&
-	isPlacement(value.placement) && isSpecFlow(value.flow) && bytesOf(value) <= REQUEST_AT_MOST_BYTES;
+	isPlacement(value.placement) && isSpecFlow(value.flow) && hasFiledAsOrNone(value) && bytesOf(value) <= REQUEST_AT_MOST_BYTES;
 
 const filled = <K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> => (value === undefined || value === "" ? {} : ({ [key]: value } as Record<K, string>));
 
@@ -172,14 +181,14 @@ const flowOf = (flow: SpecFlow): SpecFlow => ({ kind: flow.kind });
 export const fileAndSpecOf = (input: FileAndSpec): FileAndSpec => {
 	const title = lineOf(input.title);
 	if (title === "") throw new Error("A ticket's title needs some words.");
-	const encoded: FileAndSpec = { title, ...filled("notes", input.notes?.trim()), ...filled("repository", input.repository?.trim()), ...filled("relatedTo", input.relatedTo?.trim()), placement: placementOf(input.placement), flow: flowOf(input.flow) };
+	const encoded: FileAndSpec = { title, ...filled("notes", input.notes?.trim()), ...filled("repository", input.repository?.trim()), ...filled("relatedTo", input.relatedTo?.trim()), placement: placementOf(input.placement), flow: flowOf(input.flow), ...withFiledAs(input.filedAs) };
 	if (!isFileAndSpec(encoded)) throw new Error(`A file-and-spec request carries at most ${REQUEST_AT_MOST_BYTES / 1024} KiB, a placement and a flow: say less in the notes.`);
 	return encoded;
 };
 
 export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
 	if (!isFileAndSpec(value)) return null;
-	return { title: value.title, ...filled("notes", value.notes), ...filled("repository", value.repository), ...filled("relatedTo", value.relatedTo), placement: placementOf(value.placement), flow: flowOf(value.flow) };
+	return { title: value.title, ...filled("notes", value.notes), ...filled("repository", value.repository), ...filled("relatedTo", value.relatedTo), placement: placementOf(value.placement), flow: flowOf(value.flow), ...withFiledAs(value.filedAs) };
 };
 
 const isSpeccing = (value: unknown): value is Speccing =>

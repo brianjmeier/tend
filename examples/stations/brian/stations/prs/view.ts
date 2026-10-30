@@ -6,7 +6,7 @@ import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAw
 import { fixLane, followupsLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
 import { droppedWords } from "./auto-merge-drops"
 import { blockedWords, type ScopeVerb } from "./workflow-scope"
-import { PURPOSE, refusedFilingsOf, type Refused } from "./filings"
+import { isFollowupOfFollowup, PURPOSE, refusedFilingsOf, type Refused } from "./filings"
 import { cardRefusalOf, currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { stationName, type Holder } from "./lib/pr-leases"
@@ -14,6 +14,7 @@ import { listOf } from "./lib/text"
 
 import type { SessionPeerRef } from "tend"
 import { NO_PROJECTS, projectFiled, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
+import type { FiledAs } from "./lib/item-shapes"
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isWaitingForMemory, troubleOf, type Failure, type Trouble } from "./lib/lanes/memory"
 import { stationTroubleHeadline, stationTroubleOf } from "./lib/lanes/station-trouble"
@@ -70,6 +71,7 @@ export type Row = {
   stackedOn: number | null
   alsoAsked: string[]
   commentsNeedingNoWork: string[]
+  followupsForSpec: string[]
   plate: Plate; plateLabel: string; isWorking: boolean; isLanded: boolean; state: LifeState; laterGroup: LaterGroup | null
   headline: string
   headlineTone: Tone
@@ -562,10 +564,11 @@ export type PrsDraw = {
 export type PrFiling = {
   readonly index: ProjectIndex
   readonly builtTicketOf: (number: number) => TicketKey | null
+  readonly filedAsOf: (ticket: TicketKey) => FiledAs | null
   readonly refs: ReadonlyMap<string, readonly SessionPeerRef[]>
 }
 
-export const NO_FILING: PrFiling = { index: NO_PROJECTS, builtTicketOf: () => null, refs: new Map() }
+export const NO_FILING: PrFiling = { index: NO_PROJECTS, builtTicketOf: () => null, filedAsOf: () => null, refs: new Map() }
 
 type Ticketed = Pick<GitHubFacts, "headRef" | "title" | "number">
 
@@ -601,6 +604,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
+    followupsForSpec: bare.filings.filter((each) => isFollowupOfFollowup(each) && each.state !== "refused").map((each) => `“${each.request.title}” waits for Brian's spec: this PR was itself built from a follow-up, so its follow-ups are not built at once`),
     commentsNeedingNoWork: gh.standaloneReviewCommentsAtHead.flatMap((comment) => comment.triage.needsWork ? [] : [`comment from @${comment.by} needs no work: ${comment.triage.why}`]),
     ...placed(plate, state), laterGroup, press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,

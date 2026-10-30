@@ -5,7 +5,7 @@ import { isReviewFeedbackComment, NO_REVIEW_BOT_NUDGE, owesCommentedReview, rere
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { ATTENTION_ORDER, type Attention } from "../lib/inbox"
-import { builtTicketsOf, projectIndexOf, projectsNamed } from "../lib/projects"
+import { builtTicketsOf, filedAsOfTickets, projectIndexOf, projectsNamed } from "../lib/projects"
 import { NO_ITEMS } from "../lib/item-shapes"
 import { emptyLedger } from "../lib/rules-engine"
 import { flatten, nodesOf, pageOf, rowsOfPage, type Page } from "../page"
@@ -181,7 +181,7 @@ export const pullsOf = (world: World): PullRequest[] => {
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)
 
 export const rowsOf = (world: World): Row[] =>
-  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), { index: indexOfWorld(world), builtTicketOf: builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), refs: new Map(Object.entries(world.refs ?? {})) }, null))
+  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), { index: indexOfWorld(world), builtTicketOf: builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), filedAsOf: filedAsOfTickets(world.backlog ?? NO_ITEMS), refs: new Map(Object.entries(world.refs ?? {})) }, null))
 
 const seenOf = (row: Row): Seen => ({
   number: row.number,

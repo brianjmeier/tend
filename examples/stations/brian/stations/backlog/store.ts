@@ -17,6 +17,7 @@ import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/c
 import type { StackInput, Stacked } from "./stacks"
 import type { Builds, BuildSetter } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
+import type { FiledAsTickets } from "./filed-as"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
 const fingerprintOf = (subjects: Subject[]) =>
@@ -47,6 +48,12 @@ const withOwedSpec = (owed: OwedSpecs) => (subject: Subject): Subject => {
   return stalled === null ? rest : { ...rest, specStalled: stalled }
 }
 const withOwedSpecs = (subjects: Subject[], owed: OwedSpecs): Subject[] => subjects.map(withOwedSpec(owed))
+
+const withFiledAs = (filed: FiledAsTickets) => (subject: Subject): Subject => {
+  const { filedAs: _, ...rest } = subject
+  const filedAs = filed.of(subject.ticket.id)
+  return filedAs === null ? rest : { ...rest, filedAs }
+}
 
 export const LANE_DRAFT = "draft"
 export const NOT_FOUND_READS = 3
@@ -139,7 +146,7 @@ export const makeStore = (outer: Io) => {
       const outside = await Promise.all(heldOutside(tickets).map(readOutside))
       return [...tickets, ...outside.flat()]
     },
-    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.sessionAsks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs),
+    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.sessionAsks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs).map(withFiledAs(io.filedAs)),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),
@@ -473,6 +480,7 @@ export const makeStore = (outer: Io) => {
   const pruneIntents = async () => {
     await io.builds.remove(io.builds.all().map((build) => build.ticket).filter(isFinished))
     await io.owedSpecs.remove(io.owedSpecs.tickets().filter(isFinished))
+    await io.filedAs.remove(io.filedAs.tickets().filter(isFinished))
   }
 
   return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, keepLateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, actions }

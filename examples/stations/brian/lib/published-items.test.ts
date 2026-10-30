@@ -9,6 +9,8 @@ import {
 	boundedItems,
 	decodeFiledAndSpeccing,
 	decodeFileAndSpec,
+	decodeItems,
+	encodeItems,
 	decodeResolved,
 	FILE_AND_SPEC,
 	fileAndSpecOf,
@@ -221,6 +223,20 @@ describe("file-and-spec", () => {
 		expect(decodeFileAndSpec({ title: "A calmer header", placement: { kind: "project", team: "THE" }, flow: { kind: "build" } })).toBeNull();
 		expect(decodeFileAndSpec({ title: "A calmer header", placement: { kind: "backlog-default" }, flow: { kind: "later" } })).toBeNull();
 		expect(decodeFileAndSpec("A calmer header")).toBeNull();
+	});
+
+	test("a follow-up's provenance round-trips with the request; a request filed before it, or one with a broken provenance, reads as before or as none", () => {
+		const followup = fileAndSpecOf({ title: "Add X", ...DEFAULT, filedAs: { kind: "followup", fromPr: 3900, generation: 2 } });
+		expect(followup.filedAs).toEqual({ kind: "followup", fromPr: 3900, generation: 2 });
+		expect(decodeFileAndSpec(JSON.parse(JSON.stringify(followup)))).toEqual(followup);
+		expect(decodeFileAndSpec({ title: "Add X", ...DEFAULT })).toEqual({ title: "Add X", ...DEFAULT });
+		expect(decodeFileAndSpec({ title: "Add X", ...DEFAULT, filedAs: { kind: "followup", fromPr: 3900, generation: 0 } })).toBeNull();
+		expect(decodeFileAndSpec({ title: "Add X", ...DEFAULT, filedAs: { kind: "flake", fromPr: 3900, generation: 1 } })).toBeNull();
+	});
+
+	test("a published ticket keeps how it was filed through publishing", () => {
+		const filed: Items = { source: "Linear · THE", publishedAt: 0, items: [{ ...ticket("THE-8"), prs: [41], filedAs: { kind: "followup", fromPr: 3900, generation: 1 } }] };
+		expect(decodeItems(JSON.parse(JSON.stringify(encodeItems(boundedItems(filed)))))).toEqual(filed);
 	});
 
 	test("its answer names the ticket filed, in resolve-name's shape, and how it is specced: the interview's session, or built by an agent; an answer that is not one reads as none", () => {
