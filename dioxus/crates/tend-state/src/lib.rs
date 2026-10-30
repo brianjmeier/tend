@@ -7,7 +7,6 @@
 //! the nodes above them, then the new `state.json`, so it lands whole or not at all.
 
 mod doc;
-mod lock;
 mod parts;
 
 use std::collections::{BTreeMap, HashSet};
@@ -18,12 +17,11 @@ use std::sync::Arc;
 
 use futures::{StreamExt, TryStreamExt, stream};
 use serde::{Deserialize, Serialize};
-use tend_world::{At, Bytes, Files, World};
+use tend_world::{At, Bytes, Files, Lock, LockFault, World};
 use tokio::sync::{Mutex, watch};
 
 use doc::Part;
 pub use doc::{Doc, Key, KeyError, Revision};
-use lock::DirLock;
 use parts::{Hash, Shelf, Tree, Unread};
 
 /// A rung takes the document from its schema to the next one.
@@ -143,7 +141,7 @@ pub struct Writer {
     held: Mutex<Held>,
     published: watch::Sender<Arc<Doc>>,
     opened: Opened,
-    _lock: DirLock,
+    _lock: Lock,
 }
 
 fn document(dir: &Path, generation: usize) -> PathBuf {
@@ -192,6 +190,17 @@ async fn named_by(shelf: &Shelf, bytes: &[u8]) -> io::Result<Option<HashSet<Hash
     }
 }
 
+/// Takes the folder's `writer.lock` for this process, or answers who holds it. The system lets it
+/// go when the process ends, so a writer that crashed never locks the next one out.
+async fn take(dir: &Path, w: &World) -> Result<Lock, OpenRefusal> {
+    let holder = format!("process {} since {}", std::process::id(), w.clock.wall());
+    w.files.lock(&dir.join("writer.lock"), &holder).await.map_err(|fault| match fault {
+        LockFault::Held { by } if by.is_empty() => OpenRefusal::Held { by: "a writer that has not named itself yet".to_owned() },
+        LockFault::Held { by } => OpenRefusal::Held { by },
+        LockFault::Io(e) => e.into(),
+    })
+}
+
 fn aside(path: &Path, at: At) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(format!(".rejected-{}", at.to_string().replace(':', "-")));
@@ -206,7 +215,7 @@ impl Writer {
     }
 
     async fn open_on(dir: &Path, w: &World, ladder: &[Rung]) -> Result<(Writer, Doc), OpenRefusal> {
-        let lock = DirLock::take(dir, &format!("process {} since {}", std::process::id(), w.clock.wall()))?;
+        let lock = take(dir, w).await?;
         let shelf = Shelf::new(w.files.clone(), dir.join("parts"));
         let ours = schema_of(ladder);
         let mut slots = Slots::default();
