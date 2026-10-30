@@ -15,20 +15,33 @@ use tokio::task::JoinHandle;
 
 const FEED: &str = "https://updates.tend.dev/stable.json";
 const ARTIFACT_URL: &str = "https://updates.tend.dev/0.2.0/Tend.app.tar.gz";
-const SIGNED: &str = "signed-by-the-app";
 const NEW: Version = Version { major: 0, minor: 2, patch: 0 };
-/// `Tend.app/` (an Info.plist and `Contents/MacOS/tend`), signed once by `tooling/release/test-signer.ts`.
+/// `Tend.app/` (an Info.plist and `Contents/MacOS/tend`, both 0.2.0), signed once by
+/// `tooling/release/test-signer.ts` as version 0.2.0, floor 0.1.0, file `Tend.app.tar.gz` and its digest.
 const APP: &[u8] = include_bytes!("fixtures/Tend.app.tar.gz");
 const APP_KEY: &str = include_str!("fixtures/update.pub");
 const APP_SIGNATURE: &str = include_str!("fixtures/Tend.app.tar.gz.sig");
+/// The same app whose own Info.plist says 0.3.0, signed by the same key as 0.2.0.
+const INSIDE_030: &[u8] = include_bytes!("fixtures/Tend-0.3.0-inside.app.tar.gz");
+const INSIDE_030_SIGNATURE: &str = include_str!("fixtures/Tend-0.3.0-inside.app.tar.gz.sig");
 
-/// The app's key as a test holds it: one signature is the app's.
+/// The app's key as a test holds it: a signature is the app's when it reads `app-signed` and then
+/// the trusted comment it signs.
 struct Key;
 
 impl Verify for Key {
-    fn verify(&self, _artifact: &[u8], signature: &str) -> bool {
-        signature == SIGNED
+    fn comment(&self, signature: &str) -> Option<String> {
+        signature.strip_prefix("app-signed\n").map(str::to_owned)
     }
+
+    fn verify(&self, _artifact: &[u8], signature: &str) -> Option<String> {
+        self.comment(signature)
+    }
+}
+
+/// The app's signature over a release of `version` from `floor`, named `file` with digest `sha256`.
+fn signature(version: &str, floor: &str, file: &str, sha256: &str) -> String {
+    format!("app-signed\ntimestamp:1\tfile:{file}\tversion:{version}\tfloor:{floor}\tsha256:{sha256}")
 }
 
 struct Daemon(Result<(), String>);
@@ -78,7 +91,11 @@ fn sha(bytes: &[u8]) -> String {
 }
 
 fn release(artifact: &[u8]) -> Release {
-    Release { version: NEW, url: ARTIFACT_URL.into(), sha256: sha(artifact), signature: SIGNED.into(), floor: Version { major: 0, minor: 1, patch: 0 } }
+    signed(&signature("0.2.0", "0.1.0", "Tend.app.tar.gz", &sha(artifact)))
+}
+
+fn signed(signature: &str) -> Release {
+    Release { version: NEW, url: ARTIFACT_URL.into(), signature: signature.into() }
 }
 
 impl Bench {
@@ -87,8 +104,8 @@ impl Bench {
     }
 
     fn feed(&self, version: &str) {
-        let body = format!(r#"{{"version":"{version}","url":"{ARTIFACT_URL}","sha256":"{}","signature":"{SIGNED}","floor":"0.1.0"}}"#, sha(APP));
-        self.w.http.respond(Method::Get, FEED, ok(body));
+        let body = serde_json::json!({ "url": ARTIFACT_URL, "signature": signature(version, "0.1.0", "Tend.app.tar.gz", &sha(APP)) });
+        self.w.http.respond(Method::Get, FEED, ok(body.to_string()));
     }
 
     fn downloads(&self) -> usize {
@@ -157,14 +174,80 @@ async fn a_running_build_that_cannot_be_read_refuses_the_stage_naming_why_and_wh
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_running_build_below_the_releases_floor_is_refused_before_any_download() {
+async fn a_running_build_below_the_signed_floor_is_refused_and_nothing_is_staged() {
     let b = bench();
     let _daemon = daemon(&b.install.socket, 200, "0.0.9+old");
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
 
     let refused = b.core().stage(&release(APP)).await;
 
     assert_eq!(refused, Err(UpdateFault::BelowFloor { running: "0.0.9+old".into(), floor: Version { major: 0, minor: 1, patch: 0 } }));
-    assert_eq!(b.downloads(), 0);
+    assert!(b.w.world.files.list(&b.install.data_dir.join("updates")).await.is_err());
+}
+
+// traces: N3 keep "A signature counts only for the release it names: the release tooling signs the version, floor, file name and digest in the signature's trusted comment, every one is read from there rather than the unsigned feed"
+#[tokio::test(flavor = "multi_thread")]
+async fn the_version_floor_file_and_digest_are_read_from_the_signature_never_from_the_feed() {
+    let b = bench();
+    let _daemon = daemon(&b.install.socket, 200, "0.1.0");
+    let core = b.core();
+    b.w.http.respond(
+        Method::Get,
+        FEED,
+        ok(serde_json::json!({ "url": ARTIFACT_URL, "signature": signature("0.2.0", "0.1.0", "Tend.app.tar.gz", &sha(APP)), "version": "9.9.9" }).to_string()),
+    );
+    let refused = [
+        (signature("0.2.0", "0.1.0", "Tend.app.tar.gz", &sha(b"another build")), UpdateFault::Digest),
+        (
+            signature("0.2.0", "0.1.5", "Tend.app.tar.gz", &sha(APP)),
+            UpdateFault::BelowFloor { running: "0.1.0".into(), floor: Version { major: 0, minor: 1, patch: 5 } },
+        ),
+        (
+            signature("0.2.0", "0.1.0", "Tend-0.1.1.app.tar.gz", &sha(APP)),
+            UpdateFault::Mismatch("the signature names Tend-0.1.1.app.tar.gz, not Tend.app.tar.gz".into()),
+        ),
+        ("app-signed\ntimestamp:1\tfile:Tend.app.tar.gz".into(), UpdateFault::Signature),
+    ];
+
+    assert_eq!(core.check().await, None, "a feed carrying its own version is not the app's feed");
+    b.feed("0.3.0");
+    assert_eq!(core.check().await.map(|release| release.version), Some(Version { major: 0, minor: 3, patch: 0 }));
+    for (signature, fault) in refused {
+        b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+        assert_eq!(core.stage(&signed(&signature)).await, Err(fault));
+    }
+    assert!(b.w.world.files.list(&b.install.data_dir.join("updates")).await.is_err());
+}
+
+// traces: N3 keep "an update whose unpacked build's own version differs from the signed version is refused"
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unpacked_build_whose_own_version_differs_from_the_signed_one_is_refused() {
+    let b = bench();
+    let _daemon = daemon(&b.install.socket, 200, "0.1.0");
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(INSIDE_030));
+    let core = UpdateCore::new(b.w.world.clone(), b.install.clone(), FEED.into(), b.app.clone(), Arc::new(MinisignKey::new(APP_KEY).unwrap()));
+
+    let refused = core.stage(&signed(INSIDE_030_SIGNATURE)).await;
+
+    assert_eq!(refused, Err(UpdateFault::Mismatch("the build inside is 0.3.0, not the signed 0.2.0".into())));
+    assert!(b.w.world.files.list(&b.install.data_dir.join("updates")).await.is_err());
+}
+
+// traces: N3 keep "no update installs a version at or below the one running"
+#[tokio::test(flavor = "multi_thread")]
+async fn no_update_installs_a_version_at_or_below_the_one_running() {
+    let b = bench();
+    let core = b.core();
+    let _daemon = daemon(&b.install.socket, 200, "0.2.0+c3680b54fcee");
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+
+    let same = core.stage(&release(APP)).await;
+    let older = core.stage(&signed(&signature("0.1.0", "0.1.0", "Tend.app.tar.gz", &sha(APP)))).await;
+
+    assert_eq!(same, Err(UpdateFault::NotNewer { running: "0.2.0+c3680b54fcee".into(), signed: NEW }));
+    assert_eq!(older, Err(UpdateFault::NotNewer { running: "0.2.0+c3680b54fcee".into(), signed: Version { major: 0, minor: 1, patch: 0 } }));
+    assert!(b.w.world.files.list(&b.install.data_dir.join("updates")).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -174,7 +257,7 @@ async fn a_download_that_is_not_the_named_build_or_not_signed_by_the_app_is_neve
     let core = b.core();
     b.w.http.respond(Method::Get, ARTIFACT_URL, ok(&b"tampered"[..]));
     b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
-    let unsigned = Release { signature: "someone-else".into(), ..release(APP) };
+    let unsigned = signed("someone-else");
 
     assert_eq!(core.stage(&release(APP)).await, Err(UpdateFault::Digest));
     assert_eq!(core.stage(&unsigned).await, Err(UpdateFault::Signature));
@@ -206,10 +289,12 @@ async fn a_swap_waits_for_the_hold_and_keeps_the_build_it_replaces() {
 #[test]
 fn the_apps_key_verifies_its_own_signature_and_nothing_else() {
     let key = MinisignKey::new(APP_KEY).unwrap();
+    let comment = format!("timestamp:1767603600\tfile:Tend.app.tar.gz\tversion:0.2.0\tfloor:0.1.0\tsha256:{}", sha(APP));
 
-    assert!(key.verify(APP, APP_SIGNATURE));
-    assert!(!key.verify(b"another build", APP_SIGNATURE));
-    assert!(!key.verify(APP, "not a signature"));
+    assert_eq!(key.verify(APP, APP_SIGNATURE), Some(comment.clone()));
+    assert_eq!(key.comment(APP_SIGNATURE), Some(comment));
+    assert_eq!(key.verify(b"another build", APP_SIGNATURE), None);
+    assert_eq!(key.verify(APP, "not a signature"), None);
     assert!(MinisignKey::new("not a key").is_err());
 }
 
@@ -220,7 +305,7 @@ async fn a_release_signed_by_the_apps_key_stages_through_the_minisign_adapter() 
     b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
     let core = UpdateCore::new(b.w.world.clone(), b.install.clone(), FEED.into(), b.app.clone(), Arc::new(MinisignKey::new(APP_KEY).unwrap()));
 
-    let staged = core.stage(&Release { signature: APP_SIGNATURE.into(), ..release(APP) }).await;
+    let staged = core.stage(&signed(APP_SIGNATURE)).await;
 
     assert!(staged.is_ok(), "{staged:?}");
 }

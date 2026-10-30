@@ -1,7 +1,10 @@
 //! The Rust app's updater core: its own feed and version line. `check` reads the feed; `stage` reads
-//! the running daemon's build, holds the release to its version floor, downloads it, checks its
-//! digest and signature and unpacks it; `swap` waits for the hold (nothing working) and moves the
-//! staged build into place, keeping the one it replaces.
+//! the running daemon's build, downloads the release, checks its signature, then holds it to what the
+//! signature names (version, floor, file name, digest) and unpacks it; `swap` waits for the hold
+//! (nothing working) and moves the staged build into place, keeping the one it replaces.
+//!
+//! The release tooling signs `version:…`, `floor:…`, `file:…` and `sha256:…` in the signature's
+//! trusted comment, tab-separated; the feed itself carries only the artifact's URL and signature.
 
 use std::fmt;
 use std::io::Read;
@@ -20,9 +23,12 @@ use tend_world::{At, HttpRequest, Install, Method, Version, World};
 /// How often the app checks the feed; a refused stage is tried again at the next check.
 pub const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 
-/// Checks a release's signature over its artifact with the app's update key.
+/// Reads a release's signature with the app's update key.
 pub trait Verify: Send + Sync {
-    fn verify(&self, artifact: &[u8], signature: &str) -> bool;
+    /// The trusted comment `signature` carries, unchecked: enough to offer a release, never to stage it.
+    fn comment(&self, signature: &str) -> Option<String>;
+    /// The trusted comment, once the signature holds over `artifact` and that comment.
+    fn verify(&self, artifact: &[u8], signature: &str) -> Option<String>;
 }
 
 /// The app's update key, as the release tooling writes keys and signatures: each the base64 of a
@@ -42,11 +48,19 @@ impl MinisignKey {
     }
 }
 
+fn minisign_signature(signature: &str) -> Option<minisign_verify::Signature> {
+    minisign_verify::Signature::decode(&minisign_text(signature)?).ok()
+}
+
 impl Verify for MinisignKey {
-    fn verify(&self, artifact: &[u8], signature: &str) -> bool {
-        minisign_text(signature)
-            .and_then(|text| minisign_verify::Signature::decode(&text).ok())
-            .is_some_and(|signature| self.0.verify(artifact, &signature, false).is_ok())
+    fn comment(&self, signature: &str) -> Option<String> {
+        minisign_signature(signature).map(|signature| signature.trusted_comment().to_owned())
+    }
+
+    fn verify(&self, artifact: &[u8], signature: &str) -> Option<String> {
+        let signature = minisign_signature(signature)?;
+        self.0.verify(artifact, &signature, false).ok()?;
+        Some(signature.trusted_comment().to_owned())
     }
 }
 
@@ -56,14 +70,34 @@ pub trait Hold: Send + Sync {
     fn idle(&self) -> BoxFuture<'_, Result<(), String>>;
 }
 
+/// A release on the feed. `version` is what its signature claims, for offering it; `stage` reads
+/// everything it holds the release to from the checked signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
     pub version: Version,
     pub url: String,
-    pub sha256: String,
     pub signature: String,
+}
+
+/// What a release's signature names, from its trusted comment.
+struct Signed {
+    version: Version,
     /// The oldest running version that may move to this release.
-    pub floor: Version,
+    floor: Version,
+    file: String,
+    sha256: String,
+}
+
+impl Signed {
+    fn read(comment: &str) -> Option<Signed> {
+        let field = |key: &str| comment.split('\t').find_map(|pair| pair.strip_prefix(key)?.strip_prefix(':'));
+        Some(Signed {
+            version: version(field("version")?)?,
+            floor: version(field("floor")?)?,
+            file: field("file")?.to_owned(),
+            sha256: field("sha256")?.to_owned(),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,9 +117,16 @@ pub enum UpdateFault {
         running: String,
         floor: Version,
     },
+    /// The release is not newer than the build running.
+    NotNewer {
+        running: String,
+        signed: Version,
+    },
     Download(String),
     Digest,
     Signature,
+    /// The download is not the release its signature names.
+    Mismatch(String),
     /// The signed archive is not one app folder of plain files.
     Unpack(String),
     Write(String),
@@ -96,9 +137,11 @@ impl fmt::Display for UpdateFault {
         match self {
             Self::RunningBuild { why, retry_at } => write!(f, "Could not prepare the update: {why}. Trying again at {retry_at}."),
             Self::BelowFloor { running, floor } => write!(f, "The running build {running} is older than {floor}, the oldest this update moves from."),
+            Self::NotNewer { running, signed } => write!(f, "The update {signed} is not newer than the running build {running}."),
             Self::Download(why) => write!(f, "The update did not download: {why}."),
-            Self::Digest => f.write_str("The download is not the build the feed names."),
+            Self::Digest => f.write_str("The download is not the build its signature names."),
             Self::Signature => f.write_str("The download's signature is not the app's."),
+            Self::Mismatch(why) => write!(f, "The download is not the release its signature names: {why}."),
             Self::Unpack(why) => write!(f, "The update could not be unpacked: {why}."),
             Self::Write(why) => write!(f, "The update could not be staged: {why}."),
         }
@@ -117,11 +160,8 @@ pub enum SwapOutcome {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Feed {
-    version: String,
     url: String,
-    sha256: String,
     signature: String,
-    floor: String,
 }
 
 /// `major.minor.patch`, anything after a `+` or `-` aside.
@@ -163,6 +203,15 @@ fn unpack(archive: &[u8]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     if files.is_empty() { Err("it holds no files".into()) } else { Ok(files) }
 }
 
+/// The app's own version, from its Info.plist's `CFBundleShortVersionString`.
+// shortcut: reads an XML plist only, as `dx bundle` writes it; parse binary plists if a bundler writes one.
+fn bundle_version(files: &[(PathBuf, Vec<u8>)]) -> Option<&str> {
+    let (_, plist) = files.iter().find(|(path, _)| path == Path::new("Contents/Info.plist"))?;
+    let plist = std::str::from_utf8(plist).ok()?;
+    let after = plist.split_once("<key>CFBundleShortVersionString</key>")?.1.trim_start();
+    after.strip_prefix("<string>")?.split_once("</string>").map(|(value, _)| value.trim())
+}
+
 pub struct UpdateCore {
     w: World,
     install: Install,
@@ -189,34 +238,43 @@ impl UpdateCore {
     /// A release on the feed newer than this app; none when there is none or the feed cannot be read.
     pub async fn check(&self) -> Option<Release> {
         let feed: Feed = serde_json::from_slice(&self.get(&self.feed).await.ok()?).ok()?;
-        let release = Release { version: version(&feed.version)?, url: feed.url, sha256: feed.sha256, signature: feed.signature, floor: version(&feed.floor)? };
-        (release.version > self.install.version).then_some(release)
+        let claimed = Signed::read(&self.verify.comment(&feed.signature)?)?;
+        (claimed.version > self.install.version).then_some(Release { version: claimed.version, url: feed.url, signature: feed.signature })
     }
 
     pub async fn stage(&self, r: &Release) -> Result<Staged, UpdateFault> {
         let running = read_build(&self.install.socket, &self.w)
             .await
             .map_err(|why| UpdateFault::RunningBuild { why, retry_at: self.w.clock.wall().checked_add(CHECK_EVERY).unwrap_or(At::MAX) })?;
-        if version(&running).is_none_or(|at| at < r.floor) {
-            return Err(UpdateFault::BelowFloor { running, floor: r.floor });
-        }
         let artifact = self.get(&r.url).await.map_err(UpdateFault::Download)?;
+        let signed = self.verify.verify(&artifact, &r.signature).as_deref().and_then(Signed::read).ok_or(UpdateFault::Signature)?;
         let digest: String = Sha256::digest(&artifact).iter().map(|byte| format!("{byte:02x}")).collect();
-        if !digest.eq_ignore_ascii_case(&r.sha256) {
+        if !digest.eq_ignore_ascii_case(&signed.sha256) {
             return Err(UpdateFault::Digest);
         }
-        if !self.verify.verify(&artifact, &r.signature) {
-            return Err(UpdateFault::Signature);
+        let Some(running_version) = version(&running).filter(|at| *at >= signed.floor) else {
+            return Err(UpdateFault::BelowFloor { running, floor: signed.floor });
+        };
+        if signed.version <= running_version.max(self.install.version) {
+            return Err(UpdateFault::NotNewer { running, signed: signed.version });
+        }
+        let file = r.url.rsplit('/').next().unwrap_or_default();
+        if file != signed.file {
+            return Err(UpdateFault::Mismatch(format!("the signature names {}, not {file}", signed.file)));
         }
         let unpacked = unpack(&artifact).map_err(UpdateFault::Unpack)?;
-        let dir = self.install.data_dir.join("updates").join(r.version.to_string());
+        let inside = bundle_version(&unpacked).unwrap_or("no version");
+        if version(inside) != Some(signed.version) {
+            return Err(UpdateFault::Mismatch(format!("the build inside is {inside}, not the signed {}", signed.version)));
+        }
+        let dir = self.install.data_dir.join("updates").join(signed.version.to_string());
         let write = |error: std::io::Error| UpdateFault::Write(error.to_string());
         self.w.files.remove(&dir).await.map_err(write)?;
         // shortcut: C3's Files keeps no mode, so the app's executables land without their x bit; C3 request filed.
         for (path, bytes) in unpacked {
             self.w.files.write_atomic(&dir.join(path), bytes.into()).await.map_err(write)?;
         }
-        Ok(Staged { version: r.version, dir })
+        Ok(Staged { version: signed.version, dir })
     }
 
     pub async fn swap(&self, s: Staged, hold: &dyn Hold) -> SwapOutcome {
