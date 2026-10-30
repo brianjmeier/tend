@@ -12,8 +12,8 @@ use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec, Outcome,
-    Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb, Verdict, View,
-    Work, run_tool,
+    Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb,
+    Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -197,6 +197,10 @@ impl Host for RunHost {
 
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer> {
         self.hand_on(cx, format!("withdrawing {ask}"), Verb::Withdraw { ask: ask.clone(), why })
+    }
+
+    fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("mailing {to}"), Verb::Mail { to, body })
     }
 
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer> {

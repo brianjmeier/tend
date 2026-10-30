@@ -14,7 +14,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tend_wire::next::IdError;
 
 pub use fakes::{FakeAdmit, FakeChecker, FakeJudge, FakeLookup, FakeMcpTools, FakeRoster, FakeVerbs, McpCall};
-pub use garden::{Drawn, Garden, HandedOff, Record, Rendered, Started};
+pub use garden::{Drawn, Garden, HandedOff, Mailed, Record, Rendered, Started};
 pub use recorder::{Exchange, Fixture, FixtureFault, Recorder};
 pub use tend_world::{FakeWorld, ManualClock};
 

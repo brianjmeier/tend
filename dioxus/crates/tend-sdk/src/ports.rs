@@ -206,11 +206,12 @@ pub enum Verb {
     Start { scarf: ScarfId, brief: Brief },
     Ask(Ask),
     Withdraw { ask: AskId, why: String },
+    Mail { to: SessionId, body: String },
     Draw { region: RegionId, view: View },
     Monitor(MonitorSpec),
 }
 
-/// The verbs other modules own: hand-offs, starts, asks, withdrawals, draws and monitors. The
+/// The verbs other modules own: hand-offs, starts, asks, withdrawals, mail, draws and monitors. The
 /// runtime hands each on with its caller as owner state has it (KI-4).
 pub trait Verbs: Send + Sync {
     fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer>;

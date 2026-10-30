@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::{Drawn, Garden, HandedOff, Rendered, fixture};
+use tend_sdk::testing::{Drawn, Garden, HandedOff, Mailed, Rendered, fixture};
 use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
@@ -319,6 +319,31 @@ async fn a_tool_reads_every_session_whatever_its_garden_as_the_roster_has_them_n
     let answer = builder.call(&tool("roster.read"), json!({})).await;
 
     assert_eq!(answer, Answer::Done(Done::new("sessions", json!([["s-here", "garden"], ["s-there", "elsewhere"]]))));
+}
+
+#[tokio::test]
+async fn a_mail_to_a_session_on_the_roster_in_any_garden_is_recorded_with_who_sent_it() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    garden.roster().put(session_of("elsewhere".parse().unwrap(), "s-there"));
+
+    let answer = planner.mail("s-there".parse().unwrap(), "The pool is ready.".to_owned()).await;
+
+    assert_eq!(answer, Answer::Done(Done::new("mailed", "s-there")));
+    let mailed = Mailed { by: planner.caller().who.clone(), to: "s-there".parse().unwrap(), body: "The pool is ready.".to_owned() };
+    assert_eq!(garden.record().mails, vec![mailed]);
+}
+
+#[tokio::test]
+async fn a_mail_to_a_session_the_roster_does_not_hold_is_unknown_naming_the_closest_and_nothing_is_sent() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    garden.roster().put(session_of(planner.caller().garden.clone(), "s-there"));
+
+    let answer = planner.mail("s-ther".parse().unwrap(), "The pool is ready.".to_owned()).await;
+
+    assert_eq!(kind(&answer), Some(&RefusalKind::Unknown { closest: vec!["s-there".to_owned()] }));
+    assert!(garden.record().mails.is_empty());
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 //! A fake garden: real tool crates and scarves running over a scripted world with a manual clock,
-//! recording what its Tendies ask, withdraw, draw, hand off, start, monitor, push and judge.
+//! recording what its Tendies ask, withdraw, mail, draw, hand off, start, monitor, push and judge.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -44,6 +44,13 @@ pub struct HandedOff {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mailed {
+    pub by: Hand,
+    pub to: SessionId,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
     pub by: Hand,
     pub session: SessionId,
@@ -59,6 +66,7 @@ pub struct Record {
     pub asks: Vec<Ask>,
     /// Each ask its raiser withdrew, with why.
     pub withdrawals: Vec<(AskId, String)>,
+    pub mails: Vec<Mailed>,
     pub draws: Vec<Drawn>,
     pub hand_offs: Vec<HandedOff>,
     pub starts: Vec<Started>,
@@ -308,6 +316,24 @@ impl Host for Grounds {
             None => {
                 let closest = nearest(ask.as_str(), state.open_asks.keys().map(AskId::as_str));
                 refused(RefusalKind::Unknown { closest }, format!("no ask {ask} is open"))
+            }
+        };
+        ready(answer).boxed()
+    }
+
+    /// Mail to a session the roster holds, in any garden; one it does not hold is refused
+    /// `Unknown`, naming the closest it does.
+    fn mail<'a>(&'a self, cx: &'a Cx, to: SessionId, body: String) -> BoxFuture<'a, Answer> {
+        let roster = self.roster.roster();
+        let answer = match roster.entries.iter().any(|entry| entry.id == to) {
+            true => {
+                let done = Done::new("mailed", to.as_str());
+                lock(&self.state).record.mails.push(Mailed { by: cx.caller().who.clone(), to, body });
+                Answer::Done(done)
+            }
+            false => {
+                let closest = nearest(to.as_str(), roster.entries.iter().map(|entry| entry.id.as_str()));
+                refused(RefusalKind::Unknown { closest }, format!("no session {to} is on the roster"))
             }
         };
         ready(answer).boxed()

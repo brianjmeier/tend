@@ -188,7 +188,7 @@ impl McpTools for SessionTools {
 }
 
 /// The verbs no module owns yet: hand-offs (D20), starts (D11), asks and their withdrawals (D27),
-/// draws (D21) and monitors (D23).
+/// mail (D26), draws (D21) and monitors (D23).
 struct Unwired;
 
 impl Verbs for Unwired {
@@ -198,6 +198,7 @@ impl Verbs for Unwired {
             Verb::Start { .. } => "a start waits on D11",
             Verb::Ask(_) => "an ask waits on D27",
             Verb::Withdraw { .. } => "a withdrawal waits on D27",
+            Verb::Mail { .. } => "a mail waits on D26",
             Verb::Draw { .. } => "a draw waits on D21",
             Verb::Monitor(_) => "a monitor waits on D23",
         };
