@@ -344,3 +344,89 @@ async fn a_conversation_whose_standing_names_no_home_still_moves_back_up_on_idle
 
     assert_eq!(back, Decision::Move { to: at_spawn, why: Why::Freed }, "resolve_spawn names no ladder, so D11 has no home to put in a standing");
 }
+
+// Round two, from the cards as they now stand: D11's `end` has D6 `forget` the session in the same
+// pass, a held start waits only until the settings change, and D11 arms the one timer D6 names.
+
+#[tokio::test]
+async fn an_ended_session_is_forgotten_whole_and_none_of_it_comes_back_after_a_restart() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup = Setup {
+        credentials: having(&[claude(), pi_first(), pi_second()]),
+        ladders: vec![ladder("main", vec![claude(), pi_first()], &["coder"]), ladder("spare", vec![pi_second()], &[])],
+        fences: BTreeMap::new(),
+    };
+    let models = models_on(&w.world, setup.clone()).await;
+    let (s, coder) = (session("s-1"), scarf("coder"));
+    let Decision::Move { to, why } = refused(&models, &s, &coder, &standing(claude(), "main"), &spent(Some(after(now, HOUR))), now).await else {
+        panic!("a spent first rung with a free second must move");
+    };
+    models.moved(&s, &claude(), &to, &why).await.unwrap();
+    models.retry(&s, &ModelRefusal::SpendLimit, 0).await.unwrap();
+    models.pin(&s, &coder, &ladder_name("spare"), Hand::Person).await.unwrap();
+
+    models.forget(&s).await.unwrap();
+    let reopened = models_on(&w.world, setup).await;
+
+    for kept in [&models, &reopened] {
+        assert_eq!(kept.pinned(&s), None, "an ended session's pin came back");
+        assert!(kept.last_retry(&s).is_none(), "an ended session's last retry decision came back");
+        let landing = kept.land(&s, &to);
+        assert_eq!(landing.requested, landing.landed, "an ended session's landing still names what it left: {landing:?}");
+    }
+}
+
+#[tokio::test]
+async fn forgetting_one_session_leaves_the_others_pin_and_every_credentials_marks_alone() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup = Setup {
+        credentials: having(&[claude(), pi_first(), pi_second()]),
+        ladders: vec![ladder("main", vec![claude(), pi_first()], &["coder"]), ladder("spare", vec![pi_second()], &[])],
+        fences: BTreeMap::new(),
+    };
+    let models = models_on(&w.world, setup.clone()).await;
+    let (ending, staying, coder) = (session("s-1"), session("s-2"), scarf("coder"));
+    models.pin(&staying, &coder, &ladder_name("spare"), Hand::Person).await.unwrap();
+    refused(&models, &ending, &coder, &standing(claude(), "main"), &spent(Some(after(now, HOUR))), now).await;
+    let spent_until = models.free_at(&Account::of(&claude()));
+
+    models.forget(&ending).await.unwrap();
+    let reopened = models_on(&w.world, setup).await;
+
+    assert_eq!(reopened.pinned(&staying).map(|p| p.ladder), Some(ladder_name("spare")), "ending one session dropped another's pin");
+    assert_eq!(reopened.free_at(&Account::of(&claude())), spent_until, "a credential's mark counts for every session on it, not the one that ended");
+}
+
+#[tokio::test]
+async fn a_held_start_is_let_through_once_the_settings_change() {
+    let w = FakeWorld::new();
+    let setup = Setup { credentials: having(&[claude()]), ladders: vec![ladder("main", vec![pi_first()], &["coder"])], fences: BTreeMap::new() };
+    let models = models_on(&w.world, setup).await;
+    let coder = scarf("coder");
+    assert!(models.resolve_spawn(&coder, None, None).is_err());
+
+    let written = models.write_ladder(ladder("main", vec![pi_first(), claude()], &["coder"]));
+
+    assert!(matches!(written, Answer::Done(_)), "{written:?}");
+    assert_eq!(models.held(&coder), None, "a held start waits only until the settings change");
+    assert_eq!(models.resolve_spawn(&coder, None, None), Ok(claude()));
+}
+
+#[tokio::test]
+async fn the_one_timer_wakes_a_conversation_for_the_retry_d6_chose_for_it() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup = Setup { credentials: having(&[claude()]), ladders: vec![ladder("main", vec![claude()], &["coder"])], fences: BTreeMap::new() };
+    let models = models_on(&w.world, setup).await;
+    let (s, coder) = (session("s-1"), scarf("coder"));
+    assert_eq!(refused(&models, &s, &coder, &standing(claude(), "main"), &ModelRefusal::Overloaded, now).await, Decision::Stay);
+
+    let Retry::At(retry_at) = models.retry(&s, &ModelRefusal::Overloaded, 0).await.unwrap() else {
+        panic!("an overload backs off and retries");
+    };
+
+    let wake = models.next_wake();
+    assert!(wake.is_some_and(|at| at <= retry_at), "D11 arms one timer, at next_wake(); it must fire by the retry at {retry_at:?}, not {wake:?}");
+}

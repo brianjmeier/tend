@@ -135,3 +135,41 @@ async fn a_pane_zellij_cannot_start_for_is_unavailable_naming_why() {
     let why = words.rsplit_once(':').map_or(words.as_str(), |(_, why)| why);
     assert!(!why.trim().is_empty(), "the fault names no reason: {words:?}");
 }
+
+// Round two, from D11's card: `end` closes a session's pane through C6's `Terminal`, and keeps
+// holding it while the host cannot be reached (CS-08).
+
+async fn opened() -> PaneId {
+    let w = scripted(ok("")).await;
+    tend_zellij::terminal(w.world.clone()).open(spec()).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_pane_closed_while_zellij_cannot_start_is_unavailable_so_the_session_keeps_holding_it() {
+    let pane = opened().await;
+    let restarted = world();
+
+    let closed = tend_zellij::terminal(restarted.world.clone()).close(&pane).await;
+
+    assert!(matches!(&closed, Err(PaneFault::Unavailable(_))), "a close that never reached zellij must not read as gone: {closed:?}");
+}
+
+#[tokio::test]
+async fn a_pane_zellij_still_lists_after_its_close_is_unavailable() {
+    let pane = opened().await;
+    let restarted = scripted(ok(&format!("{}\n", pane.as_str()))).await;
+
+    let closed = tend_zellij::terminal(restarted.world.clone()).close(&pane).await;
+
+    assert!(matches!(&closed, Err(PaneFault::Unavailable(_))), "a pane still running after its close must stay held: {closed:?}");
+}
+
+#[tokio::test]
+async fn a_pane_already_gone_closes_after_a_restart() {
+    let pane = opened().await;
+    let restarted = scripted(ok("")).await;
+
+    let closed = tend_zellij::terminal(restarted.world.clone()).close(&pane).await;
+
+    assert_eq!(closed, Ok(()));
+}
