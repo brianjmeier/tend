@@ -98,7 +98,7 @@ import type { Clock } from "../../../../packages/protocol/src/clock"
 import type { SavedCodeRunInput } from "../../../../packages/tend/src/saved-code"
 import { createCodeRun } from "../sessions/code-run"
 import type { ReportInput, ReportListInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
-import { isIdPrefix } from "../state/session-reference"
+import { isFullId } from "../state/session-reference"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -108,11 +108,8 @@ type ReviewedReach =
 const NO_REVIEWED_GRANT: ReviewedReach = { kind: "none" }
 const WITHHELD: ReviewedReach = { kind: "withholds" }
 
-const namesResource = (target: string, resource: string): boolean =>
-  resource === target || (isIdPrefix(target) && resource.startsWith(target))
-
 const reviewedReachOf = (grants: readonly GrantScope[], target: string): ReviewedReach => {
-  const covering = grants.filter((grant) => grant.review !== undefined && grant.resources.some((resource) => namesResource(target, resource)))
+  const covering = grants.filter((grant) => grant.review !== undefined && grant.resources.includes(target))
   const sending = covering.find((grant) => grant.operations.includes("sessions.send"))
   if (sending !== undefined) return { kind: "covers", for: sending.for }
   return covering.length === 0 ? NO_REVIEWED_GRANT : WITHHELD
@@ -142,6 +139,9 @@ const withSessionIds = (
 
 export const SEND_WITHHELD_BY_REVIEW =
   "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
+
+const sendWithheldUnresolved = (reference: string): string =>
+  `A reviewed grant you hold withholds mail from some sessions, and this machine cannot tell which session "${reference}" names. Name it by its full id.`
 
 const UPDATE_LINE_UNAVAILABLE = "Update status is unavailable on this daemon."
 const REPORTS_UNAVAILABLE = "Reports are unavailable on this daemon."
@@ -281,7 +281,7 @@ const grantedResourcesFor = (grants: readonly GrantScope[], operation: string, p
 type AgentMailDelivery = (assertLive: () => void, onCommitted?: () => void) => Promise<unknown>
 
 export type AdmitRemoteAgentMail = (
-  call: { readonly sessionId: string; readonly stationId: string; readonly id: string; readonly input: unknown; readonly signal: AbortSignal | undefined },
+  call: { readonly sessionId: string; readonly stationId: string; readonly id: string; readonly resolved: boolean; readonly input: unknown; readonly signal: AbortSignal | undefined },
   forward: () => Promise<unknown>,
 ) => Promise<unknown>
 
@@ -311,11 +311,16 @@ const admitAgentMail = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentG
 
 export const remoteAgentMailAdmission = (sessions: Pick<SessionHost, "prepareAgentMail" | "agentGrants" | "admitGrantedCall">): AdmitRemoteAgentMail => {
   const admit = admitAgentMail(sessions)
-  return (call, forward) => admit(call, call.input, async (assertLive, onCommitted) => {
-    assertLive()
-    onCommitted?.()
-    return forward()
-  }, call.signal)
+  return async (call, forward) => {
+    if (!call.resolved && !isFullId(call.id) && blockedReviewedMailTargets(await sessions.agentGrants(call.sessionId, call.stationId)).length > 0) {
+      speakably(sendWithheldUnresolved(call.id))
+    }
+    return admit(call, call.input, async (assertLive, onCommitted) => {
+      assertLive()
+      onCommitted?.()
+      return forward()
+    }, call.signal)
+  }
 }
 
 export type AdmitInstallationRead = (

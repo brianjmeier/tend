@@ -13,7 +13,11 @@ const PARTIAL_ID = /^sess-[0-9a-f]{8}(-[0-9a-f]{0,3})?$/
 const NAMED_SESSIONS = 8
 const NONE_NEAR = ", and none is near it. sessions.peers lists the sessions you can reach."
 
+const FULL_ID = /^sess-[0-9a-f]{8}-[0-9a-f]{4}$/
+
 export const isIdPrefix = (reference: string): boolean => ID_PREFIX.test(reference)
+
+export const isFullId = (reference: string): boolean => FULL_ID.test(reference)
 
 const distinct = (sessions: readonly ReferableSession[]): ReferableSession[] => {
   const byId = new Map<string, ReferableSession>()

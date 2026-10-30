@@ -156,7 +156,7 @@ export const routeMailHome = (options: {
   const sender = { sessionId: caller.sessionId, stationId: caller.stationId, callsign: caller.callsign }
   const letter = input as Record<string, unknown>
   return options.admitAgentMail(
-    { sessionId: sender.sessionId, stationId: sender.stationId, id: reference, input: letter, signal: execution?.signal },
+    { sessionId: sender.sessionId, stationId: sender.stationId, id: reference, resolved: false, input: letter, signal: execution?.signal },
     () => options.outbox.hand(sender, letter),
   )
 }

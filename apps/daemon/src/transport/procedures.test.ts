@@ -3491,7 +3491,7 @@ describe("page filters kept by the daemon", () => {
   })
 })
 
-test("mail handed to another machine by a prefix of an id a reviewed grant withholds is refused before it leaves", async () => {
+test("mail handed to another machine by a name it cannot resolve is refused while a reviewed grant withholds mail from any session", async () => {
   const withheld = "sess-b05600b5-7d21"
   const forwarded: unknown[] = []
   const prepared = {
@@ -3501,17 +3501,22 @@ test("mail handed to another machine by a prefix of an id a reviewed grant withh
     isSnapshotStale: () => false,
     refresh: async () => prepared,
   }
+  let grants: unknown[] = [{ for: "user", resources: [withheld], operations: ["actions.workers.replyToWorker"], review: "issuer" }]
   const admit = remoteAgentMailAdmission({
     prepareAgentMail: async () => prepared,
-    agentGrants: async () => [{ for: "user", resources: [withheld], operations: ["actions.workers.replyToWorker"], review: "issuer" }],
+    agentGrants: async () => grants,
     admitGrantedCall: async () => { throw new Error("no granted call should be admitted") },
   } as never)
-  const send = (id: string) => admit({ sessionId: "sess-sender", stationId: "workers", id, input: { id, body: "go around" }, signal: undefined },
+  const send = (id: string, resolved: boolean) => admit({ sessionId: "sess-sender", stationId: "workers", id, resolved, input: { id, body: "go around" }, signal: undefined },
     async () => { forwarded.push(id); return { delivery: "queue" } })
 
-  for (const reference of [withheld, "sess-b05600b5", "sess-b05600b5-7d"]) {
-    await expect(send(reference)).rejects.toThrow(SEND_WITHHELD_BY_REVIEW)
+  await expect(send(withheld, false)).rejects.toThrow(SEND_WITHHELD_BY_REVIEW)
+  for (const reference of ["sess-b05600b5", "sage-yak"]) {
+    await expect(send(reference, false)).rejects.toThrow(`this machine cannot tell which session "${reference}" names. Name it by its full id.`)
   }
-  await send("sess-b05600b6")
-  expect(forwarded).toEqual(["sess-b05600b6"])
+  await send("sess-c0ffee00-1111", false)
+  await send("calm-otter", true)
+  grants = []
+  await send("sage-yak", false)
+  expect(forwarded).toEqual(["sess-c0ffee00-1111", "calm-otter", "sage-yak"])
 })

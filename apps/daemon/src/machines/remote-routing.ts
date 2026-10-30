@@ -502,7 +502,7 @@ export const createRemoteProcedureRouter = (options: {
     const addressed = { ...(input as Record<string, unknown>), id }
     const { caller } = execution
     return options.admitAgentMail(
-      { sessionId: caller.sessionId, stationId: caller.stationId, id, input: addressed, signal: execution.signal },
+      { sessionId: caller.sessionId, stationId: caller.stationId, id, resolved: true, input: addressed, signal: execution.signal },
       () => callRemote(target, "sessions.send", addressed, execution),
     )
   }

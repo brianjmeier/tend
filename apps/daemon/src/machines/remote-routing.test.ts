@@ -2294,7 +2294,7 @@ test("an agent's mail to a session on another machine crosses with the sender's 
 
   await routed.procedures["sessions.send"]!({ id: "session-remote", body: "correction" }, MAC_KEEPER)
 
-  expect(admitted).toEqual([{ sessionId: "session-local", stationId: "upkeep", id: "session-remote", input: { id: "session-remote", body: "correction" } }])
+  expect(admitted).toEqual([{ sessionId: "session-local", stationId: "upkeep", id: "session-remote", resolved: true, input: { id: "session-remote", body: "correction" } }])
   expect(forwarded.filter((call) => (call as { name: string }).name === "sessions.send")).toEqual([{
     name: "sessions.send",
     input: { id: "session-remote", body: "correction" },
