@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tend_diagnostics::{BuildInfo, Call, CallAnswer, Cpu, Diagnostics, Filed, Filer, LogEntry, LogGroup, LogKind, Notice, Notified, RefusedAs, Report, Work};
-use tend_wire::next::{Refusal, RefusalKind, SessionId};
+use tend_wire::next::{MachineFault, MachineReason, Refusal, RefusalKind, SessionId};
 use tend_world::{Clock, CommitId, FakeWorld, Files, World};
 
 #[derive(Default)]
@@ -86,6 +86,28 @@ async fn a_refusal_is_grouped_by_its_type_never_by_its_words() {
     assert_eq!(faults.len(), 1);
     assert_eq!(faults[0].count, 2);
     assert!(group(&d, LogKind::Stall).is_none());
+}
+
+// traces: D7 not "KI-10: classifying by error class and text"
+#[tokio::test]
+async fn a_machine_refusal_is_one_group_whatever_its_words_or_wait() {
+    let f = World::fake();
+    let d = open(&f, Arc::default()).await;
+    let machine = |why: &str, waited: u64| {
+        let fault = MachineFault {
+            id: "devbox".to_owned(),
+            procedure: "sessions.prompt".to_owned(),
+            reason: MachineReason::Refused { why: why.to_owned() },
+            waited: Duration::from_millis(waited),
+        };
+        Refusal { kind: RefusalKind::Machine(fault), why: format!("devbox refused: {why}") }
+    };
+
+    d.log(LogEntry::refused("sessions.prompt", "s-quiet-heron", &machine("disk full at 09:00", 40)));
+    d.log(LogEntry::refused("sessions.prompt", "s-quiet-heron", &machine("disk full at 09:01", 1200)));
+
+    assert_eq!(group(&d, LogKind::Refused(RefusedAs::Machine)).unwrap().count, 2);
+    assert_eq!(d.groups().len(), 1);
 }
 
 // traces: D7 keep "a beat more than 1 s late logs how long, naming the calls and rule runs in flight"

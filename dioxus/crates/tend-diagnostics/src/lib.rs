@@ -37,6 +37,7 @@ pub enum RefusedAs {
     Gone,
     Denied,
     Invalid,
+    Machine,
 }
 
 impl From<&RefusalKind> for RefusedAs {
@@ -47,6 +48,7 @@ impl From<&RefusalKind> for RefusedAs {
             RefusalKind::Gone => RefusedAs::Gone,
             RefusalKind::Denied => RefusedAs::Denied,
             RefusalKind::Invalid => RefusedAs::Invalid,
+            RefusalKind::Machine(_) => RefusedAs::Machine,
         }
     }
 }
