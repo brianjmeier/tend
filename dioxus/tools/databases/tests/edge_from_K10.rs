@@ -1,0 +1,174 @@
+//! K10's edge into T8: every Pantry tool answers well inside the runtime's tool deadline, whatever
+//! the Supabase CLI is doing (KI-11): slow work runs outside the call. Who may give a lease back is
+//! read from the caller the runtime admitted and the roster, never from the call's input (KI-5).
+//! A missing setting is refused naming it, never a panic.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::Path;
+use std::str::FromStr;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use futures::FutureExt;
+use serde_json::{Value, json};
+use tend_sdk::testing::{Garden, fixture};
+use tend_sdk::world::{Bytes, Exit, Files, MachineId, Output, Script};
+use tend_sdk::{Answer, Cx, Hand, RefusalKind, RosterEntry, SessionId, WorkState};
+
+fn parse<T: FromStr>(text: &str) -> T
+where
+    T::Err: std::fmt::Debug,
+{
+    text.parse().unwrap()
+}
+
+/// One test at a time: the pool's lock is shared by every garden in the process.
+fn serial() -> MutexGuard<'static, ()> {
+    static SERIAL: Mutex<()> = Mutex::new(());
+    SERIAL.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+const TOOLS: [&str; 4] = ["database", "releaseDatabase", "pool.status", "pool.reclaim"];
+
+fn entry(id: &str, parent: Option<&str>) -> RosterEntry {
+    RosterEntry {
+        id: parse(id),
+        callsign: format!("{id}-sign"),
+        scarf: parse("builder"),
+        garden: parse("garden"),
+        host: MachineId::parse("mac").unwrap(),
+        worktree: Some(format!("/work/{id}").into()),
+        state: WorkState::Working { verb: "building".to_owned() },
+        parent: parent.map(parse),
+    }
+}
+
+fn write(garden: &Garden, path: &str, text: &'static str) {
+    garden.world().files.write_atomic(Path::new(path), text.into()).now_or_never().unwrap().unwrap();
+}
+
+/// A garden with Pantry, `holder` (started by `lead`) and a `stranger` on the roster, the holder's
+/// and the lead's checkouts Supabase projects, `docker` answering at once and the Supabase CLI
+/// hanging.
+fn unrooted() -> Garden {
+    let garden = Garden::new(vec![tool_databases::toolset()], vec![fixture::scarf("builder", &TOOLS, Vec::new())]);
+    for (id, parent) in [("lead", None), ("holder", Some("lead")), ("stranger", None)] {
+        garden.roster().put(entry(id, parent));
+    }
+    write(&garden, "/work/holder/supabase/config.toml", "project_id = \"holder\"\n");
+    write(&garden, "/work/holder/supabase/migrations/0001_init.sql", "create table notes ();\n");
+    write(&garden, "/work/lead/supabase/config.toml", "project_id = \"lead\"\n");
+    write(&garden, "/work/lead/supabase/migrations/0001_init.sql", "create table notes ();\n");
+    garden.world().processes.script("docker", Script::Ends(Output { exit: Exit::Code(0), stdout: Bytes::new(), stderr: Bytes::new() }));
+    garden.world().processes.script("supabase", Script::Runs);
+    garden
+}
+
+/// As `unrooted`, with the pool under `/pool`.
+fn garden() -> Garden {
+    let garden = unrooted();
+    garden.choose(parse("databases.root"), json!("/pool"));
+    garden
+}
+
+fn wear(garden: &Garden, who: Hand) -> Cx {
+    garden.wear_as(&parse("builder"), who).unwrap()
+}
+
+fn session(id: &str) -> Hand {
+    Hand::Session(parse::<SessionId>(id))
+}
+
+fn call(cx: &Cx, tool: &str, input: Value) -> Answer {
+    cx.call(&parse(tool), input).now_or_never().unwrap_or_else(|| panic!("{tool} waited inside the call"))
+}
+
+/// The id of the lease `holder` holds, as `pool.status` lists it.
+fn lease_of(cx: &Cx, holder: &str) -> String {
+    let Answer::Done(done) = call(cx, "pool.status", json!({})) else { panic!("pool.status refused") };
+    let leases = done.fields()["pool"]["leases"].as_array().cloned().unwrap_or_default();
+    let lease = leases.iter().find(|lease| lease["holder"] == json!(holder)).unwrap_or_else(|| panic!("no lease for {holder}: {leases:?}"));
+    lease["id"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_database_ask_answers_at_once_while_the_supabase_cli_hangs() {
+    let _serial = serial();
+    let garden = garden();
+    let cx = wear(&garden, session("holder"));
+
+    let answer = call(&cx, "database", json!({ "needs": "db" }));
+
+    assert!(matches!(answer, Answer::Queued(_) | Answer::Done(_)), "{answer:?}");
+}
+
+#[test]
+fn pool_reclaim_answers_at_once_while_a_start_it_began_hangs() {
+    let _serial = serial();
+    let garden = garden();
+    let holder = wear(&garden, session("holder"));
+    call(&holder, "database", json!({ "needs": "db" }));
+    let tend = wear(&garden, Hand::Tend);
+
+    let answer = tend.call(&parse("pool.reclaim"), json!({})).now_or_never();
+
+    assert!(answer.is_some(), "pool.reclaim waited inside the call on `supabase start`; the runtime drops a call at its deadline (KI-11)");
+}
+
+#[test]
+fn a_database_ask_answers_at_once_while_a_pass_waits_on_a_start() {
+    let _serial = serial();
+    let garden = garden();
+    let holder = wear(&garden, session("holder"));
+    call(&holder, "database", json!({ "needs": "db" }));
+    let tend = wear(&garden, Hand::Tend);
+    let reclaim_id = parse("pool.reclaim");
+    let mut reclaim = tend.call(&reclaim_id, json!({})).boxed();
+    let _ = (&mut reclaim).now_or_never();
+
+    let lead = wear(&garden, session("lead"));
+    let answer = lead.call(&parse("database"), json!({ "needs": "db" })).now_or_never();
+
+    assert!(answer.is_some(), "a database ask waited for a pass that waits on `supabase start` (KI-11)");
+    drop(reclaim);
+}
+
+#[test]
+fn a_lease_is_given_back_only_by_its_holder_its_supervisor_or_the_person() {
+    let _serial = serial();
+    let garden = garden();
+    let holder = wear(&garden, session("holder"));
+    call(&holder, "database", json!({ "needs": "db" }));
+    let lease = lease_of(&holder, "holder");
+
+    let by_stranger = call(&wear(&garden, session("stranger")), "releaseDatabase", json!({ "lease": lease }));
+    assert!(matches!(&by_stranger, Answer::Refused(refusal) if refusal.kind == RefusalKind::Denied), "{by_stranger:?}");
+
+    let by_lead = call(&wear(&garden, session("lead")), "releaseDatabase", json!({ "lease": lease }));
+    assert!(matches!(by_lead, Answer::Done(_)), "the holder's supervisor gives it back: {by_lead:?}");
+}
+
+#[test]
+fn the_person_gives_back_any_lease() {
+    let _serial = serial();
+    let garden = garden();
+    let holder = wear(&garden, session("holder"));
+    call(&holder, "database", json!({ "needs": "db" }));
+    let lease = lease_of(&holder, "holder");
+
+    let by_person = call(&wear(&garden, Hand::Person), "releaseDatabase", json!({ "lease": lease }));
+
+    assert!(matches!(by_person, Answer::Done(_)), "{by_person:?}");
+}
+
+#[test]
+fn an_unset_pool_folder_is_refused_naming_it_never_a_panic() {
+    let _serial = serial();
+    let garden = unrooted();
+    let cx = wear(&garden, session("holder"));
+
+    let answer = call(&cx, "database", json!({ "needs": "db" }));
+
+    assert!(matches!(&answer, Answer::Refused(refusal) if refusal.why.contains("databases.root")), "{answer:?}");
+    assert!(!garden.world().processes.ran().iter().any(|command| command.program == Path::new("supabase")));
+}
