@@ -464,6 +464,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-309 — A PR lease Brian reassigns to Pull Requests stays with Pull Requests until its lead or Brian hands it on](upkeep/issues/309-a-lease-brian-gives-to-pull-requests-holds-for-its-lead.md) | bug | done |
 | [UPK-310 — sessions.send and every session-id input take a unique id prefix, and a miss names the closest sessions](upkeep/issues/310-a-session-id-prefix-reaches-its-session.md) | bug | done |
 | [UPK-311 — Safety reads pushes wrapped in timeout or an env prefix, and a refusal quotes the part it couldn't read](upkeep/issues/311-safety-reads-wrapped-pushes-and-names-what-it-cannot-read.md) | bug | done |
+| [UPK-312 — The relay worker tests take a free port each run and never leave wrangler running](upkeep/issues/312-relay-worker-tests-take-a-free-port-and-stop-their-process-group.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

@@ -12,7 +12,6 @@ export type RelayUnderTest = {
 }
 
 type LocalWorkerRuntimeOptions = {
-  readonly port: number
   readonly persistenceLabel: string
   readonly publicUrl: string
   readonly variables?: Readonly<Record<string, string>>
@@ -20,29 +19,78 @@ type LocalWorkerRuntimeOptions = {
   readonly config?: string
 }
 
-type WorkerProcess = {
+export type WorkerProcess = {
+  readonly pid: number
   readonly exitCode: number | null
   readonly exited: Promise<number>
   readonly stderr: ReadableStream<Uint8Array>
-  kill(): void
 }
 
-type WorkerPlatform = {
+export type WorkerSignal = "SIGTERM" | "SIGKILL"
+
+export type WorkerPlatform = {
   spawn(args: string[]): WorkerProcess
+  kill(pid: number, signal: WorkerSignal): void
+  freePort(): number
+  listenerOf(port: number): Promise<string | undefined>
+  onExit(stop: () => void): () => void
   fetch(url: string, options?: RequestInit): Promise<Response>
   now(): number
   sleep(ms: number): Promise<void>
   readonly timers: Timers
 }
 
-const platform: WorkerPlatform = {
+const listenerOf = async (port: number): Promise<string | undefined> => {
+  const run = async (args: string[]): Promise<string> => {
+    const child = Bun.spawn(args, { stdout: "pipe", stderr: "ignore", stdin: "ignore" })
+    const [output] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    return output.trim()
+  }
+  try {
+    const pids = (await run(["lsof", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"])).split("\n").filter((pid) => pid !== "")
+    if (pids.length === 0) return undefined
+    const described = await run(["ps", "-o", "pid=,command=", "-p", pids.join(",")])
+    return described === "" ? `pid ${pids.join(", ")}` : described.split("\n").map((line) => `pid ${line.trim()}`).join("; ")
+  } catch {
+    return undefined
+  }
+}
+
+const onExit = (stop: () => void): (() => void) => {
+  const remove = () => {
+    process.off("exit", stop)
+    process.off("SIGINT", onSignal)
+    process.off("SIGTERM", onSignal)
+  }
+  const onSignal = (signal: NodeJS.Signals) => {
+    stop()
+    remove()
+    process.kill(process.pid, signal)
+  }
+  process.on("exit", stop)
+  process.on("SIGINT", onSignal)
+  process.on("SIGTERM", onSignal)
+  return remove
+}
+
+export const localWorkerPlatform: WorkerPlatform = {
   spawn: (args) => Bun.spawn(args, {
     cwd: import.meta.dir,
     stdout: "ignore",
     stderr: "pipe",
     stdin: "ignore",
+    detached: true,
     env: { ...process.env, CI: "1" },
   }),
+  kill: (pid, signal) => { process.kill(pid, signal) },
+  freePort: () => {
+    const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } })
+    const port = probe.port
+    probe.stop(true)
+    return port
+  },
+  listenerOf,
+  onExit,
   fetch: (url, options) => fetch(url, options),
   now: () => Date.now(),
   sleep: async (ms) => { await Bun.sleep(ms) },
@@ -50,6 +98,10 @@ const platform: WorkerPlatform = {
 }
 
 const missingBinary = "error: Could not find an existing 'wrangler' binary to run. Stopping because --no-install was passed."
+const addressInUse = "Address already in use"
+const groupGone = new Set(["ESRCH", "EPERM"])
+const stopGraceMs = 5_000
+const releaseDeadlineMs = 2_000
 
 const bounded = async <T>(promise: Promise<T>, timeoutMs: number, timers: Timers): Promise<T> => {
   let timer: unknown
@@ -116,23 +168,48 @@ const healthy = async (url: string, io: WorkerPlatform): Promise<boolean> => {
 
 export class LocalWorkerRuntime {
   private child: WorkerProcess | undefined
+  private port: number | undefined
   private url: string | undefined
   private reason: string | undefined
   private persistencePath: string | undefined
   private diagnostics: ReturnType<typeof drainStderr> | undefined
+  private forgetExit: (() => void) | undefined
 
   constructor(
     private readonly options: LocalWorkerRuntimeOptions,
-    private readonly io: WorkerPlatform = platform,
+    private readonly io: WorkerPlatform = localWorkerPlatform,
   ) {
     this.url = options.externalUrl
   }
 
   async start(): Promise<void> {
     if (this.url !== undefined) return
-    const candidate = `http://127.0.0.1:${this.options.port}`
     try {
       this.persistencePath = await mkdtemp(join(tmpdir(), `${this.options.persistenceLabel}-`))
+    } catch (error) {
+      throw new Error(`wrangler could not start: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
+    }
+    if (await this.launch(await this.choosePort()) !== "address in use") return
+    await this.release()
+    const port = await this.choosePort()
+    if (await this.launch(port) !== "address in use") return
+    throw new Error(`wrangler dev could not bind 127.0.0.1:${port}: it is answered by ${await this.io.listenerOf(port) ?? "a process lsof could not name"}`)
+  }
+
+  private async choosePort(): Promise<number> {
+    const first = this.io.freePort()
+    if (await this.io.listenerOf(first) === undefined) return first
+    const second = this.io.freePort()
+    const listener = await this.io.listenerOf(second)
+    if (listener === undefined) return second
+    throw new Error(`127.0.0.1:${second} is already answered by ${listener}`)
+  }
+
+  private async launch(port: number): Promise<"started" | "skipped" | "address in use"> {
+    const candidate = `http://127.0.0.1:${port}`
+    let child: WorkerProcess
+    let diagnostics: ReturnType<typeof drainStderr>
+    try {
       const variables = {
         TEND_RELAY_PUBLIC_URL: this.options.publicUrl,
         ...this.options.variables,
@@ -145,45 +222,94 @@ export class LocalWorkerRuntime {
         "--config",
         this.options.config ?? "wrangler.toml",
         "--port",
-        String(this.options.port),
+        String(port),
         "--ip",
         "127.0.0.1",
         ...Object.entries(variables).flatMap(([key, value]) => ["--var", `${key}:${value}`]),
         "--persist-to",
-        this.persistencePath,
+        this.persistencePath ?? "",
         "--log-level",
         "error",
       ]
-      this.child = this.io.spawn(args)
-      this.diagnostics = drainStderr(this.child.stderr, this.io.timers)
+      child = this.io.spawn(args)
+      this.child = child
+      this.port = port
+      const group = child.pid
+      this.forgetExit = this.io.onExit(() => { this.signalGroup(group, "SIGKILL") })
+      diagnostics = drainStderr(child.stderr, this.io.timers)
+      this.diagnostics = diagnostics
     } catch (error) {
       throw new Error(`wrangler could not start: ${error instanceof Error ? error.message : String(error)}`, { cause: error })
     }
 
     const deadline = this.io.now() + 110_000
     while (this.io.now() < deadline) {
-      if (this.child.exitCode !== null) {
-        const diagnostic = await this.diagnostics?.finish(Math.min(1_000, deadline - this.io.now()))
-        if (this.child.exitCode !== 0 && diagnostic === missingBinary) {
+      if (child.exitCode !== null) {
+        const diagnostic = await diagnostics.finish(Math.min(1_000, deadline - this.io.now()))
+        if (child.exitCode !== 0 && diagnostic === missingBinary) {
           this.reason = diagnostic
-          return
+          return "skipped"
         }
-        throw new Error(`wrangler dev exited with code ${this.child.exitCode}: ${diagnostic}`)
+        if (diagnostic.includes(addressInUse)) return "address in use"
+        throw new Error(`wrangler dev exited with code ${child.exitCode}: ${diagnostic}`)
       }
       if (await healthy(candidate, this.io)) {
         this.url = candidate
-        return
+        return "started"
       }
       await this.io.sleep(500)
     }
     throw new Error("wrangler dev did not answer /health within its startup deadline")
   }
 
+  private signalGroup(group: number, signal: WorkerSignal): void {
+    try {
+      this.io.kill(-group, signal)
+    } catch (error) {
+      if (!groupGone.has(String((error as { code?: unknown }).code))) throw error
+    }
+  }
+
+  private async exitedWithin(child: WorkerProcess, ms: number): Promise<boolean> {
+    let timer: unknown
+    try {
+      return await Promise.race([
+        child.exited.then(() => true),
+        new Promise<boolean>((resolve) => { timer = this.io.timers.setTimeout(() => resolve(false), ms) }),
+      ])
+    } finally {
+      this.io.timers.clearTimeout(timer)
+    }
+  }
+
+  private async release(): Promise<void> {
+    const child = this.child
+    const port = this.port
+    this.child = undefined
+    this.port = undefined
+    if (child === undefined) return
+    this.signalGroup(child.pid, "SIGTERM")
+    await this.exitedWithin(child, stopGraceMs)
+    this.signalGroup(child.pid, "SIGKILL")
+    await child.exited
+    this.forgetExit?.()
+    this.forgetExit = undefined
+    await this.diagnostics?.finish(1_000)
+    if (port === undefined || this.url === undefined) return
+    const deadline = this.io.now() + releaseDeadlineMs
+    let listener = await this.io.listenerOf(port)
+    while (listener !== undefined && this.io.now() < deadline) {
+      await this.io.sleep(100)
+      listener = await this.io.listenerOf(port)
+    }
+    if (listener !== undefined) {
+      throw new Error(`127.0.0.1:${port} is still answered after the worker stopped: ${listener}`)
+    }
+  }
+
   async stop(): Promise<void> {
     try {
-      this.child?.kill()
-      if (this.child !== undefined) await this.child.exited
-      await this.diagnostics?.finish(1_000)
+      await this.release()
     } finally {
       if (this.persistencePath !== undefined) {
         await rm(this.persistencePath, { recursive: true, force: true })

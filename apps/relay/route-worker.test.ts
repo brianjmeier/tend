@@ -10,11 +10,9 @@ import {
 import { LocalWorkerRuntime, withLocalWorker } from "./worker-test-runtime"
 
 const subtle = crypto.subtle
-const PORT = 18790
 const PUBLIC_URL = "https://relay.test"
 
 const runtime = new LocalWorkerRuntime({
-  port: PORT,
   persistenceLabel: "tend-route-worker",
   publicUrl: PUBLIC_URL,
   config: "wrangler.toml",
