@@ -4,14 +4,10 @@
 //! under `.pantry/` in its own worktree; only the holder, its supervisor or the person gives a
 //! lease back, and a refusal names who may.
 
-use std::future::Future;
 use std::path::PathBuf;
-use std::pin::pin;
-use std::task::{Context, Poll};
-use std::time::Duration;
 
+use futures::FutureExt;
 use futures::executor::block_on;
-use futures::task::noop_waker_ref;
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::world::{Bytes, Files, MachineId, Script};
@@ -87,35 +83,14 @@ fn edge_databases_an_ask_answers_while_the_pass_is_starting_another_database() {
     let holder = as_session(&garden, "holder");
     block_on(holder.call(&DATABASE, json!({ "needs": "db" })));
     let tend = garden.wear_as(&BUILDER, Hand::Tend).expect("the builder scarf is in the garden");
-    let mut pass = pin!(tool_databases::pass(&tend));
-    let mut poll = Context::from_waker(noop_waker_ref());
-    let starting = || garden.world().processes.ran().iter().any(|run| run.args.first().is_some_and(|arg| arg == "start"));
-    // Other tests in this binary share the pool's lock for an instant; poll until the pass is in.
-    for _ in 0..100_000 {
-        assert!(pass.as_mut().poll(&mut poll).is_pending(), "the pass waits on supabase start");
-        if starting() {
-            break;
-        }
-        std::thread::yield_now();
-    }
-    assert!(starting(), "supabase start is running: {:?}", garden.world().processes.ran());
+    block_on(tool_databases::pass(&tend));
+    let starting = garden.world().processes.ran().iter().any(|run| run.args.first().is_some_and(|arg| arg == "start"));
+    assert!(starting, "supabase start is running: {:?}", garden.world().processes.ran());
 
     let second = as_session(&garden, "second");
-    let tool = DATABASE;
-    let mut ask = pin!(second.call(&tool, json!({ "fresh": true, "needs": "db" })));
-    let answered = (0..100_000).find_map(|_| match ask.as_mut().poll(&mut poll) {
-        Poll::Ready(answer) => Some(answer),
-        Poll::Pending => {
-            std::thread::yield_now();
-            None
-        }
-    });
-    let answer = answered.unwrap_or_else(|| {
-        garden.world().clock.advance(Duration::from_secs(61));
-        block_on(ask)
-    });
+    let answer = second.call(&DATABASE, json!({ "fresh": true, "needs": "db" })).now_or_never();
 
-    assert!(matches!(answer, Answer::Done(_) | Answer::Queued(_)), "the second builder's ask answers at once, not past the deadline: {answer:?}");
+    assert!(matches!(answer, Some(Answer::Done(_) | Answer::Queued(_))), "the second builder's ask answers at once, not past the deadline: {answer:?}");
 }
 
 #[test]

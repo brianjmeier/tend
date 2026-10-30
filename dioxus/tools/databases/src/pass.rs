@@ -22,8 +22,6 @@ const IDLE_STOP: Duration = Duration::from_secs(30 * 60);
 /// What a new database takes on disk, and what must stay free after it, in KiB.
 const NEED_KIB: u64 = 2 * 1024 * 1024;
 const FLOOR_KIB: u64 = 15_000_000_000 / 1024;
-/// How long `pass` waits before it looks at running work again.
-const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// A seed failing this many times gives its leases back.
 const SEED_TRIES: u8 = 2;
 /// Every service the CLI starts besides Postgres, and the weakest need that keeps each.
@@ -401,8 +399,8 @@ fn ended_words(work: Work, cli: &str, seed: &[String], exit: &Exit) -> String {
     format!("{program} {}", ended(exit))
 }
 
-/// One pass: what it did, and whether CLI work it began still runs.
-async fn pass_once(cx: &Cx) -> Result<(Vec<String>, bool), Refusal> {
+/// One pass: what it did.
+async fn pass_once(cx: &Cx) -> Result<Vec<String>, Refusal> {
     let root = root(cx)?;
     let (cli, most, seed): (String, usize, Vec<String>) = (cx.setting(&CLI)?, cx.setting(&MAX_RUNNING)?, cx.setting(&SEED)?);
     let free = free_disk(cx, &root).await;
@@ -425,44 +423,22 @@ async fn pass_once(cx: &Cx) -> Result<(Vec<String>, bool), Refusal> {
     }
     pass.tell_ready().await;
     pass.held.save(cx).await?;
-    let running = !pass.held.jobs.is_empty();
     let Pass { held, mails, did, .. } = pass;
     drop(held);
     for (to, body) in mails {
         let _ = cx.mail(to, body).await;
     }
-    Ok((did, running))
+    Ok(did)
 }
 
-fn answered(did: Result<Vec<String>, Refusal>) -> Answer {
-    match did {
+/// One pass of the pool, as `pool.reclaim` and Pantry's tick rule run it. It begins CLI work and
+/// reads how earlier work ended, never waiting on it, so it answers at once and the next pass reads
+/// what this one began.
+pub async fn pass(cx: &Cx) -> Answer {
+    match pass_once(cx).await {
         Ok(did) if did.is_empty() => Answer::Done(Done::new("pass", "nothing to do")),
         Ok(did) => Answer::Done(Done::new("pass", did.join("; "))),
         Err(refused) => Answer::Refused(refused),
-    }
-}
-
-/// One pass of the pool, answered at once: what `pool.reclaim` runs.
-pub(crate) async fn reclaim(cx: &Cx) -> Answer {
-    answered(pass_once(cx).await.map(|(did, _)| did))
-}
-
-/// Runs the pool's passes until no CLI work it began is left running, looking again every few
-/// seconds, and answers what they did.
-pub async fn pass(cx: &Cx) -> Answer {
-    let mut did = Vec::new();
-    loop {
-        match pass_once(cx).await {
-            Ok((done, running)) => {
-                did.extend(done);
-                if !running {
-                    return answered(Ok(did));
-                }
-            }
-            Err(refused) => return Answer::Refused(refused),
-        }
-        let world = cx.world();
-        cx.step("Pantry's CLI work", world.timers.sleep_until(world.clock.now() + LOOK_AGAIN)).await;
     }
 }
 

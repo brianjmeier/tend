@@ -482,7 +482,7 @@ impl Tool for PoolTool {
                     Ok(pool) => Answer::Done(Done::new("pool", pool)),
                     Err(refused) => Answer::Refused(refused),
                 },
-                Which::Reclaim => pass::reclaim(cx).await,
+                Which::Reclaim => pass::pass(cx).await,
                 Which::Database => match decoded::<DbRequest>(input) {
                     Ok(req) => database(cx, req).await,
                     Err(refused) => refused,

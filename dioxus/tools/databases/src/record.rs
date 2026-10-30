@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, Weak};
 
+use futures::lock::{Mutex, OwnedMutexGuard};
 use serde::{Deserialize, Serialize};
 use tend_sdk::world::{Group, Processes};
 use tend_sdk::{At, Cx, Refusal, RefusalKind, SessionId};
-use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// What a database runs, weakest first: a stronger one serves a weaker ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

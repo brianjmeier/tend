@@ -6478,7 +6478,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "tend-sdk",
- "tokio",
 ]
 
 [[package]]
