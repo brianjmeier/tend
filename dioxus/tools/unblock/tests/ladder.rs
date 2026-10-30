@@ -6,7 +6,7 @@ use futures::executor::block_on;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::AnsweredBy;
 use tend_sdk::world::{Clock, CommitId};
-use tend_sdk::{Answered, AskId, Cx, Event, RefusalKind, ScarfId};
+use tend_sdk::{Answer, Answered, AskId, Cx, Event, RefusalKind, ScarfId};
 use unblock::{Cleared, Holder, ItemId, Rung, StuckReason, WorkRef, clear, home, step};
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -371,7 +371,8 @@ fn a_holder_that_reported_waits_on_an_ask_or_is_parked_waits() {
 fn a_quiet_item_without_a_holder_is_refused() {
     let (_, cx) = garden();
 
-    let refusal = block_on(step(&cx, &item(A), StuckReason::Quiet)).unwrap_err();
+    let refused = block_on(step(&cx, &item(A), StuckReason::Quiet)).unwrap_err();
 
+    let Answer::Refused(refusal) = refused else { panic!("{refused:?}") };
     assert_eq!(refusal.why, "o/r#4101 has no holder to be quiet");
 }

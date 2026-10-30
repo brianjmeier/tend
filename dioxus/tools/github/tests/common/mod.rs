@@ -3,9 +3,15 @@
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
 use tend_sdk::world::{Bytes, HttpResponse, Method};
-use tend_sdk::{Cx, ScarfId, SettingId};
+use tend_sdk::{Answer, Cx, Refusal, ScarfId, SettingId};
 
 pub const GRAPHQL: &str = "https://api.github.com/graphql";
+
+/// The refusal a read answered; any other answer fails the test.
+pub fn refused(answer: Answer) -> Refusal {
+    let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
+    refusal
+}
 
 pub fn scarf(id: &str) -> ScarfId {
     id.parse().unwrap()

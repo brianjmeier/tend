@@ -68,8 +68,8 @@ fn the_toolset_has_unblock_step_listed_with_an_object_input() {
 fn a_scarf_that_does_not_pick_unblock_step_is_denied() {
     let garden = garden();
     let cx = garden.wear(&scarf("reader")).unwrap();
-    let refusal = block_on(step(&cx, &item(A1, None), StuckReason::Stalled)).unwrap_err();
-    assert_eq!(refusal.kind, RefusalKind::Denied);
+    let refused = block_on(step(&cx, &item(A1, None), StuckReason::Stalled)).unwrap_err();
+    assert!(matches!(refused, Answer::Refused(Refusal { kind: RefusalKind::Denied, .. })), "{refused:?}");
 }
 
 #[test]
@@ -184,6 +184,9 @@ impl Store for Nothing {
     }
     fn keys(&self) -> Vec<String> {
         Vec::new()
+    }
+    fn update(&self, _: &str, _: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        Ok(())
     }
 }
 

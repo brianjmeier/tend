@@ -100,8 +100,8 @@ fn a_start_the_person_makes_twice_adopts_the_holder_the_runtime_started() {
 fn a_scarf_that_does_not_pick_plan_claim_is_denied_and_holds_nothing() {
     let garden = garden();
     let reader = garden.wear(&scarf("reader")).unwrap();
-    let refusal = block_on(claim(&reader, &cell("T-1"))).unwrap_err();
-    assert_eq!(refusal.kind, RefusalKind::Denied);
+    let refused = block_on(claim(&reader, &cell("T-1"))).unwrap_err();
+    assert!(matches!(refused, Answer::Refused(Refusal { kind: RefusalKind::Denied, .. })), "{refused:?}");
     let planner = garden.wear(&scarf("planner")).unwrap();
     assert!(holders(&planner, "main").is_empty());
 }
@@ -219,6 +219,16 @@ impl Store for Mem {
     }
     fn keys(&self) -> Vec<String> {
         self.0.lock().unwrap().keys().cloned().collect()
+    }
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        let mut values = self.0.lock().unwrap();
+        let mut slot = values.get(key).cloned();
+        f(&mut slot);
+        match slot {
+            Some(value) => values.insert(key.to_owned(), value),
+            None => values.remove(key),
+        };
+        Ok(())
     }
 }
 

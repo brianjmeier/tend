@@ -12,6 +12,7 @@ use futures::future::{self, Either};
 use futures::{FutureExt, StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tend_sdk::world::Instant;
 use tend_sdk::{Answer, At, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, Tool, ToolId, Toolset};
 
 pub use client::{Client, Fault, client};
@@ -23,6 +24,10 @@ pub const DETAIL_MAX_AGE: Duration = Duration::from_secs(10 * 60);
 pub const DETAIL_READS_AT_ONCE: usize = 4;
 /// A detail read that has not answered by now stalls, and its PR keeps its last detail this pass.
 pub const DETAIL_STALL: Duration = Duration::from_secs(20);
+/// No detail read runs past this long after its pass began, well inside the tool deadline, so a
+/// pass of many stalled PRs still answers: a PR not read by then keeps its last detail or fails
+/// `Timeout`.
+pub const DETAILS_DEADLINE: Duration = Duration::from_secs(45);
 
 pub fn pulls_id() -> ToolId {
     ToolId::parse("github.pulls").unwrap_or_else(|error| unreachable!("{error}"))
@@ -67,15 +72,10 @@ pub fn toolset() -> Toolset {
 
 /// The open PRs of `q`'s repository, each read on its own: one failed item is `Item::Failed`,
 /// never a failed pass.
-pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Refusal> {
-    match cx.call(&pulls_id(), json!(q)).await {
-        Answer::Done(done) => {
-            let items = done.fields().get("items").cloned().unwrap_or_default();
-            serde_json::from_value(items).map_err(|error| refusal(RefusalKind::Invalid, format!("github.pulls answered no items: {error}")))
-        }
-        Answer::Queued(condition) => Err(refusal(RefusalKind::Unreachable, format!("github.pulls waits for {}", condition.waits_for))),
-        Answer::Refused(refused) => Err(refused),
-    }
+pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Answer> {
+    let done = cx.call(&pulls_id(), json!(q)).await.into_done()?;
+    let items = done.fields().get("items").cloned().unwrap_or_default();
+    serde_json::from_value(items).map_err(|error| Answer::Refused(refusal(RefusalKind::Invalid, format!("github.pulls answered no items: {error}"))))
 }
 
 fn refusal(kind: RefusalKind, why: String) -> Refusal {
@@ -141,10 +141,12 @@ fn detail_key(q: &PullsQuery, number: u64) -> String {
 
 async fn read(cx: &Cx, q: &PullsQuery) -> Result<Vec<Item<PrFacts>>, Fault> {
     let client = client(cx);
+    let by = cx.world().clock.now() + DETAILS_DEADLINE;
     let listed = list(&client, q).await?;
     let now = cx.world().clock.wall();
     let open: Vec<String> = listed.iter().filter_map(|node| node.get("number")?.as_u64()).map(|number| detail_key(q, number)).collect();
-    let items: Vec<Option<Item<PrFacts>>> = stream::iter(listed).map(|node| item_of(cx, &client, q, node, now)).buffered(DETAIL_READS_AT_ONCE).collect().await;
+    let items: Vec<Option<Item<PrFacts>>> =
+        stream::iter(listed).map(|node| item_of(cx, &client, q, node, now, by)).buffered(DETAIL_READS_AT_ONCE).collect().await;
     let prefix = details_of(q);
     for gone in cx.store().keys().into_iter().filter(|key| key.starts_with(&prefix) && !open.contains(key)) {
         let _ = cx.store().remove(&gone);
@@ -169,7 +171,7 @@ async fn list(client: &Client, q: &PullsQuery) -> Result<Vec<Value>, Fault> {
     }
 }
 
-async fn item_of(cx: &Cx, client: &Client, q: &PullsQuery, listed: Value, now: At) -> Option<Item<PrFacts>> {
+async fn item_of(cx: &Cx, client: &Client, q: &PullsQuery, listed: Value, now: At, by: Instant) -> Option<Item<PrFacts>> {
     let Some(number) = listed.get("number").and_then(Value::as_u64) else {
         return Some(Item::Failed { number: 0, fault: Fault::Decode { why: "a listed PR has no number".to_owned() } });
     };
@@ -179,7 +181,7 @@ async fn item_of(cx: &Cx, client: &Client, q: &PullsQuery, listed: Value, now: A
     if let Some(detail) = cached.as_ref().filter(|detail| fresh(detail)) {
         return Some(Item::Read { facts: detail.facts.clone(), read_at: now });
     }
-    match detail(cx, client, q, number).await {
+    match detail(cx, client, q, number, by).await {
         Ok(Some(facts)) => {
             let _ = cx.store().put(&key, json!(Detail { listed, at: now, facts: facts.clone() }));
             Some(Item::Read { facts, read_at: now })
@@ -192,10 +194,14 @@ async fn item_of(cx: &Cx, client: &Client, q: &PullsQuery, listed: Value, now: A
     }
 }
 
-/// One PR's detail, or `Timeout` once it has stalled for `DETAIL_STALL`.
-async fn detail(cx: &Cx, client: &Client, q: &PullsQuery, number: u64) -> Result<Option<PrFacts>, Fault> {
+/// One PR's detail, or `Timeout` once it has stalled for `DETAIL_STALL` or the pass reaches `by`.
+async fn detail(cx: &Cx, client: &Client, q: &PullsQuery, number: u64, by: Instant) -> Result<Option<PrFacts>, Fault> {
     let world = cx.world();
-    let stall = world.timers.sleep_until(world.clock.now() + DETAIL_STALL);
+    let until = by.min(world.clock.now() + DETAIL_STALL);
+    if world.clock.now() >= until {
+        return Err(Fault::Timeout);
+    }
+    let stall = world.timers.sleep_until(until);
     let read = client.graphql(facts::DETAIL_QUERY, json!({ "owner": q.owner, "name": q.repo, "number": number }));
     let data = match future::select(read.boxed(), stall).await {
         Either::Left((answer, _)) => answer?,

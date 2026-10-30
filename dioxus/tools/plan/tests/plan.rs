@@ -1,13 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures::executor::block_on;
-use plan::{CellRef, Settle, board, claim, grid, rail, settle, start};
+use plan::{CellRef, Column, Settle, board, claim, grid, rail, settle, start};
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::wire::{Chip, Face};
+use tend_sdk::wire::{Chip, Face, Grid, Prose};
 use tend_sdk::{Answer, Brief, Cx, Hand, RefusalKind, ScarfId, View, WorkState};
+use tickets::TicketRow;
 
 const PICKS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
 
@@ -91,8 +93,9 @@ fn a_cell_held_by_another_is_refused_naming_who_and_since() {
     let holder = wear(&garden, "plan");
     block_on(claim(&holder, &cell("THE-1", "spec"))).unwrap();
 
-    let refusal = block_on(claim(&wear(&garden, "lander"), &cell("THE-1", "spec"))).unwrap_err();
+    let answer = block_on(claim(&wear(&garden, "lander"), &cell("THE-1", "spec"))).unwrap_err();
 
+    let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
     assert_eq!(refusal.kind, RefusalKind::Denied);
     assert_eq!(refusal.why, "THE-1 at spec is held by session-1 since 2026-01-05T09:00:00Z");
 }
@@ -185,11 +188,62 @@ fn the_grid_shows_each_holder_and_how_each_cell_settled() {
     block_on(claim(&cx, &cell("THE-2", "spec"))).unwrap();
     block_on(settle(&cx, &cell("THE-2", "spec"), Settle::Parked { waits_for: "the person".to_owned() }));
 
-    let drawn = grid(&block_on(board(&cx, "garden/plan")).unwrap(), &["THE-1".to_owned(), "THE-2".to_owned()], &["spec".to_owned(), "build".to_owned()]);
+    let drawn = draw(&cx, &[row("THE-1", "Refund webhook"), row("THE-2", "Card retries")], &["spec", "build"]);
 
-    assert_eq!(drawn.columns, vec!["spec", "build"]);
     assert_eq!(drawn.rows[0].cells, vec![View::Chip(Chip { state: WorkState::Idle }), View::Face(Face { session: builder.parse().unwrap() })]);
     assert_eq!(drawn.rows[1].cells[0], View::Chip(Chip { state: WorkState::Waits { for_step: "the person".to_owned() } }));
+}
+
+fn row(identifier: &str, title: &str) -> TicketRow {
+    TicketRow {
+        identifier: identifier.to_owned(),
+        title: title.to_owned(),
+        url: format!("https://linear.app/{identifier}"),
+        state: "In Progress".to_owned(),
+        priority: 2,
+        project: Some("payments".to_owned()),
+        assignee: None,
+    }
+}
+
+fn draw(cx: &Cx, tickets: &[TicketRow], steps: &[&str]) -> Grid {
+    let columns = cx.setting::<BTreeMap<String, Column>>(&plan::columns_id()).unwrap();
+    let steps: Vec<String> = steps.iter().map(|step| (*step).to_owned()).collect();
+    grid(&block_on(board(cx, "garden/plan")).unwrap(), &columns, tickets, &steps)
+}
+
+fn prose(text: &str) -> View {
+    View::Prose(Prose { markdown: text.to_owned() })
+}
+
+// traces: T6 keep "Each column names the scarf its work starts in (the setting, beside its Auto switch)"
+#[test]
+fn the_grid_draws_each_columns_auto_and_scarf_beside_its_label_and_each_tickets_marks_beside_its_title() {
+    let garden = garden();
+    let cx = wear(&garden, "plan");
+
+    let drawn = draw(&cx, &[row("THE-1", "Refund webhook")], &["spec", "build", "review"]);
+
+    let beside: Vec<(&str, &[View])> = drawn.columns.iter().map(|column| (column.label.as_str(), column.beside.as_slice())).collect();
+    assert_eq!(beside, vec![("spec", &[][..]), ("build", &[prose("Auto"), prose("builder")][..]), ("review", &[prose("builder")][..])]);
+    assert_eq!(drawn.rows[0].header, "Refund webhook");
+    assert_eq!(drawn.rows[0].beside, vec![prose("In Progress"), prose("payments")]);
+}
+
+#[test]
+fn a_cell_given_back_or_held_by_the_person_draws_a_note_naming_who() {
+    let garden = garden();
+    let cx = wear(&garden, "plan");
+    let person = garden.wear_as(&scarf("plan"), Hand::Person).unwrap();
+    block_on(claim(&cx, &cell("THE-1", "spec"))).unwrap();
+    block_on(settle(&cx, &cell("THE-1", "spec"), Settle::GaveBack { why: "the spec contradicts the ticket".to_owned() }));
+    block_on(claim(&person, &cell("THE-1", "build"))).unwrap();
+
+    let drawn = draw(&cx, &[row("THE-1", "Refund webhook")], &["spec", "build"]);
+
+    let [View::Note(gave_back), View::Note(held)] = drawn.rows[0].cells.as_slice() else { panic!("{:?}", drawn.rows[0].cells) };
+    assert_eq!((gave_back.by.as_str(), gave_back.text.as_str()), ("session-1", "the spec contradicts the ticket"));
+    assert_eq!((held.by.as_str(), held.text.as_str()), ("the person", "holds this"));
 }
 
 // traces: T6 keep "Only a cell's holder, the person or Tend settles it; another session's `plan.settle` is refused `Denied` with who holds the cell."

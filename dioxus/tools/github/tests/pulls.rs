@@ -131,7 +131,7 @@ fn a_rate_limit_is_read_from_what_github_answers_never_from_its_words() {
     answer(world, says_rate_limit);
     answer(world, list_page(&[]));
 
-    let first = block_on(pulls(&cx, query())).unwrap_err();
+    let first = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
     let second = block_on(pulls(&cx, query()));
 
     assert_eq!(first.why, "GitHub answered HTTP 502");
@@ -147,9 +147,9 @@ fn a_named_retry_after_rests_every_call_until_then() {
     answer(world, refused);
     answer(world, list_page(&[]));
 
-    let refusal = block_on(pulls(&cx, query())).unwrap_err();
+    let refusal = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
     world.clock.advance(Duration::from_secs(119));
-    let resting = block_on(pulls(&cx, query())).unwrap_err();
+    let resting = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
     world.clock.advance(Duration::from_secs(1));
     let after = block_on(pulls(&cx, query()));
 
@@ -169,7 +169,7 @@ fn blind_rests_double_up_to_thirty_minutes() {
     for _ in 0..5 {
         answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
         let start = world.clock.wall();
-        let refusal = block_on(pulls(&cx, query())).unwrap_err();
+        let refusal = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
         let until: tend_sdk::At = refusal.why.rsplit(' ').next().unwrap().parse().unwrap();
         rests.push(until.duration_since(start).as_secs() / 60);
         world.clock.advance(until.duration_since(start).unsigned_abs());
@@ -184,13 +184,13 @@ fn an_answer_ends_the_run_of_refusals() {
     let world = garden.world();
     let cx = wear(&garden, "lander");
     answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
-    block_on(pulls(&cx, query())).unwrap_err();
+    block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
     world.clock.advance(minutes(5));
     answer(world, list_page(&[]));
     block_on(pulls(&cx, query())).unwrap();
     answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
 
-    let refusal = block_on(pulls(&cx, query())).unwrap_err();
+    let refusal = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
 
     assert_eq!(refusal.why, "GitHub rate limit hit, resting until 2026-01-05T09:10:00Z", "five minutes again, not ten");
 }
@@ -209,7 +209,7 @@ fn an_exhausted_graphql_budget_rests_until_its_reset() {
     );
     block_on(pulls(&cx, query())).unwrap();
 
-    let refusal = block_on(pulls(&cx, query())).unwrap_err();
+    let refusal = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
 
     assert_eq!(refusal.why, "GitHub rate limit hit, resting until 2026-01-05T09:30:00Z");
 }
@@ -220,9 +220,9 @@ fn every_scarf_that_picks_github_pulls_shares_one_budget() {
     let garden = garden();
     let world = garden.world();
     answer(world, HttpResponse { status: 429, headers: Vec::new(), body: Bytes::new() });
-    block_on(pulls(&wear(&garden, "lander"), query())).unwrap_err();
+    block_on(pulls(&wear(&garden, "lander"), query())).map_err(common::refused).unwrap_err();
 
-    let other = block_on(pulls(&wear(&garden, "reviewer"), query())).unwrap_err();
+    let other = block_on(pulls(&wear(&garden, "reviewer"), query())).map_err(common::refused).unwrap_err();
 
     assert_eq!(other.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");
 }
@@ -246,7 +246,7 @@ fn a_read_before_the_last_act_is_not_caught_up() {
 fn a_read_without_the_token_is_refused_naming_it() {
     let garden = tend_sdk::testing::Garden::new(vec![github::toolset()], vec![fixture::scarf("lander", &["github.pulls"], Vec::new())]);
 
-    let refusal = block_on(pulls(&wear(&garden, "lander"), query())).unwrap_err();
+    let refusal = block_on(pulls(&wear(&garden, "lander"), query())).map_err(common::refused).unwrap_err();
 
     assert_eq!((refusal.kind, refusal.why.as_str()), (RefusalKind::Invalid, "github.token is not given yet"));
     assert!(garden.world().http.sent().is_empty());
@@ -268,7 +268,7 @@ fn the_token_goes_to_github_as_a_bearer_header() {
 fn a_scarf_that_does_not_pick_github_pulls_is_refused() {
     let garden = tend_sdk::testing::Garden::new(vec![github::toolset()], vec![fixture::scarf("scout", &[], Vec::new())]);
 
-    let refusal = block_on(pulls(&wear(&garden, "scout"), query())).unwrap_err();
+    let refusal = block_on(pulls(&wear(&garden, "scout"), query())).map_err(common::refused).unwrap_err();
 
     assert_eq!(refusal.kind, RefusalKind::Denied);
 }
@@ -280,11 +280,11 @@ fn a_graphql_rate_limited_error_rests_and_doubles_like_any_refusal() {
     let cx = wear(&garden, "lander");
     let limited = || ok(json!({ "data": null, "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded" }] }));
     answer(world, limited());
-    let first = block_on(pulls(&cx, query())).unwrap_err();
+    let first = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
     world.clock.advance(minutes(5));
     answer(world, limited());
 
-    let second = block_on(pulls(&cx, query())).unwrap_err();
+    let second = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
 
     assert_eq!(first.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");
     assert_eq!(second.why, "GitHub rate limit hit, resting until 2026-01-05T09:15:00Z");
@@ -300,7 +300,7 @@ fn an_answer_beside_a_refusal_keeps_the_rest_in_force() {
     answer(world, detail(2, 1));
 
     let items = block_on(pulls(&cx, query())).unwrap();
-    let after = block_on(pulls(&cx, query())).unwrap_err();
+    let after = block_on(pulls(&cx, query())).map_err(common::refused).unwrap_err();
 
     assert!(matches!(&items[0], Item::Failed { fault: Fault::Resting { .. }, .. }));
     assert_eq!(after.why, "GitHub rate limit hit, resting until 2026-01-05T09:05:00Z");

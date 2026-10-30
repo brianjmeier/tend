@@ -1,12 +1,12 @@
 //! The plan ledger: per route, who holds which cell and every settle, kept as one store value so a
-//! claim, a start's record and a settle's release are each one write.
+//! claim, a start's record and a settle's release are each one update.
 
 use std::collections::BTreeMap;
 
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Answer, At, BoxFuture, Brief, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId};
+use tend_sdk::{Answer, At, BoxFuture, Brief, Condition, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, Schema, SessionId, Tool, ToolId};
 
 use crate::{CellRef, Column, Held, Settle, columns_id};
 
@@ -18,6 +18,8 @@ pub struct Board {
     pub settled: Vec<Receipt>,
 }
 
+/// A cell's holder. `starting` marks a start whose spawn has not answered yet: its starter holds the
+/// cell until the started session replaces it, so a second start never spawns beside it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Holding {
@@ -25,6 +27,8 @@ pub struct Holding {
     pub step: String,
     pub holder: Hand,
     pub since: At,
+    #[serde(default)]
+    pub starting: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,8 +42,12 @@ pub struct Receipt {
 }
 
 impl Board {
-    fn holding(&self, cell: &CellRef) -> Option<&Holding> {
-        self.held.iter().find(|held| held.ticket == cell.ticket && held.step == cell.step)
+    fn position(&self, ticket: &str, step: &str) -> Option<usize> {
+        self.held.iter().position(|held| held.ticket == ticket && held.step == step)
+    }
+
+    pub(crate) fn holding(&self, ticket: &str, step: &str) -> Option<&Holding> {
+        self.position(ticket, step).map(|found| &self.held[found])
     }
 
     /// How many times the cell's holders gave it back; parks never count (KI-15).
@@ -60,15 +68,31 @@ fn read(cx: &Cx, route: &str) -> Board {
     cx.store().get(&key(route)).and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
 }
 
-fn write(cx: &Cx, route: &str, board: &Board) -> Result<(), Answer> {
-    cx.store().put(&key(route), json!(board)).map_err(|_| refused(RefusalKind::Gone, "the plan call was cancelled".to_owned()))
+/// Runs `f` on `route`'s board with no other write between its read and its write, keeping the
+/// board `f` leaves only when it answers `Ok`.
+fn change<T>(cx: &Cx, route: &str, f: impl FnOnce(&mut Board) -> Result<T, Answer>) -> Result<T, Answer> {
+    let mut f = Some(f);
+    let mut out = None;
+    let stored = cx.store().update(&key(route), &mut |slot| {
+        let Some(f) = f.take() else { return };
+        let mut board: Board = slot.clone().and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default();
+        let result = f(&mut board);
+        if result.is_ok() {
+            *slot = Some(json!(board));
+        }
+        out = Some(result);
+    });
+    match (stored, out) {
+        (Ok(()), Some(result)) => result,
+        _ => Err(refused(RefusalKind::Gone, "the plan call was cancelled".to_owned())),
+    }
 }
 
 fn name(cell: &CellRef) -> String {
     format!("{} at {}", cell.ticket, cell.step)
 }
 
-fn whose(hand: &Hand) -> String {
+pub(crate) fn whose(hand: &Hand) -> String {
     match hand {
         Hand::Person => "the person".to_owned(),
         Hand::Session(session) => session.to_string(),
@@ -90,18 +114,28 @@ enum Op {
     Board { route: String },
 }
 
+fn text() -> Value {
+    json!({ "type": "string" })
+}
+
 impl Tool for Plan {
     fn id(&self) -> ToolId {
         self.0.clone()
     }
 
     fn input(&self) -> Schema {
+        let cell = json!({ "type": "object", "properties": { "route": text(), "ticket": text(), "step": text() }, "required": ["route", "ticket", "step"] });
+        let settle = json!({
+            "type": "object",
+            "properties": { "settle": { "enum": ["done", "gaveBack", "parked", "gone"] }, "why": text(), "waits_for": text() },
+            "required": ["settle"],
+        });
         let (description, properties) = match self.0.as_str() {
-            "plan.start" => ("Start a holder on a plan cell, or adopt the one it already has.", json!({ "cell": {}, "scarf": {}, "brief": {} })),
-            "plan.rail" => ("Whether a plan column is on Auto.", json!({ "column": { "type": "string" } })),
-            "plan.claim" => ("Hold a plan cell; one holder per ticket and step.", json!({ "cell": {} })),
-            "plan.settle" => ("Settle a plan cell and release its holder.", json!({ "cell": {}, "settle": {} })),
-            _ => ("Who holds what on a plan board, and how its cells settled.", json!({ "route": { "type": "string" } })),
+            "plan.start" => ("Start a holder on a plan cell, or adopt the one it already has.", json!({ "cell": cell, "scarf": text(), "brief": text() })),
+            "plan.rail" => ("Whether a plan column is on Auto.", json!({ "column": text() })),
+            "plan.claim" => ("Hold a plan cell; one holder per ticket and step.", json!({ "cell": cell })),
+            "plan.settle" => ("Settle a plan cell and release its holder.", json!({ "cell": cell, "settle": settle })),
+            _ => ("Who holds what on a plan board, and how its cells settled.", json!({ "route": text() })),
         };
         Schema(json!({ "type": "object", "description": description, "properties": properties }))
     }
@@ -133,62 +167,90 @@ fn column_of(cx: &Cx, column: &str) -> Result<Option<Column>, Answer> {
 }
 
 fn claim(cx: &Cx, cell: &CellRef) -> Result<Answer, Answer> {
-    let mut board = read(cx, &cell.route);
     let who = cx.caller().who.clone();
-    let held = match board.holding(cell) {
-        Some(held) if held.holder == who => Held { holder: who, since: held.since },
-        Some(held) => return Err(refused(RefusalKind::Denied, format!("{} is held by {} since {}", name(cell), whose(&held.holder), held.since))),
+    let now = cx.world().clock.wall();
+    let held = change(cx, &cell.route, |board| match board.holding(&cell.ticket, &cell.step) {
+        Some(held) if held.holder == who => Ok(Held { holder: who.clone(), since: held.since }),
+        Some(held) => Err(refused(RefusalKind::Denied, format!("{} is held by {} since {}", name(cell), whose(&held.holder), held.since))),
         None => {
-            let since = cx.world().clock.wall();
-            board.held.push(Holding { ticket: cell.ticket.clone(), step: cell.step.clone(), holder: who.clone(), since });
-            write(cx, &cell.route, &board)?;
-            Held { holder: who, since }
+            board.held.push(Holding { ticket: cell.ticket.clone(), step: cell.step.clone(), holder: who.clone(), since: now, starting: false });
+            Ok(Held { holder: who.clone(), since: now })
         }
-    };
+    })?;
     Ok(Answer::Done(Done::new("held", json!(held))))
 }
 
-/// Releases the holder and records the settle in one write: a cell cannot settle and stay held.
+/// Releases the holder and records the settle in one update: a cell cannot settle and stay held.
 /// Only the holder, the person or Tend settles it.
 fn settle(cx: &Cx, cell: &CellRef, settle: Settle) -> Result<Answer, Answer> {
-    let mut board = read(cx, &cell.route);
-    let Some(at) = board.held.iter().position(|held| held.ticket == cell.ticket && held.step == cell.step) else {
-        return Err(refused(RefusalKind::Invalid, format!("nobody holds {}", name(cell))));
-    };
-    let who = &cx.caller().who;
-    let holder = &board.held[at].holder;
-    if !matches!(who, Hand::Person | Hand::Tend) && who != holder {
-        return Err(refused(RefusalKind::Denied, format!("{} is held by {}; only its holder, the person or Tend settles it", name(cell), whose(holder))));
-    }
-    board.held.remove(at);
-    let receipt = Receipt { ticket: cell.ticket.clone(), step: cell.step.clone(), settle, by: cx.caller().who.clone(), at: cx.world().clock.wall() };
-    board.settled.push(receipt);
-    write(cx, &cell.route, &board)?;
+    let who = cx.caller().who.clone();
+    let at = cx.world().clock.wall();
+    change(cx, &cell.route, |board| {
+        let Some(found) = board.position(&cell.ticket, &cell.step) else {
+            return Err(refused(RefusalKind::Invalid, format!("nobody holds {}", name(cell))));
+        };
+        let holder = &board.held[found].holder;
+        if !matches!(who, Hand::Person | Hand::Tend) && &who != holder {
+            return Err(refused(RefusalKind::Denied, format!("{} is held by {}; only its holder, the person or Tend settles it", name(cell), whose(holder))));
+        }
+        board.held.remove(found);
+        board.settled.push(Receipt { ticket: cell.ticket.clone(), step: cell.step.clone(), settle, by: who.clone(), at });
+        Ok(())
+    })?;
     Ok(Answer::Done(Done::new("settled", name(cell))))
 }
 
-/// Adopts the cell's recorded holder, or starts one and records it with no await between the
-/// spawn's answer and the record, so a pass cancelled after the spawn still leaves it recorded.
-async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result<Answer, Answer> {
-    if let Some(held) = read(cx, &cell.route).holding(cell) {
-        return Ok(Answer::Done(Done::new("adopted", whose(&held.holder))));
+/// Whether the caller may start `scarf` in `cell`'s column: the person any scarf anywhere, anyone
+/// else only the scarf an Auto column names.
+fn may_start(cx: &Cx, cell: &CellRef, scarf: &ScarfId) -> Result<(), Answer> {
+    if cx.caller().who == Hand::Person {
+        return Ok(());
     }
-    if cx.caller().who != Hand::Person {
-        match column_of(cx, &cell.step)? {
-            Some(set) if set.auto && &set.scarf == scarf => {}
-            Some(set) if set.auto => {
-                return Err(refused(RefusalKind::Denied, format!("the {} column starts {}; only the person starts another scarf there", cell.step, set.scarf)));
-            }
-            _ => return Err(refused(RefusalKind::Denied, format!("the {} column is not on Auto; only the person starts work there", cell.step))),
+    match column_of(cx, &cell.step)? {
+        Some(set) if set.auto && &set.scarf == scarf => Ok(()),
+        Some(set) if set.auto => {
+            Err(refused(RefusalKind::Denied, format!("the {} column starts {}; only the person starts another scarf there", cell.step, set.scarf)))
         }
+        _ => Err(refused(RefusalKind::Denied, format!("the {} column is not on Auto; only the person starts work there", cell.step))),
+    }
+}
+
+/// Adopts the cell's recorded holder, or holds the cell as starting in the same update that found it
+/// free, so a second start side by side finds it held and never spawns. The started session replaces
+/// the starting holder with no await between the spawn's answer and the record, so a pass cancelled
+/// after the spawn still leaves it recorded; a start that did not spawn frees the cell again.
+async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: Brief) -> Result<Answer, Answer> {
+    let who = cx.caller().who.clone();
+    let now = cx.world().clock.wall();
+    let allowed = may_start(cx, cell, scarf);
+    let found = change(cx, &cell.route, |board| match board.holding(&cell.ticket, &cell.step) {
+        Some(held) => Ok(Some(held.clone())),
+        None => allowed.map(|()| {
+            board.held.push(Holding { ticket: cell.ticket.clone(), step: cell.step.clone(), holder: who.clone(), since: now, starting: true });
+            None
+        }),
+    })?;
+    match found {
+        Some(held) if held.starting => return Ok(Answer::Queued(Condition { waits_for: format!("the start already under way on {}", name(cell)) })),
+        Some(held) => return Ok(Answer::Done(Done::new("adopted", whose(&held.holder)))),
+        None => {}
     }
     let answer = cx.start(scarf, brief).await;
-    let Answer::Done(done) = &answer else { return Ok(answer) };
-    let Some(session) = done.fields().get("started").and_then(Value::as_str).and_then(|text| text.parse::<SessionId>().ok()) else {
-        return Err(refused(RefusalKind::Invalid, "the start answered no session".to_owned()));
-    };
-    let mut board = read(cx, &cell.route);
-    board.held.push(Holding { ticket: cell.ticket.clone(), step: cell.step.clone(), holder: Hand::Session(session), since: cx.world().clock.wall() });
-    write(cx, &cell.route, &board)?;
-    Ok(answer)
+    let session = answer.clone().into_done().ok().and_then(|done| done.fields().get("started")?.as_str()?.parse::<SessionId>().ok());
+    change(cx, &cell.route, |board| {
+        if let Some(found) = board.position(&cell.ticket, &cell.step).filter(|&found| board.held[found].starting) {
+            match &session {
+                Some(session) => {
+                    board.held[found] =
+                        Holding { holder: Hand::Session(session.clone()), since: cx.world().clock.wall(), starting: false, ..board.held[found].clone() }
+                }
+                None => drop(board.held.remove(found)),
+            }
+        }
+        Ok(())
+    })?;
+    match (&answer, session) {
+        (Answer::Done(_), None) => Err(refused(RefusalKind::Invalid, "the start answered no session".to_owned())),
+        _ => Ok(answer),
+    }
 }

@@ -224,6 +224,9 @@ impl Store for Nothing {
     fn keys(&self) -> Vec<String> {
         Vec::new()
     }
+    fn update(&self, _: &str, _: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        Ok(())
+    }
 }
 
 #[test]

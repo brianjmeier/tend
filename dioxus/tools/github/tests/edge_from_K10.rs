@@ -55,8 +55,8 @@ fn the_toolset_is_github_pulls_with_an_object_input_and_its_token_declared() {
 fn a_scarf_that_does_not_pick_github_pulls_is_denied_and_nothing_is_sent() {
     let garden = garden();
     let cx = garden.wear(&scarf("reader")).unwrap();
-    let refusal = block_on(pulls(&cx, query())).unwrap_err();
-    assert_eq!(refusal.kind, RefusalKind::Denied);
+    let refused = block_on(pulls(&cx, query())).unwrap_err();
+    assert!(matches!(refused, Answer::Refused(tend_sdk::Refusal { kind: RefusalKind::Denied, .. })), "{refused:?}");
     assert!(garden.world().http.sent().is_empty());
 }
 
@@ -150,6 +150,9 @@ impl Store for Nothing {
     }
     fn keys(&self) -> Vec<String> {
         Vec::new()
+    }
+    fn update(&self, _: &str, _: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        Ok(())
     }
 }
 

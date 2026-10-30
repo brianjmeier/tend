@@ -12,6 +12,7 @@ use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::wire::{Face, Grid};
 use tend_sdk::{Answer, Brief, Cx, Hand, ScarfId, View};
+use tickets::TicketRow;
 
 const PICKS: [&str; 5] = ["plan.start", "plan.rail", "plan.claim", "plan.settle", "plan.board"];
 const ROUTE: &str = "garden/plan";
@@ -41,12 +42,17 @@ fn names(items: &[&str]) -> Vec<String> {
 
 fn drawn(cx: &Cx, route: &str) -> Grid {
     let board = block_on(board(cx, route)).unwrap();
-    grid(&board, &names(&["THE-1", "THE-2"]), &names(&["spec", "build", "review"]))
+    let columns = cx.setting(&plan::columns_id()).unwrap();
+    let rows: Vec<TicketRow> = names(&["THE-1", "THE-2"])
+        .into_iter()
+        .map(|id| TicketRow { identifier: id.clone(), title: id, url: String::new(), state: "Todo".to_owned(), priority: 0, project: None, assignee: None })
+        .collect();
+    grid(&board, &columns, &rows, &names(&["spec", "build", "review"]))
 }
 
 fn at<'a>(grid: &'a Grid, ticket: &str, step: &str) -> &'a View {
     let row = grid.rows.iter().find(|row| row.header == ticket).unwrap();
-    let column = grid.columns.iter().position(|column| column == step).unwrap();
+    let column = grid.columns.iter().position(|column| column.label == step).unwrap();
     &row.cells[column]
 }
 
@@ -86,7 +92,7 @@ fn the_grid_has_one_column_per_step_and_one_full_row_per_ticket_in_order() {
 
     let grid = drawn(&cx, ROUTE);
 
-    assert_eq!(grid.columns, names(&["spec", "build", "review"]));
+    assert_eq!(grid.columns.iter().map(|column| column.label.clone()).collect::<Vec<_>>(), names(&["spec", "build", "review"]));
     assert_eq!(grid.rows.iter().map(|row| row.header.clone()).collect::<Vec<_>>(), names(&["THE-1", "THE-2"]));
     assert!(grid.rows.iter().all(|row| row.cells.len() == grid.columns.len()));
 }

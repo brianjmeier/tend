@@ -45,9 +45,9 @@ fn the_toolset_is_the_cards_three_tools_with_object_inputs_and_its_token_declare
 fn a_scarf_that_does_not_pick_tickets_rows_is_denied_and_nothing_is_sent() {
     let garden = garden();
     let cx = garden.wear(&scarf("reader")).unwrap();
-    let refusal = block_on(rows(&cx, RowsQuery { team: "ENG".to_owned() })).unwrap_err();
-    assert_eq!(refusal.kind, RefusalKind::Denied);
-    assert_eq!(block_on(led(&cx)).unwrap_err().kind, RefusalKind::Denied);
+    let denied = |answer: Answer| matches!(answer, Answer::Refused(Refusal { kind: RefusalKind::Denied, .. }));
+    assert!(denied(block_on(rows(&cx, RowsQuery { team: "ENG".to_owned() })).unwrap_err()));
+    assert!(denied(block_on(led(&cx)).unwrap_err()));
     assert!(garden.world().http.sent().is_empty());
 }
 
@@ -127,6 +127,9 @@ impl Store for Nothing {
     }
     fn keys(&self) -> Vec<String> {
         Vec::new()
+    }
+    fn update(&self, _: &str, _: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        Ok(())
     }
 }
 

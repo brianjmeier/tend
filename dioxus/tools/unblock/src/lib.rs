@@ -157,23 +157,15 @@ pub enum Cleared {
 }
 
 /// The next rung for `item`, stuck for `why`.
-pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Refusal> {
-    let done = answered(cx.call(&step_id(), json!({ "item": item, "why": why })).await, "unblock.step")?;
+pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Answer> {
+    let done = cx.call(&step_id(), json!({ "item": item, "why": why })).await.into_done()?;
     serde_json::from_value(done.fields().get("step").cloned().unwrap_or_default())
-        .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("unblock.step answered no rung: {error}") })
+        .map_err(|error| Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("unblock.step answered no rung: {error}") }))
 }
 
 /// Ends the climb of `item` for `why`, withdrawing the ladder's ask for it, if open, saying why.
-pub async fn clear(cx: &Cx, item: &WorkRef, why: StuckReason, cleared: Cleared) -> Result<(), Refusal> {
-    answered(cx.call(&clear_id(), json!({ "item": item, "why": why, "cleared": cleared })).await, "unblock.clear").map(drop)
-}
-
-fn answered(answer: Answer, tool: &str) -> Result<Done, Refusal> {
-    match answer {
-        Answer::Done(done) => Ok(done),
-        Answer::Queued(condition) => Err(Refusal { kind: RefusalKind::Unreachable, why: format!("{tool} waits for {}", condition.waits_for) }),
-        Answer::Refused(refusal) => Err(refusal),
-    }
+pub async fn clear(cx: &Cx, item: &WorkRef, why: StuckReason, cleared: Cleared) -> Result<(), Answer> {
+    cx.call(&clear_id(), json!({ "item": item, "why": why, "cleared": cleared })).await.into_done().map(drop)
 }
 
 pub fn toolset() -> Toolset {
@@ -329,18 +321,29 @@ async fn end(cx: &Cx, item: &WorkRef, why: &StuckReason, cleared: Cleared) -> Re
     cx.store().remove(&key).map_err(cancelled)
 }
 
-/// Hands `item` to Home, unless it was handed there at this head already, for whatever reason.
+/// Hands `item` to Home, unless it was handed there at this head already, for whatever reason. The
+/// head is marked handed in the same update that found it unhanded, so a step beside this one never
+/// hands it again; a refused hand-off clears the mark for the next step.
 async fn hand_home(cx: &Cx, item: &WorkRef, why: &StuckReason) -> Result<(), Refusal> {
     let key = format!("home:{}", item.item);
-    if cx.store().get(&key).is_some_and(|handed| handed == item.head.as_str()) {
+    let head = json!(item.head.as_str());
+    let mut handed = false;
+    cx.store()
+        .update(&key, &mut |slot| {
+            handed = slot.as_ref() == Some(&head);
+            *slot = Some(head.clone());
+        })
+        .map_err(cancelled)?;
+    if handed {
         return Ok(());
     }
     let (garden, role) = home();
     let work = Work { title: format!("Unblock {}", item.item), brief: brief(item, why) };
     if let Answer::Refused(refusal) = cx.hand_off(garden, role, work).await {
+        let _ = cx.store().remove(&key);
         return Err(refusal);
     }
-    cx.store().put(&key, json!(item.head.as_str())).map_err(cancelled)
+    Ok(())
 }
 
 /// What Home reads: the item and head as typed, and the reason fenced as the agent's own report,

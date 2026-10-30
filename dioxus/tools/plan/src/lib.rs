@@ -5,12 +5,14 @@
 
 mod ledger;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use tend_sdk::wire::{Chip, Face, Grid, GridRow};
-use tend_sdk::{Answer, At, Brief, Control, Cx, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, View, WorkState};
+use serde_json::json;
+use tend_sdk::wire::{Chip, Face, Grid, GridColumn, GridRow, Note, Prose};
+use tend_sdk::{Answer, At, Brief, Control, Cx, Done, Hand, Refusal, RefusalKind, ScarfId, SettingDecl, SettingId, Tool, Toolset, View, WorkState};
+use tickets::TicketRow;
 
 pub use ledger::{Board, Holding, Receipt};
 
@@ -77,9 +79,8 @@ pub fn toolset() -> Toolset {
 
 /// Claims `cell` for the caller. Claiming a cell the caller already holds is a no-op answering the
 /// first claim; one held by another is refused naming who holds it and since when.
-pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Refusal> {
-    let done = answered(cx.call(&id("plan.claim"), json!({ "cell": cell })).await)?;
-    decode(done.fields().get("held"))
+pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer> {
+    decode(cx.call(&id("plan.claim"), json!({ "cell": cell })).await.into_done()?, "held")
 }
 
 /// Settles `cell` and releases its holder in one transition. Only its holder, the person or Tend
@@ -95,46 +96,63 @@ pub async fn start(cx: &Cx, cell: &CellRef, scarf: &ScarfId, brief: &Brief) -> A
 }
 
 /// Whether `column` is on Auto.
-pub async fn rail(cx: &Cx, column: &str) -> Result<bool, Refusal> {
-    let done = answered(cx.call(&id("plan.rail"), json!({ "column": column })).await)?;
-    decode(done.fields().get("auto"))
+pub async fn rail(cx: &Cx, column: &str) -> Result<bool, Answer> {
+    decode(cx.call(&id("plan.rail"), json!({ "column": column })).await.into_done()?, "auto")
 }
 
 /// Who holds what on `route`'s board, and how its cells settled.
-pub async fn board(cx: &Cx, route: &str) -> Result<Board, Refusal> {
-    let done = answered(cx.call(&id("plan.board"), json!({ "route": route })).await)?;
-    decode(done.fields().get("board"))
+pub async fn board(cx: &Cx, route: &str) -> Result<Board, Answer> {
+    decode(cx.call(&id("plan.board"), json!({ "route": route })).await.into_done()?, "board")
 }
 
-/// The board as a grid: a row per ticket, a column per step; a held cell shows its holder's face,
-/// a settled one how it settled, an empty one idle.
-pub fn grid(board: &Board, tickets: &[String], steps: &[String]) -> Grid {
-    let cell = |ticket: &String, step: &String| -> View {
-        let held = board.held.iter().find(|held| &held.ticket == ticket && &held.step == step);
-        if let Some(Hand::Session(session)) = held.map(|held| &held.holder) {
-            return View::Face(Face { session: session.clone() });
+fn prose(text: &str) -> View {
+    View::Prose(Prose { markdown: text.to_owned() })
+}
+
+/// The board as a grid: a column per step, its Auto mark and scarf beside its label; a row per
+/// ticket, its title the header and its state, project and assignee beside it. A cell a session
+/// holds shows its face; one anyone else holds, or one given back, a note saying who and why; a
+/// done or parked cell its chip; a free one idle.
+pub fn grid(board: &Board, columns: &BTreeMap<String, Column>, tickets: &[TicketRow], steps: &[String]) -> Grid {
+    let cell = |ticket: &str, step: &str| -> View {
+        if let Some(held) = board.holding(ticket, step) {
+            return match &held.holder {
+                Hand::Session(session) if !held.starting => View::Face(Face { session: session.clone() }),
+                holder => {
+                    View::Note(Note { by: ledger::whose(holder), at: held.since, text: if held.starting { "starting" } else { "holds this" }.to_owned() })
+                }
+            };
         }
-        let last = board.settled.iter().rev().find(|receipt| &receipt.ticket == ticket && &receipt.step == step);
-        let state = match last.map(|receipt| &receipt.settle) {
-            Some(Settle::Done) => WorkState::Done { handed_to: None },
-            Some(Settle::Parked { waits_for }) => WorkState::Waits { for_step: waits_for.clone() },
-            Some(Settle::GaveBack { .. } | Settle::Gone) | None => WorkState::Idle,
+        let last = board.settled.iter().rev().find(|receipt| receipt.ticket == ticket && receipt.step == step);
+        let state = match last {
+            Some(Receipt { settle: Settle::GaveBack { why }, by, at, .. }) => return View::Note(Note { by: ledger::whose(by), at: *at, text: why.clone() }),
+            Some(Receipt { settle: Settle::Done, .. }) => WorkState::Done { handed_to: None },
+            Some(Receipt { settle: Settle::Parked { waits_for }, .. }) => WorkState::Waits { for_step: waits_for.clone() },
+            Some(Receipt { settle: Settle::Gone, .. }) | None => WorkState::Idle,
         };
         View::Chip(Chip { state })
     };
-    let rows = tickets.iter().map(|ticket| GridRow { header: ticket.clone(), cells: steps.iter().map(|step| cell(ticket, step)).collect() }).collect();
-    Grid { columns: steps.to_vec(), rows }
+    let columns = steps
+        .iter()
+        .map(|step| {
+            let beside = columns.get(step).map(|set| [set.auto.then(|| prose("Auto")), Some(prose(set.scarf.as_str()))].into_iter().flatten().collect());
+            GridColumn { label: step.clone(), beside: beside.unwrap_or_default() }
+        })
+        .collect();
+    let rows = tickets
+        .iter()
+        .map(|ticket| GridRow {
+            header: ticket.title.clone(),
+            beside: [Some(&ticket.state), ticket.project.as_ref(), ticket.assignee.as_ref()].into_iter().flatten().map(|mark| prose(mark)).collect(),
+            cells: steps.iter().map(|step| cell(&ticket.identifier, step)).collect(),
+            press: None,
+            menu: Vec::new(),
+        })
+        .collect();
+    Grid { columns, rows }
 }
 
-fn answered(answer: Answer) -> Result<tend_sdk::Done, Refusal> {
-    match answer {
-        Answer::Done(done) => Ok(done),
-        Answer::Queued(condition) => Err(Refusal { kind: RefusalKind::Unreachable, why: format!("waits for {}", condition.waits_for) }),
-        Answer::Refused(refusal) => Err(refusal),
-    }
-}
-
-fn decode<T: serde::de::DeserializeOwned>(field: Option<&Value>) -> Result<T, Refusal> {
-    serde_json::from_value(field.cloned().unwrap_or_default())
-        .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("the plan answered no value: {error}") })
+fn decode<T: serde::de::DeserializeOwned>(done: Done, field: &str) -> Result<T, Answer> {
+    serde_json::from_value(done.fields().get(field).cloned().unwrap_or_default())
+        .map_err(|error| Answer::Refused(Refusal { kind: RefusalKind::Invalid, why: format!("the plan answered no {field}: {error}") }))
 }

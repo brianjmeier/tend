@@ -2,10 +2,17 @@
 
 mod common;
 
-use common::{answer, created, garden, hosted, logged, sent, wear};
+use std::sync::Arc;
+use std::task::Poll;
+
+use common::{answer, created, garden, hosted, hosted_in, logged, sent, wear};
+use futures::FutureExt;
 use futures::executor::block_on;
+use futures::future::{join, poll_fn};
 use serde_json::json;
-use tend_sdk::RefusalKind;
+use tend_sdk::testing::FakeWorld;
+use tend_sdk::world::{Http, HttpFault, HttpRequest, HttpResponse};
+use tend_sdk::{Answer, BoxFuture, RefusalKind};
 use tickets::{Filing, FilingKind, Project, RowsQuery, TITLE_AT_MOST, file, led, rows};
 
 fn node(identifier: &str, priority: serde_json::Value) -> serde_json::Value {
@@ -58,7 +65,7 @@ fn one_unreadable_ticket_is_left_out_with_a_warning_naming_it() {
 fn rows_come_from_linear_alone_and_are_refused_when_it_cannot_be_reached() {
     let garden = garden();
 
-    let refusal = block_on(rows(&wear(&garden), RowsQuery { team: "THE".to_owned() })).unwrap_err();
+    let refusal = block_on(rows(&wear(&garden), RowsQuery { team: "THE".to_owned() })).map_err(common::refused).unwrap_err();
 
     assert_eq!(refusal.kind, RefusalKind::Unreachable);
     assert!(refusal.why.starts_with("Linear could not be reached"));
@@ -84,6 +91,44 @@ fn a_filing_answers_its_ticket_and_filing_its_key_again_files_nothing_new() {
 
     assert_eq!((first, again), (Ok("THE-9".to_owned()), Ok("THE-9".to_owned())));
     assert_eq!(garden.world().http.sent().len(), 1);
+}
+
+/// Linear over a fake HTTP, each send yielding once before it goes, as a real request does.
+struct Yielding(Arc<dyn Http>);
+
+impl Http for Yielding {
+    fn send(&self, req: HttpRequest) -> BoxFuture<'_, Result<HttpResponse, HttpFault>> {
+        let mut yielded = false;
+        let yield_once = poll_fn(move |task| {
+            if yielded {
+                return Poll::Ready(());
+            }
+            yielded = true;
+            task.waker().wake_by_ref();
+            Poll::Pending
+        });
+        async move {
+            yield_once.await;
+            self.0.send(req).await
+        }
+        .boxed()
+    }
+}
+
+#[test]
+fn two_filings_of_one_key_side_by_side_reach_linear_once() {
+    let fake = FakeWorld::new();
+    answer(&fake, created("THE-9"));
+    let mut world = fake.world.clone();
+    world.http = Arc::new(Yielding(fake.world.http.clone()));
+    let (_, cx) = hosted_in(world);
+
+    let (first, second) = block_on(join(file(&cx, flake("flake:o/r#4097:unit", "Flaky: unit")), file(&cx, flake("flake:o/r#4097:unit", "Flaky: unit"))));
+
+    assert_eq!(fake.http.sent().len(), 1);
+    assert_eq!(first, Ok("THE-9".to_owned()));
+    assert!(matches!(second, Err(Answer::Queued(_))), "{second:?}");
+    assert_eq!(block_on(file(&cx, flake("flake:o/r#4097:unit", "Flaky: unit"))), Ok("THE-9".to_owned()));
 }
 
 // traces: T7 test "A flake or follow-up filing is stored as the clipped request it is sent as"
@@ -145,7 +190,7 @@ fn a_stored_collection_with_one_unreadable_filing_reads_the_others_and_warns_onc
 fn a_call_without_the_linear_key_is_refused_naming_it() {
     let garden = tend_sdk::testing::Garden::new(vec![tickets::toolset()], vec![tend_sdk::testing::fixture::scarf("plan", &["tickets.rows"], Vec::new())]);
 
-    let refusal = block_on(rows(&wear(&garden), RowsQuery { team: "THE".to_owned() })).unwrap_err();
+    let refusal = block_on(rows(&wear(&garden), RowsQuery { team: "THE".to_owned() })).map_err(common::refused).unwrap_err();
 
     assert_eq!((refusal.kind, refusal.why.as_str()), (RefusalKind::Invalid, "linear.token is not given yet"));
 }

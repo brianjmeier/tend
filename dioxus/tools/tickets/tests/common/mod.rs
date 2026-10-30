@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures::FutureExt;
 use serde_json::{Value, json};
 use tend_sdk::testing::{FakeWorld, Garden, fixture};
-use tend_sdk::world::{Bytes, HttpResponse, Method};
+use tend_sdk::world::{Bytes, HttpResponse, Method, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Caller, CheckId, Cx, GardenId, Hand, Host, MonitorSpec, Push, Refusal, RefusalKind, RegionId, RoleName, Roster,
     ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, View, Work, run_tool,
@@ -58,6 +58,16 @@ impl Store for Mem {
     }
     fn keys(&self) -> Vec<String> {
         self.0.lock().unwrap().keys().cloned().collect()
+    }
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        let mut values = self.0.lock().unwrap();
+        let mut slot = values.get(key).cloned();
+        f(&mut slot);
+        match slot {
+            Some(value) => values.insert(key.to_owned(), value),
+            None => values.remove(key),
+        };
+        Ok(())
     }
 }
 
@@ -121,13 +131,25 @@ impl Host for Tickets {
     }
 }
 
+/// The refusal a call answered; any other answer fails the test.
+pub fn refused(answer: Answer) -> Refusal {
+    let Answer::Refused(refusal) = answer else { panic!("{answer:?}") };
+    refusal
+}
+
 /// A context whose ticket tools keep their filings in the store this answers.
 pub fn hosted() -> (FakeWorld, Arc<Mem>, Cx) {
     let fake = FakeWorld::new();
+    let (store, cx) = hosted_in(fake.world.clone());
+    (fake, store, cx)
+}
+
+/// `hosted` in `world`.
+pub fn hosted_in(world: World) -> (Arc<Mem>, Cx) {
     let store = Arc::new(Mem::default());
     let caller = Caller { who: Hand::Tend, scarf: "plan".parse().unwrap(), garden: "garden".parse().unwrap() };
-    let cx = Cx::new(Arc::new(Tickets { store: store.clone() }), caller, fake.world.clone(), store.clone());
-    (fake, store, cx)
+    let cx = Cx::new(Arc::new(Tickets { store: store.clone() }), caller, world, store.clone());
+    (store, cx)
 }
 
 /// Where a test's log lines go.

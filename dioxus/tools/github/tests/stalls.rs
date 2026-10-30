@@ -63,6 +63,16 @@ impl Store for Mem {
     fn keys(&self) -> Vec<String> {
         self.0.lock().unwrap().keys().cloned().collect()
     }
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        let mut values = self.0.lock().unwrap();
+        let mut slot = values.get(key).cloned();
+        f(&mut slot);
+        match slot {
+            Some(value) => values.insert(key.to_owned(), value),
+            None => values.remove(key),
+        };
+        Ok(())
+    }
 }
 
 /// Runs `github.pulls` over one store, with the token given; every other verb is refused.
@@ -153,6 +163,31 @@ fn detail_reads_run_four_at_a_time() {
     let items = block_on(pass).unwrap();
 
     assert_eq!((first, second), (4, 6));
+    assert!(items.iter().all(|item| matches!(item, Item::Failed { fault: Fault::Timeout, .. })));
+}
+
+// traces: T2 not "KI-21 and KI-B: a pass failed by one item"
+#[test]
+fn a_pass_of_thirteen_stalled_details_answers_within_the_tool_deadline() {
+    let (fake, http, cx) = host();
+    let listed: Vec<(u64, u32)> = (1..=13).map(|number| (number, 1)).collect();
+    http.answer(list_page(&listed));
+    let mut pass = Box::pin(pulls(&cx, query()));
+
+    let (step, mut waited) = (std::time::Duration::from_secs(1), std::time::Duration::ZERO);
+    let answered = block_on(async {
+        loop {
+            if let std::task::Poll::Ready(answered) = futures::poll!(&mut pass) {
+                return answered;
+            }
+            fake.clock.advance(step);
+            waited += step;
+        }
+    });
+
+    let items = answered.unwrap();
+    assert!(waited < tend_sdk::TOOL_DEADLINE, "answered after {waited:?}");
+    assert_eq!(items.len(), 13);
     assert!(items.iter().all(|item| matches!(item, Item::Failed { fault: Fault::Timeout, .. })));
 }
 

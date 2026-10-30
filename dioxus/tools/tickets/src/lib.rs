@@ -10,7 +10,7 @@ use std::sync::Arc;
 use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tend_sdk::{Answer, BoxFuture, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, SettingId, Tool, ToolId, Toolset};
+use tend_sdk::{Answer, At, BoxFuture, Condition, Cx, Done, Refusal, RefusalKind, Schema, SecretDecl, SettingId, TOOL_DEADLINE, Tool, ToolId, Toolset};
 
 pub use linear::Fault;
 
@@ -86,6 +86,10 @@ pub struct Filed {
     pub title: String,
     pub description: String,
     pub ticket: Option<String>,
+    /// When a call began sending it, while that send has not answered. A call never outlasts
+    /// `TOOL_DEADLINE`, so a mark older than that is from a call that was dropped.
+    #[serde(default)]
+    pub sending: Option<At>,
 }
 
 /// `title` within `TITLE_AT_MOST` characters, cut at a character boundary.
@@ -99,7 +103,15 @@ fn clipped(title: String) -> String {
 impl Filed {
     /// The only way a filing is built: its title clipped.
     fn of(filing: Filing) -> Filed {
-        Filed { key: filing.key, kind: filing.kind, team: filing.team, title: clipped(filing.title), description: filing.description, ticket: None }
+        Filed {
+            key: filing.key,
+            kind: filing.kind,
+            team: filing.team,
+            title: clipped(filing.title),
+            description: filing.description,
+            ticket: None,
+            sending: None,
+        }
     }
 }
 
@@ -109,33 +121,23 @@ pub fn toolset() -> Toolset {
     Toolset { tools, settings: Vec::new(), secrets: vec![token] }
 }
 
-pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Refusal> {
-    let done = answered(cx.call(&id("tickets.rows"), json!(q)).await)?;
-    decode(done.fields().get("rows"))
+pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer> {
+    decode(cx.call(&id("tickets.rows"), json!(q)).await.into_done()?, "rows")
 }
 
-pub async fn led(cx: &Cx) -> Result<Vec<Project>, Refusal> {
-    let done = answered(cx.call(&id("tickets.led"), json!({})).await)?;
-    decode(done.fields().get("projects"))
+pub async fn led(cx: &Cx) -> Result<Vec<Project>, Answer> {
+    decode(cx.call(&id("tickets.led"), json!({})).await.into_done()?, "projects")
 }
 
-/// Files `filing`, or answers the ticket already filed for its key.
-pub async fn file(cx: &Cx, filing: Filing) -> Result<String, Refusal> {
-    let done = answered(cx.call(&id("tickets.file"), json!(filing)).await)?;
-    decode(done.fields().get("ticket"))
+/// Files `filing`, or answers the ticket already filed for its key. While another call is sending
+/// the same key, it answers `Queued` and sends nothing.
+pub async fn file(cx: &Cx, filing: Filing) -> Result<String, Answer> {
+    decode(cx.call(&id("tickets.file"), json!(filing)).await.into_done()?, "ticket")
 }
 
-fn answered(answer: Answer) -> Result<Done, Refusal> {
-    match answer {
-        Answer::Done(done) => Ok(done),
-        Answer::Queued(condition) => Err(Refusal { kind: RefusalKind::Unreachable, why: format!("waits for {}", condition.waits_for) }),
-        Answer::Refused(refusal) => Err(refusal),
-    }
-}
-
-fn decode<T: serde::de::DeserializeOwned>(field: Option<&Value>) -> Result<T, Refusal> {
-    serde_json::from_value(field.cloned().unwrap_or_default())
-        .map_err(|error| Refusal { kind: RefusalKind::Invalid, why: format!("the ticket source answered no value: {error}") })
+fn decode<T: serde::de::DeserializeOwned>(done: Done, field: &str) -> Result<T, Answer> {
+    serde_json::from_value(done.fields().get(field).cloned().unwrap_or_default())
+        .map_err(|error| invalid(format!("the ticket source answered no {field}: {error}")))
 }
 
 fn refused(fault: &Fault) -> Answer {
@@ -185,7 +187,7 @@ impl Tool for Tickets {
                 },
                 Tickets::Led => linear::led(cx).await.map(|projects| Done::new("projects", json!(projects))),
                 Tickets::File => match serde_json::from_value::<Filing>(input) {
-                    Ok(filing) => file_now(cx, filing).await.map(|ticket| Done::new("ticket", ticket)),
+                    Ok(filing) => return file_now(cx, filing).await,
                     Err(error) => return invalid(format!("tickets.file takes a key, kind, team, title and description: {error}")),
                 },
             };
@@ -199,53 +201,62 @@ fn invalid(why: String) -> Answer {
     Answer::Refused(Refusal { kind: RefusalKind::Invalid, why })
 }
 
-/// The stored filings, read one by one: an over-long title is read clipped, a filing that cannot
-/// be read is dropped with one warning naming it, and a healed collection is written back.
-fn filings(cx: &Cx) -> Vec<Filed> {
-    let Some(Value::Array(kept)) = cx.store().get(FILINGS) else { return Vec::new() };
-    let mut healed = false;
-    let read: Vec<Filed> = kept
-        .into_iter()
+/// The stored filings, read one by one: an over-long title is read clipped, and a filing that
+/// cannot be read is dropped with one warning naming it.
+fn healed(kept: Option<Value>) -> Vec<Filed> {
+    let Some(Value::Array(kept)) = kept else { return Vec::new() };
+    kept.into_iter()
         .enumerate()
         .filter_map(|(at, raw)| match serde_json::from_value::<Filed>(raw.clone()) {
-            Ok(filed) => {
-                let title = clipped(filed.title.clone());
-                healed |= title != filed.title;
-                Some(Filed { title, ..filed })
-            }
+            Ok(filed) => Some(Filed { title: clipped(filed.title.clone()), ..filed }),
             Err(error) => {
                 let named = raw.get("key").and_then(Value::as_str).map_or_else(|| format!("filing {}", at + 1), str::to_owned);
                 tracing::warn!("a stored filing could not be read and was dropped: {named}: {error}");
-                healed = true;
                 None
             }
         })
-        .collect();
-    if healed {
-        keep(cx, &read);
-    }
-    read
+        .collect()
 }
 
-fn keep(cx: &Cx, filed: &[Filed]) {
-    // A store closed by a cancelled call keeps nothing more; the next call files again.
-    let _ = cx.store().put(FILINGS, json!(filed));
+/// Changes the stored filings with no other write between their read and their write, keeping
+/// them healed so a warning is never repeated. `None` once the call's store is closed.
+fn change<T>(cx: &Cx, f: impl FnOnce(&mut Vec<Filed>) -> T) -> Option<T> {
+    let mut f = Some(f);
+    let mut out = None;
+    let _ = cx.store().update(FILINGS, &mut |slot| {
+        let Some(f) = f.take() else { return };
+        let mut all = healed(slot.take());
+        out = Some(f(&mut all));
+        *slot = Some(json!(all));
+    });
+    out
 }
 
-async fn file_now(cx: &Cx, filing: Filing) -> Result<String, Fault> {
-    let mut all = filings(cx);
-    if let Some(ticket) = all.iter().find(|filed| filed.key == filing.key).and_then(|filed| filed.ticket.clone()) {
-        return Ok(ticket);
-    }
+/// Marks the filing as sending in the same update that found it unfiled, so a second filing of
+/// its key beside this one waits instead of reaching Linear; the send's answer clears the mark.
+async fn file_now(cx: &Cx, filing: Filing) -> Answer {
     let filed = Filed::of(filing);
-    all.retain(|other| other.key != filed.key);
-    all.push(filed.clone());
-    keep(cx, &all);
-    let ticket = linear::create(cx, &filed).await?;
-    let mut all = filings(cx);
-    if let Some(stored) = all.iter_mut().find(|other| other.key == filed.key) {
-        stored.ticket = Some(ticket.clone());
+    let now = cx.world().clock.wall();
+    let found = change(cx, |all| match all.iter().find(|other| other.key == filed.key) {
+        Some(Filed { ticket: Some(ticket), .. }) => Some(Answer::Done(Done::new("ticket", ticket.clone()))),
+        Some(Filed { sending: Some(since), .. }) if now.duration_since(*since).unsigned_abs() < TOOL_DEADLINE => {
+            Some(Answer::Queued(Condition { waits_for: format!("the filing of {} already under way", filed.key) }))
+        }
+        _ => {
+            all.retain(|other| other.key != filed.key);
+            all.push(Filed { sending: Some(now), ..filed.clone() });
+            None
+        }
+    });
+    let cancelled = || Some(Answer::Refused(Refusal { kind: RefusalKind::Gone, why: "the filing call was cancelled".to_owned() }));
+    if let Some(answer) = found.unwrap_or_else(cancelled) {
+        return answer;
     }
-    keep(cx, &all);
-    Ok(ticket)
+    let sent = linear::create(cx, &filed).await;
+    change(cx, |all| {
+        if let Some(stored) = all.iter_mut().find(|other| other.key == filed.key) {
+            *stored = Filed { ticket: sent.as_ref().ok().cloned(), sending: None, ..stored.clone() };
+        }
+    });
+    sent.map_or_else(|fault| refused(&fault), |ticket| Answer::Done(Done::new("ticket", ticket)))
 }

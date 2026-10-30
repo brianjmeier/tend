@@ -114,9 +114,22 @@ impl Client {
         self.cx.store().get(BUDGET).and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
     }
 
-    fn keep(&self, budget: &Budget) {
-        // A store closed by a cancelled run keeps nothing more; the next run reads the last kept.
-        let _ = self.cx.store().put(BUDGET, json!(budget));
+    /// Changes the kept budget with no other write between its read and its write. A store closed
+    /// by a cancelled run keeps nothing more, and `f` then changes a copy the next run never reads.
+    fn change<T>(&self, f: impl FnOnce(&mut Budget) -> T) -> T {
+        let mut f = Some(f);
+        let mut out = None;
+        let _ = self.cx.store().update(BUDGET, &mut |slot| {
+            let Some(f) = f.take() else { return };
+            let mut budget: Budget = slot.clone().and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default();
+            out = Some(f(&mut budget));
+            *slot = Some(json!(budget));
+        });
+        match (out, f) {
+            (Some(out), _) => out,
+            (None, Some(f)) => f(&mut self.budget()),
+            (None, None) => unreachable!("update ran f without ending it"),
+        }
     }
 
     /// Runs `query` with `variables`, answering its `data`.
@@ -179,16 +192,17 @@ impl Client {
     /// GitHub answered: the run of refusals ends, unless a call in flight beside this one was
     /// refused meanwhile and its rest is in force.
     fn answered(&self, until: Option<At>) {
-        if self.budget().resting(self.cx.world().clock.wall()).is_none() {
-            self.keep(&Budget { until, refusals: 0 });
-        }
+        let now = self.cx.world().clock.wall();
+        self.change(|budget| {
+            if budget.resting(now).is_none() {
+                *budget = Budget { until, refusals: 0 };
+            }
+        });
     }
 
     fn refused(&self, reset: Option<At>) -> Fault {
-        let mut budget = self.budget();
-        let until = budget.refuse(reset, self.cx.world().clock.wall());
-        self.keep(&budget);
-        Fault::Resting { until }
+        let now = self.cx.world().clock.wall();
+        Fault::Resting { until: self.change(|budget| budget.refuse(reset, now)) }
     }
 }
 
