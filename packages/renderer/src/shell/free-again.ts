@@ -6,3 +6,6 @@ export const freeAgainWords = (wait: { readonly until: string | null; readonly w
   if (wait.until === null) return "checking until it answers"
   return `free again ${atClockWords(Date.parse(wait.until), now, zone)}`
 }
+
+export const triesAgainWords = (nextTry: string, now: number, zone: string): string =>
+  `tries again ${atClockWords(Date.parse(nextTry), now, zone)}`

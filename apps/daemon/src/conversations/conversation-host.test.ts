@@ -1994,6 +1994,7 @@ describe("configured agent launch storage", () => {
       programOf: () => undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},
+      catalogModelOf: async () => undefined,
     }
     const { host, writer } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const program: AgentProgram = {
@@ -2035,6 +2036,7 @@ describe("configured agent launch storage", () => {
       programOf: (_stationId, programId) => programId === fakeProgram.id ? fakeProgram : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},
+      catalogModelOf: async () => undefined,
     }
     const { host, writer, runtime, directory } = await world({ policy, spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
@@ -2081,6 +2083,7 @@ describe("configured agent launch storage", () => {
       programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},
+      catalogModelOf: async () => undefined,
     }
     const { host, writer } = await world({ policy })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Launch effort", program, thinkingLevel: "low" })

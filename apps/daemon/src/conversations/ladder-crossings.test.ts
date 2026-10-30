@@ -67,7 +67,7 @@ test("agents.configure installing a prs ladder on a key tag clears the trouble t
     machine: "dev-brian",
     writer: { current: () => document, write: async (update) => { document = update(document); return document } },
     accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") }, has: () => true },
-    probes: { probeNow: unavailable },
+    probes: { probeNow: unavailable, nextTryOf: () => undefined },
     stations: {
       stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, fenceOf(stationId)),
       stationPrograms: unavailable,
@@ -118,7 +118,7 @@ test("adding the missing account through the settings clears the trouble it rais
       add: async (program, name) => { added.add(`${program}/${name}`); return { program: "claude-code", name, state: "signed-out", availability: [] } },
       has: hasAccount,
     },
-    probes: { probeNow: unavailable },
+    probes: { probeNow: unavailable, nextTryOf: () => undefined },
     stations: {
       stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "claude-code" }, [{ id: "claude-code" }], undefined, ALLOW_EVERYTHING),
       stationPrograms: unavailable,

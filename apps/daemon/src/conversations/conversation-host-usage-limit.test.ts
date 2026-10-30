@@ -104,7 +104,7 @@ describe("a usage limit", () => {
           const cleared = marks.findIndex(mark => mark.program === program && mark.account === (account ?? "own"))
           if (cleared !== -1) marks.splice(cleared, 1)
         },
-        exhaustedAt: () => marks,
+        exhaustedAt: (at) => marks.filter(mark => mark.until === null || Date.parse(mark.until) > at.getTime()),
         availabilityOf: () => availability,
         overlayOf: (program, account) => {
           if (missing.has(`${program}/${account}`)) throw new Error(`No ${program} account is named "${account}" on this machine.`)
@@ -115,6 +115,7 @@ describe("a usage limit", () => {
       programOf: (_stationId, programId) => programs.find(program => program.id === programId), modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => strategies,
       signedOut: async (notice) => { notices.push(notice) },
+      catalogModelOf: async () => undefined,
     }
     return { policy, marks, missing, notices }
   }
@@ -828,7 +829,7 @@ describe("a usage limit", () => {
       expect(runOf(writer, id).leftFrom).toBeUndefined()
       await host.rest(id, "person")
       await runtime.dispose()
-      expect(reports).toEqual([])
+      expect(reports.filter(([message]) => !message.startsWith("[tend] no model is known to try fake-a"))).toEqual([])
       expect(clock.pending()).toEqual([])
     }, 20_000)
 
@@ -1457,7 +1458,7 @@ describe("a usage limit", () => {
         clock: realClock,
       })
       const notices: SignedOutNotice[] = []
-      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, strategies: () => [], signedOut: async (notice) => { notices.push(notice) } }
+      const policy: ConversationPolicy = { accounts, programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING, strategies: () => [], signedOut: async (notice) => { notices.push(notice) }, catalogModelOf: async () => undefined }
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       accounts.onSignedIn((program, account) => { host.accountSignedIn(program, account) })
       await governedBy(writer, [{ program: "claude-code" }, { program: "fake-gone" }])
@@ -1522,6 +1523,7 @@ describe("a usage limit", () => {
         programOf: (_stationId, programId) => programId === "claude-code" ? source : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
         strategies: () => [],
         signedOut: (notice) => sessions!.signedOut(notice),
+        catalogModelOf: async () => undefined,
       }
       const { host, writer, runtime } = await world({ policy, ...turnedBy(clock, STARTED) })
       sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: testIds(0), clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: join(directory, "sessions.sock") })

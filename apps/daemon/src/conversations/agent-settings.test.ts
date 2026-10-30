@@ -1,28 +1,35 @@
 import { expect, test } from "bun:test"
 
-import type { AgentChoice, AgentLadder } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentLadder, AgentProgram, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { ALLOW_EVERYTHING } from "./agent-fence"
 import { stationAgentsOf, stationLadderNamed } from "./agent-policy"
+import type { AgentProbes } from "./agent-probes"
 import { createAgentSettings } from "./agent-settings"
 
 const rules = { onWarning: "stay" as const, compactFromPercent: 20, returnOnReset: true, probes: [] }
 const PI: AgentChoice = { program: "pi", account: "own" }
 const ladderServing = (stations: AgentLadder["stations"]): AgentLadder => ({ rungs: [PI], rules, stations })
 
-const settingsOver = (start: StateDocument) => {
+type Probed = Parameters<AgentProbes["probeNow"]>[0]
+
+const settingsOver = (start: StateDocument, options: { readonly probed?: Probed[]; readonly catalog?: ConversationAgentInfoAnswer; readonly nextTry?: number } = {}) => {
   let document = start
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
+  const ROW = { program: "codex" as const, name: "own", state: "own" as const, availability: [], exhausted: { window: "usage", until: null } }
   const settings = createAgentSettings({
     machine: "dev-brian",
     writer: { current: () => document, write: async (update) => { document = update(document); return document } },
-    accounts: { list: async () => [], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") }, has: () => true },
-    probes: { probeNow: unavailable },
+    accounts: { list: async () => [ROW], add: unavailable, remove: unavailable, schedule: unavailable, beginSignIn: unavailable, completeSignIn: unavailable, signInStatus: () => { throw new Error("unused") }, has: () => true },
+    probes: {
+      probeNow: async (probe) => { options.probed?.push(probe); return "answered" },
+      nextTryOf: () => options.nextTry,
+    },
     stations: {
       stationAgents: ({ stationId }) => stationAgentsOf(stationId, { id: "pi" }, [{ id: "pi" }], undefined, ALLOW_EVERYTHING),
       stationPrograms: unavailable,
-      programForPreview: () => undefined,
-      models: unavailable,
+      programForPreview: ({ program }) => program === "codex" ? { id: "codex" } as AgentProgram : undefined,
+      models: async () => options.catalog ?? unavailable(),
     },
   })
   return { settings, current: () => document }
@@ -49,4 +56,38 @@ test("a station named on two ladders is still refused", async () => {
   const { settings } = settingsOver({ ...emptyStateDocument(), stations: STATIONS })
   await expect(settings.configure({ ladders: { a: ladderServing(["workers"]), b: ladderServing(["workers"]), c: ladderServing("rest") } }))
     .rejects.toThrow('The station "workers" is served by the ladders "a" and "b"; name it on one.')
+})
+
+const catalogOf = (models: readonly Record<string, unknown>[], nativeDefault?: string): ConversationAgentInfoAnswer => ({
+  status: "ok",
+  commands: { commands: [] },
+  models: { models, catalog: { updatedAt: "2026-10-30T00:00:00.000Z", stale: false, ...(nativeDefault === undefined ? {} : { nativeDefault: { scope: "environment", model: { value: nativeDefault } } }) } },
+  thinkingLevels: { levels: [] },
+  stats: null,
+} as unknown as ConversationAgentInfoAnswer)
+
+test("Try it now on an account no ladder names probes it with its program's default model from the catalog", async () => {
+  const probed: Probed[] = []
+  const catalog = catalogOf([{ value: "gpt-big", label: "Big" }, { value: "gpt-mini", label: "Mini" }], "gpt-big")
+  const { settings } = settingsOver({ ...emptyStateDocument(), stations: STATIONS }, { probed, catalog })
+  await settings.accounts.probe("codex", "own")
+  expect(probed).toEqual([{ program: "codex", account: "own", model: { modelId: "gpt-big" } }])
+})
+
+test("with no default in the catalog, Try it now probes the cheapest model it lists", async () => {
+  const probed: Probed[] = []
+  const catalog = catalogOf([
+    { value: "gpt-big", label: "Big", cost: { input: 10, output: 30 } },
+    { value: "gpt-mini", label: "Mini", cost: { input: 1, output: 3 } },
+  ])
+  const { settings } = settingsOver({ ...emptyStateDocument(), stations: STATIONS }, { probed, catalog })
+  await settings.accounts.probe("codex", "own")
+  expect(probed).toEqual([{ program: "codex", account: "own", model: { modelId: "gpt-mini" } }])
+})
+
+test("a spent account's row says when the probe loop tries it next", async () => {
+  const { settings } = settingsOver({ ...emptyStateDocument(), stations: STATIONS }, { nextTry: Date.parse("2026-10-30T11:35:00.000Z") })
+  expect(await settings.accounts.list()).toEqual([
+    { program: "codex", name: "own", state: "own", availability: [], exhausted: { window: "usage", until: null }, nextTry: "2026-10-30T11:35:00.000Z" },
+  ])
 })

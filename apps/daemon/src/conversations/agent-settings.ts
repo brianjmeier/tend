@@ -8,6 +8,7 @@ import {
   type ConversationAgentInfoAnswer,
   type ConversationProgramsAnswer,
 } from "../../../../packages/tend/src/index"
+import { modelOfValue, type AgentModel } from "../../../../packages/tend/src/agent-model"
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
 import type {
   AgentLaunchPreview,
@@ -22,9 +23,9 @@ import { REST_OF_STATIONS, namedStationsOf } from "../../../../packages/tend/src
 import type { AgentPolicyRecord, StationRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { AccountRow, AgentAccounts } from "./agent-accounts"
-import type { AgentProbes, ProbeChoice } from "./agent-probes"
+import { createProbeChoices, type AgentProbes } from "./agent-probes"
 import { withLadderCrossings } from "./ladder-crossings"
-import { isSameAccount, NO_AGENT_OVERRIDE, pendingLaunchScope, probeOf, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, pendingLaunchScope, resolveLaunchPreview, resolveStationChoice, type StationAgents } from "./agent-policy"
 import { ladderCrossing } from "./agent-fence"
 import { ladderNamesWithin } from "./agent-routing"
 
@@ -71,7 +72,9 @@ const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "na
     let name: string | undefined
     if (typeof row.name === "string") name = row.name
     else if (typeof row.label === "string") name = row.label
-    return value === undefined || name === undefined ? [] : [{ value, name }]
+    const cost = recordOf(row.cost)
+    const priced = typeof cost?.input === "number" && typeof cost.output === "number" ? { cost: { input: cost.input, output: cost.output } } : {}
+    return value === undefined || name === undefined ? [] : [{ value, name, ...priced }]
   })
   const catalog = recordOf(models.catalog)
   const native = recordOf(catalog?.nativeDefault)
@@ -92,6 +95,30 @@ const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "na
     ...(selected === undefined ? {} : { model: selected }),
     ...(effort === undefined ? {} : { effort }),
   } }) }
+}
+
+export type CatalogSource = {
+  stationIds(): readonly string[]
+  offers(stationId: string, program: string): boolean
+  models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
+}
+
+const priceOf = (row: AgentModelCatalog["rows"][number]): number =>
+  row.cost === undefined ? Number.POSITIVE_INFINITY : row.cost.input + row.cost.output
+
+const defaultOrCheapestOf = (catalog: Pick<AgentModelCatalog, "rows" | "nativeDefault">): string | undefined => {
+  const native = catalog.nativeDefault?.model?.value
+  if (native !== undefined) return native
+  return [...catalog.rows].sort((left, right) => priceOf(left) - priceOf(right))[0]?.value
+}
+
+export const catalogModels = (source: CatalogSource) => async (program: string): Promise<AgentModel | undefined> => {
+  for (const stationId of source.stationIds().filter(id => source.offers(id, program))) {
+    const catalog = previewCatalogOf(await source.models({ stationId, program }).catch(() => undefined))
+    const value = catalog === undefined ? undefined : defaultOrCheapestOf(catalog)
+    if (value !== undefined) return modelOfValue(value)
+  }
+  return undefined
 }
 
 const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyEdit): AgentPolicyRecord => {
@@ -144,7 +171,7 @@ export const createAgentSettings = (options: {
   readonly writer: Pick<StateWriter, "current" | "write">
   readonly stations: AgentStationsPort
   readonly accounts: AgentAccountsPort
-  readonly probes: Pick<AgentProbes, "probeNow">
+  readonly probes: Pick<AgentProbes, "probeNow" | "nextTryOf">
 }): AgentSettings => {
   const programRowOf = async (
     stationId: string,
@@ -224,7 +251,7 @@ export const createAgentSettings = (options: {
       ...(record.release === undefined ? {} : { release: record.release }),
       ...(record.permissions === undefined ? {} : { permissions: record.permissions }),
       stations,
-      accounts: await options.accounts.list(),
+      accounts: await list(),
     }
   }
 
@@ -257,25 +284,34 @@ export const createAgentSettings = (options: {
     await options.writer.write((document) => withLadderCrossings(document, fenceOf, options.accounts.has))
   }
 
-  const probeChoiceOf = (program: string, name: string): ProbeChoice => {
-    const account = { program, account: name }
-    const ladders = Object.values(options.writer.current().agents?.ladders ?? {})
-    const named = probeOf(ladders.flatMap(ladder => ladder.rules.probes), account)
-    if (named !== undefined) return named
-    const rung = ladders.flatMap(ladder => ladder.rungs).find(candidate => isSameAccount(candidate, account) && candidate.model !== undefined)
-    if (rung?.model === undefined) speakably(`No ladder names a probe or a model for ${program} ${name}, so Tend cannot try it now.`)
-    return { program, model: rung.model, ...(rung.account === undefined ? {} : { account: rung.account }), ...(rung.effort === undefined ? {} : { effort: rung.effort }) }
+  const probeChoiceOf = createProbeChoices({
+    ladders: () => Object.values(options.writer.current().agents?.ladders ?? {}),
+    catalogModelOf: catalogModels({
+      stationIds: () => options.writer.current().stations.map(station => station.id),
+      offers: (stationId, program) => options.stations.programForPreview({ stationId, program }) !== undefined,
+      models: options.stations.models,
+    }),
+  })
+
+  const withNextTry = (row: AccountRow): AccountRow => {
+    const nextTry = row.exhausted === undefined ? undefined : options.probes.nextTryOf(row.program, row.name)
+    return nextTry === undefined ? row : { ...row, nextTry: new Date(nextTry).toISOString() }
   }
 
+  const list = async (): Promise<readonly AccountRow[]> => (await options.accounts.list()).map(withNextTry)
+
   const probe = async (program: string, name: string): Promise<AccountRow> => {
-    const outcome = await options.probes.probeNow(probeChoiceOf(program, name))
+    const choice = await probeChoiceOf({ program, account: name }) ??
+      speakably(`No ladder names a model for ${program} ${name} and its program lists none, so Tend cannot try it now.`)
+    const outcome = await options.probes.probeNow(choice)
     if (outcome === "refused") speakably(`${program} ${name} refused the probe, so it stays spent.`)
-    const row = (await options.accounts.list()).find(candidate => candidate.program === program && candidate.name === name)
+    const row = (await list()).find(candidate => candidate.program === program && candidate.name === name)
     return row ?? speakably(`${program} ${name} answered the probe but is no longer listed.`)
   }
 
   const accounts: AgentSettings["accounts"] = {
     ...options.accounts,
+    list,
     probe,
     add: async (program, name) => {
       const row = await options.accounts.add(program, name)

@@ -2714,9 +2714,9 @@ describe("Settings › Agents procedures", () => {
     return { accounts, calls }
   }
 
-  const NO_PROBES: Pick<AgentProbes, "probeNow"> = { probeNow: async () => { throw new Error("no probe here") } }
+  const NO_PROBES: Pick<AgentProbes, "probeNow" | "nextTryOf"> = { probeNow: async () => { throw new Error("no probe here") }, nextTryOf: () => undefined }
 
-  const openAgentsWorld = async (options: { readonly accounts?: AgentAccountsPort; readonly probes?: Pick<AgentProbes, "probeNow"> } = {}) => {
+  const openAgentsWorld = async (options: { readonly accounts?: AgentAccountsPort; readonly probes?: Pick<AgentProbes, "probeNow" | "nextTryOf"> } = {}) => {
     const world = await openWorld()
     const faked = fakeAccounts()
     const accounts = options.accounts ?? faked.accounts
@@ -2997,6 +2997,7 @@ describe("Settings › Agents procedures", () => {
       timers: testClock({ startsAt: Date.parse("2026-10-28T22:15:00Z") }).timers,
       now: () => Date.parse("2026-10-28T22:15:00Z"),
       probes: () => [],
+      choiceOf: async () => undefined,
       accounts: {
         exhaustedAt: () => marks,
         clearExhausted: async (program, account) => { marks = marks.filter(mark => !(mark.program === program && mark.account === account)) },
@@ -3036,13 +3037,13 @@ describe("Settings › Agents procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("accounts.probe with no ladder probe tries the model the account's rung names, and refuses an account no ladder names", async () => {
+  test("accounts.probe with no ladder probe tries the model the account's rung names, and refuses an account no ladder names whose program lists no model", async () => {
     const { writer, procedures, asked } = await probedWorld("answered")
     await writer.write((document) => ({ ...document, agents: { ladders: { workers: { ...document.agents!.ladders!.workers!, rules: { ...document.agents!.ladders!.workers!.rules, probes: [] } } } } }))
     await procedures["accounts.probe"]!({ machine: "brian@dev-brian", program: "pi", name: "tend-base" })
     expect(asked).toEqual([{ program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "anthropic/us/claude-opus-5-5" } }])
     await expect(procedures["accounts.probe"]!({ machine: "brian@dev-brian", program: "pi", name: "tend-prs" }))
-      .rejects.toThrow("No ladder names a probe or a model for pi tend-prs, so Tend cannot try it now.")
+      .rejects.toThrow("No ladder names a model for pi tend-prs and its program lists none, so Tend cannot try it now.")
     await runtime.dispose(); await writer.close()
   })
 

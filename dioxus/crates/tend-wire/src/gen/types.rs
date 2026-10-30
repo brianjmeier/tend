@@ -18,6 +18,8 @@ pub struct AccountRow {
     pub availability: Vec<CredentialAvailability>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exhausted: Option<Exhaustion>,
+    #[serde(rename = "nextTry", default, skip_serializing_if = "Option::is_none")]
+    pub next_try: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -507,6 +509,8 @@ pub struct AgentAccountRow {
     pub availability: Option<Vec<CredentialAvailability>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exhausted: Option<AgentExhaustion>,
+    #[serde(rename = "nextTry", default, skip_serializing_if = "Option::is_none")]
+    pub next_try: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

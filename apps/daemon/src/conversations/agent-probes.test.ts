@@ -4,9 +4,11 @@ import type { FallbackProbe } from "../../../../packages/tend/src/index"
 import { MINUTE, testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import type { ExhaustionEntry } from "./agent-accounts"
-import { startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
+import { DEFAULT_PROBE_MINUTES, startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
+import { probeOf } from "./agent-policy"
 
 const PROBE: FallbackProbe = { program: "pi", account: "tend-base", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
+const CATALOG_MODEL = { modelId: "catalog-default" }
 
 let runtime: DaemonRuntime
 let clock: TestClock
@@ -33,8 +35,9 @@ const world = (options: { readonly marks: ExhaustionEntry[]; readonly probes?: r
     timers: clock.timers,
     now: clock.now,
     probes: () => options.probes ?? [PROBE],
+    choiceOf: async (account) => probeOf(options.probes ?? [PROBE], account) ?? { program: account.program, account: account.account, model: CATALOG_MODEL },
     accounts: {
-      exhaustedAt: () => marks,
+      exhaustedAt: (at) => marks.filter(mark => mark.until === null || Date.parse(mark.until) > at.getTime()),
       clearExhausted: async (program, account) => {
         marks = marks.filter(mark => !(mark.program === program && mark.account === (account ?? "own")))
       },
@@ -106,14 +109,69 @@ describe("the probe loop", () => {
     expect(probed.cleared).toEqual([])
   })
 
-  test("leaves alone an account no probe watches, and a probe whose account is not spent", async () => {
-    const unwatched = world({ marks: [{ ...SPENT_UNTIL_PROBED, program: "codex" }] })
-    unwatched.probes.wake()
+  test("an idle ledger arms nothing, and a signed-out account waits for sign-in, never tried", async () => {
+    const signedOut = world({ marks: [{ program: "claude-code", account: "work", window: "signed_out", until: null }], probes: [] })
+    signedOut.probes.wake()
     const idle = world({ marks: [] })
     idle.probes.wake()
     await clock.advance(60 * MINUTE)
-    expect([...unwatched.asked, ...idle.asked]).toEqual([])
+    expect([...signedOut.asked, ...idle.asked]).toEqual([])
     expect(clock.armed()).toBe(0)
+  })
+
+  test("a spent account no ladder names is tried at its reset with the catalog's model, and the loop ends once the reset passes", async () => {
+    const reset = new Date(clock.now() + 5 * MINUTE).toISOString()
+    const codex: ExhaustionEntry = { program: "codex", account: "own", window: "usage", until: reset }
+    const probed = world({ marks: [codex], probes: [] })
+    probed.probes.wake()
+    await clock.whenPending(pending => pending.length === 1)
+    expect(probed.probes.nextTryOf("codex", "own")).toBe(Date.parse(reset))
+    await clock.advance(60 * MINUTE)
+    expect(probed.asked.map(each => (each.at - clock.at(0)) / MINUTE)).toEqual([5])
+    expect(probed.asked[0]!.probe).toEqual({ program: "codex", account: "own", model: CATALOG_MODEL })
+    expect(clock.armed()).toBe(0)
+  })
+
+  test("a spent account no ladder names with no known reset is tried every default cadence while refused", async () => {
+    const codex: ExhaustionEntry = { program: "codex", account: "own", window: "usage", until: null }
+    const probed = world({ marks: [codex], probes: [] })
+    probed.probes.wake()
+    await clock.advance(3 * DEFAULT_PROBE_MINUTES * MINUTE)
+    expect(probed.asked.map(each => (each.at - clock.at(0)) / MINUTE)).toEqual([1, 2, 3].map(times => times * DEFAULT_PROBE_MINUTES))
+    expect(probed.marks()).toEqual([codex])
+    expect(probed.probes.nextTryOf("codex", "own")).toBe(clock.now() + DEFAULT_PROBE_MINUTES * MINUTE)
+  })
+
+  test("a dated account is tried every cadence before its reset and once more at it", async () => {
+    const reset = new Date(clock.now() + 40 * MINUTE).toISOString()
+    const codex: ExhaustionEntry = { program: "codex", account: "own", window: "usage", until: reset }
+    const probed = world({ marks: [codex], probes: [] })
+    probed.probes.wake()
+    await clock.advance(90 * MINUTE)
+    expect(probed.asked.map(each => (each.at - clock.at(0)) / MINUTE)).toEqual([15, 30, 40])
+    expect(clock.armed()).toBe(0)
+  })
+
+  test("an answered try on an unnamed account clears its mark and wakes the waiting once", async () => {
+    const codex: ExhaustionEntry = { program: "codex", account: "own", window: "usage", until: null }
+    const probed = world({ marks: [codex], probes: [] })
+    probed.answer("answered")
+    probed.probes.wake()
+    await clock.advance(3 * DEFAULT_PROBE_MINUTES * MINUTE)
+    expect(probed.asked.map(each => each.at - clock.at(0))).toEqual([DEFAULT_PROBE_MINUTES * MINUTE])
+    expect(probed.marks()).toEqual([])
+    expect(probed.cleared).toEqual([{ program: "codex", account: "own", model: CATALOG_MODEL }])
+    expect(probed.probes.nextTryOf("codex", "own")).toBeUndefined()
+    expect(clock.armed()).toBe(0)
+  })
+
+  test("a ladder's everyMinutes sets the cadence of its account over the default", async () => {
+    const fiveMinutes: FallbackProbe = { ...PROBE, everyMinutes: 5 }
+    const probed = world({ marks: [SPENT_UNTIL_PROBED], probes: [fiveMinutes] })
+    probed.probes.wake()
+    await clock.advance(15 * MINUTE)
+    expect(probed.asked.map(each => (each.at - clock.at(0)) / MINUTE)).toEqual([5, 10, 15])
+    expect(probed.asked[0]!.probe).toEqual(fiveMinutes)
   })
 
   test("probing now runs one turn at once: an answer clears the mark and wakes the waiting, a refusal keeps it", async () => {

@@ -87,7 +87,7 @@ import {
 import { createConversationPager } from "../conversations/conversation-pages"
 import { createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
-import { createAgentSettings } from "../conversations/agent-settings"
+import { catalogModels, createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore, freeBytesOn } from "../machines/machine-files"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { createMachineEndpointLedgerOwner } from "../machines/machine-endpoint-ledger"
@@ -520,6 +520,11 @@ const boot = bootDaemonWithRollback({
         fenceOf: (stationId) => hosting.fenceOf(stationId),
         strategies: () => hosting.handoffStrategies(),
         signedOut: (notice) => sessions.signedOut(notice),
+        catalogModelOf: catalogModels({
+          stationIds: () => writer.current().stations.map(station => station.id),
+          offers: (stationId, program) => hosting.agentPrograms(stationId).some(candidate => candidate.id === program),
+          models: (input) => sessions.userVerbs().models(input),
+        }),
       },
     })
     for (const unbind of bindAccounts({ accounts: agentAccounts, sessions, conversations, report: daemonReport })) runtime.own(unbind, "services")

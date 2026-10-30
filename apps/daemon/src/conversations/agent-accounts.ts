@@ -54,6 +54,7 @@ export type AccountRow = {
   readonly state: AccountState
   readonly availability: readonly CredentialAvailability[]
   readonly exhausted?: Exhaustion
+  readonly nextTry?: string
 }
 
 export type AccountOverlay = Readonly<Record<string, string>>

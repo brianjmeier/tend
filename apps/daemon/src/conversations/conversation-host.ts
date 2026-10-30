@@ -185,7 +185,7 @@ import { freeAt } from "./agent-availability"
 import { choiceWordsOf, isSameAccount, isSameChoice, keptEffortOf, probeOf, stationLadderNamed, stationLadderOf, type ExhaustionLedger } from "./agent-policy"
 import { ALLOW_EVERYTHING, allowed, decide, homeLadderOf, markLeft, pinRefusalOf, refusalRouteOf, soonestFreeAt, type Decision, type Fence, type Ladder, type Mark, type RoutingEvent } from "./agent-routing"
 import { handoffStrategyOf } from "./handoff-strategies"
-import { startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
+import { createProbeChoices, startAgentProbes, type ProbeChoice, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
@@ -1032,6 +1032,7 @@ export type ConversationPolicy = {
   fenceOf(stationId: string): Fence
   strategies(): readonly HandoffStrategy[]
   signedOut(notice: SignedOutNotice): Promise<void>
+  catalogModelOf(program: string): Promise<AgentModel | undefined>
 }
 const isRungAllowed = (policy: ConversationPolicy, stationId: string, rung: AgentChoice): boolean => {
   const gate = policy.modelGate(stationId)
@@ -1142,6 +1143,7 @@ export type ConversationHost = {
   armReleasedReturns(): void
   accountSignedIn(program: string, account: string): void
   probeNow(probe: ProbeChoice): Promise<ProbeOutcome>
+  nextTryOf(program: string, account: string): number | undefined
   stop(): Promise<void>
 }
 
@@ -5441,6 +5443,7 @@ export const createConversationHost = (options: {
     timers,
     now,
     probes: probesOf,
+    choiceOf: createProbeChoices({ ladders: () => Object.values(writer.current().agents?.ladders ?? {}), catalogModelOf: policy.catalogModelOf }),
     accounts: policy.accounts,
     probeTurn: (probe, signal) => probeTurn(policy, probe, signal),
     onCleared: () => { followClear() },
@@ -5952,6 +5955,7 @@ export const createConversationHost = (options: {
     armReleasedReturns,
     accountSignedIn,
     probeNow: admitted(probeNow),
+    nextTryOf: (program, account) => probes?.nextTryOf(program, account),
     stop,
   }
 }

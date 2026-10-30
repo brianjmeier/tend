@@ -10,7 +10,7 @@ import { openExternalHref } from "../platform/external-links"
 import { useTimers } from "../../../kit/src/clock"
 import { freesAtWordsOf, limitKindWordsOf } from "../../../kit/src/usage-limit"
 import { useNow, useViewerZone } from "./clock"
-import { freeAgainWords } from "./free-again"
+import { freeAgainWords, triesAgainWords } from "./free-again"
 
 const SIGN_IN_POLL_MS = 2_000
 
@@ -41,10 +41,12 @@ type DailyReset = NonNullable<AgentAccountRow["availability"]>[number]
 const dailyResetOf = (account: AgentAccountRow): DailyReset | undefined =>
   account.availability?.find((rule) => rule.window === BUDGET_WINDOW)
 
-const exhaustedWordsOf = (exhausted: NonNullable<AgentAccountRow["exhausted"]>, now: number, zone: string): string => {
+const exhaustedWordsOf = (exhausted: NonNullable<AgentAccountRow["exhausted"]>, nextTry: string | undefined, now: number, zone: string): string => {
   if (exhausted.window === SIGNED_OUT_WINDOW) return `Signed out · ${freeAgainWords({ until: null, waitsFor: "sign-in" }, now, zone)}`
-  const frees = exhausted.until === null ? "checking until it answers" : freesAtWordsOf(exhausted.until, now, zone)
-  return [limitKindWordsOf(exhausted), frees, exhausted.reason ?? ""].filter((words) => words !== "").join(" · ")
+  const tries = nextTry === undefined ? "" : triesAgainWords(nextTry, now, zone)
+  const unknownReset = tries === "" ? "checking until it answers" : ""
+  const frees = exhausted.until === null ? unknownReset : freesAtWordsOf(exhausted.until, now, zone)
+  return [limitKindWordsOf(exhausted), frees, tries, exhausted.reason ?? ""].filter((words) => words !== "").join(" · ")
 }
 
 const credentialWordsOf = (program: string): string => (credentialKindOf(program) === "tag" ? "key tag" : "account")
@@ -254,7 +256,7 @@ export function AccountSettings({
           <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
-              {exhaustedWordsOf(account.exhausted, now, zone)}
+              {exhaustedWordsOf(account.exhausted, account.nextTry, now, zone)}
             </span>
           )}
           {canProbe ? (

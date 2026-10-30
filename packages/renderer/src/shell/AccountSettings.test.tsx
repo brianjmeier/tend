@@ -122,6 +122,18 @@ test("a spent account shows the kind of limit, when it frees and the provider's 
   expect(within(work).getByText("individual spend limit · frees at 20:20 · You've hit your individual spend limit")).toBeDefined()
 })
 
+test("a spent account says when Tend tries it again by itself, beside its limit", () => {
+  const { view } = settingsInBuenosAires([
+    { program: "pi", name: "tend-base", state: "tag", exhausted: { window: "budget", until: "2026-10-29T00:00:00.000Z" }, nextTry: "2026-10-28T17:35:00.000Z" },
+    { program: "codex", name: "own", state: "own", exhausted: { window: "usage", until: null }, nextTry: "2026-10-28T17:35:00.000Z" },
+  ])
+  const base = view.container.querySelector('[data-account-row="pi/tend-base"]') as HTMLElement
+  expect(within(base).getByText("budget · frees at 21:00 · tries again at 14:35")).toBeDefined()
+  const codex = view.container.querySelector('[data-account-row="codex/own"]') as HTMLElement
+  expect(within(codex).getByText("usage limit · tries again at 14:35")).toBeDefined()
+  expect(within(codex).getByRole("button", { name: "Try it now" })).toBeDefined()
+})
+
 test("a spent key tag offers Try it now, which probes it on its machine and shows a refusal", async () => {
   const { view, calls } = settingsInBuenosAires([
     { program: "pi", name: "own", state: "own" },

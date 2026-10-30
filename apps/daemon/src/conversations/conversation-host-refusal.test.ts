@@ -49,6 +49,7 @@ describe("a provider refusal", () => {
     modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
     strategies: () => [],
     signedOut: async () => {},
+    catalogModelOf: async () => undefined,
   })
 
   const governedBy = async (writer: StateWriter, onRefusal: AgentChoice | undefined, rules: FallbackRules = RULES): Promise<void> => {

@@ -16,6 +16,7 @@ export type AgentAccountRow = {
   readonly state: AgentAccountState
   readonly availability?: readonly CredentialAvailability[]
   readonly exhausted?: AgentExhaustion
+  readonly nextTry?: string
 }
 
 export type AgentLaunchModel =
@@ -197,6 +198,7 @@ const accountOf = (value: unknown): AgentAccountRow => {
     state: expectOneOf(row.state, ACCOUNT_STATES, "state"),
     ...(row.availability === undefined ? {} : { availability: availabilityOf(row.availability) }),
     ...optional(row, "exhausted", exhaustionOf),
+    ...optional(row, "nextTry", (value) => expectNonEmptyString(value, "nextTry")),
   }
 }
 

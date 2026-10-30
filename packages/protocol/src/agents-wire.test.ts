@@ -106,6 +106,12 @@ test("an account listing and the configure answer keep only their fields", () =>
     .toEqual({ hosts: [{ machine: "local", local: true }], unreachable: [] })
 })
 
+test("a spent account row keeps when Tend tries it again", () => {
+  const spent = { program: "codex", name: "own", state: "own" as const, exhausted: { window: "usage", until: null }, nextTry: "2026-10-30T11:35:00.000Z" }
+  expect(decodeAgentAccountListing({ hosts: [{ machine: "local", local: true, accounts: [spent] }], unreachable: [] }))
+    .toEqual({ hosts: [{ machine: "local", local: true, accounts: [spent] }], unreachable: [] })
+})
+
 test("a sign-in start carries its key and address; its status is one of three", () => {
   expect(decodeAgentSignInStarted({ key: "k-1", url: "https://auth.openai.com/device", userCode: "ABCD-EFGH", child: 42 }))
     .toEqual({ key: "k-1", url: "https://auth.openai.com/device", userCode: "ABCD-EFGH" })
