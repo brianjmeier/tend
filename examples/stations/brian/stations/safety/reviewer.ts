@@ -307,7 +307,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 	const start = (sessions: ReviewerSessions, ahead: Ahead, caller: string, words: string, reviews: number, retired: string | null): Promise<Assigned> => {
 		const spawning = (async () => {
 			const down = outage.standing();
-			if (down !== null && !outage.mayStart(caller)) throw new Error(down);
+			if (down !== null && !outage.mayStart(caller)) {
+				outage.turnedAway(caller);
+				throw new Error(down);
+			}
 			const standing = await standingOf(caller);
 			const prompt = briefed(true, standing, undefined, words);
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF, reviewsRef(caller)], conversation: { keepAlive: false, prompt } });
@@ -385,6 +388,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 	return {
 		flushOutage: (tend: ReviewerTend): Promise<void> => outage.flush(tend),
 		alert: (): string | null => outage.alert(),
+		back: (): string | null => outage.back(),
 		isReviewer: (sessionId: string): boolean => [...assigned.values()].some((reviewer) => reviewer.id === sessionId),
 		reconcile,
 		gated: async (tend: ReviewerTend, onBoard: readonly Standing[], callers: readonly string[], signal: AbortSignal): Promise<void> => {
@@ -407,7 +411,10 @@ export const createReviewer = (options: ReviewerOptions) => {
 			const restart = waitingToRestart(call.sessionId);
 			if (restart !== null) throw new Error(restart.failure.error.message);
 			const down = outage.standing();
-			if (down !== null && !outage.probe(call.sessionId)) throw new Error(down);
+			if (down !== null && !outage.probe(call.sessionId)) {
+				outage.turnedAway(call.sessionId);
+				throw new Error(down);
+			}
 			const checkId = options.newCheckId();
 			const words = checkPrompt(options.stationId, checkId, call, delta, parent);
 			const answer = new Promise<CallVerdict>((resolve, reject) => {

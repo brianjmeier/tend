@@ -15,19 +15,28 @@ export type OutageOptions = {
 
 type Open = { since: number; failed: number; cause: string; caller: string; alerted: boolean };
 type Notice = (tend: OutageTend) => Promise<void>;
-type RouteDown = { refusal: ProviderRefusal; alert: string; caller: string; probe: string | null; nextProbeAt: number };
+type Down = { refusal: ProviderRefusal; alert: string; since: number; told: Set<string>; toldBack: Set<string>; announced: boolean };
+type RouteDown = { down: Down; probe: string | null; nextProbeAt: number };
+type RouteBack = { down: Down; at: number; line: string };
 
 const MINUTE_MS = 60_000;
+const BACK_SHOWN_MS = 60 * MINUTE_MS;
 const ALERT_AT_FAILED = 2;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const remedyOf = (refusal: ProviderRefusal): string => (refusal.status === 429 ? "Raise or reset the budget." : "Fix or replace the key.");
 const alertOf = (refusal: ProviderRefusal): string => `Safety, the namer and PRs comment triage are blocked: ${refusal.line}. ${remedyOf(refusal)}`;
-const answersAgainOf = (refusal: ProviderRefusal): string => `Safety is reviewing again: ${refusal.key === null ? "the model provider" : `key ${refusal.key}`} answers.`;
+const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
+const backOf = (down: Down, at: number): string => {
+	const who = down.refusal.key === null ? "The model provider" : `Model key ${down.refusal.key}`;
+	const minutes = String(Math.round((at - down.since) / MINUTE_MS));
+	return `${who} answers again (down ${clockOf(down.since)}–${clockOf(at)}, ${minutes} min). Safety is reviewing again; PRs reviewers and fixers are resuming.`;
+};
 
 export const createOutage = (options: OutageOptions) => {
 	let open: Open | null = null;
 	let route: RouteDown | null = null;
+	let back: RouteBack | null = null;
 	const notices: Notice[] = [];
 	let sending: Promise<void> = Promise.resolve();
 	const isoOf = (at: number): string => new Date(at).toISOString();
@@ -36,6 +45,13 @@ export const createOutage = (options: OutageOptions) => {
 		await tend.sessions.send({ id, to: "user", body, requestId, delivery: "queue", when: "now" }).catch((error: unknown) => {
 			options.report(`Safety could not mail the person: ${messageOf(error)}`);
 		});
+	};
+
+	const tell = (caller: string): void => {
+		if (route === null || route.down.told.has(caller)) return;
+		const { down } = route;
+		down.told.add(caller);
+		notices.push((tend) => mail(tend, caller, `${options.stationId}-route-${String(down.since)}-${caller}`, down.alert));
 	};
 
 	const unavailableOf = (outage: Open): Notice => async (tend) => {
@@ -64,18 +80,23 @@ export const createOutage = (options: OutageOptions) => {
 			open.caller = caller;
 		},
 		refused: (caller: string, refusal: ProviderRefusal): void => {
-			const nextProbeAt = options.clock.now() + options.probeEveryMs;
-			if (route !== null) {
-				route = { ...route, refusal, probe: null, nextProbeAt };
-				return;
+			const now = options.clock.now();
+			const nextProbeAt = now + options.probeEveryMs;
+			if (route !== null) route = { ...route, probe: null, nextProbeAt };
+			else if (back !== null && now - back.at < options.probeEveryMs) route = { down: back.down, probe: null, nextProbeAt };
+			else {
+				const alert = alertOf(refusal);
+				route = { down: { refusal, alert, since: now, told: new Set(), toldBack: new Set(), announced: false }, probe: null, nextProbeAt };
+				options.report(alert);
 			}
-			const alert = alertOf(refusal);
-			route = { refusal, alert, caller, probe: null, nextProbeAt };
-			options.report(alert);
-			notices.push((tend) => mail(tend, caller, `${options.stationId}-route-${String(options.clock.now())}`, alert));
+			route.down.refusal = refusal;
+			back = null;
+			tell(caller);
 		},
-		standing: (): string | null => (route === null ? null : `Safety is unavailable: ${route.refusal.line}.`),
-		alert: (): string | null => route?.alert ?? null,
+		turnedAway: (caller: string): void => { tell(caller); },
+		standing: (): string | null => (route === null ? null : `Safety is unavailable: ${route.down.refusal.line}.`),
+		alert: (): string | null => route?.down.alert ?? null,
+		back: (): string | null => (back !== null && options.clock.now() - back.at < BACK_SHOWN_MS ? back.line : null),
 		mayStart: (caller: string): boolean => route === null || route.probe === caller,
 		probe: (caller: string): boolean => {
 			if (route === null) return true;
@@ -90,8 +111,17 @@ export const createOutage = (options: OutageOptions) => {
 		},
 		reviewed: (caller: string | null): void => {
 			if (route !== null) {
-				const back = route;
-				notices.push((tend) => mail(tend, caller ?? back.caller, `${options.stationId}-route-back-${String(options.clock.now())}`, answersAgainOf(back.refusal)));
+				const { down } = route;
+				const at = options.clock.now();
+				const line = backOf(down, at);
+				if (!down.announced) options.report(line);
+				down.announced = true;
+				for (const session of down.told) {
+					if (down.toldBack.has(session)) continue;
+					down.toldBack.add(session);
+					notices.push((tend) => mail(tend, session, `${options.stationId}-route-back-${String(down.since)}-${session}`, line));
+				}
+				back = { down, at, line };
 				route = null;
 			}
 			if (open === null) return;

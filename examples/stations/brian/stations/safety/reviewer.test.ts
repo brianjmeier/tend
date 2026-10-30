@@ -1003,6 +1003,7 @@ describe("a model provider that refuses the reviewers' key", () => {
 	const BUDGET = piBudgetRefusal.transcript[0]!.item.parts[0]!.text;
 	const NAMED = "Safety is unavailable: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key.";
 	const C = "worker-c";
+	const BACK = "Model key brian-prs-automation-key answers again (down 00:00Z–00:00Z, 0 min). Safety is reviewing again; PRs reviewers and fixers are resuming.";
 	const capturedFailure = (text: string) => piBudgetRefusal.transcript.map((row, at) => at === 0 ? { item: { ...row.item, parts: [{ ...row.item.parts[0]!, text }] } } : row);
 
 	const refusing = () => {
@@ -1083,15 +1084,14 @@ describe("a model provider that refuses the reviewers' key", () => {
 		expect(made.reports.join("\n")).not.toContain("its last turn ended in an error");
 	});
 
-	test("queued calls while the key is refused raise exactly one alert, on the board and in one mail", async () => {
+	test("queued calls while the key is refused raise exactly one alert, on the board and once to each refused session", async () => {
 		const made = refusing();
 		await outageOpen(made);
 		for (const caller of [A, B, C, B, C]) await expect(made.review(caller)).rejects.toThrow(NAMED);
 		await made.reconcile();
 		await made.reviewer.flushOutage(made.tend);
-		expect(made.mailed).toHaveLength(1);
 		const alert = made.reviewer.alert();
-		expect(made.mailed[0]).toEqual({ id: A, to: "user", body: alert! });
+		expect(made.mailed).toEqual([A, B, C].map((id) => ({ id, to: "user", body: alert! })));
 		expect(alert).toBe("Safety, the namer and PRs comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.");
 		expect(made.filed).toEqual([]);
 	});
@@ -1114,7 +1114,7 @@ describe("a model provider that refuses the reviewers' key", () => {
 		await expect(made.review(C)).rejects.toThrow(NAMED);
 		expect(made.spawned).toHaveLength(2);
 		await made.reviewer.flushOutage(made.tend);
-		expect(made.mailed).toHaveLength(1);
+		expect(made.mailed.map((mail) => mail.id)).toEqual([A, B, C]);
 	});
 
 	test("a probe that is answered clears the alert, and the next queued call gets a real verdict", async () => {
@@ -1128,11 +1128,34 @@ describe("a model provider that refuses the reviewers' key", () => {
 		expect(await probe).toEqual({ allow: true, reason: "ok" });
 		await made.reviewer.flushOutage(made.tend);
 		expect(made.reviewer.alert()).toBeNull();
-		expect(made.mailed.map((mail) => mail.body)).toEqual([made.mailed[0]!.body, "Safety is reviewing again: key brian-prs-automation-key answers."]);
+		expect(made.mailed.map((mail) => [mail.id, mail.body])).toEqual([[A, made.mailed[0]!.body], [A, BACK]]);
+		expect(made.reviewer.back()).toBe(BACK);
 		const next = made.review(C);
 		await settle();
 		made.answer("reviewer-3", "chk-3", false, "Brian asked for a branch.");
 		expect(await next).toEqual({ allow: false, reason: "Brian asked for a branch." });
+	});
+
+	test("every session refused while the key was down hears once that it answers again, and a later review sends nothing more", async () => {
+		const made = refusing();
+		await outageOpen(made);
+		for (const caller of [B, C, B]) await expect(made.review(caller)).rejects.toThrow(NAMED);
+		await made.reviewer.flushOutage(made.tend);
+		made.mailed.length = 0;
+		made.advance(30 * MINUTE);
+		const probe = made.review(B);
+		await settle();
+		made.answer("reviewer-2", "chk-2");
+		await probe;
+		await made.reviewer.flushOutage(made.tend);
+		const back = "Model key brian-prs-automation-key answers again (down 00:00Z–00:30Z, 30 min). Safety is reviewing again; PRs reviewers and fixers are resuming.";
+		expect(made.mailed.map((mail) => [mail.id, mail.body])).toEqual([[A, back], [B, back], [C, back]]);
+		const next = made.review(C);
+		await settle();
+		made.answer("reviewer-3", "chk-3");
+		await next;
+		await made.reviewer.flushOutage(made.tend);
+		expect(made.mailed).toHaveLength(3);
 	});
 
 	for (const [name, text, reason] of [

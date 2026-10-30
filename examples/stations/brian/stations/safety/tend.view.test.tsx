@@ -27,6 +27,7 @@ const DRAW: SafetyDraw = {
 	],
 	rulesPath: "/Users/brian/.pi/agent/permissions.json",
 	alert: null,
+	back: null,
 };
 
 const runtime: TendViewRuntime = { station: { id: "safety", title: "Safety", updatedRevision: 0, draw: DRAW, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"], titleId: "safety-title", now: Date.parse("2026-10-09T12:05:00.000Z") };
@@ -51,6 +52,18 @@ describe("the Safety page", () => {
 		expect(mount({ ...DRAW, alert }).view.container.querySelector("[data-safety-page]")!.textContent).toStartWith(alert);
 		cleanup();
 		expect(mount(DRAW).view.container.textContent).not.toContain("are blocked");
+	});
+
+	test("the page says the key answers again after the outage, and only then", () => {
+		const back = "Model key brian-prs-automation-key answers again (down 21:48Z–00:00Z, 132 min). Safety is reviewing again; PRs reviewers and fixers are resuming.";
+		const alert = "Safety, the namer and PRs comment triage are blocked: the model provider answered 429 (budget exceeded) for key brian-prs-automation-key. Raise or reset the budget.";
+		const down = mount({ ...DRAW, alert }).view.container;
+		expect(down.querySelector("[data-safety-page]")!.textContent).toStartWith(alert);
+		expect(down.querySelector("[data-safety-back]")).toBeNull();
+		cleanup();
+		const after = mount({ ...DRAW, back }).view.container;
+		expect(after.querySelector("[data-safety-back]")!.textContent).toBe(back);
+		expect(after.textContent).not.toContain("are blocked");
 	});
 
 	test("lists what was refused with who, the call and the reason; a checker that could not answer says so", () => {

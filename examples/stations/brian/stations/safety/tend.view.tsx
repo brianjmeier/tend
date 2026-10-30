@@ -111,6 +111,7 @@ export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) 
 			<AddRule dispatch={dispatch} />
 			<div data-safety-page="" className="flex flex-col gap-4 px-2 pb-2 pt-[2px] phone:px-0">
 				{draw.alert === null ? null : <Banner tone="lost">{draw.alert}</Banner>}
+				{draw.back === null ? null : <p data-safety-back="" className="m-0 px-3 text-meta text-muted">{draw.back}</p>}
 				{refused.some((check) => check.verdict === "unavailable") ? <Banner tone="warn">The checker could not answer some calls, so they were refused. Rules still decide the calls they match.</Banner> : null}
 				<div data-plate="refused">
 					<Plate label="Refused" count={refused.length} />
