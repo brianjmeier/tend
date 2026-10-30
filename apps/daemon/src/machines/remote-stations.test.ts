@@ -1915,6 +1915,9 @@ const fakeWorld = (
     activateRefusal?: (stationId: unknown) => Error | null
     snapshot?: WireSnapshot
     opensStreams?: true
+    daemonInstance?: () => string
+    onDeploy?: () => void
+    sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>
   },
 ) => {
   let instant = 0
@@ -1971,7 +1974,7 @@ const fakeWorld = (
       }
       if (options?.opensStreams === true) {
         streamOpens += 1
-        onOpen({ daemonInstanceId: `daemon-${streamOpens}`, streamId: `stream-${streamOpens}` })
+        onOpen({ daemonInstanceId: options.daemonInstance?.() ?? `daemon-${streamOpens}`, streamId: `stream-${streamOpens}` })
         for (const waiter of openWaiters.filter((entry) => entry.opens <= streamOpens)) {
           openWaiters.splice(openWaiters.indexOf(waiter), 1)
           waiter.resolve()
@@ -2004,6 +2007,7 @@ const fakeWorld = (
     id: "brian@dev.internal",
     label: "dev-brian",
     deployDaemon: async (converging) => {
+      options?.onDeploy?.()
       if (options?.update !== undefined) {
         converging(options.update.convergence)
         await options.update.landed
@@ -2022,9 +2026,10 @@ const fakeWorld = (
     gateway,
     merger,
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
-    sleep: async () => {},
+    sleep: options?.sleep ?? (async () => {}),
   })
-  return { calls, deadlines, coordinator, merger, logged, streamOpened, reconnect }
+  const dropOnly = (): void => { dropStream?.() }
+  return { calls, deadlines, coordinator, merger, logged, streamOpened, reconnect, dropOnly }
 }
 
 test("a source transfer rides the upload deadline, not the control-command budget", async () => {
@@ -2094,6 +2099,54 @@ test("a machine that reconnects has its unchanged station activated again once, 
   await world.coordinator.syncStation(workersInput)
   await world.coordinator.syncStation(workersInput)
   expect(world.calls.map((call) => call.name)).toEqual(["host.activate"])
+  await world.coordinator.stop()
+})
+
+test("a stream that redials the same daemon leaves its unchanged stations alone", async () => {
+  const world = fakeWorld([null], { opensStreams: true, daemonInstance: () => "daemon" })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  world.logged.length = 0
+
+  await world.reconnect()
+  await world.coordinator.syncStation(workersInput)
+  expect(world.calls).toEqual([])
+  expect(world.logged).toEqual([])
+  await world.coordinator.stop()
+})
+
+test("a pass that lands while the stream is redialing leaves its unchanged stations alone", async () => {
+  const redialing = Promise.withResolvers<void>()
+  let pauses = 0
+  const world = fakeWorld([null], { opensStreams: true, daemonInstance: () => "daemon", sleep: async (_milliseconds, signal) => { pauses += 1; await Promise.race([redialing.promise, new Promise((resolve) => signal?.addEventListener("abort", resolve, { once: true }))]) } })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  world.logged.length = 0
+
+  world.dropOnly()
+  for (let turn = 0; pauses === 0 && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(pauses).toBe(1)
+  await world.coordinator.syncStation(workersInput)
+  expect(world.calls).toEqual([])
+  expect(world.logged).toEqual([])
+  redialing.resolve()
+  await world.coordinator.stop()
+})
+
+test("a station whose version changed after its stream redialed syncs over the link it already holds", async () => {
+  let deployments = 0
+  const world = fakeWorld([null, null], { opensStreams: true, daemonInstance: () => "daemon", onDeploy: () => { deployments += 1 } })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  await world.reconnect()
+  world.calls.length = 0
+  await world.coordinator.syncStation({ ...workersInput, fingerprint: "fp-2" })
+  expect(world.calls.map((call) => call.name)).toEqual(["host.sync", "host.sync", "host.activate"])
+  expect(deployments).toBe(1)
   await world.coordinator.stop()
 })
 

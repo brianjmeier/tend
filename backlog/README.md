@@ -442,6 +442,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-287 — A spent account is tried again automatically, not only when a ladder names a probe or Brian presses Try it now](upkeep/issues/287-a-spent-account-is-tried-again-automatically.md) | bug | done |
 | [UPK-288 — Any agent can close a stale or already-answered question, and questions of archived sessions close themselves](upkeep/issues/288-any-agent-closes-a-stale-question-and-archived-asks-close.md) | bug | done |
 | [UPK-289 — Follow-ups of a follow-up-built PR wait for Brian's spec; only first-generation quick wins build at once](upkeep/issues/289-followups-of-a-followup-wait-for-brians-spec.md) | bug | done |
+| [UPK-290 — The devbox stays connected when busy: one missed probe no longer redials, a reconnect doesn't re-sync unchanged stations, and the hot polling is cut](upkeep/issues/290-a-busy-devbox-stays-connected-and-a-redial-resyncs-nothing.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

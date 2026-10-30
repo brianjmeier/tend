@@ -34,9 +34,13 @@ const createRequest = (): Request => {
   }
 }
 
+const PROBE_MISSES_TO_REDIAL = 3
+const PROBE_SPACING_MS = 15_000
+
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
   linkGeneration(): number
+  daemonInstance(): string | undefined
   connect(): Promise<DaemonChannelClient | undefined>
   updatingTo(): string | null
   probe(): void
@@ -66,6 +70,12 @@ export const createRemoteMachineSupervisor = (options: {
   readonly onLinkUp?: () => void
 }): RemoteMachineSupervisor => {
   const now = options.now ?? Date.now
+  const probeWait = options.wait ?? ((milliseconds: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+    const sleeping = options.runtime.runFork(Effect.sleep(milliseconds))
+    const interrupt = () => { void sleeping.interrupt().catch((error: unknown) => report(`[tend] the link probe pause of machine ${options.machine.id} did not stop:`, error)) }
+    signal.addEventListener("abort", interrupt, { once: true })
+    sleeping.fiber.addObserver(() => { signal.removeEventListener("abort", interrupt); resolve() })
+  }))
   const graceMs = options.graceMs ?? RECONNECT_GRACE_MS
   const report = reporterOf(options.report)
   const requests = options.runtime.runSync(Queue.sliding<Request>(1))
@@ -82,6 +92,7 @@ export const createRemoteMachineSupervisor = (options: {
   let abortWait: (() => void) | undefined
   let failedOpens = 0
   let linkGeneration = 0
+  let daemonInstance: string | undefined
   const backoff = convergenceBackoff()
   let stopped = false
   let stopping: Promise<void> | undefined
@@ -266,6 +277,7 @@ export const createRemoteMachineSupervisor = (options: {
         if (stopped || signal.aborted) return
         opened = true
         linkGeneration += 1
+        daemonInstance = daemonInstanceId
         failedOpens = 0
         backoff.reset()
         publisher = options.snapshots.beginStream(daemonInstanceId, streamId)
@@ -308,12 +320,19 @@ export const createRemoteMachineSupervisor = (options: {
     const controller = new AbortController()
     probing = controller
     probedAt = now()
-    void client.ping({ signal: controller.signal }).catch(() => false).then((answered) => {
-      probing = undefined
-      if (answered || controller.signal.aborted || stopped || adoptedClient !== client || abortStream !== closeStream) return
-      report(`[tend] machine ${options.machine.id} did not answer a link probe after a request failed; redialing its snapshot stream.`)
+    const current = () => !controller.signal.aborted && !stopped && adoptedClient === client && abortStream === closeStream
+    void (async () => {
+      for (let missed = 1; ; missed += 1) {
+        if (await client.ping({ signal: controller.signal }).catch(() => false) || !current()) return
+        if (missed >= PROBE_MISSES_TO_REDIAL) break
+        await probeWait(PROBE_SPACING_MS, controller.signal)
+        if (!current()) return
+      }
+      report(`[tend] machine ${options.machine.id} did not answer ${PROBE_MISSES_TO_REDIAL} link probes over ${(PROBE_MISSES_TO_REDIAL - 1) * PROBE_SPACING_MS} ms after a request failed; redialing its snapshot stream.`)
       closeStream()
-    })
+    })().catch((error: unknown) => {
+      if (!controller.signal.aborted) report(`[tend] the link probe of machine ${options.machine.id} failed:`, error)
+    }).finally(() => { if (probing === controller) probing = undefined })
   }
 
   const closeAdmission = () => {
@@ -373,6 +392,7 @@ export const createRemoteMachineSupervisor = (options: {
   return {
     currentClient: () => disconnectedSince === undefined ? adoptedClient : undefined,
     linkGeneration: () => linkGeneration,
+    daemonInstance: () => daemonInstance,
     connect: () => {
       if (stopped) return Promise.resolve(undefined)
       if (adoptedClient !== undefined) return Promise.resolve(adoptedClient)

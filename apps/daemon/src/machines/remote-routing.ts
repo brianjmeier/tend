@@ -534,7 +534,7 @@ export const createRemoteProcedureRouter = (options: {
       const target =
         execution?.caller?.kind === "agent"
           ? undefined
-          : await clientForSession(input, name === "sessions.recall" ? "when-unknown" : "always")
+          : await clientForSession(input, name === "sessions.recall" || name === "sessions.agentInfo" ? "when-unknown" : "always")
       const deadlineMs = forwardDeadlineOf(name, input)
       return machineForTarget(target).invoke({
         name,

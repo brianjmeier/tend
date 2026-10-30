@@ -1565,6 +1565,7 @@ test("a landed update waits for the new remote's first snapshot before it reads 
 })
 
 test("a probe during an update keeps the updating words, and a probe the link does not answer after the update reads reconnecting", async () => {
+  const waits = controlledWait()
   const client = streamingClient()
   const deploying = Promise.withResolvers<void>()
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
@@ -1579,6 +1580,7 @@ test("a probe during an update keeps the updating words, and a probe the link do
     },
     snapshots,
     prepareSnapshot: async () => {},
+    wait: waits.wait,
   })
 
   const connected = supervisor.connect()
@@ -1589,6 +1591,10 @@ test("a probe during an update keeps the updating words, and a probe the link do
   await connected
   await waitFor(() => snapshots.connectionState().kind === "connected")
   supervisor.probe()
+  await waitFor(() => waits.waits.length === 1)
+  waits.waits[0]!.release()
+  await waitFor(() => waits.waits.length === 2)
+  waits.waits[1]!.release()
   await waitFor(() => snapshots.connectionState().kind === "reconnecting")
   await supervisor.stop()
 })
@@ -1668,7 +1674,7 @@ test("a request that times out while the snapshot stream is open leaves the mach
   await supervisor.stop()
 })
 
-test("a probe the link does not answer closes and redials the snapshot stream, which reads reconnecting and then connected", async () => {
+test("pings the link misses across a window longer than a request deadline close and redial the snapshot stream, which reads reconnecting and then connected", async () => {
   const waits = controlledWait()
   let pings = 0
   const { client, reads } = pingingClient(async () => { pings += 1; return false })
@@ -1685,12 +1691,47 @@ test("a probe the link does not answer closes and redials the snapshot stream, w
   await waitFor(() => snapshots.connectionState().kind === "connected")
   const generation = supervisor.linkGeneration()
   supervisor.probe()
+  await waitFor(() => waits.waits.length === 1)
+  expect(waits.waits[0]!.milliseconds).toBe(15_000)
+  waits.waits[0]!.release()
+  await waitFor(() => waits.waits.length === 2)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  waits.waits[1]!.release()
   await waitFor(() => snapshots.connectionState().kind === "reconnecting")
+  await waitFor(() => waits.waits.length === 3)
+  waits.waits[2]!.release()
+  await waitFor(() => reads() === 2 && snapshots.connectionState().kind === "connected")
+  expect(pings).toBe(3)
+  expect(supervisor.linkGeneration()).toBe(generation + 1)
+  await supervisor.stop()
+})
+
+test("a request deadline followed by one missed ping and a ping that answers within the window keeps the stream open", async () => {
+  const waits = controlledWait()
+  const answers = [false, true]
+  let pings = 0
+  const { client, reads } = pingingClient(async () => answers[pings++] ?? true)
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const states: string[] = []
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
+    snapshots: { ...snapshots, setState: (state) => { states.push(typeof state === "string" ? state : state.kind); snapshots.setState(state) } },
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await supervisor.connect()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  const generation = supervisor.linkGeneration()
+  await client.rpc("host.sync", {}).catch(() => supervisor.probe())
   await waitFor(() => waits.waits.length === 1)
   waits.waits[0]!.release()
-  await waitFor(() => reads() === 2 && snapshots.connectionState().kind === "connected")
-  expect(pings).toBe(1)
-  expect(supervisor.linkGeneration()).toBe(generation + 1)
+  await waitFor(() => pings === 2)
+  await Bun.sleep(0)
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  expect(states).not.toContain("reconnecting")
+  expect(supervisor.linkGeneration()).toBe(generation)
+  expect(reads()).toBe(1)
   await supervisor.stop()
 })
 

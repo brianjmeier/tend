@@ -1010,6 +1010,14 @@ test("a stop for a remote session it already knows goes to its machine at once, 
   stalled.resolve({ sessions: [] })
 })
 
+test("a session's agent info, polled while its surface is open, asks no machine for its archive when the session is live on one", async () => {
+  const { remoteCalls, routed } = world({ remoteRpc: async name => name === "sessions.archived" ? { sessions: [] } : { remote: name } })
+  for (let poll = 0; poll < 3; poll += 1) {
+    expect(await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" }, { caller: { kind: "user" } })).toEqual({ remote: "sessions.agentInfo" })
+  }
+  expect(remoteCalls.map(({ name }) => name)).toEqual(["sessions.agentInfo", "sessions.agentInfo", "sessions.agentInfo"])
+})
+
 test("board.patch follows the session it names; an agent's own is always local", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const ops = [{ op: "clear" }]
