@@ -202,7 +202,7 @@ pub trait McpTools: Send + Sync {
 /// A verb the runtime hands on to the module that owns it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Verb {
-    HandOff { to: RoleName, work: Work },
+    HandOff { garden: GardenId, to: RoleName, work: Work },
     Start { scarf: ScarfId, brief: Brief },
     Ask(Ask),
     Withdraw { ask: AskId, why: String },

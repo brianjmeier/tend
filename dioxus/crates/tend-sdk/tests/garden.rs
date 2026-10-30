@@ -86,13 +86,13 @@ fn wearing_a_scarf_the_garden_lacks_is_refused_with_the_closest_names() {
 #[tokio::test]
 async fn every_brief_a_scarf_sends_is_rendered_as_its_receiver_reads_it() {
     let garden = two_scarves();
-    garden.bind("helper".parse().unwrap(), scarf("helper"));
     let planner = garden.wear(&scarf("planner")).unwrap();
+    garden.bind(planner.caller().garden.clone(), "helper".parse().unwrap(), scarf("helper"));
 
     planner.start(&scarf("helper"), Brief::new("Read the hour with hours.now, then say it.")).await;
     planner.start(&scarf("helper"), Brief::new("Write it down with `notes.add`.")).await;
     let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
-    planner.hand_off("helper".parse().unwrap(), work).await;
+    planner.hand_off(planner.caller().garden.clone(), "helper".parse().unwrap(), work).await;
 
     let rendered = garden.record().briefs;
     let expected = ["Read the hour with hours.now, then say it.", "Write it down with `notes.add`.", "Say the hour."];
@@ -103,12 +103,12 @@ async fn every_brief_a_scarf_sends_is_rendered_as_its_receiver_reads_it() {
 #[tokio::test]
 async fn a_start_or_hand_off_whose_brief_names_a_tool_the_receiver_does_not_pick_is_refused() {
     let garden = two_scarves();
-    garden.bind("helper".parse().unwrap(), scarf("helper"));
     let planner = garden.wear(&scarf("planner")).unwrap();
+    garden.bind(planner.caller().garden.clone(), "helper".parse().unwrap(), scarf("helper"));
 
     let started = planner.start(&scarf("helper"), Brief::new("Then add a note with notes.add.")).await;
     let work = Work { title: "Notes".to_owned(), brief: Brief::new("Use `notes.add` for each hour.") };
-    let handed = planner.hand_off("helper".parse().unwrap(), work).await;
+    let handed = planner.hand_off(planner.caller().garden.clone(), "helper".parse().unwrap(), work).await;
 
     assert_eq!(kind(&started), Some(&RefusalKind::Invalid));
     assert_eq!(kind(&handed), Some(&RefusalKind::Invalid));
@@ -158,7 +158,7 @@ async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
     let planner = garden.wear(&scarf("planner")).unwrap();
 
     let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
-    let answer = planner.hand_off("helper".parse().unwrap(), work).await;
+    let answer = planner.hand_off(planner.caller().garden.clone(), "helper".parse().unwrap(), work).await;
 
     assert!(matches!(answer, Answer::Queued(Condition { .. })));
     assert!(garden.record().hand_offs.is_empty());
@@ -168,14 +168,32 @@ async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
 async fn a_hand_off_to_a_held_role_is_recorded_with_who_handed_it() {
     let garden = two_scarves();
     let role: RoleName = "helper".parse().unwrap();
-    garden.bind(role.clone(), scarf("helper"));
     let planner = garden.wear(&scarf("planner")).unwrap();
+    let here = planner.caller().garden.clone();
+    garden.bind(here.clone(), role.clone(), scarf("helper"));
 
     let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
-    let answer = planner.hand_off(role.clone(), work.clone()).await;
+    let answer = planner.hand_off(here.clone(), role.clone(), work.clone()).await;
 
     assert!(matches!(answer, Answer::Done(_)));
-    assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), to: role, work }]);
+    assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), garden: here, to: role, work }]);
+}
+
+#[tokio::test]
+async fn a_hand_off_reaches_the_role_as_the_garden_it_names_binds_it_not_the_callers() {
+    let garden = two_scarves();
+    let role: RoleName = "helper".parse().unwrap();
+    let shop: GardenId = "shop".parse().unwrap();
+    garden.bind(shop.clone(), role.clone(), scarf("helper"));
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+
+    let at_home = planner.hand_off(planner.caller().garden.clone(), role.clone(), work.clone()).await;
+    let in_shop = planner.hand_off(shop.clone(), role.clone(), work.clone()).await;
+
+    assert!(matches!(at_home, Answer::Queued(_)), "the role is held only in shop: {at_home:?}");
+    assert!(matches!(in_shop, Answer::Done(_)), "{in_shop:?}");
+    assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), garden: shop, to: role, work }]);
 }
 
 /// The ask `id`, raised by the session `by` acts for.

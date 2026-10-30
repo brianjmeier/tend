@@ -11,9 +11,9 @@ use serde_json::Value;
 use tend_repo::RepoFault;
 use tend_sdk::world::{Push, World};
 use tend_sdk::{
-    Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec, Outcome,
-    Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId, Verb,
-    Verdict, View, Work, run_tool,
+    Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec,
+    Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SessionRef, SettingId, SettingValue, Store, StoreFault, ToolId,
+    Verb, Verdict, View, Work, run_tool,
 };
 
 use crate::checker::Checks;
@@ -179,8 +179,8 @@ impl Host for RunHost {
         self.stepped(format!("calling {tool}"), self.inner.call(cx.caller().clone(), tool, input))
     }
 
-    fn hand_off<'a>(&'a self, cx: &'a Cx, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {
-        self.hand_on(cx, format!("handing work to {to}"), Verb::HandOff { to, work })
+    fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {
+        self.hand_on(cx, format!("handing work to {to} in {garden}"), Verb::HandOff { garden, to, work })
     }
 
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {

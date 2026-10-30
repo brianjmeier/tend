@@ -49,7 +49,7 @@ pub struct SettingValue {
 /// is handed the `Cx` it was called from.
 pub trait Host: Send + Sync {
     fn call<'a>(&'a self, cx: &'a Cx, tool: &'a ToolId, input: Value) -> BoxFuture<'a, Answer>;
-    fn hand_off<'a>(&'a self, cx: &'a Cx, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
+    fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer>;
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer>;
     fn ask<'a>(&'a self, cx: &'a Cx, ask: Ask) -> BoxFuture<'a, Answer>;
     fn withdraw<'a>(&'a self, cx: &'a Cx, ask: &'a AskId, why: String) -> BoxFuture<'a, Answer>;
@@ -150,8 +150,10 @@ impl Cx {
         self.act(|host| host.call(self, tool, input)).await
     }
 
-    pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer {
-        self.act(|host| host.hand_off(self, to, work)).await
+    /// Hands `work` to whoever holds the role `to` in `garden`, as that garden binds it: the
+    /// caller's own, or another one a Home code Tendy hands work across to.
+    pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer {
+        self.act(|host| host.hand_off(self, garden, to, work)).await
     }
 
     pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer {

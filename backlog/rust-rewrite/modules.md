@@ -588,7 +588,7 @@ pub struct Scarf { pub id: ScarfId, pub code_only: bool, pub tools: Vec<ToolId>,
 pub trait Tool: Send + Sync { fn id(&self) -> ToolId; fn input(&self) -> Schema; fn call<'a>(&'a self, cx: &'a Cx, input: Value) -> BoxFuture<'a, Answer>; }
 pub trait Rule: Send + Sync { fn id(&self) -> RuleId; fn wakes_on(&self) -> &[EventKind]; fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome>; }
 pub enum Outcome { Settled, Parked(Condition), Failed(Refusal) }   impl From<Answer> for Outcome   // Done settles, Queued parks on its condition, Refused fails (KI-15)
-impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, to: RoleName, work: Work) -> Answer;
+impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub async fn hand_off(&self, garden: GardenId, to: RoleName, work: Work) -> Answer;   // to whoever holds `to` in `garden` (D20 resolves it there): the caller's own, or another a Home code Tendy hands work across to
           pub async fn start(&self, scarf: &ScarfId, brief: Brief) -> Answer; pub async fn ask(&self, ask: Ask) -> Answer; pub async fn draw(&self, region: RegionId, view: View) -> Answer;
           pub async fn withdraw(&self, ask: &AskId, why: String) -> Answer;   // the raiser withdraws an ask it no longer needs, saying why (UPK-194): another's is refused `Denied`, an answered or withdrawn one `Gone`
           pub async fn mail(&self, to: SessionId, body: String) -> Answer;   // to a session in any garden, waking it if it rests (D26 delivers); mail names only a session (KI-A)
@@ -615,7 +615,7 @@ pub enum Judgment { Verdict(Verdict), Pending { why: String } }   impl From<Verd
 pub struct Admitted { pub caller: Caller }   // the caller as owner state has it now, read on this call, never the call's own copy (KI-4); D3 builds the gated call and the tool's Cx from it
 pub trait Checker: Send + Sync { fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict>; }   // the gate asks the scarf that answers its judge event
 pub trait McpTools: Send + Sync { fn list(&self, caller: &SessionId) -> ToolListing; fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer>; }
-pub enum Verb { HandOff { to: RoleName, work: Work }, Start { scarf: ScarfId, brief: Brief }, Ask(Ask), Withdraw { ask: AskId, why: String }, Mail { to: SessionId, body: String }, Draw { region: RegionId, view: View }, Monitor(MonitorSpec) }
+pub enum Verb { HandOff { garden: GardenId, to: RoleName, work: Work }, Start { scarf: ScarfId, brief: Brief }, Ask(Ask), Withdraw { ask: AskId, why: String }, Mail { to: SessionId, body: String }, Draw { region: RegionId, view: View }, Monitor(MonitorSpec) }
 pub trait Verbs: Send + Sync { fn act<'a>(&'a self, caller: &'a Caller, verb: Verb) -> BoxFuture<'a, Answer>; }   // the verbs other modules own; D3 hands each on with its caller as owner state has it (KI-4)
 ```
 
@@ -1585,7 +1585,7 @@ pub fn reach_held(caller: &SessionId, held: &Held, owners: &OwnerState) -> Resul
 
 #### D20 `gardens` · core · M · wave 3
 
-Gardens: create, goal, end condition, delete (which ends its sessions), Home with shared scarves, which scarves a garden picks, hand-off to a role resolved by the garden's rule, the standing Errands garden.
+Gardens: create, goal, end condition, delete (which ends its sessions), Home with shared scarves, which scarves a garden picks, hand-off to a role resolved by the rule of the garden the hand-off names (C5's `Verb::HandOff { garden, .. }`), the standing Errands garden.
 
 ```rust
 pub struct Gardens; impl Gardens { pub fn create(&self, g: NewGarden) -> Answer; pub fn end(&self, g: &GardenId, why: EndReason) -> Answer; pub fn resolve(&self, g: &GardenId, role: &RoleName) -> Resolved<SessionId>; }

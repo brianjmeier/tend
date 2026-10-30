@@ -39,6 +39,7 @@ pub struct Drawn {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandedOff {
     pub by: Hand,
+    pub garden: GardenId,
     pub to: RoleName,
     pub work: Work,
 }
@@ -98,7 +99,8 @@ struct Grounds {
 
 #[derive(Default)]
 struct State {
-    roles: BTreeMap<RoleName, ScarfId>,
+    /// The scarf that holds each role, by the garden that binds it.
+    roles: BTreeMap<GardenId, BTreeMap<RoleName, ScarfId>>,
     chosen: BTreeMap<SettingId, Value>,
     stores: BTreeMap<String, Arc<MemStore>>,
     /// The checks a judge event asked about and no verdict has settled.
@@ -164,9 +166,10 @@ impl Garden {
         outcomes
     }
 
-    /// Lets `scarf` hold `role`, so a hand-off to the role reaches a Tendy wearing it.
-    pub fn bind(&self, role: RoleName, scarf: ScarfId) {
-        lock(&self.grounds.state).roles.insert(role, scarf);
+    /// Lets `scarf` hold `role` in `garden`, so a hand-off to the role there reaches a Tendy
+    /// wearing it.
+    pub fn bind(&self, garden: GardenId, role: RoleName, scarf: ScarfId) {
+        lock(&self.grounds.state).roles.entry(garden).or_default().insert(role, scarf);
     }
 
     /// The person's choice for a setting.
@@ -241,15 +244,15 @@ impl Grounds {
         }
     }
 
-    fn hand_off_now(&self, cx: &Cx, to: RoleName, work: Work) -> Answer {
-        let Some(holder) = lock(&self.state).roles.get(&to).cloned() else {
-            return Answer::Queued(Condition { waits_for: format!("someone to hold the {to} role") });
+    fn hand_off_now(&self, cx: &Cx, garden: GardenId, to: RoleName, work: Work) -> Answer {
+        let Some(holder) = lock(&self.state).roles.get(&garden).and_then(|bound| bound.get(&to)).cloned() else {
+            return Answer::Queued(Condition { waits_for: format!("someone to hold the {to} role in {garden}") });
         };
         if let Err(refusal) = self.brief(&holder, &work.brief) {
             return Answer::Refused(refusal);
         }
         let done = Done::new("handedTo", to.as_str());
-        lock(&self.state).record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), to, work });
+        lock(&self.state).record.hand_offs.push(HandedOff { by: cx.caller().who.clone(), garden, to, work });
         Answer::Done(done)
     }
 
@@ -288,8 +291,8 @@ impl Host for Grounds {
         .boxed()
     }
 
-    fn hand_off<'a>(&'a self, cx: &'a Cx, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {
-        ready(self.hand_off_now(cx, to, work)).boxed()
+    fn hand_off<'a>(&'a self, cx: &'a Cx, garden: GardenId, to: RoleName, work: Work) -> BoxFuture<'a, Answer> {
+        ready(self.hand_off_now(cx, garden, to, work)).boxed()
     }
 
     fn start<'a>(&'a self, cx: &'a Cx, scarf: &'a ScarfId, brief: Brief) -> BoxFuture<'a, Answer> {

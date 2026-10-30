@@ -119,7 +119,7 @@ fn hand_offs_starts_asks_withdrawals_mail_draws_and_monitors_go_to_the_verbs_as_
     let acts = fixture::tool("acts", |cx, _| {
         async move {
             let answers = [
-                cx.hand_off(id("reviewer"), work()).await,
+                cx.hand_off(id("shop"), id("reviewer"), work()).await,
                 cx.start(&id("scribe"), Brief::new("Write it down.")).await,
                 cx.ask(ask(cx)).await,
                 cx.withdraw(&id("ask-1"), "The hour passed.".to_owned()).await,
@@ -138,7 +138,7 @@ fn hand_offs_starts_asks_withdrawals_mail_draws_and_monitors_go_to_the_verbs_as_
 
     assert_eq!(answer, done("answers", json!(7)), "a verb's answer did not come back as the verbs gave it");
     let verbs = [
-        Verb::HandOff { to: id("reviewer"), work: work() },
+        Verb::HandOff { garden: id("shop"), to: id("reviewer"), work: work() },
         Verb::Start { scarf: id("scribe"), brief: Brief::new("Write it down.") },
         Verb::Ask(ask(&bed.runtime.cx(caller("s-1", "builder")))),
         Verb::Withdraw { ask: id("ask-1"), why: "The hour passed.".to_owned() },
