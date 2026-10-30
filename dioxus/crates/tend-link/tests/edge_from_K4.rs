@@ -12,7 +12,9 @@ use std::time::Duration;
 use futures::FutureExt;
 use futures::stream::{self, BoxStream, StreamExt};
 use serde_json::{Value, json};
-use tend_link::{BoxFuture, Bytes, Channel, FakePipe, FarEnds, Frame, Lane, Link, LinkFault, MachineId, Outgoing, Request, Revision, Served, World, serve};
+use tend_link::{
+    BoxFuture, Bytes, Channel, FakePipe, FarEnds, Frame, Lane, Link, LinkCredential, LinkFault, MachineId, Outgoing, Request, Revision, Served, World, serve,
+};
 use tend_wire::next::{Hand, LinkState, MachineReason};
 use tend_world::{FakeWorld, ManualClock};
 
@@ -289,4 +291,98 @@ async fn stopping_the_far_end_lets_go_of_every_connection_p7_handed_it() {
     let after = settle(&fw.clock, Duration::from_secs(40), link.request(&Hand::Tend, ask("after"))).await;
 
     assert_eq!(machine.runs.load(Ordering::SeqCst), 1, "a stopped far end still ran a call: {after:?}");
+}
+
+// P7 -> D10, the credential (K9's ledger, 1101eabf7): P7's far side is
+// `ends(w, at, move |said| credential.proves(said))`, where `said` is the line a lane sends after its
+// name, without its newline, of at most P7's `CREDENTIAL_MOST` (256) bytes; the near side is
+// `SshConfig { credential: credential.line().to_owned(), .. }`, refused by P7 when it is empty, longer
+// than that, or holds a newline.
+
+/// P7's `CREDENTIAL_MOST`: the longest credential line a lane carries.
+const P7_CREDENTIAL_MOST: usize = 256;
+
+#[test]
+fn the_line_p7_carries_is_one_line_p7_accepts_and_proves_the_link_back_at_p7s_far_side() {
+    let fw = World::fake();
+    let credential = LinkCredential::mint(&fw.world);
+    let line = credential.line();
+
+    assert!(!line.is_empty() && line.len() <= P7_CREDENTIAL_MOST, "{} bytes", line.len());
+    assert!(!line.contains('\n') && !line.contains('\r'), "one line, as P7 sends it");
+    assert!(credential.proves(line.as_bytes()));
+}
+
+#[test]
+fn p7s_far_side_admits_only_the_whole_line_never_a_part_a_longer_one_or_another_links() {
+    let fw = World::fake();
+    let credential = LinkCredential::mint(&fw.world);
+    let other = LinkCredential::mint(&fw.world);
+    let line = credential.line().as_bytes();
+
+    assert!(!credential.proves(b""));
+    assert!(!credential.proves(&line[..line.len() - 1]));
+    assert!(!credential.proves(&[line, b"\n"].concat()));
+    assert!(!credential.proves(&[line, b"0"].concat()));
+    assert!(!credential.proves(other.line().as_bytes()), "each start draws its own credential");
+}
+
+#[test]
+fn a_credential_held_for_p7s_check_never_shows_its_line_in_debug_output() {
+    let fw = World::fake();
+    let credential = LinkCredential::mint(&fw.world);
+    let held = credential.clone();
+
+    assert!(held.proves(credential.line().as_bytes()), "the copy P7's check holds is the same credential");
+    assert!(!format!("{held:?}").contains(credential.line()));
+}
+
+/// Remembers which machine's hand every call reached the verb as.
+#[derive(Default)]
+struct Hands(Mutex<Vec<(Hand, String)>>);
+
+impl Served for Hands {
+    fn call(&self, by: Hand, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+        self.0.lock().unwrap().push((by, r.procedure.clone()));
+        let ran = r.procedure;
+        async move { Ok(json!({ "ran": ran })) }.boxed()
+    }
+
+    fn frames(&self, _from: Revision) -> BoxStream<'static, Frame> {
+        stream::pending().boxed()
+    }
+}
+
+#[tokio::test]
+async fn a_call_over_the_lanes_p7_hands_one_serve_reaches_the_verb_as_the_machine_that_serve_was_told() {
+    let fw = World::fake();
+    let pipe = FakePipe::default();
+    let hands = Arc::new(Hands::default());
+    tokio::spawn(serve(pipe.serve(&devbox()), laptop(), hands.clone()));
+    let link = Link::start(devbox(), Arc::new(pipe.clone()), fw.world.clone());
+
+    settle(&fw.clock, Duration::from_secs(5), link.request(&Hand::Tend, ask("sessions.list"))).await.unwrap();
+
+    assert_eq!(*hands.0.lock().unwrap(), [(Hand::Machine("laptop".to_owned()), "sessions.list".to_owned())]);
+}
+
+#[tokio::test]
+async fn two_links_into_one_far_daemon_each_run_their_own_calls_under_their_own_machines_hand() {
+    let mac = MachineId::parse("mac-mini").unwrap();
+    let fw = World::fake();
+    let (from_laptop, from_mac) = (FakePipe::default(), FakePipe::default());
+    let hands = Arc::new(Hands::default());
+    tokio::spawn(serve(from_laptop.serve(&devbox()), laptop(), hands.clone()));
+    tokio::spawn(serve(from_mac.serve(&devbox()), mac.clone(), hands.clone()));
+    let laptops = Link::start(devbox(), Arc::new(from_laptop.clone()), fw.world.clone());
+    let macs = Link::start(devbox(), Arc::new(from_mac.clone()), fw.world.clone());
+
+    let first = settle(&fw.clock, Duration::from_secs(5), laptops.request(&Hand::Tend, ask("from.laptop"))).await.unwrap();
+    let second = settle(&fw.clock, Duration::from_secs(5), macs.request(&Hand::Tend, ask("from.mac"))).await.unwrap();
+
+    assert_eq!([&first["ran"], &second["ran"]], [&json!("from.laptop"), &json!("from.mac")], "a call id counts once per link, never across links");
+    assert_eq!(
+        *hands.0.lock().unwrap(),
+        [(Hand::Machine("laptop".to_owned()), "from.laptop".to_owned()), (Hand::Machine(mac.as_str().to_owned()), "from.mac".to_owned())]
+    );
 }
