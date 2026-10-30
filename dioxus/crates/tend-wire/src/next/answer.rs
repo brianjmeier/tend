@@ -17,6 +17,17 @@ pub enum Answer {
     Refused(Refusal),
 }
 
+impl Answer {
+    /// What a done answer says, else the answer whole: a typed wrapper hands a queued or refused call
+    /// back as it came, so its rule ends parked on a queued one, never failed (KI-15).
+    pub fn into_done(self) -> Result<Done, Answer> {
+        match self {
+            Answer::Done(done) => Ok(done),
+            answer => Err(answer),
+        }
+    }
+}
+
 /// A success, as the named fields that say what happened. There is no unit-like success (KI-3):
 /// a `Done` holds at least one field, so one that says nothing can neither be built nor decoded.
 #[derive(Debug, Clone, PartialEq, Serialize)]

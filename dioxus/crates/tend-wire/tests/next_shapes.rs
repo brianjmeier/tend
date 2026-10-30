@@ -9,8 +9,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tend_wire::next::{
-    Answer, Answered, Ask, At, CodeTendy, Control, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason, ModelChoice,
-    ModelId, ProgramName, Prose, RefusalRecord, ScarfInfo, SessionId, SkillName, Template, Until, View, WorkState,
+    Answer, Answered, Ask, At, CodeTendy, Condition, Control, Done, Face, Garden, Hand, Landing, LandingReason, LinkState, MachineFault, MachineReason,
+    ModelChoice, ModelId, ProgramName, Prose, Refusal, RefusalKind, RefusalRecord, ScarfInfo, SessionId, SkillName, Template, Until, View, WorkState,
 };
 
 fn at(text: &str) -> At {
@@ -159,6 +159,17 @@ fn a_done_answer_names_what_happened_and_one_that_says_nothing_does_not_decode()
     let Answer::Done(done) = &sent else { unreachable!() };
     assert_eq!(Value::Object(done.fields().clone()), json!({ "sent": "3 files", "to": "quiet-heron" }));
     assert_eq!(serde_json::from_value::<Answer>(json!({ "done": { "sent": "3 files", "to": "quiet-heron" } })).unwrap(), sent);
+}
+
+#[test]
+fn an_answer_reads_as_its_done_and_one_that_waits_or_was_refused_comes_back_whole() {
+    let done = Done::new("landed", 1);
+    let waits = Answer::Queued(Condition { waits_for: "the checker to answer again".to_owned() });
+    let refused = Answer::Refused(Refusal { kind: RefusalKind::Denied, why: "lander does not pick gate.ask".to_owned() });
+
+    assert_eq!(Answer::Done(done.clone()).into_done(), Ok(done));
+    assert_eq!(waits.clone().into_done(), Err(waits));
+    assert_eq!(refused.clone().into_done(), Err(refused));
 }
 
 // traces: C2 keep "A machine fault's words name that machine and the procedure, never the caller's own daemon"

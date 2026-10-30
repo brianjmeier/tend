@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::FutureExt;
-use futures::future::pending;
+use futures::future::{pending, ready};
 use serde_json::json;
 use tend_sdk::testing::{Garden, fixture};
 use tend_sdk::{Answer, Condition, Cx, Done, Event, EventKind, Outcome, Refusal, RefusalKind, ScarfId, StoreFault, TOOL_DEADLINE, ToolId};
@@ -79,6 +79,35 @@ fn an_answer_that_waits_ends_a_run_parked_and_only_a_refusal_ends_one_failed() {
     assert_eq!(Outcome::from(Answer::Queued(waiting.clone())), Outcome::Parked(waiting));
     assert_eq!(Outcome::from(Answer::Done(Done::new("landed", 1))), Outcome::Settled);
     assert_eq!(Outcome::from(Answer::Refused(refusal.clone())), Outcome::Failed(refusal));
+}
+
+/// A typed wrapper as a tool crate writes one: what its tool's `Done` says, else the answer itself.
+async fn ask_the_gate(cx: &Cx) -> Result<u64, Answer> {
+    let done = cx.call(&tool("gate.ask"), json!({})).await.into_done()?;
+    Ok(done.fields().get("asked").and_then(|asked| asked.as_u64()).unwrap_or_default())
+}
+
+// traces: C5 not "KI-15 parks counted as failures"
+#[tokio::test]
+async fn a_rule_whose_typed_call_waits_parks_on_what_the_call_waits_for() {
+    let waiting = Condition { waits_for: "the checker to answer again".to_owned() };
+    let queued = waiting.clone();
+    let gate = fixture::tool("gate.ask", move |_, _| ready(Answer::Queued(queued.clone())).boxed());
+    let land = fixture::rule("land", &[EventKind::Started], |cx, _| {
+        async move {
+            match ask_the_gate(cx).await {
+                Ok(_) => Outcome::Settled,
+                Err(answer) => answer.into(),
+            }
+        }
+        .boxed()
+    });
+    let garden = Garden::new(vec![fixture::toolset(vec![gate])], vec![fixture::scarf("lander", &["gate.ask"], vec![land])]);
+    let lander = garden.wear(&scarf("lander")).unwrap();
+
+    let ran = garden.emit(&lander, Event::Started).await;
+
+    assert_eq!(ran, vec![("land".parse().unwrap(), Outcome::Parked(waiting))]);
 }
 
 // traces: C5 not "a budget primitive"

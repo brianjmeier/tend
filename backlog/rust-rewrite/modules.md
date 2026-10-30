@@ -514,7 +514,7 @@ pub struct Prose { pub markdown: String }    // never HTML: the app renders it (
 pub struct Setting { pub id: SettingId, pub label: String, pub value: Value, pub control: Control }   pub enum Control { Select { options: Vec<String> }, Toggle, Text, Secret, Json }
 impl Control { pub fn can_write(&self, value: &Value) -> bool; }   // the field Home's settings edit a setting with: a select writes one of its options, a toggle a boolean, a text or secret field a string, a JSON field any value (a number, a list, an object); D13 refuses a write its field cannot make, as C5's Garden::choose does
 pub enum WorkState { Working { verb: String }, Stalled { silent_for: Duration }, WaitingOnYou { ask: AskId, since: At }, Done { handed_to: Option<RoleName> }, Waits { for_step: String }, Idle }
-pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }
+pub enum Answer { Done(Done), Queued(Condition), Refused(Refusal) }   impl Answer { pub fn into_done(self) -> Result<Done, Answer>; }   // what a done answer says, else the answer whole, so a typed wrapper (C5) hands a queued call back as it came (KI-15)
 pub struct Done(Map<String, Value>);   // at least one named field, so a success that says nothing cannot be built or decoded (KI-3); Done::new(field, value).with(field, value), fields()
 pub enum RefusalKind { Unknown { closest: Vec<String> }, Unreachable, Gone, Denied, Invalid, Machine(MachineFault) }
 pub struct MachineFault { pub id: String, pub procedure: String, pub reason: MachineReason, pub waited: Duration }   // a call forwarded to another machine that got no answer; `id` is the machine's name as C3's MachineId spells it; Display is the one wording
@@ -615,7 +615,7 @@ impl Cx { pub async fn call(&self, tool: &ToolId, input: Value) -> Answer; pub a
           pub fn new(host: Arc<dyn Host>, caller: Caller, world: World, store: Arc<dyn Store>) -> Cx; pub fn for_run(&self, store: Arc<dyn Store>) -> (Cx, Open); }   // every host starts each rule run and tool call with `for_run`: once its `Open` drops, that run's Cx refuses every verb `Gone` and its store every write (KI-7)
 impl Brief { pub fn names(&self, tool: &ToolId) -> bool; }   // in code style, or as a whole word for an id that is not one plain lowercase word: the one rule a start's or a hand-off's brief is checked by
 // store(): scoped to the calling tool's toolset, so its tools and every scarf that imports one share its state (one GitHub budget, one pool, one plan ledger)
-// tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call
+// tool crates also export typed wrappers (`hours::now(cx)`) that go through Cx::call: same deadline, admission and journal as an agent's call; each answers `Result<T, Answer>`, what its tool's `Done` says or the answer whole (`Answer::into_done`), so a rule hands a queued call on as its outcome (`answer.into()`) and parks, never fails (KI-15)
 pub mod testing { pub struct Garden; /* a fake garden: fake Cx running real tool crates over a scripted World, recorded asks/withdrawals/mails/draws/hand-offs/pushes/squashes/verdicts (a squash answers a commit it mints; a judge event's check waits for one; a mail to a session its roster lacks is refused `Unknown`), a roster the test writes, manual clock; `wear(scarf)` acts as a new session, `wear_as(scarf, hand)` as the session, the person or Tend the test names; `bind(garden, role, scarf)` answers the session every hand-off to the role there reaches */
                   pub struct Recorder; /* sits in the real World::http path; writes replay fixtures only during a real-lane run */
                   pub mod contract { pub trait Bench { fn wear(&self, s: &ScarfId) -> Result<Cx, Refusal>; fn emit<'a>(&'a self, cx: &'a Cx, e: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>>; }
@@ -1835,7 +1835,7 @@ Working hours: the setting (shown in Home's settings like any tool's), `hours.no
 
 ```rust
 pub fn toolset() -> Toolset;   // tool hours.now; setting hours.week
-pub async fn now(cx: &Cx) -> Result<Hours, Refusal>;   // Hours { working: bool, next_change: At }
+pub async fn now(cx: &Cx) -> Result<Hours, Answer>;   // Hours { working: bool, next_change: At }
 ```
 
 - `tools/hours` · depends on C5
@@ -1853,7 +1853,7 @@ GitHub reads and the GitHub client: one query for PR facts per item, the caught-
 
 ```rust
 pub fn toolset() -> Toolset;   // tool github.pulls; secret github.token
-pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Refusal>;   // one failed item is Item::Failed, never a failed pass
+pub async fn pulls(cx: &Cx, q: PullsQuery) -> Result<Vec<Item<PrFacts>>, Answer>;   // one failed item is Item::Failed, never a failed pass
 pub fn client(cx: &Cx) -> Client;   // GraphQL and REST over World::http, every call charged to the one budget
 ```
 
@@ -1896,7 +1896,7 @@ The unblock ladder for any stuck work item: every item moves or asks once per re
 
 ```rust
 pub fn toolset() -> Toolset;   // tool unblock.step
-pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Refusal>;   // Rung::{Abort, Retry(u8), GiveBack, ToHome}
+pub async fn step(cx: &Cx, item: &WorkRef, why: StuckReason) -> Result<Rung, Answer>;   // Rung::{Abort, Retry(u8), GiveBack, ToHome}
 ```
 
 - `tools/unblock` · depends on C5
@@ -1915,7 +1915,7 @@ Plan board tools: `plan.start`, `plan.rail` (the per-column Auto switch), one ho
 
 ```rust
 pub fn toolset() -> Toolset;   // tools plan.start plan.rail plan.claim plan.settle; setting: Auto per column
-pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Refusal>;   pub async fn settle(cx: &Cx, cell: &CellRef, s: Settle) -> Answer;   // release and settle in one transition
+pub async fn claim(cx: &Cx, cell: &CellRef) -> Result<Held, Answer>;   pub async fn settle(cx: &Cx, cell: &CellRef, s: Settle) -> Answer;   // release and settle in one transition
 ```
 
 - `tools/plan` · depends on C5
@@ -1936,7 +1936,7 @@ A garden's ticket source over Linear (the Linear client lives in this crate): ro
 
 ```rust
 pub fn toolset() -> Toolset;   // tools tickets.rows tickets.led tickets.file; secret linear.token
-pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Refusal>;
+pub async fn rows(cx: &Cx, q: RowsQuery) -> Result<Vec<TicketRow>, Answer>;
 ```
 
 - `tools/tickets` · depends on C5
