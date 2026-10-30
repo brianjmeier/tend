@@ -1,8 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::panic::AssertUnwindSafe;
+use std::pin::pin;
 use std::time::Duration;
 
+use futures::future::{Either, select};
 use futures::{FutureExt, StreamExt};
 use tend_link::{BoxFuture, Bytes, Channel, FakePipe, Lane, LinkFault, MachineId, Pipe, World, contract};
 use tend_world::FakeWorld;
@@ -44,6 +46,20 @@ impl Pipe for Impatient {
     }
 }
 
+/// A pipe whose incoming goes on after the other end lets go, as one that never reads that end would.
+struct Lingering(FakePipe);
+
+impl Pipe for Lingering {
+    fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>> {
+        let opened = self.0.open(m, lane);
+        async move {
+            let Channel { incoming, outgoing } = opened.await?;
+            Ok(Channel { incoming: incoming.chain(futures::stream::pending()).boxed(), outgoing })
+        }
+        .boxed()
+    }
+}
+
 async fn served(pipe: &FakePipe, lane: Lane) -> (Channel, Channel) {
     let mut far = pipe.serve(&devbox());
     let near = pipe.open(&devbox(), lane).await.unwrap();
@@ -72,6 +88,66 @@ async fn the_contract_fails_a_pipe_that_retires_a_channel_for_going_quiet() {
     let failed = AssertUnwindSafe(contract::pipe(&impatient, &devbox(), &w.world, async |by| w.clock.advance(by))).catch_unwind().await.unwrap_err();
 
     assert!(message(failed).contains("the Control channel ended"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_pipe_whose_incoming_goes_on_after_the_other_end_lets_go() {
+    let w = FakeWorld::new();
+    let pipe = FakePipe::default();
+    pipe.echo(&devbox());
+    let (lingering, echo) = (Lingering(pipe), devbox());
+    let suite = AssertUnwindSafe(contract::pipe(&lingering, &echo, &w.world, async |by| w.clock.advance(by))).catch_unwind();
+    let clock = async {
+        loop {
+            tokio::task::yield_now().await;
+            w.clock.advance(contract::WAIT);
+        }
+    };
+
+    let Either::Left((finished, _)) = select(pin!(suite), pin!(clock)).await;
+
+    assert!(message(finished.unwrap_err()).contains("the Control channel did not end"));
+}
+
+#[tokio::test]
+async fn a_far_end_that_lets_go_of_its_channel_ends_the_near_ends_incoming_once_it_has_what_was_sent() {
+    let pipe = FakePipe::default();
+    let (mut near, mut far) = served(&pipe, Lane::Control).await;
+
+    far.outgoing.send(Bytes::from_static(b"answer")).await.unwrap();
+    drop(far);
+
+    assert_eq!(near.incoming.next().await, Some(Bytes::from_static(b"answer")));
+    assert_eq!(near.incoming.next().now_or_never(), Some(None), "the near end still hears a far end that let go");
+}
+
+#[tokio::test]
+async fn an_end_that_stops_sending_ends_what_the_other_end_hears_and_still_hears_it() {
+    let pipe = FakePipe::default();
+    let (near, mut far) = served(&pipe, Lane::Streams).await;
+    let Channel { mut incoming, outgoing } = near;
+
+    drop(outgoing);
+    far.outgoing.send(Bytes::from_static(b"frame")).await.unwrap();
+
+    assert_eq!(far.incoming.next().now_or_never(), Some(None), "the far end still hears a near end that stopped sending");
+    assert_eq!(incoming.next().await, Some(Bytes::from_static(b"frame")));
+}
+
+#[tokio::test]
+async fn an_end_that_lets_go_on_a_stalled_machine_ends_the_other_only_after_what_was_held() {
+    let pipe = FakePipe::default();
+    let (mut near, mut far) = served(&pipe, Lane::Control).await;
+    pipe.stall(&devbox());
+
+    far.outgoing.send(Bytes::from_static(b"held")).await.unwrap();
+    drop(far);
+    let while_stalled = near.incoming.next().now_or_never();
+    pipe.flow(&devbox());
+
+    assert_eq!(while_stalled, None, "the stall let the far end's bytes or its end through");
+    assert_eq!(near.incoming.next().await, Some(Bytes::from_static(b"held")));
+    assert_eq!(near.incoming.next().now_or_never(), Some(None));
 }
 
 // traces: C7 not "KI-6: liveness from a slow request"
@@ -121,11 +197,12 @@ async fn an_open_to_a_machine_no_one_serves_is_unreachable_and_a_refused_one_say
 }
 
 #[tokio::test]
-async fn a_machine_that_stopped_serving_is_unreachable() {
+async fn a_machine_that_stopped_serving_is_unreachable_and_no_lane_opens() {
     let pipe = FakePipe::default();
     drop(pipe.serve(&devbox()));
 
     assert!(matches!(pipe.open(&devbox(), Lane::Streams).await, Err(LinkFault::Unreachable)));
+    assert_eq!(pipe.opened(&devbox()), []);
 }
 
 #[tokio::test]

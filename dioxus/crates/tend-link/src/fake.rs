@@ -1,6 +1,7 @@
 //! Channels in memory. A test serves a machine and takes the far end of every channel opened to it,
 //! or has the machine echo; it can refuse opens, stall every channel's bytes both ways, and cut every
-//! channel at once, as a dropped connection would.
+//! channel at once, as a dropped connection would. An end that drops its outgoing ends what the
+//! other end hears, after everything it sent, as a far end letting go of its connection does.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,12 +21,22 @@ enum Far {
     Echo,
 }
 
-/// One channel's two ends; end 0 opened it.
+/// One channel's two ends; end 0 opened it. What an end sends is bytes, or `None` once it lets go.
 struct Duplex {
     inboxes: [mpsc::UnboundedSender<Bytes>; 2],
-    held: Vec<(usize, Bytes)>,
+    held: Vec<(usize, Option<Bytes>)>,
     cut: bool,
     echo: bool,
+}
+
+fn deliver(inbox: &mpsc::UnboundedSender<Bytes>, sent: Option<Bytes>) -> Result<(), LinkFault> {
+    match sent {
+        Some(bytes) => inbox.unbounded_send(bytes).map_err(|_| LinkFault::Unreachable),
+        None => {
+            inbox.close_channel();
+            Ok(())
+        }
+    }
 }
 
 #[derive(Default)]
@@ -43,16 +54,16 @@ struct Pipes {
 }
 
 impl Pipes {
-    fn send(&mut self, m: &MachineId, channel: usize, from: usize, bytes: Bytes) -> Result<(), LinkFault> {
+    fn send(&mut self, m: &MachineId, channel: usize, from: usize, sent: Option<Bytes>) -> Result<(), LinkFault> {
         let machine = self.machines.get_mut(m).ok_or(LinkFault::Unreachable)?;
         let stalled = machine.stalled;
         let duplex = machine.channels.get_mut(channel).filter(|duplex| !duplex.cut).ok_or(LinkFault::Unreachable)?;
         let to = if duplex.echo { from } else { 1 - from };
         if stalled {
-            duplex.held.push((to, bytes));
+            duplex.held.push((to, sent));
             return Ok(());
         }
-        duplex.inboxes[to].unbounded_send(bytes).map_err(|_| LinkFault::Unreachable)
+        deliver(&duplex.inboxes[to], sent)
     }
 }
 
@@ -69,7 +80,8 @@ impl FakePipe {
         ends.boxed()
     }
 
-    /// Every channel opened to `m` from now on sends back every byte it is sent.
+    /// Every channel opened to `m` from now on sends back every byte it is sent, and ends once what
+    /// it is sent ends.
     pub fn echo(&self, m: &MachineId) {
         self.machine(m, |machine| machine.far = Some(Far::Echo));
     }
@@ -88,13 +100,13 @@ impl FakePipe {
         self.machine(m, |machine| machine.stalled = true);
     }
 
-    /// Lets every held byte through, in the order it was sent.
+    /// Lets everything held through, in the order it was sent, the end of an end that let go last.
     pub fn flow(&self, m: &MachineId) {
         self.machine(m, |machine| {
             machine.stalled = false;
             for duplex in &mut machine.channels {
-                for (to, bytes) in duplex.held.drain(..) {
-                    let _ = duplex.inboxes[to].unbounded_send(bytes);
+                for (to, sent) in duplex.held.drain(..) {
+                    let _ = deliver(&duplex.inboxes[to], sent);
                 }
             }
         });
@@ -127,21 +139,24 @@ impl FakePipe {
     }
 
     fn dial(&self, m: &MachineId, lane: Lane) -> Result<Channel, LinkFault> {
-        let mut pipes = lock(&self.pipes);
-        let machine = pipes.machines.get_mut(m).ok_or(LinkFault::Unreachable)?;
-        if let Some(fault) = &machine.refusing {
-            return Err(fault.clone());
-        }
-        let echo = match &machine.far {
-            Some(Far::Echo) => true,
-            Some(Far::Served(far)) if !far.is_closed() => false,
-            _ => return Err(LinkFault::Unreachable),
-        };
         let ((near_inbox, near), (far_inbox, far)) = (mpsc::unbounded(), mpsc::unbounded());
-        let channel = machine.channels.len();
-        machine.channels.push(Duplex { inboxes: [near_inbox, far_inbox], held: Vec::new(), cut: false, echo });
-        machine.opened.push(lane);
-        if let Some(Far::Served(served)) = &machine.far {
+        let (channel, served) = {
+            let mut pipes = lock(&self.pipes);
+            let machine = pipes.machines.get_mut(m).ok_or(LinkFault::Unreachable)?;
+            if let Some(fault) = &machine.refusing {
+                return Err(fault.clone());
+            }
+            let served = match &machine.far {
+                Some(Far::Echo) => None,
+                Some(Far::Served(served)) if !served.is_closed() => Some(served.clone()),
+                _ => return Err(LinkFault::Unreachable),
+            };
+            machine.channels.push(Duplex { inboxes: [near_inbox, far_inbox], held: Vec::new(), cut: false, echo: served.is_none() });
+            machine.opened.push(lane);
+            (machine.channels.len() - 1, served)
+        };
+        // Outside the lock: a far end the machine no longer takes is dropped here, and its drop locks.
+        if let Some(served) = served {
             served.unbounded_send((lane, self.end(m, channel, 1, far))).map_err(|_| LinkFault::Unreachable)?;
         }
         Ok(self.end(m, channel, 0, near))
@@ -163,6 +178,13 @@ struct FakeOutgoing {
 
 impl Outgoing for FakeOutgoing {
     fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>> {
-        ready(lock(&self.pipes).send(&self.machine, self.channel, self.end, bytes)).boxed()
+        ready(lock(&self.pipes).send(&self.machine, self.channel, self.end, Some(bytes))).boxed()
+    }
+}
+
+impl Drop for FakeOutgoing {
+    fn drop(&mut self) {
+        // A channel already cut has ended both ways.
+        let _ = lock(&self.pipes).send(&self.machine, self.channel, self.end, None);
     }
 }

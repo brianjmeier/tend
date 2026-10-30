@@ -33,9 +33,25 @@ async fn round_trip(channel: &mut Channel, lane: Lane, w: &World) {
     assert_eq!(back, wanted, "the {lane:?} channel did not carry bytes whole and in order");
 }
 
-/// Every lane to `echo`, a machine whose far end sends back every byte, opens, carries bytes whole
-/// and in order, and still does after a quiet spell longer than any request's deadline. `pass` lets
-/// the given amount of time pass on `w`'s clock, as `tend_world::contract::time`'s does.
+/// Sends a last line and drops the outgoing: the line still comes back, and then the incoming ends,
+/// since the echo lets go once what it hears ends.
+async fn let_go(Channel { incoming, mut outgoing }: Channel, lane: Lane, w: &World) {
+    let last = Bytes::from_static(b"tend-contract last\n");
+    if let Err(fault) = outgoing.send(last.clone()).await {
+        panic!("the {lane:?} channel would not send: {fault:?}");
+    }
+    drop(outgoing);
+    match select(incoming.collect::<Vec<Bytes>>(), w.timers.sleep_until(w.clock.now() + WAIT)).await {
+        Either::Left((back, _)) => assert_eq!(back.concat(), last, "the {lane:?} channel ended without sending back what was sent"),
+        Either::Right(_) => panic!("the {lane:?} channel did not end within {} s of letting go", WAIT.as_secs()),
+    }
+}
+
+/// Every lane to `echo`, a machine whose far end sends back every byte and lets go once what it
+/// hears ends, opens, carries bytes whole and in order, and still does after a quiet spell longer
+/// than any request's deadline; once the near end stops sending, it still hears what it sent and
+/// then its incoming ends. `pass` lets the given amount of time pass on `w`'s clock, as
+/// `tend_world::contract::time`'s does.
 pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)) {
     for lane in [Lane::Control, Lane::Streams, Lane::Bulk] {
         let mut channel = match p.open(echo, lane).await {
@@ -45,5 +61,6 @@ pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(
         round_trip(&mut channel, lane, w).await;
         pass(QUIET).await;
         round_trip(&mut channel, lane, w).await;
+        let_go(channel, lane, w).await;
     }
 }

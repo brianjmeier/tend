@@ -697,20 +697,20 @@ pub trait Repo: Send + Sync { fn ensure(&self, r: &Remote) -> BoxFuture<'_, Resu
 pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>; }
 pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
-pub struct Channel { pub incoming: BoxStream<'static, Bytes>, pub outgoing: Box<dyn Outgoing> }   // incoming ends only when its connection drops
+pub struct Channel { pub incoming: BoxStream<'static, Bytes>, pub outgoing: Box<dyn Outgoing> }   // incoming ends only when its connection drops or the other end lets go, after everything that end sent
 pub type FarEnds = BoxStream<'static, (Lane, Channel)>;   // how a machine receives the channels opened to it: each adapter delivers them on the machine it reaches (FakePipe::serve, P7's ends), and D10's serve answers them
-pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>>; }   // whole, and after everything sent before
+pub trait Outgoing: Send { fn send(&mut self, bytes: Bytes) -> BoxFuture<'_, Result<(), LinkFault>>; }   // whole, and after everything sent before; dropping it, alone or with its channel, is letting go: the other end's incoming ends, and this end's still hears the other until it lets go too
 pub struct Remote(String);       // parsed: no empty address, no whitespace or control characters, no leading `-`
 pub struct RepoDir(pub PathBuf); // where a remote's clone lives on this machine
 pub enum RepoFault { Unreachable(String), Missing(PathBuf), Taken { branch: Branch, at: PathBuf }, Rejected { to: RefName, why: String }, Dirty(PathBuf), Refused(String) }   // Unreachable even when a clone exists
-pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)); }   // `echo`: a machine whose far end sends back every byte; `pass` lets time pass on `w`, as C3's `contract::time` takes it
+pub mod contract { pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World); pub async fn pipe(p: &dyn Pipe, echo: &MachineId, w: &World, pass: impl AsyncFn(Duration)); }   // `echo`: a machine whose far end sends back every byte and lets go once what it hears ends; `pass` lets time pass on `w`, as C3's `contract::time` takes it
 pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> PathBuf; fn touch(&self, at: &Path); fn commit<'a>(&'a self, at: &'a Path) -> BoxFuture<'a, CommitId>; fn advance<'a>(&'a self, branch: &'a Branch) -> BoxFuture<'a, CommitId>;
     fn cut(&self); fn mend(&self); }   // contract::Bench: changes and commits are made by agents and other pushers, never by the port; `cut` makes the remote unreachable from this machine until `mend`
 ```
 
 - `crates/tend-repo, crates/tend-link (port half)` · depends on C3
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote), `FakePipe` (in-process duplex with injectable stalls and drops; `serve(m)` hands out `m`'s `FarEnds`).
+- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote), `FakePipe` (in-process duplex with injectable stalls and drops; an end that lets go ends the other's incoming behind whatever a stall holds; `serve(m)` hands out `m`'s `FarEnds`).
 - Ports: `lib/workspace-checkout.ts`, `D/machines/machine-ssh.ts:347-486` · rows rebuild-worktrees, rebuild-link
 - Must not migrate: KI-6: liveness from a slow request
 
