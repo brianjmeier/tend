@@ -1,4 +1,3 @@
-import { countLoad } from "../runtime/main-thread-watch"
 import { createHash } from "node:crypto"
 import { isAbsolute } from "node:path"
 import { Effect } from "effect"
@@ -1124,7 +1123,6 @@ export const createSessionHost = (options: {
       let snapshot = writer.current()
       const summary = capabilitySummary(sessionId, ownRecord()!)
       const summaryFingerprint = JSON.stringify(summary)
-      countLoad("capability declarations")
       const scopes = await port.runSessionCapabilities(issuer, summary)
       assertOwnerLive()
       if (!Array.isArray(scopes) || scopes.length > 128 || scopes.some((scope) =>
@@ -1239,7 +1237,7 @@ export const createSessionHost = (options: {
     const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))
     const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
     if (owner === undefined || session === undefined) return undefined
-    return JSON.stringify([owner.id, capabilitySummary(sessionId, session),
+    return JSON.stringify([owner.id, sessionId, session.displayName, session.alive, session.refs ?? null,
       hostingPort?.sessionCapabilityGeneration?.(owner.id) ?? null, grantGenerationOf(sessionId)])
   }
 

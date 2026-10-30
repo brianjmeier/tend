@@ -450,6 +450,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-295 — Tend runs Claude Code and Codex only on accounts it added, and an expired sign-in raises the same flow as gcloud's](upkeep/issues/295-claude-code-and-codex-run-only-on-added-accounts.md) | bug | done |
 | [UPK-296 — Board and view streams to and from the devbox go over the bulk connection, so small requests never wait behind megabytes](upkeep/issues/296-bulk-transfers-ride-the-bulk-forward.md) | bug | done |
 | [UPK-297 — A PR watch armed after a push waits for the new head and never fires for the one before it](upkeep/issues/297-a-pr-watch-armed-after-a-push-waits-for-the-new-head.md) | bug | done |
+| [UPK-298 — Tool catalogues and capability declarations are rebuilt only when an input they read changes](upkeep/issues/298-catalogues-and-declarations-rebuild-only-on-their-inputs.md) | bug | done |
 
 ## NIGHT reliability — seven scoped projects
 

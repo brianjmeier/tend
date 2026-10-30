@@ -67,6 +67,9 @@ import {
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost } from "../sessions/session-host"
 import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
+import { buildProcedures } from "../transport/procedures"
+import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { GRANT_JOURNAL_BOUNDS, openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
@@ -5660,6 +5663,142 @@ export default defineStation({
     const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
     expect(await host.invokeAction("workers", "review", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === session.id)!.callsign } })
     expect(await grantJournal!.list()).toMatchObject([{ operation: "actions.workers.review", resource: "@action", outcome: "succeeded" }])
+  })
+
+  describe("a capability declaration is asked again only when what it read changes", () => {
+    const declaring = async (forSession: string, mail: string) => {
+      const world = await openWorld({ grants: true })
+      const symbol = `tend.test.declarations.${crypto.randomUUID()}`
+      const counts = { forSession: 0, mail: 0 }
+      Reflect.set(globalThis, Symbol.for(symbol), (kind: "forSession" | "mail") => { counts[kind] += 1 })
+      const source = (version: string) => `
+        import { defineStation, local, type Terminal } from "tend"
+        const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+          alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+        const counted = (kind: string) => (globalThis as any)[Symbol.for(${JSON.stringify(symbol)})](kind)
+        export default defineStation({ id: "workers", title: ${JSON.stringify(version)}, machine: local({ terminal }),
+          sessionCapabilities: {
+            forSession(session, ctx) { counted("forSession"); ${forSession} },
+            mail(session, ctx) { counted("mail"); ${mail} },
+          },
+        })
+      `
+      await writeStationDirectory(world.stationsRoot, "workers", source("one"))
+      await world.host.tick()
+      const reload = async () => {
+        await writeStationDirectory(world.stationsRoot, "workers", source("two"))
+        await world.host.tick()
+        await world.host.reload("workers")
+      }
+      return { ...world, counts, symbol, reload, forget: () => Reflect.deleteProperty(globalThis, Symbol.for(symbol)) }
+    }
+    const plain = { id: "plain", displayName: "Plain", alive: true }
+
+    test("one that reads only its session runs once per station version and session state", async () => {
+      const world = await declaring(
+        `return session.refs?.some((ref) => ref.kind === "reviewer") ? [{ resources: ["@action"], operations: ["actions.workers.judge"] }] : []`,
+        `return session.refs?.some((ref) => ref.kind === "reviewer") ? "granted" : "base"`)
+      try {
+        for (let call = 0; call < 5; call += 1) {
+          expect(await world.host.runSessionCapabilities("workers", plain)).toEqual([])
+          expect(await world.host.runSessionMailPolicy("workers", plain)).toBe("base")
+        }
+        expect(world.counts).toEqual({ forSession: 1, mail: 1 })
+        const reviewer = { ...plain, refs: [{ kind: "reviewer", id: "1" }] }
+        expect(await world.host.runSessionCapabilities("workers", reviewer)).toEqual([{ resources: ["@action"], operations: ["actions.workers.judge"] }])
+        expect(await world.host.runSessionMailPolicy("workers", reviewer)).toBe("granted")
+        expect(world.counts).toEqual({ forSession: 2, mail: 2 })
+        await world.reload()
+        await world.host.runSessionCapabilities("workers", reviewer)
+        await world.host.runSessionMailPolicy("workers", reviewer)
+        expect(world.counts).toEqual({ forSession: 3, mail: 3 })
+      } finally {
+        world.forget()
+      }
+    })
+
+    test("one that reads the station's live sessions runs again when they change", async () => {
+      const world = await declaring(
+        `return ctx.sessions.length > 0 ? [{ resources: ["@action"], operations: ["actions.workers.judge"] }] : []`,
+        `return ctx.sessions.length > 0 ? "granted" : "base"`)
+      try {
+        expect(await world.host.runSessionCapabilities("workers", plain)).toEqual([])
+        expect(await world.host.runSessionMailPolicy("workers", plain)).toBe("base")
+        expect(await world.host.runSessionCapabilities("workers", plain)).toEqual([])
+        expect(world.counts).toEqual({ forSession: 1, mail: 1 })
+        await world.sessions.userVerbs().spawnInto("workers", { displayName: "Arrived", launch: { executable: "sh" } })
+        expect(await world.host.runSessionCapabilities("workers", plain)).toEqual([{ resources: ["@action"], operations: ["actions.workers.judge"] }])
+        expect(await world.host.runSessionMailPolicy("workers", plain)).toBe("granted")
+        expect(world.counts).toEqual({ forSession: 2, mail: 2 })
+      } finally {
+        world.forget()
+      }
+    })
+
+    test("a Safety reviewer's repeated judge calls at a stable state, while other stations churn, neither rebuild its catalogue nor re-run its declaration", async () => {
+      const world = await declaring(
+        `return session.refs?.some((ref) => ref.kind === "safety-reviewer") ? [{ resources: ["@action"], operations: ["actions.workers.judge"] }] : []`,
+        `return "base"`)
+      try {
+        await writeStationDirectory(world.stationsRoot, "workers", `
+          import { defineStation, local, type Terminal } from "tend"
+          const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+            alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
+          const counted = (kind: string) => (globalThis as any)[Symbol.for(${JSON.stringify(world.symbol)})](kind)
+          export default defineStation({ id: "workers", title: "Safety", machine: local({ terminal }),
+            sessionCapabilities: {
+              forSession(session) { counted("forSession"); return session.refs?.some((ref) => ref.kind === "safety-reviewer") ? [{ resources: ["@action"], operations: ["actions.workers.judge"] }] : [] },
+              mail() { counted("mail"); return "base" },
+            },
+            actions: { judge: { description: "Judge a call.", input: {}, run: () => ({ verdict: "allow" }) } },
+          })
+        `)
+        await world.host.tick()
+        await world.host.reload("workers")
+        let builds = 0
+        const procedures = buildProcedures({ sessions: world.sessions,
+          agentToolInputs: agentToolInputsOf({ surfaceOf: world.sessions.toolSurfaceOf, actionToolsRevision: world.host.actionToolsRevision, snapshots: createStateSnapshotSource(world.writer) }),
+          sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) }),
+          loadStation: async () => { throw new Error("unused") }, drawStation: async () => {},
+          actionTools: (audience) => { builds += 1; return world.host.actionTools(audience) },
+          releaseMachinePin: async () => {}, restartStation: async () => {}, sendStationHome: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
+        const reviewer = await world.sessions.userVerbs().spawnInto("workers", { displayName: "Reviewer", refs: [{ kind: "safety-reviewer", id: "1" }], launch: { executable: "sh" } })
+        const callsign = world.writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === reviewer.id)!.callsign
+        const agent = { caller: { kind: "agent" as const, sessionId: reviewer.id, callsign, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+        const churn = (call: number) => world.writer.write((document) => ({ ...document, stations: [...document.stations.filter((station) => station.id !== "churn"),
+          { ...document.stations.find((station) => station.id === "workers")!, id: "churn", title: "Churn", sessions: [],
+            view: { href: `/v1/views/churn/${String(call)}`, fingerprint: `churn-${String(call)}` },
+            conditions: [{ kind: call % 2 === 0 ? "reload-failing" : "stopped", detail: "churn" }] }] } as never))
+        await churn(-1)
+        await world.host.invokeAction("workers", "judge", {}, { sessionId: reviewer.id, stationId: "workers", callsign })
+        await procedures.tools!({}, agent)
+        await procedures.tools!({}, agent)
+        const counts = { ...world.counts }
+        builds = 0
+        for (let call = 0; call < 5; call += 1) {
+          expect(await world.host.invokeAction("workers", "judge", {}, { sessionId: reviewer.id, stationId: "workers", callsign })).toEqual({ verdict: "allow" })
+          expect(((await procedures.tools!({}, agent)) as { tools: { name: string }[] }).tools.map(({ name }) => name)).toContain("actions.workers.judge")
+          await churn(call)
+        }
+        expect(builds).toBe(0)
+        expect(world.counts.forSession - counts.forSession).toBe(0)
+      } finally {
+        world.forget()
+      }
+    })
+
+    test("one that awaits may read what Tend cannot see, so it runs every time", async () => {
+      const world = await declaring(`return Promise.resolve([])`, `return Promise.resolve("base" as const)`)
+      try {
+        for (let call = 0; call < 3; call += 1) {
+          await world.host.runSessionCapabilities("workers", plain)
+          await world.host.runSessionMailPolicy("workers", plain)
+        }
+        expect(world.counts).toEqual({ forSession: 3, mail: 3 })
+      } finally {
+        world.forget()
+      }
+    })
   })
 
   test("sessionCapabilities.mail returns a validated owner-session policy and omission defaults to base", async () => {

@@ -47,7 +47,10 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   actions?: Record<string, ActionSection<Region, Card>>
   /** Declarative direct reach for each session this station currently owns.
    *  Tend re-evaluates it on every agent SDK tool or action admission and
-   *  durably replaces its grants only when the exact scopes change. */
+   *  durably replaces its grants only when the exact scopes change. An
+   *  answer given at once, not awaited, is kept until this station version
+   *  changes or a field it read of the session or the props does: such a
+   *  declaration reads nothing else. One that awaits runs every time. */
   sessionCapabilities?: SessionCapabilitiesSection
   /** Judges each call an agent makes under a grant this station minted with
    *  `review: "issuer"`, before the call runs. The agent never sees the

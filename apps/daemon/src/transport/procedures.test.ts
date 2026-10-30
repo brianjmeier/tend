@@ -13,6 +13,7 @@ import { join } from "node:path"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { encodedJsonOf } from "./encoded-answer"
 import { agentActionProjection, buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
+import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
 import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { startAgentProbes, type AgentProbes, type ProbeOutcome } from "../conversations/agent-probes"
@@ -522,6 +523,43 @@ describe("the user's session procedures", () => {
     expect(await procedures["reports.list"]!({ since: { elsewhere: 9 } })).toEqual({ hosts: [{ machine: "local", local: true, reports: [report(1, 3), report(2, 5)], newest: 5 }], unreachable: [] })
     await expect(procedures["reports.list"]!({ since: { local: 1.5 } })).rejects.toThrow("nonnegative whole revision")
     await expect(procedures["reports.list"]!({ since: { local: "5" } })).rejects.toThrow()
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a session's tool catalogue is built once at the same inputs; another station's view or frame churn and its own subtitle leave it, and its refs or a station's actions rebuild it", async () => {
+    let builds = 0
+    const station = (id: string, actionsFingerprint: string, view: string) =>
+      ({ id, sessions: [], actions: [], actionsFingerprint, frame: { kind: view === "" ? "stopped" : "view" }, view: view === "" ? null : { fingerprint: view } })
+    let snapshot = { revision: 1, stations: [station("workers", "workers-a", "w-1"), station("prs", "prs-a", "p-1")] }
+    let surfaceOf: (sessionId: string) => string | undefined = () => undefined
+    const { writer, procedures, sessions } = await openWorld({
+      agentToolInputs: agentToolInputsOf({ surfaceOf: (sessionId) => surfaceOf(sessionId), actionToolsRevision: () => "local",
+        snapshots: { current: () => snapshot as never, subscribe: () => () => {} } }),
+      actionTools: () => { builds += 1; return [] },
+    })
+    surfaceOf = sessions.toolSurfaceOf
+    const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Lister", launch: { executable: "sh" } })) as { id: string }).id
+    const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    const reSession = (change: (session: StationRecord["sessions"][number]) => StationRecord["sessions"][number]) => writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((held) => ({ ...held, sessions: held.sessions.map((session) => session.id === sessionId ? change(session) : session) })),
+    }))
+    await procedures.tools!({}, agent)
+    await procedures.tools!({}, agent)
+    expect(builds).toBe(1)
+    snapshot = { revision: 2, stations: [station("workers", "workers-a", "w-1"), station("prs", "prs-a", "p-2")] }
+    await procedures.tools!({}, agent)
+    snapshot = { revision: 3, stations: [station("workers", "workers-a", "w-2"), station("prs", "prs-a", "")] }
+    await procedures.tools!({}, agent)
+    await reSession((session) => ({ ...session, subtitle: "Reading the diff" }))
+    await procedures.tools!({}, agent)
+    expect(builds).toBe(1)
+    await reSession((session) => ({ ...session, refs: [{ kind: "reviewer", id: "1" }] }))
+    await procedures.tools!({}, agent)
+    expect(builds).toBe(2)
+    snapshot = { revision: 4, stations: [station("workers", "workers-a", "w-2"), station("prs", "prs-b", "")] }
+    await procedures.tools!({}, agent)
+    expect(builds).toBe(3)
     await runtime.dispose(); await writer.close()
   })
 

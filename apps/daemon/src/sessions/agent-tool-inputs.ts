@@ -6,6 +6,9 @@ export const agentToolSourcesOf = (stations: Snapshot["stations"]): string =>
   JSON.stringify(stations.map((station) =>
     [station.id, station.actions ?? null, station.actionsFingerprint ?? null, station.frame?.kind ?? null, station.view?.fingerprint ?? null]))
 
+const agentActionSourcesOf = (stations: Snapshot["stations"]): string =>
+  JSON.stringify(stations.map((station) => [station.id, station.actions ?? null, station.actionsFingerprint ?? null]))
+
 export const agentToolInputsOf = (io: {
   readonly surfaceOf: (sessionId: string) => string | undefined
   readonly actionToolsRevision: () => string
@@ -15,7 +18,7 @@ export const agentToolInputsOf = (io: {
   const stationSourcesOf = (snapshot: Snapshot): string => {
     const seen = stationSourcesSeen.get(snapshot)
     if (seen !== undefined) return seen
-    const sources = agentToolSourcesOf(snapshot.stations)
+    const sources = agentActionSourcesOf(snapshot.stations)
     stationSourcesSeen.set(snapshot, sources)
     return sources
   }

@@ -141,9 +141,10 @@ import { FRAME_TRAITS, TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprin
 import { LOCAL_CARRIES_REFUSAL } from "../../../../packages/tend/src/station-admission"
 import { CREDENTIAL_CANNOT_REACH, stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
-import { UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
+import { countLoad, UNWATCHED, type MainThreadWatch } from "../runtime/main-thread-watch"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { actionFailureLine } from "./action-failure-line"
+import { rememberedDeclarations } from "./remembered-declarations"
 
 const PROGRAM_CHECK_JOIN_MS = OWNER_STOP_BOUND_MS
 
@@ -1213,6 +1214,7 @@ export const startStationHosting = (options: {
     }
   }
 
+  const declarations = rememberedDeclarations()
   const sessionCapabilityGeneration = (stationId: string): string | undefined => {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) return undefined
@@ -1225,7 +1227,12 @@ export const startStationHosting = (options: {
   ): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]> => {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
-    return await activation.config.sessionCapabilities?.forSession(session, propsOf(activation)) ?? []
+    const section = activation.config.sessionCapabilities
+    if (section === undefined) return []
+    return await declarations.ask(activation, `forSession\n${session.id}`, session, () => propsOf(activation), (asked, props) => {
+      countLoad("capability declarations")
+      return section.forSession(asked, props)
+    })
   }
 
   const runSessionMailPolicy = async (
@@ -1234,8 +1241,10 @@ export const startStationHosting = (options: {
   ): Promise<import("../../../../packages/tend/src/station-config").SessionMailPolicy> => {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
-    const mail = activation.config.sessionCapabilities?.mail
-    const policy = mail === undefined ? "base" : await mail(session, propsOf(activation))
+    const section = activation.config.sessionCapabilities
+    const mail = section?.mail
+    const policy = section === undefined || mail === undefined ? "base"
+      : await declarations.ask(activation, `mail\n${session.id}`, session, () => propsOf(activation), (asked, props) => mail.call(section, asked, props))
     if (policy !== "base" && policy !== "granted") {
       throw new Error('sessionCapabilities.mail must return "base" or "granted".')
     }
