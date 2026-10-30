@@ -81,3 +81,28 @@ builder in R2 until D11 lands.
   K2 lists (1280/390 px, axe over every arm) are not run.
 - K3's C8 request (a region whose card takes its own view type has no way in from `fill`/`Board`) and
   the A5 card's missing `scarf` are for the contract lane and the main session.
+
+## Step 1: K10's D4, D19 and D28 (2026-10-30, on origin/main f8631497a): not landed
+
+**Rebased.** K10 at 3bc53c0dd onto main. Two mechanical conflicts: K10.md (main's "K10 on K7" section
+and K10's step 1 section, both kept) and Cargo.lock (tend-gate and tend-git, both kept). K13's and
+K12's edge tests and ledgers (3860527f3, 389357a0c, 886e3cb9e, fd20861cd) were cherry-picked; K12.md
+keeps main's "K12 on K7" section with K10's below it, under one title.
+
+**Built against main's contracts.** C5's `Verdict::Allow { reason, by }` (99c6bb54c): the gate keeps
+a late allow's reason on its pass and answers an allow once with its own words; K10's tests and the
+edge tests build allows with a reason (856ce105d). C5's every-garden `Cx::roster` (bc6dd9132): K12's
+and K13's roster edges now expect the other garden's session (e2cf68f9b).
+
+**Wired (1f21493af).** R2 builds D4's `Registry` from the compiled toolsets and scarves (a clash
+fails the compose), D19's `Admission` as `Admit`, D28's `Gate` as `Judge` over D3's checker (held
+weakly: the runtime holds the gate), the roster and D5's turn events, and `tools/list` from D19's
+listing. The tracer drops `FakeAdmit`/`FakeJudge`: scarf `tracer` picks `tracer.echo` and
+`tracer-gate`'s rule allows every call (shortcut until S17). C9's `WIRED` gains D4, D19 and D28; the
+tracer scenario runs through them. `permissions.judge` stays unwired: no card says how a door's
+call (Claude Code's `tool_name`/`tool_input`) reads as a `Gated` call.
+
+**Blocked.** `cargo xtask leaks` refuses 66 findings, all in the reviewers' edge tests in core
+crates: `crates/tend-runtime/tests/edge_from_K12.rs` (`github` 26, `pr` 21, `ticket` 12),
+`crates/tend-gate/tests/edge_from_K13.rs` (`supabase` 3, `pr` 1, a `git push`) and
+`crates/tend-runtime/tests/edge_from_K13.rs` (a `git push`). Every other gate passes.
