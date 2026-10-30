@@ -140,7 +140,7 @@ fn ask(cx: &Cx) -> Ask {
 }
 
 fn work() -> Work {
-    Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes.") }
+    Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes."), report: None }
 }
 
 #[test]

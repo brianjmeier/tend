@@ -18,7 +18,7 @@ pub use ports::{
     Admit, Admitted, Call, Checker, Gated, GatedCall, Held, Judge, Judgment, Listed, McpTools, OwnerState, Roster, RosterEntry, ScarfBook, SessionLookup,
     SessionRef, Settle, ToolListing, Verb, Verbs, Verdict,
 };
-pub use scarf::{Brief, Event, EventKind, MonitorSpec, Outcome, Rule, Scarf, Then, When, Work};
+pub use scarf::{Brief, Event, EventKind, MonitorSpec, Outcome, Report, Rule, Scarf, Then, When, Work};
 pub use serde_json::Value;
 pub use tend_wire::next as wire;
 pub use tend_wire::next::{

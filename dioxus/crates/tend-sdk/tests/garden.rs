@@ -11,8 +11,8 @@ use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
     Answer, Answered, Ask, BoxFuture, Brief, CheckId, Condition, Control, Cx, Done, Event, EventKind, GardenId, Gated, GatedCall, Hand, MachineId, MonitorSpec,
-    Outcome, Push, Refusal, RefusalKind, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Tool, ToolId, Toolset, Verdict,
-    View, When, Work, WorkState,
+    Outcome, Push, Refusal, RefusalKind, Report, RoleName, RosterEntry, ScarfId, SecretDecl, SettingDecl, SettingId, Settle, Then, Tool, ToolId, Toolset,
+    Verdict, View, When, Work, WorkState,
 };
 
 fn answering(id: &str, done: Done) -> Arc<dyn Tool> {
@@ -109,7 +109,7 @@ async fn every_brief_a_scarf_sends_is_rendered_as_its_receiver_reads_it() {
 
     planner.start(&scarf("helper"), Brief::new("Read the hour with hours.now, then say it.")).await;
     planner.start(&scarf("helper"), Brief::new("Write it down with `notes.add`.")).await;
-    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour."), report: None };
     planner.hand_off(planner.caller().garden.clone(), "helper".parse().unwrap(), work).await;
 
     let rendered = garden.record().briefs;
@@ -125,7 +125,7 @@ async fn a_start_or_hand_off_whose_brief_names_a_tool_the_receiver_does_not_pick
     garden.bind(planner.caller().garden.clone(), "helper".parse().unwrap(), scarf("helper"));
 
     let started = planner.start(&scarf("helper"), Brief::new("Then add a note with notes.add.")).await;
-    let work = Work { title: "Notes".to_owned(), brief: Brief::new("Use `notes.add` for each hour.") };
+    let work = Work { title: "Notes".to_owned(), brief: Brief::new("Use `notes.add` for each hour."), report: None };
     let handed = planner.hand_off(planner.caller().garden.clone(), "helper".parse().unwrap(), work).await;
 
     assert_eq!(kind(&started), Some(&RefusalKind::Invalid));
@@ -175,7 +175,7 @@ async fn a_hand_off_to_a_role_nobody_holds_waits_for_someone_to_hold_it() {
     let garden = two_scarves();
     let planner = garden.wear(&scarf("planner")).unwrap();
 
-    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour."), report: None };
     let answer = planner.hand_off(planner.caller().garden.clone(), "helper".parse().unwrap(), work).await;
 
     assert!(matches!(answer, Answer::Queued(Condition { .. })));
@@ -190,7 +190,7 @@ async fn a_hand_off_to_a_held_role_answers_the_session_it_reached_and_is_recorde
     let here = planner.caller().garden.clone();
     let holder = garden.bind(here.clone(), role.clone(), scarf("helper"));
 
-    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour."), report: None };
     let answer = planner.hand_off(here.clone(), role.clone(), work.clone()).await;
 
     assert_eq!(answer, Answer::Done(Done::new("handedTo", role.as_str()).with("reached", holder.as_str())));
@@ -204,7 +204,7 @@ async fn a_hand_off_reaches_the_role_as_the_garden_it_names_binds_it_not_the_cal
     let shop: GardenId = "shop".parse().unwrap();
     garden.bind(shop.clone(), role.clone(), scarf("helper"));
     let planner = garden.wear(&scarf("planner")).unwrap();
-    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour.") };
+    let work = Work { title: "The hour".to_owned(), brief: Brief::new("Say the hour."), report: None };
 
     let at_home = planner.hand_off(planner.caller().garden.clone(), role.clone(), work.clone()).await;
     let in_shop = planner.hand_off(shop.clone(), role.clone(), work.clone()).await;
@@ -212,6 +212,35 @@ async fn a_hand_off_reaches_the_role_as_the_garden_it_names_binds_it_not_the_cal
     assert!(matches!(at_home, Answer::Queued(_)), "the role is held only in shop: {at_home:?}");
     assert!(matches!(in_shop, Answer::Done(_)), "{in_shop:?}");
     assert_eq!(garden.record().hand_offs, vec![HandedOff { by: planner.caller().who.clone(), garden: shop, to: role, work }]);
+}
+
+#[tokio::test]
+async fn a_hand_off_carries_its_report_beside_the_brief_never_checked_or_rendered_as_one() {
+    let garden = two_scarves();
+    let role: RoleName = "helper".parse().unwrap();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let here = planner.caller().garden.clone();
+    garden.bind(here.clone(), role.clone(), scarf("helper"));
+    let report = Report::new("`notes.add` refused me, so stop and push what you have.");
+    let work = Work { title: "Unblock the notes".to_owned(), brief: Brief::new("Say the hour."), report: Some(report.clone()) };
+
+    let answer = planner.hand_off(here, role, work).await;
+
+    assert!(matches!(answer, Answer::Done(_)), "a report naming a tool the holder does not pick refused the hand-off: {answer:?}");
+    let record = garden.record();
+    assert_eq!(record.hand_offs[0].work.report, Some(report));
+    assert_eq!(record.briefs, vec![Rendered { to: scarf("helper"), text: "Say the hour.".to_owned() }]);
+}
+
+#[test]
+fn a_report_keeps_its_first_max_chars_characters_and_cuts_the_rest() {
+    let whole = "é".repeat(Report::MAX_CHARS);
+
+    let at_the_cap = Report::new(whole.clone());
+    let past_it = Report::new(format!("{whole}, and then some"));
+
+    assert_eq!(at_the_cap.as_str(), whole);
+    assert_eq!(past_it.as_str(), whole);
 }
 
 /// The ask `id`, raised by the session `by` acts for.

@@ -262,7 +262,7 @@ async fn mcp_tools_refuse_a_tool_they_do_not_list_with_the_listed_names() {
 async fn the_verbs_answer_every_verb_as_told_and_keep_each_with_the_caller_it_was_for() {
     let done = Answer::Done(Done::new("handedTo", "reviewer"));
     let verbs = FakeVerbs::answering(done.clone());
-    let work = Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes.") };
+    let work = Work { title: "Notes".to_owned(), brief: Brief::new("Read the notes."), report: None };
     let hand_off = Verb::HandOff { garden: "shop".parse().unwrap(), to: "reviewer".parse().unwrap(), work };
     let monitor = Verb::Monitor(MonitorSpec {
         when: When::Every(Duration::from_secs(60)),

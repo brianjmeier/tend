@@ -117,7 +117,7 @@ async fn watch(cx: &Cx, at: At) -> Result<(), Refusal> {
             "{} ({} times, first {}, last {}). Group: {}. Write it up in the backlog and keep it until its fix lands.",
             report.summary, report.count, report.first_seen, report.last_seen, report.group
         ));
-        if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), KEEPER, Work { title: report.summary.clone(), brief }).await {
+        if let Answer::Refused(refused) = cx.hand_off(cx.caller().garden.clone(), KEEPER, Work { title: report.summary.clone(), brief, report: None }).await {
             return Err(refused);
         }
         keep(cx, &key, json!(at.to_string()))?;

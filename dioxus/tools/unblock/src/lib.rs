@@ -338,7 +338,7 @@ async fn hand_home(cx: &Cx, item: &WorkRef, why: &StuckReason) -> Result<(), Ref
         return Ok(());
     }
     let (garden, role) = home();
-    let work = Work { title: format!("Unblock {}", item.item), brief: brief(item, why) };
+    let work = Work { title: format!("Unblock {}", item.item), brief: brief(item, why), report: None };
     if let Answer::Refused(refusal) = cx.hand_off(garden, role, work).await {
         let _ = cx.store().remove(&key);
         return Err(refusal);

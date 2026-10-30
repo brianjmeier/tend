@@ -128,7 +128,7 @@ async fn cross_garden(cx: &Cx, input: Value) -> Result<Answer, Refusal> {
     if work.title.trim().is_empty() || work.brief.trim().is_empty() {
         return Err(refusal(RefusalKind::Invalid, "work handed on has a title and a brief its holder can act on alone"));
     }
-    Ok(cx.hand_off(garden, role, Work { title: work.title.trim().to_owned(), brief: Brief::new(work.brief.trim()) }).await)
+    Ok(cx.hand_off(garden, role, Work { title: work.title.trim().to_owned(), brief: Brief::new(work.brief.trim()), report: None }).await)
 }
 
 #[derive(Deserialize)]

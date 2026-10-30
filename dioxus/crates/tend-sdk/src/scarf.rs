@@ -121,11 +121,31 @@ impl Brief {
     }
 }
 
-/// Work handed to a role: its title, as boards show it, and the brief its holder reads.
+/// Work handed to a role: its title, as boards show it, the brief its holder reads, and the report
+/// of the agent it is about, when one comes with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Work {
     pub title: String,
     pub brief: Brief,
+    pub report: Option<Report>,
+}
+
+/// An agent's own words about the work (why it is stuck, say), handed on as data beside the brief:
+/// never part of the brief or checked as one, and shown as that agent's words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report(String);
+
+impl Report {
+    /// The most characters a report keeps; the rest is cut when it is built.
+    pub const MAX_CHARS: usize = 2000;
+
+    pub fn new(words: impl Into<String>) -> Report {
+        Report(words.into().chars().take(Report::MAX_CHARS).collect())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// A monitor any Tendy may add: when it fires, and what it does then.
