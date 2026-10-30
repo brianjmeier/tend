@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
-use tend_state::{Change, Key, OpenRefusal, Writer};
-use tend_world::{BoxFuture, Bytes, FakeWorld, Files, Lock, LockFault, MemFiles, World};
+use tend_state::{Change, Doc, Key, OpenRefusal, Revision, Writer};
+use tend_world::{BoxFuture, Bytes, FakeWorld, Files, Install, Lock, LockFault, MemFiles, World};
 
 const DIR: &str = "/data/dev.tend/state";
 
@@ -46,17 +46,23 @@ fn step_key(run: &str, n: usize) -> Key {
     key(&format!("workflows/{run}/steps/{n:064x}"))
 }
 
-/// Files that count the bytes handed to a write and can be told to refuse every write, rename and
-/// removal after the next `allowed` of them, as a full disk would.
+/// Files that count the bytes handed to a write, name the files written, and can be told to refuse
+/// every write, rename and removal after the next `allowed` of them, as a full disk would.
 struct Disk {
     inner: Arc<MemFiles>,
     written: AtomicUsize,
+    paths: std::sync::Mutex<Vec<PathBuf>>,
     allowed: AtomicUsize,
 }
 
 impl Disk {
     fn new(inner: Arc<MemFiles>) -> Arc<Disk> {
-        Arc::new(Disk { inner, written: AtomicUsize::new(0), allowed: AtomicUsize::new(usize::MAX) })
+        Arc::new(Disk { inner, written: AtomicUsize::new(0), paths: std::sync::Mutex::default(), allowed: AtomicUsize::new(usize::MAX) })
+    }
+
+    /// Every file written since the last call, emptied.
+    fn take_paths(&self) -> Vec<PathBuf> {
+        std::mem::take(&mut *self.paths.lock().unwrap())
     }
 
     fn world(self: &Arc<Disk>, fake: &FakeWorld) -> World {
@@ -91,6 +97,7 @@ impl Files for Disk {
             return Box::pin(async move { Err(e) });
         }
         self.written.fetch_add(b.len(), Ordering::SeqCst);
+        self.paths.lock().unwrap().push(p.to_path_buf());
         self.inner.write_atomic(p, b)
     }
 
@@ -99,6 +106,7 @@ impl Files for Disk {
             return Box::pin(async move { Err(e) });
         }
         self.written.fetch_add(b.len(), Ordering::SeqCst);
+        self.paths.lock().unwrap().push(p.to_path_buf());
         self.inner.write_private(p, b)
     }
 
@@ -423,4 +431,159 @@ async fn the_next_daemon_reads_the_journal_from_disk_once_the_old_writer_is_gone
     let (_second, doc) = Writer::open(temp.path(), &world).await.unwrap();
 
     assert_eq!(doc.get::<Step>(&step_key("id-1", 1)).unwrap().unwrap().session, "s-1");
+}
+
+// D1's `restore(install, generation)` (D8's rollback job is its one caller) puts back what D13, D14
+// and D33 wrote: the stores reopen on the restored document through R2's writer at the install's
+// state folder, and D14's `templates.list` answers `Unchanged` by revision (KI-32), so a restored
+// document never comes back at a revision a client already holds.
+
+fn install() -> Install {
+    Install::under(Path::new("/data/dev.tend"))
+}
+
+async fn open_at(install: &Install, world: &World) -> (Writer, Doc) {
+    Writer::open(&tend_state::folder(install), world).await.unwrap()
+}
+
+async fn set_fence(writer: &Writer, path: &str) -> Revision {
+    let fence = Fence { paths: vec![path.to_owned()] };
+    writer
+        .commit(move |doc| {
+            doc.put(key("settings/home/fence-builder"), &fence).unwrap();
+            Change::Write
+        })
+        .await
+        .unwrap()
+}
+
+fn fence_of(doc: &Doc) -> Vec<String> {
+    doc.get::<Fence>(&key("settings/home/fence-builder")).unwrap().unwrap().paths.clone()
+}
+
+#[tokio::test]
+async fn the_stores_reopen_on_the_restored_generation_at_the_revision_restore_answered() {
+    let fake = FakeWorld::new();
+    let install = install();
+    let (writer, _doc) = open_at(&install, &fake.world).await;
+    set_fence(&writer, "src/").await;
+    set_fence(&writer, "docs/").await;
+    drop(writer);
+
+    let restored = tend_state::restore(&install, 1, &fake.world).await.unwrap();
+    let (_writer, doc) = open_at(&install, &fake.world).await;
+
+    assert_eq!(fence_of(&doc), ["src/"]);
+    assert_eq!(doc.revision(), restored);
+}
+
+#[tokio::test]
+async fn a_restored_document_and_the_commits_after_it_never_reuse_a_revision_a_client_saw() {
+    let fake = FakeWorld::new();
+    let install = install();
+    let (writer, _doc) = open_at(&install, &fake.world).await;
+    let mut seen = vec![set_fence(&writer, "a/").await, set_fence(&writer, "b/").await, set_fence(&writer, "c/").await];
+    drop(writer);
+
+    let restored = tend_state::restore(&install, 2, &fake.world).await.unwrap();
+    assert!(!seen.contains(&restored), "{restored} was already seen in {seen:?}");
+    seen.push(restored);
+    let (writer, doc) = open_at(&install, &fake.world).await;
+    assert_eq!(fence_of(&doc), ["a/"]);
+    let next = set_fence(&writer, "d/").await;
+
+    assert!(!seen.contains(&next), "{next} was already seen in {seen:?}");
+}
+
+#[tokio::test]
+async fn a_restore_takes_back_a_journalled_step_and_its_spawned_session_together() {
+    let fake = FakeWorld::new();
+    let install = install();
+    let (writer, _doc) = open_at(&install, &fake.world).await;
+    spawn_step(&writer, "id-1", 1, "s-1").await.unwrap();
+    spawn_step(&writer, "id-1", 2, "s-2").await.unwrap();
+    drop(writer);
+
+    tend_state::restore(&install, 1, &fake.world).await.unwrap();
+    let (_writer, doc) = open_at(&install, &fake.world).await;
+
+    let journal: Vec<Key> = doc.keys("workflows/id-1").cloned().collect();
+    assert_eq!(journal, [step_key("id-1", 1)]);
+    assert!(doc.get::<Session>(&key("sessions/s-1")).unwrap().is_some());
+    assert!(doc.get::<Session>(&key("sessions/s-2")).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn restoring_the_generation_a_restore_replaced_brings_the_stores_last_document_back() {
+    let fake = FakeWorld::new();
+    let install = install();
+    let (writer, _doc) = open_at(&install, &fake.world).await;
+    set_fence(&writer, "src/").await;
+    set_fence(&writer, "docs/").await;
+    drop(writer);
+
+    tend_state::restore(&install, 1, &fake.world).await.unwrap();
+    tend_state::restore(&install, 1, &fake.world).await.unwrap();
+    let (_writer, doc) = open_at(&install, &fake.world).await;
+
+    assert_eq!(fence_of(&doc), ["docs/"]);
+}
+
+#[tokio::test]
+async fn a_restore_while_the_stores_writer_runs_is_refused_and_the_stores_keep_committing() {
+    let fake = FakeWorld::new();
+    let install = install();
+    let (writer, _doc) = open_at(&install, &fake.world).await;
+    set_fence(&writer, "src/").await;
+    set_fence(&writer, "docs/").await;
+
+    let refused = tend_state::restore(&install, 1, &fake.world).await;
+    set_fence(&writer, "tests/").await;
+    drop(writer);
+    let (_writer, doc) = open_at(&install, &fake.world).await;
+
+    assert!(refused.is_err());
+    assert_eq!(fence_of(&doc), ["tests/"]);
+}
+
+/// Commits `src/` then `docs/` and loses every file but the document the `docs/` commit wrote, as a
+/// disk that dropped them would: the next open sets that document aside and boots `src/`. Answers
+/// the revision a client saw for `docs/`.
+async fn lose_the_last_commits_parts(install: &Install, fake: &FakeWorld, disk: &Arc<Disk>) -> Revision {
+    let (writer, _doc) = open_at(install, &disk.world(fake)).await;
+    set_fence(&writer, "src/").await;
+    disk.take_paths();
+    let seen = set_fence(&writer, "docs/").await;
+    drop(writer);
+    for lost in disk.take_paths().iter().filter(|p| !p.ends_with("state.json")) {
+        fake.files.remove(lost).await.unwrap();
+    }
+    seen
+}
+
+#[tokio::test]
+async fn a_commit_after_a_document_was_set_aside_never_reuses_the_revision_it_was_served_at() {
+    let fake = FakeWorld::new();
+    let disk = Disk::new(fake.files.clone());
+    let install = install();
+    let seen = lose_the_last_commits_parts(&install, &fake, &disk).await;
+
+    let (writer, doc) = open_at(&install, &fake.world).await;
+    assert_eq!(fence_of(&doc), ["src/"]);
+    let next = set_fence(&writer, "tests/").await;
+
+    assert_ne!(next, seen);
+}
+
+#[tokio::test]
+async fn a_restore_after_a_document_was_set_aside_never_reuses_the_revision_it_was_served_at() {
+    let fake = FakeWorld::new();
+    let disk = Disk::new(fake.files.clone());
+    let install = install();
+    let seen = lose_the_last_commits_parts(&install, &fake, &disk).await;
+    drop(open_at(&install, &fake.world).await);
+
+    let restored = tend_state::restore(&install, 1, &fake.world).await.unwrap();
+
+    assert_ne!(restored, seen);
 }
