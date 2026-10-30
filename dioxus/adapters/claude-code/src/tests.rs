@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use futures::io::{BufReader, Lines};
 use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
@@ -137,7 +137,80 @@ fn installed(version: &str) -> FakeWorld {
     fake.processes.script("claude", Script::Runs);
     let printed = Output { exit: Exit::Code(0), stdout: Bytes::from(version.to_owned()), stderr: Bytes::new() };
     fake.processes.script_args("claude", ["--version"], Script::Ends(printed));
+    setup_names_tend(&fake, false);
     fake
+}
+
+/// What `claude mcp get tend` answers: whether Claude Code's own setup names a server `tend`.
+fn setup_names_tend(fake: &FakeWorld, names: bool) {
+    let said = match names {
+        true => Output { exit: Exit::Code(0), stdout: Bytes::from("tend:\n  Scope: User config\n  Type: stdio\n"), stderr: Bytes::new() },
+        false => Output { exit: Exit::Code(1), stdout: Bytes::new(), stderr: Bytes::from("No MCP server named \"tend\". Configured servers: github\n") },
+    };
+    fake.processes.script_args("claude", ["mcp", "get", "tend"], Script::Ends(said));
+}
+
+fn skill(name: &str) -> Skill {
+    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+}
+
+// traces: P2 keep "The hook skips only Tend's own server's tools; a launch where the program's setup already names another MCP server tend is refused"
+#[tokio::test]
+async fn a_claude_code_whose_own_setup_names_another_server_tend_is_refused_before_it_starts() {
+    let fake = installed(VERSION);
+    setup_names_tend(&fake, true);
+    let refused = crate::program(fake.world.clone()).launch(plan()).await.err();
+    assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("`tend`")), "{refused:?}");
+    let asked = fake.processes.ran().pop().unwrap();
+    assert_eq!(
+        (asked.args, asked.cwd),
+        (vec!["mcp".to_owned(), "get".to_owned(), "tend".to_owned()], PathBuf::from("/work")),
+        "asked in the working folder, which a project's own servers name"
+    );
+    assert!(fake.processes.live().is_empty(), "Claude Code never started");
+
+    let silent = installed(VERSION);
+    silent.processes.script_args(
+        "claude",
+        ["mcp", "get", "tend"],
+        Script::Ends(Output { exit: Exit::Code(2), stdout: Bytes::new(), stderr: Bytes::from("config unreadable") }),
+    );
+    let refused = crate::program(silent.world.clone()).launch(plan()).await.err();
+    assert!(
+        matches!(&refused, Some(LaunchRefusal::Missing(words)) if words.contains("config unreadable")),
+        "an answer that does not say is a refusal: {refused:?}"
+    );
+}
+
+// traces: P2 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
+#[tokio::test]
+async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+    for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
+        let fake = installed(VERSION);
+        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
+        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
+        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
+        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+    }
+}
+
+// traces: P2 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
+#[tokio::test]
+async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one_that_overlaps_the_working_folder() {
+    let fake = installed(VERSION);
+    let stale = Path::new("/conversation/claude-code/skills/stale/SKILL.md");
+    fake.world.files.write_atomic(stale, Bytes::from("left by an earlier launch")).await.unwrap();
+    let _running = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("review")], ..plan() }).await.unwrap();
+    assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
+    assert!(fake.world.files.read(Path::new("/conversation/claude-code/skills/review/SKILL.md")).await.is_ok());
+
+    for (cwd, folder) in [("/work", "/work/.tend"), ("/work", "/"), ("/work", "conversation"), ("/work", "/data/../work")] {
+        let fake = installed(VERSION);
+        let overlapping = LaunchPlan { cwd: PathBuf::from(cwd), folder: PathBuf::from(folder), ..plan() };
+        let refused = crate::program(fake.world.clone()).launch(overlapping).await.err();
+        assert!(matches!(refused, Some(LaunchRefusal::Invalid(_))), "{folder}: {refused:?}");
+        assert!(fake.processes.ran().is_empty(), "{folder}: refused before anything ran");
+    }
 }
 
 async fn played(plan: LaunchPlan) -> Played {

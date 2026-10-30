@@ -15,6 +15,7 @@ use tend_programs::{BoxFuture, Capabilities, LaunchPlan, LaunchRefusal, Launched
 use tend_world::{Bytes, Command, Exit};
 
 use crate::launch::TOOLS_AT;
+use crate::translate::SERVER;
 
 /// The program on the daemon's `PATH`, as the person installed it.
 const EXECUTABLE: &str = "claude";
@@ -29,8 +30,11 @@ pub fn program(w: World) -> ClaudeCode {
 }
 
 impl ClaudeCode {
-    /// Writes the skills as a plugin in the conversation's folder, and answers the plugin's folder.
+    /// Clears the conversation's folder, writes the skills into it as a plugin, and answers the
+    /// plugin's folder.
     async fn plugin(&self, plan: &LaunchPlan) -> Result<Option<PathBuf>, LaunchRefusal> {
+        let cleared = self.world.files.remove(&plan.folder).await;
+        cleared.map_err(|error| LaunchRefusal::Missing(format!("the conversation's folder {} could not be cleared: {error}", plan.folder.display())))?;
         if plan.skills.is_empty() {
             return Ok(None);
         }
@@ -76,6 +80,7 @@ impl Program for ClaudeCode {
         async move {
             launch::args(&plan, None)?;
             launch::gate(&self.version(&plan).await?)?;
+            launch::tend_is_free(&self.world.processes.run(self.command(&plan, ["mcp", "get", SERVER].map(str::to_owned).to_vec())).await)?;
             let plugins = self.plugin(&plan).await?;
             let args = launch::args(&plan, plugins.as_deref())?;
             let piped = self.world.processes.pipe(self.command(&plan, args)).await;
