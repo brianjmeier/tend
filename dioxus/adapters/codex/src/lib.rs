@@ -30,8 +30,10 @@ pub fn program(w: World) -> Codex {
 }
 
 impl Codex {
-    /// Writes the skills into the conversation's folder, and answers that folder.
+    /// Clears the conversation's folder, writes the skills into it, and answers their folder.
     async fn skills(&self, plan: &LaunchPlan) -> Result<Option<String>, LaunchRefusal> {
+        let cleared = self.world.files.remove(&plan.folder).await;
+        cleared.map_err(|error| LaunchRefusal::Missing(format!("the conversation's folder {} could not be cleared: {error}", plan.folder.display())))?;
         if plan.skills.is_empty() {
             return Ok(None);
         }

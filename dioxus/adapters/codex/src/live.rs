@@ -3,7 +3,7 @@
 //! of its own asks.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -46,9 +46,22 @@ struct Shared {
     turn: Mutex<Option<String>>,
     /// Requests waiting on their answer, by id; emptied when Codex's output ends.
     waiting: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
-    /// The paths each file change Codex opened touches, by its item's id, for the hook's question.
-    changes: Mutex<HashMap<String, Vec<Value>>>,
+    /// Each file change Codex opened, by its item's id, for the hook's question.
+    changes: Mutex<HashMap<String, Change>>,
     next: AtomicU64,
+}
+
+/// What the port saw of one file change Codex opened.
+#[derive(Default)]
+struct Change {
+    /// Its changes as last reported.
+    changes: Value,
+    /// How often its changes were reported again since it opened.
+    revision: u64,
+    /// The revision the gate judged, once it judged one.
+    judged: Option<u64>,
+    /// Its id came twice, so an ask naming it names no one change.
+    doubled: bool,
 }
 
 impl Shared {
@@ -65,7 +78,7 @@ impl Shared {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn changes(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<Value>>> {
+    fn changes(&self) -> std::sync::MutexGuard<'_, HashMap<String, Change>> {
         self.changes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -88,17 +101,76 @@ async fn write(input: &Input, frame: &Value) -> std::io::Result<()> {
     input.flush().await
 }
 
-/// What the hook is asked about one of Codex's own asks, in Claude Code's input shape: a command
-/// as `shell`, a file change as `apply_patch` on the paths it touches. None for an ask the gate
-/// does not judge, which is refused.
-fn question(method: &str, params: &Value, shared: &Shared, cwd: &Path) -> Option<Value> {
-    let (tool, input) = match method {
-        COMMAND_ASK => ("shell", json!({ "command": params["command"].as_str()? })),
-        CHANGE_ASK => ("apply_patch", json!({ "paths": shared.changes().get(params["itemId"].as_str()?)?.clone() })),
-        _ => return None,
-    };
-    let cwd = params["cwd"].as_str().map_or_else(|| cwd.display().to_string(), str::to_owned);
-    Some(json!({ "tool_name": tool, "tool_input": input, "cwd": cwd }))
+/// The fields of a command ask the gate judges (`command`, `cwd`, `kind`) or that grant nothing
+/// (which item, when, why, and how Codex reads the command for display). Any other field that is
+/// not null (an amendment, a network context, another environment) is more than the gate saw.
+const COMMAND_FIELDS: [&str; 10] = ["command", "cwd", "kind", "threadId", "turnId", "itemId", "startedAtMs", "approvalId", "reason", "commandActions"];
+
+/// As `COMMAND_FIELDS`, for a file change ask: a `grantRoot` is more than the gate saw.
+const CHANGE_FIELDS: [&str; 6] = ["changes", "threadId", "turnId", "itemId", "startedAtMs", "reason"];
+
+/// Whether every field of `params` that is not null is one of `fields`.
+fn only(params: &Value, fields: &[&str]) -> bool {
+    params.as_object().is_some_and(|given| given.iter().all(|(field, value)| value.is_null() || fields.contains(&field.as_str())))
+}
+
+/// `asked` taken from the working folder `work`, with `..` resolved, when it stays inside it.
+fn inside(work: &Path, asked: &str) -> Option<PathBuf> {
+    let mut resolved = PathBuf::new();
+    for part in work.join(asked).components() {
+        match part {
+            Component::ParentDir if !resolved.pop() => return None,
+            Component::ParentDir | Component::CurDir => {}
+            part => resolved.push(part),
+        }
+    }
+    resolved.starts_with(work).then_some(resolved)
+}
+
+/// One of Codex's own asks as the gate judges it: the hook's question in Claude Code's input
+/// shape, and the file change it names at the revision the question was asked about.
+struct Asked {
+    question: Value,
+    change: Option<(String, u64)>,
+}
+
+impl Asked {
+    /// A command as `shell` in the folder it will run in; a file change as `apply_patch` on the
+    /// changes the ask carries, else its item's as last reported. None for an ask whose grant the
+    /// gate cannot judge whole, which is declined.
+    fn of(method: &str, params: &Value, shared: &Shared, work: &Path) -> Option<Asked> {
+        if method == COMMAND_ASK {
+            let judged = only(params, &COMMAND_FIELDS) && matches!(params["kind"].as_str(), None | Some("command"));
+            let cwd = params["cwd"].as_str().map_or_else(|| Some(work.to_owned()), |cwd| inside(work, cwd))?;
+            let question = json!({ "tool_name": "shell", "tool_input": { "command": params["command"].as_str()? }, "cwd": cwd });
+            return judged.then_some(Asked { question, change: None });
+        }
+        if method != CHANGE_ASK || !only(params, &CHANGE_FIELDS) {
+            return None;
+        }
+        let item = params["itemId"].as_str()?;
+        let seen = shared.changes();
+        let change = match seen.get(item) {
+            Some(change) if change.doubled || change.judged.is_some_and(|judged| judged != change.revision) => return None,
+            Some(change) => Some((item.to_owned(), change.revision)),
+            None => None,
+        };
+        let changes = match &params["changes"] {
+            Value::Null => seen.get(item)?.changes.clone(),
+            carried => carried.clone(),
+        };
+        Some(Asked { question: json!({ "tool_name": "apply_patch", "tool_input": { "changes": changes }, "cwd": work }), change })
+    }
+
+    /// Whether what the gate judged still stands: the change it named was not reported again
+    /// meanwhile and its id came once. Marks it judged.
+    fn holds(&self, shared: &Shared) -> bool {
+        let Some((item, revision)) = &self.change else { return true };
+        let mut seen = shared.changes();
+        let Some(change) = seen.get_mut(item) else { return false };
+        change.judged = Some(*revision);
+        !change.doubled && change.revision == *revision
+    }
 }
 
 /// Whether the hook let the call run: it ended well and said nothing, or said allow. A refusal, a
@@ -119,13 +191,17 @@ async fn allowed(asks: &Asks, question: &Value) -> bool {
 }
 
 /// The answer to one of Codex's own asks: a command or a file change is accepted only when the
-/// hook allows it, and any other ask is refused.
+/// hook allows exactly what accepting grants, and any other ask is refused.
 async fn answer_ask(asks: &Asks, id: Value, method: &str, params: &Value, shared: &Shared) -> Value {
-    match question(method, params, shared, &asks.cwd) {
-        Some(question) if allowed(asks, &question).await => json!({ "id": id, "result": { "decision": "accept" } }),
-        _ if method == COMMAND_ASK || method == CHANGE_ASK => json!({ "id": id, "result": { "decision": "decline" } }),
-        _ => json!({ "id": id, "error": { "code": -32000, "message": "Tend cannot answer this ask, so it is refused" } }),
+    if method != COMMAND_ASK && method != CHANGE_ASK {
+        return json!({ "id": id, "error": { "code": -32000, "message": "Tend cannot answer this ask, so it is refused" } });
     }
+    let asked = Asked::of(method, params, shared, &asks.cwd);
+    let accepted = match asked {
+        Some(asked) => allowed(asks, &asked.question).await && asked.holds(shared),
+        None => false,
+    };
+    json!({ "id": id, "result": { "decision": if accepted { "accept" } else { "decline" } } })
 }
 
 /// How a launch opens Codex's thread.
@@ -145,7 +221,7 @@ struct Asks {
 
 /// What one line of Codex's output does besides its events: answers a waiting request, has an ask
 /// answered without holding up the lines after it, names the running turn, or remembers a file
-/// change's paths.
+/// change's changes as Codex reports them.
 fn follow(line: &str, shared: &Arc<Shared>, input: &Input, asks: &Arc<Asks>) {
     let Ok(frame) = serde_json::from_str::<Value>(line) else { return };
     match (frame.get("id"), frame.get("method").and_then(Value::as_str)) {
@@ -165,9 +241,17 @@ fn follow(line: &str, shared: &Arc<Shared>, input: &Input, asks: &Arc<Asks>) {
         (None, Some("turn/completed")) => shared.set_turn(None),
         (None, Some("item/started")) if frame["params"]["item"]["type"] == "fileChange" => {
             let item = &frame["params"]["item"];
-            let paths = item["changes"].as_array().map(|changes| changes.iter().map(|change| change["path"].clone()).collect()).unwrap_or_default();
             if let Some(id) = item["id"].as_str() {
-                shared.changes().insert(id.to_owned(), paths);
+                let opened = Change { changes: item["changes"].clone(), ..Change::default() };
+                shared.changes().entry(id.to_owned()).and_modify(|change| change.doubled = true).or_insert(opened);
+            }
+        }
+        (None, Some("item/fileChange/patchUpdated")) => {
+            let params = &frame["params"];
+            let mut seen = shared.changes();
+            if let Some(change) = params["itemId"].as_str().and_then(|id| seen.get_mut(id)) {
+                change.changes = params["changes"].clone();
+                change.revision += 1;
             }
         }
         _ => {}

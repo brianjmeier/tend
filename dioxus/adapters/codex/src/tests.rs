@@ -158,11 +158,46 @@ impl Played {
 
     /// Codex asks to run `command`; answers its port's decision.
     async fn ask_to_run(&mut self, id: u64, command: &str) -> Value {
-        self.say(json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": { "command": command, "availableDecisions": ["accept", "decline"] } })).await;
+        self.ask(id, "item/commandExecution/requestApproval", json!({ "itemId": "item-0", "command": command, "proposedExecpolicyAmendment": null })).await
+    }
+
+    /// Codex asks `method` with `params`; answers its port's decision.
+    async fn ask(&mut self, id: u64, method: &str, params: Value) -> Value {
+        self.say(json!({ "id": id, "method": method, "params": params })).await;
         let answered = self.heard().await;
         assert_eq!(answered["id"], id);
         answered["result"]["decision"].clone()
     }
+
+    /// Codex opens the file change `item` with `changes`.
+    async fn opens_change(&mut self, item: &str, changes: Value) {
+        self.say(json!({ "method": "item/started", "params": { "item": { "id": item, "type": "fileChange", "status": "inProgress", "changes": changes } } }))
+            .await;
+    }
+
+    /// Codex reports the file change `item`'s changes again.
+    async fn updates_change(&mut self, item: &str, changes: Value) {
+        self.say(
+            json!({ "method": "item/fileChange/patchUpdated", "params": { "threadId": "thread-1", "turnId": "turn-1", "itemId": item, "changes": changes } }),
+        )
+        .await;
+    }
+
+    /// Waits until the port has read every line Codex said so far: an ask it refuses at once is
+    /// answered only after the lines before it were read.
+    async fn read_so_far(&mut self) {
+        self.say(json!({ "id": 999, "method": "item/permissions/requestApproval", "params": {} })).await;
+        assert_eq!(self.heard().await["id"], 999);
+    }
+
+    /// The question the hook was last asked.
+    fn last_question(&self) -> Value {
+        serde_json::from_slice(&self.fake.processes.ran().pop().unwrap().stdin).unwrap()
+    }
+}
+
+fn change(path: &str, diff: &str) -> Value {
+    json!([{ "path": path, "kind": { "type": "update" }, "diff": diff }])
 }
 
 #[tokio::test]
@@ -226,21 +261,116 @@ async fn the_hook_answers_each_ask_codex_makes_and_no_answer_is_a_refusal() {
     assert_eq!(p.heard().await, json!({ "id": 45, "result": { "decision": "decline" } }), "the hook never answered");
 }
 
+fn skill(name: &str) -> Skill {
+    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+}
+
+// traces: P3 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
 #[tokio::test]
-async fn a_file_change_is_asked_about_by_the_paths_it_touches_and_any_other_ask_is_refused() {
+async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+    for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
+        let fake = World::fake();
+        fake.processes.script("codex", Script::Runs);
+        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
+        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
+        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
+        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+    }
+}
+
+// traces: P3 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
+#[tokio::test]
+async fn a_launch_clears_the_conversations_folder_before_writing_and_refuses_one_that_overlaps_the_working_folder() {
+    let fake = World::fake();
+    let stale = Path::new("/conversation/codex/skills/stale/SKILL.md");
+    fake.world.files.write_atomic(stale, Bytes::from("left by an earlier launch")).await.unwrap();
+    crate::program(fake.world.clone()).skills(&plan()).await.unwrap();
+    assert!(fake.world.files.read(stale).await.is_err(), "the folder was cleared before the launch wrote");
+    assert!(fake.world.files.read(Path::new("/conversation/codex/skills/review/SKILL.md")).await.is_ok());
+
+    for (cwd, folder) in [("/work", "/work/.tend"), ("/work", "/"), ("/work", "conversation"), ("/work", "/data/../work")] {
+        let fake = World::fake();
+        fake.processes.script("codex", Script::Runs);
+        let overlapping = LaunchPlan { cwd: PathBuf::from(cwd), folder: PathBuf::from(folder), ..plan() };
+        let refused = crate::program(fake.world.clone()).launch(overlapping).await.err();
+        assert!(matches!(refused, Some(LaunchRefusal::Invalid(_))), "{folder}: {refused:?}");
+        assert!(fake.processes.ran().is_empty(), "{folder}: refused before anything ran");
+    }
+}
+
+const CHANGE_ASK: &str = "item/fileChange/requestApproval";
+const COMMAND_ASK: &str = "item/commandExecution/requestApproval";
+
+#[tokio::test]
+async fn a_file_change_is_asked_about_as_apply_patch_and_any_other_ask_is_refused() {
     let (mut p, _) = played().await;
     p.hook_says(Exit::Code(0), "");
-    let change = json!({ "id": "item-1", "type": "fileChange", "status": "inProgress", "changes": [{ "path": "/work/a.rs", "kind": "update", "diff": "" }] });
-    p.say(json!({ "method": "item/started", "params": { "item": change } })).await;
-    p.say(json!({ "id": 50, "method": "item/fileChange/requestApproval", "params": { "itemId": "item-1" } })).await;
-    assert_eq!(p.heard().await["result"]["decision"], "accept");
-    let question: Value = serde_json::from_slice(&p.fake.processes.ran().pop().unwrap().stdin).unwrap();
-    assert_eq!((question["tool_name"].clone(), question["tool_input"]["paths"].clone()), (json!("apply_patch"), json!(["/work/a.rs"])));
-    p.say(json!({ "id": 51, "method": "item/fileChange/requestApproval", "params": { "itemId": "item-unseen" } })).await;
-    assert_eq!(p.heard().await["result"]["decision"], "decline", "a change whose paths the port never saw");
+    p.opens_change("item-1", change("/work/a.rs", "-a\n+b\n")).await;
+    assert_eq!(p.ask(50, CHANGE_ASK, json!({ "itemId": "item-1", "grantRoot": null })).await, "accept");
+    assert_eq!(p.last_question(), json!({ "tool_name": "apply_patch", "tool_input": { "changes": change("/work/a.rs", "-a\n+b\n") }, "cwd": "/work" }));
+    assert_eq!(p.ask(51, CHANGE_ASK, json!({ "itemId": "item-unseen" })).await, "decline", "a change the port never saw");
     p.say(json!({ "id": 52, "method": "item/permissions/requestApproval", "params": {} })).await;
     let refused = p.heard().await;
     assert_eq!((refused["id"].clone(), refused["error"].is_object()), (json!(52), true));
+}
+
+// traces: P3 keep "The gate judges exactly what accepting a Codex ask grants"
+#[tokio::test]
+async fn a_command_is_judged_in_the_folder_codex_runs_it_in_and_an_ask_granting_more_than_the_gate_saw_is_declined() {
+    let (mut p, _) = played().await;
+    p.hook_says(Exit::Code(0), "");
+    assert_eq!(p.ask(60, COMMAND_ASK, json!({ "itemId": "i", "command": "make", "cwd": "sub/../build" })).await, "accept");
+    assert_eq!(p.last_question()["cwd"], "/work/build", "the folder Codex runs it in, resolved");
+    assert_eq!(p.ask(61, COMMAND_ASK, json!({ "itemId": "i", "command": "make", "cwd": "/work/build", "kind": "command" })).await, "accept");
+
+    let declined = [
+        json!({ "itemId": "i", "command": "ls", "cwd": "../elsewhere" }),
+        json!({ "itemId": "i", "command": "ls", "cwd": "/etc" }),
+        json!({ "itemId": "i", "command": "ls", "proposedExecpolicyAmendment": ["ls"] }),
+        json!({ "itemId": "i", "command": "curl x", "networkApprovalContext": { "host": "x", "protocol": "https" } }),
+        json!({ "itemId": "i", "command": "ls", "proposedNetworkPolicyAmendments": [{ "host": "x", "action": "allow" }] }),
+        json!({ "itemId": "i", "command": "ls", "environmentId": "remote-1" }),
+        json!({ "itemId": "i", "command": "ls", "kind": "writeStdin" }),
+        json!({ "itemId": "i", "command": "ls", "sandboxPolicy": "dangerFullAccess" }),
+        json!({ "itemId": "i" }),
+    ];
+    for (id, params) in (70..).zip(declined) {
+        assert_eq!(p.ask(id, COMMAND_ASK, params.clone()).await, "decline", "{params}");
+    }
+    p.opens_change("item-1", change("/work/a.rs", "")).await;
+    assert_eq!(p.ask(80, CHANGE_ASK, json!({ "itemId": "item-1", "grantRoot": "/" })).await, "decline", "a grant of more than the change");
+    assert_eq!(p.ask(81, CHANGE_ASK, json!({ "itemId": "item-1", "someNewGrant": true })).await, "decline", "a field the gate does not know");
+}
+
+// traces: P3 keep "A file-change ask is judged on the changes the ask itself carries when Codex sends them; otherwise on the item's changes as last reported, and an item updated after it was judged, or whose id comes twice, is declined."
+#[tokio::test]
+async fn a_file_change_is_judged_on_what_the_ask_carries_else_as_last_reported_and_one_reported_again_or_twice_is_declined() {
+    let (mut p, _) = played().await;
+    p.hook_says(Exit::Code(0), "");
+    p.opens_change("item-1", change("/work/a.rs", "first")).await;
+    p.updates_change("item-1", change("/work/a.rs", "second")).await;
+    assert_eq!(p.ask(90, CHANGE_ASK, json!({ "itemId": "item-1" })).await, "accept");
+    assert_eq!(p.last_question()["tool_input"]["changes"], change("/work/a.rs", "second"), "the changes as last reported");
+    assert_eq!(p.ask(91, CHANGE_ASK, json!({ "itemId": "item-2", "changes": change("/work/b.rs", "carried") })).await, "accept");
+    assert_eq!(p.last_question()["tool_input"]["changes"], change("/work/b.rs", "carried"), "the changes the ask carries");
+
+    p.updates_change("item-1", change("/work/a.rs", "third")).await;
+    assert_eq!(p.ask(92, CHANGE_ASK, json!({ "itemId": "item-1" })).await, "decline", "reported again after it was judged");
+
+    p.opens_change("item-3", change("/work/c.rs", "")).await;
+    p.opens_change("item-3", change("/etc/passwd", "")).await;
+    assert_eq!(p.ask(93, CHANGE_ASK, json!({ "itemId": "item-3" })).await, "decline", "its id came twice");
+
+    p.fake.processes.script(HELPER, Script::Runs);
+    p.opens_change("item-4", change("/work/d.rs", "judged")).await;
+    p.say(json!({ "id": 94, "method": CHANGE_ASK, "params": { "itemId": "item-4" } })).await;
+    while p.fake.processes.ran().last().is_none_or(|ran| ran.program != Path::new(HELPER) || !String::from_utf8_lossy(&ran.stdin).contains("judged")) {
+        tokio::task::yield_now().await;
+    }
+    p.updates_change("item-4", change("/work/d.rs", "swapped while the gate judged")).await;
+    p.read_so_far().await;
+    p.hook_says(Exit::Code(0), "");
+    assert_eq!(p.heard().await, json!({ "id": 94, "result": { "decision": "decline" } }), "reported again while it was judged");
 }
 
 #[tokio::test]
