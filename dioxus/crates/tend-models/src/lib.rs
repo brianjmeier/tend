@@ -3,7 +3,7 @@
 //! model and an effort; a credential is `home`, `tag` or `own`, named per machine and never a
 //! secret, and the provider belongs to the model. Spent marks are kept per (account, window).
 //! `decide` is pure; `Models` holds Home's setup on this machine and what happened under it. Its
-//! caller is D11: `resolve_spawn` at spawn, `decide` at each turn end.
+//! caller is D11: `resolve_spawn` at spawn, `decide` at each turn end, `forget` at its end.
 
 mod ledger;
 mod models;

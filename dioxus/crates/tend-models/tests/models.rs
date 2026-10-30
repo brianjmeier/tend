@@ -80,7 +80,7 @@ fn mark(on: &Route, until: Option<At>) -> Mark {
 }
 
 fn standing(on: Route) -> Standing {
-    Standing { route: on, home: Some(ladder_name("main")) }
+    Standing { route: on }
 }
 
 fn has(credentials: &[Route]) -> Vec<CredentialSetup> {
@@ -184,13 +184,34 @@ async fn the_landing_record_names_what_was_asked_where_it_landed_why_and_until_w
     models.mark(&Account::of(&claude()), &spent(Some(reset)), now).await.unwrap();
     let s = session("s-quiet-heron");
     assert_eq!(models.land(&s, &claude()).reason, LandingReason::AsAsked);
-    models.moved(&s, &claude(), &pi_base(), &Why::Left(spent(Some(reset))));
-    models.moved(&s, &pi_base(), &pi_backup(), &Why::Left(ModelRefusal::RateLimited { resets: None }));
+    models.moved(&s, &claude(), &pi_base(), &Why::Left(spent(Some(reset)))).await.unwrap();
+    models.moved(&s, &pi_base(), &pi_backup(), &Why::Left(ModelRefusal::RateLimited { resets: None })).await.unwrap();
     let landing = models.land(&s, &pi_backup());
     assert_eq!((landing.requested.program.as_str(), landing.landed.program.as_str()), ("claude-code", "pi"), "the request is where it first left from");
     assert_eq!((landing.reason, landing.landed.model.as_str()), (LandingReason::RateLimited, "deepseek/v4-flash"));
-    models.moved(&s, &pi_backup(), &claude(), &Why::Freed);
+    models.moved(&s, &pi_backup(), &claude(), &Why::Freed).await.unwrap();
     assert_eq!(models.land(&s, &claude()).reason, LandingReason::AsAsked, "back home");
+}
+
+// traces: D6 keep "`forget(s)` drops all this crate keeps for session `s` (its pin, its last retry decision, its landing record), on disk as in memory, so none of it comes back after a restart."
+#[tokio::test]
+async fn a_forgotten_session_leaves_no_pin_retry_or_landing_behind_after_a_restart() {
+    let fake = World::fake();
+    let home = setup(vec![ladder("main", vec![claude(), pi_base()], &["builder"]), ladder("spare", vec![pi_backup()], &[])]);
+    let models = models_on(&fake.world, home.clone()).await;
+    let (gone, kept) = (session("s-gone"), session("s-kept"));
+    for s in [&gone, &kept] {
+        models.pin(s, &scarf("builder"), &ladder_name("spare"), Hand::Person).await.unwrap();
+        models.retry(s, &ModelRefusal::SpendLimit, 0).await.unwrap();
+        models.moved(s, &claude(), &pi_base(), &Why::Left(spent(None))).await.unwrap();
+    }
+
+    models.forget(&gone).await.unwrap();
+
+    let reopened = models_on(&fake.world, home).await;
+    let left = |s: &SessionId| (reopened.pinned(s).is_some(), reopened.last_retry(s).is_some(), reopened.land(s, &pi_base()).reason);
+    assert_eq!(left(&gone), (false, false, LandingReason::AsAsked), "the forgotten session came back after a restart");
+    assert_eq!(left(&kept), (true, true, LandingReason::BudgetSpent), "another session's record went with it");
 }
 
 // traces: D6 keep "A mark ends at the reported reset, else the credential's declared daily reset for that window (a spend within 10 min of the last reset holds 5 min), else a probe; rate_limited holds 5 min; free_at is the latest end over a credential's marks"
@@ -315,6 +336,7 @@ async fn no_rung_outside_a_scarfs_fence_is_walked_pinned_or_spawned_on() {
     let safety = scarf("safety");
     assert_eq!(models.resolve_spawn(&safety, None, None).unwrap(), pi_base(), "the fenced-off first rung is passed over");
     assert!(matches!(models.resolve_spawn(&safety, Some(program("claude-code")), None), Err(refusal) if refusal.kind == RefusalKind::Denied));
+    models.mark(&Account::of(&pi_base()), &spent(None), fake.world.clock.wall()).await.unwrap();
     let refused = models.decide(&session("s-a"), &safety, &standing(pi_base()), &RoutingEvent::Refused(spent(None)));
     assert_eq!(refused, Decision::Hold { until: None }, "Claude Code is never walked");
     assert_eq!(models.pinnable(&safety), Vec::<LadderName>::new(), "both ladders put Claude Code inside the fence's way");
@@ -432,10 +454,10 @@ async fn the_landing_is_one_record_whose_until_says_sign_in_when_only_a_sign_in_
     let models = models_on(&fake.world, setup(Vec::new())).await;
     let s = session("s-a");
     models.mark(&Account::of(&claude()), &ModelRefusal::SignedOut, fake.clock.wall()).await.unwrap();
-    models.moved(&s, &claude(), &pi_base(), &Why::Left(ModelRefusal::SignedOut));
+    models.moved(&s, &claude(), &pi_base(), &Why::Left(ModelRefusal::SignedOut)).await.unwrap();
     let landing = models.land(&s, &pi_base());
     assert_eq!((landing.reason, landing.until), (LandingReason::SignedOut, Until::SignIn));
-    models.signed_in(&Account::of(&claude()));
+    models.signed_in(&Account::of(&claude())).await.unwrap();
     assert_eq!(models.free_at(&Account::of(&claude())), Some(fake.clock.wall()));
 }
 

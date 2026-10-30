@@ -1,6 +1,6 @@
 //! Home's routing setup on this machine and what happened under it: the spent marks, the pins, each
-//! session's landing and last retry decision. Marks, pins and retry decisions survive a restart in
-//! one file written through the world's files.
+//! session's landing and last retry decision. All of it survives a restart in one file written
+//! through the world's files, until `forget` drops a session's part.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -71,20 +71,13 @@ pub struct Pinned {
     pub at: At,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Moved {
-    requested: Route,
-    landed: Route,
-    reason: LandingReason,
-    until: Until,
-}
-
 struct State {
     setup: Setup,
     ledger: Vec<Mark>,
     pins: BTreeMap<SessionId, Pinned>,
     retries: BTreeMap<SessionId, RetryRecord>,
-    moved: BTreeMap<SessionId, Moved>,
+    /// Each session's landing while it runs off what was asked.
+    landings: BTreeMap<SessionId, Landing>,
     held: BTreeMap<ScarfId, String>,
     catalog: Catalog,
 }
@@ -94,6 +87,8 @@ pub struct Models {
     file: PathBuf,
     catalogs: Arc<dyn Catalogs>,
     state: Mutex<State>,
+    /// Held from a snapshot to its write, so the file always ends as the latest snapshot.
+    keeping: futures::lock::Mutex<()>,
 }
 
 fn refused(kind: RefusalKind, why: impl Into<String>) -> Refusal {
@@ -113,11 +108,11 @@ impl Models {
             ledger: kept.marks.into_iter().map(Mark::from).collect(),
             pins: kept.pins,
             retries: kept.retries,
-            moved: BTreeMap::new(),
+            landings: kept.landings,
             held: BTreeMap::new(),
             catalog: Catalog::default(),
         };
-        Ok(Models { world, file, catalogs, state: Mutex::new(state) })
+        Ok(Models { world, file, catalogs, state: Mutex::new(state), keeping: futures::lock::Mutex::new(()) })
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -125,9 +120,15 @@ impl Models {
     }
 
     async fn keep(&self) -> io::Result<()> {
+        let _turn = self.keeping.lock().await;
         let kept = {
             let state = self.state();
-            Kept { marks: state.ledger.iter().map(KeptMark::from).collect(), pins: state.pins.clone(), retries: state.retries.clone() }
+            Kept {
+                marks: state.ledger.iter().map(KeptMark::from).collect(),
+                pins: state.pins.clone(),
+                retries: state.retries.clone(),
+                landings: state.landings.clone(),
+            }
         };
         let bytes = serde_json::to_vec(&kept).map_err(io::Error::other)?;
         self.world.files.write_private(&self.file, Bytes::from(bytes)).await
@@ -218,8 +219,9 @@ impl Models {
     }
 
     /// A sign-in clears what its credential's sign-out marked.
-    pub fn signed_in(&self, account: &Account) {
+    pub async fn signed_in(&self, account: &Account) -> io::Result<()> {
         self.state().ledger.retain(|mark| !(&mark.account == account && mark.window.as_str() == "signed_out"));
+        self.keep().await
     }
 
     /// Where `session` of `scarf` runs next: on the ladder it is pinned to, else its scarf's, inside
@@ -339,9 +341,9 @@ impl Models {
             .collect()
     }
 
-    /// `session` moved from `from` to `to` for `why`, at `now`: what its landing says until it
-    /// moves again.
-    pub fn moved(&self, session: &SessionId, from: &Route, to: &Route, why: &Why) {
+    /// `session` moved from `from` to `to` for `why`: what its landing says until it moves again,
+    /// kept across restarts.
+    pub async fn moved(&self, session: &SessionId, from: &Route, to: &Route, why: &Why) -> io::Result<()> {
         let reason = match why {
             Why::Freed => LandingReason::AsAsked,
             Why::Left(ModelRefusal::Spent { .. } | ModelRefusal::SpendLimit) => LandingReason::BudgetSpent,
@@ -355,24 +357,35 @@ impl Models {
             None if reason == LandingReason::SignedOut => Until::SignIn,
             None => Until::Checking,
         };
-        let mut state = self.state();
-        let requested = state.moved.get(session).map_or_else(|| from.clone(), |kept| kept.requested.clone());
-        let moved = Moved { requested, landed: to.clone(), reason, until };
-        if reason == LandingReason::AsAsked {
-            state.moved.remove(session)
-        } else {
-            state.moved.insert(session.clone(), moved)
-        };
+        {
+            let mut state = self.state();
+            if reason == LandingReason::AsAsked {
+                state.landings.remove(session);
+            } else {
+                let requested = state.landings.get(session).map_or_else(|| choice(from), |kept| kept.requested.clone());
+                state.landings.insert(session.clone(), Landing { requested, landed: choice(to), reason, until });
+            }
+        }
+        self.keep().await
     }
 
     /// The one landing record of `session`, which every surface renders: on `route` as asked, or
     /// where it went, why, and until when.
     pub fn land(&self, session: &SessionId, route: &Route) -> Landing {
-        let choice = |route: &Route| ModelChoice { program: route.program.clone(), model: route.model.clone().unwrap_or_else(default_model) };
-        match self.state().moved.get(session) {
-            Some(moved) => Landing { requested: choice(&moved.requested), landed: choice(&moved.landed), reason: moved.reason, until: moved.until },
-            None => Landing { requested: choice(route), landed: choice(route), reason: LandingReason::AsAsked, until: Until::Checking },
+        let as_asked = || Landing { requested: choice(route), landed: choice(route), reason: LandingReason::AsAsked, until: Until::Checking };
+        self.state().landings.get(session).cloned().unwrap_or_else(as_asked)
+    }
+
+    /// Drops all this keeps for `session` (its pin, last retry decision and landing), on disk as in
+    /// memory: D11 calls it when the session ends.
+    pub async fn forget(&self, session: &SessionId) -> io::Result<()> {
+        {
+            let mut state = self.state();
+            state.pins.remove(session);
+            state.retries.remove(session);
+            state.landings.remove(session);
         }
+        self.keep().await
     }
 
     /// Whether and when `session`'s refused turn is asked again, after `retried` retries this turn.
@@ -405,8 +418,9 @@ impl Models {
     }
 }
 
-fn default_model() -> ModelId {
-    ModelId::parse("default").unwrap_or_else(|_| unreachable!("a literal that passes the id grammar"))
+fn choice(route: &Route) -> ModelChoice {
+    let model = route.model.clone().unwrap_or_else(|| ModelId::parse("default").unwrap_or_else(|_| unreachable!("a literal that passes the id grammar")));
+    ModelChoice { program: route.program.clone(), model }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -415,6 +429,7 @@ struct Kept {
     marks: Vec<KeptMark>,
     pins: BTreeMap<SessionId, Pinned>,
     retries: BTreeMap<SessionId, RetryRecord>,
+    landings: BTreeMap<SessionId, Landing>,
 }
 
 #[derive(Serialize, Deserialize)]

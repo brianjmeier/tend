@@ -151,12 +151,11 @@ impl Walk {
     }
 }
 
-/// Where a conversation stands: its route, and the ladder it walks back up once it fell (its
-/// scarf's, or the one it is pinned to).
+/// Where a conversation stands. The ladder it walks back up is `Models`'s to find: the one it is
+/// pinned to, else its scarf's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Standing {
     pub route: Route,
-    pub home: Option<LadderName>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,9 +188,10 @@ pub enum Decision {
 }
 
 /// Where the conversation runs next. A refusal leaves for the first free rung but its own, else
-/// holds until the first frees; a wake or an idle moves up to the best free rung when it ranks above
-/// where the conversation stands, and an idle off its home ladder moves onto it whatever the rules
-/// say about going back. The caller acts on it between turns only.
+/// holds until the first frees; one that left its own route free (an overload, a server error)
+/// stays, for its retry to ask again. A wake or an idle moves up to the best free rung when it
+/// ranks above where the conversation stands, and an idle off its ladder moves onto it whatever
+/// the rules say about going back. The caller acts on it between turns only.
 pub fn decide(standing: &Standing, event: &RoutingEvent, walk: &Walk, ledger: &Ledger) -> Decision {
     let current = &standing.route;
     let here = Account::of(current);
@@ -204,10 +204,11 @@ pub fn decide(standing: &Standing, event: &RoutingEvent, walk: &Walk, ledger: &L
     match event {
         RoutingEvent::Refused(reason) => match walk.rungs.iter().find(|rung| Account::of(rung) != here && free(rung)) {
             Some(to) => Decision::Move { to: to.clone(), why: Why::Left(reason.clone()) },
+            None if free(current) => Decision::Stay,
             None => hold,
         },
         RoutingEvent::Wake if !free(current) || better => moved_up,
-        RoutingEvent::Idle if standing.home.is_some() && better && (walk.return_on_reset || walk.rank_of(current) == walk.rungs.len()) => moved_up,
+        RoutingEvent::Idle if better && (walk.return_on_reset || walk.rank_of(current) == walk.rungs.len()) => moved_up,
         RoutingEvent::Wake | RoutingEvent::Idle => Decision::Stay,
     }
 }

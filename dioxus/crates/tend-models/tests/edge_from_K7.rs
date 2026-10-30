@@ -71,8 +71,8 @@ fn having(routes: &[Route]) -> Vec<CredentialSetup> {
     routes.iter().map(|on| CredentialSetup { account: Account::of(on), resets: Vec::new() }).collect()
 }
 
-fn standing(on: Route, home: &str) -> Standing {
-    Standing { route: on, home: Some(ladder_name(home)) }
+fn standing(on: Route, _home: &str) -> Standing {
+    Standing { route: on }
 }
 
 struct NoCatalog;
@@ -198,7 +198,7 @@ async fn a_signed_out_credential_holds_with_no_end_until_it_signs_in_again() {
     let held = refused(&models, &s, &coder, &standing(claude(), "main"), &ModelRefusal::SignedOut, now).await;
     assert_eq!(held, Decision::Hold { until: None });
 
-    models.signed_in(&Account::of(&claude()));
+    models.signed_in(&Account::of(&claude())).await.unwrap();
     let woken = models.decide(&s, &coder, &standing(claude(), "main"), &RoutingEvent::Wake);
     assert!(!matches!(woken, Decision::Hold { .. }), "a signed-in credential must free the held conversation: {woken:?}");
 }
@@ -242,7 +242,7 @@ async fn a_move_lands_with_what_was_asked_and_what_ran() {
         panic!("a spent first rung with a free second must move");
     };
 
-    models.moved(&s, &claude(), &to, &why);
+    models.moved(&s, &claude(), &to, &why).await.unwrap();
     let landing = models.land(&s, &to);
 
     assert_eq!(landing.requested.program, program("claude-code"));
@@ -292,7 +292,7 @@ async fn a_landing_off_the_asked_route_survives_a_restart() {
     let Decision::Move { to, why } = refused(&models, &s, &scarf("coder"), &standing(claude(), "main"), &spent(Some(after(now, HOUR))), now).await else {
         panic!("a spent first rung with a free second must move");
     };
-    models.moved(&s, &claude(), &to, &why);
+    models.moved(&s, &claude(), &to, &why).await.unwrap();
 
     let reopened = models_on(&w.world, setup).await;
     let landing = reopened.land(&s, &to);
@@ -308,7 +308,7 @@ async fn a_sign_in_survives_a_restart() {
     let models = models_on(&w.world, setup.clone()).await;
     let (s, coder) = (session("s-1"), scarf("coder"));
     refused(&models, &s, &coder, &standing(claude(), "main"), &ModelRefusal::SignedOut, now).await;
-    models.signed_in(&Account::of(&claude()));
+    models.signed_in(&Account::of(&claude())).await.unwrap();
 
     let reopened = models_on(&w.world, setup).await;
     let woken = reopened.decide(&s, &coder, &standing(claude(), "main"), &RoutingEvent::Wake);
@@ -337,10 +337,10 @@ async fn a_conversation_whose_standing_names_no_home_still_moves_back_up_on_idle
     let models = models_on(&w.world, setup).await;
     let (s, coder) = (session("s-1"), scarf("coder"));
     let at_spawn = models.resolve_spawn(&coder, None, None).unwrap();
-    refused(&models, &s, &coder, &Standing { route: at_spawn.clone(), home: None }, &spent(Some(after(now, HOUR))), now).await;
+    refused(&models, &s, &coder, &Standing { route: at_spawn.clone() }, &spent(Some(after(now, HOUR))), now).await;
 
     w.clock.advance(HOUR + MINUTE);
-    let back = models.decide(&s, &coder, &Standing { route: pi_first(), home: None }, &RoutingEvent::Idle);
+    let back = models.decide(&s, &coder, &Standing { route: pi_first() }, &RoutingEvent::Idle);
 
     assert_eq!(back, Decision::Move { to: at_spawn, why: Why::Freed }, "resolve_spawn names no ladder, so D11 has no home to put in a standing");
 }
