@@ -36,6 +36,11 @@ pub trait Store: Send + Sync {
     fn put(&self, key: &str, value: Value) -> Result<(), StoreFault>;
     fn remove(&self, key: &str) -> Result<(), StoreFault>;
     fn keys(&self) -> Vec<String>;
+    /// Hands `f` the key's value (`None` when unset) and keeps what `f` leaves (`None` removes the
+    /// key), with no other write to the key between: two calls changing one value at once both
+    /// land, where a `get` then a `put` loses one. `f` runs while the store is held, so it never
+    /// calls the store.
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault>;
 }
 
 /// A setting's values: the person's choice, if any, and the declared default.
@@ -119,6 +124,10 @@ impl Store for RunStore {
 
     fn keys(&self) -> Vec<String> {
         self.store.keys()
+    }
+
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        self.writable().and_then(|()| self.store.update(key, f))
     }
 }
 

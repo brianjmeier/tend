@@ -455,4 +455,15 @@ impl Store for MemStore {
     fn keys(&self) -> Vec<String> {
         lock(&self.values).keys().cloned().collect()
     }
+
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        let mut values = lock(&self.values);
+        let mut slot = values.get(key).cloned();
+        f(&mut slot);
+        match slot {
+            Some(value) => values.insert(key.to_owned(), value),
+            None => values.remove(key),
+        };
+        Ok(())
+    }
 }

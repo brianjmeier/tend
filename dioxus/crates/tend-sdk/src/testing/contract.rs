@@ -3,10 +3,11 @@
 //! from the tools and scarves it needs, and panics naming the promise that broke.
 
 use std::sync::{Arc, Mutex};
+use std::thread;
 
 use futures::FutureExt;
 use futures::future::ready;
-use serde_json::json;
+use serde_json::{Value, json};
 use tend_wire::next::{Answer, Condition, Done, Refusal, RefusalKind, ScarfId};
 use tend_world::{Push, RefName};
 
@@ -57,7 +58,8 @@ pub async fn calls<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
     assert_eq!(ran, vec![(id("land"), Outcome::Parked(waiting))], "a rule whose call waits did not park");
 }
 
-/// Stores: a toolset's store is shared by its tools and by every scarf that picks one, so a shared
+/// Stores: an update reads and writes its key with no other write between, so two at once both
+/// land; a toolset's store is shared by its tools and by every scarf that picks one, so a shared
 /// allowance needs no primitive; a scarf's store is its own (KI-B); and once a run has ended, its
 /// context acts no more and its store takes no write, so what the run left behind does nothing (KI-7).
 pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) {
@@ -78,6 +80,14 @@ pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
     let garden = make(vec![fixture::toolset(vec![count, peek("count.peek")]), fixture::toolset(vec![peek("other.peek")])], scarves);
     let (keeper, visitor) = (wear(&garden, "keeper"), wear(&garden, "visitor"));
 
+    let tally = || keeper.store().update("tally", &mut |slot| *slot = Some(json!(slot.as_ref().and_then(Value::as_u64).unwrap_or(0) + 1)));
+    thread::scope(|threads| {
+        threads.spawn(tally);
+        threads.spawn(tally);
+    });
+    assert_eq!(keeper.store().get("tally"), Some(json!(2)), "two updates of one key at the same time did not both land");
+    let cleared = keeper.store().update("tally", &mut |slot| *slot = None);
+    assert_eq!((cleared, keeper.store().get("tally")), (Ok(()), None), "an update that left nothing kept its key");
     let counted = [keeper.call(&id("count"), json!({})).await, visitor.call(&id("count"), json!({})).await];
     assert_eq!(counted, [1, 2].map(|seen| Answer::Done(Done::new("count", seen))), "two scarves that pick one tool do not share its store");
     let peeked = visitor.call(&id("count.peek"), json!({})).await;
@@ -89,7 +99,8 @@ pub async fn stores<B: Bench>(make: impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> B) 
     assert_eq!(wear(&garden, "keeper").store().get("plan"), Some(json!({ "step": 2 })), "a rule's write did not reach its scarf's next session");
     assert!(visitor.store().keys().is_empty(), "a scarf read another scarf's store");
     let left = lock(&kept).take().unwrap_or_else(|| panic!("the rule never ran"));
-    assert_eq!(left.store().put("plan", json!({ "step": 3 })), Err(StoreFault::Closed), "a run's store took a write after its run ended");
+    let late = [left.store().put("plan", json!({ "step": 3 })), left.store().update("plan", &mut |slot| *slot = None)];
+    assert_eq!(late, [Err(StoreFault::Closed), Err(StoreFault::Closed)], "a run's store took a write after its run ended");
     let push = Push { to: RefName::parse("refs/heads/tend-contract").unwrap_or_else(|error| panic!("{error}")), lease: None };
     let after = [left.push(push).await, left.start(&id("visitor"), Brief::new("carry on")).await];
     assert!(after.iter().all(|answer| kind(answer) == Some(&RefusalKind::Gone)), "a run's context acted after its run ended: {after:?}");

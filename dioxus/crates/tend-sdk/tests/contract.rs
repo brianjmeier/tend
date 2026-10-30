@@ -1,11 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
 use std::panic::AssertUnwindSafe;
+use std::sync::{Arc, Condvar, Mutex};
 
 use futures::FutureExt;
 use tend_sdk::testing::contract::{self, Bench};
 use tend_sdk::testing::{Garden, fixture};
-use tend_sdk::{BoxFuture, Cx, Event, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfId, Toolset};
+use tend_sdk::{BoxFuture, Cx, Event, Open, Outcome, Refusal, RefusalKind, RuleId, Scarf, ScarfId, Store, StoreFault, Toolset, Value};
 
 // traces: C5 not "KI-3 `{}` success"
 // traces: C5 not "KI-15 parks counted as failures"
@@ -17,6 +19,7 @@ async fn the_garden_passes_the_calls_contract() {
 // traces: C5 not "KI-7 opt-in `ctx.signal`"
 // traces: C5 not "KI-B reading another scarf's files"
 // traces: C5 not "a budget primitive"
+// traces: C5 keep "A tool changes a value its toolset shares with `Store::update`"
 #[tokio::test]
 async fn the_garden_passes_the_stores_contract() {
     contract::stores(Garden::new).await;
@@ -41,12 +44,54 @@ enum Bend {
     SplitsToolsets,
     /// Puts every tool in one toolset, and so one store.
     MergesToolsets,
+    /// Hands each session a store whose update reads, waits for a second update to read too, then
+    /// writes.
+    UpdatesInTwoSteps,
 }
 
 struct Bent {
     garden: Garden,
     scarves: Vec<Scarf>,
     bend: Bend,
+    two_steps: Arc<TwoSteps>,
+    open: Mutex<Vec<Open>>,
+}
+
+#[derive(Default)]
+struct TwoSteps {
+    values: Mutex<BTreeMap<String, Value>>,
+    read: Mutex<usize>,
+    both_read: Condvar,
+}
+
+impl Store for TwoSteps {
+    fn get(&self, key: &str) -> Option<Value> {
+        self.values.lock().unwrap().get(key).cloned()
+    }
+
+    fn put(&self, key: &str, value: Value) -> Result<(), StoreFault> {
+        self.values.lock().unwrap().insert(key.to_owned(), value);
+        Ok(())
+    }
+
+    fn remove(&self, key: &str) -> Result<(), StoreFault> {
+        self.values.lock().unwrap().remove(key);
+        Ok(())
+    }
+
+    fn keys(&self) -> Vec<String> {
+        self.values.lock().unwrap().keys().cloned().collect()
+    }
+
+    fn update(&self, key: &str, f: &mut dyn FnMut(&mut Option<Value>)) -> Result<(), StoreFault> {
+        let mut slot = self.get(key);
+        let mut read = self.read.lock().unwrap();
+        *read += 1;
+        self.both_read.notify_all();
+        drop(self.both_read.wait_while(read, |read| *read < 2).unwrap());
+        f(&mut slot);
+        slot.map_or_else(|| self.remove(key), |value| self.put(key, value))
+    }
 }
 
 fn bent(bend: Bend) -> impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> Bent {
@@ -60,13 +105,19 @@ fn bent(bend: Bend) -> impl FnOnce(Vec<Toolset>, Vec<Scarf>) -> Bent {
             Bend::MergesToolsets => vec![fixture::toolset(toolsets.into_iter().flat_map(|set| set.tools).collect())],
             _ => toolsets,
         };
-        Bent { garden: Garden::new(toolsets, scarves.clone()), scarves, bend }
+        Bent { garden: Garden::new(toolsets, scarves.clone()), scarves, bend, two_steps: Arc::default(), open: Mutex::default() }
     }
 }
 
 impl Bench for Bent {
     fn wear(&self, scarf: &ScarfId) -> Result<Cx, Refusal> {
-        self.garden.wear(scarf)
+        let worn = self.garden.wear(scarf)?;
+        if self.bend != Bend::UpdatesInTwoSteps {
+            return Ok(worn);
+        }
+        let (worn, open) = worn.for_run(self.two_steps.clone());
+        self.open.lock().unwrap().push(open);
+        Ok(worn)
     }
 
     fn emit<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Vec<(RuleId, Outcome)>> {
@@ -99,6 +150,11 @@ async fn broken(scenario: impl Future<Output = ()>) -> String {
 #[tokio::test]
 async fn the_contract_fails_a_garden_whose_rules_run_on_the_sessions_own_context() {
     assert!(broken(contract::stores(bent(Bend::RunsOnTheSession))).await.contains("a run's store took a write after its run ended"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_garden_whose_store_updates_a_key_in_two_steps() {
+    assert!(broken(contract::stores(bent(Bend::UpdatesInTwoSteps))).await.contains("two updates of one key at the same time did not both land"));
 }
 
 #[tokio::test]
