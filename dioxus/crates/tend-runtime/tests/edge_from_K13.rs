@@ -301,9 +301,9 @@ fn a_tool_reads_its_toolsets_declared_setting_and_the_runtimes_clock() {
 }
 
 // T8 (`releaseDatabase` for the holder's supervisor) and T14 read the session tree through
-// `Cx::roster`: the caller's garden as the sessions stand on this call.
+// `Cx::roster`: every garden's sessions as they stand on this call (C5, bc6dd9132).
 #[test]
-fn a_tools_roster_is_its_callers_garden_as_the_sessions_stand_on_each_call() {
+fn a_tools_roster_is_every_gardens_sessions_as_they_stand_on_each_call() {
     let tool = fixture::tool("releaseDatabase", |cx, _| {
         let tree: Vec<String> = cx.roster().entries.iter().map(|e| format!("{}<{}", e.id, e.parent.as_ref().map_or("", |p| p.as_str()))).collect();
         async move { done("tree", tree) }.boxed()
@@ -312,9 +312,9 @@ fn a_tools_roster_is_its_callers_garden_as_the_sessions_stand_on_each_call() {
     let b = bench(vec![fixture::toolset(vec![tool])], Vec::new(), None, allow(), roster);
     let caller = session("s1", "builder", "g1");
 
-    assert_eq!(block_on(b.rt.call(caller.clone(), &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1"])));
+    assert_eq!(block_on(b.rt.call(caller.clone(), &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s3<"])));
     b.roster.put(entry("s4", "pantry", "g1", Some("s2")));
-    assert_eq!(block_on(b.rt.call(caller, &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s4<s2"])));
+    assert_eq!(block_on(b.rt.call(caller, &id("releaseDatabase"), json!({}))), done("tree", json!(["s1<", "s2<s1", "s3<", "s4<s2"])));
 }
 
 fn gated(check: &str) -> GatedCall {

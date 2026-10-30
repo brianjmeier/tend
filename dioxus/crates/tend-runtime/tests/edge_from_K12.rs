@@ -328,17 +328,17 @@ fn a_tool_reads_the_default_its_toolset_declares() {
     assert_eq!(block_on(rt.call(session("s1", "builder"), &id("pr.owes"), json!({}))), done("rulings", json!({"draftsStayDrafts": true})));
 }
 
-// T5, T6 → D3: a tool sees the caller's garden as the roster has it now.
+// T5, T6 → D3: a tool sees the roster as it is now, every garden's sessions (C5, bc6dd9132).
 
 #[test]
-fn a_tool_sees_its_gardens_roster_as_it_is_now_and_no_other_garden() {
+fn a_tool_sees_the_roster_as_it_is_now_across_every_garden() {
     let edge = Edge::allowing();
     let count = fixture::tool("unblock.step", |cx, _| async move { done("sessions", cx.roster().entries.len()) }.boxed());
     let rt = edge.runtime(vec![fixture::toolset(vec![count])], vec![builder()]);
     edge.roster.put(entry("s2", "builder", "garden", None));
     edge.roster.put(entry("s3", "builder", "elsewhere", None));
 
-    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("unblock.step"), json!({}))), done("sessions", 2));
+    assert_eq!(block_on(rt.call(session("s1", "builder"), &id("unblock.step"), json!({}))), done("sessions", 3));
 }
 
 // T13 → D3: the one push path, from the pusher's worktree as the session lookup finds it.
