@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use futures::{StreamExt, TryStreamExt, stream};
 use serde::{Deserialize, Serialize};
-use tend_world::{At, Bytes, Files, Lock, LockFault, World};
+use tend_world::{At, Bytes, Files, Install, Lock, LockFault, World};
 use tokio::sync::{Mutex, watch};
 
 use doc::Part;
@@ -232,6 +232,44 @@ fn aside(path: &Path, at: At) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// The state folder of `install`.
+pub fn folder(install: &Install) -> PathBuf {
+    install.data_dir.join("state")
+}
+
+/// Puts kept generation `generation` of `install`'s state back as the current document, as the next
+/// revision; the document it replaces is kept as generation 1. Takes the writer's lock, so it is
+/// refused while a daemon holds the writer. The helper's `rollback` job is its one caller.
+///
+/// # Errors
+/// No document is kept at `generation`, the folder does not open (a daemon holds it, or the disk
+/// refused), the kept document does not read back whole or is newer than this build, or the write
+/// failed; the document is then as it was.
+pub async fn restore(install: &Install, generation: usize, w: &World) -> Result<Revision, RestoreRefusal> {
+    if generation == 0 || generation > KEPT {
+        return Err(RestoreRefusal::NotKept(generation));
+    }
+    let dir = folder(install);
+    let (writer, _) = Writer::open(&dir, w).await.map_err(RestoreRefusal::Open)?;
+    let bytes = match writer.files.read(&document(&dir, generation)).await {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(RestoreRefusal::NotKept(generation)),
+        read => read.map_err(|e| RestoreRefusal::Open(e.into()))?,
+    };
+    let loaded = load(&writer.shelf, &bytes, writer.schema).await.map_err(|unread| match unread {
+        Unread::Newer(found) => RestoreRefusal::Unreadable(format!("it is schema {found}, newer than this build's {}", writer.schema)),
+        Unread::Broken(why) => RestoreRefusal::Unreadable(why),
+        Unread::Io(e) => RestoreRefusal::Open(e.into()),
+    })?;
+    let mut held = writer.held.lock().await;
+    let mut next = (*held.doc).clone();
+    let differs = |k: &Key| next.parts.get(k).map(Part::hash) != loaded.parts.get(k).map(Part::hash);
+    let touched = next.parts.keys().chain(loaded.parts.keys()).filter(|k| differs(k)).cloned().collect();
+    next.parts = loaded.parts;
+    next.touched = touched;
+    LADDER[(loaded.schema as usize).saturating_sub(1)..].iter().for_each(|rung| rung(&mut next));
+    writer.write(&mut held, next).await.map_err(RestoreRefusal::Write)
+}
+
 impl Writer {
     /// Takes the state folder `dir` and reads its document: the newest kept one that reads back
     /// whole, with any newer that does not set aside, or an empty one when none is left.
@@ -294,33 +332,6 @@ impl Writer {
         }
         let doc = (**writer.published.borrow()).clone();
         Ok((writer, doc))
-    }
-
-    /// Puts kept generation `generation` back as the current document, as the next revision; the
-    /// document it replaces is kept as generation 1. Takes the folder's lock, so it is refused while
-    /// a daemon holds the writer. The helper's `rollback` job is its one caller.
-    pub async fn restore(dir: &Path, w: &World, generation: usize) -> Result<Revision, RestoreRefusal> {
-        if generation == 0 || generation > KEPT {
-            return Err(RestoreRefusal::NotKept(generation));
-        }
-        let (writer, _) = Writer::open(dir, w).await.map_err(RestoreRefusal::Open)?;
-        let bytes = match writer.files.read(&document(dir, generation)).await {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(RestoreRefusal::NotKept(generation)),
-            read => read.map_err(|e| RestoreRefusal::Open(e.into()))?,
-        };
-        let loaded = load(&writer.shelf, &bytes, writer.schema).await.map_err(|unread| match unread {
-            Unread::Newer(found) => RestoreRefusal::Unreadable(format!("it is schema {found}, newer than this build's {}", writer.schema)),
-            Unread::Broken(why) => RestoreRefusal::Unreadable(why),
-            Unread::Io(e) => RestoreRefusal::Open(e.into()),
-        })?;
-        let mut held = writer.held.lock().await;
-        let mut next = (*held.doc).clone();
-        let differs = |k: &Key| next.parts.get(k).map(Part::hash) != loaded.parts.get(k).map(Part::hash);
-        let touched = next.parts.keys().chain(loaded.parts.keys()).filter(|k| differs(k)).cloned().collect();
-        next.parts = loaded.parts;
-        next.touched = touched;
-        LADDER[(loaded.schema as usize).saturating_sub(1)..].iter().for_each(|rung| rung(&mut next));
-        writer.write(&mut held, next).await.map_err(RestoreRefusal::Write)
     }
 
     /// Applies `f` to the current document and writes what it changed as the next revision. A

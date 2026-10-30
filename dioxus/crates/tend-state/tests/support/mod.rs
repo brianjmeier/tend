@@ -1,6 +1,6 @@
 //! The world the state tests run in: the real file system on a temp folder, a manual clock, and a
-//! `Files` that counts what each write hands it, can refuse the document's own file, and can show a
-//! lock held by a holder that has not written its name yet.
+//! `Files` that counts what each write hands it, can refuse the document's own file or every
+//! rename, and can show a lock held by a holder that has not written its name yet.
 
 #![allow(dead_code)]
 
@@ -15,10 +15,16 @@ pub struct Counting {
     real: Arc<dyn Files>,
     written: Mutex<Vec<(PathBuf, Bytes)>>,
     refuse_document: AtomicBool,
+    refuse_renames: AtomicBool,
     held_unnamed: AtomicBool,
 }
 
 impl Counting {
+    /// Makes every rename fail, as a disk gone read-only would.
+    pub fn refuse_renames(&self) {
+        self.refuse_renames.store(true, Ordering::SeqCst);
+    }
+
     /// Every write since the last call, emptied.
     pub fn take_written(&self) -> Vec<(PathBuf, Bytes)> {
         std::mem::take(&mut *self.written.lock().unwrap())
@@ -71,6 +77,9 @@ impl Files for Counting {
     }
 
     fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>> {
+        if self.refuse_renames.load(Ordering::SeqCst) {
+            return Box::pin(futures::future::ready(Err(io::Error::other("the disk is read-only"))));
+        }
         self.real.rename(from, to)
     }
 
@@ -106,6 +115,7 @@ pub fn disk() -> Disk {
         real: World::real().files,
         written: Mutex::default(),
         refuse_document: AtomicBool::new(false),
+        refuse_renames: AtomicBool::new(false),
         held_unnamed: AtomicBool::new(false),
     });
     let world = World { files: files.clone(), ..fake.world };
