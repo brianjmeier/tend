@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 futures.workspace = true
 tend-client.workspace = true
+tend-wire.workspace = true
 tend-world.workspace = true
 tokio.workspace = true
 

@@ -5,6 +5,7 @@
 
 mod build;
 
+use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -47,6 +48,22 @@ pub enum SuperviseFault {
     /// No daemon of the app's build answered within `STARTUP`; the last read says what was there.
     NoAnswer { last: Result<String, BuildRead> },
 }
+
+impl fmt::Display for SuperviseFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Launchd(words) => write!(f, "launchd refused the daemon: {words}"),
+            Self::Definition(why) => write!(f, "the daemon's launchd definition could not be written: {why}"),
+            Self::Unreadable(read) => write!(f, "something on the daemon's socket is not a daemon this app can read; {read}"),
+            Self::NoAnswer { last: Ok(build) } => {
+                write!(f, "after {} s the daemon still runs build {build}, not this app's", STARTUP.as_secs())
+            }
+            Self::NoAnswer { last: Err(read) } => write!(f, "no daemon answered within {} s; {read}", STARTUP.as_secs()),
+        }
+    }
+}
+
+impl std::error::Error for SuperviseFault {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Health {

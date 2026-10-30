@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use futures::future::{Either, select};
 use tend_client::{Client, ClientError};
+use tend_wire::stream::{BuildId, PROTOCOL_VERSION};
 use tend_world::World;
 
 /// How long a health read waits for its answer.
@@ -42,12 +43,6 @@ impl fmt::Display for BuildRead {
     }
 }
 
-fn is_build_identity(value: &str) -> bool {
-    value.len() <= 64
-        && value.chars().next().is_some_and(|first| first.is_ascii_alphanumeric())
-        && value.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
-}
-
 /// The build the daemon on `socket` names in its health answer.
 pub async fn read_build(socket: &Path, w: &World) -> Result<String, BuildRead> {
     let client = Client::new(socket);
@@ -62,15 +57,14 @@ pub async fn read_build(socket: &Path, w: &World) -> Result<String, BuildRead> {
         })?,
         Either::Right(_) => return Err(BuildRead::Timeout),
     };
-    if health.protocol_version.as_u64() != Some(1) {
+    if health.protocol_version.as_u64() != Some(PROTOCOL_VERSION) {
         return Err(BuildRead::Identity("protocolVersion", health.protocol_version.to_string()));
     }
     if health.daemon_instance_id.is_empty() || health.daemon_instance_id.trim() != health.daemon_instance_id {
         return Err(BuildRead::Identity("daemonInstanceId", health.daemon_instance_id));
     }
-    match health.build_id {
-        build if build.is_empty() => Err(BuildRead::NoBuild),
-        build if !is_build_identity(&build) => Err(BuildRead::Identity("buildId", build)),
-        build => Ok(build),
+    if health.build_id.is_empty() {
+        return Err(BuildRead::NoBuild);
     }
+    BuildId::parse(health.build_id.as_str()).map(String::from).map_err(|_| BuildRead::Identity("buildId", health.build_id))
 }

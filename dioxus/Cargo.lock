@@ -6059,6 +6059,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tend-client",
+ "tend-wire",
  "tend-world",
  "tokio",
 ]
