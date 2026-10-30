@@ -241,3 +241,41 @@ test("a waiting question merged into a standing notice keeps it from timing out"
   expect(within(merged).getByText("waiting")).toBeDefined()
   expect(within(merged).queryByRole("progressbar", { name: "Time left" })).toBeNull()
 })
+
+test("a question closed or already raised, replayed when a machine's snapshot comes back, notifies nothing; a new one notifies once", async () => {
+  const devboxOf = (...sessions: OpenAskSession[]): OpenAsksListing => ({
+    hosts: [{ machine: "local", local: true, sessions: [] }, { machine: "devbox", local: false, sessions }],
+    unreachable: [],
+  })
+  const closed = { at: "2026-10-30T12:40:00.000Z", by: { kind: "closed", closedBy: null, why: "withdrawn", elsewhere: false }, values: ["withdrawn"], delivery: { kind: "delivered", at: "2026-10-30T12:40:00.000Z" } } as const
+  const gone: OpenAsksListing = { hosts: [{ machine: "local", local: true, sessions: [] }], unreachable: [{ machineId: "devbox", detail: "reconnecting" }] }
+  const world = worldOf(devboxOf(session("sess-lead", "Backlog lead", [ask("ask:1"), ask("ask:2")])))
+  world.focused = false
+  const view = render(<Harness world={world} refreshKey="a" />)
+  await settle()
+
+  world.listing = devboxOf(session("sess-lead", "Backlog lead", [ask("ask:1", { answer: closed }), ask("ask:2")]))
+  view.rerender(<Harness world={world} refreshKey="b" />)
+  await settle()
+  world.listing = gone
+  view.rerender(<Harness world={world} refreshKey="c" />)
+  await settle()
+  world.listing = devboxOf(session("sess-lead", "Backlog lead", [ask("ask:1"), ask("ask:2")]))
+  view.rerender(<Harness world={world} refreshKey="d" />)
+  await settle()
+  view.rerender(<Harness world={world} refreshKey="d" connected={false} />)
+  world.listing = gone
+  view.rerender(<Harness world={world} refreshKey="e" connected />)
+  await settle()
+  world.listing = devboxOf(session("sess-lead", "Backlog lead", [ask("ask:1"), ask("ask:2")]))
+  view.rerender(<Harness world={world} refreshKey="f" connected />)
+  await settle()
+  expect(world.notes).toEqual([])
+
+  world.listing = devboxOf(session("sess-lead", "Backlog lead", [ask("ask:1"), ask("ask:2"), ask("ask:3", { questions: [{ question: "Fresh?", options: [], answer: { kind: "words" } }] })]))
+  view.rerender(<Harness world={world} refreshKey="g" />)
+  await waitFor(() => expect(world.notes).toHaveLength(1))
+  view.rerender(<Harness world={world} refreshKey="h" />)
+  await settle()
+  expect(world.notes).toEqual([{ title: "Backlog lead", body: "Waiting: Fresh?" }])
+})

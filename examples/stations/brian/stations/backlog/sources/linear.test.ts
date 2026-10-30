@@ -316,8 +316,8 @@ describe("the due dates Backlog weighs", () => {
     }).source
     expect(await source().dueDates()).toEqual([{ project: { ...DEADLINES, lead: "user-me" }, due: "2026-10-14", open: [{ id: "THE-1", title: "Ticket THE-1" }] }])
     const raised: string[] = []
-    const asks = createDueDateAsks(join(mkdtempSync(join(tmpdir(), "backlog-due-")), "due-asks.json"), DUE_DATES, () => Date.parse("2026-10-27T10:00:00-07:00"), () => {})
-    await asks.pass(await source().dueDates(), () => "lead-1", async (_sessionId, request) => { raised.push(JSON.stringify(request)); return { id: `ask-${String(raised.length)}` } })
+    const asks = createDueDateAsks(join(mkdtempSync(join(tmpdir(), "backlog-due-")), "due-asks.json"), { ...DUE_DATES, hoursPerTicket: 40 }, () => Date.parse("2026-10-13T10:00:00-07:00"), () => {})
+    await asks.pass(await source().dueDates(), () => "lead-1", { raise: async (_sessionId, request) => { raised.push(JSON.stringify(request)); return { id: `ask-${String(raised.length)}` } }, withdraw: null, open: [] })
     expect(raised).toHaveLength(1)
     expect(raised[0]).toContain("Deadlines")
   })

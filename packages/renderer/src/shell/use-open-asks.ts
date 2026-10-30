@@ -37,6 +37,8 @@ export const blankDraftOf = (ask: SessionAsk): AskDraft => ({ chosen: ask.questi
 
 export const THIS_MACHINE = "this machine"
 
+export const askKeyOf = (sessionId: string, askId: string): string => `${sessionId}\u0000${askId}`
+
 export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
   listing.hosts
     .flatMap((host) =>
@@ -44,7 +46,7 @@ export const openAskRowsOf = (listing: OpenAsksListing): OpenAskRow[] =>
         session.asks
           .filter((ask) => ask.answer === null)
           .map((ask) => ({
-            key: `${session.id}\u0000${ask.id}`,
+            key: askKeyOf(session.id, ask.id),
             machine: host.machine,
             machineName: host.local ? THIS_MACHINE : host.machine,
             sessionId: session.id,

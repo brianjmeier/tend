@@ -32,7 +32,7 @@ import { PassStopped, passSteps } from "./lib/pass-step"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
-import { createDueDateAsks } from "./due-dates"
+import { createDueDateAsks, dueBoardOf } from "./due-dates"
 import { PROJECT_REF_KIND, TICKET_REF_KIND, projectIndexOf, projectLeadAmongPeers, projectLeadOf, projectLedBy, type Project, type ProjectIndex } from "./lib/projects"
 import { BY_TICKET_REF, stampArrival, stampFailuresTraced, stampTickets } from "./lib/projects/stamp"
 import { amongLeads } from "./lib/among-leads"
@@ -417,7 +417,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const dueAsks = createDueDateAsks(join(dirname(settings.statePath), DUE_ASKS_FILE), settings.dueDates, now, logLine)
   const askDueDates = async (tend: BacklogTend, sessions: StationProps["sessions"]) => {
     const backlogLeadId = sessions.find((session) => lead.isLead(session))?.id ?? null
-    await dueAsks.pass(await store.io.tickets.dueDates(), (project) => projectLeadOf(sessions, project)?.id ?? backlogLeadId, (sessionId, request) => tend.sessions.ask(sessionId, request))
+    await dueAsks.pass(await store.io.tickets.dueDates(), (project) => projectLeadOf(sessions, project)?.id ?? backlogLeadId, dueBoardOf(tend, sessions, stationId))
   }
   const leadTalkBack = createLeadTalkBack({ root: dirname(settings.statePath), name: "project-lead-talk-back.json" })
   const talkBackOfLeads = (tend: BacklogTend, sessions: StationProps["sessions"]) => leadTalkBack.pass(tend, sessions.flatMap((session) => {

@@ -4,7 +4,10 @@ import { Suggestion } from "../../../kit/src/overlays"
 import { Chip } from "../../../kit/src/primitives"
 import type { OpenAsksListing } from "../../../protocol/src/open-asks-wire"
 import type { AskNote, AskNotifierPort, WindowFocusPort } from "../platform/ask-notifier"
-import { openAskRowsOf, type OpenAskRow } from "./use-open-asks"
+import { askKeyOf, openAskRowsOf, type OpenAskRow } from "./use-open-asks"
+
+const listedKeysOf = (listing: OpenAsksListing): readonly string[] =>
+  listing.hosts.flatMap((host) => host.sessions.flatMap((session) => session.asks.map((ask) => askKeyOf(session.id, ask.id))))
 
 type AskNotice =
   | { readonly kind: "one"; readonly key: string; readonly row: OpenAskRow }
@@ -55,7 +58,8 @@ export function AskNotices({
   readonly onOpenQuestions: () => void
 }) {
   const [notices, setNotices] = useState<readonly AskNotice[]>([])
-  const seen = useRef<ReadonlySet<string> | null>(null)
+  const known = useRef(new Set<string>())
+  const primed = useRef(false)
   const away = useRef<readonly OpenAskRow[]>([])
   const request = useRef(0)
   const latest = useRef({ inView, notifier, focus, onOpenSession, onOpenQuestions })
@@ -67,18 +71,21 @@ export function AskNotices({
   useEffect(() => {
     const stamp = ++request.current
     if (!connected) {
-      seen.current = null
+      primed.current = false
       return
     }
     readAsks().then(
       (listing) => {
         if (request.current !== stamp) return
         const rows = openAskRowsOf(listing)
-        const before = seen.current
-        seen.current = new Set(rows.map((row) => row.key))
-        if (before === null) return
+        const unknown = rows.filter((row) => !known.current.has(row.key))
+        for (const key of listedKeysOf(listing)) known.current.add(key)
+        if (!primed.current) {
+          primed.current = true
+          return
+        }
         const now = latest.current
-        const fresh = rows.filter((row) => !before.has(row.key) && !now.inView.has(row.sessionId))
+        const fresh = unknown.filter((row) => !now.inView.has(row.sessionId))
         setNotices((current) => standingWith(current, rows, fresh))
         if (fresh.length === 0) return
         if (now.focus.focused()) return
