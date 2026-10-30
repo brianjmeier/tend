@@ -135,7 +135,8 @@ impl std::error::Error for RestoreRefusal {}
 pub struct Opened {
     /// The kept document booted from: 0 is the current one.
     pub generation: usize,
-    /// Documents that could not be read, moved aside under these names.
+    /// Documents that could not be read, copied aside under these names before their originals
+    /// were removed.
     pub set_aside: Vec<PathBuf>,
     /// The schema the booted document was written at; below `SCHEMA` it climbed the ladder.
     pub read_schema: u32,
@@ -274,7 +275,8 @@ impl Writer {
     /// Takes the state folder `dir` and reads its document: the newest kept one that reads back
     /// whole, with any newer that does not set aside, or an empty one when none is left. When a set
     /// aside document names its revision, the booted one is written at once past it, so no revision
-    /// a client was served is handed out again for other content (KI-32).
+    /// a client was served is handed out again for other content (KI-32). A set-aside original is
+    /// removed only after that write, so a boot the disk refuses leaves it for the next open.
     pub async fn open(dir: &Path, w: &World) -> Result<(Writer, Doc), OpenRefusal> {
         Writer::open_on(dir, w, LADDER).await
     }
@@ -285,6 +287,7 @@ impl Writer {
         let ours = schema_of(ladder);
         let mut slots = Slots::default();
         let mut set_aside = Vec::new();
+        let mut broken = Vec::new();
         let mut served: Option<Revision> = None;
         let mut booted: Option<(usize, Loaded)> = None;
         for (generation, slot) in slots.iter_mut().enumerate() {
@@ -307,9 +310,10 @@ impl Writer {
                 Err(Unread::Broken(why)) => {
                     served = served.max(spine_of(&bytes).ok().map(|spine| Revision(spine.revision)));
                     let to = aside(&path, w.clock.wall());
-                    w.files.rename(&path, &to).await?;
+                    w.files.write_private(&to, bytes).await?;
                     tracing::warn!(document = %path.display(), set_aside = %to.display(), %why, "a state document that cannot be read was set aside");
                     set_aside.push(to);
+                    broken.push(path);
                 }
             }
         }
@@ -328,12 +332,16 @@ impl Writer {
             _lock: lock,
         };
         let climbing = &ladder[(loaded.schema as usize).saturating_sub(1)..];
-        if !climbing.is_empty() || served.is_some() {
+        let wrote = !climbing.is_empty() || served.is_some();
+        if wrote {
             let mut held = writer.held.lock().await;
             let mut next = (*held.doc).clone();
             next.revision = next.revision.max(served.unwrap_or_default());
             climbing.iter().for_each(|rung| rung(&mut next));
             writer.write(&mut held, next).await.map_err(|e| OpenRefusal::Io(e.to_string()))?;
+        }
+        for path in broken.iter().filter(|path| !wrote || **path != document(dir, 0)) {
+            w.files.remove(path).await?;
         }
         let doc = (**writer.published.borrow()).clone();
         Ok((writer, doc))
