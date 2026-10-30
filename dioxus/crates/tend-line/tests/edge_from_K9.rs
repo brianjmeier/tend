@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -281,4 +282,92 @@ async fn the_phone_apps_client_reads_the_homes_health_through_the_bridge_as_d2_s
     let health = tend_client::Client::new(&socket).health().await.unwrap();
 
     assert_eq!(health.build_id, "b-1");
+}
+
+/// Answers every request this home is sent with an empty 200, as D17's door will for a health read.
+async fn answer_every_request(mut home: Home) {
+    loop {
+        let req = home.control().await;
+        if req["t"] != "req" {
+            continue;
+        }
+        let id = req["id"].clone();
+        home.send_control(json!({"t": "res", "id": id, "status": 200, "headers": {}})).await;
+        home.send_control(json!({"t": "end", "id": id})).await;
+    }
+}
+
+#[tokio::test]
+async fn an_unsealed_close_with_the_refusal_code_is_a_drop_and_the_next_request_redials() {
+    let w = FakeWorld::new();
+    let relay = FakeRelay::default();
+    let mut homes = relay.homes();
+    let seal = home_seal();
+    let fingerprint = seal.fingerprint();
+    let _home = tokio::spawn(async move {
+        let mut first = Home::accept(&mut homes, &seal).await.unwrap();
+        // The relay can forge a close's code and words; only the home's sealed refusal signs out.
+        first.close(SEAL_REFUSED, "this device was revoked").await;
+        let second = Home::accept(&mut homes, &seal).await.unwrap();
+        answer_every_request(second).await;
+    });
+    let line = Line::open(config(&relay, fingerprint), &w.world).await.unwrap();
+    let mut state = line.state();
+
+    let dropped = state.wait_for(|s| *s != LinkState::Connected).await.unwrap().clone();
+    let answer = line.request(get("/v1/health")).await;
+
+    assert!(matches!(dropped, LinkState::Down { .. }), "an unsealed close read as {dropped:?}");
+    assert_eq!(answer.map(|a| a.status), Ok(200));
+}
+
+#[tokio::test]
+async fn a_request_cut_off_by_an_unsealed_close_never_shows_the_closes_words() {
+    let w = FakeWorld::new();
+    let (line, _home) = open_with(&w.world, home_seal(), |mut home| async move {
+        let _asked = home.control().await;
+        home.close(SEAL_REFUSED, "this device was revoked").await;
+        std::future::pending::<()>().await;
+    })
+    .await;
+
+    let answer = line.request(get("/v1/health")).await;
+
+    let fault = answer.err().expect("a request answered after its line was closed");
+    assert!(!fault.to_string().contains("revoked"), "the phone shows words a relay could forge: {fault}");
+}
+
+#[tokio::test]
+async fn a_signed_out_phone_answers_the_sealed_refusals_words_never_the_closes_and_never_redials() {
+    let w = FakeWorld::new();
+    let relay = FakeRelay::default();
+    let mut homes = relay.homes();
+    let seal = home_seal();
+    let fingerprint = seal.fingerprint();
+    let reached = Arc::new(AtomicUsize::new(0));
+    let _home = tokio::spawn({
+        let reached = reached.clone();
+        async move {
+            let mut first = Home::accept(&mut homes, &seal).await.unwrap();
+            reached.fetch_add(1, Ordering::SeqCst);
+            first.send_control(json!({"t": "refused", "reason": "this device was revoked"})).await;
+            first.close(SEAL_REFUSED, "words a relay could have forged").await;
+            while let Some(later) = Home::accept(&mut homes, &seal).await {
+                reached.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(answer_every_request(later));
+            }
+        }
+    });
+    let line = Line::open(config(&relay, fingerprint), &w.world).await.unwrap();
+    let mut state = line.state();
+    state.wait_for(|s| *s == LinkState::SignedOut).await.unwrap();
+
+    let answer = line.request(get("/v1/health")).await;
+
+    match answer {
+        Err(LineFault::Refused(reason)) => assert_eq!(reason, "this device was revoked"),
+        Err(other) => panic!("a signed-out line answered {other:?}"),
+        Ok(answer) => panic!("a signed-out line redialed and was answered {}", answer.status),
+    }
+    assert_eq!(reached.load(Ordering::SeqCst), 1, "a signed-out line dialed the home again");
 }
