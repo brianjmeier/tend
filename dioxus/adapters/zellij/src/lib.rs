@@ -26,7 +26,7 @@ pub struct Zellij {
 /// zellij on this machine, for this user, on `w`'s processes and files.
 pub fn terminal(w: World) -> Zellij {
     let uid = rustix::process::getuid().as_raw();
-    let inherited = ["PATH", "HOME"].into_iter().filter_map(|key| std::env::var(key).ok().map(|value| (key.to_owned(), value)));
+    let inherited = ["PATH", "HOME"].into_iter().filter_map(|key| w.env.var(key).map(|value| (key.to_owned(), value)));
     let mut env: Vec<(String, String)> = inherited.collect();
     env.push(("ZELLIJ_SOCKET_DIR".to_owned(), format!("/tmp/tend-zellij-{uid}")));
     Zellij::on(w, env, PathBuf::from(format!("/tmp/tend-zellij-env-{uid}")))

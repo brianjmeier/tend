@@ -45,6 +45,20 @@ async fn a_pane_opens_as_a_background_session_running_its_program_whose_environm
 }
 
 #[tokio::test]
+async fn zellij_runs_on_the_daemons_path_and_home_as_the_world_reads_them_and_nothing_else_of_its_environment() {
+    let fake = World::fake();
+    fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.env.set("HOME", "/Users/someone");
+    fake.env.set("ANTHROPIC_API_KEY", SECRET);
+    says(&fake, 0, "", "");
+    crate::terminal(fake.world.clone()).open(spec()).await.unwrap();
+    let env = fake.processes.ran().pop().unwrap().env;
+    let names: Vec<&str> = env.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(names, ["PATH", "HOME", "ZELLIJ_SOCKET_DIR"]);
+    assert_eq!((env[0].1.as_str(), env[1].1.as_str()), ("/opt/bin:/usr/bin", "/Users/someone"));
+}
+
+#[tokio::test]
 async fn a_pane_without_an_environment_runs_its_program_directly() {
     let fake = World::fake();
     says(&fake, 0, "", "");
