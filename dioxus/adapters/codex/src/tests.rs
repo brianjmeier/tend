@@ -6,7 +6,7 @@ use futures::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{
     Credential, Delivery, DeliveryFault, Guidance, Hook, Interrupt, LaunchPlan, LaunchRefusal, McpServer, Mode, ModelId, Program, ProgramEvent, ProgramName,
-    Resume, ResumeToken, Route, Running, Skill, World,
+    Resume, ResumeToken, Route, Running, Skill, SkillName, World,
 };
 use tend_world::{Bytes, Exit, FakeWorld, GroupId, Output, PipedProgram, Script};
 
@@ -25,7 +25,7 @@ fn plan() -> LaunchPlan {
         cwd: PathBuf::from("/work"),
         folder: PathBuf::from("/conversation"),
         guidance: Guidance::tend(),
-        skills: vec![Skill { name: "review".to_owned(), body: "---\nname: review\n---\nRead it all.".to_owned() }],
+        skills: vec![Skill { name: SkillName::from_static("review"), body: "---\nname: review\n---\nRead it all.".to_owned() }],
         route: Route {
             program: ProgramName::parse("codex").unwrap(),
             credential: Credential::Own,
@@ -126,6 +126,7 @@ async fn answer(sent: &mut Lines<BufReader<Box<dyn AsyncRead + Send + Unpin>>>, 
 async fn played() -> (Played, Vec<Value>) {
     let fake = World::fake();
     fake.env.set("PATH", "/opt/bin:/usr/bin");
+    fake.env.set("HTTPS_PROXY", "http://proxy.example:3128");
     fake.processes.script("codex", Script::Runs);
     let taken = fake.processes.piped();
     let codex = crate::program(fake.world.clone());
@@ -210,6 +211,7 @@ async fn a_launch_opens_codexs_thread_with_tends_skills_and_guidance_and_names_i
     let started = p.fake.processes.ran().pop().unwrap();
     assert_eq!((started.program.to_str(), started.cwd.to_str()), (Some("codex"), Some("/work")));
     assert!(started.env.contains(&("PATH".to_owned(), "/opt/bin:/usr/bin".to_owned())), "{:?}", started.env);
+    assert!(started.env.contains(&("HTTPS_PROXY".to_owned(), "http://proxy.example:3128".to_owned())), "every variable passes on, as today's TS hands it");
     let events: Vec<ProgramEvent> = p.running.events().take(2).collect().await;
     assert!(matches!(&events[0], ProgramEvent::Launched(launched) if launched.hook == plan().hook), "the hook that answers Codex's asks is the plan's");
     assert_eq!(events[1], ProgramEvent::Resumable(ResumeToken("thread-1".to_owned())));
@@ -261,21 +263,21 @@ async fn the_hook_answers_each_ask_codex_makes_and_no_answer_is_a_refusal() {
     assert_eq!(p.heard().await, json!({ "id": 45, "result": { "decision": "decline" } }), "the hook never answered");
 }
 
-fn skill(name: &str) -> Skill {
-    Skill { name: name.to_owned(), body: format!("---\nname: {name}\n---\n") }
+fn skill(name: &'static str) -> Skill {
+    Skill { name: SkillName::from_static(name), body: format!("---\nname: {name}\n---\n") }
 }
 
 // traces: P3 keep "A skill's name is a SkillName (one lowercase path segment, never .. or absolute)"
 #[tokio::test]
-async fn a_skill_named_outside_one_lowercase_path_segment_is_refused_before_anything_runs_or_is_written() {
+async fn each_skill_is_written_one_folder_deep_under_its_name_and_no_name_outside_one_lowercase_segment_reaches_a_plan() {
     for name in ["../escape", "/etc", "a/b", "..", ".hidden", "Review", ""] {
-        let fake = World::fake();
-        fake.processes.script("codex", Script::Runs);
-        let refused = crate::program(fake.world.clone()).launch(LaunchPlan { skills: vec![skill("fine"), skill(name)], ..plan() }).await.err();
-        assert!(matches!(&refused, Some(LaunchRefusal::Invalid(words)) if words.contains("skill name")), "{name:?}: {refused:?}");
-        assert!(fake.processes.ran().is_empty(), "{name:?}: nothing ran");
-        assert!(fake.world.files.list(Path::new("/")).await.unwrap_or_default().is_empty(), "{name:?}: nothing was written");
+        assert!(SkillName::parse(name).is_err(), "{name:?} never becomes a skill a plan carries");
     }
+    let fake = World::fake();
+    let folder = crate::program(fake.world.clone()).skills(&LaunchPlan { skills: vec![skill("review"), skill("a.b_c-2")], ..plan() }).await.unwrap();
+    let skills = Path::new("/conversation/codex/skills");
+    assert_eq!(folder.as_deref(), skills.to_str());
+    assert_eq!(fake.world.files.list(skills).await.unwrap(), [skills.join("a.b_c-2"), skills.join("review")]);
 }
 
 // traces: P3 keep "Whatever a launch writes for the program (plugin, extension, skills, config) goes to a folder Tend owns under its data directory, one per conversation, cleared before it is written"
@@ -397,6 +399,17 @@ async fn a_prompt_starts_a_turn_on_the_thread_a_second_is_busy_a_steer_joins_it_
     let (again, next) = futures::join!(running.deliver(Delivery::prompt("next")), answer(sent, says, json!({ "turn": { "id": "turn-2" } })));
     again.unwrap();
     assert_eq!(next["method"], "turn/start");
+}
+
+#[tokio::test]
+async fn a_stop_polled_once_and_dropped_has_still_sent_its_interrupt() {
+    let (mut p, _) = played().await;
+    let Played { running, sent, says, .. } = &mut p;
+    let (delivered, _) = futures::join!(running.deliver(Delivery::prompt("go")), answer(sent, says, json!({ "turn": { "id": "turn-1" } })));
+    delivered.unwrap();
+    drop(futures::FutureExt::now_or_never(p.running.stop()));
+    let interrupt = p.heard().await;
+    assert_eq!((interrupt["method"].clone(), interrupt["params"]["turnId"].clone()), (json!("turn/interrupt"), json!("turn-1")));
 }
 
 #[tokio::test]

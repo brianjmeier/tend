@@ -14,11 +14,6 @@ pub(crate) const TOOLS_AT: &str = "`mcp__tend__<tool>`";
 /// The program as the helper's `hook` job knows it.
 pub(crate) const DOOR: &str = "codex";
 
-/// What Codex, and the hook that answers its asks, get of the daemon's own environment, beneath
-/// the launch's.
-// shortcut: C3's `Env` reads a variable only by name, so only these pass on; pass every one once it lists them (contract request).
-pub(crate) const INHERITED: [&str; 9] = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "TERM", "CODEX_HOME"];
-
 /// Codex asks before every command it does not know to be safe, and runs in a read-only sandbox, as
 /// today's gated Codex does (spike 7).
 const GATED: [&str; 4] = ["-c", "approval_policy=\"untrusted\"", "-c", "sandbox_mode=\"read-only\""];
@@ -37,16 +32,8 @@ pub(crate) fn refused(plan: &LaunchPlan) -> Option<LaunchRefusal> {
     }
 }
 
-/// Whether `name` is one lowercase path segment, so a skill is written only inside its own folder.
-// shortcut: C6's `Skill.name` is a bare string, so each port checks it; drop this once C6 makes it a `SkillName` (contract request).
-fn is_skill_name(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.'))
-}
-
 /// Whether the launch may clear the plan's folder and write into it: the folder is an absolute
-/// path with no `..`, apart from the working folder, and each skill's name is one lowercase path
-/// segment.
+/// path with no `..`, apart from the working folder.
 fn writable(plan: &LaunchPlan) -> Result<(), LaunchRefusal> {
     let folder = &plan.folder;
     let plain = folder.is_absolute() && !folder.components().any(|part| part == Component::ParentDir);
@@ -54,8 +41,6 @@ fn writable(plan: &LaunchPlan) -> Result<(), LaunchRefusal> {
         format!("the conversation's folder {} is not an absolute path free of `..`", folder.display())
     } else if folder.starts_with(&plan.cwd) || plan.cwd.starts_with(folder) {
         format!("the conversation's folder {} and the working folder {} overlap, and a launch clears its folder", folder.display(), plan.cwd.display())
-    } else if let Some(skill) = plan.skills.iter().find(|skill| !is_skill_name(&skill.name)) {
-        format!("{:?} is not a skill name: one lowercase path segment", skill.name)
     } else {
         return Ok(());
     };

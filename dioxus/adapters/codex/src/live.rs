@@ -12,19 +12,18 @@ use futures::channel::{mpsc, oneshot};
 use futures::future::{BoxFuture, Either, select};
 use futures::io::BufReader;
 use futures::stream::BoxStream;
-use futures::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, FutureExt, StreamExt};
+use futures::{AsyncBufReadExt, FutureExt, StreamExt};
 use serde_json::{Value, json};
 use tend_programs::{Delivery, DeliveryFault, Hook, Interrupt, LaunchPlan, LaunchRefusal, Mode, ProgramEvent, Running, World};
 use tend_world::{Bytes, Command, Exit, Piped};
 
-use crate::launch::{self, DOOR, INHERITED};
+use crate::input::Input;
+use crate::launch::{self, DOOR};
 use crate::translate::translate;
 
 /// How long an ask waits on the hook before it is declined; the helper's own patience (140 s)
 /// runs out first. Codex waits on an ask for ever.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(150);
-
-type Input = Arc<tokio::sync::Mutex<Box<dyn AsyncWrite + Send + Unpin>>>;
 
 /// The asks the gate answers: Codex's own commands and file changes.
 const COMMAND_ASK: &str = "item/commandExecution/requestApproval";
@@ -32,8 +31,9 @@ const CHANGE_ASK: &str = "item/fileChange/requestApproval";
 
 /// `program` in `cwd`, on the daemon's environment with `own` over it.
 pub(crate) fn command(w: &World, program: impl Into<PathBuf>, args: Vec<String>, cwd: &Path, own: Vec<(String, String)>) -> Command {
-    let inherited = INHERITED.iter().filter_map(|key| w.env.var(key).map(|value| ((*key).to_owned(), value)));
-    Command { program: program.into(), args, cwd: cwd.to_owned(), env: inherited.chain(own).collect(), stdin: Bytes::new() }
+    let mut env = w.env.vars();
+    env.extend(own);
+    Command { program: program.into(), args, cwd: cwd.to_owned(), env: env.into_iter().collect(), stdin: Bytes::new() }
 }
 
 /// What the reader and the caller share.
@@ -91,14 +91,6 @@ pub(crate) struct Live {
     turn_facts: Value,
     /// Dropping it ends the reader, and with it the program's group.
     _alive: oneshot::Sender<()>,
-}
-
-async fn write(input: &Input, frame: &Value) -> std::io::Result<()> {
-    let mut line = frame.to_string();
-    line.push('\n');
-    let mut input = input.lock().await;
-    input.write_all(line.as_bytes()).await?;
-    input.flush().await
 }
 
 /// The fields of a command ask the gate judges (`command`, `cwd`, `kind`) or that grant nothing
@@ -229,7 +221,7 @@ fn follow(line: &str, shared: &Arc<Shared>, input: &Input, asks: &Arc<Asks>) {
             let (id, method, shared, input, asks) = (id.clone(), method.to_owned(), shared.clone(), input.clone(), asks.clone());
             tokio::spawn(async move {
                 let reply = answer_ask(&asks, id, &method, &frame["params"], &shared).await;
-                let _ = write(&input, &reply).await;
+                let _ = input.send(&reply).await;
             });
         }
         (Some(id), None) => {
@@ -267,7 +259,7 @@ impl Live {
         let _ = events.unbounded_send(opening.launched);
         let (alive, mut dropped) = oneshot::channel::<()>();
         let shared = Arc::new(Shared::default());
-        let input: Input = Arc::new(tokio::sync::Mutex::new(input));
+        let input = Input::start(input);
         let Some(hook) = opening.plan.hook.clone() else {
             return Err(LaunchRefusal::Invalid("Codex is gated by its own asks, so every launch needs the hook that answers them".to_owned()));
         };
@@ -298,7 +290,7 @@ impl Live {
         let mut live = Live { input, events: heard, shared, thread: String::new(), turn_facts: launch::turn_facts(&opening.plan), _alive: alive };
         let opened = |method: &str, answer: Result<Value, String>| answer.map_err(|why| LaunchRefusal::Missing(format!("Codex would not {method}: {why}")));
         opened("start", live.request("initialize", json!({ "clientInfo": { "name": "tend", "title": "Tend", "version": "0" }, "capabilities": {} })).await)?;
-        write(&live.input, &json!({ "method": "initialized" })).await.map_err(|error| LaunchRefusal::Missing(format!("Codex's input is closed: {error}")))?;
+        live.input.send(&json!({ "method": "initialized" })).await.map_err(|error| LaunchRefusal::Missing(format!("Codex's input is closed: {error}")))?;
         if let Some(folder) = opening.skills {
             opened("take Tend's skills", live.request("skills/extraRoots/set", json!({ "extraRoots": [folder] })).await)?;
         }
@@ -315,7 +307,7 @@ impl Live {
         let id = self.shared.next.fetch_add(1, Ordering::SeqCst) + 1;
         let (answer, answered) = oneshot::channel();
         self.shared.waiting().insert(id, answer);
-        write(&self.input, &json!({ "id": id, "method": method, "params": params })).await.map_err(|error| format!("its input is closed: {error}"))?;
+        self.input.send(&json!({ "id": id, "method": method, "params": params })).await.map_err(|error| format!("its input is closed: {error}"))?;
         let frame = answered.await.map_err(|_| "it ended first".to_owned())?;
         match frame.get("error") {
             Some(error) => Err(error["message"].as_str().unwrap_or("no reason given").to_owned()),

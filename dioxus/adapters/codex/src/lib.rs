@@ -6,6 +6,7 @@
 //! hook, and it never lists its tools again, so its caller relaunches it when they change
 //! (spike 7).
 
+mod input;
 mod launch;
 mod live;
 mod translate;
@@ -39,7 +40,7 @@ impl Codex {
         }
         let folder = launch::skills_folder(plan);
         for Skill { name, body } in &plan.skills {
-            let path = folder.join(name).join("SKILL.md");
+            let path = folder.join(name.as_str()).join("SKILL.md");
             let written = self.world.files.write_atomic(&path, Bytes::from(body.clone())).await;
             written.map_err(|error| LaunchRefusal::Missing(format!("the skills could not be written to {}: {error}", path.display())))?;
         }
