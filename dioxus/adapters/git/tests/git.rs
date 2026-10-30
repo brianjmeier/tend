@@ -141,3 +141,23 @@ async fn a_worktree_added_through_a_symlinked_folder_is_named_as_it_was_added() 
 
     assert_eq!(repo.worktrees(&clone).await.unwrap(), vec![(at.clone(), feature)]);
 }
+
+#[tokio::test]
+async fn a_squash_holds_what_the_branch_held_under_its_message_and_its_authors_name() {
+    let bench = GitBench::new().await;
+    let repo = bench.adapter();
+    let clone = repo.ensure(&bench.remote()).await.unwrap();
+    let at = bench.dir.path().join("s-1");
+    repo.add_worktree(&clone, &Branch::parse("feature").unwrap(), &at).await.unwrap();
+    std::fs::write(at.join("hours.md"), "nine to five").unwrap();
+    bench.commit(&at).await;
+    std::fs::write(at.join("notes.md"), "lunch at one").unwrap();
+    bench.commit(&at).await;
+
+    let squashed = repo.squash(&at, &Branch::parse("main").unwrap(), "Hours and notes").await.unwrap();
+
+    let head = bench.git(&at, &["log", "-1", "--format=%H%n%s%n%an <%ae>"]).await;
+    assert_eq!(head, format!("{squashed}\nHours and notes\nbench@example.test <bench@example.test>"));
+    assert_eq!(bench.git(&at, &["ls-tree", "--name-only", "HEAD"]).await, "hours.md\nnotes.md");
+    assert_eq!(bench.git(&at, &["status", "--porcelain"]).await, "", "the squash left the worktree differing from its head");
+}

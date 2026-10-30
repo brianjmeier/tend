@@ -1,7 +1,7 @@
 //! The git CLI adapter of `Repo`. Each remote's one full clone is a bare repository at
 //! `<clones>/<name>-<hash>`, fetching branches to `refs/remotes/origin/*` and Tend's own refs to
 //! `refs/remotes/origin-tend/*`, so a commit any ref of the remote holds, archive refs included,
-//! never reads as unpushed. The only code in Tend that runs `git push`.
+//! never reads as unpushed. The only code in Tend that runs `git push` or squashes a branch.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -204,6 +204,32 @@ impl GitRepo {
         }
         Ok(())
     }
+
+    /// Plumbing alone, from one read of the head: its tree committed onto where the branch left
+    /// `base`, then the branch moved there only while it still holds that head, so the worktree's
+    /// files and index stay as they were.
+    async fn squash(&self, at: &Path, base: &Branch, message: &str) -> Result<CommitId, RepoFault> {
+        let branch = self.run(at, &["symbolic-ref", "--quiet", "HEAD"]).await?;
+        if !branch.ok {
+            return Err(RepoFault::Refused(format!("the worktree at {} is on no branch", at.display())));
+        }
+        let head = self.done(at, &["rev-parse", "--verify", "HEAD^{commit}"]).await?;
+        let fork = self.run(at, &["merge-base", &head, &format!("refs/remotes/origin/{base}")]).await?;
+        if !fork.ok {
+            let why = if fork.stderr.is_empty() { format!("{} shares no commit with {base}", branch.stdout) } else { fork.stderr };
+            return Err(RepoFault::Refused(why));
+        }
+        if fork.stdout == head {
+            return Err(RepoFault::Refused(format!("{} has no commits since it left {base}", branch.stdout)));
+        }
+        let author = self.done(at, &["log", "-1", "--format=%an%n%ae", &head]).await?;
+        let (name, email) = author.split_once('\n').unwrap_or((&author, ""));
+        let (name, email, tree) = (format!("user.name={name}"), format!("user.email={email}"), format!("{head}^{{tree}}"));
+        let squashed = self.done(at, &["-c", &name, "-c", &email, "commit-tree", &tree, "-p", &fork.stdout, "-m", message]).await?;
+        let squashed = CommitId::parse(&squashed).map_err(|error| RepoFault::Refused(error.to_string()))?;
+        self.done(at, &["update-ref", &branch.stdout, squashed.as_str(), &head]).await?;
+        Ok(squashed)
+    }
 }
 
 impl Repo for GitRepo {
@@ -239,5 +265,10 @@ impl Repo for GitRepo {
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
         let (at, p) = (at.to_path_buf(), p.clone());
         async move { self.push(&at, &p).await }.boxed()
+    }
+
+    fn squash(&self, at: &Path, base: &Branch, message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>> {
+        let (at, base, message) = (at.to_path_buf(), base.clone(), message.to_owned());
+        async move { self.squash(&at, &base, &message).await }.boxed()
     }
 }

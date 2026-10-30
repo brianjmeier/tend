@@ -1,5 +1,6 @@
 //! Repositories in memory: remotes a test serves, one clone of each, worktrees on its branches, and
-//! commits as an agent makes them. History is a line: each commit knows its parent.
+//! commits as an agent makes them. History is a line: each commit knows its parent and nothing more,
+//! so a squash's message and author are git's to keep.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -146,6 +147,21 @@ impl Repos {
         self.local(&dir)?.fetched.insert(p.to.clone(), tip);
         Ok(())
     }
+
+    fn squash(&mut self, at: &Path, base: &Branch) -> Result<CommitId, RepoFault> {
+        let (dir, branch, tip) = self.head(at)?;
+        let local = self.local(&dir)?;
+        let theirs = local.fetched.get(&base.refname()).cloned().ok_or_else(|| RepoFault::Refused(format!("{} has no branch {base}", local.remote)))?;
+        let left: BTreeSet<CommitId> = self.line(&theirs).into_iter().collect();
+        let fork = self.line(&tip).into_iter().find(|commit| left.contains(commit));
+        let fork = fork.ok_or_else(|| RepoFault::Refused(format!("{branch} shares no commit with {base}")))?;
+        if fork == tip {
+            return Err(RepoFault::Refused(format!("{branch} has no commits since it left {base}")));
+        }
+        let squashed = self.mint(Some(fork));
+        self.local(&dir)?.branches.insert(branch, squashed.clone());
+        Ok(squashed)
+    }
 }
 
 #[derive(Default, Clone)]
@@ -241,5 +257,9 @@ impl Repo for FakeRepo {
 
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>> {
         ready(lock(&self.repos).push(at, p)).boxed()
+    }
+
+    fn squash(&self, at: &Path, base: &Branch, _message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>> {
+        ready(lock(&self.repos).squash(at, base)).boxed()
     }
 }

@@ -1,6 +1,6 @@
 //! The repository port: one full clone of each remote per machine, a worktree per branch checked
-//! out in it, and every push, archive refs and branches alike. `contract` is the suite every adapter
-//! passes; `FakeRepo` is the fake.
+//! out in it, every push, archive refs and branches alike, and every squash. `contract` is the suite
+//! every adapter passes; `FakeRepo` is the fake.
 
 pub mod contract;
 mod fake;
@@ -30,6 +30,11 @@ pub trait Repo: Send + Sync {
     /// Sends the worktree's head to the remote's `p.to`: a fast-forward, or under a lease whatever the
     /// ref held, while it still holds the lease.
     fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>;
+    /// Rewrites the worktree's branch as one commit on where it left `base`, as the clone last
+    /// fetched it, holding what its head holds, under `message` and the name of its head's author,
+    /// and answers that commit; changes no commit holds stay as they were. A branch with no commits
+    /// since it left `base`, or a `base` the clone lacks, is `Refused`, and no fault changes anything.
+    fn squash(&self, at: &Path, base: &Branch, message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>>;
 }
 
 /// A repository as git clones it: a URL, a `host:path`, or a local path.

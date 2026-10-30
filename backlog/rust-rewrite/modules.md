@@ -694,13 +694,14 @@ pub mod record { pub struct Recorder; /* keep(Traffic::Sent | Traffic::Received)
 
 #### C7 `machine-ports` · core · M · wave 0b
 
-The repository port (full clones, worktrees, every push: archive refs and branches) and the byte-pipe port a machine link runs over, with fakes and contract suites.
+The repository port (full clones, worktrees, every push: archive refs and branches, and every squash) and the byte-pipe port a machine link runs over, with fakes and contract suites.
 
 ```rust
 pub trait Repo: Send + Sync { fn ensure(&self, r: &Remote) -> BoxFuture<'_, Result<RepoDir, RepoFault>>; fn add_worktree(&self, d: &RepoDir, b: &Branch, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;
     fn clones(&self) -> BoxFuture<'_, Result<Vec<(Remote, RepoDir)>, RepoFault>>;   // every clone on this machine with its remote, read without reaching any remote
     fn worktrees(&self, d: &RepoDir) -> BoxFuture<'_, Result<Vec<(PathBuf, Branch)>, RepoFault>>; fn remove_worktree(&self, at: &Path) -> BoxFuture<'_, Result<(), RepoFault>>;   // a worktree with changes no commit holds stays, refused `Dirty`
-    fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>; fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>; }   // archive refs (D15) and branches (T13 through Cx::push)
+    fn unpushed(&self, at: &Path) -> BoxFuture<'_, Result<Vec<CommitId>, RepoFault>>; fn push(&self, at: &Path, p: &Push) -> BoxFuture<'_, Result<(), RepoFault>>;   // archive refs (D15) and branches (T13 through Cx::push)
+    fn squash(&self, at: &Path, base: &Branch, message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>>; }   // the branch as one commit on where it left `base` (as the clone last fetched it), holding its head's tree, under `message` and its head's author's name, answering that commit; uncommitted changes stay as they were; `Refused`, changing nothing, with no commits since or a base the clone lacks (T13 through Cx::squash)
 pub trait Pipe: Send + Sync { fn open(&self, m: &MachineId, lane: Lane) -> BoxFuture<'_, Result<Channel, LinkFault>>; }
 pub enum Lane { Control, Streams, Bulk }
 pub enum LinkFault { SignedOut, Unreachable, Refused(String) }
@@ -717,7 +718,7 @@ pub trait Bench: Send + Sync { fn remote(&self) -> Remote; fn base(&self) -> Pat
 
 - `crates/tend-repo, crates/tend-link (port half)` · depends on C3
 - Owner: K1 · reviewed by K7
-- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote), `FakePipe` (in-process duplex with injectable stalls and drops; an end that lets go ends the other's incoming behind whatever a stall holds; `serve(m)` hands out `m`'s `FarEnds`).
+- Adapters and fakes: `FakeRepo` (in-memory branches and worktrees; `touch` a worktree, `cut` and `mend` a remote; its commits carry no message or author, which P6's own tests read), `FakePipe` (in-process duplex with injectable stalls and drops; an end that lets go ends the other's incoming behind whatever a stall holds; `serve(m)` hands out `m`'s `FarEnds`).
 - Ports: `lib/workspace-checkout.ts`, `D/machines/machine-ssh.ts:347-486` · rows rebuild-worktrees, rebuild-link
 - Must not migrate: KI-6: liveness from a slow request
 
@@ -1284,7 +1285,7 @@ pub fn terminal(w: World) -> impl Terminal;
 
 #### P6 `git` · core · S · wave 1
 
-The git CLI adapter of `Repo`: one full clone per managed repo, `git worktree add/remove`, unpushed commits, and every push Tend makes: archive refs to `refs/tend/archive/…` for D15 and branches for T13 through `Cx::push`. Nothing else spawns git to push.
+The git CLI adapter of `Repo`: one full clone per managed repo, `git worktree add/remove`, unpushed commits, and every push Tend makes: archive refs to `refs/tend/archive/…` for D15 and branches for T13 through `Cx::push`; and the squash T13 makes through `Cx::squash`, written with plumbing alone, so the worktree's files stay as they were. Nothing else spawns git to push or squash.
 
 ```rust
 pub fn repo(w: World) -> impl Repo;

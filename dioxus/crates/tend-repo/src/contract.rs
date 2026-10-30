@@ -50,7 +50,9 @@ fn name<T, E: std::fmt::Display>(parsed: Result<T, E>) -> T {
 /// that worktree as it was added; a worktree of a branch the remote has starts at the remote's tip;
 /// a worktree's new commits unpushed until a ref holds them, archive refs included; a push sent only
 /// as a fast-forward or under a lease that still holds; a worktree with uncommitted changes kept; a
-/// removed worktree gone, with its branch kept.
+/// removed worktree gone, with its branch kept; a squash one commit on where the branch left `main`,
+/// never on `main` as it is now, leaving uncommitted changes as they were, and refused, changing
+/// nothing, for a branch with no commits since or a base the clone lacks.
 pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let remote = bench.remote();
     let dir = done("ensure", within(w, "ensure", r.ensure(&remote)).await);
@@ -120,4 +122,29 @@ pub async fn repo(r: &dyn Repo, bench: &dyn Bench, w: &World) {
     let kept = done("unpushed", within(w, "unpushed", r.unpushed(&other)).await);
     assert_eq!(kept, vec![last], "a removed worktree's branch lost the commit it had not sent");
     done("remove_worktree", within(w, "remove_worktree", r.remove_worktree(&other)).await);
+
+    let (squashing, main, at) = (name(Branch::parse("tend-contract-squash")), name(Branch::parse("main")), bench.base().join("squash"));
+    done("add_worktree", within(w, "add_worktree", r.add_worktree(&dir, &squashing, &at)).await);
+    let nothing = within(w, "squash", r.squash(&at, &main, "Squashed")).await;
+    assert!(matches!(nothing, Err(RepoFault::Refused(_))), "a branch with no commits since it left main was squashed: {nothing:?}");
+    let first = bench.commit(&at).await;
+    let second = bench.commit(&at).await;
+    bench.advance(&main).await;
+    done("an ensure after main moved", within(w, "ensure", r.ensure(&remote)).await);
+    let nowhere = within(w, "squash", r.squash(&at, &name(Branch::parse("tend-contract-nowhere")), "Squashed")).await;
+    assert!(matches!(nowhere, Err(RepoFault::Refused(_))), "a squash onto a branch the clone does not have went: {nowhere:?}");
+    let unsquashed = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
+    assert_eq!(unsquashed, vec![second, first], "a refused squash changed the branch");
+    bench.touch(&at);
+    let squashed = done("squash", within(w, "squash", r.squash(&at, &main, "Squashed")).await);
+    let one = done("unpushed", within(w, "unpushed", r.unpushed(&at)).await);
+    assert_eq!(one, vec![squashed], "the branch is not the one commit the squash answered");
+    let onto_main = within(w, "push", r.push(&at, &Push { to: main.refname(), lease: None })).await;
+    assert!(matches!(onto_main, Err(RepoFault::Rejected { .. })), "the squash sits on main as it is now, not where the branch left it: {onto_main:?}");
+    let touched = within(w, "remove_worktree", r.remove_worktree(&at)).await;
+    assert_eq!(touched, Err(RepoFault::Dirty(at.clone())), "the squash did not leave the uncommitted changes as they were");
+    let missing = within(w, "squash", r.squash(&bench.base().join("nowhere"), &main, "Squashed")).await;
+    assert!(matches!(missing, Err(RepoFault::Missing(_))), "a squash where no worktree is did not answer Missing: {missing:?}");
+    bench.commit(&at).await;
+    done("remove_worktree", within(w, "remove_worktree", r.remove_worktree(&at)).await);
 }

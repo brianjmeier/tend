@@ -89,6 +89,10 @@ enum Bend {
     /// Answers its clone on every later ensure without fetching, so a branch the remote gained since
     /// starts from `main`.
     FetchesOnce,
+    /// Squashes, but answers the head the branch had before.
+    AnswersTheOldHead,
+    /// Squashes onto `main` when the clone lacks the base it was asked for.
+    SquashesOntoMain,
 }
 
 struct Bent {
@@ -157,6 +161,19 @@ impl Repo for Bent {
         let (at, sent) = (at.to_path_buf(), Push { to: p.to.clone(), lease });
         async move { self.bench.repo.push(&at, &sent).await }.boxed()
     }
+
+    fn squash(&self, at: &Path, base: &Branch, message: &str) -> BoxFuture<'_, Result<CommitId, RepoFault>> {
+        let (at, base, message) = (at.to_path_buf(), base.clone(), message.to_owned());
+        async move {
+            let before = self.bench.repo.unpushed(&at).await?;
+            match (self.bench.repo.squash(&at, &base, &message).await, &self.bend) {
+                (Ok(_), Bend::AnswersTheOldHead) => Ok(before[0].clone()),
+                (Err(RepoFault::Refused(_)), Bend::SquashesOntoMain) => self.bench.repo.squash(&at, &branch("main"), &message).await,
+                (answer, _) => answer,
+            }
+        }
+        .boxed()
+    }
 }
 
 #[tokio::test]
@@ -200,6 +217,16 @@ async fn the_contract_fails_a_repo_that_names_a_held_branchs_worktree_by_another
 #[tokio::test]
 async fn the_contract_fails_a_repo_that_starts_a_branch_the_remote_has_short_of_the_remotes_tip() {
     assert!(broken_by(Bend::FetchesOnce).await.contains("a fast-forward push from a branch the remote has failed: Rejected"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_repo_whose_squash_answers_a_commit_the_branch_no_longer_holds() {
+    assert!(broken_by(Bend::AnswersTheOldHead).await.contains("the branch is not the one commit the squash answered"));
+}
+
+#[tokio::test]
+async fn the_contract_fails_a_repo_that_squashes_onto_main_when_the_clone_lacks_the_base() {
+    assert!(broken_by(Bend::SquashesOntoMain).await.contains("a squash onto a branch the clone does not have went"));
 }
 
 #[tokio::test]
