@@ -485,7 +485,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
   const given = leaseGuarded(unguarded)
   let leaseBook: LeaseBook = EMPTY_BOOK
   let leaseKeepers: KeeperBook = EMPTY_KEEPERS
-  let leaseLives: HolderLives = { alive: [], exited: [], idle: [], archived: [], onBranches: [] }
+  let leaseLives: HolderLives = { alive: [], exited: [], idle: [], archived: [], onBranches: [], unpushed: [] }
   const setDraftOf = (setDraft: NonNullable<Io["github"]["setDraft"]>) => async (n: number, draft: boolean) => {
     if (draft) await droppingWith(n, "draft")
     await setDraft(n, draft)

@@ -502,6 +502,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   const told: Told[] = []
   let tellRefusal: string | null = null
   const keeperWakes: { project: string; body: string }[] = []
+  const unpushedIn = new Map<string, number>()
+  const gitCalls: { argv: readonly string[]; cwd: string }[] = []
   const leases = leaseIoOf({
     station: "prs",
     environment: leaseEnvironment,
@@ -524,6 +526,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       if (!REQUEST_ID_PATTERN.test(requestId)) throw new Error("sessions.send.requestId: Letters, digits, dot, dash and underscore, at most 128 characters.")
       keeperWakes.push({ project, body })
       return standing ?? `sess-keeper-${project}`
+    },
+    git: async (argv, cwd) => {
+      gitCalls.push({ argv, cwd })
+      const branch = argv.find((arg) => arg.startsWith("refs/heads/"))?.slice("refs/heads/".length) ?? ""
+      return { exitCode: 0, stdout: `${unpushedIn.get(`${cwd}\0${branch}`) ?? 0}\n` }
     },
   })
   const io: Io = {
@@ -965,6 +972,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         files.set(path, JSON.stringify(withPush(decodePushLog(files.get(path) ?? null), { at: iso(nowMs), sessionId, branches })))
       },
       file: (path: string) => { files.set(`${stateRoot(leaseEnvironment, "workers")}/${path}`, "filed") },
+      unpushed: (sessionId: string, branch: string, ahead: number) => {
+        const workspace = workerEntries.get(sessionId)?.workspace
+        if (workspace !== undefined && "cwd" in workspace) unpushedIn.set(`${workspace.cwd}\0${branch}`, ahead)
+      },
+      gitCalls: () => [...gitCalls],
     },
     backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
     ticketRequests: () => [...ticketRequests.keys()],

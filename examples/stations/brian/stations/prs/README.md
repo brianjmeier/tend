@@ -974,19 +974,27 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
 `keepers.json`, `pushes.json` (Safety's) and `feed/<project>.jsonl`.
 
 - **Holder.** A Worker on a draft's branch holds it. Hand-off to PRs moves it
-  to the station. When the holder exits, a draft is let go and a PR out of
-  draft goes to the station. Safety refuses another session's push to the
+  to the station. When the holder exits, its leases go to its supervisor; with
+  none, a draft is let go and a PR out of draft goes to the station. Safety refuses another session's push to the
   branch. A free lease (no holder) goes to the next writer.
 - **The holder's lifecycle.** Workers stamps each lane's rest on its roster
   entry (`rested`: when the lane came to rest and its last words). A running
   holder keeps its leases. A resting holder of a PR out of draft hands it to
-  the station, its last words in the feed. A returned background Worker's
+  its supervisor, or to the station, its last words in the feed. A returned background Worker's
   leases go to its supervisor. On a draft a resting holder keeps the lease,
   shown as "held by idle <name> since <time>"; after a day at rest it is woken
   once, and if it is still at rest half an hour later the lease goes to its
   supervisor, or to the station. An archived holder's leases go to its
   supervisor, or to the station. A lease given up this way goes free first
-  when a session is asking for it, so code grants it to the asker.
+  when a session is asking for it, so code grants it to the asker. The
+  supervisor hears where a dropped lease went and why.
+- **Unpushed work.** A resting, returned or stopped holder whose checkout has
+  commits on the PR's branch not on origin keeps the lease (`lease-io.ts`
+  counts them with `git rev-list` in its checkout). Archive, hand-off, release
+  and settle still move it. After 12 hours (`UNPUSHED_KEEP_MS`) its supervisor
+  is asked once to keep it or let it go (`releaseLease`, which a supervisor
+  may press for its stopped or resting Worker); with no supervisor the PRs
+  lead is asked for Brian. Until then the lease stays, so no fixer starts.
 - **Reading and reassigning.** `leases` lists every lease with its holder's
   state (running, resting, returned, archived, stopped, the station, or free)
   and since when it has been idle. `reassignLease { pr, to }` gives a lease to

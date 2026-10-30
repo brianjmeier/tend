@@ -186,6 +186,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			await tend.sessions.send({ id: keeper.id, body, delivery: "queue", when: "now", requestId });
 			return keeper.id;
 		},
+		git: (argv, cwd) => profile.execution.commands(current().tend).run(["git", ...argv], { cwd, source: "prs.leases" }),
 	});
 
 	let store: Store | null = null;
@@ -582,7 +583,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				}),
 			},
 			releaseLease: {
-				description: "Let go of a pull request's lease you hold, once you are done with it.",
+				description: "Let go of a pull request's lease you hold, or one a stopped or resting Worker you supervise holds, once you are done with it.",
 				input: prInput, access: "all",
 				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => (await storeOf()).leases.release(input.pr, agentSessionOf(ctx.caller, "Only the session holding a lease lets it go."))),
 			},

@@ -136,7 +136,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	const [sessions, pushes, keepers] = await Promise.all([leases.sessions(), leases.pushes(), leases.keepers()]);
 	const now = iso(io.now());
 	const asked = prs.flatMap((pr) => (firstAskOf(keepers, pr.number, sessions.alive) === null ? [] : [pr.number]));
-	const { book, fed, told } = await leases.mutate((current) => {
+	const { book, fed, told, forBrian } = await leases.mutate((current) => {
 		const reconciled = reconcileLeases({
 			now, station: leases.station, prs, pushes, book: current, asked,
 			...sessions,
@@ -148,6 +148,7 @@ export const reconcileOn = async (io: Io, unguarded: Unguarded, prs: readonly Le
 	const projectOf = new Map(prs.map((pr) => [pr.number, pr.project]));
 	for (const [project, entries] of groupBy(fed, (entry) => projectOf.get(entry.pr)!)) await leases.feed(project, entries);
 	for (const each of told) await leases.tell(each).catch((error: unknown) => console.warn(`[prs] could not tell ${each.to}: ${messageOf(error)}`));
+	for (const each of forBrian) await io.lead.mail(each.body, each.requestId).catch((error: unknown) => console.warn(`[prs] could not ask the lead: ${messageOf(error)}`));
 	await grantAsked(leases, sessions.alive, now);
 	const gated = await liftMet(io, await leases.book(), prs, now);
 	await keepGated(io, unguarded, gated, prs, now);
@@ -263,9 +264,16 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			return { book: withDelegated(book, pr, verbs), result: { pr, delegated: [...verbs] } };
 		}),
 		release: async (pr: number, sessionId: string) => {
-			const released = await passedOn(pr, (book) => { holderOnly(book, pr, sessionId); return true; }, isDraftOf(pr) ? null : station, sessionId);
+			const lives = await leases.sessions();
+			const supervising = (holder: Holder | null) => [...lives.exited, ...lives.idle].find((each) => isHeldBy(holder, each.session.id) && each.supervisor?.id === sessionId)?.supervisor ?? null;
+			const released = await passedOn(pr, (book) => {
+				if (supervising(leaseOf(book, pr)?.holder ?? null) === null) holderOnly(book, pr, sessionId);
+				return true;
+			}, isDraftOf(pr) ? null : station, sessionId);
 			const lease = released.lease!;
-			await leases.feed(lease.project, [{ pr, at: released.now, by: sessionId, what: `released by ${holderName(lease.holder!)} at ${clockOf(released.now)}`, fromHead: lease.head, toHead: lease.head, newWork: false }]);
+			const supervisor = supervising(lease.holder);
+			const by = supervisor === null ? holderName(lease.holder!) : `${supervisor.name} for ${holderName(lease.holder!)}`;
+			await leases.feed(lease.project, [{ pr, at: released.now, by: sessionId, what: `released by ${by} at ${clockOf(released.now)}`, fromHead: lease.head, toHead: lease.head, newWork: false }]);
 			return { pr, holder: released.next === null ? "no one" : holderName(released.next) };
 		},
 		handOff: async (pr: number, sessionId: string) => {

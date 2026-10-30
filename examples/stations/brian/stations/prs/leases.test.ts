@@ -457,6 +457,79 @@ describe("a lease whose holding Worker has stopped", () => {
 	});
 });
 
+describe("a stopped Worker with unpushed work on its branch", () => {
+	const LEAD = "sess-lead";
+	const PUFFIN_HOLDER = { kind: "session", id: PUFFIN, name: "windy-puffin" } as const;
+	const holder = async (tend: Tend) => (await tend.leases.book()).leases.find((lease) => lease.pr === 4058)?.holder ?? null;
+	const failing = (): WorldPull => ({ number: 4058, author: ME, ci: "failing", failingChecks: ["unit"], branch: BRANCH, remembered: { selfReviewedAtHead: true } });
+	const stopped = async (ahead: number, supervised: boolean): Promise<Tend> => {
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [failing()] }, { workers: [{ sessionId: PUFFIN, slot: "windy-puffin", branch: BRANCH }, { sessionId: LEAD, slot: "steady-lead", branch: "brian/lead" }] });
+		stands.push(tend);
+		await tend.tick();
+		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
+		if (supervised) tend.leases.supervisedBy(PUFFIN, LEAD);
+		tend.leases.unpushed(PUFFIN, BRANCH, ahead);
+		tend.leases.exits(PUFFIN);
+		await tend.tick();
+		tend.wait(31);
+		await tend.tick();
+		return tend;
+	};
+	const fixers = (tend: Tend) => tend.happened.filter((event) => event.kind === "started" && event.session !== PUFFIN);
+
+	test("keeps its lease, and the fix lane does not start a fixer on its PR", async () => {
+		const tend = await stopped(3, false);
+		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
+		expect(tend.store().explain(4058).lanes.fix?.decision).toMatchObject({ name: "isLeasedHere" });
+		expect(fixers(tend)).toEqual([]);
+		expect(tend.leases.told()).toEqual([]);
+	});
+
+	test("its checkout's unpushed commits are counted through the git seam, in its own checkout", async () => {
+		const tend = await stopped(3, false);
+		expect(tend.leases.gitCalls()).toContainEqual({ argv: ["rev-list", "--count", `refs/heads/${BRANCH}`, "--not", "--remotes=origin"], cwd: "/clones/windy-puffin" });
+	});
+
+	test("with nothing unpushed and no supervisor the station takes the lease and may fix it, as before", async () => {
+		const tend = await stopped(0, false);
+		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
+		expect(fixers(tend)).not.toEqual([]);
+	});
+
+	test("with nothing unpushed its supervisor takes the lease, and both hear why", async () => {
+		const tend = await stopped(0, true);
+		expect(await holder(tend)).toEqual({ kind: "session", id: LEAD, name: "steady-lead" });
+		expect(tend.leases.told()).toEqual([
+			expect.objectContaining({ to: PUFFIN, body: expect.stringContaining("your session stopped, so steady-lead holds it now") }),
+			expect.objectContaining({ to: LEAD, body: expect.stringContaining("windy-puffin's session stopped, so #4058's lease is yours now") }),
+		]);
+	});
+
+	test("after the keep limit its supervisor is asked once, and letting it go frees the PR for the station", async () => {
+		const tend = await stopped(3, true);
+		tend.wait(12 * 60);
+		await tend.tick();
+		await tend.tick();
+		expect(tend.leases.told()).toEqual([expect.objectContaining({ to: LEAD, body: expect.stringContaining("Keep it, or let it go with actions.prs.releaseLease({ pr: 4058 })") })]);
+		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
+		expect(await tend.press.releaseLease(4058, LEAD)).toMatchObject({ pr: 4058, holder: "the Pull Requests station" });
+		expect(await holder(tend)).toEqual({ kind: "station", id: "prs" });
+	});
+
+	test("after the keep limit with no supervisor the PRs lead is asked for Brian", async () => {
+		const tend = await stopped(3, false);
+		tend.wait(12 * 60);
+		await tend.tick();
+		expect(tend.leadMails()).toContainEqual(expect.objectContaining({ body: expect.stringContaining("reassignLease({ pr: 4058, to: \"prs\" })") }));
+		expect(await holder(tend)).toEqual(PUFFIN_HOLDER);
+	});
+
+	test("another session may not let it go for the Worker", async () => {
+		const tend = await stopped(3, false);
+		await expect(tend.press.releaseLease(4058, LEAD)).rejects.toThrow("Only #4058's lease holder does this");
+	});
+});
+
 describe("a lease follows the Worker that holds it", () => {
 	const LEAD = "sess-lead";
 	const PRS = { kind: "station", id: "prs" } as const;

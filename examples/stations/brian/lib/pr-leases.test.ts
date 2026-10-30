@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { decodeLeaseBook, EMPTY_BOOK, IDLE_WAKE_MS, leasePushRefusal, leaseStatesOf, reconcileLeases, WAKE_GRACE_MS, withHolder, withReleased, writeOf, type IdleHolder, type LeaseBook, type LeaseFacts, type LeasePr } from "./pr-leases";
+import { decodeLeaseBook, EMPTY_BOOK, IDLE_WAKE_MS, UNPUSHED_KEEP_MS, leasePushRefusal, leaseStatesOf, reconcileLeases, WAKE_GRACE_MS, withHolder, withReleased, writeOf, type IdleHolder, type LeaseBook, type LeaseFacts, type LeasePr } from "./pr-leases";
 import { NO_RULES } from "./merge-rules";
 
 const HEAD = "a".repeat(40);
@@ -11,10 +11,10 @@ const PRS = { kind: "station", id: "prs" } as const;
 const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" } as const;
 
 const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "brian/the-6234", base: "main", head: HEAD, isDraft: true, project: "document-identity", ...over });
-const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
+const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], unpushed: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
-	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, ...over }],
+	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, ...over }],
 });
 const holderOf = (book: LeaseBook, number = 4058) => book.leases.find((lease) => lease.pr === number)?.holder;
 
@@ -162,12 +162,82 @@ describe("a lease follows its holder's lifecycle", () => {
 
 	test("each lease names its holder's state and how long it has been idle", () => {
 		const book: LeaseBook = { version: 1, leases: [...held(PUFFIN).leases, ...held(LEAD, { pr: 4059 }).leases, ...held(PRS, { pr: 4060 }).leases, ...held(null, { pr: 4061 }).leases, ...held({ kind: "session", id: "sess-old", name: "old-owl" }, { pr: 4062 }).leases] };
-		const states = leaseStatesOf(book, { alive: [PUFFIN, LEAD], exited: [], onBranches: [], idle: [resting()], archived: [{ session: { kind: "session", id: "sess-old", name: "old-owl" }, supervisor: null }] });
+		const states = leaseStatesOf(book, { alive: [PUFFIN, LEAD], exited: [], onBranches: [], unpushed: [], idle: [resting()], archived: [{ session: { kind: "session", id: "sess-old", name: "old-owl" }, supervisor: null }] });
 		expect(states.get(4058)).toEqual({ state: "resting", idleSince: RESTED });
 		expect(states.get(4059)).toEqual({ state: "running", idleSince: null });
 		expect(states.get(4060)).toEqual({ state: "station", idleSince: null });
 		expect(states.get(4061)).toEqual({ state: "free: the next writer takes it", idleSince: null });
 		expect(states.get(4062)).toEqual({ state: "archived", idleSince: null });
+	});
+});
+
+describe("a holder with unpushed work on the branch", () => {
+	const LEAD = { kind: "session", id: "sess-lead", name: "steady-lead" } as const;
+	const STOPPED = "2026-10-29T21:30:00.000Z";
+	const after = (ms: number) => new Date(Date.parse(STOPPED) + ms).toISOString();
+	const stopped = (ahead: number, supervisor: typeof LEAD | null = LEAD, over: Partial<LeaseFacts> = {}) =>
+		facts({ now: STOPPED, book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: supervisor === null ? [] : [supervisor], exited: [{ session: PUFFIN, supervisor }], unpushed: ahead === 0 ? [] : [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead }], ...over });
+
+	test("keeps its lease when its session has stopped with commits it has not pushed", () => {
+		const { book, told } = reconcileLeases(stopped(3));
+		expect(holderOf(book)).toEqual(PUFFIN);
+		expect(told).toEqual([]);
+	});
+
+	test("keeps it while resting out of draft, too", () => {
+		const resting: IdleHolder = { session: PUFFIN, state: "resting", since: STOPPED, said: null, supervisor: LEAD };
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting], unpushed: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 2 }] })).book)).toEqual(PUFFIN);
+	});
+
+	test("with nothing unpushed a stopped Worker's lease goes to its supervisor, and both hear where it went", () => {
+		const { book, told } = reconcileLeases(stopped(0));
+		expect(holderOf(book)).toEqual(LEAD);
+		expect(told).toEqual([
+			expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("your session stopped, so steady-lead holds it now") }),
+			expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("windy-puffin's session stopped, so #4058's lease is yours now") }),
+		]);
+	});
+
+	test("with nothing unpushed and no supervisor the station takes it, as before", () => {
+		const { book, told } = reconcileLeases(stopped(0, null));
+		expect(holderOf(book)).toEqual(PRS);
+		expect(told).toEqual([expect.objectContaining({ to: PUFFIN.id, body: expect.stringContaining("the Pull Requests station holds it now") })]);
+	});
+
+	test("unpushed counts only on the PR's own branch", () => {
+		expect(holderOf(reconcileLeases(stopped(0, LEAD, { unpushed: [{ sessionId: PUFFIN.id, branch: "brian/other", ahead: 3 }] })).book)).toEqual(LEAD);
+	});
+
+	test("a resting Worker out of draft hands its lease to its supervisor rather than the station", () => {
+		const resting: IdleHolder = { session: PUFFIN, state: "resting", since: STOPPED, said: null, supervisor: LEAD };
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting] })).book)).toEqual(LEAD);
+	});
+
+	test("archived with unpushed work, the lease still goes to its supervisor", () => {
+		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }], unpushed: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 3 }] }));
+		expect(holderOf(book)).toEqual(LEAD);
+	});
+
+	test("stopped longer than the keep limit, its supervisor is asked once, and the lease stays until it answers", () => {
+		const first = reconcileLeases(stopped(3));
+		const before = reconcileLeases(stopped(3, LEAD, { now: after(UNPUSHED_KEEP_MS - 60_000), book: first.book }));
+		expect(before.told).toEqual([]);
+		const asked = reconcileLeases(stopped(3, LEAD, { now: after(UNPUSHED_KEEP_MS), book: before.book }));
+		expect(holderOf(asked.book)).toEqual(PUFFIN);
+		expect(asked.told).toEqual([expect.objectContaining({ to: LEAD.id, body: expect.stringContaining("Keep it, or let it go with actions.prs.releaseLease({ pr: 4058 })") })]);
+		expect(asked.told[0]!.body).toContain("3 commits on brian/the-6234");
+		const later = reconcileLeases(stopped(3, LEAD, { now: after(UNPUSHED_KEEP_MS * 3), book: asked.book }));
+		expect(holderOf(later.book)).toEqual(PUFFIN);
+		expect(later.told).toEqual([]);
+		expect(later.forBrian).toEqual([]);
+	});
+
+	test("with no supervisor, Brian is asked instead", () => {
+		const first = reconcileLeases(stopped(3, null));
+		const asked = reconcileLeases(stopped(3, null, { now: after(UNPUSHED_KEEP_MS), book: first.book }));
+		expect(holderOf(asked.book)).toEqual(PUFFIN);
+		expect(asked.told).toEqual([]);
+		expect(asked.forBrian).toEqual([expect.objectContaining({ body: expect.stringContaining("reassignLease") })]);
 	});
 });
 
@@ -244,4 +314,11 @@ test("a lease book written before releases were recorded reads with none release
 test("a lease book written before wakes were kept reads as never woken", () => {
 	const { woke: _, ...older } = held(PUFFIN).leases[0]!;
 	expect(decodeLeaseBook(JSON.stringify({ version: 1, leases: [older] }))).toEqual(held(PUFFIN));
+});
+
+test("a lease book written before unpushed work was kept reads as keeping nothing", () => {
+	const { kept: _, ...older } = held(PUFFIN).leases[0]!;
+	expect(decodeLeaseBook(JSON.stringify({ version: 1, leases: [older] }))).toEqual(held(PUFFIN));
+	const kept = held(PUFFIN, { kept: { since: AT, asked: null } });
+	expect(decodeLeaseBook(JSON.stringify(kept))).toEqual(kept);
 });
