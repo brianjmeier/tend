@@ -1,5 +1,6 @@
 //! A fake garden: real tool crates and scarves running over a scripted world with a manual clock,
-//! recording what its Tendies ask, withdraw, mail, draw, hand off, start, monitor, push and judge.
+//! recording what its Tendies ask, withdraw, mail, draw, hand off, start, monitor, push, squash and
+//! judge.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -13,7 +14,7 @@ use tend_wire::next::{
     Answer, Ask, AskId, CheckId, Condition, Control, Done, GardenId, Hand, IdError, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId,
     View,
 };
-use tend_world::{FakeWorld, Push};
+use tend_world::{Branch, FakeWorld, Push};
 
 use super::contract::Bench;
 use super::{FakeRoster, id, lock};
@@ -60,6 +61,13 @@ pub struct Started {
     pub brief: Brief,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Squashed {
+    pub by: Hand,
+    pub base: Branch,
+    pub message: String,
+}
+
 /// What the garden's Tendies did, in order within each kind. `briefs` holds every brief sent,
 /// refused ones included.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -74,6 +82,7 @@ pub struct Record {
     pub starts: Vec<Started>,
     pub monitors: Vec<(MonitorId, MonitorSpec)>,
     pub pushes: Vec<(Hand, Push)>,
+    pub squashes: Vec<Squashed>,
     /// Each verdict that settled a check, in order.
     pub verdicts: Vec<(CheckId, Verdict)>,
 }
@@ -382,6 +391,13 @@ impl Host for Grounds {
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer> {
         let done = Done::new("pushed", p.to.as_str());
         lock(&self.state).record.pushes.push((cx.caller().who.clone(), p));
+        ready(Answer::Done(done)).boxed()
+    }
+
+    /// Answers a commit the garden mints, where a repository answers the one it squashed into.
+    fn squash<'a>(&'a self, cx: &'a Cx, base: Branch, message: String) -> BoxFuture<'a, Answer> {
+        let done = Done::new("squashed", format!("{:040x}", self.minted.fetch_add(1, Ordering::Relaxed) + 1));
+        lock(&self.state).record.squashes.push(Squashed { by: cx.caller().who.clone(), base, message });
         ready(Answer::Done(done)).boxed()
     }
 

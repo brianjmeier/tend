@@ -102,6 +102,21 @@ fn a_push_the_repository_cannot_send_answers_why() {
 }
 
 #[test]
+fn a_squash_rewrites_the_squashers_own_worktree_as_one_commit_and_answers_it() {
+    let squashes = fixture::tool("fold", |cx, _| async move { cx.squash(Branch::parse("main").unwrap(), "Hours, in one commit".to_owned()).await }.boxed());
+    let bed = bed(vec![squashes], vec![scarf("worker", &["fold"], vec![])], FakeJudge::answering(allow()));
+    served(&bed);
+    bed.repo.commit(&PathBuf::from("/work/s-1")).unwrap();
+    bed.roster.put(worker(Some("/work/s-1")));
+
+    let answer = run(bed.runtime.call(caller("s-1", "worker"), &id("fold"), json!({})));
+
+    let one = run(bed.repo.unpushed(&PathBuf::from("/work/s-1"))).unwrap();
+    assert_eq!(one.len(), 1, "the worktree's branch is not one commit: {one:?}");
+    assert_eq!(answer, done("squashed", json!(one[0].as_str())));
+}
+
+#[test]
 fn only_a_session_pushes() {
     let bed = bed(vec![], vec![scarf("worker", &[], vec![])], FakeJudge::answering(allow()));
     let tend = Caller { who: Hand::Tend, ..caller("s-1", "worker") };

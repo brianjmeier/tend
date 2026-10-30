@@ -7,7 +7,7 @@ use futures::FutureExt;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tend_wire::next::{Answer, Ask, AskId, CheckId, GardenId, Hand, Refusal, RefusalKind, RegionId, RoleName, ScarfId, SessionId, SettingId, View};
-use tend_world::{Push, World};
+use tend_world::{Branch, Push, World};
 
 use crate::tool::refused;
 use crate::{BoxFuture, Brief, MonitorSpec, Roster, Settle, ToolId, Work};
@@ -57,6 +57,7 @@ pub trait Host: Send + Sync {
     fn draw<'a>(&'a self, cx: &'a Cx, region: RegionId, view: View) -> BoxFuture<'a, Answer>;
     fn monitor<'a>(&'a self, cx: &'a Cx, m: MonitorSpec) -> BoxFuture<'a, Answer>;
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer>;
+    fn squash<'a>(&'a self, cx: &'a Cx, base: Branch, message: String) -> BoxFuture<'a, Answer>;
     /// Settles `check` with `s`, by the hand `cx` acts as (`Settle::by`).
     fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer>;
     /// Runs `work` to its end as the step `name` of the run `cx` acts in.
@@ -227,6 +228,12 @@ impl Cx {
     /// Pushes the caller's worktree through the repository port: the only way a tool pushes.
     pub async fn push(&self, p: Push) -> Answer {
         self.act(|host| host.push(self, p)).await
+    }
+
+    /// Squashes the branch of the caller's worktree into one commit on where it left `base`, under
+    /// `message`, through the repository port: the only way a tool squashes. Answers the commit.
+    pub async fn squash(&self, base: Branch, message: String) -> Answer {
+        self.act(|host| host.squash(self, base, message)).await
     }
 
     /// Settles the check the gate waits on with a reviewer's verdict, given by this caller's hand.

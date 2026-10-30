@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use futures::FutureExt;
 use futures::future::{join_all, ready};
 use serde_json::Value;
 use tend_repo::RepoFault;
-use tend_sdk::world::{Push, World};
+use tend_sdk::world::{Branch, Push, World};
 use tend_sdk::{
     Answer, Ask, AskId, BoxFuture, Brief, Call, Caller, CheckId, Condition, Cx, Done, Event, GardenId, Gated, GatedCall, Hand, Host, Judgment, MonitorSpec,
     Outcome, Refusal, RefusalKind, RegionId, RoleName, Roster, RuleId, ScarfId, SessionId, SettingId, SettingValue, Settle, Store, StoreFault, ToolId, Verb,
@@ -147,22 +148,39 @@ impl RunHost {
         self.stepped(name, self.inner.ports.verbs.act(cx.caller(), verb))
     }
 
-    /// Sends the pusher's worktree, as the roster has it under the pusher's id, to the remote's `p.to`.
-    async fn push_from_worktree(&self, cx: &Cx, p: Push) -> Answer {
+    /// The worktree of the session `cx` acts as, as the roster has it under that session's id.
+    fn worktree(&self, cx: &Cx) -> Result<PathBuf, Answer> {
         let Hand::Session(session) = &cx.caller().who else {
-            return refused(RefusalKind::Invalid, format!("only a session pushes, not {}", who(&cx.caller().who)));
+            return Err(refused(RefusalKind::Invalid, format!("{} holds no worktree: only a session does", who(&cx.caller().who))));
         };
-        let Some(worktree) = self.inner.ports.sessions.get(session).and_then(|entry| entry.worktree) else {
-            return refused(RefusalKind::Invalid, format!("{session} holds no worktree to push from"));
+        let worktree = self.inner.ports.sessions.get(session).and_then(|entry| entry.worktree);
+        worktree.ok_or_else(|| refused(RefusalKind::Invalid, format!("{session} holds no worktree")))
+    }
+
+    async fn push_from_worktree(&self, cx: &Cx, p: Push) -> Answer {
+        let worktree = match self.worktree(cx) {
+            Ok(worktree) => worktree,
+            Err(refusal) => return refusal,
         };
         match self.inner.ports.repo.push(&worktree, &p).await {
             Ok(()) => Answer::Done(Done::new("pushed", p.to.as_str())),
-            Err(fault) => pushed_nothing(fault),
+            Err(fault) => refused_by_repo(fault),
+        }
+    }
+
+    async fn squash_in_worktree(&self, cx: &Cx, base: Branch, message: String) -> Answer {
+        let worktree = match self.worktree(cx) {
+            Ok(worktree) => worktree,
+            Err(refusal) => return refusal,
+        };
+        match self.inner.ports.repo.squash(&worktree, &base, &message).await {
+            Ok(commit) => Answer::Done(Done::new("squashed", commit.as_str())),
+            Err(fault) => refused_by_repo(fault),
         }
     }
 }
 
-fn pushed_nothing(fault: RepoFault) -> Answer {
+fn refused_by_repo(fault: RepoFault) -> Answer {
     let (kind, why) = match fault {
         RepoFault::Unreachable(why) => (RefusalKind::Unreachable, why),
         RepoFault::Missing(at) => (RefusalKind::Gone, format!("no worktree at {}", at.display())),
@@ -213,6 +231,10 @@ impl Host for RunHost {
 
     fn push<'a>(&'a self, cx: &'a Cx, p: Push) -> BoxFuture<'a, Answer> {
         self.stepped(format!("pushing to {}", p.to.as_str()), self.push_from_worktree(cx, p))
+    }
+
+    fn squash<'a>(&'a self, cx: &'a Cx, base: Branch, message: String) -> BoxFuture<'a, Answer> {
+        self.stepped(format!("squashing onto {base}"), self.squash_in_worktree(cx, base, message))
     }
 
     fn verdict<'a>(&'a self, cx: &'a Cx, check: &'a CheckId, s: Settle) -> BoxFuture<'a, Answer> {

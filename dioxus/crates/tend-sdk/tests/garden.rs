@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use serde_json::json;
-use tend_sdk::testing::{Drawn, Garden, HandedOff, Mailed, Rendered, fixture};
+use tend_sdk::testing::{Drawn, Garden, HandedOff, Mailed, Rendered, Squashed, fixture};
 use tend_sdk::wire::{AnsweredBy, AskOption, Heading, Question, Wait};
 use tend_sdk::world::{Branch, Clock, CommitId};
 use tend_sdk::{
@@ -393,6 +393,20 @@ async fn a_push_goes_through_the_garden_and_is_recorded_with_who_pushed() {
 
     assert_eq!(answer, Answer::Done(Done::new("pushed", "refs/heads/feature/hours")));
     assert_eq!(garden.record().pushes, vec![(planner.caller().who.clone(), push)]);
+}
+
+#[tokio::test]
+async fn a_squash_goes_through_the_garden_answering_a_commit_and_is_recorded_with_who_squashed() {
+    let garden = two_scarves();
+    let planner = garden.wear(&scarf("planner")).unwrap();
+    let main = Branch::parse("main").unwrap();
+
+    let answer = planner.squash(main.clone(), "Hours, in one commit".to_owned()).await;
+
+    let Answer::Done(done) = &answer else { panic!("the squash was not done: {answer:?}") };
+    assert!(done.fields()["squashed"].as_str().is_some_and(|commit| CommitId::parse(commit).is_ok()), "{answer:?}");
+    let squashed = Squashed { by: planner.caller().who.clone(), base: main, message: "Hours, in one commit".to_owned() };
+    assert_eq!(garden.record().squashes, vec![squashed]);
 }
 
 /// A gate and a reviewer, and the call the gate asks about, which waits once the gate's judge
