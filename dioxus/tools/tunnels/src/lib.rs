@@ -7,19 +7,14 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::wire::{Control, Done, IdError};
+use tend_sdk::wire::{Control, Done};
 use tend_sdk::world::Command;
 use tend_sdk::{Answer, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
 
-const SCRIPT: &str = "tunnels.script";
-const HOST: &str = "tunnels.host";
-const USER: &str = "tunnels.user";
+const SCRIPT: SettingId = SettingId::from_static("tunnels.script");
+const HOST: SettingId = SettingId::from_static("tunnels.host");
+const USER: SettingId = SettingId::from_static("tunnels.user");
 const PORTS: std::ops::RangeInclusive<u16> = 1024..=65535;
-
-/// An id from a literal this crate spells; its tests parse every one.
-fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
 
 fn refusal(kind: RefusalKind, why: impl Into<String>) -> Refusal {
     Refusal { kind, why: why.into() }
@@ -48,9 +43,9 @@ fn port_of(input: Value) -> Result<u16, Refusal> {
 
 /// The script and its environment, or the setting that is missing.
 fn command(cx: &Cx, args: &[String]) -> Result<Command, Refusal> {
-    let script: String = cx.setting(&id(SCRIPT));
-    let named = |key: &str| cx.setting::<Option<String>>(&id(key)).filter(|value| !value.is_empty());
-    let (Some(host), Some(user)) = (named(HOST), named(USER)) else {
+    let script: String = cx.setting(&SCRIPT);
+    let named = |key: &SettingId| cx.setting::<Option<String>>(key).filter(|value| !value.is_empty());
+    let (Some(host), Some(user)) = (named(&HOST), named(&USER)) else {
         return Err(refusal(RefusalKind::Invalid, format!("the tunnel script needs the remote host and user: set {HOST} and {USER} in Home's settings")));
     };
     Ok(Command::new(script, "/").args(args.iter().cloned()).env("WORK_HOST", host).env("WORK_USER", user))
@@ -122,7 +117,7 @@ struct TunnelTool(Which);
 
 impl Tool for TunnelTool {
     fn id(&self) -> ToolId {
-        id(match self.0 {
+        ToolId::from_static(match self.0 {
             Which::Open => "tunnel",
             Which::Close => "closeTunnel",
             Which::List => "tunnels.list",
@@ -167,7 +162,7 @@ impl Tool for TunnelTool {
 }
 
 pub fn toolset() -> Toolset {
-    let setting = |key: &str, label: &str, default: Value| SettingDecl { id: id::<SettingId>(key), label: label.to_owned(), default, control: Control::Text };
+    let setting = |id: SettingId, label: &str, default: Value| SettingDecl { id, label: label.to_owned(), default, control: Control::Text };
     Toolset {
         tools: vec![Arc::new(TunnelTool(Which::Open)), Arc::new(TunnelTool(Which::Close)), Arc::new(TunnelTool(Which::List))],
         settings: vec![

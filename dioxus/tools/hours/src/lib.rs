@@ -9,7 +9,7 @@ use jiff::tz::{TimeZone, TimeZoneDatabase};
 use jiff::{ToSpan, Zoned};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tend_sdk::wire::{Control, Done, IdError};
+use tend_sdk::wire::{Control, Done};
 use tend_sdk::{Answer, At, BoxFuture, Cx, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
 
 /// The person's working week, in their own zone.
@@ -53,17 +53,12 @@ impl Hours {
     }
 }
 
-const WEEK: &str = "hours.week";
-const NOW: &str = "hours.now";
+const WEEK: SettingId = SettingId::from_static("hours.week");
+const NOW: ToolId = ToolId::from_static("hours.now");
 /// No working day in this many days is a week with none.
 const SEARCH_DAYS: i32 = 400;
 
 static TZDB: LazyLock<TimeZoneDatabase> = LazyLock::new(TimeZoneDatabase::bundled);
-
-/// An id from a literal this crate spells; its tests parse every one.
-fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
 
 fn invalid(why: String) -> Refusal {
     Refusal { kind: RefusalKind::Invalid, why }
@@ -73,7 +68,7 @@ pub fn toolset() -> Toolset {
     Toolset {
         tools: vec![Arc::new(NowTool)],
         settings: vec![SettingDecl {
-            id: id(WEEK),
+            id: WEEK,
             label: "Working hours: your zone, the weekdays you work (0 is Sunday) and the hours".to_owned(),
             default: json!({ "zone": "UTC", "days": [1, 2, 3, 4, 5], "start": 9, "end": 18 }),
             control: Control::Text,
@@ -88,7 +83,7 @@ pub fn toolset() -> Toolset {
 ///
 /// `Invalid` when `hours.week` names no time zone, no working day, or hours outside 0 to 24.
 pub async fn now(cx: &Cx) -> Result<Hours, Refusal> {
-    let week: Week = cx.setting(&id::<SettingId>(WEEK));
+    let week: Week = cx.setting(&WEEK);
     hours_at(&week, cx.world().clock.wall())
 }
 
@@ -137,7 +132,7 @@ struct NowTool;
 
 impl Tool for NowTool {
     fn id(&self) -> ToolId {
-        id(NOW)
+        NOW
     }
 
     fn input(&self) -> Schema {

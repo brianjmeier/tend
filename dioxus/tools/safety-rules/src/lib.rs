@@ -9,21 +9,16 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tend_sdk::wire::{CheckId, Control, Done, IdError};
+use tend_sdk::wire::{CheckId, Control, Done};
 use tend_sdk::{Answer, BoxFuture, Cx, Gated, GatedCall, Refusal, RefusalKind, Schema, SettingDecl, SettingId, Tool, ToolId, Toolset};
 
 pub use shell::links;
 
-const RULES_FILE: &str = "safety.rulesFile";
+const RULES_FILE: SettingId = SettingId::from_static("safety.rulesFile");
 const UNMATCHED: &str = "No allow, deny or check rule matched.";
 const UNVOUCHED: &str = "Substitution or redirection: a pattern cannot vouch for it.";
 /// Where a repository keeps its own rules, under the call's working directory.
 const OWN_RULES: &str = ".pi/permissions.json";
-
-/// An id from a literal this crate spells; its tests parse every one.
-fn id<T: std::str::FromStr<Err = IdError>>(text: &str) -> T {
-    text.parse().unwrap_or_else(|error| panic!("{error}"))
-}
 
 /// One kind's pattern lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -209,7 +204,7 @@ async fn read_json(cx: &Cx, path: &Path) -> Result<Option<Value>, String> {
 pub async fn classify_call(cx: &Cx, call: &GatedCall) -> Result<Classified, Refusal> {
     let invalid = |why: String| Refusal { kind: RefusalKind::Invalid, why };
     let path = cx
-        .setting::<Option<String>>(&id(RULES_FILE))
+        .setting::<Option<String>>(&RULES_FILE)
         .map(PathBuf::from)
         .ok_or_else(|| invalid(format!("set {RULES_FILE} in Home's settings: the shared rules file")))?;
     let file = read_json(cx, &path).await.map_err(invalid)?.unwrap_or_else(|| json!({}));
@@ -233,7 +228,7 @@ struct ClassifyTool;
 
 impl Tool for ClassifyTool {
     fn id(&self) -> ToolId {
-        id("safety.classify")
+        ToolId::from_static("safety.classify")
     }
 
     fn input(&self) -> Schema {
@@ -257,7 +252,7 @@ impl Tool for ClassifyTool {
                 },
                 Err(error) => return refused(error.to_string()),
             };
-            let call = GatedCall { check: id::<CheckId>("classify"), caller: cx.caller().clone(), gated, at: cx.world().clock.wall() };
+            let call = GatedCall { check: CheckId::from_static("classify"), caller: cx.caller().clone(), gated, at: cx.world().clock.wall() };
             match classify_call(cx, &call).await {
                 Ok(c) => Answer::Done(Done::new("tier", format!("{:?}", c.tier).to_lowercase()).with("reason", c.reason)),
                 Err(refusal) => Answer::Refused(refusal),
@@ -270,7 +265,7 @@ pub fn toolset() -> Toolset {
     Toolset {
         tools: vec![Arc::new(ClassifyTool)],
         settings: vec![SettingDecl {
-            id: id::<SettingId>(RULES_FILE),
+            id: RULES_FILE,
             label: "The shared rules file Safety judges by (Pi's permissions.json)".to_owned(),
             default: Value::Null,
             control: Control::Text,
