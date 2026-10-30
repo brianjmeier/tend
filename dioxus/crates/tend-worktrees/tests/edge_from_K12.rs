@@ -393,7 +393,7 @@ async fn on_git_with_the_remote_cut_release_removes_nothing_the_push_tool_left()
 // Step 1 follow-up, after P6's runner names its repositories and admits only an allowlisted
 // config (fd67d6cf7): T13 pushes and squashes the branch D15 recorded for the worktree, whatever
 // branch, `commondir` or hooks the agent leaves there; a key off the list refuses T13's call by
-// name until the agent removes it, and the tracking an agent's own `git push -u` writes does not.
+// name until the agent removes it, and the tracking an agent's own `push -u` writes does not.
 
 impl Bench {
     fn admin(&self, wt: &Path) -> PathBuf {
