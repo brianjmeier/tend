@@ -225,9 +225,10 @@ async fn a_phone_that_drops_an_answer_tells_the_home_to_abort_that_request() {
 }
 
 #[tokio::test]
-async fn a_home_that_closes_with_seal_refused_leaves_the_phone_signed_out_to_pair_again() {
+async fn a_home_that_refuses_the_phone_sealed_then_closes_leaves_it_signed_out_to_pair_again() {
     let w = FakeWorld::new();
     let (line, _home) = open_with(&w.world, home_seal(), |mut home| async move {
+        home.send_control(serde_json::json!({ "t": "refused", "reason": "this device was revoked" })).await;
         home.close(SEAL_REFUSED, "this device was revoked").await;
         std::future::pending::<()>().await;
     })

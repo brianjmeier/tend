@@ -94,7 +94,8 @@ pub struct LineConfig {
     pub deadlines: Deadlines,
 }
 
-/// Close codes the home and relay end a line with.
+/// Close codes the home and relay end a line with. A close's code and words are the relay's to forge, so
+/// none signs the phone out: only the home's sealed `{"t":"refused","reason":…}` does.
 pub const SEAL_BROKEN: u16 = 4400;
 pub const SEAL_REFUSED: u16 = 4403;
 pub const SILENT: u16 = 4408;
@@ -103,9 +104,16 @@ pub const SILENT: u16 = 4408;
 pub enum LineFault {
     Dial(String),
     Seal(SealBroken),
-    Closed { code: u16, reason: String },
+    Closed {
+        code: u16,
+        reason: String,
+    },
+    /// The home's sealed refusal: the phone is signed out until it pairs again.
+    Refused(String),
     Aborted,
-    Timeout { what: &'static str },
+    Timeout {
+        what: &'static str,
+    },
 }
 
 impl fmt::Display for LineFault {
@@ -114,6 +122,7 @@ impl fmt::Display for LineFault {
             Self::Dial(why) => write!(f, "The line could not open: {why}."),
             Self::Seal(broken) => write!(f, "{broken}"),
             Self::Closed { code, reason } => write!(f, "The sealed line closed ({code} {reason})."),
+            Self::Refused(reason) => write!(f, "Tend at home signed this phone out: {reason}"),
             Self::Aborted => f.write_str("The home aborted the answer."),
             Self::Timeout { what } => write!(f, "Tend at home did not answer in time ({what})."),
         }
@@ -166,6 +175,7 @@ struct Pending {
 /// How the line is, as the person sees it. A line already down stays down since it first went.
 struct Status {
     state: watch::Sender<LinkState>,
+    refused: Mutex<Option<String>>,
     w: World,
 }
 
@@ -180,7 +190,10 @@ impl Status {
 
     fn fault(&self, fault: &LineFault) {
         match fault {
-            LineFault::Closed { code: SEAL_REFUSED, .. } => self.set(LinkState::SignedOut),
+            LineFault::Refused(reason) => {
+                *lock(&self.refused) = Some(reason.clone());
+                self.set(LinkState::SignedOut);
+            }
             _ => {
                 let since = match *self.state.borrow() {
                     LinkState::Down { since } => since,
@@ -217,8 +230,7 @@ impl Shared {
         lock(&self.end).clone().unwrap_or(LineFault::Closed { code: 1006, reason: "the line ended".into() })
     }
 
-    fn end(&self, code: u16, reason: String) {
-        let fault = LineFault::Closed { code, reason };
+    fn end(&self, fault: LineFault) {
         {
             let mut end = lock(&self.end);
             if end.is_some() {
@@ -312,8 +324,7 @@ impl Drop for Conn {
     }
 }
 
-fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, text: &str) {
-    let Ok(control) = serde_json::from_str::<Value>(text) else { return };
+fn hear(shared: &Arc<Shared>, out: &mpsc::Sender<Vec<u8>>, control: &Value) {
     let (Some(kind), Some(id)) = (control["t"].as_str(), control["id"].as_u64().and_then(|id| u32::try_from(id).ok())) else { return };
     shared.timed_out.store(false, Ordering::SeqCst);
     let mut pending = lock(&shared.pending);
@@ -379,7 +390,7 @@ async fn writer(
                 match sealer.seal(&next) {
                     Ok(sealed) => vec![Frame::Binary(sealed.into())],
                     Err(broken) => {
-                        shared.end(SEAL_BROKEN, format!("the seal failed: {}", broken.0));
+                        shared.end(LineFault::Closed { code: SEAL_BROKEN, reason: format!("the seal failed: {}", broken.0) });
                         break;
                     }
                 }
@@ -389,7 +400,7 @@ async fn writer(
                 tick = tick + shared.heartbeat.every;
                 let unanswered = shared.unanswered.load(Ordering::SeqCst);
                 if shared.counting() && unanswered >= shared.heartbeat.misses {
-                    shared.end(SILENT, format!("the home stopped answering pings ({unanswered} missed)"));
+                    shared.end(LineFault::Closed { code: SILENT, reason: format!("the home stopped answering pings ({unanswered} missed)") });
                     break;
                 }
                 if shared.counting() && unanswered > 0 {
@@ -402,7 +413,7 @@ async fn writer(
         };
         for frame in frame {
             if send.send(frame).await.is_err() {
-                shared.end(1006, "the door stopped taking frames".into());
+                shared.end(LineFault::Closed { code: 1006, reason: "the door stopped taking frames".into() });
                 return;
             }
         }
@@ -411,18 +422,24 @@ async fn writer(
 }
 
 async fn reader(shared: Arc<Shared>, mut opener: Opener, mut recv: futures::stream::BoxStream<'static, Frame>, out: mpsc::Sender<Vec<u8>>) {
-    let (code, reason) = loop {
+    let fault = loop {
         match recv.next().await {
             Some(Frame::Binary(bytes)) => {
                 shared.read(bytes.len());
                 let plain = match opener.open(&bytes) {
                     Ok(plain) => plain,
-                    Err(broken) => break (SEAL_BROKEN, broken.0),
+                    Err(broken) => break LineFault::Closed { code: SEAL_BROKEN, reason: broken.0 },
                 };
                 match decode_plain(&plain) {
-                    Some(Plain::Control(text)) => hear(&shared, &out, text),
+                    Some(Plain::Control(text)) => {
+                        let Ok(control) = serde_json::from_str::<Value>(text) else { continue };
+                        if control["t"] == "refused" {
+                            break LineFault::Refused(control["reason"].as_str().unwrap_or("this phone is not paired").to_owned());
+                        }
+                        hear(&shared, &out, &control);
+                    }
                     Some(Plain::Chunk { id, data }) => chunk(&shared, &out, id, data),
-                    None => break (SEAL_BROKEN, "a frame that is not one".into()),
+                    None => break LineFault::Closed { code: SEAL_BROKEN, reason: "a frame that is not one".into() },
                 }
             }
             Some(Frame::Pong) => {
@@ -432,11 +449,11 @@ async fn reader(shared: Arc<Shared>, mut opener: Opener, mut recv: futures::stre
                 shared.status.set(LinkState::Connected);
             }
             Some(Frame::Text(_) | Frame::Ping) => {}
-            Some(Frame::Close(code, reason)) => break (code, reason),
-            None => break (1006, "the line ended".into()),
+            Some(Frame::Close(code, reason)) => break LineFault::Closed { code, reason },
+            None => break LineFault::Closed { code: 1006, reason: "the line ended".into() },
         }
     };
-    shared.end(code, reason);
+    shared.end(fault);
 }
 
 async fn handshake(cfg: &LineConfig, w: &World, url: &str) -> Result<(Socket, Sealer, Opener), LineFault> {
@@ -510,7 +527,7 @@ impl Line {
     /// # Errors
     /// The last door's fault when none does.
     pub async fn open(cfg: LineConfig, w: &World) -> Result<Line, LineFault> {
-        let status = Arc::new(Status { state: watch::Sender::new(LinkState::Down { since: w.clock.wall() }), w: w.clone() });
+        let status = Arc::new(Status { state: watch::Sender::new(LinkState::Down { since: w.clock.wall() }), refused: Mutex::new(None), w: w.clone() });
         let conn = connect(&cfg, w, &status).await?;
         Ok(Line { cfg, w: w.clone(), status, conn: tokio::sync::Mutex::new(Arc::new(conn)) })
     }
@@ -523,6 +540,9 @@ impl Line {
     /// one redial.
     async fn conn(&self) -> Result<Arc<Conn>, LineFault> {
         let mut conn = self.conn.lock().await;
+        if let Some(reason) = lock(&self.status.refused).clone() {
+            return Err(LineFault::Refused(reason));
+        }
         if conn.shared.is_dead() {
             *conn = Arc::new(connect(&self.cfg, &self.w, &self.status).await?);
         }

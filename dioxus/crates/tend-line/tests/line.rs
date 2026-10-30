@@ -159,7 +159,7 @@ async fn a_home_that_never_welcomes_fails_the_open_once_the_handshake_wait_has_p
 }
 
 #[tokio::test]
-async fn a_home_that_refuses_the_seal_reads_signed_out() {
+async fn a_close_before_the_welcome_is_a_plain_drop_whatever_its_code() {
     let mut b = bench();
     let opening = Line::open(b.config(&[RELAY]), &b.w.world);
     let refusing = async {
@@ -170,7 +170,45 @@ async fn a_home_that_refuses_the_seal_reads_signed_out() {
 
     let (opened, _home) = tokio::join!(opening, refusing);
 
-    assert_eq!(opened.err(), Some(LineFault::Closed { code: tend_line::SEAL_REFUSED, reason: "this phone is not paired".into() }));
+    assert!(matches!(opened.err(), Some(LineFault::Closed { code: tend_line::SEAL_REFUSED, .. })));
+}
+
+// traces: N2 keep "Only a refusal sealed by the home signs a line out"
+#[tokio::test]
+async fn only_a_refusal_sealed_by_the_home_signs_the_line_out_and_its_words_are_the_ones_shown() {
+    let mut b = bench();
+    let (line, mut home) = b.open().await;
+
+    home.control(json!({ "t": "refused", "reason": "this phone was signed out at home" })).await;
+    home.socket.send.send(Frame::Close(tend_line::SEAL_REFUSED, "words the relay could have forged".into())).await.unwrap();
+    settle().await;
+    let next = line.request(get("/v1/health")).await;
+
+    assert_eq!(*line.state().borrow(), LinkState::SignedOut);
+    assert_eq!(next.err(), Some(LineFault::Refused("this phone was signed out at home".into())));
+    assert_eq!(b.relay.dialed().len(), 1, "a signed-out line does not redial");
+}
+
+// traces: N2 keep "any unsealed close (whatever its code or words, since the relay can forge them) is a plain drop that reconnects"
+#[tokio::test]
+async fn an_unsealed_close_with_the_refusal_code_is_a_plain_drop_that_reconnects() {
+    let mut b = bench();
+    let (line, mut home) = b.open().await;
+    let went_down = b.w.clock.wall();
+
+    home.socket.send.send(Frame::Close(tend_line::SEAL_REFUSED, "this device was revoked".into())).await.unwrap();
+    settle().await;
+    let down = line.state().borrow().clone();
+    let (answer, _home) = tokio::join!(line.request(get("/v1/health")), async {
+        let mut home = HomeEnd::welcome(b.homes.next().await.unwrap(), &b.seal).await;
+        let request = home.heard().await;
+        home.answer(&request["id"], 200, b"ok").await;
+        home
+    });
+
+    assert_eq!(down, LinkState::Down { since: went_down });
+    assert_eq!(answer.unwrap().status, 200);
+    assert_eq!(*line.state().borrow(), LinkState::Connected);
 }
 
 #[tokio::test]
