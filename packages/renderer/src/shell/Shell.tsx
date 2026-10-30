@@ -816,7 +816,7 @@ export function Shell({
   }
   const readAsks = useCallback(() => client.sessions.openAsks(), [client])
   const readAgentPolicy = useCallback(() => client.agents.policy(), [client])
-  const isAccountSignedOut = useSignedOutAccount(readAgentPolicy, asksKeyOf(snapshot), state.status === "ready", timers)
+  const isAccountSignedOut = useSignedOutAccount(readAgentPolicy, asksKeyOf(snapshot), state.status === "ready")
   const asksInView = new Set([
     ...visibleTabs().flatMap((tabId) => sessionOfTab(tabId) ?? []),
     ...[...sessionsById.keys()].filter(sessionInWindow),
