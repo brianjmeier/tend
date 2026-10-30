@@ -93,8 +93,12 @@ impl Capabilities {
 pub struct LaunchPlan {
     /// Where the program works: the person's worktree, which a launch writes nothing into.
     pub cwd: PathBuf,
-    /// The conversation's own folder, outside `cwd`: whatever its program reads at launch as a file
-    /// (an add-on, a plugin, a guidance file, the skills) is written here.
+    /// The conversation's own folder, one Tend owns under its data directory (`Install.data_dir`):
+    /// whatever its program reads at launch as a file (an add-on, a plugin, a guidance file, the
+    /// skills) is written here, and a launch may clear it first. Whoever builds the plan keeps it
+    /// apart from `cwd` either way, and no folder from the data directory down to it is a symlink,
+    /// so what a launch clears or writes here never lands in the repository. A port, which cannot
+    /// see the data directory, checks only what the plan itself shows.
     pub folder: PathBuf,
     pub guidance: Guidance,
     pub skills: Vec<Skill>,
@@ -181,6 +185,9 @@ pub trait Running: Send {
     fn events(&mut self) -> BoxStream<'_, ProgramEvent>;
     /// Interrupts the running turn, which then ends with `TurnEnded`; the program lives on and takes
     /// the next prompt. Between turns it does nothing. Answers what the stop did.
+    ///
+    /// The interrupt is sent on the future's first poll, before it waits on the program's answer, so
+    /// a stop polled once and dropped has still been sent: D5 sends one so when its grace runs out.
     fn stop(&mut self) -> BoxFuture<'_, Interrupt>;
 }
 
