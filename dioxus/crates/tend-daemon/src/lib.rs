@@ -2,27 +2,31 @@
 //! wires the modules on them. `compose` is what the binary runs and what C9's harness calls with
 //! fakes; modules never wire each other.
 //!
-//! Wired so far, the tracer slice: D2 serves the wire and the MCP endpoint, D3 runs every tool
-//! call (admitted and judged by the `Admit` and `Judge` it is handed), D5 holds each conversation,
-//! and the helper (D8) is handed to every launch by absolute path.
+//! Wired so far: D2 serves the wire and the MCP endpoint, D3 runs every tool call, admitted by D19
+//! and judged by D28 (which asks D3's checker), D4 is the scarf book D19 lists and admits from, D5
+//! holds each conversation, and the helper (D8) is handed to every launch by absolute path.
 
 mod sessions;
 pub mod tracer;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock, Weak};
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde_json::Value;
+use tend_admission::Admission;
+use tend_gate::Gate;
 use tend_programs::Program;
+use tend_registry::{Clash, Registry};
 use tend_repo::Repo;
 use tend_runtime::{Ports, RuleTable, Runtime, ToolTable};
-use tend_sdk::{Admit, Answer, Caller, Judge, Listed, McpTools, Scarf, SessionId, ToolId, ToolListing, Toolset, Verb, Verbs};
+use tend_sdk::{Answer, Caller, Checker, GatedCall, McpTools, Roster, Scarf, SessionId, SessionLookup, ToolId, ToolListing, Toolset, Verb, Verbs, Verdict};
 use tend_serve::{BuildId, ServeFault, Server};
 use tend_wire::r#gen::{permissions, sessions as wire};
 use tend_wire::next::{GardenId, Refusal, RefusalKind, ScarfId};
 use tend_world::{Files, Install, MachineId, World};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::sessions::Sessions;
@@ -41,8 +45,6 @@ pub struct Parts {
     /// shortcut: one scarf and garden for all, until D11 records each session's own.
     pub scarf: ScarfId,
     pub garden: GardenId,
-    pub admit: Arc<dyn Admit>,
-    pub judge: Arc<dyn Judge>,
     pub repo: Arc<dyn Repo>,
     pub toolsets: Vec<Toolset>,
     pub scarves: Vec<Scarf>,
@@ -58,6 +60,8 @@ pub enum ComposeFault {
     Stopped(String),
     #[error("the rule table is refused: {}", .0.why)]
     Rules(Refusal),
+    #[error("the compiled tools and scarves clash: {0}")]
+    Registry(#[from] Clash),
     #[error("the app's credential: {0}")]
     Credential(std::io::Error),
 }
@@ -114,15 +118,21 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     let credential = app_credential(&install);
     w.files.write_private(&credential, app.clone().into()).await.map_err(ComposeFault::Credential)?;
     let files = w.files.clone();
-    let tools = tools_of(&parts.toolsets);
+    let book = Arc::new(Registry::new(parts.toolsets.clone(), parts.scarves.clone())?);
     let sessions = Sessions::new(w.clone(), &install, &parts);
-    let ports = Ports { admit: parts.admit, judge: parts.judge, sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
+    let roster = sessions.watch();
+    let checker = Arc::new(RuntimeChecker::default());
+    let gate = Gate::new(checker.clone(), roster.clone(), sessions.turn_events(), w.clone());
+    let admit = Admission::new(roster.clone(), book.clone());
+    let ports = Ports { admit: Arc::new(admit), judge: Arc::new(gate), sessions: sessions.clone(), repo: parts.repo, verbs: Arc::new(Unwired) };
     let rules = RuleTable::new(parts.scarves, parts.judging).map_err(ComposeFault::Rules)?;
     let runtime = Runtime::new(w, ToolTable::new(parts.toolsets), rules, ports);
+    let asked = runtime.checker();
+    checker.0.get_or_init(|| Arc::downgrade(&asked));
 
     let mut server = Server::new(parts.build, app, sessions.clone());
     server.stream(sessions.board());
-    server.mcp(Arc::new(SessionTools { runtime, tools, sessions: sessions.clone() }));
+    server.mcp(Arc::new(SessionTools { runtime, _asked: asked, book, roster, sessions: sessions.clone() }));
     let s = sessions.clone();
     server.handle::<wire::Spawn>(move |input| {
         let s = s.clone();
@@ -140,7 +150,9 @@ pub async fn compose(w: World, install: Install, parts: Parts) -> Result<Daemon,
     });
     let s = sessions.clone();
     server.handle::<wire::Transcript>(move |input| futures::future::ready(s.transcript(&input)));
-    server.handle_as::<permissions::Judge>(|_, _| futures::future::ready(Err(unwired("the gate behind an agent's hook waits on D28"))));
+    server.handle_as::<permissions::Judge>(|_, _| {
+        futures::future::ready(Err(unwired("a program's own call reaches D28 once its port says how its door's calls read as gated calls (P1-P4)")))
+    });
 
     let socket = install.socket.clone();
     let mut serving = async move { server.serve(&socket).await }.boxed();
@@ -157,21 +169,35 @@ fn unwired(what: &str) -> Refusal {
     Refusal { kind: RefusalKind::Unreachable, why: format!("not wired yet: {what}") }
 }
 
-fn tools_of(toolsets: &[Toolset]) -> ToolListing {
-    ToolListing { tools: toolsets.iter().flat_map(|set| set.tools.iter()).map(|tool| Listed { id: tool.id(), input: tool.input() }).collect() }
+/// D3's checker, which D28 asks. The gate is built before the runtime it judges for, so the
+/// runtime's checker is set once the runtime is, and held weakly: the runtime holds the gate.
+#[derive(Default)]
+struct RuntimeChecker(OnceLock<Weak<dyn Checker>>);
+
+impl Checker for RuntimeChecker {
+    fn check(&self, call: GatedCall) -> BoxFuture<'_, Verdict> {
+        match self.0.get().and_then(Weak::upgrade) {
+            Some(checker) => async move { checker.check(call).await }.boxed(),
+            None => futures::future::ready(Verdict::Unavailable { why: "the runtime is not serving".to_owned() }).boxed(),
+        }
+    }
 }
 
-/// The MCP endpoint's tools: each call goes to D3 as the calling session wears now.
+/// The MCP endpoint's tools: D19 lists what the calling session's scarf picks now, and each call
+/// goes to D3 as the calling session wears now.
 struct SessionTools {
     runtime: Runtime,
-    /// shortcut: every session lists every tool, until D19's listing names what each scarf picks.
-    tools: ToolListing,
+    /// The checker the gate asks, alive while the runtime serves.
+    _asked: Arc<dyn Checker>,
+    book: Arc<Registry>,
+    roster: watch::Receiver<Arc<Roster>>,
     sessions: Arc<Sessions>,
 }
 
 impl McpTools for SessionTools {
-    fn list(&self, _caller: &SessionId) -> ToolListing {
-        self.tools.clone()
+    fn list(&self, caller: &SessionId) -> ToolListing {
+        let roster = self.roster.borrow().clone();
+        tend_admission::listing(caller, &roster, self.book.as_ref())
     }
 
     fn call(&self, caller: &SessionId, tool: &ToolId, input: Value) -> BoxFuture<'_, Answer> {

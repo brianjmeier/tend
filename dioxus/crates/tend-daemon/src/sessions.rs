@@ -81,6 +81,11 @@ impl Sessions {
         sessions
     }
 
+    /// Every conversation's turn events, as D5 tells them.
+    pub(crate) fn turn_events(&self) -> Arc<dyn TurnEvents> {
+        Arc::new(self.conversations.clone())
+    }
+
     pub(crate) fn board(&self) -> watch::Receiver<Snapshot> {
         self.board.subscribe()
     }

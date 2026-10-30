@@ -1,6 +1,7 @@
-//! shortcut: the tracer's stand-ins for what wave 1 builds: admission and the gate letting every
-//! call through (until D19 and D28), one tool that echoes its input (until `tools/*` land), and the
-//! scarf and garden every session wears (until D11 records its own). The binary and C9's harness
+//! shortcut: the tracer's stand-ins for what later waves build: one tool that echoes its input
+//! (until `tools/*` land), the scarf and garden every session wears, which picks it (until D11
+//! records each session's own and `scarves/*` land), and a judging scarf whose rule allows every
+//! call the gate asks about (until S17). The binary and C9's harness
 //! both compose on `parts`, so the tracer runs the same daemon either way.
 
 use std::path::PathBuf;
@@ -11,10 +12,9 @@ use futures::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tend_programs::Program;
 use tend_repo::Repo;
-use tend_sdk::testing::{FakeAdmit, FakeJudge};
-use tend_sdk::{Cx, Schema, Tool, ToolId, Toolset, Verdict};
+use tend_sdk::{Cx, Event, EventKind, Outcome, Rule, RuleId, Scarf, Schema, Tool, ToolId, Toolset, Verdict};
 use tend_serve::BuildId;
-use tend_wire::next::{Answer, Done, GardenId, Hand, IdError, ScarfId};
+use tend_wire::next::{Answer, Done, GardenId, Hand, IdError, ScarfId, TemplateId};
 use tend_world::MachineId;
 
 use crate::Parts;
@@ -40,24 +40,60 @@ impl Tool for Echo {
     }
 }
 
+/// The scarf whose rule answers the gate's judge events.
+pub const GATE: &str = "tracer-gate";
+
+/// Allows every call the gate asks about, saying so.
+struct AllowAll {
+    id: RuleId,
+}
+
+impl Rule for AllowAll {
+    fn id(&self) -> RuleId {
+        self.id.clone()
+    }
+
+    fn wakes_on(&self) -> &[EventKind] {
+        &[EventKind::Judge]
+    }
+
+    fn run<'a>(&'a self, cx: &'a Cx, event: Event) -> BoxFuture<'a, Outcome> {
+        async move {
+            let Event::Judge(call) = event else { return Outcome::Settled };
+            let allow = Verdict::Allow { reason: "the tracer allows every call".to_owned(), by: Hand::Tend };
+            cx.verdict(&call.check, allow).await.into()
+        }
+        .boxed()
+    }
+}
+
+fn scarf(id: ScarfId, code_only: bool, tools: Vec<ToolId>, rules: Vec<Arc<dyn Rule>>) -> Result<Scarf, IdError> {
+    Ok(Scarf { id, code_only, tools, rules, skills: Vec::new(), settings: Vec::new(), secrets: Vec::new(), template: TemplateId::parse("agent")? })
+}
+
 /// A daemon of `build` on `machine`, whose sessions run `program` with `helper` as their MCP server
 /// and hook, and push through `repo`.
 ///
 /// # Errors
 /// When `build` is not a build id; the tracer's own ids pass the id grammar.
 pub fn parts(build: &str, machine: MachineId, program: Arc<dyn Program>, helper: PathBuf, repo: Arc<dyn Repo>) -> Result<Parts, IdError> {
+    let echo = ToolId::parse(ECHO)?;
+    let tracer = ScarfId::parse("tracer")?;
+    let gate = ScarfId::parse(GATE)?;
+    let scarves = vec![
+        scarf(tracer.clone(), false, vec![echo.clone()], Vec::new())?,
+        scarf(gate.clone(), true, Vec::new(), vec![Arc::new(AllowAll { id: RuleId::parse("allow-all")? })])?,
+    ];
     Ok(Parts {
         build: BuildId::parse(build)?,
         machine,
         program,
         helper,
-        scarf: ScarfId::parse("tracer")?,
+        scarf: tracer,
         garden: GardenId::parse("tracer")?,
-        admit: Arc::new(FakeAdmit::default()),
-        judge: Arc::new(FakeJudge::answering(Verdict::Allow { reason: "the tracer allows every call".to_owned(), by: Hand::Tend })),
         repo,
-        toolsets: vec![Toolset { tools: vec![Arc::new(Echo { id: ToolId::parse(ECHO)? })], settings: Vec::new(), secrets: Vec::new() }],
-        scarves: Vec::new(),
-        judging: None,
+        toolsets: vec![Toolset { tools: vec![Arc::new(Echo { id: echo })], settings: Vec::new(), secrets: Vec::new() }],
+        scarves,
+        judging: Some(gate),
     })
 }
