@@ -2,7 +2,8 @@
 //! MCP server that relays each message to the daemon's MCP endpoint (D2) as the session its
 //! credential names, redialling a dropped socket so the program keeps its MCP session across a
 //! daemon restart. `hook` asks the gate (D28) about each of the program's commands and blocks it
-//! whenever the gate cannot answer. The helper decides nothing: the daemon answers every message.
+//! whenever the gate cannot answer. `rollback` puts a kept generation of the state document back
+//! while no daemon runs. The helper decides nothing: the daemon, or D1's writer, answers.
 
 use std::io;
 use std::path::PathBuf;
@@ -12,9 +13,10 @@ use std::time::Duration;
 use clap::Parser;
 use serde_json::{Value, json};
 use tend_client::{Client, ClientError, McpPosted};
+use tend_state::{RestoreRefusal, Revision, Writer};
 use tend_wire::r#gen::permissions;
 use tend_wire::r#gen::types::{PermissionsJudgeInput, ProgramJudgment, ProgramJudgmentVerdict};
-use tend_world::World;
+use tend_world::{Install, World};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
@@ -35,6 +37,23 @@ pub enum Job {
         socket: PathBuf,
         program: String,
     },
+    /// Puts kept generation `generation` (1 is the newest) of the state document back, while no
+    /// daemon holds it.
+    Rollback {
+        /// The folder that holds the install.
+        /// shortcut: required until D32's boot takes the Rust app's `Install` for this home or checkout.
+        #[arg(long)]
+        under: PathBuf,
+        generation: usize,
+    },
+}
+
+/// Puts kept generation `generation` of `install`'s state document back as its current document.
+///
+/// # Errors
+/// A daemon holds the state document, or no readable document is kept at that generation.
+pub async fn rollback(install: &Install, generation: usize, world: &World) -> Result<Revision, RestoreRefusal> {
+    Writer::restore(&install.data_dir.join("state"), world, generation).await
 }
 
 /// How long the hook waits for the gate before it blocks the command.

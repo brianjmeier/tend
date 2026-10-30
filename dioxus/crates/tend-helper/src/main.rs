@@ -6,8 +6,8 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use tend_client::Client;
-use tend_helper::{Hooked, Job, hook, mcp};
-use tend_world::World;
+use tend_helper::{Hooked, Job, hook, mcp, rollback};
+use tend_world::{Install, World};
 use tokio::runtime::Runtime;
 
 const USAGE: u8 = 64;
@@ -26,6 +26,21 @@ fn main() -> ExitCode {
             ExitCode::from(hooked.status())
         }
         Job::Mcp { socket } => run_mcp(socket, &credential),
+        Job::Rollback { under, generation } => run_rollback(&Install::under(&under), generation),
+    }
+}
+
+fn run_rollback(install: &Install, generation: usize) -> ExitCode {
+    let restored = runtime().and_then(|runtime| runtime.block_on(rollback(install, generation, &World::real())).map_err(|refusal| refusal.to_string()));
+    match restored {
+        Ok(revision) => {
+            println!("Generation {generation} of the state document is back as revision {revision}; the one it replaced is kept as generation 1.");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("tend-helper rollback: {why}");
+            ExitCode::FAILURE
+        }
     }
 }
 
