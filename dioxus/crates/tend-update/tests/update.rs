@@ -7,7 +7,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use sha2::{Digest, Sha256};
 use tend_supervise::BuildRead;
-use tend_update::{CHECK_EVERY, Hold, Release, SwapOutcome, UpdateCore, UpdateFault, Verify};
+use tend_update::{CHECK_EVERY, Hold, MinisignKey, Release, SwapOutcome, UpdateCore, UpdateFault, Verify};
 use tend_world::{Bytes, Clock, FakeWorld, HttpResponse, Install, Method, Version};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
@@ -17,6 +17,10 @@ const FEED: &str = "https://updates.tend.dev/stable.json";
 const ARTIFACT_URL: &str = "https://updates.tend.dev/0.2.0/Tend.app.tar.gz";
 const SIGNED: &str = "signed-by-the-app";
 const NEW: Version = Version { major: 0, minor: 2, patch: 0 };
+/// `Tend.app/` (an Info.plist and `Contents/MacOS/tend`), signed once by `tooling/release/test-signer.ts`.
+const APP: &[u8] = include_bytes!("fixtures/Tend.app.tar.gz");
+const APP_KEY: &str = include_str!("fixtures/update.pub");
+const APP_SIGNATURE: &str = include_str!("fixtures/Tend.app.tar.gz.sig");
 
 /// The app's key as a test holds it: one signature is the app's.
 struct Key;
@@ -83,7 +87,7 @@ impl Bench {
     }
 
     fn feed(&self, version: &str) {
-        let body = format!(r#"{{"version":"{version}","url":"{ARTIFACT_URL}","sha256":"{}","signature":"{SIGNED}","floor":"0.1.0"}}"#, sha(b"new app"));
+        let body = format!(r#"{{"version":"{version}","url":"{ARTIFACT_URL}","sha256":"{}","signature":"{SIGNED}","floor":"0.1.0"}}"#, sha(APP));
         self.w.http.respond(Method::Get, FEED, ok(body));
     }
 
@@ -99,7 +103,7 @@ async fn check_offers_a_release_newer_than_the_app_and_nothing_else() {
     b.feed("0.2.0");
     b.feed("0.1.0");
 
-    assert_eq!(core.check().await, Some(release(b"new app")));
+    assert_eq!(core.check().await, Some(release(APP)));
     assert_eq!(core.check().await, None);
     assert_eq!(core.check().await, None, "an unanswered feed offers nothing");
 }
@@ -118,13 +122,15 @@ async fn the_ts_apps_alpha_line_is_never_offered_and_only_the_apps_own_feed_is_r
 async fn a_release_whose_digest_and_signature_hold_is_staged_in_the_apps_own_folder() {
     let b = bench();
     let _daemon = daemon(&b.install.socket, 200, "0.1.0+c3680b54fcee");
-    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(&b"new app"[..]));
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
 
-    let staged = b.core().stage(&release(b"new app")).await.unwrap();
+    let staged = b.core().stage(&release(APP)).await.unwrap();
 
     assert_eq!(staged.version, NEW);
     assert!(staged.dir.starts_with(&b.install.data_dir));
-    assert_eq!(&b.w.world.files.read(&staged.dir.join("artifact")).await.unwrap()[..], b"new app");
+    assert_eq!(b.w.world.files.list(&staged.dir).await.unwrap(), vec![staged.dir.join("Contents")]);
+    assert_eq!(&b.w.world.files.read(&staged.dir.join("Contents/MacOS/tend")).await.unwrap()[..], b"#!/bin/sh\necho tend 0.2.0\n");
+    assert!(b.w.world.files.read(&staged.dir.join("Contents/Info.plist")).await.is_ok());
 }
 
 // traces: N3 keep "The stager's read of the running build is a typed failure (connect, timeout, unanswered, status, decode, identity, no build) that the update line names; a refused prepare of the same build is retried at the next scheduled check, and the line says when"
@@ -132,16 +138,16 @@ async fn a_release_whose_digest_and_signature_hold_is_staged_in_the_apps_own_fol
 async fn a_running_build_that_cannot_be_read_refuses_the_stage_naming_why_and_when_it_tries_again() {
     let b = bench();
     let core = b.core();
-    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(&b"new app"[..]));
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
     let retry_at = b.w.clock.wall().checked_add(CHECK_EVERY).unwrap();
 
-    let unconnected = core.stage(&release(b"new app")).await.unwrap_err();
+    let unconnected = core.stage(&release(APP)).await.unwrap_err();
     let refusing = daemon(&b.install.socket, 503, "0.1.0");
-    let refused = core.stage(&release(b"new app")).await.unwrap_err();
+    let refused = core.stage(&release(APP)).await.unwrap_err();
     refusing.abort();
     let _answering = daemon(&b.install.socket, 200, "0.1.0");
     b.w.clock.advance(CHECK_EVERY);
-    let staged = core.stage(&release(b"new app")).await;
+    let staged = core.stage(&release(APP)).await;
 
     assert!(matches!(&unconnected, UpdateFault::RunningBuild { why: BuildRead::Connect(_), retry_at: at } if *at == retry_at));
     assert_eq!(refused, UpdateFault::RunningBuild { why: BuildRead::Status(503), retry_at });
@@ -155,7 +161,7 @@ async fn a_running_build_below_the_releases_floor_is_refused_before_any_download
     let b = bench();
     let _daemon = daemon(&b.install.socket, 200, "0.0.9+old");
 
-    let refused = b.core().stage(&release(b"new app")).await;
+    let refused = b.core().stage(&release(APP)).await;
 
     assert_eq!(refused, Err(UpdateFault::BelowFloor { running: "0.0.9+old".into(), floor: Version { major: 0, minor: 1, patch: 0 } }));
     assert_eq!(b.downloads(), 0);
@@ -167,10 +173,10 @@ async fn a_download_that_is_not_the_named_build_or_not_signed_by_the_app_is_neve
     let _daemon = daemon(&b.install.socket, 200, "0.1.0");
     let core = b.core();
     b.w.http.respond(Method::Get, ARTIFACT_URL, ok(&b"tampered"[..]));
-    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(&b"new app"[..]));
-    let unsigned = Release { signature: "someone-else".into(), ..release(b"new app") };
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+    let unsigned = Release { signature: "someone-else".into(), ..release(APP) };
 
-    assert_eq!(core.stage(&release(b"new app")).await, Err(UpdateFault::Digest));
+    assert_eq!(core.stage(&release(APP)).await, Err(UpdateFault::Digest));
     assert_eq!(core.stage(&unsigned).await, Err(UpdateFault::Signature));
     assert!(b.w.world.files.list(&b.install.data_dir.join("updates")).await.is_err());
 }
@@ -179,10 +185,10 @@ async fn a_download_that_is_not_the_named_build_or_not_signed_by_the_app_is_neve
 async fn a_swap_waits_for_the_hold_and_keeps_the_build_it_replaces() {
     let b = bench();
     let _daemon = daemon(&b.install.socket, 200, "0.1.0");
-    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(&b"new app"[..]));
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
     b.w.world.files.write_atomic(&b.app.join("artifact"), Bytes::from_static(b"old app")).await.unwrap();
     let core = b.core();
-    let staged = core.stage(&release(b"new app")).await.unwrap();
+    let staged = core.stage(&release(APP)).await.unwrap();
 
     let held = core.swap(staged.clone(), &Daemon(Err("a session is working".into()))).await;
     let unchanged = b.w.world.files.read(&b.app.join("artifact")).await.unwrap();
@@ -191,7 +197,68 @@ async fn a_swap_waits_for_the_hold_and_keeps_the_build_it_replaces() {
     assert_eq!(held, SwapOutcome::Held("a session is working".into()));
     assert_eq!(&unchanged[..], b"old app");
     assert_eq!(swapped, SwapOutcome::Swapped(NEW));
-    assert_eq!(&b.w.world.files.read(&b.app.join("artifact")).await.unwrap()[..], b"new app");
+    assert_eq!(&b.w.world.files.read(&b.app.join("Contents/MacOS/tend")).await.unwrap()[..], b"#!/bin/sh\necho tend 0.2.0\n");
+    assert!(b.w.world.files.read(&b.app.join("artifact")).await.is_err(), "nothing of the old build is left in the app");
     let previous = b.install.data_dir.join("updates/previous/artifact");
     assert_eq!(&b.w.world.files.read(&previous).await.unwrap()[..], b"old app");
+}
+
+#[test]
+fn the_apps_key_verifies_its_own_signature_and_nothing_else() {
+    let key = MinisignKey::new(APP_KEY).unwrap();
+
+    assert!(key.verify(APP, APP_SIGNATURE));
+    assert!(!key.verify(b"another build", APP_SIGNATURE));
+    assert!(!key.verify(APP, "not a signature"));
+    assert!(MinisignKey::new("not a key").is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_signed_by_the_apps_key_stages_through_the_minisign_adapter() {
+    let b = bench();
+    let _daemon = daemon(&b.install.socket, 200, "0.1.0");
+    b.w.http.respond(Method::Get, ARTIFACT_URL, ok(APP));
+    let core = UpdateCore::new(b.w.world.clone(), b.install.clone(), FEED.into(), b.app.clone(), Arc::new(MinisignKey::new(APP_KEY).unwrap()));
+
+    let staged = core.stage(&Release { signature: APP_SIGNATURE.into(), ..release(APP) }).await;
+
+    assert!(staged.is_ok(), "{staged:?}");
+}
+
+/// A `.tar.gz` of `entries`: (path, kind, bytes), written raw so a path may leave its folder.
+fn archive(entries: &[(&str, tar::EntryType, &[u8])]) -> Vec<u8> {
+    let mut tar = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default()));
+    for (path, kind, bytes) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.as_gnu_mut().unwrap().name[..path.len()].copy_from_slice(path.as_bytes());
+        header.set_entry_type(*kind);
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        tar.append(&header, *bytes).unwrap();
+    }
+    tar.into_inner().unwrap().finish().unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_that_is_not_one_app_folder_of_plain_files_is_never_staged() {
+    use tar::EntryType::{Regular, Symlink};
+    let b = bench();
+    let _daemon = daemon(&b.install.socket, 200, "0.1.0");
+    let core = b.core();
+    let refused = [
+        archive(&[("Tend.app/../../escape", Regular, b"x")]),
+        archive(&[("/etc/escape", Regular, b"x")]),
+        archive(&[("Tend.app/link", Symlink, b"")]),
+        archive(&[("Tend.app/a", Regular, b"x"), ("Other.app/b", Regular, b"y")]),
+        archive(&[]),
+        b"not gzip".to_vec(),
+    ];
+
+    for artifact in &refused {
+        b.w.http.respond(Method::Get, ARTIFACT_URL, ok(artifact.clone()));
+        let staged = core.stage(&release(artifact)).await;
+        assert!(matches!(staged, Err(UpdateFault::Unpack(_))), "{staged:?}");
+    }
+    assert!(b.w.world.files.list(&b.install.data_dir.join("updates")).await.is_err());
 }

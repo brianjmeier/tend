@@ -1,13 +1,16 @@
 //! The Rust app's updater core: its own feed and version line. `check` reads the feed; `stage` reads
 //! the running daemon's build, holds the release to its version floor, downloads it, checks its
-//! digest and signature and stages it; `swap` waits for the hold (nothing working) and moves the
+//! digest and signature and unpacks it; `swap` waits for the hold (nothing working) and moves the
 //! staged build into place, keeping the one it replaces.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use futures::future::BoxFuture;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -20,6 +23,31 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 /// Checks a release's signature over its artifact with the app's update key.
 pub trait Verify: Send + Sync {
     fn verify(&self, artifact: &[u8], signature: &str) -> bool;
+}
+
+/// The app's update key, as the release tooling writes keys and signatures: each the base64 of a
+/// minisign file.
+pub struct MinisignKey(minisign_verify::PublicKey);
+
+fn minisign_text(encoded: &str) -> Option<String> {
+    String::from_utf8(STANDARD.decode(encoded.trim()).ok()?).ok()
+}
+
+impl MinisignKey {
+    /// # Errors
+    /// When `encoded` is not a minisign public key.
+    pub fn new(encoded: &str) -> Result<Self, String> {
+        let text = minisign_text(encoded).ok_or("the update key is not base64 text")?;
+        minisign_verify::PublicKey::decode(&text).map(MinisignKey).map_err(|error| format!("the update key is not a minisign key: {error}"))
+    }
+}
+
+impl Verify for MinisignKey {
+    fn verify(&self, artifact: &[u8], signature: &str) -> bool {
+        minisign_text(signature)
+            .and_then(|text| minisign_verify::Signature::decode(&text).ok())
+            .is_some_and(|signature| self.0.verify(artifact, &signature, false).is_ok())
+    }
 }
 
 /// Waits until the daemon has nothing working and holds it so until the swap is done.
@@ -58,6 +86,8 @@ pub enum UpdateFault {
     Download(String),
     Digest,
     Signature,
+    /// The signed archive is not one app folder of plain files.
+    Unpack(String),
     Write(String),
 }
 
@@ -69,6 +99,7 @@ impl fmt::Display for UpdateFault {
             Self::Download(why) => write!(f, "The update did not download: {why}."),
             Self::Digest => f.write_str("The download is not the build the feed names."),
             Self::Signature => f.write_str("The download's signature is not the app's."),
+            Self::Unpack(why) => write!(f, "The update could not be unpacked: {why}."),
             Self::Write(why) => write!(f, "The update could not be staged: {why}."),
         }
     }
@@ -99,6 +130,37 @@ fn version(text: &str) -> Option<Version> {
     let mut parts = core.split('.').map(|part| part.parse::<u32>().ok());
     let read = Version { major: parts.next()??, minor: parts.next()??, patch: parts.next()?? };
     parts.next().is_none().then_some(read)
+}
+
+/// The files of a `.tar.gz` holding one app folder, each path inside that folder. Folders are
+/// implied by their files; a link, a device or a path that leaves the folder is refused.
+fn unpack(archive: &[u8]) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
+    let mut top: Option<PathBuf> = None;
+    let mut files = Vec::new();
+    for entry in tar.entries().map_err(|error| error.to_string())? {
+        let mut entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path().map_err(|error| error.to_string())?.into_owned();
+        if !path.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir)) {
+            return Err(format!("{} leaves the app's folder", path.display()));
+        }
+        let mut parts = path.components().filter(|part| matches!(part, Component::Normal(_)));
+        let first = PathBuf::from(parts.next().ok_or("an entry with no name")?.as_os_str());
+        if top.get_or_insert_with(|| first.clone()) != &first {
+            return Err("it holds more than one folder".into());
+        }
+        let inside: PathBuf = parts.collect();
+        match entry.header().entry_type() {
+            tar::EntryType::Directory => {}
+            tar::EntryType::Regular if inside != Path::new("") => {
+                let mut bytes = Vec::new();
+                entry.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+                files.push((inside, bytes));
+            }
+            kind => return Err(format!("{} is a {kind:?}, not a file", path.display())),
+        }
+    }
+    if files.is_empty() { Err("it holds no files".into()) } else { Ok(files) }
 }
 
 pub struct UpdateCore {
@@ -146,8 +208,14 @@ impl UpdateCore {
         if !self.verify.verify(&artifact, &r.signature) {
             return Err(UpdateFault::Signature);
         }
+        let unpacked = unpack(&artifact).map_err(UpdateFault::Unpack)?;
         let dir = self.install.data_dir.join("updates").join(r.version.to_string());
-        self.w.files.write_atomic(&dir.join("artifact"), artifact).await.map_err(|error| UpdateFault::Write(error.to_string()))?;
+        let write = |error: std::io::Error| UpdateFault::Write(error.to_string());
+        self.w.files.remove(&dir).await.map_err(write)?;
+        // shortcut: C3's Files keeps no mode, so the app's executables land without their x bit; C3 request filed.
+        for (path, bytes) in unpacked {
+            self.w.files.write_atomic(&dir.join(path), bytes.into()).await.map_err(write)?;
+        }
         Ok(Staged { version: r.version, dir })
     }
 

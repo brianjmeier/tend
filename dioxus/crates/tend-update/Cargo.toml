@@ -8,10 +8,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+flate2.workspace = true
 futures.workspace = true
+minisign-verify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tar.workspace = true
 tend-supervise.workspace = true
 tend-world.workspace = true
 
