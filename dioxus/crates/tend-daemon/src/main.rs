@@ -68,7 +68,8 @@ fn run(args: &Args) -> Result<(), String> {
     let world = World::real();
     std::fs::create_dir_all(&args.under).map_err(|error| format!("{}: {error}", args.under.display()))?;
     let at = link_socket(&install);
-    let parts = parts(&world, &install, Box::new(move || far_ends(&at)))?;
+    let lanes = world.clone();
+    let parts = parts(&world, &install, Box::new(move || far_ends(lanes, &at)))?;
     runtime.block_on(async move {
         let daemon = compose(world, install.clone(), parts).await.map_err(|error| error.to_string())?;
         tracing::info!(socket = %install.socket.display(), "tend-daemon serving");
@@ -102,12 +103,12 @@ async fn hand_over(install: &Install, lane: Lane) -> Result<(), String> {
 
 /// Every lane other machines' links open to this one, taken at `at` in a folder only the person
 /// can open. Run inside the runtime: the listener is the runtime's.
-fn far_ends(at: &Path) -> std::io::Result<FarEnds> {
+fn far_ends(world: World, at: &Path) -> std::io::Result<FarEnds> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let folder = at.parent().ok_or_else(|| std::io::Error::other(format!("{} has no folder", at.display())))?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-    tend_ssh_iap::ends(at)
+    tend_ssh_iap::ends(world, at)
 }
 
 /// shortcut: the tracer's parts. A scripted program until P2 (claude-code) lands.
