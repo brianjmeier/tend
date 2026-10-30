@@ -105,10 +105,18 @@ impl Pantry {
         self.garden.record().mails.into_iter().map(|mail| (mail.to, mail.body)).collect()
     }
 
-    fn database_of(&self, w: &Worker) -> String {
+    fn lease_field(&self, w: &Worker, field: &str) -> String {
         let leases = self.status(&w.cx)["leases"].as_array().cloned().unwrap_or_default();
         let lease = leases.iter().find(|lease| lease["holder"] == w.id.as_str()).unwrap_or_else(|| panic!("{} holds no lease", w.id));
-        lease["database"].as_str().unwrap_or_default().to_owned()
+        lease[field].as_str().unwrap_or_default().to_owned()
+    }
+
+    fn database_of(&self, w: &Worker) -> String {
+        self.lease_field(w, "database")
+    }
+
+    fn lease_of(&self, w: &Worker) -> String {
+        self.lease_field(w, "id")
     }
 
     fn databases(&self, cx: &Cx) -> Vec<String> {
@@ -244,7 +252,11 @@ fn a_start_waiting_for_room_answers_its_place_in_line_and_every_running_lease() 
     ready(&p, &alpha);
     let beta = p.worker("beta");
     let line = waits_for(ask(&beta, json!({ "needs": "db", "fresh": true })));
-    assert_eq!(line, format!("another database to stop, 1st in line; running for alpha (session {}, working since 2026-01-05T09:00:00Z)", alpha.id));
+    let lease = p.lease_of(&beta);
+    assert_eq!(
+        line,
+        format!("another database to stop, 1st in line under lease {lease}; running for alpha (session {}, working since 2026-01-05T09:00:00Z)", alpha.id)
+    );
 
     p.roster.remove(&alpha.id);
     let line = waits_for(ask(&beta, json!({ "needs": "db", "fresh": true })));
@@ -283,6 +295,55 @@ fn a_fresh_named_lease_answers_seeding_then_mails_ready_with_its_env_file() {
     assert_eq!(seeds.len(), 1);
     assert_eq!(seeds[0].cwd, alpha.worktree);
     assert!(seeds[0].env.iter().any(|(key, _)| key == "DATABASE_URL"));
+
+    assert_eq!(done(p.pass(&alpha.cx))["pass"], "nothing to do", "a seeded database is not seeded again");
+}
+
+#[test]
+fn a_seed_that_ends_readies_only_the_leases_on_its_own_database() {
+    let p = Pantry::new();
+    p.garden.choose(id("databases.seed"), json!(["seed"]));
+    let processes = &p.garden.world().processes;
+    processes.script("seed", Script::Runs);
+    let (alpha, beta) = (p.worker("alpha"), p.worker("beta"));
+    ask(&alpha, json!({ "needs": "db", "name": "one", "fresh": true }));
+    ask(&beta, json!({ "needs": "db", "name": "two", "fresh": true }));
+    let reclaim = || block_on(alpha.cx.call(&id::<ToolId>("pool.reclaim"), json!({})));
+    reclaim();
+    let Some(&first) = processes.live().first() else { panic!("a seed runs") };
+    processes.end(first, Exit::Code(0));
+    reclaim();
+
+    assert_eq!(p.mails().iter().filter(|(_, body)| body.contains("is ready")).count(), 1, "{:?}", p.mails());
+}
+
+#[test]
+fn a_seed_program_that_is_not_there_is_named_in_the_mail_that_gives_the_lease_back() {
+    let p = Pantry::new();
+    p.garden.choose(id("databases.seed"), json!(["no-seed"]));
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db", "name": "scratch", "fresh": true }));
+    p.pass(&alpha.cx);
+
+    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("there is no program no-seed")), "{:?}", p.mails());
+}
+
+#[test]
+fn a_start_a_pass_began_is_read_by_a_later_pass_which_tells_the_holder_its_lease() {
+    let p = Pantry::new();
+    let processes = &p.garden.world().processes;
+    processes.script_args("supabase", ["start"], Script::Runs);
+    let alpha = p.worker("alpha");
+    ask(&alpha, json!({ "needs": "db" }));
+    let lease = p.lease_of(&alpha);
+    let reclaim = || block_on(alpha.cx.call(&id::<ToolId>("pool.reclaim"), json!({})));
+
+    assert!(done(reclaim())["pass"].as_str().is_some_and(|did| !did.contains("ready")));
+    let [start] = processes.live()[..] else { panic!("one start runs: {:?}", processes.live()) };
+    processes.end(start, Exit::Code(0));
+    reclaim();
+
+    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains(&format!("under lease {lease}"))), "{:?}", p.mails());
 }
 
 // traces: T8 keep "a seed failing twice gives the lease back and removes the file"
@@ -298,7 +359,7 @@ fn a_seed_failing_twice_gives_the_lease_back_and_removes_its_file() {
     assert_eq!(p.garden.world().processes.ran().iter().filter(|cmd| cmd.program == Path::new("seed")).count(), 2);
     assert_eq!(p.read(&alpha.worktree.join(".pantry/scratch.env")), None);
     assert_eq!(p.status(&alpha.cx)["leases"], json!([]));
-    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("failed twice") && body.contains("relation \"users\" does not exist")));
+    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("failed twice") && body.contains("seed ended with exit code 1")));
 }
 
 // traces: T8 keep "a release removes it"
@@ -376,12 +437,12 @@ fn a_failed_start_names_its_cause_and_the_pool() {
     let p = Pantry::new();
     let alpha = p.worker("alpha");
     ready(&p, &alpha);
-    p.script("supabase", ends(1, "", "Error: port 55122 is already allocated"));
+    p.script("supabase", ends(3, "", "Error: port 55122 is already allocated"));
     let beta = p.worker_with("beta", None, &["20260101000000_beta.sql"]);
     ask(&beta, json!({ "needs": "db" }));
     p.pass(&beta.cx);
     let (_, said) = p.mails().into_iter().find(|(to, _)| to == &beta.id).unwrap_or_else(|| panic!("beta was told nothing"));
-    assert!(said.contains("port 55122 is already allocated"), "{said}");
+    assert!(said.contains("The database failed to start: supabase ended with exit code 3"), "{said}");
     assert!(said.contains("Pantry runs 1 database(s), leased to alpha (session"), "{said}");
     assert!(said.contains("102.4 GB of disk free"), "{said}");
 }
@@ -405,7 +466,7 @@ fn a_failed_request_leaves_the_existing_database_and_env_as_they_were() {
     assert_eq!(pool["leases"].as_array().map(Vec::len), Some(1));
     assert_eq!(pool["leases"][0]["id"], lease.as_str());
     assert_eq!(pool["databases"][0]["state"]["state"], "running");
-    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("no space left on device")));
+    assert!(p.mails().iter().any(|(to, body)| to == &alpha.id && body.contains("failed to start: supabase ended with exit code 1")));
 }
 
 // traces: T8 keep "A shared lease's answer names any migrations the database holds that the caller's checkout lacks, and points to `fresh`"
@@ -710,6 +771,8 @@ fn a_shared_database_nobody_leases_stops_after_thirty_idle_minutes_keeping_its_d
     assert_eq!(done(p.pass(&alpha.cx))["pass"], "nothing to do", "a stopped database is not stopped again");
     let stops = p.garden.world().processes.ran().into_iter().filter(|cmd| cmd.args.first().map(String::as_str) == Some("stop")).count();
     assert_eq!(stops, 1);
+    p.script("df", df(LOW));
+    assert_eq!(done(p.pass(&alpha.cx))["pass"], "nothing to do", "low disk frees nothing while no database waits");
 }
 
 #[test]

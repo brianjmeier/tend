@@ -7,7 +7,7 @@
 mod pass;
 mod record;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -21,7 +21,7 @@ use tend_sdk::{
 
 pub use pass::pass;
 pub use record::Needs;
-use record::{Database, DbState, Held, Lease, LeaseState};
+use record::{Database, DbState, Held, Lease, LeaseState, Work, starting};
 
 /// A lease from the pool, as its holder names it to give it back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,7 +113,7 @@ pub(crate) fn broken(why: impl std::fmt::Display) -> Refusal {
 }
 
 pub(crate) fn root(cx: &Cx) -> Result<PathBuf, Refusal> {
-    cx.setting::<Option<String>>(&ROOT)
+    cx.setting::<Option<String>>(&ROOT)?
         .filter(|root| Path::new(root).is_absolute())
         .map(PathBuf::from)
         .ok_or_else(|| refusal(RefusalKind::Invalid, format!("Pantry has no folder of its own: set {ROOT} in Home's settings to an absolute path")))
@@ -159,10 +159,13 @@ pub(crate) async fn write_env(cx: &Cx, env: &Path, url: &str) -> Result<(), Refu
 /// pool's record cannot be read or written.
 pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
     let holder = holder_of(cx)?;
-    let cli: String = cx.setting(&CLI);
-    let most: usize = cx.setting(&MAX_RUNNING);
+    let cli: String = cx.setting(&CLI)?;
+    let most: usize = cx.setting(&MAX_RUNNING)?;
     let mut held = Held::open(cx, &root(cx)?).await?;
     let now = cx.world().clock.wall();
+    let busy = starting(&held.jobs);
+    let works: BTreeMap<String, Work> = held.jobs.iter().map(|(db, job)| (db.clone(), job.work)).collect();
+    let work_on = |db: &str| works.get(db).copied();
     let rec = &mut held.record;
     let mine = |lease: &&Lease| lease.holder == holder && lease.name == want.name;
     let ready = rec.leases.iter().find(|lease| mine(lease) && lease.state == LeaseState::Ready).cloned();
@@ -186,7 +189,13 @@ pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
                 rec.leases.retain(|lease| lease.id != stale.id);
             }
             let reuse = (!want.fresh)
-                .then(|| rec.databases.iter().filter(|db| fits(db)).max_by_key(|db| db.state == DbState::Running).map(|db| db.id.clone()))
+                .then(|| {
+                    rec.databases
+                        .iter()
+                        .filter(|db| fits(db) && !matches!(work_on(&db.id), Some(Work::Stop | Work::PutAway)))
+                        .max_by_key(|db| db.state == DbState::Running)
+                        .map(|db| db.id.clone())
+                })
                 .flatten();
             let database = match reuse {
                 Some(found) => found,
@@ -246,9 +255,9 @@ pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
     let state = match (lease.state, &db.state) {
         (LeaseState::Ready, _) => StackState::Ready,
         (LeaseState::Seeding, _) => StackState::Seeding,
-        (LeaseState::Waiting, _) if rec.running() < most => StackState::Starting,
+        (LeaseState::Waiting, _) if work_on(&db.id) == Some(Work::Start) || rec.running() + busy < most => StackState::Starting,
         (LeaseState::Waiting, _) => {
-            let mut queued: Vec<&Database> = rec.databases.iter().filter(|other| other.state == DbState::Queued).collect();
+            let mut queued: Vec<&Database> = rec.databases.iter().filter(|other| other.state == DbState::Queued && work_on(&other.id).is_none()).collect();
             queued.sort_by(|a, b| (a.queued_at, &a.id).cmp(&(b.queued_at, &b.id)));
             let place = queued.iter().position(|other| other.id == db.id).map_or(queued.len(), |at| at + 1);
             let running = rec
@@ -273,31 +282,30 @@ pub async fn lease(cx: &Cx, want: StackSpec) -> Result<Stack, Refusal> {
     })
 }
 
-/// Puts away a database no lease holds: stopped, its data and folder removed.
+/// Puts away a database no lease holds: stopped, its data and folder removed. It leaves the record
+/// before the CLI stops it, so nothing leases it meanwhile.
 pub async fn give_back(cx: &Cx, s: &StackId) -> Answer {
-    let root = match root(cx) {
-        Ok(root) => root,
-        Err(refused) => return Answer::Refused(refused),
-    };
-    let mut held = match Held::open(cx, &root).await {
-        Ok(held) => held,
-        Err(refused) => return Answer::Refused(refused),
-    };
-    let Some(db) = held.record.database(&s.0).cloned() else {
-        let closest = held.record.databases.iter().take(3).map(|db| db.id.clone()).collect();
-        return Answer::Refused(refusal(RefusalKind::Unknown { closest }, format!("the pool holds no database {}", s.0)));
-    };
-    if held.record.leased(&db.id) {
-        return Answer::Refused(refusal(RefusalKind::Denied, format!("{} is leased; its holder gives the lease back first", db.id)));
-    }
-    if let Err(why) = pass::put_away(cx, &root, &db).await {
-        return Answer::Refused(refusal(RefusalKind::Unreachable, why));
-    }
-    held.record.databases.retain(|other| other.id != db.id);
-    match held.save(cx).await {
-        Ok(()) => Answer::Done(Done::new("putAway", db.id)),
+    match give_back_now(cx, s).await {
+        Ok(done) => Answer::Done(done),
         Err(refused) => Answer::Refused(refused),
     }
+}
+
+async fn give_back_now(cx: &Cx, s: &StackId) -> Result<Done, Refusal> {
+    let root = root(cx)?;
+    let mut held = Held::open(cx, &root).await?;
+    let Some(db) = held.record.database(&s.0).map(|db| db.id.clone()) else {
+        let closest = held.record.databases.iter().take(3).map(|db| db.id.clone()).collect();
+        return Err(refusal(RefusalKind::Unknown { closest }, format!("the pool holds no database {}", s.0)));
+    };
+    if held.record.leased(&db) || held.jobs.contains_key(&db) {
+        return Err(refusal(RefusalKind::Denied, format!("{db} is leased or busy; its holder gives the lease back first, and a pass ends its work")));
+    }
+    held.record.databases.retain(|other| other.id != db);
+    held.save(cx).await?;
+    drop(held);
+    pass::put_away(cx, &root, &db).await.map_err(|why| refusal(RefusalKind::Unreachable, format!("{db} left the pool, but {why}")))?;
+    Ok(Done::new("putAway", db))
 }
 
 /// The checkout's schema: its config and migrations, with two migrations of one version refused.
@@ -369,12 +377,14 @@ async fn database_now(cx: &Cx, req: DbRequest) -> Result<Answer, Refusal> {
             }
             Answer::Done(done)
         }
-        StackState::Seeding | StackState::Starting => {
-            Answer::Queued(Condition { waits_for: format!("seeding {}: Pantry is starting and seeding it; ready arrives by mail", req.name) })
-        }
+        StackState::Seeding | StackState::Starting => Answer::Queued(Condition {
+            waits_for: format!("seeding {} under lease {}: Pantry is starting and seeding it; ready arrives by mail", req.name, stack.lease.0),
+        }),
         StackState::InLine { place, running } => {
             let holders: Vec<String> = running.iter().map(|h| format!("{} since {})", named(&roster, &h.holder), h.since)).collect();
-            Answer::Queued(Condition { waits_for: format!("another database to stop, {} in line; running for {}", ordinal(place), holders.join(", ")) })
+            Answer::Queued(Condition {
+                waits_for: format!("another database to stop, {} in line under lease {}; running for {}", ordinal(place), stack.lease.0, holders.join(", ")),
+            })
         }
     })
 }
@@ -415,9 +425,9 @@ async fn release_now(cx: &Cx, lease: &LeaseId) -> Result<Done, Refusal> {
 
 /// What the pool holds: every database and lease, and the Supabase stacks Pantry did not start.
 pub async fn status(cx: &Cx) -> Result<Value, Refusal> {
-    let held = Held::open(cx, &root(cx)?).await?;
+    let pool = Held::open(cx, &root(cx)?).await?.record;
     let strays = pass::strays(cx).await;
-    Ok(json!({ "databases": held.record.databases, "leases": held.record.leases, "strays": strays }))
+    Ok(json!({ "databases": pool.databases, "leases": pool.leases, "strays": strays }))
 }
 
 fn decoded<T: for<'de> Deserialize<'de>>(input: Value) -> Result<T, Answer> {
@@ -455,7 +465,7 @@ impl Tool for PoolTool {
                 json!({ "type": "object", "additionalProperties": false, "description": "Every database Pantry runs, who leases each, and the Supabase stacks it did not start." })
             }
             Which::Reclaim => {
-                json!({ "type": "object", "additionalProperties": false, "description": "Runs Pantry's pass now: starts waiting databases, seeds, and puts away what nobody holds." })
+                json!({ "type": "object", "additionalProperties": false, "description": "Runs Pantry's pass now and answers at once: records how its running work ended, then starts waiting databases, seeds, and puts away what nobody holds." })
             }
             Which::Database => json!({
                 "type": "object",
@@ -485,7 +495,7 @@ impl Tool for PoolTool {
                     Ok(pool) => Answer::Done(Done::new("pool", pool)),
                     Err(refused) => Answer::Refused(refused),
                 },
-                Which::Reclaim => pass(cx).await,
+                Which::Reclaim => pass::reclaim(cx).await,
                 Which::Database => match decoded::<DbRequest>(input) {
                     Ok(req) => database(cx, req).await,
                     Err(refused) => refused,
@@ -502,14 +512,14 @@ impl Tool for PoolTool {
 /// The pool's tools; the roster names each holder, its worktree and its supervisor.
 pub fn toolset() -> Toolset {
     let tool = |which| Arc::new(PoolTool(which)) as Arc<dyn Tool>;
-    let setting = |id: SettingId, label: &str, default: Value| SettingDecl { id, label: label.to_owned(), default, control: Control::Text };
+    let setting = |id: SettingId, label: &str, default: Value, control| SettingDecl { id, label: label.to_owned(), default, control };
     Toolset {
         tools: vec![tool(Which::Status), tool(Which::Reclaim), tool(Which::Database), tool(Which::Release)],
         settings: vec![
-            setting(ROOT, "The folder Pantry keeps its databases and record in (absolute)", Value::Null),
-            setting(CLI, "The Supabase CLI Pantry runs", json!("supabase")),
-            setting(MAX_RUNNING, "The most databases Pantry runs at once", json!(8)),
-            setting(SEED, "The repository's seed, run in the holder's checkout on each new database (empty: none)", json!([])),
+            setting(ROOT, "The folder Pantry keeps its databases and record in (absolute)", Value::Null, Control::Text),
+            setting(CLI, "The Supabase CLI Pantry runs", json!("supabase"), Control::Text),
+            setting(MAX_RUNNING, "The most databases Pantry runs at once", json!(8), Control::Json),
+            setting(SEED, "The repository's seed, run in the holder's checkout on each new database (empty: none)", json!([]), Control::Json),
         ],
         secrets: Vec::new(),
     }

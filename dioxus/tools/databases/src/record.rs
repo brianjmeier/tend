@@ -1,12 +1,16 @@
 //! The pool's record: every database and lease, kept in one file written whole or not at all, so a
-//! crash never leaves half a record. Read and written only while the pool's lock is held.
+//! crash never leaves half a record. Read and written only while the pool's lock is held, which also
+//! holds the CLI work the pool has running: a start, seed or stop outlives the call that began it,
+//! and the pass after it reads how it ended.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, PoisonError, Weak};
 
 use serde::{Deserialize, Serialize};
+use tend_sdk::world::{Group, Processes};
 use tend_sdk::{At, Cx, Refusal, RefusalKind, SessionId};
-use tokio::sync::{Mutex, MutexGuard};
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// What a database runs, weakest first: a stronger one serves a weaker ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -127,14 +131,56 @@ impl Record {
     }
 }
 
-/// One pool per daemon: every read-modify-write of the record holds this.
-static LOCK: LazyLock<Mutex<()>> = LazyLock::new(Mutex::default);
+/// What a job does to its database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    Start,
+    /// The repository's seed, run for the `tries`th time.
+    Seed {
+        tries: u8,
+    },
+    /// Stops it, keeping its data.
+    Stop,
+    /// Stops it and removes its data and folder.
+    PutAway,
+}
 
-/// The record, held for one change.
+/// CLI work running on one database until a pass reads how it ended.
+pub struct Job {
+    pub work: Work,
+    pub group: Group,
+}
+
+/// The running jobs, by database.
+pub type Jobs = BTreeMap<String, Job>;
+
+/// Starts already counted against the running cap: they run, or soon will.
+pub fn starting(jobs: &Jobs) -> usize {
+    jobs.values().filter(|job| job.work == Work::Start).count()
+}
+
+/// The pool's lock and its running jobs, one per process table, since the jobs are that table's
+/// groups: two gardens on worlds of their own never wait on each other. This crate's functions take
+/// only a `Cx`, so the pool is found from the world it hands them.
+fn pool(cx: &Cx) -> Arc<Mutex<Jobs>> {
+    type Pools = Vec<(Weak<dyn Processes>, Arc<Mutex<Jobs>>)>;
+    static POOLS: std::sync::Mutex<Pools> = std::sync::Mutex::new(Vec::new());
+    let mut pools = POOLS.lock().unwrap_or_else(PoisonError::into_inner);
+    pools.retain(|(processes, _)| processes.strong_count() > 0);
+    let processes = Arc::downgrade(&cx.world().processes);
+    if let Some((_, pool)) = pools.iter().find(|(held, _)| held.ptr_eq(&processes)) {
+        return pool.clone();
+    }
+    let pool = Arc::new(Mutex::new(Jobs::new()));
+    pools.push((processes, pool.clone()));
+    pool
+}
+
+/// The record and the running jobs, held for one change.
 pub struct Held {
     pub record: Record,
+    pub jobs: OwnedMutexGuard<Jobs>,
     path: PathBuf,
-    _lock: MutexGuard<'static, ()>,
 }
 
 fn unreachable(why: String) -> Refusal {
@@ -142,14 +188,15 @@ fn unreachable(why: String) -> Refusal {
 }
 
 impl Held {
-    /// Takes the lock and reads the record under `root`; none yet is an empty pool.
+    /// Takes the lock and reads the record under `root`; none yet is an empty pool. Nothing slow
+    /// runs while it is held: a pass starts its CLI work and reads how it ended, never waits on it.
     ///
     /// # Errors
     ///
     /// `Unreachable` when the record cannot be read, or reads as anything but this pool's record: it is
     /// never guessed at, and nothing is changed.
     pub async fn open(cx: &Cx, root: &Path) -> Result<Held, Refusal> {
-        let lock = LOCK.lock().await;
+        let jobs = pool(cx).lock_owned().await;
         let path = root.join("pool.json");
         let record = match cx.world().files.read(&path).await {
             Ok(bytes) => serde_json::from_slice(&bytes)
@@ -157,13 +204,13 @@ impl Held {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Record::default(),
             Err(error) => return Err(unreachable(format!("Pantry cannot read its record {}: {error}", path.display()))),
         };
-        Ok(Held { record, path, _lock: lock })
+        Ok(Held { record, jobs, path })
     }
 
     /// # Errors
     ///
     /// `Unreachable` when the record cannot be written; the one before it stays whole.
-    pub async fn save(&self, cx: &Cx) -> Result<(), Refusal> {
+    pub async fn save(&mut self, cx: &Cx) -> Result<(), Refusal> {
         let bytes = serde_json::to_vec_pretty(&self.record).map_err(|error| unreachable(error.to_string()))?;
         cx.world()
             .files
