@@ -430,3 +430,52 @@ async fn the_one_timer_wakes_a_conversation_for_the_retry_d6_chose_for_it() {
     let wake = models.next_wake();
     assert!(wake.is_some_and(|at| at <= retry_at), "D11 arms one timer, at next_wake(); it must fire by the retry at {retry_at:?}, not {wake:?}");
 }
+
+// Added after reading D6 at 06ac4f539: the landing D11's run shows after a climb that stops short of
+// the asked rung, and a spawn naming a program whose first rung this machine cannot walk.
+
+#[tokio::test]
+async fn a_climb_back_that_stops_short_of_the_asked_rung_still_lands_off_it() {
+    let w = FakeWorld::new();
+    let now = w.clock.wall();
+    let setup = Setup {
+        credentials: having(&[claude(), pi_first(), pi_second()]),
+        ladders: vec![ladder("main", vec![claude(), pi_first(), pi_second()], &["coder"])],
+        fences: BTreeMap::new(),
+    };
+    let models = models_on(&w.world, setup).await;
+    let (s, coder) = (session("s-1"), scarf("coder"));
+    let Decision::Move { to, why } = refused(&models, &s, &coder, &standing(claude(), "main"), &spent(Some(after(now, 2 * HOUR))), now).await else {
+        panic!("a spent first rung with a free second must move");
+    };
+    models.moved(&s, &claude(), &to, &why).await.unwrap();
+    let Decision::Move { to, why } = refused(&models, &s, &coder, &standing(pi_first(), "main"), &spent(Some(after(now, HOUR))), now).await else {
+        panic!("a spent second rung with a free third must move");
+    };
+    models.moved(&s, &pi_first(), &to, &why).await.unwrap();
+
+    w.clock.advance(HOUR + MINUTE);
+    let Decision::Move { to, why } = models.decide(&s, &coder, &standing(pi_second(), "main"), &RoutingEvent::Idle) else {
+        panic!("the second rung freed, so an idle climbs to it");
+    };
+    assert_eq!(to, pi_first());
+    models.moved(&s, &pi_second(), &to, &why).await.unwrap();
+
+    let landing = models.land(&s, &to);
+    assert_eq!(landing.requested.program, program("claude-code"), "still off the asked rung, yet the landing reads as asked: {landing:?}");
+}
+
+#[tokio::test]
+async fn a_spawn_naming_a_program_passes_over_a_rung_whose_credential_this_machine_lacks() {
+    let w = FakeWorld::new();
+    let setup = Setup {
+        credentials: having(&[claude(), pi_first()]),
+        ladders: vec![ladder("main", vec![claude(), pi_second(), pi_first()], &["coder"])],
+        fences: BTreeMap::new(),
+    };
+    let models = models_on(&w.world, setup).await;
+
+    let route = models.resolve_spawn(&scarf("coder"), Some(program("pi")), None);
+
+    assert_eq!(route.map(|on| on.credential), Ok(tag("first-tag")), "a rung whose credential this machine does not have is passed over");
+}
