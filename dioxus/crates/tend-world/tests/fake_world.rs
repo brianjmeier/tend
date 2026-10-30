@@ -197,3 +197,12 @@ async fn in_memory_files_refuse_to_write_through_a_file() {
     fake.world.files.write_atomic(Path::new("/a"), Bytes::from_static(b"file")).await.unwrap();
     assert!(fake.world.files.write_atomic(Path::new("/a/b"), Bytes::new()).await.is_err());
 }
+
+#[tokio::test]
+async fn in_memory_files_refuse_a_path_through_a_symlink_loop() {
+    let fake = World::fake();
+    fake.files.symlink("/b", "/a").unwrap();
+    fake.files.symlink("/a", "/b").unwrap();
+    assert!(fake.world.files.read(Path::new("/a/x")).await.is_err(), "a read went round a loop of symlinks");
+    assert!(fake.world.files.write_atomic(Path::new("/a/x"), Bytes::new()).await.is_err(), "a write went round a loop of symlinks");
+}

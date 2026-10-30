@@ -248,8 +248,14 @@ pub trait Files: Send + Sync {
     /// The entries directly inside a folder, sorted.
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>>;
     fn rename(&self, from: &Path, to: &Path) -> BoxFuture<'_, io::Result<()>>;
-    /// Removes a file, or a folder and everything in it. A path already gone is not an error.
+    /// Removes a file, or a folder and everything in it; a symlink goes itself, never what it points
+    /// to. A path already gone is not an error.
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>>;
+    /// Whether `p` itself is a symlink, the folders above it followed as every call follows them; a
+    /// path that is not there is none, and one through a loop of symlinks is an error. A write through
+    /// a symlinked folder lands where it points, so a caller that must keep its writes inside a folder
+    /// asks this first.
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>>;
     /// Takes the file for `holder`, creating it and its folders, and names the holder in it. While
     /// the `Lock` lives, in this process or another, a second holder is refused `Held`; the system
     /// lets the file go when the holder's process ends.

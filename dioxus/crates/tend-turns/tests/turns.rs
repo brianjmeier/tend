@@ -824,6 +824,9 @@ impl Files for Counting {
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.remove(p)
     }
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.files.is_symlink(p)
+    }
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         self.files.lock(p, holder)
     }

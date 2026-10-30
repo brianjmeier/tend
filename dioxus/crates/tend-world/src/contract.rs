@@ -102,8 +102,9 @@ pub async fn processes(p: &dyn Processes, cwd: &Path, programs: Programs<'_>) {
     assert!(matches!(p.pipe(Command::new(programs.missing, cwd)).await, Err(SpawnFault::NotFound(_))), "a missing program started with pipes");
 }
 
-/// Files, inside `root` (an empty folder the suite may fill).
-pub async fn files(files: &dyn Files, root: &Path) {
+/// Files, inside `root` (an empty folder the suite may fill). `symlink(original, link)` makes `link`
+/// a symlink to `original` as `std::os::unix::fs::symlink` does, which the port itself never does.
+pub async fn files(files: &dyn Files, root: &Path, symlink: impl Fn(&Path, &Path) -> io::Result<()>) {
     let note = root.join("a/b/note.txt");
     files.write_atomic(&note, Bytes::from_static(b"one")).await.expect("write into missing folders");
     files.write_atomic(&note, Bytes::from_static(b"two")).await.expect("overwrite");
@@ -137,6 +138,25 @@ pub async fn files(files: &dyn Files, root: &Path) {
     drop(first);
     let _second = files.lock(&held, "two").await.expect("a dropped lock still held its file");
     assert_eq!(held_by(files, &held).await, "two");
+
+    let (kept, link) = (root.join("kept"), root.join("link"));
+    files.write_atomic(&kept.join("note.txt"), Bytes::from_static(b"kept")).await.unwrap();
+    symlink(Path::new("kept"), &link).expect("make a symlink");
+    assert!(files.is_symlink(&link).await.unwrap(), "a symlink did not read as one");
+    let through = link.join("through.txt");
+    files.write_atomic(&through, Bytes::from_static(b"through")).await.expect("write through a symlinked folder");
+    assert_eq!(files.read(&kept.join("through.txt")).await.unwrap(), Bytes::from_static(b"through"), "a write through a symlink did not land where it points");
+    assert_eq!(files.list(&link).await.unwrap(), vec![link.join("note.txt"), through.clone()], "a symlinked folder did not list what it points to");
+    for plain in [&kept, &through, &root.join("nothing"), &kept.join("note.txt/below")] {
+        assert!(!files.is_symlink(plain).await.unwrap(), "{} read as a symlink", plain.display());
+    }
+    files.remove(&link).await.expect("remove a symlink");
+    assert!(!files.is_symlink(&link).await.unwrap(), "a removed symlink still read as one");
+    assert_eq!(files.list(&kept).await.unwrap(), vec![kept.join("note.txt"), kept.join("through.txt")], "removing a symlink removed what it points to");
+
+    let looped = root.join("loop");
+    symlink(Path::new("loop"), &looped).expect("make a symlink");
+    assert!(files.is_symlink(&looped.join("below")).await.is_err(), "a probe through a loop of symlinks answered none");
 }
 
 /// The name a second holder of `p` is refused with.

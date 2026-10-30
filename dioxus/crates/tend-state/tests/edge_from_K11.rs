@@ -120,6 +120,10 @@ impl Files for Disk {
         self.inner.remove(p)
     }
 
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.inner.is_symlink(p)
+    }
+
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         self.inner.lock(p, holder)
     }

@@ -419,8 +419,9 @@ impl Processes for FakeProcesses {
     }
 }
 
-/// Files in memory, folders included, behaving as the real file system does for the port. No other
-/// process sees them, so a lock holds its file against the other holders in this one.
+/// Files in memory, folders and symlinks included, behaving as the real file system does for the
+/// port: a path through a symlink reaches where it points. No other process sees them, so a lock
+/// holds its file against the other holders in this one.
 #[derive(Default)]
 pub struct MemFiles {
     entries: Mutex<BTreeMap<PathBuf, Entry>>,
@@ -444,6 +445,8 @@ impl Drop for MemLock {
 enum Entry {
     File(Bytes),
     Folder,
+    /// A symlink, and the path it points to: from the symlink's own folder when relative.
+    Link(PathBuf),
 }
 
 fn not_found(p: &Path) -> io::Error {
@@ -454,49 +457,84 @@ fn other(p: &Path, why: &str) -> io::Error {
     io::Error::other(format!("{}: {why}", p.display()))
 }
 
+/// How many symlinks one path may pass through before it is refused, as the system refuses a loop.
+const MOST_LINKS: usize = 40;
+
+/// Where `p` is once each symlink among the folders above it is followed, and `p` itself too when
+/// `whole`.
+fn reach(entries: &BTreeMap<PathBuf, Entry>, p: &Path, whole: bool) -> io::Result<PathBuf> {
+    let mut left: Vec<_> = p.components().rev().collect();
+    let mut at = PathBuf::new();
+    let mut links = 0;
+    while let Some(part) = left.pop() {
+        at.push(part);
+        if let Some(Entry::Link(to)) = entries.get(&at)
+            && (whole || !left.is_empty())
+        {
+            links += 1;
+            if links > MOST_LINKS {
+                return Err(other(p, "passes through too many symlinks"));
+            }
+            at.pop();
+            left.extend(to.components().rev());
+        }
+    }
+    Ok(at)
+}
+
 impl MemFiles {
-    fn write(&self, p: &Path, b: Bytes) -> io::Result<()> {
+    /// Makes `link` a symlink to `original`, which the port never does, creating the folders above
+    /// it. `original` need not exist, and a relative one is read from `link`'s folder.
+    pub fn symlink(&self, original: impl AsRef<Path>, link: impl AsRef<Path>) -> io::Result<()> {
+        self.put(link.as_ref(), Entry::Link(original.as_ref().to_path_buf()))
+    }
+
+    /// Puts `entry` at `p` in place of a file or symlink there, creating the folders above it.
+    fn put(&self, p: &Path, entry: Entry) -> io::Result<()> {
         let mut entries = lock(&self.entries);
-        for folder in p.ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()) {
+        let at = reach(&entries, p, false)?;
+        for folder in at.ancestors().skip(1).filter(|a| !a.as_os_str().is_empty()) {
             match entries.get(folder) {
                 Some(Entry::File(_)) => return Err(other(folder, "is a file")),
-                Some(Entry::Folder) => {}
+                Some(_) => {}
                 None => {
                     entries.insert(folder.to_path_buf(), Entry::Folder);
                 }
             }
         }
-        if let Some(Entry::Folder) = entries.get(p) {
+        if let Some(Entry::Folder) = entries.get(&at) {
             return Err(other(p, "is a folder"));
         }
-        entries.insert(p.to_path_buf(), Entry::File(b));
+        entries.insert(at, entry);
         Ok(())
     }
 
     fn take(&self, p: &Path, holder: &str) -> Result<Lock, LockFault> {
+        let file = reach(&lock(&self.entries), p, true)?;
         let mut held = lock(&self.held);
-        if let Some(by) = held.get(p) {
+        if let Some(by) = held.get(&file) {
             return Err(LockFault::Held { by: by.clone() });
         }
-        self.write(p, Bytes::copy_from_slice(holder.as_bytes()))?;
-        held.insert(p.to_path_buf(), holder.to_owned());
-        Ok(Lock { _held: Box::new(MemLock { held: self.held.clone(), file: p.to_path_buf() }) })
+        self.put(&file, Entry::File(Bytes::copy_from_slice(holder.as_bytes())))?;
+        held.insert(file.clone(), holder.to_owned());
+        Ok(Lock { _held: Box::new(MemLock { held: self.held.clone(), file }) })
     }
 
     fn move_tree(&self, from: &Path, to: &Path) -> io::Result<()> {
         let mut entries = lock(&self.entries);
-        if !entries.contains_key(from) {
-            return Err(not_found(from));
+        let (from, to) = (reach(&entries, from, false)?, reach(&entries, to, false)?);
+        if !entries.contains_key(&from) {
+            return Err(not_found(&from));
         }
         if let Some(parent) = to.parent().filter(|p| !p.as_os_str().is_empty() && *p != Path::new("/"))
             && !matches!(entries.get(parent), Some(Entry::Folder))
         {
             return Err(not_found(parent));
         }
-        let moving: Vec<PathBuf> = entries.keys().filter(|k| k.starts_with(from)).cloned().collect();
+        let moving: Vec<PathBuf> = entries.keys().filter(|k| k.starts_with(&from)).cloned().collect();
         for old in moving {
-            if let (Some(entry), Ok(rest)) = (entries.remove(&old), old.strip_prefix(from)) {
-                let new = if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) };
+            if let (Some(entry), Ok(rest)) = (entries.remove(&old), old.strip_prefix(&from)) {
+                let new = if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) };
                 entries.insert(new, entry);
             }
         }
@@ -506,29 +544,32 @@ impl MemFiles {
 
 impl Files for MemFiles {
     fn read(&self, p: &Path) -> BoxFuture<'_, io::Result<Bytes>> {
-        let read = match lock(&self.entries).get(p) {
+        let entries = lock(&self.entries);
+        let read = reach(&entries, p, true).and_then(|at| match entries.get(&at) {
             Some(Entry::File(bytes)) => Ok(bytes.clone()),
-            Some(Entry::Folder) => Err(other(p, "is a folder")),
+            Some(_) => Err(other(p, "is a folder")),
             None => Err(not_found(p)),
-        };
+        });
         futures::future::ready(read).boxed()
     }
 
     fn write_atomic(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
-        futures::future::ready(self.write(p, b)).boxed()
+        futures::future::ready(self.put(p, Entry::File(b))).boxed()
     }
 
     fn write_private(&self, p: &Path, b: Bytes) -> BoxFuture<'_, io::Result<()>> {
-        futures::future::ready(self.write(p, b)).boxed()
+        futures::future::ready(self.put(p, Entry::File(b))).boxed()
     }
 
     fn list(&self, p: &Path) -> BoxFuture<'_, io::Result<Vec<PathBuf>>> {
         let entries = lock(&self.entries);
-        let listed = match entries.get(p) {
-            Some(Entry::Folder) => Ok(entries.keys().filter(|k| k.parent() == Some(p)).cloned().collect()),
-            Some(Entry::File(_)) => Err(other(p, "is a file")),
+        let listed = reach(&entries, p, true).and_then(|at| match entries.get(&at) {
+            Some(Entry::Folder) => {
+                Ok(entries.keys().filter(|k| k.parent() == Some(at.as_path())).filter_map(|k| k.file_name()).map(|name| p.join(name)).collect())
+            }
+            Some(_) => Err(other(p, "is a file")),
             None => Err(not_found(p)),
-        };
+        });
         futures::future::ready(listed).boxed()
     }
 
@@ -537,8 +578,15 @@ impl Files for MemFiles {
     }
 
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
-        lock(&self.entries).retain(|k, _| !k.starts_with(p));
-        futures::future::ready(Ok(())).boxed()
+        let mut entries = lock(&self.entries);
+        let removed = reach(&entries, p, false).map(|at| entries.retain(|k, _| !k.starts_with(&at)));
+        futures::future::ready(removed).boxed()
+    }
+
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        let entries = lock(&self.entries);
+        let link = reach(&entries, p, false).map(|at| matches!(entries.get(&at), Some(Entry::Link(_))));
+        futures::future::ready(link).boxed()
     }
 
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {

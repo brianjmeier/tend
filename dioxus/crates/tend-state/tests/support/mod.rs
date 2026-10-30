@@ -78,6 +78,10 @@ impl Files for Counting {
         self.real.remove(p)
     }
 
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.real.is_symlink(p)
+    }
+
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         if self.held_unnamed.load(Ordering::SeqCst) {
             return Box::pin(futures::future::ready(Err(LockFault::Held { by: String::new() })));

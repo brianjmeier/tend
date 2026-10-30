@@ -364,6 +364,18 @@ impl Files for RealFiles {
         remove(p.to_path_buf()).boxed()
     }
 
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        let p = p.to_path_buf();
+        async move {
+            match tokio::fs::symlink_metadata(p).await {
+                Ok(meta) => Ok(meta.is_symlink()),
+                Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => Ok(false),
+                Err(error) => Err(error),
+            }
+        }
+        .boxed()
+    }
+
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         let (p, holder) = (p.to_path_buf(), holder.to_owned());
         async move { tokio::task::spawn_blocking(move || take(&p, &holder)).await.unwrap_or_else(|error| Err(io::Error::other(error).into())) }.boxed()

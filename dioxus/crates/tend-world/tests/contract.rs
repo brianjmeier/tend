@@ -52,7 +52,7 @@ async fn the_fake_world_keeps_the_contract() {
     };
     futures::join!(contract::processes(&*fake.world.processes, Path::new("/work"), programs), cat(&fake.processes));
 
-    contract::files(&*fake.world.files, Path::new("/root")).await;
+    contract::files(&*fake.world.files, Path::new("/root"), |original, link| fake.files.symlink(original, link)).await;
 
     fake.http.respond(Method::Get, "http://fake/ping", ok("pong"));
     fake.http.respond(Method::Post, "http://fake/echo", ok("hi"));
@@ -137,6 +137,9 @@ impl Files for Unguarded {
     fn remove(&self, p: &Path) -> BoxFuture<'_, io::Result<()>> {
         self.files.remove(p)
     }
+    fn is_symlink(&self, p: &Path) -> BoxFuture<'_, io::Result<bool>> {
+        self.files.is_symlink(p)
+    }
     fn lock(&self, p: &Path, holder: &str) -> BoxFuture<'_, Result<Lock, LockFault>> {
         let own = self.locks.fetch_add(1, Ordering::Relaxed);
         self.files.lock(&p.with_extension(own.to_string()), holder)
@@ -146,7 +149,8 @@ impl Files for Unguarded {
 #[tokio::test]
 #[should_panic(expected = "a held file was not refused as held")]
 async fn the_contract_fails_files_whose_lock_lets_a_second_holder_in() {
-    contract::files(&Unguarded::default(), Path::new("/root")).await;
+    let unguarded = Unguarded::default();
+    contract::files(&unguarded, Path::new("/root"), |original, link| unguarded.files.symlink(original, link)).await;
 }
 
 /// A loopback server: `GET /ping` answers `pong`, anything else echoes its body.
@@ -188,7 +192,7 @@ async fn the_real_world_keeps_the_contract() {
     };
     contract::processes(&*world.processes, dir.path(), programs).await;
 
-    contract::files(&*world.files, &dir.path().join("files")).await;
+    contract::files(&*world.files, &dir.path().join("files"), |original, link| std::os::unix::fs::symlink(original, link)).await;
 
     contract::http(&*world.http, &serve().await, "http://127.0.0.1:9").await;
 }
