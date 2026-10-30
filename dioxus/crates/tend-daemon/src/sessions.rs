@@ -50,6 +50,8 @@ pub(crate) struct Sessions {
     helper: PathBuf,
     socket: PathBuf,
     cwd: PathBuf,
+    /// Each session's launch files, in a folder of its own.
+    launches: PathBuf,
     conversations: Conversations,
     live: Mutex<BTreeMap<SessionId, Live>>,
     roster: watch::Sender<Arc<Roster>>,
@@ -69,6 +71,7 @@ impl Sessions {
             helper: parts.helper.clone(),
             socket: install.socket.clone(),
             cwd: install.data_dir.clone(),
+            launches: install.data_dir.join("launches"),
             conversations,
             live: Mutex::default(),
             roster: watch::Sender::new(Arc::default()),
@@ -91,7 +94,7 @@ impl Sessions {
         let Some(conversation) = input.conversation else { return Err(invalid("this daemon spawns only conversations so far")) };
         let id = SessionId::parse(format!("s-{}", self.world.ids.mint())).map_err(|error| invalid(error.to_string()))?;
         let credential = self.world.ids.mint().to_string();
-        let plan = self.plan(&credential, conversation.cwd.map(PathBuf::from), conversation.skills.unwrap_or_default());
+        let plan = self.plan(&id, &credential, conversation.cwd.map(PathBuf::from), conversation.skills.unwrap_or_default());
         let running = self.program.launch(plan).await.map_err(|refusal| match refusal {
             LaunchRefusal::Missing(why) => Refusal { kind: RefusalKind::Unreachable, why },
             LaunchRefusal::Invalid(why) => invalid(why),
@@ -103,7 +106,7 @@ impl Sessions {
         Ok(SpawnAnswer { id: id.to_string(), fallback_from: None })
     }
 
-    fn plan(&self, credential: &str, cwd: Option<PathBuf>, skills: BTreeMap<String, String>) -> LaunchPlan {
+    fn plan(&self, id: &SessionId, credential: &str, cwd: Option<PathBuf>, skills: BTreeMap<String, String>) -> LaunchPlan {
         let env = BTreeMap::from([(CREDENTIAL.to_owned(), credential.to_owned())]);
         let socket = self.socket.display().to_string();
         let helper = |job: &str| (self.helper.clone(), vec![job.to_owned(), "--socket".to_owned(), socket.clone()]);
@@ -115,6 +118,7 @@ impl Sessions {
         });
         LaunchPlan {
             cwd: cwd.unwrap_or_else(|| self.cwd.clone()),
+            folder: self.launches.join(id.as_str()),
             guidance: Guidance::tend(),
             skills: skills.into_iter().map(|(name, body)| Skill { name, body }).collect(),
             route: Route { program: self.program.name(), credential: Credential::Own, model: None, effort: None },

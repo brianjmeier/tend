@@ -52,6 +52,7 @@ impl Harness for OneSessionEach {
         async move {
             let plan = LaunchPlan {
                 cwd: PathBuf::from("/work").join(&machine),
+                folder: PathBuf::from("/tend/conversations").join(&machine),
                 guidance: Guidance::tend(),
                 skills: Vec::new(),
                 route: Route {

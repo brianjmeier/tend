@@ -43,6 +43,7 @@ fn helper() -> McpServer {
 fn plan() -> LaunchPlan {
     LaunchPlan {
         cwd: PathBuf::from("/work/session"),
+        folder: PathBuf::from("/tend/conversations/session"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: route("opus"),

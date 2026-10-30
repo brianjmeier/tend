@@ -44,6 +44,7 @@ fn route(program: &str) -> Route {
 fn plan() -> LaunchPlan {
     LaunchPlan {
         cwd: "/work".into(),
+        folder: "/tend/conversations/session".into(),
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: route("claude-code"),

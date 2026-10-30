@@ -78,7 +78,11 @@ impl Capabilities {
 /// setup is read, never written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchPlan {
+    /// Where the program works: the person's worktree, which a launch writes nothing into.
     pub cwd: PathBuf,
+    /// The conversation's own folder, outside `cwd`: whatever its program reads at launch as a file
+    /// (an add-on, a plugin, a guidance file, the skills) is written here.
+    pub folder: PathBuf,
     pub guidance: Guidance,
     pub skills: Vec<Skill>,
     pub route: Route,

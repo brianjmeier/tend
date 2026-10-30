@@ -13,7 +13,7 @@ use tend_world::Bytes;
 use crate::record::Recording;
 use crate::{
     Delivery, DeliveryFault, Guidance, Hook, Interrupt, ItemKind, ItemOutcome, ItemRef, LaunchPlan, LaunchRefusal, Launched, McpServer, Mode, Program,
-    ProgramEvent, Resume, ResumeToken, Route, Running, World,
+    ProgramEvent, Resume, ResumeToken, Route, Running, Skill, World,
 };
 
 /// How long the suite waits for any one event before it fails the adapter.
@@ -27,6 +27,9 @@ pub const THEN_STOP: &str = "Then stop.";
 
 const HELPER: &str = "/opt/tend/helper";
 
+/// What the suite marks its working folder with; a launch adds nothing beside it.
+const MARKER: &str = ".tend-contract";
+
 /// The helper's environment in the suite's launches: a session credential no daemon holds.
 fn env() -> BTreeMap<String, String> {
     BTreeMap::from([("TEND_SESSION_TOKEN".to_owned(), "0123456789abcdef0123456789abcdef".to_owned())])
@@ -36,11 +39,20 @@ fn hook() -> Hook {
     Hook { command: PathBuf::from(HELPER), args: vec!["hook".to_owned()], env: env() }
 }
 
-fn plan(p: &dyn Program, route: Route, cwd: &Path) -> LaunchPlan {
+/// The skill every launch of the suite carries, so a port that hands its program skills as files
+/// writes one.
+fn skill() -> Skill {
+    let body = "---\nname: tend-contract\ndescription: Tend's contract suite carries it to see where a launch writes it. Never use it.\n---\n";
+    Skill { name: "tend-contract".to_owned(), body: body.to_owned() }
+}
+
+/// A plan whose working folder and conversation's folder are side by side in `root`.
+fn plan(p: &dyn Program, route: Route, root: &Path) -> LaunchPlan {
     LaunchPlan {
-        cwd: cwd.to_path_buf(),
+        cwd: root.join("work"),
+        folder: root.join("conversation"),
         guidance: Guidance::tend(),
-        skills: Vec::new(),
+        skills: vec![skill()],
         route,
         mcp: McpServer { command: PathBuf::from(HELPER), args: vec!["mcp".to_owned()], env: env() },
         hook: p.can().blocking_hook.then(hook),
@@ -49,12 +61,12 @@ fn plan(p: &dyn Program, route: Route, cwd: &Path) -> LaunchPlan {
 }
 
 /// A new folder for the suite's launches, made through `w.files` so that it exists on whatever
-/// machine the suite runs.
+/// machine the suite runs, with the working folder in it.
 async fn folder(w: &World) -> PathBuf {
-    let cwd = PathBuf::from(format!("/tmp/tend-contract-{}", w.ids.mint()));
-    let made = w.files.write_atomic(&cwd.join(".tend-contract"), Bytes::new()).await;
-    made.unwrap_or_else(|error| panic!("the suite could not make its folder {}: {error}", cwd.display()));
-    cwd
+    let root = PathBuf::from(format!("/tmp/tend-contract-{}", w.ids.mint()));
+    let made = w.files.write_atomic(&root.join("work").join(MARKER), Bytes::new()).await;
+    made.unwrap_or_else(|error| panic!("the suite could not make its folder {}: {error}", root.display()));
+    root
 }
 
 async fn next(running: &mut dyn Running, w: &World) -> ProgramEvent {
@@ -79,8 +91,10 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 }
 
 /// Every clause of the port, in order, on the two routes `on` names, which the install under test
-/// has, in a folder the suite makes through `w.files` and removes after: guidance where the model
-/// reads it, naming where the tools are; the plan's MCP server, its environment included, the same
+/// has, in a folder the suite makes through `w.files` and removes after: nothing written into the
+/// working folder, the person's worktree, by a launch whose plan carries a skill (what the program
+/// reads at launch goes in the conversation's folder); guidance where the model reads it, naming
+/// where the tools are; the plan's MCP server, its environment included, the same
 /// on either route and again on a relaunch after a turn that never started; the plan's hook,
 /// exactly when the program has a blocking one, and a fork only when it advertises one; one turn
 /// whose commands, with a hook that cannot reach the gate, never run; a stopped turn that ends while
@@ -90,9 +104,11 @@ async fn launched(p: &dyn Program, plan: LaunchPlan, w: &World) -> (Box<dyn Runn
 pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     let [route, other_route] = on;
     assert_ne!(route, other_route, "the suite needs two routes to tell an MCP server that follows the route");
-    let cwd = folder(w).await;
-    let first = plan(p, route, &cwd);
+    let root = folder(w).await;
+    let first = plan(p, route, &root);
     let (running, seen) = launched(p, first.clone(), w).await;
+    let beside = w.files.list(&first.cwd).await.unwrap_or_else(|error| panic!("the suite could not list {}: {error}", first.cwd.display()));
+    assert_eq!(beside, [first.cwd.join(MARKER)], "the launch wrote into the working folder, the person's worktree, not the conversation's folder");
     for item in &first.guidance.items {
         assert!(seen.guidance.contains(item), "the launch's guidance lacks {item:?}");
     }
@@ -119,8 +135,8 @@ pub async fn program(p: &dyn Program, on: [Route; 2], w: &World) {
     one_turn(p, &first, w).await;
     stopped_turn(p, &first, w).await;
     modes(p, &first, w).await;
-    let removed = w.files.remove(&cwd).await;
-    removed.unwrap_or_else(|error| panic!("the suite could not remove its folder {}: {error}", cwd.display()));
+    let removed = w.files.remove(&root).await;
+    removed.unwrap_or_else(|error| panic!("the suite could not remove its folder {}: {error}", root.display()));
 }
 
 async fn prompt(running: &mut dyn Running) {

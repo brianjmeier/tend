@@ -427,6 +427,58 @@ impl Program for Installed {
     }
 }
 
+/// An adapter that hands its program the plan's skills as files, under the folder `under` picks.
+struct WritingSkills {
+    inner: FakeProgram,
+    files: Arc<dyn tend_world::Files>,
+    under: fn(&LaunchPlan) -> PathBuf,
+}
+
+impl Program for WritingSkills {
+    fn name(&self) -> ProgramName {
+        self.inner.name()
+    }
+
+    fn can(&self) -> Capabilities {
+        self.inner.can()
+    }
+
+    fn launch(&self, plan: LaunchPlan) -> BoxFuture<'_, Result<Box<dyn Running>, LaunchRefusal>> {
+        async move {
+            for skill in &plan.skills {
+                let path = (self.under)(&plan).join(&skill.name).join("SKILL.md");
+                self.files.write_atomic(&path, Bytes::from(skill.body.clone())).await.unwrap();
+            }
+            self.inner.launch(plan).await
+        }
+        .boxed()
+    }
+
+    fn translate(&self, message: &str) -> Vec<ProgramEvent> {
+        self.inner.translate(message)
+    }
+}
+
+#[tokio::test]
+async fn an_adapter_that_writes_what_its_program_reads_into_the_conversations_folder_passes_the_contract() {
+    let w = FakeWorld::new();
+    let writing = WritingSkills { inner: fake(gated(), &w), files: w.world.files.clone(), under: |plan| plan.folder.join("skills") };
+
+    contract::program(&writing, routes(), &w.world).await;
+
+    let plan = &writing.inner.launches()[0];
+    assert!(!plan.skills.is_empty(), "the suite's plan carried no skill to write");
+    assert!(!plan.folder.starts_with(&plan.cwd), "the conversation's folder is inside the working folder");
+}
+
+#[tokio::test]
+async fn the_contract_fails_an_adapter_that_writes_into_the_working_folder() {
+    let w = FakeWorld::new();
+    let writing = WritingSkills { inner: fake(gated(), &w), files: w.world.files.clone(), under: |plan| plan.cwd.join(".tend") };
+
+    assert!(broken_by(&writing, &w.world).await.contains("wrote into the working folder"));
+}
+
 // traces: C6 keep "The contract runs on the two routes its caller names"
 #[tokio::test]
 async fn the_contract_runs_on_the_routes_its_caller_names_in_a_folder_it_makes_and_then_removes() {

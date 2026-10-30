@@ -14,6 +14,7 @@ const HELPER: &str = "/opt/tend/helper";
 fn plan() -> LaunchPlan {
     LaunchPlan {
         cwd: PathBuf::from("/work/hours"),
+        folder: PathBuf::from("/tend/conversations/hours"),
         guidance: Guidance::tend(),
         skills: Vec::new(),
         route: Route { program: "fake".parse().unwrap(), credential: Credential::Own, model: Some("provider-a:large".parse().unwrap()), effort: None },
