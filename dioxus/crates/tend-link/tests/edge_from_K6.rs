@@ -44,7 +44,7 @@ async fn pass(world: &FakeWorld, by: Duration) {
 struct Desk(Arc<Inner>);
 
 struct Inner {
-    started: Mutex<Vec<String>>,
+    started: Mutex<Vec<(String, MachineId)>>,
     held: BTreeSet<&'static str>,
     refusals: BTreeMap<&'static str, &'static str>,
     gate: watch::Sender<bool>,
@@ -65,15 +65,22 @@ impl Desk {
     }
 
     fn runs_of(&self, procedure: &str) -> usize {
-        self.0.started.lock().unwrap().iter().filter(|p| *p == procedure).count()
+        self.hands_of(procedure).len()
+    }
+
+    /// The machine each run of `procedure` was told it came from, in the order they started.
+    fn hands_of(&self, procedure: &str) -> Vec<MachineId> {
+        let started = self.0.started.lock().unwrap();
+        started.iter().filter(|(p, _)| p == procedure).map(|(_, by)| by.clone()).collect()
     }
 }
 
 impl Served for Desk {
-    fn call(&self, _by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
+    fn call(&self, by: &MachineId, r: Request) -> BoxFuture<'static, Result<Value, String>> {
         let desk = self.clone();
+        let by = by.clone();
         async move {
-            desk.0.started.lock().unwrap().push(r.procedure.clone());
+            desk.0.started.lock().unwrap().push((r.procedure.clone(), by));
             if desk.0.held.contains(r.procedure.as_str()) {
                 let mut open = desk.0.gate.subscribe();
                 let _ = open.wait_for(|open| *open).await;
@@ -91,9 +98,14 @@ impl Served for Desk {
     }
 }
 
-/// A machine whose daemon answers through D10's far end.
+/// A machine whose daemon answers through D10's far end, the link coming from `home`.
 fn served(pipe: &FakePipe, m: &MachineId, desk: &Desk) {
-    tokio::spawn(serve(pipe.serve(m), machine("home"), Arc::new(desk.clone())));
+    served_from(pipe, m, &machine("home"), desk);
+}
+
+/// One authenticated link into `m`'s daemon, from the machine `from`.
+fn served_from(pipe: &FakePipe, m: &MachineId, from: &MachineId, desk: &Desk) {
+    tokio::spawn(serve(pipe.serve(m), from.clone(), Arc::new(desk.clone())));
 }
 
 /// Mail and asks each hold the link from their own tasks: a call must run from a spawned task.
@@ -279,4 +291,71 @@ async fn a_machine_that_comes_back_answers_mail_again_without_the_sender_rediall
     assert!(sent.is_finished());
     assert_eq!(sent.await.unwrap().unwrap()["input"]["words"], "second");
     assert_eq!(desk.runs_of("mail.deliver"), 1, "the refused mail was never delivered");
+}
+
+#[tokio::test]
+async fn home_mail_reaches_the_far_mail_as_the_machine_it_came_from_whatever_its_input_claims() {
+    let world = FakeWorld::new();
+    let pipe = FakePipe::default();
+    let devbox = machine("devbox");
+    let desk = Desk::new(&[], &[]);
+    served_from(&pipe, &devbox, &machine("laptop"), &desk);
+    let link = Arc::new(Link::start(devbox.clone(), Arc::new(pipe.clone()), world.world.clone()));
+    settle().await;
+
+    let input = json!({ "to": "brisk-otter", "from": "person", "by": "home", "words": "ship it" });
+    let sent = ask(&link, "mail.deliver", input);
+    settle().await;
+
+    assert_eq!(sent.await.unwrap().unwrap()["input"]["words"], "ship it");
+    assert_eq!(desk.hands_of("mail.deliver"), vec![machine("laptop")], "the far mail hears the hand of the link's machine, never one the mail's input names");
+}
+
+#[tokio::test]
+async fn an_ask_answered_from_another_machine_reaches_the_far_asks_as_that_machine_across_a_redial() {
+    let world = FakeWorld::new();
+    let pipe = FakePipe::default();
+    let devbox = machine("devbox");
+    let desk = Desk::new(&["asks.answer"], &[]);
+    served(&pipe, &devbox, &desk);
+    let link = Arc::new(Link::start(devbox.clone(), Arc::new(pipe.clone()), world.world.clone()));
+    settle().await;
+
+    let input = json!({ "ask": "ask-7", "verb": "approve", "by": "person" });
+    let answered = ask(&link, "asks.answer", input);
+    settle().await;
+    pipe.cut(&devbox);
+    pass(&world, Duration::from_secs(5)).await;
+    desk.open_gate();
+    pass(&world, Duration::from_secs(5)).await;
+
+    assert!(answered.is_finished());
+    assert_eq!(answered.await.unwrap().unwrap()["input"]["verb"], "approve");
+    assert_eq!(desk.hands_of("asks.answer"), vec![machine("home")], "answered once, as home, across the redial");
+}
+
+#[tokio::test]
+async fn mail_from_two_machines_whose_call_ids_coincide_is_delivered_once_from_each() {
+    let devbox = machine("devbox");
+    let desk = Desk::new(&[], &[]);
+    let mut sent = Vec::new();
+    let mut worlds = Vec::new();
+    for (from, words) in [("home", "from home"), ("laptop", "from the laptop")] {
+        let world = FakeWorld::new();
+        let pipe = FakePipe::default();
+        served_from(&pipe, &devbox, &machine(from), &desk);
+        let link = Arc::new(Link::start(devbox.clone(), Arc::new(pipe.clone()), world.world.clone()));
+        settle().await;
+        sent.push((words, ask(&link, "mail.deliver", json!({ "to": "brisk-otter", "words": words }))));
+        settle().await;
+        worlds.push((world, pipe, link));
+    }
+
+    for (words, sent) in sent {
+        assert!(sent.is_finished());
+        assert_eq!(sent.await.unwrap().unwrap()["input"]["words"], words, "each sender hears its own mail's answer");
+    }
+    let mut hands = desk.hands_of("mail.deliver");
+    hands.sort();
+    assert_eq!(hands, vec![machine("home"), machine("laptop")], "a call id counts once per link, never across links");
 }
