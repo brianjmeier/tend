@@ -190,20 +190,22 @@ pub fn ends(at: &Path) -> std::io::Result<FarEnds> {
         let accepted = listener.accept().await.ok().map(|(stream, _)| stream);
         Some((accepted, listener))
     });
-    Ok(accepted
-        .filter_map(|stream| async move {
-            let (read, write) = stream?.into_split();
-            let mut read = BufReader::new(read);
-            let mut name = String::new();
-            read.read_line(&mut name).await.ok()?;
-            let lane = lane_named(name.strip_suffix('\n')?)?;
-            Some((lane, Channel { incoming: chunks(read, ()), outgoing: Box::new(Writes(write)) }))
-        })
-        .boxed())
+    // Each connection names its lane on its own, so one that never does holds up no other.
+    Ok(accepted.map(named).buffer_unordered(usize::MAX).filter_map(futures::future::ready).boxed())
+}
+
+async fn named(stream: Option<UnixStream>) -> Option<(Lane, Channel)> {
+    let (read, write) = stream?.into_split();
+    let mut read = BufReader::new(read);
+    let mut name = String::new();
+    read.read_line(&mut name).await.ok()?;
+    let lane = lane_named(name.strip_suffix('\n')?)?;
+    Some((lane, Channel { incoming: chunks(read, ()), outgoing: Box::new(Writes(write)) }))
 }
 
 /// The far end's command for one lane: connects to the daemon's `ends` at `at`, names `lane`, then
-/// carries `from` to the daemon and the daemon's bytes to `to` until both sides end.
+/// carries `from` to the daemon and the daemon's bytes to `to`. It ends when the daemon lets go; `from`
+/// ending first leaves the daemon's answers flowing until then.
 ///
 /// # Errors
 /// When the daemon is not listening at `at`, or the connection drops.
@@ -218,5 +220,12 @@ pub async fn hand_over(at: &Path, lane: Lane, mut from: impl AsyncRead + Unpin, 
         tokio::io::copy(&mut read, &mut to).await?;
         to.flush().await
     };
-    tokio::try_join!(up, down).map(|_| ())
+    tokio::pin!(up, down);
+    tokio::select! {
+        sent = &mut up => {
+            sent?;
+            down.await
+        }
+        heard = &mut down => heard,
+    }
 }
