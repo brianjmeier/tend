@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tend_sdk::wire::{CheckId, Condition, Done, IdError};
-use tend_sdk::{Answer, BoxFuture, Brief, Cx, Hand, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Tool, ToolId, Toolset, Verdict, Work};
+use tend_sdk::{Answer, BoxFuture, Brief, Cx, Hand, Refusal, RefusalKind, RoleName, Schema, SessionId, SessionRef, Settle, Tool, ToolId, Toolset, Work};
 
 const REVIEWERS: RoleName = RoleName::from_static("safety-reviewer");
 const ASK_BRIAN: &str = "Ask Brian in this session.";
@@ -43,33 +43,26 @@ pub struct VerdictBody {
     pub brian: Option<Heard>,
 }
 
-/// Settles `check` with the caller's hand as `by`. An allow on Brian's word cites it by session id;
-/// an allow resting on Brian's word that was not heard is a refusal; a refusal after asking names
-/// the session asked, by id.
+/// Settles `check` by the caller's hand, which the host stamps as `by`. An allow on Brian's word
+/// cites it by session id; an allow resting on Brian's word that was not heard is a refusal; a
+/// refusal after asking names the session asked, by id.
 pub async fn verdict(cx: &Cx, check: &CheckId, v: VerdictBody) -> Answer {
-    let by = cx.caller().who.clone();
     let reason = v.reason.trim().to_owned();
     let settled = match (v.allow, &v.brian) {
         _ if reason.is_empty() => return Answer::Refused(refusal(RefusalKind::Invalid, "a verdict says why: give a reason")),
-        (true, None) => Verdict::Allow { reason, by: by.clone() },
-        (true, Some(Heard::Said { session, quote })) => {
-            Verdict::Allow { reason: format!("{reason}. Brian, in words to {session}: “{quote}”"), by: by.clone() }
-        }
+        (true, None) => Settle::Allow { reason },
+        (true, Some(Heard::Said { session, quote })) => Settle::Allow { reason: format!("{reason}. Brian, in words to {session}: “{quote}”") },
         (true, Some(Heard::NotSaid { session })) => {
-            Verdict::Refuse { reason: format!("Asked the Safety reviewer of {session}: Brian did not say so there. {ASK_BRIAN}"), by: by.clone() }
+            Settle::Refuse { reason: format!("Asked the Safety reviewer of {session}: Brian did not say so there. {ASK_BRIAN}") }
         }
-        (true, Some(Heard::Unanswered { session })) => {
-            Verdict::Refuse { reason: format!("The Safety reviewer of {session} has not answered. {ASK_BRIAN}"), by: by.clone() }
-        }
-        (false, Some(heard)) if !reason.contains(heard.session().as_str()) => {
-            Verdict::Refuse { reason: format!("{reason} (asked {})", heard.session()), by: by.clone() }
-        }
-        (false, _) => Verdict::Refuse { reason, by: by.clone() },
+        (true, Some(Heard::Unanswered { session })) => Settle::Refuse { reason: format!("The Safety reviewer of {session} has not answered. {ASK_BRIAN}") },
+        (false, Some(heard)) if !reason.contains(heard.session().as_str()) => Settle::Refuse { reason: format!("{reason} (asked {})", heard.session()) },
+        (false, _) => Settle::Refuse { reason },
     };
-    let allowed = matches!(settled, Verdict::Allow { .. });
+    let allowed = matches!(settled, Settle::Allow { .. });
     match cx.verdict(check, settled).await {
         Answer::Done(done) => {
-            let done = done.with("allow", allowed).with("by", serde_json::to_value(&by).unwrap_or(Value::Null));
+            let done = done.with("allow", allowed).with("by", serde_json::to_value(&cx.caller().who).unwrap_or(Value::Null));
             Answer::Done(match &v.brian {
                 Some(Heard::Said { session, quote }) if allowed => done.with("brianSaid", json!({ "session": session.as_str(), "quote": quote })),
                 _ => done,
@@ -161,8 +154,12 @@ async fn ask(cx: &Cx, board: &Shared, input: Value) -> Result<Answer, Refusal> {
     if about == asker {
         return Err(refusal(RefusalKind::Invalid, "ask about another session: this one is your own"));
     }
-    let Some(garden) = cx.roster().find(&SessionRef::from(&about)).map(|entry| entry.garden.clone()) else {
-        return Err(refusal(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {about} is on the roster")));
+    let roster = cx.roster();
+    let Some(garden) = roster.entries.iter().find(|entry| entry.id == about).map(|entry| entry.garden.clone()) else {
+        return Err(match roster.find(&SessionRef::from(&about)) {
+            Some(labelled) => refusal(RefusalKind::Invalid, format!("{about} is a label: name the session by its id, {}", labelled.id)),
+            None => refusal(RefusalKind::Unknown { closest: Vec::new() }, format!("no session {about} is on the roster")),
+        });
     };
     let question = format!("q-{}", cx.world().ids.mint());
     {
