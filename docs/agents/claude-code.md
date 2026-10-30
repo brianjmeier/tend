@@ -123,6 +123,21 @@ The conversation's Provider menu lists Claude Code in one of two states:
   at every revive. The launch sets no `CLAUDE_CONFIG_DIR` of Tend's own: the
   child inherits the session's captured environment and keeps the home it
   names.
+- **An added account's home.** An account Tend added runs with
+  `CLAUDE_CONFIG_DIR` at its own folder. Every launch links into it
+  everything in `~/.claude` (CLAUDE.md, settings.json, agents, skills,
+  commands, hooks, plugins, memory, output-styles, and any entry added later)
+  except what is the account's own: its sign-in (`.credentials.json`,
+  `.oauth_refresh*`, `.claude.json`) and its usage and session state
+  (`projects`, `sessions`, `session-env`, `shell-snapshots`, `statsig`,
+  `todos`, `policy-limits*`, `remote-settings*`, `telemetry`, `backups`,
+  `.last-cleanup`, `cache`, `stats-cache.json`, `mcp-needs-auth-cache.json`,
+  `daemon*`). The account's `.claude.json` keeps its own `oauthAccount` and
+  project state, and each launch merges the user MCP servers from
+  `~/.claude.json`'s `mcpServers` into it, the primary's winning by name.
+  Anything of the account's own in a shared slot is renamed
+  `<entry>.set-aside-<ms>`, never deleted. An adopted account runs in
+  `~/.claude` itself, so nothing is linked or merged.
 - **Identity.** The program's `system/init` line names its session id and
   working directory; Tend keeps them as the record's `resume` and hands them
   back at every revive, so a Claude Code conversation is revived whole after

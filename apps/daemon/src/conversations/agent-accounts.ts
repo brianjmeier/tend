@@ -1,7 +1,7 @@
 import type { ChildProcess } from "./child"
 
 import type { Dirent } from "node:fs"
-import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises"
+import { lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 
 import { messageOf, speakably } from "../../../../packages/protocol/src/errors"
@@ -16,6 +16,7 @@ import {
   type AccountProgramId,
   type CredentialAvailability,
   type HomeAccounts,
+  type MergedFromPrimary,
   type ProgramAccounts,
 } from "../../../../packages/tend/src/program-accounts"
 import type { DaemonScope } from "../runtime/daemon-runtime"
@@ -82,7 +83,7 @@ export type AgentAccounts = {
   revision(): number
   schedule(program: string, name: string, availability: readonly CredentialAvailability[]): Promise<AccountRow>
   availabilityOf(program: string, account: string | undefined): readonly CredentialAvailability[]
-  overlayOf(program: string, account?: string): AccountOverlay
+  overlayOf(program: string, account?: string): Promise<AccountOverlay>
   wornAccountOf(program: string, account: string | undefined): string | undefined
   sharesThreads(program: string): boolean
   markExhausted(program: string, account: string | undefined, exhaustion: Exhaustion): Promise<void>
@@ -276,10 +277,40 @@ const entriesIn = async (path: string, isWanted: (entry: Dirent) => boolean): Pr
 
 const namesIn = (path: string): Promise<readonly string[]> => entriesIn(path, (entry) => entry.isDirectory())
 
+const isNamedBy = (entry: string, names: readonly string[]): boolean =>
+  names.some((name) => name.endsWith("*") ? entry.startsWith(name.slice(0, -1)) : entry === name)
+
 const sharedEntriesOf = async (kind: HomeAccounts, primary: string): Promise<readonly string[]> => {
   const shared = kind.sharedWithPrimary
   if ("entries" in shared) return shared.entries
-  return (await entriesIn(primary, () => true)).filter((entry) => !shared.allExcept.includes(entry))
+  return (await entriesIn(primary, () => true)).filter((entry) => !isNamedBy(entry, shared.allExcept))
+}
+
+const primaryStateFileOf = (kind: HomeAccounts, file: string, environment: Readonly<Record<string, string | undefined>>): string => {
+  const explicit = environment[kind.homeVariable]
+  if (explicit !== undefined && isAbsolute(explicit)) return join(explicit, file)
+  const home = environment.HOME
+  if (home !== undefined && isAbsolute(home)) return join(home, file)
+  return speakably(`${kind.label}'s primary ${file} is not set: the environment carries neither an absolute ${kind.homeVariable} nor HOME.`)
+}
+
+const readJsonObject = async (path: string): Promise<Record<string, unknown> | undefined> => {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path, "utf8"))
+    return isRecord(parsed) ? parsed : speakably(`${path} does not hold a JSON object.`)
+  } catch (error) {
+    if (isMissing(error)) return undefined
+    throw error
+  }
+}
+
+const linkTargetOf = async (path: string): Promise<string | undefined> => {
+  try {
+    return await readlink(path)
+  } catch (error) {
+    if (isMissing(error) || (error as NodeJS.ErrnoException).code === "EINVAL") return undefined
+    throw error
+  }
 }
 
 const exists = async (path: string): Promise<boolean> => {
@@ -447,10 +478,35 @@ export const openAgentAccounts = async (options: {
     return entry === undefined ? row : { ...row, exhausted: { window: entry.window, until: entry.until, ...limitWordsOf(entry) } }
   }
 
-  const createShadowHome = async (kind: HomeAccounts, home: string): Promise<void> => {
-    if ("entries" in kind.sharedWithPrimary && kind.sharedWithPrimary.entries.length === 0) return
-    const primary = primaryHomeOf(kind, environment())
-    for (const entry of await sharedEntriesOf(kind, primary)) await symlink(join(primary, entry), join(home, entry))
+  const linkShared = async (home: string, target: string, entry: string): Promise<void> => {
+    const path = join(home, entry)
+    const linked = await linkTargetOf(path)
+    if (linked === target) return
+    if (linked !== undefined) await rm(path)
+    else if (await exists(path)) await rename(path, join(home, `${entry}.set-aside-${options.clock.now()}`))
+    await symlink(target, path)
+  }
+
+  const mergeFromPrimary = async (kind: HomeAccounts, home: string, merged: MergedFromPrimary): Promise<void> => {
+    const primary = await readJsonObject(primaryStateFileOf(kind, merged.file, environment()))
+    const values = primary?.[merged.key]
+    if (!isRecord(values)) return
+    const path = join(home, merged.file)
+    const own = await readJsonObject(path) ?? {}
+    const ownValues = isRecord(own[merged.key]) ? own[merged.key] as Record<string, unknown> : {}
+    await options.writeRegistry(path, JSON.stringify({ ...own, [merged.key]: { ...ownValues, ...values } }, null, 2))
+  }
+
+  const homeQueues = new Map<string, Promise<void>>()
+  const reconcileHome = (kind: HomeAccounts, home: string): Promise<void> => {
+    const work = async (): Promise<void> => {
+      const primary = primaryHomeOf(kind, environment())
+      for (const entry of await sharedEntriesOf(kind, primary)) await linkShared(home, join(primary, entry), entry)
+      if (kind.mergedFromPrimary !== null) await mergeFromPrimary(kind, home, kind.mergedFromPrimary)
+    }
+    const result = (homeQueues.get(home) ?? Promise.resolve()).then(work, work)
+    homeQueues.set(home, result.then(() => undefined, () => undefined))
+    return result
   }
 
   const list = async (): Promise<readonly AccountRow[]> => {
@@ -476,7 +532,7 @@ export const openAgentAccounts = async (options: {
       home = homeOf(kind, name)
       await rm(home, { recursive: true, force: true })
       await mkdir(home, { recursive: true, mode: 0o700 })
-      await createShadowHome(kind, home)
+      await reconcileHome(kind, home)
     }
     try {
       await commit({ accounts: [...accounts, { program: kind.program, name, addedAt: now().toISOString(), availability: [], adopted: false }] })
@@ -532,7 +588,7 @@ export const openAgentAccounts = async (options: {
     return accounts.find((record) => record.program === kind.program && !isSignedOut(kind.program, record.name, at))?.name
   }
 
-  const overlayOf = (program: string, account?: string): AccountOverlay => {
+  const overlayOf = async (program: string, account?: string): Promise<AccountOverlay> => {
     const kind = accountsOf(program, account)
     if (kind.kind === "tag") {
       if (isOwnChoice(account)) return EMPTY_OVERLAY
@@ -541,6 +597,7 @@ export const openAgentAccounts = async (options: {
     }
     const worn = wornAccountOf(program, account) ?? speakably(noAccountWords(kind))
     expectRecord(kind, worn)
+    if (!isAdopted(kind, worn)) await reconcileHome(kind, homeOf(kind, worn))
     return homeEnvOf(kind, worn)
   }
 

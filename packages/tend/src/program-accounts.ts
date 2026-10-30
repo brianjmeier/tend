@@ -22,8 +22,15 @@ export type HeldElsewhereMarker = { readonly file: string; readonly key: string 
 export type Subscription = { readonly account: string; readonly provider: string; readonly label: string }
 
 /** What an account home links from the program's primary home: the named
- *  entries, or every entry but the named ones. */
+ *  entries, or every entry but the named ones; a name ending in `*` names
+ *  every entry it begins. */
 export type SharedWithPrimary = { readonly entries: readonly string[] } | { readonly allExcept: readonly string[] }
+
+/** A key of the program's primary state file merged into the account's own
+ *  on every launch, the primary's values winning. The primary's file lives
+ *  in the primary home when the home variable names it, and in HOME
+ *  otherwise. */
+export type MergedFromPrimary = { readonly file: string; readonly key: string }
 
 export type HomeAccounts = {
   readonly kind: "home"
@@ -36,6 +43,7 @@ export type HomeAccounts = {
   readonly credentialFile: string
   readonly heldElsewhere?: HeldElsewhereMarker
   readonly sharedWithPrimary: SharedWithPrimary
+  readonly mergedFromPrimary: MergedFromPrimary | null
   readonly sharesThreads: boolean
   readonly primaryHomeUnder: string
   readonly status: readonly [string, ...string[]]
@@ -61,7 +69,14 @@ export const CLAUDE_CODE_ACCOUNTS: HomeAccounts = {
   isDeviceFlow: false,
   credentialFile: ".credentials.json",
   heldElsewhere: { file: ".claude.json", key: "oauthAccount" },
-  sharedWithPrimary: { entries: [] },
+  sharedWithPrimary: {
+    allExcept: [
+      ".credentials.json", ".claude.json", ".oauth_refresh*", "projects", "sessions", "session-env", "shell-snapshots",
+      "statsig", "todos", "policy-limits*", "remote-settings*", "telemetry", "backups", ".last-cleanup", "cache",
+      "stats-cache.json", "mcp-needs-auth-cache.json", "daemon*",
+    ],
+  },
+  mergedFromPrimary: { file: ".claude.json", key: "mcpServers" },
   sharesThreads: false,
   primaryHomeUnder: ".claude",
   status: ["claude", "auth", "status"],
@@ -78,6 +93,7 @@ export const CODEX_ACCOUNTS: HomeAccounts = {
   isDeviceFlow: true,
   credentialFile: "auth.json",
   sharedWithPrimary: { entries: ["sessions", "archived_sessions", "config.toml", "skills"] },
+  mergedFromPrimary: null,
   sharesThreads: true,
   primaryHomeUnder: ".codex",
   status: ["codex", "login", "status"],
@@ -98,6 +114,7 @@ export const PI_CHATGPT_ACCOUNTS: HomeAccounts = {
   isDeviceFlow: false,
   credentialFile: "auth.json",
   sharedWithPrimary: { allExcept: ["auth.json", "sessions"] },
+  mergedFromPrimary: null,
   sharesThreads: false,
   primaryHomeUnder: ".pi/agent",
   status: ["pi", "auth", "print-bearer-token", "--provider", "openai-codex"],

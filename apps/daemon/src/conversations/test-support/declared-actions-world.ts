@@ -29,7 +29,7 @@ const policyOf = (programs: readonly AgentProgram[]): ConversationPolicy => {
       clearExhausted: async () => {},
       exhaustedAt: (at) => marks.filter(mark => mark.until === null || Date.parse(mark.until) > at.getTime()),
       availabilityOf: () => [],
-      overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
+      overlayOf: async (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
       wornAccountOf: (_program, account) => account,
       has: () => true,
     },

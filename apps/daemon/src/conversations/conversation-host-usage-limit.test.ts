@@ -107,7 +107,7 @@ describe("a usage limit", () => {
         },
         exhaustedAt: (at) => marks.filter(mark => mark.until === null || Date.parse(mark.until) > at.getTime()),
         availabilityOf: () => availability,
-        overlayOf: (program, account) => {
+        overlayOf: async (program, account) => {
           if (missing.has(`${program}/${account}`)) throw new Error(`No ${program} account is named "${account}" on this machine.`)
           return { TEND_TEST_ACCOUNT: account ?? "own" }
         },

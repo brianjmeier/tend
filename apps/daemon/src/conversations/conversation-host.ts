@@ -911,12 +911,12 @@ const wearOf = (configured: ConversationConfigured): AgentWear => ({
 })
 
 export type AccountHomes = {
-  overlayOf(program: string, account?: string): Readonly<Record<string, string>>
+  overlayOf(program: string, account?: string): Promise<Readonly<Record<string, string>>>
   wornAccountOf(program: string, account: string | undefined): string | undefined
 }
 
 const NO_ACCOUNTS: AccountHomes = Object.freeze({
-  overlayOf: (_program: string, account?: string) =>
+  overlayOf: async (_program: string, account?: string) =>
     account === undefined ? {} : speakably(`This daemon keeps no agent accounts, so "${account}" cannot be worn.`),
   wornAccountOf: (_program: string, account: string | undefined) => account,
 })
@@ -1331,11 +1331,11 @@ export const createConversationHost = (options: {
       : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
   const accounts: AccountHomes = policy === undefined ? NO_ACCOUNTS : policy.accounts
 
-  const accountBaseOf = (
+  const accountBaseOf = async (
     inherited: Readonly<Record<string, string>>,
     program: string,
     configured: ConversationConfigured | undefined,
-  ): Readonly<Record<string, string>> => Object.freeze({ ...inherited, ...accounts.overlayOf(program, configured?.account) })
+  ): Promise<Readonly<Record<string, string>>> => Object.freeze({ ...inherited, ...await accounts.overlayOf(program, configured?.account) })
 
   const namedAccountOf = (program: string, account: string | undefined): string | undefined =>
     isHomeProgram(program) ? accounts.wornAccountOf(program, account) ?? account : account
@@ -2456,7 +2456,7 @@ export const createConversationHost = (options: {
       const programSkills = await writeSkills(stateDir, input.program.skills)
       const ownSkills = await writeSkills(stateDir, ownSources)
       const skills = launchSkillsOf(stateDir, programSkills, ownSkills)
-      const base = accountBaseOf(inherited, input.program.id, configured)
+      const base = await accountBaseOf(inherited, input.program.id, configured)
       const environment = authoredOver(base, authoredEnv)
       const launch = launchOf(input.program, { newId: randomId, stateDir, files: prepared.files, environment, wear: wearOf(configured), ...(skills === undefined ? {} : { skills }) })
       await requireInstalled(input.program, launch.executable, lookupPathOf(authoredEnv, launch.env, base), actualCwd)
@@ -2767,7 +2767,7 @@ export const createConversationHost = (options: {
       if (stateDir === undefined) {
         speakably(`The conversation "${id}" has no state directory to resume.`)
       }
-      const base = accountBaseOf(inherited, program.id, run.configured)
+      const base = await accountBaseOf(inherited, program.id, run.configured)
       const pinned = await prepareReviveSkills(skillStateDir(stateDir), run.skills, launch.skills, program.skills)
       const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files, syncOwnerDirectory)
       const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
@@ -2841,7 +2841,7 @@ export const createConversationHost = (options: {
     const manifest = await prepareReviveFiles(conversationsDirectory, id, run.files, program.files, syncOwnerDirectory)
     migrated = { ...migrated, skills: pinned.program, ...(manifest === undefined ? {} : { files: manifest }) }
     const skills = launchSkillsOf(stateDir, pinned.program, pinned.conversation)
-    const base = accountBaseOf(inherited, program.id, run.configured)
+    const base = await accountBaseOf(inherited, program.id, run.configured)
     const derived = launchOf(program, { newId: randomId,
       stateDir,
       files: launchFilePaths(conversationsDirectory, id, manifest),
@@ -4248,7 +4248,7 @@ export const createConversationHost = (options: {
       const isStandingAccount = account === standingAccount
       const isWearing = Object.keys(wear).length > 0
       if (isSameProgram && isStandingAccount && !isWearing && !keepsProgram) return false
-      const base = accountBaseOf(inherited, program.id, launchConfigured)
+      const base = await accountBaseOf(inherited, program.id, launchConfigured)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
       const source = options?.source !== undefined && options.source.id === found.session.run.program ? options.source : undefined
@@ -5425,7 +5425,7 @@ export const createConversationHost = (options: {
     await mkdir(stateDir, { recursive: true, mode: 0o700 })
     try {
       const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files, syncOwnerDirectory)
-      const base = accountBaseOf(launchEnvironment.variables(), program.id, configured)
+      const base = await accountBaseOf(launchEnvironment.variables(), program.id, configured)
       const launch = launchOf(program, { newId: randomId, stateDir, files: prepared.files, environment: authoredOver(base, undefined), wear: wearOf(configured) })
       const entry = await standUpChild({
         sessionId: id, epoch: 1, token: mintToken(), draft: "", transport,

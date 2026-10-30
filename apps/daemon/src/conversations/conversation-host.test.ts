@@ -1986,7 +1986,7 @@ describe("configured agent launch storage", () => {
     const launches: ChildSpawn[] = []
     const commands: Array<{ wear: unknown; home: string | undefined }> = []
     const accounts = {
-      overlayOf: (program: string, account?: string): Record<string, string> =>
+      overlayOf: async (program: string, account?: string): Promise<Record<string, string>> =>
         account === undefined ? {} : { ACCOUNT_HOME: `/accounts/${program}/${account}`, SHARED: "account" },
     }
     const policy: ConversationPolicy = {
@@ -2030,7 +2030,7 @@ describe("configured agent launch storage", () => {
     const launches: ChildSpawn[] = []
     const policy: ConversationPolicy = {
       accounts: {
-        overlayOf: (_program: string, account?: string): Record<string, string> => account === undefined || account === "own" ? {} : { LITELLM_KEY_TAG: account },
+        overlayOf: async (_program: string, account?: string): Promise<Record<string, string>> => account === undefined || account === "own" ? {} : { LITELLM_KEY_TAG: account },
         markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true, wornAccountOf: (_program: string, account: string | undefined) => account,
       },
       programOf: (_stationId, programId) => programId === fakeProgram.id ? fakeProgram : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
@@ -2079,7 +2079,7 @@ describe("configured agent launch storage", () => {
       },
     }
     const policy: ConversationPolicy = {
-      accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true, wornAccountOf: (_program: string, account: string | undefined) => account },
+      accounts: { overlayOf: async () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [], availabilityOf: () => [], has: () => true, wornAccountOf: (_program: string, account: string | undefined) => account },
       programOf: (_stationId, programId) => programId === program.id ? program : undefined, modelGate: () => undefined, fenceOf: () => ALLOW_EVERYTHING,
       strategies: () => [],
       signedOut: async () => {},

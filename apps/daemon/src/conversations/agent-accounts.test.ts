@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { chmod, mkdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdir, readdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -214,24 +214,24 @@ describe("the env overlay", () => {
     await accounts.add("claude-code", "work")
     await accounts.add("codex", "work")
 
-    expect(accounts.overlayOf("claude-code")).toEqual({ CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "work") })
-    expect(accounts.overlayOf("codex", "own")).toEqual({ CODEX_HOME: join(stateDirectory, "accounts", "codex", "work") })
-    expect(accounts.overlayOf("pi", "own")).toEqual({})
-    expect(accounts.overlayOf("pi")).toEqual({})
-    expect(accounts.overlayOf("claude-code", "work")).toEqual({
+    expect(await accounts.overlayOf("claude-code")).toEqual({ CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "work") })
+    expect(await accounts.overlayOf("codex", "own")).toEqual({ CODEX_HOME: join(stateDirectory, "accounts", "codex", "work") })
+    expect(await accounts.overlayOf("pi", "own")).toEqual({})
+    expect(await accounts.overlayOf("pi")).toEqual({})
+    expect(await accounts.overlayOf("claude-code", "work")).toEqual({
       CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "work"),
     })
-    expect(accounts.overlayOf("codex", "work")).toEqual({
+    expect(await accounts.overlayOf("codex", "work")).toEqual({
       CODEX_HOME: join(stateDirectory, "accounts", "codex", "work"),
     })
-    expect(() => accounts.overlayOf("codex", "missing")).toThrow("No Codex account is named")
+    await expect(accounts.overlayOf("codex", "missing")).rejects.toThrow("No Codex account is named")
   })
 
   test("with no added account, a Claude Code choice naming none refuses and points to Settings", async () => {
     const accounts = await open()
 
-    expect(() => accounts.overlayOf("claude-code")).toThrow("add a Claude Code account in Settings › Accounts")
-    expect(() => accounts.overlayOf("claude-code", "own")).toThrow("add a Claude Code account in Settings › Accounts")
+    await expect(accounts.overlayOf("claude-code")).rejects.toThrow("add a Claude Code account in Settings › Accounts")
+    await expect(accounts.overlayOf("claude-code", "own")).rejects.toThrow("add a Claude Code account in Settings › Accounts")
     expect(accounts.wornAccountOf("claude-code", undefined)).toBeUndefined()
     expect(accounts.has("claude-code", undefined)).toBe(false)
     expect(accounts.has("pi", undefined)).toBe(true)
@@ -246,7 +246,7 @@ describe("the env overlay", () => {
     expect(accounts.wornAccountOf("claude-code", "own")).toBe("spare")
     expect(accounts.wornAccountOf("claude-code", "work")).toBe("work")
     expect(accounts.wornAccountOf("pi", "own")).toBe("own")
-    expect(accounts.overlayOf("claude-code")).toEqual({ CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "spare") })
+    expect(await accounts.overlayOf("claude-code")).toEqual({ CLAUDE_CONFIG_DIR: join(stateDirectory, "accounts", "claude-code", "spare") })
   })
 
   test("a Claude account is signed in once its home holds credentials, and unknown when only the Keychain could", async () => {
@@ -268,8 +268,8 @@ describe("a Pi key tag", () => {
     const accounts = await open()
     await accounts.add("pi", "tend-prs")
 
-    expect(accounts.overlayOf("pi", "tend-prs")).toEqual({ LITELLM_KEY_TAG: "tend-prs" })
-    expect(accounts.overlayOf("pi")).toEqual({})
+    expect(await accounts.overlayOf("pi", "tend-prs")).toEqual({ LITELLM_KEY_TAG: "tend-prs" })
+    expect(await accounts.overlayOf("pi")).toEqual({})
     expect((await accounts.list()).filter((row) => row.program === "pi")).toEqual([
       { program: "pi", name: "own", state: "own", availability: [] },
       { program: "pi", name: "tend-prs", state: "tag", availability: [] },
@@ -277,14 +277,14 @@ describe("a Pi key tag", () => {
     expect(await Bun.file(join(stateDirectory, "accounts", "pi", "tend-prs")).exists()).toBe(false)
     expect(accounts.sharesThreads("pi")).toBe(false)
     await expect(accounts.beginSignIn("pi", "tend-prs")).rejects.toThrow("needs no sign-in")
-    expect(() => accounts.overlayOf("pi", "missing")).toThrow("No Pi key tag is named")
+    await expect(accounts.overlayOf("pi", "missing")).rejects.toThrow("No Pi key tag is named")
   })
 
   test("survives a restart and is gone once removed", async () => {
     const first = await open()
     await first.add("pi", "tend-base")
     const reopened = await open()
-    expect(reopened.overlayOf("pi", "tend-base")).toEqual({ LITELLM_KEY_TAG: "tend-base" })
+    expect(await reopened.overlayOf("pi", "tend-base")).toEqual({ LITELLM_KEY_TAG: "tend-base" })
 
     await reopened.remove("pi", "tend-base")
 
@@ -317,9 +317,9 @@ describe("a Pi subscription home", () => {
       { program: "pi", name: "automations", state: "tag", availability: [] },
       { program: "pi", name: "chatgpt", state: "signed-out", availability: [] },
     ])
-    expect(accounts.overlayOf("pi", "automations")).toEqual({ LITELLM_KEY_TAG: "automations" })
-    expect(accounts.overlayOf("pi", "chatgpt")).toEqual({ PI_CODING_AGENT_DIR: piHome() })
-    expect(accounts.overlayOf("pi")).toEqual({})
+    expect(await accounts.overlayOf("pi", "automations")).toEqual({ LITELLM_KEY_TAG: "automations" })
+    expect(await accounts.overlayOf("pi", "chatgpt")).toEqual({ PI_CODING_AGENT_DIR: piHome() })
+    expect(await accounts.overlayOf("pi")).toEqual({})
     expect(accounts.has("pi", undefined)).toBe(true)
   })
 
@@ -426,6 +426,99 @@ describe("the Codex shadow home", () => {
     expect(await readFile(join(primaryCodexHome, "sessions", "rollout.jsonl"), "utf8")).toBe("{}\n")
     expect(await Bun.file(join(stateDirectory, "accounts", "codex", "work", "auth.json")).exists()).toBe(false)
     expect((await accounts.list()).map((row) => `${row.program}/${row.name}`)).toEqual(["pi/own"])
+  })
+})
+
+describe("a Claude Code account home", () => {
+  const primaryClaude = (): string => join(root, "home", ".claude")
+  const primaryState = (): string => join(root, "home", ".claude.json")
+  const workHome = (): string => join(stateDirectory, "accounts", "claude-code", "work")
+  const SHARED = ["CLAUDE.md", "settings.json", "agents", "skills", "commands", "hooks"]
+
+  beforeEach(async () => {
+    for (const folder of ["agents", "skills/linear", "commands", "hooks", "projects", "statsig"]) await mkdir(join(primaryClaude(), folder), { recursive: true })
+    await writeFile(join(primaryClaude(), "CLAUDE.md"), "# Brian\n")
+    await writeFile(join(primaryClaude(), "settings.json"), "{}\n")
+    await writeFile(join(primaryClaude(), ".credentials.json"), "{\"primary\":true}\n")
+    await writeFile(join(primaryClaude(), "policy-limits.json"), "{}\n")
+    await writeFile(primaryState(), JSON.stringify({ oauthAccount: { email: "primary@x" }, mcpServers: { moneta: { url: "m" }, posthog: { url: "p" } } }))
+  })
+
+  test("launching on an added account shares Brian's instructions, settings, agents, skills, commands and hooks", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+
+    expect(await accounts.overlayOf("claude-code", "work")).toEqual({ CLAUDE_CONFIG_DIR: workHome() })
+
+    for (const entry of SHARED) expect(await readlink(join(workHome(), entry))).toBe(join(primaryClaude(), entry))
+    expect(await readFile(join(workHome(), "CLAUDE.md"), "utf8")).toBe("# Brian\n")
+    for (const own of [".credentials.json", "projects", "statsig", "policy-limits.json"]) expect(await Bun.file(join(workHome(), own)).exists()).toBe(false)
+  })
+
+  test("keeps the account's own credentials and sign-in, and merges the primary's user MCP servers into its state", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await writeFile(join(workHome(), ".credentials.json"), "{\"work\":true}\n")
+    await writeFile(join(workHome(), ".claude.json"), JSON.stringify({ oauthAccount: { email: "work@x" }, projects: { "/repo": { trusted: true } }, mcpServers: { moneta: { url: "old" }, own: { url: "o" } } }))
+
+    await accounts.overlayOf("claude-code", "work")
+
+    expect(await readFile(join(workHome(), ".credentials.json"), "utf8")).toBe("{\"work\":true}\n")
+    const state = JSON.parse(await readFile(join(workHome(), ".claude.json"), "utf8"))
+    expect(state.oauthAccount).toEqual({ email: "work@x" })
+    expect(state.projects).toEqual({ "/repo": { trusted: true } })
+    expect(state.mcpServers).toEqual({ moneta: { url: "m" }, posthog: { url: "p" }, own: { url: "o" } })
+    expect(JSON.parse(await readFile(primaryState(), "utf8")).oauthAccount).toEqual({ email: "primary@x" })
+  })
+
+  test("an account with no state yet gets the primary's MCP servers and no sign-in of the primary's", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+
+    await accounts.overlayOf("claude-code", "work")
+
+    expect(JSON.parse(await readFile(join(workHome(), ".claude.json"), "utf8"))).toEqual({ mcpServers: { moneta: { url: "m" }, posthog: { url: "p" } } })
+  })
+
+  test("an entry added to the primary home later appears in the account on its next launch", async () => {
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    await accounts.overlayOf("claude-code", "work")
+    await mkdir(join(primaryClaude(), "output-styles"))
+
+    await accounts.overlayOf("claude-code", "work")
+
+    expect(await readlink(join(workHome(), "output-styles"))).toBe(join(primaryClaude(), "output-styles"))
+  })
+
+  test("an account folder made before sharing is fixed on its next launch: its empty skills and its own plugins are set aside, not deleted", async () => {
+    await mkdir(join(primaryClaude(), "plugins"))
+    const accounts = await open()
+    await accounts.add("claude-code", "work")
+    for (const entry of [...SHARED, "plugins"]) await rm(join(workHome(), entry), { recursive: true })
+    await mkdir(join(workHome(), "skills"))
+    await mkdir(join(workHome(), "plugins"))
+    await writeFile(join(workHome(), "plugins", "installed.json"), "{}\n")
+
+    await accounts.overlayOf("claude-code", "work")
+
+    for (const entry of [...SHARED, "plugins"]) expect(await readlink(join(workHome(), entry))).toBe(join(primaryClaude(), entry))
+    const asides = (await readdir(workHome())).filter((entry) => entry.includes(".set-aside-")).sort()
+    expect(asides.map((entry) => entry.split(".set-aside-")[0])).toEqual(["plugins", "skills"])
+    const pluginsAside = asides.find((entry) => entry.startsWith("plugins"))!
+    expect(await readFile(join(workHome(), pluginsAside, "installed.json"), "utf8")).toBe("{}\n")
+  })
+
+  test("an adopted account runs in the primary home and nothing in it changes", async () => {
+    await installFake("claude", "#!/bin/sh\nexit 0\n")
+    const accounts = await open({ statusRun: async () => ({ exitCode: 0, stdout: JSON.stringify({ loggedIn: true, email: "brian@theoai.ai" }), stderr: "" }) })
+    await accounts.list()
+    const before = await readFile(primaryState(), "utf8")
+
+    expect(await accounts.overlayOf("claude-code", "brian@theoai.ai")).toEqual({})
+
+    expect(await readFile(primaryState(), "utf8")).toBe(before)
+    expect((await readdir(primaryClaude())).some((entry) => entry.includes(".set-aside-"))).toBe(false)
   })
 })
 
@@ -977,8 +1070,8 @@ describe("adopting the machine's signed-in default home", () => {
     expect((await accounts.list()).map((row) => `${row.program}/${row.name}`)).toEqual(["claude-code/brian@theoai.ai", "pi/own"])
     expect(accounts.wornAccountOf("claude-code", undefined)).toBe("brian@theoai.ai")
     expect(accounts.wornAccountOf("claude-code", "own")).toBe("brian@theoai.ai")
-    expect(accounts.overlayOf("claude-code")).toEqual({})
-    expect(accounts.overlayOf("claude-code", "brian@theoai.ai")).toEqual({})
+    expect(await accounts.overlayOf("claude-code")).toEqual({})
+    expect(await accounts.overlayOf("claude-code", "brian@theoai.ai")).toEqual({})
     expect(homes.every((home) => home === undefined)).toBe(true)
 
     const reopened = await open({ statusRun: async () => { throw new Error("not asked") } })
@@ -1000,7 +1093,7 @@ describe("adopting the machine's signed-in default home", () => {
     const accounts = await open({ statusRun: async (argv) => argv[1] === "login" ? { exitCode: 0, stdout: "Logged in using ChatGPT\n", stderr: "" } : SIGNED_OUT_STATUS })
 
     expect((await accounts.list()).filter((row) => row.program === "codex").map((row) => row.name)).toEqual(["default"])
-    expect(accounts.overlayOf("codex")).toEqual({})
+    expect(await accounts.overlayOf("codex")).toEqual({})
   })
 
   test("a signed-out default home adopts nothing, and once an account is added a signed-in default home is not adopted either", async () => {
@@ -1010,7 +1103,7 @@ describe("adopting the machine's signed-in default home", () => {
     const accounts = await open({ statusRun })
 
     expect((await accounts.list()).filter((row) => row.program === "claude-code")).toEqual([])
-    expect(() => accounts.overlayOf("claude-code")).toThrow("add a Claude Code account in Settings › Accounts")
+    await expect(accounts.overlayOf("claude-code")).rejects.toThrow("add a Claude Code account in Settings › Accounts")
 
     await accounts.add("claude-code", "work")
     defaultStatus = signedInAs("brian@theoai.ai")
