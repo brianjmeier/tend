@@ -340,14 +340,24 @@ async fn tends_tools_under_this_launchs_server_are_tool_items_and_a_server_merel
     assert!(matches!(kinds.as_slice(), [ItemKind::Command { .. }]), "{kinds:?}");
 }
 
-// D5 may stop a turn whose `result` Claude Code already sent but D5 has not read yet: its events wait
-// in the port's channel while D5 awaits the stop inline. No turn runs, so the stop answers at once;
-// one that waits on an answer the program never sends holds the conversation for D5's whole grace.
+/// Lets the port's own reader take what the program said, with nobody reading its events.
+async fn let_the_port_read() {
+    for _ in 0..SPINS {
+        tokio::task::yield_now().await;
+    }
+}
+
+// D5 may stop a turn whose `result` the port has read but D5 has not: its events wait in the port's
+// channel while D5 awaits the stop inline. No turn runs, so the stop answers at once; one that waits
+// on an answer the program never sends holds the conversation for D5's whole grace. Changed after
+// reading P2: the stop now comes once the port's reader has the line; a stop polled before that
+// sends its interrupt, which Claude Code answers.
 #[tokio::test]
 async fn a_stop_just_after_claude_codes_turn_ended_answers_nothing_running_before_its_end_is_read() {
     let (_fw, _program, mut running, mut wire) = launched().await;
     mid_turn(&mut *running, &mut wire).await;
     wire.say(&result()).await;
+    let_the_port_read().await;
     assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
     assert_eq!(wire.sent().await, Vec::<String>::new());
     assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));

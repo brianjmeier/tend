@@ -258,15 +258,25 @@ async fn a_prompt_pi_refuses_for_a_reason_of_its_own_is_refused_in_its_words() {
     assert!(matches!(settled(&mut prompt).await, Some(Err(DeliveryFault::Refused(why))) if why.contains("No model selected")));
 }
 
-// D5 may stop a turn whose end Pi already sent but D5 has not read yet: its events wait in the port's
+/// Lets the port's own reader take what the program said, with nobody reading its events.
+async fn let_the_port_read() {
+    for _ in 0..SPINS {
+        tokio::task::yield_now().await;
+    }
+}
+
+// D5 may stop a turn whose end the port has read but D5 has not: its events wait in the port's
 // channel while D5 awaits the stop inline. No turn runs, so the stop answers at once; one that waits
-// on an answer the program never sends holds the conversation for D5's whole grace.
+// on an answer the program never sends holds the conversation for D5's whole grace. Changed after
+// reading P1: the stop now comes once the port's reader has the lines; a stop polled before that
+// sends its abort, which Pi answers.
 #[tokio::test]
 async fn a_stop_just_after_pis_turn_ended_answers_nothing_running_before_its_end_is_read() {
     let (_fw, _program, mut running, mut wire) = launched().await;
     mid_turn(&mut *running, &mut wire).await;
     wire.say(r#"{"type":"agent_end","messages":[]}"#).await;
     wire.say(r#"{"type":"agent_settled","aborted":false}"#).await;
+    let_the_port_read().await;
     assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
     assert_eq!(wire.sent().await, Vec::<serde_json::Value>::new());
     assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));

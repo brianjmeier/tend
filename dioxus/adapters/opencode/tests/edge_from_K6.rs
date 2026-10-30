@@ -212,15 +212,24 @@ async fn opencodes_events_open_with_launched_end_with_its_exit_and_words_after_a
     assert_eq!(settled(&mut running.deliver(Delivery::prompt("hello"))).await, Some(Err(DeliveryFault::Gone)));
 }
 
-// D5 may stop a turn whose end OpenCode already sent (its `session/prompt` answered) but D5 has not
-// read yet: its events wait in the port's channel while D5 awaits the stop inline. No turn runs, so
-// the stop answers at once; one that waits on that answer again holds the conversation for D5's whole
-// grace.
+/// Lets the port's own reader take what the program said, with nobody reading its events.
+async fn let_the_port_read() {
+    for _ in 0..SPINS {
+        tokio::task::yield_now().await;
+    }
+}
+
+// D5 may stop a turn whose end (its `session/prompt` answered) the port has read but D5 has not: its
+// events wait in the port's channel while D5 awaits the stop inline. No turn runs, so the stop
+// answers at once; one that waits on that answer again holds the conversation for D5's whole grace.
+// Changed after reading P4: the stop now comes once the port's reader has the line; a stop polled
+// before that sends its cancel and takes the prompt's answer as its own.
 #[tokio::test]
 async fn a_stop_just_after_opencodes_turn_ended_answers_nothing_running_before_its_end_is_read() {
     let (_fw, _program, mut running, mut wire) = launched().await;
     let prompt = mid_turn(&mut *running, &mut wire).await;
     wire.answer(&prompt, json!({ "stopReason": "end_turn" })).await;
+    let_the_port_read().await;
     assert_eq!(settled(&mut running.stop()).await, Some(Interrupt::NothingRunning));
     assert_eq!(wire.sent().await, Vec::<Value>::new());
     assert!(events(&mut *running).await.contains(&ProgramEvent::TurnEnded));
