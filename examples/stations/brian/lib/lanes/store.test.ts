@@ -474,7 +474,57 @@ describe("one subject's failure stays with that subject", () => {
       await store.tick()
     }
     expect(briefed()).toBeLessThanOrEqual(2)
-    expect(setup.handedOn()).toEqual([expect.stringMatching(/^one worker:fix after 1: worker received the brief but never reported; it may lack the [a-z]+ actions$/)])
+    expect(setup.handedOn()).toEqual(["one worker:fix after 1: worker received the brief but never reported: its turn ended without a report"])
+  })
+
+  test("a worker missing from the live listing is unknown, not quit: two ticks without it count no failure", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const { store } = await start(setup)
+    setup.setRoster([session("worker")])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one").sessions.fix).toMatchObject({ running: true, seenLive: true })
+    setup.setRoster([])
+    for (let pass = 1; pass <= 2; pass += 1) {
+      await store.refresh()
+      await store.tick()
+    }
+    expect(store.memoryOf("one").failures).toEqual({})
+    expect(setup.handedOn()).toEqual([])
+  })
+
+  test("a worker seen gone without a report is a quit, and the give-up names that its session ended", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const { store } = await start(setup)
+    for (let pass = 1; pass <= 4; pass += 1) {
+      setup.setRoster([{ ...session("worker"), running: false, alive: false, offBoard: true }])
+      await store.refresh()
+      await store.tick()
+      setup.setRoster([session("worker")])
+      await store.refresh()
+      await store.tick()
+    }
+    expect(store.memoryOf("one").failures.fix).toMatchObject({ why: "quit without reporting", count: 2 })
+    expect(setup.handedOn()).toEqual(["one worker:fix after 1: worker received the brief but never reported: its session ended without a report"])
+  })
+
+  test("a report filed after a never-reported give-up at the same head is accepted and settles the lane", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const { store, assignment } = await start(setup)
+    for (let pass = 1; pass <= 4; pass += 1) {
+      setup.setRoster([{ ...session("worker"), running: false, alive: false, offBoard: true }])
+      await store.refresh()
+      await store.tick()
+      setup.setRoster([session("worker")])
+      await store.refresh()
+      await store.tick()
+    }
+    expect(hasGivenUp(store.memoryOf("one"), "head-a")).toBe(true)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "late")
+    await store.tick()
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(store.memoryOf("one").handled.fix).toBe("head-a")
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("completed")
   })
 
   test("a worker that gives up in the same pass another step fails on its subject is still handed on", async () => {
@@ -1404,11 +1454,11 @@ describe("lane runtime commits and assignments", () => {
     expect(store.memoryOf("one").failures).toEqual({})
   })
 
-  test("a worker that leaves the roster without a word still counts as a failure", async () => {
+  test("a worker seen gone from the roster without a word still counts as a failure", async () => {
     const setup = fixture(defaultAccounting, true)
     const { store } = await start(setup)
     await store.refresh()
-    setup.setRoster([])
+    setup.setRoster([{ ...session("worker"), running: false, alive: false, offBoard: true }])
     await store.refresh()
     await store.tick()
     expect(store.memoryOf("one")).toMatchObject({ failures: { fix: { at: "head-a", count: 1, why: "quit without reporting" } } })

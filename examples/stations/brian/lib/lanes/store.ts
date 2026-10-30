@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, reviveAssignment, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution, type Staleness } from "./bridge"
 import { emptyLedger, generationOf, onRoute, reopen, type Assignment, type Ledger, type Location } from "../rules-engine"
-import { ledgerIdentityOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { ledgerIdentityOf, isUnobserved, unreportedSeenOf, STALLED_WITHOUT_A_WORD, workerDiedWords, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasLaneGivenUp, heard, heardBy, isBusy, isAbandoned, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectId, manualEffectKey, presses, refused, remember, sessionsOf, troubled, aged, givenUpAt, isStuck, isHeldForConfiguration, isNeverReported, isWaitingOut, routedTrouble, troubleOf, unstarted, untroubled, without, type Failure, type Trouble, type TroubleKind, type TroubleSeen, type UncertainEffect as UncertainClaim, type EffectIntent, type HeldBinding, type Key, type LastAssignment, type LedgerRecord, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import type { Conditions } from "./parking"
 import { reasonsOf, stops } from "../rules-engine/rules"
@@ -310,7 +310,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const givenUpTroubleOf = (memory: Memory<D, L, C>, lane: L, failure: Failure, session: Session | null): TroubleSeen<L> => {
     if (failure.by === "station") return { kind: "report", lane, why: failure.why, retryable: false }
-    if (session !== null && isNeverReported(memory, failure)) return { kind: "worker", lane, why: `${session.id} received the brief but never reported; it may lack the ${spec.ledger.station} actions`, retryable: false }
+    if (session !== null && isNeverReported(memory, failure)) return { kind: "worker", lane, why: `${session.id} received the brief but never reported: ${unreportedSeenOf(session, failure)}`, retryable: false }
     const times = failure.count === 1 ? "once" : `${failure.count} times`
     return { kind: "worker", lane, why: `its worker failed ${times}: ${failure.why}`, retryable: false }
   }
@@ -343,7 +343,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         const failed = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
         const held = previous.heldBindings[lane]?.assignmentId === assignmentId || (binding !== undefined && binding.assignmentId === assignmentId && (binding.phase === "ready" || binding.phase === "drafted"))
         if (failed !== undefined && !held && (hasLaneGivenUp(memory, outcome.stamp, lane) || outcome.session === null)) {
-          const isQuietGiveUp = outcome.session !== null && outcome.why === NOTHING_CHANGED && hasLaneGivenUp(memory, outcome.stamp, lane)
+          const failure = memory.failures[lane]
+          const isQuietGiveUp = outcome.session !== null && failure !== undefined && isNeverReported(memory, failure) && hasLaneGivenUp(memory, outcome.stamp, lane)
           engine = abandonAssignment(engine, failed, isQuietGiveUp ? "given-up" : "closed")
           if (memory.reserved[lane] === assignmentId) memory = { ...memory, reserved: without(memory.reserved, lane) }
         } else if (failed !== undefined && !held) {
@@ -456,7 +457,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
   const isStaleRoster = (current: StoreState<S, D, L, W, K, C>, observedAt: number) => observedAt < current.rosterObservedAt
   const tookRoster = (roster: Session[], quits: { key: K; lane: L; stopped: Stopped }[]) => {
-    onRoster = new Set(roster.map((session) => session.id))
+    onRoster = new Set(roster.filter((session) => session.offBoard !== true).map((session) => session.id))
     for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
   }
   let isRosterAhead = false
@@ -723,6 +724,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (isStrike && state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
     if (isStrike) { await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), why: kept?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
     if (hasEndedByItself(ended)) { await settleEnded(key, lane, ended); return }
+    if (keeps && isUnobserved(ended)) { await update(key, (current) => endedTurn(current, lane, ended)); return }
     if (state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
     await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), error: ended.error ?? null }, lane)
   })

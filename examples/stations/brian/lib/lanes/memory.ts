@@ -222,6 +222,12 @@ export const wokenAt = (session: Session, progress: string): Session => {
   const { reportedFailure: _, ...rest } = session
   return { ...rest, progress }
 }
+export const isUnobserved = (session: Session): boolean =>
+  session.offBoard === true && session.alive !== false && session.turnEnd === undefined && session.error === undefined
+export const unreportedSeenOf = (session: Session, failure: Failure): string => {
+  if (session.seenLive !== true) return "its session was never seen running"
+  return failure.why === NOTHING_CHANGED ? "its turn ended without a report" : "its session ended without a report"
+}
 export const isStoppedByPerson = (session: Session): boolean => session.turnEnd?.kind === "interrupted" && session.turnEnd.by === "person"
 export const hasMovedNothing = (session: Session, progress: string): boolean => session.progress === progress
 

@@ -1,8 +1,12 @@
 
 import { currentSession, sessionsOf, type Memory, type Session } from "./memory"
 
-const liveOf = (session: Session, roster: readonly Session[]): Session | undefined =>
-  roster.find((live) => live.id === session.id) ?? roster.find((live) => session.handle !== undefined && live.handle === session.handle)
+const onBoardOf = (roster: readonly Session[]): Session[] => roster.filter((live) => live.offBoard !== true)
+const isSeenGone = (session: Session, roster: readonly Session[]): boolean => roster.some((live) => live.id === session.id && live.offBoard === true && live.alive === false)
+const liveOf = (session: Session, listed: readonly Session[]): Session | undefined => {
+  const roster = onBoardOf(listed)
+  return roster.find((live) => live.id === session.id) ?? roster.find((live) => session.handle !== undefined && live.handle === session.handle)
+}
 
 const hasNewInput = (session: Session, live: Session) => live.inputRevision !== undefined && live.inputRevision > (session.inputRevision ?? -1)
 
@@ -18,7 +22,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
   const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
     const live = liveOf(session, roster)
     const { cardRefused: _card, ...withoutCard } = session
-    if (live === undefined) return keeps ? [[lane, { ...withoutCard, running: false, offBoard: true }]] : []
+    if (live === undefined) return keeps ? [[lane, { ...withoutCard, running: false, offBoard: true, ...(isSeenGone(session, roster) ? { alive: false } : {}) }]] : []
     const binding = bindings[lane]
     if (binding !== undefined && binding.sessionId === session.id && live.id !== session.id) bindings[lane] = { ...binding, sessionId: live.id }
     const held = heldBindings[lane]
@@ -58,8 +62,9 @@ const lanesStopped = <D, L extends string, C extends string>(before: Memory<D, L
 const lanesVanished = <D, L extends string, C extends string>(before: Memory<D, L, C>, synced: Memory<D, L, C>, isOwned: (lane: L) => boolean): [L, Session][] =>
   sessionsOf(before).flatMap(([lane, session]): [L, Session][] => {
     if (!isOwned(lane) || session.seenLive !== true || session.running !== true || session.reported === true) return []
-    const still = sessionsOf(synced).some(([keptLane, kept]) => keptLane === lane && kept.id === session.id && kept.offBoard !== true)
-    return still ? [] : [[lane, { ...session, running: false, offBoard: true }]]
+    const kept = synced.sessions[lane]
+    if (kept !== undefined && kept.id === session.id && kept.offBoard !== true) return []
+    return [[lane, kept !== undefined && kept.id === session.id ? kept : { ...session, running: false, offBoard: true }]]
   })
 
 export const quitsSince = <D, L extends string, C extends string>(before: Memory<D, L, C> | undefined, synced: Memory<D, L, C>, isOwned: (lane: L) => boolean): [L, Session][] =>

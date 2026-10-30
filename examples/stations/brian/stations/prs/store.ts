@@ -1280,9 +1280,10 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not hand #${n}'s lease back from its finished fixer: ${messageOf(error)}.` }) }
     }
   }
+  const listedOf = (roster: readonly Session[]): Session[] => roster.filter((session) => session.offBoard !== true)
   const retireFinishedFixers = async () => {
     if (finishedFixers.size === 0) return
-    const live = await io.roster()
+    const live = listedOf(await io.roster())
     let attempts = 0
     let isDaemonSlow = false
     for (const [id, { n, session }] of finishedFixers) {
@@ -1674,7 +1675,7 @@ export const makeStore = (unguarded: Io, initial: Partial<StoreState> = {}) => {
       const claims = [...core.read().memories].flatMap(([n, memory]) => handoffClaimsOf(memory).map((claim) => ({ n, claim })))
       if (spent.length > 0) await changeDepartures((next) => { for (const n of spent) next.delete(n) })
       if (waiting.length === 0 && claims.length === 0) return
-      const live = await io.roster()
+      const live = listedOf(await io.roster())
       await closeHandoffs(live)
       for (const { n, fixer } of waiting) {
         const standing = core.memoryOf(n).sessions.fix

@@ -61,7 +61,10 @@ export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number
 };
 
 const isWorking = (state: WorkerSummary["state"]) => state === "running" || state === "pending";
-const isGone = (state: WorkerSummary["state"]) => state === "archived" || state === "departed";
+type LiveSession = StationProps["sessions"][number];
+const isTurnUnended = (live: LiveSession | undefined) =>
+	live !== undefined && live.alive && live.conversation !== undefined && live.conversation.turnEnd === undefined &&
+	live.conversation.status !== "exited" && live.conversation.status !== "failed";
 
 export const writePrsFile = async (path: string, text: string): Promise<void> => {
 	const dir = dirname(path);
@@ -447,13 +450,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const at = sessionsById.get(id)?.lastActiveAt;
 				return at === undefined ? undefined : Date.parse(at);
 			});
-			return projection.workers.flatMap((worker) => {
-				if (worker.sessionId === null || isGone(worker.state)) return [];
+			return projection.workers.flatMap((worker): Session[] => {
+				if (worker.sessionId === null || worker.state === "departed") return [];
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
+				if (worker.state === "archived") return [{ id: worker.sessionId, running: false, alive: false, offBoard: true, heldBy: null, checkout: "", startedAt, lastActiveAt: startedAt }];
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
 				const heldBy = held.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(refusedCards.has(worker.sessionId) ? { cardRefused: refusedCards.get(worker.sessionId) } : {}), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : waitingOf(live.alive, live.conversation.waitingForAgent)), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || isTurnUnended(live) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(refusedCards.has(worker.sessionId) ? { cardRefused: refusedCards.get(worker.sessionId) } : {}), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : waitingOf(live.alive, live.conversation.waitingForAgent)), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
 			});
 		},
 		workers: {

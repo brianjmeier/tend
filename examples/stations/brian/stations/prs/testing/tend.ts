@@ -747,7 +747,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         return "deleted"
       },
     },
-    roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id) && !unlisted.has(session.id)),
+    roster: async () => [
+      ...[...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id) && !unlisted.has(session.id)),
+      ...[...shelved].map((id): Session => ({ id, running: false, alive: false, offBoard: true, heldBy: null, checkout: "", startedAt: nowMs, lastActiveAt: nowMs })),
+    ],
     workers: {
       findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel, checkout }) => {
         const create = async () => {

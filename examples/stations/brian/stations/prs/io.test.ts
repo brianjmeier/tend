@@ -209,6 +209,38 @@ test("the PR watchdog receives admitted input revisions and the person's last pr
 	}
 });
 
+test("a PR worker Tend lists alive whose first turn has not ended reads as running even while its roster state lags, as across a daemon restart", async () => {
+	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
+	const delegation = { reconcile: async () => ({ workers: ["sess-briefed", "sess-done", "sess-dead"].map((sessionId) => ({ slot: sessionId, sessionId, role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: sessionId, depth: 0, goal: "Fix PR #4146", state: "returned", createdAt: "2026-10-30T00:44:40.000Z" })) }) } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	const ctx = { sessions: [
+		{ id: "sess-briefed", alive: true, lastActiveAt: "2026-10-30T00:44:40.000Z", conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } },
+		{ id: "sess-done", alive: true, lastActiveAt: "2026-10-30T00:44:40.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, turnEnd: { kind: "ended" } } },
+		{ id: "sess-dead", alive: false, lastActiveAt: "2026-10-30T00:44:40.000Z", conversation: { program: "pi", status: "exited", revision: 9, epoch: 1, pendingRequests: 0 } },
+	] } as unknown as StationProps;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-restart-"));
+	try {
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-30T00:50:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		expect((await io.roster()).map(({ id, running }) => ({ id, running }))).toEqual([{ id: "sess-briefed", running: true }, { id: "sess-done", running: false }, { id: "sess-dead", running: false }]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
+test("a PR worker the roster archived reaches the lanes as seen gone, and one missing from Tend's listing does not reach them at all", async () => {
+	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
+	const delegation = { reconcile: async () => ({ workers: [{ id: "sess-archived", state: "archived" }, { id: "sess-departed", state: "departed" }].map(({ id, state }) => ({ slot: id, sessionId: id, role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: id, depth: 0, goal: "Review PR #3883", state, createdAt: "2026-10-30T00:40:32.000Z" })) }) } as unknown as WorkerDelegation;
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, workingHours: ALWAYS_WORKING, reviewWindowHours: 24, statePath: "/state/prs.json" };
+	const ctx = { sessions: [] } as unknown as StationProps;
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-gone-"));
+	try {
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-30T00:50:00Z"), pause: () => new Promise(() => {}), githubLine: () => null, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, stationId: "prs", workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); }, cheapOf: () => { throw new Error("no cheap model here"); }, leadMail: async () => { throw new Error("no lead here"); }, leases: memoryLeases(), checkoutExists: async () => true });
+		expect(await io.roster()).toMatchObject([{ id: "sess-archived", running: false, alive: false, offBoard: true }]);
+	} finally {
+		await rmdir(dir);
+	}
+});
+
 test("a PR worker whose program waits for memory is carried to the lanes as waiting for memory", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-memory", role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: "worker", depth: 0, goal: "Fix PR #3662", state: "idle", createdAt: "2026-10-08T16:00:00.000Z" }] }) } as unknown as WorkerDelegation;
