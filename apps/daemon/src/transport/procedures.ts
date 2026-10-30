@@ -98,6 +98,7 @@ import type { Clock } from "../../../../packages/protocol/src/clock"
 import type { SavedCodeRunInput } from "../../../../packages/tend/src/saved-code"
 import { createCodeRun } from "../sessions/code-run"
 import type { ReportInput, ReportListInput, StationHealth, UpdateRequestInput } from "../../../../packages/tend/src/index"
+import { isIdPrefix } from "../state/session-reference"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -107,8 +108,11 @@ type ReviewedReach =
 const NO_REVIEWED_GRANT: ReviewedReach = { kind: "none" }
 const WITHHELD: ReviewedReach = { kind: "withholds" }
 
+const namesResource = (target: string, resource: string): boolean =>
+  resource === target || (isIdPrefix(target) && resource.startsWith(target))
+
 const reviewedReachOf = (grants: readonly GrantScope[], target: string): ReviewedReach => {
-  const covering = grants.filter((grant) => grant.review !== undefined && grant.resources.includes(target))
+  const covering = grants.filter((grant) => grant.review !== undefined && grant.resources.some((resource) => namesResource(target, resource)))
   const sending = covering.find((grant) => grant.operations.includes("sessions.send"))
   if (sending !== undefined) return { kind: "covers", for: sending.for }
   return covering.length === 0 ? NO_REVIEWED_GRANT : WITHHELD

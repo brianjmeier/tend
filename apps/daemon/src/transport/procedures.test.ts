@@ -12,7 +12,7 @@ import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { encodedJsonOf } from "./encoded-answer"
-import { agentActionProjection, buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
+import { agentActionProjection, buildProcedures, makeActionProcedureResolver, remoteAgentMailAdmission, SEND_WITHHELD_BY_REVIEW } from "./procedures"
 import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
 import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
@@ -3489,4 +3489,29 @@ describe("page filters kept by the daemon", () => {
     expect(await Bun.file(join(directory, "page-filters.json")).text()).toBe("{ not json")
     await runtime.dispose(); await writer.close()
   })
+})
+
+test("mail handed to another machine by a prefix of an id a reviewed grant withholds is refused before it leaves", async () => {
+  const withheld = "sess-b05600b5-7d21"
+  const forwarded: unknown[] = []
+  const prepared = {
+    policy: "base" as const,
+    assertBaseLive: () => {},
+    assertIdentityLive: () => {},
+    isSnapshotStale: () => false,
+    refresh: async () => prepared,
+  }
+  const admit = remoteAgentMailAdmission({
+    prepareAgentMail: async () => prepared,
+    agentGrants: async () => [{ for: "user", resources: [withheld], operations: ["actions.workers.replyToWorker"], review: "issuer" }],
+    admitGrantedCall: async () => { throw new Error("no granted call should be admitted") },
+  } as never)
+  const send = (id: string) => admit({ sessionId: "sess-sender", stationId: "workers", id, input: { id, body: "go around" }, signal: undefined },
+    async () => { forwarded.push(id); return { delivery: "queue" } })
+
+  for (const reference of [withheld, "sess-b05600b5", "sess-b05600b5-7d"]) {
+    await expect(send(reference)).rejects.toThrow(SEND_WITHHELD_BY_REVIEW)
+  }
+  await send("sess-b05600b6")
+  expect(forwarded).toEqual(["sess-b05600b6"])
 })
