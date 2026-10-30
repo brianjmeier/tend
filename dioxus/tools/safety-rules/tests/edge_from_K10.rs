@@ -43,10 +43,10 @@ fn rules(file: Value) -> Rules {
 
 #[test]
 fn a_minted_command_is_judged_link_by_link_and_the_strictest_link_wins() {
-    let shared = rules(json!({ "bash": { "allow": ["git *", "ls*"], "deny": ["git push --force*"], "check": ["git push*"] } }));
+    let shared = rules(json!({ "bash": { "allow": ["git *", "ls*"], "deny": ["git reset --force*"], "check": ["git reset*"] } }));
 
     assert_eq!(classify(&command("git status"), &shared, None).tier, Tier::Allow);
-    assert_eq!(classify(&command("ls && git push --force origin main"), &shared, None).tier, Tier::Deny);
+    assert_eq!(classify(&command("ls && git reset --force origin main"), &shared, None).tier, Tier::Deny);
     assert_eq!(classify(&command("ls | curl https://x"), &shared, None).tier, Tier::Check);
 }
 
@@ -69,10 +69,10 @@ fn a_minted_tool_call_is_matched_whole_against_the_tend_rules_and_nothing_unmatc
 #[test]
 fn a_repository_narrowing_never_allows_even_when_it_lists_an_allow() {
     let shared = rules(json!({ "bash": { "allow": ["git *"] } }));
-    let narrow = Rules::narrowing(&json!({ "bash": { "allow": ["*"], "check": ["git push*"] } })).unwrap();
+    let narrow = Rules::narrowing(&json!({ "bash": { "allow": ["*"], "check": ["git reset*"] } })).unwrap();
 
     assert_eq!(classify(&command("curl https://x"), &shared, Some(&narrow)).tier, Tier::Check);
-    assert_eq!(classify(&command("git push origin main"), &shared, Some(&narrow)).tier, Tier::Check);
+    assert_eq!(classify(&command("git reset origin main"), &shared, Some(&narrow)).tier, Tier::Check);
     assert_eq!(classify(&command("git status"), &shared, Some(&narrow)).tier, Tier::Allow);
 }
 
