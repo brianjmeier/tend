@@ -380,4 +380,6 @@ pub enum TurnEvent {
     Stopped(Hand),
     /// The conversation a later launch continues, each time the program names it; the latest counts.
     Resumable(ResumeToken),
+    /// The model would not answer, each time the program reports it: what D6 marks and retries from.
+    ModelRefused(ModelRefusal),
 }

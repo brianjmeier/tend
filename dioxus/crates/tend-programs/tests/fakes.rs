@@ -402,12 +402,18 @@ async fn a_stop_through_turn_events_is_heard_as_stopped_by_the_hand_that_asked()
     assert_eq!(heard.next().await, Some((session, TurnEvent::Stopped(Hand::Tend))));
 }
 
-#[tokio::test]
-async fn a_subscriber_hears_the_conversation_a_turn_names_and_a_stalled_turn_working_again_in_order() {
+/// What a subscriber hears of `sent`, each sent for one session in order.
+async fn heard(sent: &[TurnEvent]) -> Vec<TurnEvent> {
     let events = FakeTurnEvents::default();
     let heard = events.subscribe();
     let session: SessionId = "s-1".parse().unwrap();
-    let sent = vec![
+    sent.iter().for_each(|event| events.send(session.clone(), event.clone()));
+    heard.take(sent.len()).map(|(_, event)| event).collect().await
+}
+
+#[tokio::test]
+async fn a_subscriber_hears_the_conversation_a_turn_names_and_a_stalled_turn_working_again_in_order() {
+    let sent = [
         TurnEvent::Resumable(ResumeToken("conversation-1".to_owned())),
         TurnEvent::Started,
         TurnEvent::Stalled { silent_for: Duration::from_mins(15) },
@@ -415,8 +421,18 @@ async fn a_subscriber_hears_the_conversation_a_turn_names_and_a_stalled_turn_wor
         TurnEvent::Ended,
     ];
 
-    sent.iter().for_each(|event| events.send(session.clone(), event.clone()));
+    assert_eq!(heard(&sent).await, sent);
+}
 
-    let got: Vec<TurnEvent> = heard.take(sent.len()).map(|(_, event)| event).collect().await;
-    assert_eq!(got, sent);
+// traces: C6 keep "D6 marks and retries from it"
+#[tokio::test]
+async fn a_subscriber_hears_each_model_refusal_a_turn_meets_with_what_its_provider_reported() {
+    let sent = [
+        TurnEvent::Started,
+        TurnEvent::ModelRefused(ModelRefusal::RateLimited { resets: Some(FakeWorld::START) }),
+        TurnEvent::ModelRefused(ModelRefusal::Spent { window: "five-hour".parse().unwrap(), resets: Some(FakeWorld::START) }),
+        TurnEvent::Ended,
+    ];
+
+    assert_eq!(heard(&sent).await, sent);
 }
