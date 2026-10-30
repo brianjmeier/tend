@@ -300,3 +300,22 @@ tool-databases --in-place`): 301 total, 266 caught, 28 unviable, 2 missed and 5 
   around `cx.ask`) and `overseer.raise_expired` (`raised:<ask>` around the note draw). S19 does the
   same in `watch` (`filed:<group>` around `hand_off`) and `installed` (`installed:<report>` around
   the mail). With two calls in flight, the same items can be asked, raised, filed or mailed twice.
+
+## Step 1: K10's D28 stretch and D3 push rule landed (2026-10-30, on origin/main b566dc73e)
+
+**Landed.** K10 at a0556837d (ac3968a32 D28's stretch, a0556837d D3's push rule) rebased onto main
+with no conflicts. `rust/w1/K10-land-1` already held the first landing attempt (a0ea88894), so this
+landing's branch is `rust/w1/K10-land-1-r2`. K13's (439781d38, caf6ff9f9) and K12's (ad454c080,
+a189e0455) edge tests and ledgers are cherry-picked, with no conflicts. C5's `Work.report`
+(b949a7a88) touches nothing here: no `Work` is built on K10's branch.
+
+**Wired.** Nothing new: D3 and D28 are R2's since K10's first landing; both changes sit behind
+their cards' interfaces.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1505 passed, 0 failed, 2 ignored, both
+named manual lanes), boundaries, leaks, scarf-diff origin/main and edge-tests origin/main pass.
+Traceability: D3 and D28 map every bullet (main's two K10 orphans are gone), and there are no strays.
+The workspace lists six orphans of other owners: P6 x2 (K7), P7 (K4), D10 x2 (K9), T5's stuck
+reason as data (K12). Acceptance (C9) on R2: 11 scenarios, `tracer` armed and passing, the other ten
+waiting on unwired modules. Mutants over the diff (`-p tend-runtime -p tend-gate --in-diff`): 14,
+6 caught, 6 unviable, 2 timeouts (`State::settle_late` emptied, and its `==` as `!=`), 0 missed.
