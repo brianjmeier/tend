@@ -1001,8 +1001,11 @@ station. `lib/pr-leases.ts` holds the tables, `leases.ts` the actions, and
   when a session is asking for it, so code grants it to the asker. The
   supervisor hears where a dropped lease went and why.
 - **Unpushed work.** A resting, returned or stopped holder whose checkout has
-  commits on the PR's branch not on origin keeps the lease (`lease-io.ts`
-  counts them with `git rev-list` in its checkout). Archive, hand-off, release
+  commits on the PR's branch not on the PR's head on GitHub keeps the lease
+  (`lease-io.ts` counts them with `git rev-list` against that head in its
+  checkout, fetching the head read-only when the checkout lacks it). A
+  checkout that is only behind holds nothing unpushed, and one git cannot
+  compare is never counted as unpushed; `leases` says which it is. Archive, hand-off, release
   and settle still move it. After 12 hours (`UNPUSHED_KEEP_MS`) its supervisor
   is asked once to keep it or let it go (`releaseLease`, which a supervisor
   may press for its stopped or resting Worker); with no supervisor the PRs

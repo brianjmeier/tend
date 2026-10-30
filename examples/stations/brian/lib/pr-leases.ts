@@ -77,14 +77,14 @@ export type LeasePr = { number: number; branch: string; base: string; head: stri
 export type IdleHolder = { session: SessionHolder; state: "resting" | "returned"; since: string; said: string | null; supervisor: SessionHolder | null };
 export type SupervisedHolder = { session: SessionHolder; supervisor: SessionHolder | null };
 export type ArchivedHolder = SupervisedHolder;
-export type Unpushed = { sessionId: string; branch: string; ahead: number };
+export type CheckoutGap = { sessionId: string; branch: string; ahead: number | null; behind: number | null };
 export type HolderLives = {
 	alive: readonly SessionHolder[];
 	exited: readonly SupervisedHolder[];
 	idle: readonly IdleHolder[];
 	archived: readonly ArchivedHolder[];
 	onBranches: readonly { session: SessionHolder; branch: string }[];
-	unpushed: readonly Unpushed[];
+	checkouts: readonly CheckoutGap[];
 };
 export const IDLE_WAKE_MS = 24 * 60 * 60_000;
 export const UNPUSHED_KEEP_MS = 12 * 60 * 60_000;
@@ -173,7 +173,7 @@ const dropReasonOf = (idle: IdleHolder | null, archived: ArchivedHolder | null, 
 };
 const commitsWords = (ahead: number) => (ahead === 1 ? "1 commit" : `${ahead} commits`);
 const keptWords = (pr: LeasePr, worker: SessionHolder, ahead: number, kept: Kept, letGo: string): string =>
-	`${worker.name} has not run since ${kept.since} and still holds #${pr.number}'s lease, with ${commitsWords(ahead)} on ${pr.branch} it has not pushed. Keep it, or let it go with ${letGo}. Keeping it needs nothing: until someone lets it go, only ${worker.name} pushes to ${pr.branch}.`;
+	`${worker.name} has not run since ${kept.since} and still holds #${pr.number}'s lease, with ${commitsWords(ahead)} on ${pr.branch} not on GitHub. Keep it, or let it go with ${letGo}. Keeping it needs nothing: until someone lets it go, only ${worker.name} pushes to ${pr.branch}.`;
 const isKeepAskDue = (kept: Kept, now: string): boolean => kept.asked === null && Date.parse(now) - Date.parse(kept.since) >= UNPUSHED_KEEP_MS;
 export type ForBrian = { requestId: string; body: string };
 
@@ -200,7 +200,7 @@ export const reconcileLeases = (facts: LeaseFacts): { book: LeaseBook; fed: Feed
 		const idle = holding?.kind === "session" ? idleOf(holding.id) : null;
 		const archived = holding?.kind === "session" ? (facts.archived.find((each) => each.session.id === holding.id) ?? null) : null;
 		const exited = holding?.kind === "session" ? (facts.exited.find((each) => each.session.id === holding.id) ?? null) : null;
-		const ahead = holding?.kind === "session" ? (facts.unpushed.find((each) => each.sessionId === holding.id && each.branch === pr.branch)?.ahead ?? 0) : 0;
+		const ahead = holding?.kind === "session" ? (facts.checkouts.find((each) => each.sessionId === holding.id && each.branch === pr.branch)?.ahead ?? 0) : 0;
 		const standing = holding?.kind === "session" && live(holding.id) !== null;
 		const holderFacts: HolderFacts = {
 			pr, lease, station, handedHolder, settledHolder, idle, archived, exited, ahead, standing,
@@ -289,8 +289,15 @@ export const withReleased = (book: LeaseBook, pr: number, sessionId: string, at:
 
 export const FREE_WORDS = "free: the next writer takes it";
 export type HolderState = "running" | "resting" | "returned" | "archived" | "stopped" | "station" | typeof FREE_WORDS;
-export type LeaseState = { state: HolderState; idleSince: string | null };
-const stateOfHolder = (holder: Holder | null, lives: HolderLives): LeaseState => {
+export type LeaseState = { state: HolderState; idleSince: string | null; checkout: string | null };
+const checkoutWords = (gap: CheckoutGap | undefined): string | null => {
+	if (gap === undefined) return null;
+	if (gap.ahead === null || gap.behind === null) return "its checkout could not be compared with GitHub";
+	if (gap.ahead > 0 && gap.behind > 0) return `${commitsWords(gap.ahead)} not on GitHub, and its checkout is ${gap.behind} behind`;
+	if (gap.ahead > 0) return `${commitsWords(gap.ahead)} not on GitHub`;
+	return `its checkout is ${gap.behind} behind`;
+};
+const holderStateOf = (holder: Holder | null, lives: HolderLives): Omit<LeaseState, "checkout"> => {
 	if (holder === null) return { state: FREE_WORDS, idleSince: null };
 	if (holder.kind === "station") return { state: "station", idleSince: null };
 	if (lives.archived.some((each) => each.session.id === holder.id)) return { state: "archived", idleSince: null };
@@ -298,8 +305,12 @@ const stateOfHolder = (holder: Holder | null, lives: HolderLives): LeaseState =>
 	if (idle !== undefined) return { state: idle.state, idleSince: idle.since };
 	return { state: lives.alive.some((each) => each.id === holder.id) ? "running" : "stopped", idleSince: null };
 };
+const stateOfLease = (lease: Lease, lives: HolderLives): LeaseState => ({
+	...holderStateOf(lease.holder, lives),
+	checkout: lease.holder?.kind === "session" ? checkoutWords(lives.checkouts.find((each) => each.sessionId === lease.holder!.id && each.branch === lease.branch)) : null,
+});
 export const leaseStatesOf = (book: LeaseBook, lives: HolderLives): Map<number, LeaseState> =>
-	new Map(book.leases.map((lease) => [lease.pr, stateOfHolder(lease.holder, lives)]));
+	new Map(book.leases.map((lease) => [lease.pr, stateOfLease(lease, lives)]));
 export const withPending = (book: LeaseBook, pr: number, pending: PendingWrite | null): LeaseBook => ({
 	version: 1,
 	leases: book.leases.map((lease) => (lease.pr === pr ? { ...lease, pending } : lease)),

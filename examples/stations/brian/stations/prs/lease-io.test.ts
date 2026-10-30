@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { leaseIoOf, type WorkerLife } from "./lease-io";
+import { checkoutGapVia, leaseIoOf, type LeaseGit, type WorkerLife } from "./lease-io";
 import { EXITED_GRACE_MS } from "./lib/session-life";
 import type { RosterEntry } from "./lib/roster-entry";
 
@@ -95,5 +99,77 @@ describe("whose state decides a holder's lease", () => {
 		const lives = await leases.sessions();
 		expect(lives.archived).toEqual([]);
 		expect(lives.alive.map((holder) => holder.id)).toEqual([HERON]);
+	});
+});
+
+describe("how far a holder's checkout is from the PR's head on GitHub", () => {
+	const roots: string[] = [];
+	afterAll(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
+	const run = (cwd: string, ...argv: string[]): string => {
+		const result = spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...argv], { cwd, encoding: "utf8" });
+		if (result.status !== 0) throw new Error(`git ${argv.join(" ")}: ${result.stderr}`);
+		return result.stdout.trim();
+	};
+	const commit = (cwd: string, message: string): string => {
+		run(cwd, "commit", "--allow-empty", "-q", "-m", message);
+		return run(cwd, "rev-parse", "HEAD");
+	};
+	const calls: (readonly string[])[] = [];
+	const git: LeaseGit = async (argv, cwd) => {
+		calls.push(argv);
+		const result = spawnSync("git", [...argv], { cwd, encoding: "utf8" });
+		return { exitCode: result.status ?? 1, stdout: result.stdout };
+	};
+	const BRANCH = "brian/the-6234";
+	const repos = () => {
+		const root = mkdtempSync(join(tmpdir(), "lease-gap-"));
+		roots.push(root);
+		const origin = join(root, "origin.git");
+		const holder = join(root, "holder");
+		const other = join(root, "other");
+		run(root, "init", "-q", "--bare", "-b", BRANCH, origin);
+		run(root, "clone", "-q", origin, holder);
+		run(holder, "checkout", "-q", "-b", BRANCH);
+		const base = commit(holder, "base");
+		run(holder, "push", "-q", "origin", BRANCH);
+		run(root, "clone", "-q", "-b", BRANCH, origin, other);
+		return { holder, other, base };
+	};
+	const pushedFrom = (cwd: string, message: string): string => {
+		const sha = commit(cwd, message);
+		run(cwd, "push", "-q", "origin", BRANCH);
+		return sha;
+	};
+	const gapOf = (holder: string, head: string) => checkoutGapVia(git, () => null)("sess-puffin", holder, BRANCH, head);
+
+	test("a checkout one commit behind the PR head, with stale tracking refs, has nothing unpushed", async () => {
+		const { holder, other, base } = repos();
+		pushedFrom(holder, "local");
+		run(holder, "update-ref", `refs/remotes/origin/${BRANCH}`, base);
+		run(other, "pull", "-q", "--ff-only");
+		const head = pushedFrom(other, "station rebased on top");
+		expect(await gapOf(holder, head)).toEqual({ ahead: 0, behind: 1 });
+	});
+
+	test("a checkout with one local commit not on the PR head is one ahead", async () => {
+		const { holder, base } = repos();
+		commit(holder, "not pushed");
+		expect(await gapOf(holder, base)).toEqual({ ahead: 1, behind: 0 });
+	});
+
+	test("a diverged checkout is ahead and behind at once", async () => {
+		const { holder, other } = repos();
+		commit(holder, "not pushed");
+		const head = pushedFrom(other, "pushed elsewhere");
+		expect(await gapOf(holder, head)).toEqual({ ahead: 1, behind: 1 });
+	});
+
+	test("a head missing from the checkout is fetched read-only, and when the fetch fails nothing counts as unpushed", async () => {
+		const { holder } = repos();
+		commit(holder, "not pushed");
+		calls.length = 0;
+		expect(await gapOf(holder, "f".repeat(40))).toEqual({ ahead: null, behind: null });
+		expect(calls).toContainEqual(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", "f".repeat(40)]);
+		expect(calls.some((argv) => argv[0] === "rev-list")).toBe(false);
 	});
 });

@@ -11,7 +11,7 @@ const PRS = { kind: "station", id: "prs" } as const;
 const PUFFIN = { kind: "session", id: "sess-puffin", name: "windy-puffin" } as const;
 
 const pr = (over: Partial<LeasePr> = {}): LeasePr => ({ number: 4058, branch: "brian/the-6234", base: "main", head: HEAD, isDraft: true, project: "document-identity", ...over });
-const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], unpushed: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
+const facts = (over: Partial<LeaseFacts> = {}): LeaseFacts => ({ now: AT, station: "prs", prs: [pr()], alive: [], exited: [], idle: [], archived: [], onBranches: [], checkouts: [], asked: [], handed: [], settled: [], pushes: [], book: EMPTY_BOOK, ...over });
 const held = (holder: LeaseBook["leases"][number]["holder"], over: Partial<LeaseBook["leases"][number]> = {}): LeaseBook => ({
 	version: 1,
 	leases: [{ pr: 4058, branch: "brian/the-6234", project: "document-identity", holder, since: AT, head: HEAD, headAt: AT, delegated: [], gates: [], rules: NO_RULES, pending: null, released: [], woke: null, kept: null, ...over }],
@@ -226,12 +226,12 @@ describe("a lease follows its holder's lifecycle", () => {
 
 	test("each lease names its holder's state and how long it has been idle", () => {
 		const book: LeaseBook = { version: 1, leases: [...held(PUFFIN).leases, ...held(LEAD, { pr: 4059 }).leases, ...held(PRS, { pr: 4060 }).leases, ...held(null, { pr: 4061 }).leases, ...held({ kind: "session", id: "sess-old", name: "old-owl" }, { pr: 4062 }).leases] };
-		const states = leaseStatesOf(book, { alive: [PUFFIN, LEAD], exited: [], onBranches: [], unpushed: [], idle: [resting()], archived: [{ session: { kind: "session", id: "sess-old", name: "old-owl" }, supervisor: null }] });
-		expect(states.get(4058)).toEqual({ state: "resting", idleSince: RESTED });
-		expect(states.get(4059)).toEqual({ state: "running", idleSince: null });
-		expect(states.get(4060)).toEqual({ state: "station", idleSince: null });
-		expect(states.get(4061)).toEqual({ state: "free: the next writer takes it", idleSince: null });
-		expect(states.get(4062)).toEqual({ state: "archived", idleSince: null });
+		const states = leaseStatesOf(book, { alive: [PUFFIN, LEAD], exited: [], onBranches: [], checkouts: [], idle: [resting()], archived: [{ session: { kind: "session", id: "sess-old", name: "old-owl" }, supervisor: null }] });
+		expect(states.get(4058)).toEqual({ state: "resting", idleSince: RESTED, checkout: null });
+		expect(states.get(4059)).toEqual({ state: "running", idleSince: null, checkout: null });
+		expect(states.get(4060)).toEqual({ state: "station", idleSince: null, checkout: null });
+		expect(states.get(4061)).toEqual({ state: "free: the next writer takes it", idleSince: null, checkout: null });
+		expect(states.get(4062)).toEqual({ state: "archived", idleSince: null, checkout: null });
 	});
 });
 
@@ -240,7 +240,7 @@ describe("a holder with unpushed work on the branch", () => {
 	const STOPPED = "2026-10-29T21:30:00.000Z";
 	const after = (ms: number) => new Date(Date.parse(STOPPED) + ms).toISOString();
 	const stopped = (ahead: number, supervisor: typeof LEAD | null = LEAD, over: Partial<LeaseFacts> = {}) =>
-		facts({ now: STOPPED, book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: supervisor === null ? [] : [supervisor], exited: [{ session: PUFFIN, supervisor }], unpushed: ahead === 0 ? [] : [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead }], ...over });
+		facts({ now: STOPPED, book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: supervisor === null ? [] : [supervisor], exited: [{ session: PUFFIN, supervisor }], checkouts: ahead === 0 ? [] : [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead, behind: 0 }], ...over });
 
 	test("keeps its lease when its session has stopped with commits it has not pushed", () => {
 		const { book, told } = reconcileLeases(stopped(3));
@@ -250,7 +250,7 @@ describe("a holder with unpushed work on the branch", () => {
 
 	test("keeps it while resting out of draft, too", () => {
 		const resting: IdleHolder = { session: PUFFIN, state: "resting", since: STOPPED, said: null, supervisor: LEAD };
-		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting], unpushed: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 2 }] })).book)).toEqual(PUFFIN);
+		expect(holderOf(reconcileLeases(facts({ book: held(PUFFIN), prs: [pr({ isDraft: false })], alive: [PUFFIN, LEAD], idle: [resting], checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 2, behind: 0 }] })).book)).toEqual(PUFFIN);
 	});
 
 	test("with nothing unpushed a stopped Worker's lease goes to the station, not its supervisor, and both hear where it went", () => {
@@ -270,7 +270,31 @@ describe("a holder with unpushed work on the branch", () => {
 	});
 
 	test("unpushed counts only on the PR's own branch", () => {
-		expect(holderOf(reconcileLeases(stopped(0, LEAD, { unpushed: [{ sessionId: PUFFIN.id, branch: "brian/other", ahead: 3 }] })).book)).toEqual(PRS);
+		expect(holderOf(reconcileLeases(stopped(0, LEAD, { checkouts: [{ sessionId: PUFFIN.id, branch: "brian/other", ahead: 3, behind: 0 }] })).book)).toEqual(PRS);
+	});
+
+	test("a stopped Worker whose checkout is only behind the PR head holds nothing unpushed: the station takes it with no keep ask", () => {
+		const behind = stopped(0, LEAD, { checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 0, behind: 1 }] });
+		const { book, told } = reconcileLeases(behind);
+		expect(holderOf(book)).toEqual(PRS);
+		expect(told.map((each) => each.body).join("\n")).not.toContain("not on GitHub");
+		expect(reconcileLeases({ ...behind, now: after(UNPUSHED_KEEP_MS + 60_000) }).told.map((each) => each.body).join("\n")).not.toContain("not on GitHub");
+	});
+
+	test("a checkout git could not compare with the PR head is never counted as unpushed", () => {
+		expect(holderOf(reconcileLeases(stopped(0, LEAD, { checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: null, behind: null }] })).book)).toEqual(PRS);
+	});
+
+	test("the keep ask names the commits not on GitHub", () => {
+		const first = reconcileLeases(stopped(1));
+		const asked = reconcileLeases(stopped(1, LEAD, { now: after(UNPUSHED_KEEP_MS + 60_000), book: first.book }));
+		expect(asked.told.map((each) => each.body)).toEqual([expect.stringContaining("with 1 commit on brian/the-6234 not on GitHub")]);
+	});
+
+	test("the lease read says how far the holder's checkout is from GitHub, ahead and behind apart", () => {
+		const gaps = [{ ahead: 1, behind: 0 }, { ahead: 0, behind: 2 }, { ahead: 1, behind: 1 }, { ahead: null, behind: null }];
+		const words = gaps.map((gap) => leaseStatesOf(held(PUFFIN), { alive: [], exited: [{ session: PUFFIN, supervisor: null }], onBranches: [], idle: [], archived: [], checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ...gap }] }).get(4058)!.checkout);
+		expect(words).toEqual(["1 commit not on GitHub", "its checkout is 2 behind", "1 commit not on GitHub, and its checkout is 1 behind", "its checkout could not be compared with GitHub"]);
 	});
 
 	test("a resting Worker out of draft frees its lease to the station rather than its supervisor", () => {
@@ -279,7 +303,7 @@ describe("a holder with unpushed work on the branch", () => {
 	});
 
 	test("archived with unpushed work, the lease still goes free, not to its supervisor", () => {
-		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }], unpushed: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 3 }] }));
+		const { book } = reconcileLeases(facts({ book: held(PUFFIN), alive: [LEAD], archived: [{ session: PUFFIN, supervisor: LEAD }], checkouts: [{ sessionId: PUFFIN.id, branch: "brian/the-6234", ahead: 3, behind: 0 }] }));
 		expect(holderOf(book)).toEqual(PRS);
 	});
 

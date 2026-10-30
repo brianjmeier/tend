@@ -529,8 +529,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     git: async (argv, cwd) => {
       gitCalls.push({ argv, cwd })
-      const branch = argv.find((arg) => arg.startsWith("refs/heads/"))?.slice("refs/heads/".length) ?? ""
-      return { exitCode: 0, stdout: `${unpushedIn.get(`${cwd}\0${branch}`) ?? 0}\n` }
+      if (argv[0] !== "rev-list") return { exitCode: 0, stdout: "" }
+      const branch = argv[2]?.startsWith("refs/heads/") === true ? argv[2].slice("refs/heads/".length) : null
+      return { exitCode: 0, stdout: `${branch === null ? 0 : (unpushedIn.get(`${cwd}\0${branch}`) ?? 0)}\n` }
     },
   })
   const io: Io = {

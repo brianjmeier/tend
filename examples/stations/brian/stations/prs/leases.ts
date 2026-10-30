@@ -377,7 +377,7 @@ export const leaseActions = (io: Io, isDraftOf: (pr: number) => boolean) => {
 			const projects = [...new Set(shown.map((lease) => lease.project))];
 			const fed = (await Promise.all(projects.map((project) => leases.feedOf(project)))).flat().filter((entry) => shown.some((lease) => lease.pr === entry.pr));
 			return {
-				leases: shown.map((lease) => ({ pr: lease.pr, branch: lease.branch, project: lease.project, holder: lease.holder === null ? null : holderName(lease.holder), holderState: states.get(lease.pr)!.state, idleSince: states.get(lease.pr)!.idleSince, since: lease.since, delegated: lease.delegated, gates: lease.gates })),
+				leases: shown.map((lease) => ({ pr: lease.pr, branch: lease.branch, project: lease.project, holder: lease.holder === null ? null : holderName(lease.holder), holderState: states.get(lease.pr)!.state, idleSince: states.get(lease.pr)!.idleSince, checkout: states.get(lease.pr)!.checkout, since: lease.since, delegated: lease.delegated, gates: lease.gates })),
 				writes: fed.slice(-READ_WRITES),
 			};
 		},

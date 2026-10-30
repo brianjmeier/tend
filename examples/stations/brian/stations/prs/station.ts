@@ -190,7 +190,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			await tend.sessions.send({ id: keeper.id, body, delivery: "queue", when: "now", requestId });
 			return keeper.id;
 		},
-		git: (argv, cwd) => profile.execution.commands(current().tend).run(["git", ...argv], { cwd, source: "prs.leases" }),
+		git: (argv, cwd, timeoutMs) => profile.execution.commands(current().tend).run(["git", ...argv], { cwd, source: "prs.leases", timeoutMs }),
 	});
 
 	let store: Store | null = null;

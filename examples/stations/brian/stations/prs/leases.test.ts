@@ -610,7 +610,7 @@ describe("a stopped Worker with unpushed work on its branch", () => {
 
 	test("its checkout's unpushed commits are counted through the git seam, in its own checkout", async () => {
 		const tend = await stopped(3, false);
-		expect(tend.leases.gitCalls()).toContainEqual({ argv: ["rev-list", "--count", `refs/heads/${BRANCH}`, "--not", "--remotes=origin"], cwd: "/clones/windy-puffin" });
+		expect(tend.leases.gitCalls()).toContainEqual({ argv: ["rev-list", "--count", `refs/heads/${BRANCH}`, "--not", expect.stringMatching(/^[0-9a-f]{40}$/)], cwd: "/clones/windy-puffin" });
 	});
 
 	test("with nothing unpushed and no supervisor the station takes the lease and may fix it, as before", async () => {
