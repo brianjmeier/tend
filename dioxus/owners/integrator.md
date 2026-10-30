@@ -339,3 +339,30 @@ as data (K12). Acceptance (C9) on R2: 11 scenarios, `tracer` armed and passing, 
 on unwired modules. Mutants (not required, P7 is size M) over the diff (`-p tend-ssh-iap --in-diff`):
 23, 14 caught, 5 unviable, 3 timeouts (`named`'s `+` as `-` or `*`, `line`'s `<` as `<=`), 1 missed:
 `SshConfig`'s `Debug` emptied to `Ok(())` passes, since the test only asserts the credential is absent.
+
+## Step 1: K9's D10 credential check and the vouched hand landed (2026-10-30, on origin/main 133fa82d6)
+
+**Landed.** K9 at 1d4e76212 (D10's `LinkCredential` for P7's check, `serve(ends, from, served)` as
+one authenticated link, `Link::request(by: &Hand, r)` sending only whether the person asked, and
+`Served::call(by: Hand, r)`) rebased onto main with no conflicts. `rust/w1/K9-land-1` holds the first
+landing (on main), so this landing's branch is `rust/w1/K9-land-1-r2`. K6's r2 edge tests and ledger
+(b1610d337, 490459309) were already on K9's branch. K4's r2 (fd0c9364d, 3e4a6806b) are cherry-picked:
+the ledger kept both sections; `tend-link/tests/edge_from_K4.rs` conflicted on its imports, and K4's
+five new tests were written on 1101eabf7, before K9's 1d4e76212 changed the signatures. They take the
+same signature-only change K9 gave K4's other tests there: `request(&Hand::Tend, ..)`, `Served::call`
+takes a `Hand`, and `Hands` records the `Hand` the verb got, `Hand::Machine("laptop")` where it named
+`laptop()`. No assertion's meaning changed; all 15 pass.
+
+**Wired (R2).** `far_ends` (`tend-daemon/src/main.rs`) mints a `LinkCredential` per start, in memory,
+and passes P7's `ends` `move |said| credential.proves(said)` in place of `|_| false` (the D10 and P7
+cards; K4's ledger asked for it). Still `shortcut:`: no near daemon learns the credential until D16
+starts this daemon over ssh and hands it over, so no far lane opens yet. `compose` serves the far end
+as the link from `home` and `far.rs` passes `_by` to no verb, both K9's shortcuts until D16 and D11.
+
+**Gates (whole workspace).** fmt, clippy -D warnings, test (1591 passed, 0 failed, 2 ignored, both
+named manual lanes), boundaries, leaks, scarf-diff origin/main and edge-tests origin/main pass.
+Traceability passes with no orphans and no strays: D10's two credential and hand bullets map (main's
+D10 orphans are gone), and T5's stuck-reason orphan is gone with K12's landing. Acceptance (C9) on R2:
+11 scenarios pass, `tracer` and `long_text_travels` armed, the other nine waiting on unwired modules.
+Mutants (not required, D10 is size M) over the diff (`-p tend-link --in-diff`): 11, 10 caught,
+1 unviable, 0 missed.
