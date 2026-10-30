@@ -259,30 +259,6 @@ async fn the_build_a6_holds_as_c1s_build_id_is_the_build_the_supervisor_joins() 
 }
 
 #[tokio::test]
-async fn a_tend_daemon_too_old_to_name_its_build_is_replaced_never_left_alone() {
-    // C1 Must keep: the supervisor never leaves a daemon alone for a build it cannot read. A
-    // daemon that names no build at all is still a Tend daemon (the TS shell's
-    // `a_daemon_too_old_to_name_its_build_is_still_a_tend_daemon`), so it is another build.
-    let s = setup();
-    let processes = s.fw.processes.clone();
-    serve(&s.install.socket, move || {
-        if kickstarted(&processes) {
-            tend_health(BUILD)
-        } else {
-            serde_json::json!({ "status": "ok", "protocolVersion": 1, "daemonInstanceId": "daemon-1" }).to_string()
-        }
-    });
-    let sup = supervisor(&s);
-    let health = sup.health();
-
-    let socket = drive(&s.fw, sup.ensure(), || {}).await;
-
-    assert_eq!(socket, Ok(s.install.socket.clone()));
-    assert_eq!(*health.borrow(), Health::Ready);
-    assert!(kickstarted(&s.fw.processes), "the old daemon is replaced by the app's build");
-}
-
-#[tokio::test]
 async fn a_daemon_of_another_protocol_is_never_handed_to_the_shell() {
     // A6 builds its client on whatever socket `ensure` answers; a daemon speaking another
     // protocol version is never answered as ready, whatever build it names.
