@@ -1,3 +1,4 @@
+import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 import { createHash } from "node:crypto"
 import { isAbsolute } from "node:path"
 import { Effect } from "effect"
@@ -450,6 +451,9 @@ export type AgentSessionVerbs = {
 export type AgentReach = Readonly<{ stationId: string; policy: SessionMailPolicy; grants: SessionGrant[] }>
 
 const CAPABILITY_OWNER_CHANGED = "The session capability owner changed during declaration."
+const DECLARATION_RETRY_FIRST_MS = 2_000
+const DECLARATION_RETRY_LONGEST_MS = 60_000
+const DECLARATION_RETRIES = 8
 
 export type HostingPort = {
   sessionCapabilityGeneration?(stationId: string): string | undefined
@@ -1264,7 +1268,7 @@ export const createSessionHost = (options: {
   const declarationFailureLine = (sessionId: string, caller: string, error: unknown): string | undefined => {
     const holder = holdingStationOf(writer.current(), sessionId)
     const issuer = holderFor(sessionId, caller)
-    if (holder === undefined || !isSessionInOtherStation(error)) return `[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`
+    if (holder === undefined || !isSessionInOtherStation(error)) return `[tend] the session "${sessionId}" in "${issuer}" lists none of its station's actions yet${pendingVersionWordsOf(issuer)}: its declaration is pending; Tend asks it again.`
     if (issuer === holder) return undefined
     return `[tend] the session "${sessionId}" calls with a credential for "${caller}", but it is registered in "${holder}" and never moved from "${caller}"; its Tend tools stay refused until it is restarted from "${holder}":`
   }
@@ -1297,6 +1301,7 @@ export const createSessionHost = (options: {
       const note = declarationFailures.get(key) ?? reportOnChange(report)
       declarationFailures.set(key, note)
       note.note(line, error)
+      askDeclarationAgain(sessionId)
       throw error
     }
   }
@@ -1498,6 +1503,33 @@ export const createSessionHost = (options: {
     return { verdict: "allowed", reason: UNGATED_PROGRAM, text: "", stopsTurn: false }
   }
 
+  const stationVersionOf = (stationId: string): string | undefined =>
+    writer.current().stations.find((station) => station.id === stationId)?.view?.fingerprint
+  const versionWordsOf = (stationId: string): string[] => {
+    const version = stationVersionOf(stationId)
+    return version === undefined ? [] : [`station version ${version}`]
+  }
+  const pendingVersionWordsOf = (stationId: string): string => versionWordsOf(stationId).map((words) => ` (${words})`).join("")
+  type DeclarationRetry = { readonly attempts: number; armed: unknown }
+  const declarationRetries = new Map<string, DeclarationRetry>()
+  const askDeclarationAgain = (sessionId: string): void => {
+    const standing = declarationRetries.get(sessionId)
+    const attempts = standing?.attempts ?? 0
+    if (standing?.armed !== undefined || attempts >= DECLARATION_RETRIES || !scope.accepting) return
+    const retry: DeclarationRetry = { attempts: attempts + 1, armed: undefined }
+    retry.armed = timers.setTimeout(() => {
+      retry.armed = undefined
+      askRelist(sessionId)
+    }, cappedExponentialDelay(attempts, DECLARATION_RETRY_FIRST_MS, 2, DECLARATION_RETRY_LONGEST_MS))
+    declarationRetries.set(sessionId, retry)
+  }
+  const settleDeclarationRetry = (sessionId: string): void => {
+    const standing = declarationRetries.get(sessionId)
+    if (standing?.armed !== undefined) timers.clearTimeout(standing.armed)
+    declarationRetries.delete(sessionId)
+  }
+  scope.own(() => { for (const sessionId of [...declarationRetries.keys()]) settleDeclarationRetry(sessionId) })
+
   type ToolListing = "listed" | "abandoned" | "bridge-closed"
   type ToolListingWaiter = { readonly token: string; readonly hear: (listing: ToolListing) => void }
   const toolListingWaiters = new Map<string, ToolListingWaiter>()
@@ -1535,11 +1567,13 @@ export const createSessionHost = (options: {
     if (!owesListing(sessionId)) for (const hear of relistWaiters.get(sessionId) ?? []) hear()
     const reaches = declared.length === 0 || listed.some((name) => declared.includes(name))
     if (reaches) {
+      settleDeclarationRetry(sessionId)
       if (unreachableActions.delete(sessionId)) conversationCustody?.markUnreachableActions(sessionId, false)
       return
     }
+    askDeclarationAgain(sessionId)
     if (unreachableActions.has(sessionId) && !moved) return
-    markUnreachable(sessionId, stationId, `lists none of its station's actions (${String(declared.length)} declared); it was granted none of them.`)
+    markUnreachable(sessionId, stationId, `lists none of its station's actions (${[`${String(declared.length)} declared`, ...versionWordsOf(stationId)].join(", ")}): its declaration answered none; Tend asks it again.`)
   }
   const whenRelisted = async (sessionId: string): Promise<void> => {
     if (!owesListing(sessionId)) return
@@ -1561,6 +1595,19 @@ export const createSessionHost = (options: {
       if (waiters.size === 0) relistWaiters.delete(sessionId)
     }
   }
+  const capabilityGenerations = new Map<string, string | undefined>()
+  scope.own(writer.subscribe(() => {
+    for (const station of writer.current().stations) {
+      const generation = hostingPort?.sessionCapabilityGeneration?.(station.id)
+      const isReloaded = capabilityGenerations.has(station.id) && capabilityGenerations.get(station.id) !== generation
+      capabilityGenerations.set(station.id, generation)
+      if (!isReloaded) continue
+      for (const session of station.sessions.filter((each) => each.alive)) {
+        settleDeclarationRetry(session.id)
+        askRelist(session.id)
+      }
+    }
+  }))
   const relistAskedOn = new Map<string, unknown>()
   scope.own(writer.subscribe(() => {
     for (const sessionId of listedStations.keys()) {

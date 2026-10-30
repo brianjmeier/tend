@@ -748,7 +748,7 @@ test("a session whose station declares actions but whose listing has none of the
     expect(await actionsListedFor(token)).toEqual([])
     expect(await actionsListedFor(token)).toEqual([])
     const listedNone = warnings.filter((line) => line.includes("lists none of its station's actions"))
-    expect(listedNone).toEqual([`[tend] the session "${id}" in "workers" lists none of its station's actions (1 declared); it was granted none of them.`])
+    expect(listedNone).toEqual([`[tend] the session "${id}" in "workers" lists none of its station's actions (1 declared): its declaration answered none; Tend asks it again.`])
   } finally {
     await host.rest(id, "person")
   }

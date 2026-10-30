@@ -1237,7 +1237,7 @@ export const buildProcedures = (options: {
       const catalogue = key !== undefined && held?.key === key ? held : await (async () => {
         countLoad("catalogue builds")
         const built = { key, ...await agentCatalogueOf(caller, execution?.signal) }
-        if (key === undefined) agentCatalogues.delete(caller.sessionId)
+        if (key === undefined || !reachesDeclared(built)) agentCatalogues.delete(caller.sessionId)
         else agentCatalogues.set(caller.sessionId, built)
         return built
       })()
@@ -1252,6 +1252,8 @@ export const buildProcedures = (options: {
     }
   }
   const agentCatalogues = new Map<string, AgentCatalogue & { readonly key: string | undefined }>()
+  const reachesDeclared = (catalogue: AgentCatalogue): boolean =>
+    catalogue.declared.length === 0 || catalogue.discovered.some((name) => catalogue.declared.includes(name))
   const agentCatalogueOf = async (caller: Extract<ProcedureCaller, { kind: "agent" }>, signal: AbortSignal | undefined): Promise<AgentCatalogue> => {
     const { stationId: holder, policy: mailPolicy, grants } = await options.sessions.agentReach(caller.sessionId, caller.stationId, signal)
     const mailOpen = mailPolicy === "base" || reachesInstallation(grants, "sessions.send")

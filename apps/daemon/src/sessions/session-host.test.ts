@@ -913,7 +913,7 @@ test("the log names a session's first failed declaration once, and again only af
     declaredFacts: () => ({ machine: "local", terminal: "fake" }),
     runSessionCapabilities: async () => isValid ? [] : [{ resources: [], operations: [] }],
   }))
-  const failed = `[tend] the capabilities of session "${session.id}" in "workers" could not be declared:`
+  const failed = `[tend] the session "${session.id}" in "workers" lists none of its station's actions yet: its declaration is pending; Tend asks it again.`
   const failures = () => reports.lines.filter(([message]) => message === failed)
   await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("invalid")
   await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("invalid")
